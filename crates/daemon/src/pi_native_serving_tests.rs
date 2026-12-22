@@ -840,31 +840,60 @@ async fn a_repeated_native_pi_window_reconstructs_identical_rows() {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn a_canonical_memory_write_rerenders_native_pi_m0_as_hard() {
+async fn a_canonical_memory_write_keeps_native_pi_m0_and_a_retirement_or_hide_rebuilds_it() {
     let rows = every_closed_role_rows();
     let producer = Arc::new(ProducerState::default());
     let (handler, store, _dir, bound) =
         pi_handler(&producer, native_config_with_a_live_chain()).await;
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let write = |key: &str, id: &str, summary: &str| {
+        kernel_route_fixtures::commit_verified_memory(
+            &kernel,
+            key,
+            id,
+            &bound.kernel_project.scope_id(),
+            "PROJECT_RULES",
+            summary,
+        )
+    };
+    let change =
+        |key: &str, edit: &dyn Fn(&mut kernel::Envelope<'_>) -> Result<(), kernel::KernelError>| {
+            let intent = kernel_route_fixtures::intent(key);
+            kernel
+                .commit(intent, |envelope| edit(envelope).map(|()| String::new()))
+                .unwrap();
+        };
+    write("native-rule", "mem-native", "Serve the window additively.");
+    let native = "mem-native: Serve the window additively.";
     let first = serve(&handler, &rows, 1_000, 200_000).await;
     assert_eq!(first["materialize_reason"], "first_render", "{first}");
     assert!(
-        !synthetic_texts(&first["native_messages"])[0].contains("<project-memory>"),
+        synthetic_texts(&first["native_messages"])[0].contains(native),
         "{first}"
     );
     assert_native_commit(&store, &rows, (1_000, 200_000), "first pass");
     let before = store.load("ses").unwrap().meta;
 
-    let kernel = handler.kernel.kernel_store().unwrap();
-    kernel_route_fixtures::commit_verified_memory(
-        &kernel,
-        "native-rule",
-        "mem-native",
-        &bound.kernel_project.scope_id(),
-        "PROJECT_RULES",
-        "Serve the window additively.",
+    // A later write keeps m0 and every row as served, and the pass that holds the epoch says so
+    // and leaves no m1 delta pending.
+    write(
+        "native-later",
+        "mem-later",
+        "Keep m0 across a memory epoch.",
     );
-    let line = "mem-native: Serve the window additively.";
+    let line = "mem-later: Keep m0 across a memory epoch.";
+    let held = serve(&handler, &rows, 1_000, 200_000).await;
+    assert_eq!(held["project_memory_epoch"], "held", "{held}");
+    assert_whole_previous_keep(&held, &rows, "the held epoch");
+    assert_eq!(held["native_messages"], first["native_messages"], "{held}");
+    let status = json!({ "method": "session.status", "session_id": "ses" });
+    let status = call_dispatch_request_on_channel(&handler, 7, status).await;
+    assert_eq!(status["pending_m1_delta"], false, "{status}");
 
+    // Retiring a row m0 was composed from rebuilds m0 from the current memory.
+    change("retire-native", &|envelope| {
+        envelope.retire_decision("mem-native").map(drop)
+    });
     let second = serve(&handler, &rows, 1_000, 200_000).await;
 
     assert_eq!(second["action"], "HARD", "{second}");
@@ -895,6 +924,7 @@ async fn a_canonical_memory_write_rerenders_native_pi_m0_as_hard() {
         "{synthetic:?}"
     );
     assert_eq!(synthetic[0].matches(line).count(), 1, "{synthetic:?}");
+    assert!(!synthetic[0].contains(native), "{synthetic:?}");
     // The additive composition ends the block with the closing sentence, once.
     let note = memory_render::PROJECT_MEMORY_NOTE;
     assert_eq!(synthetic[0].matches(note).count(), 1, "{synthetic:?}");
@@ -922,8 +952,8 @@ async fn a_canonical_memory_write_rerenders_native_pi_m0_as_hard() {
     assert!(!after.project_memory_epoch_pending);
     assert_native_commit(&store, &rows, (1_000, 200_000), "memory HARD");
 
-    // A state-sync epoch bump marks the project-memory epoch pending; the next pass re-renders m0
-    // with the same memory once and clears the flag.
+    // A state-sync epoch bump marks the project-memory epoch pending; the next pass holds m0 with
+    // the same memory and clears the flag.
     // The complete seed carries no history segments; it only advances the epoch.
     let mut sync = seed_batch(0, 1, 0, 0);
     sync["project_memory_epoch"] = json!(7);
@@ -933,17 +963,14 @@ async fn a_canonical_memory_write_rerenders_native_pi_m0_as_hard() {
 
     let epoch = serve(&handler, &rows, 1_000, 200_000).await;
 
-    assert_eq!(epoch["action"], "HARD", "{epoch}");
-    assert_eq!(
-        epoch["materialize_reason"], "project_memory_epoch",
-        "{epoch}"
-    );
+    assert_eq!(epoch["action"], "SOFT+", "{epoch}");
+    assert_eq!(epoch["project_memory_epoch"], "held", "{epoch}");
     assert_eq!(
         epoch["native_messages"], second["native_messages"],
         "{epoch}"
     );
     assert!(!store.load("ses").unwrap().meta.project_memory_epoch_pending);
-    assert_native_commit(&store, &rows, (1_000, 200_000), "epoch HARD");
+    assert_native_commit(&store, &rows, (1_000, 200_000), "held epoch");
 
     let third = serve(&handler, &rows, 1_000, 200_000).await;
     assert_eq!(third["action"], "SOFT+", "{third}");
@@ -954,6 +981,24 @@ async fn a_canonical_memory_write_rerenders_native_pi_m0_as_hard() {
         "{third}"
     );
     assert_native_commit(&store, &rows, (1_000, 200_000), "after the memory HARD");
+
+    // A disposition that hides a row m0 was composed from rebuilds it as well.
+    change("hide-later", &|envelope| {
+        let classes = (
+            kernel::SourceClass::TrustedLocalCode,
+            kernel::TaintClass::CurrentCode,
+        );
+        let quarantine = kernel::EventKind::Quarantine;
+        let hide = kernel_route_fixtures::admission("mem-later", quarantine, None, classes);
+        envelope.record_admission(hide).map(drop)
+    });
+    let hidden = serve(&handler, &rows, 1_000, 200_000).await;
+    assert_eq!(
+        hidden["materialize_reason"], "project_memory_epoch",
+        "{hidden}"
+    );
+    let m0 = &synthetic_texts(&hidden["native_messages"])[0];
+    assert!(!m0.contains(line) && !m0.contains(native), "{m0}");
     assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
     assert_eq!(producer.connects.load(Ordering::SeqCst), 0);
 }

@@ -2290,12 +2290,12 @@ pub struct ModuleMeta {
     /// pre-field metadata and fresh default state compatible with the historical enabled mode.
     #[serde(default)]
     pub memory_disabled: bool,
-    /// External render lane fingerprint applied by the last HARD fold. Workspace changes
-    /// remain eager-HARD and are kept separate from the deferred in-session lane.
+    /// External render lane fingerprint the last HARD fold applied, or the last additive Pi or
+    /// OpenCode pass observed when it held a project-memory epoch; kept apart from the m1 lane.
     #[serde(default)]
     pub m1_external_revision: u64,
-    /// Latest project memory epoch received from TypeScript state-sync. A changed epoch
-    /// arms an eager HARD on the next transform instead of silently becoming an m1 delta.
+    /// Latest project memory epoch received from TypeScript state-sync. A changed epoch arms a
+    /// HARD on the next transform; an additive Pi or OpenCode pass holds it as a moved revision.
     #[serde(default)]
     pub project_memory_epoch: u64,
     #[serde(default)]

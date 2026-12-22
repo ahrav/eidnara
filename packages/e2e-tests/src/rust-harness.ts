@@ -101,6 +101,7 @@ export interface RustPassLine {
     inputCount: number;
     outputCount: number;
     applied: boolean;
+    projectMemoryEpoch: string;
     elapsedMs: number;
     moduleElapsedMs: number;
     adapterElapsedMs: number;
@@ -205,6 +206,7 @@ export function parseRustPassLine(line: string): RustPassLine | null {
         inputCount: Number(field(body, "in") || "0"),
         outputCount: Number(field(body, "out") || "0"),
         applied: field(body, "applied") === "true",
+        projectMemoryEpoch: field(body, "project_memory_epoch") || "none",
         elapsedMs,
         moduleElapsedMs,
         adapterElapsedMs: Math.max(0, elapsedMs - moduleElapsedMs),

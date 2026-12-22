@@ -511,6 +511,74 @@ pub(crate) fn delivered_rows(
         .collect())
 }
 
+/// Whether a memory row the project's auto-inject surface served at kernel commit `frozen` is
+/// gone from it at commit `read` with no successor: retired, or hidden by a disposition. A capture
+/// of `session_id`'s own messages is left out, as that session's block leaves it out. A row a
+/// correction superseded names its successor and reads as a change. A read that fails answers
+/// yes, so the epoch that asked takes its HARD.
+pub(crate) fn removed_between(
+    kernel: &KernelOpenCoordinator,
+    project: &ProjectBinding,
+    session_id: &str,
+    commits: (i64, i64),
+) -> bool {
+    let removed = kernel
+        .kernel_store()
+        .map_err(|outcome| outcome.state_key())
+        .and_then(|store| {
+            removed_rows(&store, project, session_id, commits).map_err(|error| format!("{error:?}"))
+        });
+    removed.unwrap_or_else(|error| {
+        eprintln!("daemon: project memory removal read for {session_id} failed: {error}");
+        true
+    })
+}
+
+fn removed_rows(
+    store: &kernel::KernelStore,
+    project: &ProjectBinding,
+    session_id: &str,
+    (frozen, read): (i64, i64),
+) -> Result<bool, kernel::KernelError> {
+    let visible = |as_of| {
+        crate::kernel_routes::read::domain_decisions_in_serving_order(
+            store,
+            project,
+            Surface::AutoInject,
+            as_of,
+            MEMORY_DOMAIN_ID,
+        )
+        .map(|(_, _, rows)| rows)
+    };
+    let current: std::collections::HashSet<String> = visible(read)?
+        .into_iter()
+        .map(|row| row.object.object_id)
+        .collect();
+    let mut gone = visible(frozen)?;
+    gone.retain(|row| !current.contains(&row.object.object_id));
+    if gone.is_empty() {
+        return Ok(false);
+    }
+    let ids: Vec<String> = gone
+        .iter()
+        .map(|row| row.object.object_id.clone())
+        .collect();
+    let (_, states) = store.object_states(&ids)?;
+    let owners: std::collections::HashMap<String, String> = store
+        .decisions_for_objects_as_of(&ids, frozen)?
+        .into_iter()
+        .filter_map(|decision| {
+            let owner = capture_session(&decision.payload.rationale)?.into_owned();
+            Some((decision.object_id, owner))
+        })
+        .collect();
+    Ok(gone.iter().zip(states).any(|(row, state)| {
+        let own = crate::memory_capture::is_capture_memory(&row.object)
+            && owners.get(&row.object.object_id).map(String::as_str) == Some(session_id);
+        !own && state.is_none_or(|state| state.object.superseded_by.is_none())
+    }))
+}
+
 /// The most payload pages one delivery walk loads. A page holds at most the
 /// caller's row and byte caps, so with the read caps of 8,192 rows and
 /// 8 MiB the walk loads up to 64 MiB of payloads before it stops. Every

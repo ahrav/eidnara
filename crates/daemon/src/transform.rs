@@ -584,6 +584,10 @@ pub struct ProducerContext<'a> {
     pub execute_threshold_percentage: f64,
     pub fold_authority: FoldAuthorityIntent,
     pub sibling_fence: &'a dyn fold_authority::SiblingFence,
+    /// Answers whether a project-memory row the auto-inject surface served at the first kernel
+    /// commit, other than a capture of this session's own messages, left that surface by the
+    /// second with no successor: a retirement, or a disposition that hides it.
+    pub memory_removed: &'a (dyn Fn(i64, i64) -> bool + Sync),
     /// Route binding freezes the smart-drop selector gate.
     pub smart_drops: bool,
     /// The host-side idle predicate uses this effective cache TTL.
@@ -668,6 +672,32 @@ fn follow_withheld_read(meta: &mut ModuleMeta, ctx: &ProducerContext<'_>) {
     ) && matches!(read, Some(ProjectMemoryComposition::Withheld { .. }))
     {
         meta.project_memory = read;
+    }
+}
+
+/// How an additive Pi or OpenCode pass treats a project-memory epoch while memory stays injected
+/// and its m0 was frozen from a canonical read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EpochHold {
+    /// The pass's read is withheld, which is no change: m0 and the observed revision stay.
+    Withheld,
+    /// The block moved between two injected revisions and no row of the frozen read was retired
+    /// or hidden since: m0 stays as rendered and the pass records the revision it observed.
+    Held,
+}
+
+/// The hold an epoch takes on an additive Pi or OpenCode pass; `None` sends it to its HARD: m0
+/// was frozen from no canonical read, memory is no longer injected, or a row the frozen read
+/// served was retired or hidden by the pinned read's commit.
+fn memory_epoch_hold(meta: &ModuleMeta, ctx: &ProducerContext<'_>) -> Option<EpochHold> {
+    let Some(ProjectMemoryComposition::Canonical { known_as_of, .. }) = &meta.project_memory else {
+        return None;
+    };
+    match ctx.injected_memory()? {
+        CanonicalMemoryRead::Withheld(_) => Some(EpochHold::Withheld),
+        CanonicalMemoryRead::Available(read) => {
+            (!(ctx.memory_removed)(*known_as_of, read.known_as_of())).then_some(EpochHold::Held)
+        }
     }
 }
 
@@ -1528,6 +1558,10 @@ pub fn format_pass_timing_line(
     )
 }
 
+/// The `project_memory_epoch` diagnostic of a pass that kept m0 as rendered across a
+/// project-memory epoch.
+pub const HELD_PROJECT_MEMORY_EPOCH: &str = "held";
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TransformResponse {
     pub status: TransformStatus,
@@ -1560,6 +1594,10 @@ pub struct TransformResponse {
     /// the verdict of the latest pass. Absent until the first HARD and when memory is disabled.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub project_memory: Option<ProjectMemoryComposition>,
+    /// [`HELD_PROJECT_MEMORY_EPOCH`] on an additive Pi or OpenCode pass that kept m0 as rendered
+    /// while the project-memory block moved; absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub project_memory_epoch: Option<String>,
     /// The module omits `descent_edge_id` on ordinary, subagent, defer-only protocol-error, and pending-build-skew responses.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub lineage_switch_consumed_id: Option<u64>,
@@ -1631,6 +1669,7 @@ impl TransformResponse {
             committed: false,
             boundary: None,
             project_memory: None,
+            project_memory_epoch: None,
             lineage_switch_consumed_id: None,
             lineage_descent_disposition: None,
             cache_ttl: None,
@@ -2998,6 +3037,27 @@ fn apply_additive_only(
         && m1_signal.external_revision != loaded.meta.m1_external_revision;
     let project_memory_epoch_hard_due =
         loaded.meta.project_memory_epoch_pending && ctx.injects_memory();
+    let epoch_hold = (serializer_profile.is_some_and(SerializerProfile::serves_native)
+        && (external_revision_changed || project_memory_epoch_hard_due))
+        .then(|| memory_epoch_hold(&loaded.meta, ctx))
+        .flatten();
+    let external_revision_changed = external_revision_changed && epoch_hold.is_none();
+    let project_memory_epoch_hard_due = project_memory_epoch_hard_due && epoch_hold.is_none();
+    // The additive in-session digest leaves the project-memory revision to the external hash, so
+    // a held epoch latches no m1 refresh. A stored digest computed with the frozen composition's
+    // revision, as a build before this one stored it, reads as this digest and is rewritten.
+    let m1_revision = m1_signal.in_session_revision(None);
+    let frozen_memory_revision = loaded
+        .meta
+        .project_memory
+        .as_ref()
+        .and_then(ProjectMemoryComposition::revision);
+    let stored_m1_revision =
+        if loaded.meta.m1_revision == m1_signal.in_session_revision(frozen_memory_revision) {
+            m1_revision
+        } else {
+            loaded.meta.m1_revision
+        };
 
     let effective_usage = effective_usage(req.usage.as_ref(), loaded.meta.last_usage.as_ref());
     let context_limit_tokens =
@@ -3083,8 +3143,7 @@ fn apply_additive_only(
         || loaded.meta.soft_refresh_pending
         || render_config_changed
         || hard_fold_requested;
-    let m1_revision_changed =
-        m1_signal.revision != loaded.meta.m1_revision || loaded.meta.soft_refresh_pending;
+    let m1_revision_changed = m1_revision != stored_m1_revision || loaded.meta.soft_refresh_pending;
     let plan = classify(&ClassifierInput {
         shape: persisted_shape(
             &loaded.core,
@@ -3118,6 +3177,11 @@ fn apply_additive_only(
 
     let mut core = loaded.core.clone();
     let mut meta = loaded.meta.clone();
+    meta.m1_revision = stored_m1_revision;
+    if epoch_hold == Some(EpochHold::Held) {
+        meta.m1_external_revision = m1_signal.external_revision;
+        meta.project_memory_epoch_pending = false;
+    }
     if !identity_observed && coordinator_identity {
         meta.last_provider_id = req.provider_id.clone().unwrap_or_default();
         meta.last_model_key = req.model_key.clone().unwrap_or_default();
@@ -3192,7 +3256,7 @@ fn apply_additive_only(
             froze_composition = freeze_project_memory(&mut meta, ctx);
             meta.expiry_cutoff_ms = ctx.now_ms;
             meta.memory_disabled = !ctx.memory_enabled;
-            meta.m1_revision = applied_m1_signal.revision;
+            meta.m1_revision = applied_m1_signal.in_session_revision(None);
             meta.m1_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
             meta.m1_user_profile_version = meta.user_profile_version;
             meta.m1_external_revision = applied_m1_signal.external_revision;
@@ -3245,7 +3309,7 @@ fn apply_additive_only(
                 ctx,
             )?;
             meta.memory_disabled = !ctx.memory_enabled;
-            meta.m1_revision = applied_m1_signal.revision;
+            meta.m1_revision = applied_m1_signal.in_session_revision(None);
             meta.m1_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
             meta.coverage_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
             meta.folded_history_segment_seq = applied_m1_signal.max_history_segment_seq;
@@ -3257,7 +3321,7 @@ fn apply_additive_only(
             commit_history_segment_max_seq = Some(applied_m1_signal.max_history_segment_seq);
         }
         PassPlan::Defer => {
-            if m1_signal.revision != loaded.meta.m1_revision {
+            if m1_revision != stored_m1_revision {
                 log_pending_m1_delta(&req.session_id, ctx.now_ms, loaded.meta.m1_pending_since_ms);
             }
         }
@@ -3418,6 +3482,9 @@ fn apply_additive_only(
             committed: commit_required,
             boundary: None,
             project_memory: meta.project_memory.clone(),
+            project_memory_epoch: (epoch_hold == Some(EpochHold::Held)
+                && !matches!(plan, PassPlan::Hard | PassPlan::MigrateHard))
+            .then(|| HELD_PROJECT_MEMORY_EPOCH.to_string()),
             lineage_switch_consumed_id: replayed_edge,
             lineage_descent_disposition: replayed_edge
                 .map(|_| LineageDescentDisposition::Replay.as_str().to_string()),
@@ -5583,6 +5650,7 @@ fn apply_once(
             committed: commit_required,
             boundary: None,
             project_memory: meta.project_memory.clone(),
+            project_memory_epoch: None,
             lineage_switch_consumed_id: lineage_state.acknowledge_edge,
             lineage_descent_disposition: lineage_state.disposition.map(str::to_string),
             cache_ttl: None,
@@ -12683,6 +12751,9 @@ mod surface_census;
 mod must_not_wait;
 
 #[cfg(test)]
+mod memory_epoch;
+
+#[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     use storage::{Isolation, StorageBackend, StorageDescriptor};
@@ -13985,6 +14056,11 @@ pub(crate) mod tests {
         }
     }
 
+    /// A kernel in which no project-memory row is retired or hidden.
+    pub(crate) fn no_memory_removed(_frozen: i64, _read: i64) -> bool {
+        false
+    }
+
     /// The producer context uses a throwaway project directory with no documentation files, so its docs are empty.
     /// Each test fixes `now_ms` instead of reading the wall clock, so expiry uses a deterministic cutoff.
     /// is deterministic.
@@ -14006,6 +14082,7 @@ pub(crate) mod tests {
             execute_threshold_percentage: 65.0,
             fold_authority: FoldAuthorityIntent::default(),
             sibling_fence: &fold_authority::NoSiblings,
+            memory_removed: &no_memory_removed,
             smart_drops: false,
             cache_ttl: "5m".to_string(),
             cache_ttl_provenance: CacheTtlProvenance::Default,

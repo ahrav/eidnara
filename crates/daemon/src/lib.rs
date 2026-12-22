@@ -7548,10 +7548,14 @@ impl HandlerCore {
                 };
             }
         };
+        // A native session stores the additive digest, which leaves the project-memory revision
+        // out; the digest with the frozen composition's revision is the one a build before it stored.
+        let native = loaded.meta.eidnara_folds == Some(false);
         let pending_m1_delta = loaded.meta.initialized
-            && m1_signal
-                .as_ref()
-                .is_some_and(|signal| signal.revision != loaded.meta.m1_revision);
+            && m1_signal.as_ref().is_some_and(|signal| {
+                signal.revision != loaded.meta.m1_revision
+                    && !(native && signal.in_session_revision(None) == loaded.meta.m1_revision)
+            });
         let pending_m1_age_ms = pending_m1_delta
             .then(|| now_ms().saturating_sub(loaded.meta.m1_pending_since_ms.unwrap_or(now_ms())));
         let tail_hygiene = loaded.meta.tail_hygiene_baseline.as_ref().map(|baseline| {
@@ -10023,6 +10027,15 @@ impl HandlerCore {
                 provenance: config::CacheTtlProvenance::Default,
             },
         );
+        let (kernel, session) = (&self.kernel, &parsed.session_id);
+        let memory_removed = |frozen: i64, read: i64| {
+            canonical_memory::removed_between(
+                kernel,
+                &binding.kernel_project,
+                session,
+                (frozen, read),
+            )
+        };
         let producer_ctx = transform::ProducerContext {
             project_memory: project_memory.clone(),
             project_path,
@@ -10050,6 +10063,7 @@ impl HandlerCore {
                 bindings: &self.bindings,
                 bind_seq: fold_authority.bind_seq,
             },
+            memory_removed: &memory_removed,
             smart_drops: binding.config.smart_drops,
             // Claude Code omits the value, so the host resolves the request model and records whether lookup matched.
             cache_ttl: resolved_cache_ttl.value,
@@ -45279,6 +45293,7 @@ mod tests {
                 execute_threshold_percentage: 65.0,
                 fold_authority: FoldAuthorityIntent::default(),
                 sibling_fence: &fold_authority::NoSiblings,
+                memory_removed: &transform::tests::no_memory_removed,
                 smart_drops: false,
                 cache_ttl: "5m".to_string(),
                 cache_ttl_provenance: config::CacheTtlProvenance::Default,
