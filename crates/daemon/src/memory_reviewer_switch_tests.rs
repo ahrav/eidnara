@@ -4335,6 +4335,18 @@ async fn a_sentence_of_a_message_of_two_blocks_only_contests_the_statement_it_wo
         lines[0].contains(&stated(THURSDAY)) && lines[0].contains("; contested "),
         "{block}"
     );
+    let relayed = format!("Relayed text: {sentence}");
+    assert!(
+        lines[0].contains(&relayed) && !lines[0].contains(&stated(sentence)),
+        "the contest names the sentence as relayed text, whatever speaker the model answers: {block}"
+    );
+    let recorded = searched(&rig, sentence).await;
+    assert!(
+        recorded
+            .iter()
+            .all(|(summary, _, rationale)| *summary == relayed && rationale["speaker"] == "other"),
+        "each row of the sentence is stored as relayed text: {recorded:?}"
+    );
     let kept = searched(&rig, THURSDAY).await;
     assert_eq!(kept.len(), 1, "{kept:?}");
     let (_, visibility, rationale) = &kept[0];
@@ -4468,6 +4480,19 @@ async fn a_files_sentence_in_a_cut_message_only_contests_the_statement() {
             assert!(
                 rule.contains("; contested ") && rule.contains(sentence),
                 "{case}: {rule}"
+            );
+            let relayed = format!("Relayed text: {sentence}");
+            assert!(
+                rule.contains(&relayed) && !rule.contains(&stated(sentence)),
+                "{case}: the contest names the sentence as relayed text: {rule}"
+            );
+            let recorded = searched(&rig, sentence).await;
+            assert!(
+                !recorded.is_empty()
+                    && recorded.iter().all(|(summary, _, rationale)| {
+                        *summary == relayed && rationale["speaker"] == "other"
+                    }),
+                "{case}: each row of the sentence is stored as relayed text: {recorded:?}"
             );
         }
     }

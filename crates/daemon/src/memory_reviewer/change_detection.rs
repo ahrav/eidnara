@@ -370,10 +370,18 @@ pub struct SessionMessage {
     pub text: String,
     /// Whether the text was cut at [`MAX_ONE_MESSAGE_BYTES`].
     pub cut: bool,
-    /// The whole joined text of a message that was cut, of which [`Self::text`] is the head. It is held for the read and never sent: [`action`] asks whose words a sentence is in it as well as in the head, so a wrapped file whose closing line stands past the cut stays a file. A read holds at most three cut messages, since each cut entry passes [`MAX_ONE_MESSAGE_BYTES`] and a read's entries fit [`MAX_MESSAGE_BYTES`], each joined text bounded as `MAX_MESSAGE_BLOCKS` states.
+    /// The whole joined text of a message that was cut, of which [`Self::text`] is the head. It is held for the read and never sent: the pass asks it how many blocks the message holds (`settle_speakers`, [`action`]), and [`action`] asks whose words a sentence is in it as well as in the head, so a wrapped file whose closing line stands past the cut stays a file. A read holds at most three cut messages, since each cut entry passes [`MAX_ONE_MESSAGE_BYTES`] and a read's entries fit [`MAX_MESSAGE_BYTES`], each joined text bounded as `MAX_MESSAGE_BLOCKS` states.
     pub uncut: Option<String>,
     /// Whether an earlier pass covered the message; it is sent as context and grounds no change.
     pub covered: bool,
+}
+
+/// The whole text of `message`: its uncut text where it was cut, and none where a cut message carries none.
+fn whole_text(message: &SessionMessage) -> Option<&str> {
+    match message.cut {
+        true => message.uncut.as_deref(),
+        false => Some(message.text.as_str()),
+    }
 }
 
 /// One statement the block delivers, as a pass reads it.
@@ -445,7 +453,7 @@ impl Effect {
 pub enum Speaker {
     /// The user's own words.
     User,
-    /// Words the user passes on from another source.
+    /// Words the user passes on from another source, or a `user` reading of a message that is not one block, which the pass settles as another source's (`settle_speakers`).
     Other,
     /// The answer named no speaker, or the pass settled a `user` reading away because an overlapping finding of the same message did not read the words as the user's.
     Unknown,
@@ -718,17 +726,13 @@ pub enum Action {
     End,
 }
 
-/// The action for a grounded finding: the effect, held to a contest when the model's confidence is low, when the words are not the user's own, or when they are not whole sentences both of the text the model was shown ([`SessionMessage::text`]) and, for a message that was cut, of its uncut text ([`SessionMessage::uncut`]), or end where the message was cut, or when the whole message, its uncut text where it was cut, is not one block. A message marked cut that carries no uncut text is held to a contest. The text the model was shown is asked first, so a finding it holds to a contest parses no uncut text, and neither does one that narrows.
+/// The action for a grounded finding: the effect, held to a contest when the model's confidence is low, when the words are not the user's own, or when they are not whole sentences both of the text the model was shown ([`SessionMessage::text`]) and, for a message that was cut, of its uncut text ([`SessionMessage::uncut`]), or end where the message was cut, or when the whole message, its uncut text where it was cut, is not one block. A message marked cut that carries no uncut text is held to a contest. The text the model was shown is asked first, so this function parses no uncut text for a finding that text holds to a contest, nor for one that narrows; the settlement parses the whole text of each message a `user` reading names once for the pass (`settle_speakers`).
 pub fn action(finding: &Finding, message: &SessionMessage) -> Action {
     if !finding.high || !finding.by_user() {
         return Action::Contest;
     }
     let states = |text: &str| memory_capture::states_whole_sentences(text, &finding.sentence);
-    let full = if message.cut {
-        message.uncut.as_deref()
-    } else {
-        Some(message.text.as_str())
-    };
+    let full = whole_text(message);
     let whole = || {
         states(&message.text)
             && !(message.cut && ends_at_cut(&message.text, &finding.sentence))
@@ -2102,8 +2106,17 @@ fn order_findings(findings: &mut Vec<Finding>) {
     }
 }
 
-/// Settles whose words each finding cites, as capture settles its extractor's readings: a finding reads as the user's only when no finding of the same message that is not the user's cites words overlapping its own at any place they stand in the message, repeated until no reading changes.
+/// Settles whose words each finding cites, as capture settles its extractor's readings: a finding of a message that is not one block never reads as the user's, and one of a message of one block reads as the user's only when no finding of the same message that is not the user's cites words overlapping its own at any place they stand in the message, repeated until no reading changes.
 fn settle_speakers(findings: &mut [Finding], messages: &[SessionMessage]) {
+    // A reading that names the user in a message that is not one block is read as another source's before the readings settle, as capture reads a quotation of such a message ([`memory_capture::is_one_block`]): beside a second block nothing tells the user's own words from text the user pasted. The whole text is asked, the uncut text of a cut message, and a cut message that carries none is not one block. The settlement parses each message's whole text once a pass, however many readings name it.
+    let mut blocks = vec![None; messages.len()];
+    for finding in findings.iter_mut().filter(|finding| finding.by_user()) {
+        let whole = whole_text(&messages[finding.message]);
+        let one_block = || whole.is_some_and(memory_capture::is_one_block);
+        if !*blocks[finding.message].get_or_insert_with(one_block) {
+            finding.speaker = Speaker::Other;
+        }
+    }
     // Every stretch of the words in the message, as capture compares them ([`memory_capture::each_stretch`]). `None` past [`MAX_PLACES`] stretches, which bounds the settlement's work.
     let places = |finding: &Finding| -> Option<Vec<(usize, usize)>> {
         let mut found = Vec::new();
@@ -2848,6 +2861,54 @@ mod tests {
             cut.uncut = Some(format!("{head}{rest}"));
             assert_eq!(action(&replaced, &cut), Action::Contest, "{rest}");
         }
+    }
+
+    /// A reading that names the user settles as another source's in a message that is not one block, whatever its effect and confidence, and ahead of the overlaps: beside an overlapping reading of another source it reads `Other`, where a build that asks the blocks behind the overlaps leaves it `Unknown` and the recorded row without a speaker. The whole text is asked: a cut message whose second block stands past the cut, and one that carries no uncut text, settle the same way. A message of one block, also a cut one, keeps the reading, and one message's answer does not carry to another's. A reading that names no speaker stays as it is.
+    #[test]
+    fn a_users_reading_of_a_message_of_several_blocks_settles_as_another_sources() {
+        let cut = |id: &str, uncut: Option<&str>| SessionMessage {
+            cut: true,
+            uncut: uncut.map(str::to_string),
+            ..message(id, "Ship on Fridays.", 3)
+        };
+        let messages = vec![
+            message("n1", "The team wrote this.\n\nShip on Fridays.", 1),
+            message("n2", "Ship on Fridays.", 2),
+            cut("n3", Some("Ship on Fridays.\n\nA second block.")),
+            cut("n4", None),
+            cut("n5", Some("Ship on Fridays. More of the same block.")),
+        ];
+        let reading = |message, effect, speaker, high| Finding {
+            speaker,
+            high,
+            ..finding(0, effect, message, "Ship on Fridays.")
+        };
+        let mut findings = vec![
+            reading(0, Effect::Replaced, Speaker::User, true),
+            reading(0, Effect::Narrowed, Speaker::User, false),
+            reading(0, Effect::Replaced, Speaker::Other, true),
+            reading(0, Effect::Replaced, Speaker::Unknown, true),
+            reading(1, Effect::Replaced, Speaker::User, true),
+            reading(2, Effect::Replaced, Speaker::User, true),
+            reading(3, Effect::Replaced, Speaker::User, true),
+            reading(4, Effect::Replaced, Speaker::User, true),
+        ];
+        settle_speakers(&mut findings, &messages);
+        let settled: Vec<Speaker> = findings.iter().map(|finding| finding.speaker).collect();
+        let (user, other) = (Speaker::User, Speaker::Other);
+        assert_eq!(
+            settled,
+            [
+                other,
+                other,
+                other,
+                Speaker::Unknown,
+                user,
+                other,
+                other,
+                user
+            ]
+        );
     }
 
     #[test]
