@@ -277,4 +277,83 @@ mod tests {
             assert_eq!(got.unwrap_or(Value::Null), *expected, "{}", case["name"]);
         }
     }
+
+    /// `root` as seen from `base`, both real paths: the spelling Node's `path.relative` gives it, `.` for `base`.
+    fn relative(base: &Path, root: &Path) -> String {
+        let (base, root): (Vec<_>, Vec<_>) =
+            (base.components().collect(), root.components().collect());
+        let shared = base.iter().zip(&root).take_while(|(a, b)| a == b).count();
+        let mut parts = vec![".."; base.len() - shared];
+        parts.extend(
+            root[shared..]
+                .iter()
+                .map(|part| part.as_os_str().to_str().expect("UTF-8")),
+        );
+        if parts.is_empty() {
+            ".".to_owned()
+        } else {
+            parts.join("/")
+        }
+    }
+
+    /// An outside seat's lane (h80, attack, review), which no check runs: the gateway's side of the generated root
+    /// vectors of `tests/generated-roots`, whose `README.md` says how they are made and run. `GENERATED_ROOT_VECTORS`
+    /// names a file that `gen.ts` wrote, `GENERATED_ROOT_TREES` the directory its trees stand under, and
+    /// `GENERATED_ROOT_ANSWERS` a file that takes the gateway's answers for `check.ts`. A case's `expected` is the
+    /// answer the contract gives the gateway, worked from the plugin's own functions under the runtime that
+    /// generated it: the plugin's root, and nothing where the folded spelling does not resolve to a directory. The
+    /// lane fails on a case that differs, less the cases whose home directory is spelled with a parent component,
+    /// which `check.ts` counts: there the plugin under Bun reads another home directory than `mapped_root`.
+    #[test]
+    #[ignore = "an outside seat's lane: it reads the vectors that GENERATED_ROOT_VECTORS names"]
+    fn the_generated_root_vectors() {
+        let vectors =
+            std::env::var("GENERATED_ROOT_VECTORS").expect("GENERATED_ROOT_VECTORS names a file");
+        let trees =
+            std::env::var("GENERATED_ROOT_TREES").expect("GENERATED_ROOT_TREES names a directory");
+        let trees = std::fs::canonicalize(trees).expect("the trees' directory resolves");
+        let vectors: Value =
+            serde_json::from_slice(&std::fs::read(vectors).expect("the vectors are read"))
+                .expect("the vectors parse");
+        let (mut cases, mut bound, mut under_parent, mut differing) =
+            (0usize, 0usize, 0usize, Vec::new());
+        let mut answers = Vec::new();
+        for tree in vectors["trees"].as_array().expect("trees is a list") {
+            let base = trees.join(tree["name"].as_str().expect("a tree has a name"));
+            // `Path::join` keeps a parent component, as the spelling a host sends holds it.
+            let spelled = |spelling: &Value| spelling.as_str().map(|spelling| base.join(spelling));
+            for case in tree["cases"].as_array().expect("cases is a list") {
+                let directory = spelled(&case["directory"]).expect("a case names a directory");
+                let home = spelled(&case["home"]);
+                let got = mapped_root(&directory, home.as_deref())
+                    .map_or(Value::Null, |root| Value::from(relative(&base, &root)));
+                cases += 1;
+                bound += usize::from(!got.is_null());
+                if got != case["expected"] {
+                    let home = case["home"].as_str().unwrap_or_default();
+                    if home.split('/').any(|part| part == "..") {
+                        under_parent += 1;
+                    } else {
+                        differing.push(format!(
+                            "the gateway answers {got} in {} for {case}",
+                            tree["name"]
+                        ));
+                    }
+                }
+                answers.push(got);
+            }
+        }
+        if let Ok(file) = std::env::var("GENERATED_ROOT_ANSWERS") {
+            let answers = serde_json::to_vec(&answers).expect("the answers encode");
+            std::fs::write(file, answers).expect("the answers are written");
+        }
+        // The crate prints nothing, its tests included: the counts stand in the failure, and `check.ts` prints them.
+        assert!(
+            differing.is_empty(),
+            "of {cases} generated cases, {bound} bound by the gateway, {under_parent} differ under a home directory \
+             spelled with a parent component and {} differ otherwise:\n{}",
+            differing.len(),
+            differing.join("\n")
+        );
+    }
 }
