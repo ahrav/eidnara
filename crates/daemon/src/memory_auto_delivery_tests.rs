@@ -15893,6 +15893,74 @@ async fn a_read_statement_joins_behind_a_later_commit_that_left_its_row() {
     assert_eq!(copies, 1, "the release day is stored once: {block}");
 }
 
+/// A repeat that a reading names orders its source as a repeat the
+/// extractor proposes does. A question about the package manager and the
+/// release day; and a later correction of the package manager whose message
+/// says the release day again, which the reading names. The question gave
+/// way to the correction, and the correction's repeat follows the
+/// question's contest of the approved statement: a cycle, broken at the
+/// question, which freezes first and contests the release day. The read
+/// statement then names the statement that contest moved, and its source
+/// waits to be extracted again, as in message order.
+#[tokio::test]
+async fn a_read_statement_that_repeats_a_row_follows_an_earlier_contest_of_it() {
+    let yarn = "Use yarn for installs in this repository.";
+    let (first, second) = (
+        format!("{ASKED_PNPM} {DOUBTED_THURSDAY}"),
+        format!("{yarn} {THURSDAY}"),
+    );
+    let extract = |text: &str, existing: &[Value]| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        let asking = |quote: &str, target: &str| Extracted {
+            contests: id(target),
+            ..fact(quote)
+        };
+        if text == second {
+            return vec![replacing(yarn, &id(PNPM)[0])];
+        }
+        vec![asking(ASKED_PNPM, PNPM), asking(DOUBTED_THURSDAY, THURSDAY)]
+    };
+    let (outcomes, block, copies) =
+        restated_day_batch([&first, &second], 1, (false, None), extract).await;
+    assert_eq!(outcomes, [(true, 1, 0, None), waits_again()], "{block}");
+    let line = line_of(&block, &stated(THURSDAY));
+    assert!(
+        line.ends_with(&format!(": \"{}\")", stated(DOUBTED_THURSDAY))),
+        "the earlier question contests the release day: {block}"
+    );
+    assert_eq!(copies, 1, "the release day is stored once: {block}");
+}
+
+/// A read statement that repeats a row its own source replaces adds
+/// nothing, and so adds no wait. A question about the release day, and a
+/// later correction of the release day whose message also holds the old
+/// statement word for word, which the reading names; a row stands at the
+/// correction's derived successor id. The question gave way to the
+/// correction and follows it; the correction waits for nothing, freezes
+/// first and is refused, and the question keeps its contest and commits.
+#[tokio::test]
+async fn a_read_statement_of_a_row_its_source_replaces_adds_no_wait() {
+    let second = format!("{TUESDAY} {THURSDAY}");
+    let extract = |text: &str, existing: &[Value]| {
+        let day = ids_of(existing, &[&stated(THURSDAY)]);
+        if text == second {
+            return vec![replacing(TUESDAY, &day[0])];
+        }
+        vec![Extracted {
+            contests: day,
+            ..fact(DOUBTED_THURSDAY)
+        }]
+    };
+    let batch = [DOUBTED_THURSDAY, second.as_str()];
+    let (outcomes, block, _) = restated_day_batch(batch, 1, (false, Some(THURSDAY)), extract).await;
+    assert_eq!(outcomes, [(true, 1, 0, None), waits_again()], "{block}");
+    let line = line_of(&block, &stated(THURSDAY));
+    assert!(
+        line.ends_with(&format!(": \"{}\")", stated(DOUBTED_THURSDAY))),
+        "the question keeps its contest of the release day: {block}"
+    );
+}
+
 /// A correction replaces a statement that was recorded beside an agent's
 /// note, and a second memory of the same message names that note. The note
 /// is retired with the statement after every memory has checked its

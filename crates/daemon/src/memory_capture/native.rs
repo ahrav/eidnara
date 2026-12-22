@@ -1568,8 +1568,19 @@ impl CaptureWork {
         }
         let mut repeats = vec![Vec::new(); settled.len()];
         for (at, (memories, _)) in settled.iter().enumerate() {
+            // A statement a reading named repeats the row it would name as its
+            // copy ([`join_read_statements`]), unless its source claims that row.
+            let (index, job) = &accepted[at];
+            let whole = super::states_whole_message(job);
+            let read = reads[at].0.iter().filter_map(|statement| {
+                let label = super::quotation_attribution(true, statement.speaker);
+                let mut statement = statement.clone();
+                statement.content = format!("{label}: {}", statement.quote);
+                class_copy(&plan.existing, whole, &proses[*index], &statement)
+            });
+            let read = read.filter(|row| !claimed[at].contains(row));
             let proposed = (memories.iter()).flat_map(|memory| memory.duplicate_of.clone());
-            repeats[at].extend(proposed);
+            repeats[at].extend(proposed.chain(read));
         }
         let mut sources: Vec<_> = (accepted.into_iter().zip(settled).zip(reads))
             .zip(own.into_iter().zip(&gave_way))
