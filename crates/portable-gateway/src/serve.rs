@@ -1,8 +1,7 @@
 //! The gateway as a process: [`serve`] reads request lines from a reader, writes one answer line for each to a
 //! writer and one diagnostic line for each answer to another. [`serve_arrivals`] does the same over lines an
-//! [`Ingress`] read ahead of their turn, each with the instant it arrived, and sheds a Find or a Read whose client
-//! has given it up: such a line is checked as every line is and, past its checks, answered `unavailable` with no
-//! call.
+//! [`Ingress`] read ahead of their turn, each with the instant it arrived, and sheds a line whose client has given
+//! it up, as [`serve_arrivals`] states.
 
 use std::fmt;
 use std::io::{self, BufRead, Read, Write};
@@ -82,8 +81,8 @@ pub async fn serve<D: Daemon>(
 /// is lost.
 ///
 /// The gateway takes the lines up in their order, one at a time, and reads both clocks at the take-up as [`serve`]
-/// reads them at its receipt: a line's budget and the instant its expiry rule reads start there, but for a shed
-/// line, whose budget is counted from its arrival and so is spent. A Find or a Read
+/// reads them at its receipt: a line's budget and the instant its expiry rule reads start there. A shed line's
+/// budget alone is counted from its arrival, so it is spent; its expiry instant stays the take-up's. A Find or a Read
 /// that waited from its arrival to its take-up longer than its deadline plus the client's grace of
 /// [`CLIENT_GRACE_MS`] is shed: a client that keeps the client rules counts both from its handoff of the line, which
 /// is no later than the arrival, so it has given that line up. A shed line is decoded and checked as every line is,
@@ -171,7 +170,8 @@ impl fmt::Debug for Arrival {
 /// The most lines an [`Ingress`] holds ahead of the gateway.
 const INGRESS_LINES: usize = 1024;
 
-/// The most bytes of lines an [`Ingress`] holds ahead of the gateway; a longer line is held alone.
+/// The most bytes of lines an [`Ingress`] holds ahead of the gateway. A longer line counts as the whole bound, so it
+/// waits until no line that counts bytes is held, and no line that counts bytes joins it.
 const INGRESS_BYTES: usize = 1 << 20;
 
 /// The lines of an input, read by a thread of their own as they arrive and stamped with [`Instant::now`] when their
@@ -240,8 +240,9 @@ impl Ingress {
 impl Iterator for Ingress {
     type Item = io::Result<Arrival>;
 
-    /// The next line, waiting for it as a read of the input waits; `None` at the end of the input, and an error once
-    /// where the thread ended in a panic of the input's reader.
+    /// The next line, waiting for it as a read of the input waits. `None` once the thread has ended: at the end of
+    /// the input, or behind an error, which is the failed read's own or, once, an error in place of the input's end
+    /// where the input's reader panicked.
     fn next(&mut self) -> Option<Self::Item> {
         let Ok(arrival) = self.arrivals.recv() else {
             let panicked = self
@@ -285,8 +286,8 @@ fn charge(bytes: usize) -> usize {
 }
 
 impl Room {
-    /// Waits until a line of `bytes` fits beside the lines held, a line longer than [`INGRESS_BYTES`] until none is
-    /// held, and counts it; `false` once the `Ingress` is dropped.
+    /// Waits until a line of `bytes` fits beside the lines held, a line longer than [`INGRESS_BYTES`] until no line
+    /// that counts bytes is held, and counts it; `false` once the `Ingress` is dropped.
     fn take(&self, bytes: usize) -> bool {
         let bytes = charge(bytes);
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
@@ -396,10 +397,10 @@ async fn answer<D: Daemon>(
     waited: Duration,
     received: Received,
 ) -> io::Result<Answered> {
-    // A shed Find or Read is worked on the budget its deadline gives from its arrival, which ended behind its wait,
-    // so it passes the checks as any line does and then answers as a spent budget answers, with no call: `search`
-    // and the lookup a Read starts with return before any call once the budget is spent. Its wall time stays the
-    // take-up's, and nothing reads it.
+    // A shed Find or Read is worked on the budget its deadline gives from its arrival, which ended during its wait,
+    // before its take-up, so it passes the checks as any line does and then answers as a spent budget answers, with
+    // no call: `search` and the lookup a Read starts with return before any call once the budget is spent. Its wall
+    // time stays the take-up's, and nothing reads it.
     let start = |deadline_ms: u32| {
         let given_up = Duration::from_millis(u64::from(deadline_ms) + u64::from(CLIENT_GRACE_MS));
         if waited > given_up {
@@ -576,19 +577,19 @@ mod tests {
     }
 
     /// G3: while the gateway takes no line, an ingress reads no further than its bound: of 1,024 lines of 4,096 bytes
-    /// with their line feeds it holds 256, which are 1,048,320 bytes of lines, and reads one more, which waits for
-    /// room, through a reader of 4,096 bytes, so it has read exactly 257 lines; an ingress with no byte bound would
-    /// read all 4 MiB, and one that checked the bound before it added a line would read one line more. Every line
-    /// still arrives once the gateway takes them.
+    /// and a line feed it holds 256, which are exactly 1 MiB of lines, and reads one more, which waits for room.
+    /// Through a reader that fills 4,096 bytes at a time it has then read 258 fills. An ingress with no byte bound
+    /// would read all 4 MiB, one that checked the bound before it added a line would read a line more, and one that
+    /// counted the line feeds would stop a line sooner. Every line still arrives once the gateway takes them.
     #[test]
     fn an_ingress_reads_no_further_than_its_bound_ahead_of_the_gateway() {
-        let mut line = vec![b'a'; 4095];
+        let mut line = vec![b'a'; 4096];
         line.push(b'\n');
         let input = std::io::Cursor::new(line.repeat(1024));
         let read = Arc::new(AtomicUsize::new(0));
         let counted = Counted(input, Arc::clone(&read));
         let ingress = Ingress::start(BufReader::with_capacity(4096, counted)).unwrap();
-        assert_eq!(settled(&read, 257 * 4096), 257 * 4096);
+        assert_eq!(settled(&read, 258 * 4096), 258 * 4096);
         // Each line is stamped as the thread reads it, the 257th too, which then waits for room: the lines read
         // before the thread stopped arrived before now. A stamp taken where the gateway takes a line, or behind the
         // wait for room, would fall behind it.
@@ -596,7 +597,7 @@ mod tests {
         let arrivals = drained(ingress);
         assert_eq!(arrivals.len(), 1024);
         assert!(arrivals[..257].iter().all(|arrival| arrival.at < taken));
-        assert_eq!(read.load(Ordering::SeqCst), 1024 * 4096);
+        assert_eq!(read.load(Ordering::SeqCst), 1024 * 4097);
     }
 
     /// G3: empty lines, which count no bytes, are held to 1,024: of 4,096 of them, read a byte at a time, the ingress
@@ -612,25 +613,31 @@ mod tests {
         assert_eq!(drained(ingress).len(), 4096);
     }
 
-    /// A line longer than the byte bound is held alone: behind a short line, a line that ends at 2 MiB of input waits
-    /// until the short one is taken, so the thread has read exactly 2 MiB and not the line behind it, through a reader
-    /// of 4,096 bytes. A thread that counted the long line as no bytes, or let it in while less than the bound was
-    /// held, would read on; one that held it to the bound like any line would wait for room that never comes. Then
-    /// all three arrive whole.
+    /// A line longer than the byte bound counts as the whole bound: behind a short line, a line that ends at 2 MiB of
+    /// input waits until the short one is taken, so the thread has read exactly 2 MiB, through a reader of 4,096
+    /// bytes; once it is let in, the line of 4,095 bytes behind it is read and waits beside it, and the line behind
+    /// that is not read. A thread that counted the long line as no bytes, or let it in while less than the bound was
+    /// held, would read on at either point; one that held it to the bound like any line would wait for room that never
+    /// comes. Then all four arrive whole.
     #[test]
     fn an_ingress_holds_a_line_longer_than_its_bound_alone() {
         let mut input = b"a\n".to_vec();
         input.extend(vec![b'x'; (2 << 20) - 3]);
+        input.push(b'\n');
+        input.extend(vec![b'y'; 4095]);
         input.extend_from_slice(b"\nnext\n");
         let read = Arc::new(AtomicUsize::new(0));
         let counted = Counted(std::io::Cursor::new(input), Arc::clone(&read));
-        let ingress = Ingress::start(BufReader::with_capacity(4096, counted)).unwrap();
+        let mut ingress = Ingress::start(BufReader::with_capacity(4096, counted)).unwrap();
         assert_eq!(settled(&read, 2 << 20), 2 << 20);
+        let short = ingress.next().unwrap().unwrap();
+        assert_eq!(short.line.as_deref(), Some(b"a".as_slice()));
+        assert_eq!(settled(&read, (2 << 20) + 4096), (2 << 20) + 4096);
         let lengths: Vec<usize> = drained(ingress)
             .iter()
             .map(|arrival| arrival.line.as_ref().map_or(0, Vec::len))
             .collect();
-        assert_eq!(lengths, [1, (2 << 20) - 3, 4]);
+        assert_eq!(lengths, [(2 << 20) - 3, 4095, 4]);
     }
 
     /// A reader that hands out `first` and then panics.
@@ -684,7 +691,7 @@ mod tests {
             dropped,
         );
         let ingress = Ingress::start(BufReader::with_capacity(4096, input)).unwrap();
-        settled(&read, 257 * 4096);
+        assert_eq!(settled(&read, 257 * 4096), 257 * 4096);
         drop(ingress);
         assert!(
             ended.recv_timeout(Duration::from_secs(10)).is_ok(),
@@ -692,8 +699,8 @@ mod tests {
         );
     }
 
-    /// The bytes `read` counts once they reach `at_least` and then stay the same for five readings 20 ms apart; a
-    /// count that has not reached `at_least` after 10 s fails the test.
+    /// The bytes `read` counts once they reach `at_least` and then stay the same for five readings 20 ms apart. A count
+    /// that has not reached `at_least` after 10 s fails the test, and so does one that never holds still.
     fn settled(read: &AtomicUsize, at_least: usize) -> usize {
         let deadline = Instant::now() + Duration::from_secs(10);
         let (mut last, mut same) = (usize::MAX, 0);
@@ -706,7 +713,11 @@ mod tests {
                 return now;
             }
         }
-        panic!("the ingress read {last} bytes, short of {at_least}");
+        assert!(
+            last >= at_least,
+            "the ingress read {last} bytes, short of {at_least}"
+        );
+        panic!("the ingress was still reading at {last} bytes");
     }
 
     /// Every arrival of `ingress`, taken on a thread of its own so that an ingress that never hands one over fails

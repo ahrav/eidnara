@@ -495,8 +495,7 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
 /// the input, 1 once it answered a request during which the daemon was lost, and 3 where it cannot serve: its
 /// runtime, its log's writer thread or the thread that reads its input does not start, or a read of its input or a
 /// write of its output fails. A thread of its own reads the input's lines as they arrive, so the gateway sheds a
-/// Find or a Read that waited, from the instant that thread read it, past its client's cutoff: the line is checked
-/// as every line is and, past its checks, answered `unavailable` with no call. It reaches the daemon whose
+/// line whose client gave it up, as `portable_gateway::serve_arrivals` states. It reaches the daemon whose
 /// connection file the default data root names, and never starts one; with no data root, Bind answers
 /// `daemon_unreachable`, and the log says so as its first line.
 fn gateway_serve(scan_bound: usize) -> i32 {
