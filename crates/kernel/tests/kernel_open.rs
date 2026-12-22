@@ -539,6 +539,12 @@ fn a_first_open_cut_inside_a_commit_of_the_bootstrap_leaves_a_family_the_next_op
         let mut conn = Connection::open(core_path(&root)).unwrap();
         apply_kernel_schema(&mut conn, INCARNATION, 1_000).unwrap();
         drop(conn);
+        // The bootstrap makes the file for its owner alone, and takes an existing one of that mode only.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(core_path(&root), fs::Permissions::from_mode(0o600)).unwrap();
+        }
         let mut main = fs::read(core_path(&root)).unwrap();
         let pages = u32::try_from(main.len() / 4096).unwrap();
         let journal = match cut {
