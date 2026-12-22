@@ -2281,6 +2281,25 @@ describe("Pi daemon transport across runtime teardown", () => {
             offers: { b: null, unprompted: null, tag: "/tag" },
         },
         {
+            row: "rewound",
+            order: "the order of row spent with the clock stepped back in the run, ahead of its two inputs",
+            steps: [
+                ...STARTED,
+                typedAt(5, "Prompt a."),
+                typedAt(6, "/b"),
+                { queued: true },
+                stored("b", "Prompt a.", 7, 8),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                { start: 42 },
+                stored("a", "Prompt a.", 41, 43),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", b: "Prompt a.", a: null },
+        },
+        {
             row: "stranded",
             order: "a template's entry read with the plain prompt's whose take by text lets the template's marked event go",
             steps: [
