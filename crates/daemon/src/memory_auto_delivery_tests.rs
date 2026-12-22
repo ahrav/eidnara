@@ -13051,7 +13051,8 @@ async fn a_correction_keeps_its_retirement_of_an_echo_when_the_correction_of_the
 /// contest batch of
 /// [`a_question_keeps_its_contest_when_the_correction_that_replaced_the_statement_is_refused`]
 /// with the id free, in both message orders, and with the submission's
-/// commit budget spent or with the capture gate held through it. Behind the
+/// commit budget spent or with the capture gate held through the
+/// correction's publication. Behind the
 /// submission both plans are frozen and the question's holds its contest,
 /// since no plan of the pass committed the replacement; with the gate held,
 /// the question is left unpublished behind the correction's kept plan. The
@@ -13077,17 +13078,35 @@ async fn a_question_keeps_its_contest_when_the_replacing_plan_is_frozen_and_not_
         let statement = memory_id(&handler, &project, &stated(THURSDAY));
         let (messages, (correction, question), extract) =
             contest_batch(&handler, question_first).await;
-        let gate = if held {
+        // The held gate opens once the question's plan is frozen, so a
+        // question tried behind the claim the gate kept would commit in the
+        // pass.
+        let gate = held.then(|| {
             waits(&handler, Duration::from_secs(5), Duration::from_millis(200));
-            Some(hold_capture_gate(&handler))
-        } else {
+            let (gate, store, question) = (
+                hold_capture_gate(&handler),
+                Arc::clone(&store),
+                question.clone(),
+            );
+            std::thread::spawn(move || {
+                let until = Instant::now() + Duration::from_secs(10);
+                while queue_row(&store, &question).5.is_none() && Instant::now() < until {
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+                gate.release();
+            })
+        });
+        if !held {
             waits(&handler, Duration::ZERO, Duration::from_secs(5));
-            None
-        };
+        }
         drain(&handler, SECOND, "s2", &messages, extract).await;
         if let Some(gate) = gate {
-            gate.release();
+            gate.join().unwrap();
         }
+        assert!(
+            !job_outcome(&store, &correction).0 && !job_outcome(&store, &question).0,
+            "{case}: neither source is published in the pass"
+        );
         let plan = |job: &str| -> Value {
             let frozen = queue_row(&store, job)
                 .5
@@ -13238,36 +13257,43 @@ async fn sources_that_gave_way_to_one_another_are_judged_after_the_claims_they_g
     }
 }
 
-/// B1 and B2 of #1458 for each target. Stored statements of the release day
-/// and of the package manager; one batch of a correction of each and a
-/// question that contests both. A row stands at the successor id the
+/// B1 and B2 of #1458 for each target. Stored statements of the release day,
+/// of the package manager and of the integration rule; one batch of a
+/// correction of each of the first two and a question that contests all
+/// three. A row stands at the successor id the
 /// package manager's correction derives, so the Kernel refuses that
 /// correction, and the release day's correction commits. The question
 /// freezes after both: it keeps its contest of the package manager's
 /// statement, whose claim did not commit, drops its contest of the release
-/// day's, which the committed correction replaced, and commits with one
-/// dispatch and no failure.
+/// day's, which the committed correction replaced, keeps its contest of the
+/// rule, which no source claimed, and commits with one dispatch and no
+/// failure. Its work in progress that contests served statements takes the
+/// class `request`, as a contest kept by the batch gives it.
 #[tokio::test]
 async fn a_question_keeps_only_the_contests_whose_claim_did_not_commit() {
-    let both = "Did we stop cutting release branches on Thursday and stop using pnpm for installs?";
+    let all = "Did we stop cutting release branches on Thursday, using pnpm for installs and running the integration suite before every merge?";
     let yarn = "Use yarn for installs in this repository.";
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
-    let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
+    let stored = [
+        ("m0", "user", THURSDAY),
+        ("m1", "user", PNPM),
+        ("m9", "user", INTEGRATION_RULE),
+    ];
     capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
     let pnpm = memory_id(&handler, &project, &stated(PNPM));
     let messages = [
         ("m2", "user", TUESDAY),
         ("m3", "user", yarn),
-        ("m4", "user", both),
+        ("m4", "user", all),
     ];
     let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
     occupy_derived_id(&handler, &project, &jobs[1], &pnpm, Occupant::Capture);
     drain(&handler, SECOND, "s2", &messages, |text, existing| {
         let (day, manager) = (stated(THURSDAY), stated(PNPM));
-        if text == both {
+        if text == all {
             return vec![Extracted {
-                contests: ids_of(existing, &[&day, &manager]),
-                ..fact(both)
+                contests: ids_of(existing, &[&day, &manager, &stated(INTEGRATION_RULE)]),
+                ..classed(all, "current_work")
             }];
         }
         let target = if text == TUESDAY { day } else { manager };
@@ -13290,13 +13316,21 @@ async fn a_question_keeps_only_the_contests_whose_claim_did_not_commit() {
         .find(|line| line.contains(&stated(PNPM)))
         .unwrap_or_else(|| panic!("the package manager's statement is delivered: {block}"));
     assert!(
-        line.contains("; contested ") && line.ends_with(&format!(": \"{}\")", stated(both))),
+        line.contains("; contested ") && line.ends_with(&format!(": \"{}\")", stated(all))),
         "the question contests the package manager's statement: {block}"
     );
     assert!(
         block.contains(&stated(TUESDAY)) && !block.contains(&stated(THURSDAY)),
         "the release day's statement is replaced: {block}"
     );
+    let line = line_of(&block, &stated(INTEGRATION_RULE));
+    assert!(
+        line.contains("; contested ") && line.ends_with(&format!(": \"{}\")", stated(all))),
+        "the question contests the rule no source claimed: {block}"
+    );
+    let rows = memory_rows(&handler, &project);
+    let asked = rows.iter().find(|row| row.1 == stated(all)).unwrap();
+    assert_eq!(asked.3["lifetime"], "request", "{:?}", asked.3);
 }
 
 /// B1 and B3 of #1458 for two sources that gave way on one target. One
@@ -13305,58 +13339,89 @@ async fn a_question_keeps_only_the_contests_whose_claim_did_not_commit() {
 /// so the Kernel refuses the correction. Both questions freeze after it and
 /// settle as the batch settles contests: the first keeps the one record on
 /// the statement, and the second commits with no contest, so neither meets
-/// a statement the other's contest moved.
+/// a statement the other's contest moved. The same holds where the target is
+/// an assistant's echo, a row the first question's contest leaves as it
+/// stood: the second question is stored with no contest.
 #[tokio::test]
 async fn two_questions_that_gave_way_leave_one_contest_when_the_correction_is_refused() {
     let again = "Is the release cut still on Thursday?";
-    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
-    capture(
-        &handler,
-        FIRST,
-        "s1",
-        &[("m1", "user", THURSDAY)],
-        |_, _| vec![fact(THURSDAY)],
-    )
-    .await;
-    let statement = memory_id(&handler, &project, &stated(THURSDAY));
-    let messages = [
-        ("m2", "user", TUESDAY),
-        ("m3", "user", DOUBT),
-        ("m4", "user", again),
+    let of_echo = [
+        "Is the echo about the Thursday cut right?",
+        "Is the echo about the Thursday cut still right?",
     ];
-    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
-    occupy_derived_id(&handler, &project, &jobs[0], &statement, Occupant::Capture);
-    drain(&handler, SECOND, "s2", &messages, |text, existing| {
-        let targets = ids_of(existing, &[&stated(THURSDAY)]);
-        if text == TUESDAY {
-            vec![Extracted {
-                replaces: targets,
-                ..fact(TUESDAY)
-            }]
-        } else {
-            vec![Extracted {
-                contests: targets,
-                ..fact(text)
-            }]
+    for echoed in [false, true] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        let stored = [("m0", "user", THURSDAY), ("m1", "assistant", ECHO)];
+        capture(&handler, FIRST, "s1", &stored[..1], |_, _| {
+            vec![fact(THURSDAY)]
+        })
+        .await;
+        if echoed {
+            capture(&handler, FIRST, "s1", &stored[1..], |_, _| vec![fact(ECHO)]).await;
         }
-    })
-    .await;
-    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
-    let waits = (false, 1, 0, Some("reconciliation_conflict".to_owned()));
-    assert_eq!(
-        outcomes,
-        [waits, (true, 1, 0, None), (true, 1, 0, None)],
-        "the correction waits; both questions commit"
-    );
-    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
-    let line = block
-        .lines()
-        .find(|line| line.contains(&stated(THURSDAY)))
-        .unwrap_or_else(|| panic!("the statement is delivered: {block}"));
-    assert!(
-        line.contains("; contested ") && line.ends_with(&format!(": \"{}\")", stated(DOUBT))),
-        "the first question is the one record on the statement: {block}"
-    );
+        let (needle, correction, [first, second]) = if echoed {
+            (ECHO.to_owned(), MENDED, of_echo)
+        } else {
+            (stated(THURSDAY), TUESDAY, [DOUBT, again])
+        };
+        let rows = memory_rows(&handler, &project);
+        let target = &rows.iter().find(|row| row.1.contains(&needle)).unwrap().0;
+        let messages = [
+            ("m2", "user", correction),
+            ("m3", "user", first),
+            ("m4", "user", second),
+        ];
+        let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+        occupy_derived_id(&handler, &project, &jobs[0], target, Occupant::Capture);
+        drain(&handler, SECOND, "s2", &messages, |text, existing| {
+            let targets = ids_of(existing, &[&needle]);
+            if text == correction {
+                let lifetime = echoed.then_some("lasting");
+                vec![Extracted {
+                    replaces: targets,
+                    lifetime,
+                    ..fact(correction)
+                }]
+            } else {
+                vec![Extracted {
+                    contests: targets,
+                    ..fact(text)
+                }]
+            }
+        })
+        .await;
+        let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+        let waits = (false, 1, 0, Some("reconciliation_conflict".to_owned()));
+        assert_eq!(
+            outcomes,
+            [waits, (true, 1, 0, None), (true, 1, 0, None)],
+            "echoed: {echoed}: the correction waits; both questions commit"
+        );
+        let rows = memory_rows(&handler, &project);
+        let contests = |question: &str| {
+            let row = rows.iter().find(|row| row.1 == stated(question));
+            row.unwrap_or_else(|| panic!("{question} is stored: {rows:?}"))
+                .3["contests"]
+                .clone()
+        };
+        assert_eq!(
+            (contests(first), contests(second)),
+            (json!([target]), Value::Null),
+            "echoed: {echoed}: the first question holds the one record on the target"
+        );
+        if echoed {
+            continue;
+        }
+        let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+        let line = block
+            .lines()
+            .find(|line| line.contains(&stated(THURSDAY)))
+            .unwrap_or_else(|| panic!("the statement is delivered: {block}"));
+        assert!(
+            line.contains("; contested ") && line.ends_with(&format!(": \"{}\")", stated(DOUBT))),
+            "the first question is the one record on the statement: {block}"
+        );
+    }
 }
 
 /// The outcome of a capture job that waits to be extracted again after a
@@ -13615,7 +13680,8 @@ async fn the_first_of_two_sources_that_restore_one_retirement_keeps_it() {
 /// the package manager, and an assistant's observation that contests the
 /// release day. The question gave way to the correction alone, so it
 /// freezes after the correction and still ahead of the later observation,
-/// whose contest moves the release day: all three commit in one pass.
+/// whose contest moves the release day: all three commit in one pass, the
+/// question behind the correction and ahead of the observation.
 #[tokio::test]
 async fn a_source_that_gave_way_keeps_its_place_ahead_of_later_unrelated_sources() {
     let asked = "Do we still use pnpm for installs?";
@@ -13662,6 +13728,19 @@ async fn a_source_that_gave_way_keeps_its_place_ahead_of_later_unrelated_sources
     .await;
     let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
     assert_eq!(outcomes, vec![(true, 1, 0, None); 3]);
+    let [question, correction, observation] = [0, 1, 2].map(|at| committed_at(&store, &jobs[at]));
+    assert!(
+        correction < question && question < observation,
+        "the commits in order: {correction}, {question}, {observation}"
+    );
+}
+
+/// The Kernel commit sequence the capture job `job` completed on.
+fn committed_at(store: &MemoryStore, job: &str) -> i64 {
+    let read = "SELECT commit_seq FROM memory_capture_jobs WHERE job_id=?1";
+    store
+        .with_conn_for_test(|conn| conn.query_row(read, [job], |row| row.get(0)))
+        .unwrap()
 }
 
 /// B1 of #1458 for two sources that restore one further target and one of
@@ -13674,6 +13753,10 @@ async fn a_source_that_gave_way_keeps_its_place_ahead_of_later_unrelated_sources
 /// second echo to the third, so it freezes after it: a restoration the
 /// committed correction settled makes no cycle, the Kernel refuses the
 /// third, and the second keeps its contest of the second echo and commits.
+/// With the first correction refused as well, the second and the third both
+/// restore the first echo, and neither waits on the other for it: the third
+/// still freezes first, and the second keeps that contest and retires the
+/// first echo.
 #[tokio::test]
 async fn a_source_waits_for_the_claim_it_gave_way_to_and_not_for_a_shared_restoration() {
     let again = "Release branches get cut from main each Thursday.";
@@ -13681,7 +13764,8 @@ async fn a_source_waits_for_the_claim_it_gave_way_to_and_not_for_a_shared_restor
     let asked = "Do release branches still get cut from main each Thursday?";
     let doubt = "Is the echo about the Thursday cut right?";
     let doubting = format!("{moved_again} {doubt}");
-    for retires in [true, false] {
+    for (retires, first_refused) in [(true, false), (false, false), (true, true)] {
+        let case = format!("retires: {retires}, first refused: {first_refused}");
         let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
         capture(
             &handler,
@@ -13693,11 +13777,9 @@ async fn a_source_waits_for_the_claim_it_gave_way_to_and_not_for_a_shared_restor
         .await;
         let echoes = [("m2", "assistant", ECHO), ("m3", "assistant", again)];
         capture(&handler, FIRST, "s1", &echoes, |text, _| vec![fact(text)]).await;
-        let second = memory_rows(&handler, &project)
-            .into_iter()
-            .find(|row| row.1.contains(again))
-            .unwrap()
-            .0;
+        let rows = memory_rows(&handler, &project);
+        let row_of = |text: &str| rows.iter().find(|row| row.1.contains(text)).unwrap();
+        let (echo, second) = (row_of(ECHO).0.clone(), row_of(again).0.clone());
         let middle = format!("{MOVED} {asked}");
         let last = if retires {
             moved_again
@@ -13710,6 +13792,9 @@ async fn a_source_waits_for_the_claim_it_gave_way_to_and_not_for_a_shared_restor
             ("m6", "user", last),
         ];
         let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+        if first_refused {
+            occupy_derived_id(&handler, &project, &jobs[0], &echo, Occupant::Capture);
+        }
         occupy_derived_id(&handler, &project, &jobs[2], &second, Occupant::Capture);
         drain(&handler, SECOND, "s2", &messages, |text, existing| {
             let id = |needles: &[&str]| ids_of(existing, needles);
@@ -13747,9 +13832,15 @@ async fn a_source_waits_for_the_claim_it_gave_way_to_and_not_for_a_shared_restor
         })
         .await;
         let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+        let first = if first_refused {
+            waits_again()
+        } else {
+            (true, 1, 0, None)
+        };
         assert_eq!(
             outcomes,
-            [(true, 1, 0, None), (true, 1, 0, None), waits_again()]
+            [first, (true, 1, 0, None), waits_again()],
+            "{case}"
         );
         let question = memory_rows(&handler, &project)
             .into_iter()
@@ -13758,8 +13849,13 @@ async fn a_source_waits_for_the_claim_it_gave_way_to_and_not_for_a_shared_restor
         assert_eq!(
             question.3["contests"],
             json!([second]),
-            "{retires}: {:?}",
+            "{case}: {:?}",
             question.3
+        );
+        let served = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        assert!(
+            served.iter().all(|row| !row.0.contains(ECHO)),
+            "{case}: no served row holds the first echo: {served:?}"
         );
     }
 }
@@ -13930,33 +14026,62 @@ async fn a_source_behind_a_claim_kept_on_a_backoff_is_published_in_the_pass() {
 /// further target, which the first correction's claim released, so its
 /// restored links name the row. Only the earlier message moved the row, so
 /// the repeat is kept and meets the move: its source waits to be extracted
-/// again, and the user's later words are not dropped.
+/// again, and the user's later words are not dropped. The same holds where
+/// the repeating source also asks about the package manager and so freezes
+/// behind a later correction of it: that commit moved the package manager's
+/// statement alone, and the repeat still meets the earlier message's move.
 #[tokio::test]
 async fn a_repeat_of_a_row_only_an_earlier_message_moved_meets_the_move() {
-    let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
-    let stored = [("m0", "user", THURSDAY), ("m1", "assistant", ECHO)];
-    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
-    let messages = [
-        ("m2", "user", TUESDAY),
-        ("m3", "user", THURSDAY),
-        ("m4", "user", MENDED),
-    ];
-    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
-    drain(&handler, SECOND, "s2", &messages, |text, existing| {
-        let day = ids_of(existing, &[&stated(THURSDAY)]);
-        let (quote, replaces, duplicate_of) = match text {
-            TUESDAY => (TUESDAY, day, None),
-            THURSDAY => (THURSDAY, Vec::new(), day.into_iter().next()),
-            _ => (MENDED, ids_of(existing, &[ECHO, &stated(THURSDAY)]), None),
+    let asked = "Do we still use pnpm for installs?";
+    let yarn = "Use yarn for installs in this repository.";
+    let asking = format!("{asked} {THURSDAY}");
+    for behind in [false, true] {
+        let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
+        let (other, repeating, last) = if behind {
+            (("m1", "user", PNPM), asking.as_str(), yarn)
+        } else {
+            (("m1", "assistant", ECHO), THURSDAY, MENDED)
         };
-        vec![Extracted {
-            replaces,
-            duplicate_of,
-            ..classed(quote, "lasting")
-        }]
-    })
-    .await;
-    assert_eq!(job_outcome(&store, &jobs[1]), waits_again());
+        let stored = [("m0", "user", THURSDAY), other];
+        capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+        let messages = [
+            ("m2", "user", TUESDAY),
+            ("m3", "user", repeating),
+            ("m4", "user", last),
+        ];
+        let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+        drain(&handler, SECOND, "s2", &messages, |text, existing| {
+            let day = ids_of(existing, &[&stated(THURSDAY)]);
+            let repeat = Extracted {
+                duplicate_of: day.first().cloned(),
+                ..classed(THURSDAY, "lasting")
+            };
+            match text {
+                TUESDAY => vec![replacing(TUESDAY, &day[0])],
+                THURSDAY => vec![repeat],
+                MENDED => vec![Extracted {
+                    replaces: ids_of(existing, &[ECHO, &stated(THURSDAY)]),
+                    ..classed(MENDED, "lasting")
+                }],
+                _ if text == yarn => {
+                    vec![replacing(yarn, &ids_of(existing, &[&stated(PNPM)])[0])]
+                }
+                _ => vec![
+                    Extracted {
+                        contests: ids_of(existing, &[&stated(PNPM)]),
+                        ..fact(asked)
+                    },
+                    repeat,
+                ],
+            }
+        })
+        .await;
+        assert_eq!(
+            job_outcome(&store, &jobs[1]),
+            waits_again(),
+            "behind a later commit: {behind}"
+        );
+    }
 }
 
 /// A repeat adds nothing,
@@ -13967,7 +14092,8 @@ async fn a_repeat_of_a_row_only_an_earlier_message_moved_meets_the_move() {
 /// after the correction. A contest leaves the note as it is, and a
 /// correction moved it, so the question's repeat keeps the user's words as a
 /// fact of their own: both sources commit in the pass and the words are
-/// stored.
+/// stored. Words the user passes on from another source that repeat the
+/// corrected note add nothing: no row holds them.
 #[tokio::test]
 async fn a_repeat_of_a_note_a_later_plan_contested_or_replaced_is_kept() {
     let (asked, yarn) = (
@@ -13976,7 +14102,11 @@ async fn a_repeat_of_a_note_a_later_plan_contested_or_replaced_is_kept() {
     );
     let doubt = "Does the integration suite still take four minutes on CI?";
     let slower = "The integration suite takes about six minutes on CI now.";
-    for replaced in [false, true] {
+    for (replaced, speaker) in [
+        (false, Voice::User),
+        (true, Voice::User),
+        (true, Voice::Other),
+    ] {
         let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
         let stored = [("m0", "assistant", ASSISTANT_NOTE), ("m1", "user", PNPM)];
         capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
@@ -14023,22 +14153,31 @@ async fn a_repeat_of_a_note_a_later_plan_contested_or_replaced_is_kept() {
                 },
                 Extracted {
                     duplicate_of: repeat,
+                    speaker,
                     ..classed(ASSISTANT_NOTE, "lasting")
                 },
             ]
         })
         .await;
+        let own_words = matches!(speaker, Voice::User);
         let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
         assert_eq!(
             outcomes,
             vec![(true, 1, 0, None); 2],
-            "replaced: {replaced}"
+            "replaced: {replaced}, the user's own words: {own_words}"
         );
         let rows = memory_rows(&handler, &project);
-        assert!(
-            rows.iter().any(|row| row.1 == stated(ASSISTANT_NOTE)),
-            "{rows:?}"
-        );
+        if own_words {
+            assert!(
+                rows.iter().any(|row| row.1 == stated(ASSISTANT_NOTE)),
+                "{rows:?}"
+            );
+        } else {
+            assert!(
+                rows.iter().all(|row| !row.1.contains(ASSISTANT_NOTE)),
+                "{rows:?}"
+            );
+        }
     }
 }
 
@@ -14048,58 +14187,71 @@ async fn a_repeat_of_a_note_a_later_plan_contested_or_replaced_is_kept() {
 /// asks about the release day, and a second question about the release day.
 /// Rows stand at both corrections' derived ids. Both questions gave way and
 /// keep their contests behind the frozen claim; the next drain refuses both
-/// corrections, and the second question's contest is delivered.
+/// corrections, and the second question's contest is delivered. With the
+/// budget unspent the Kernel refuses both corrections in the pass, and the
+/// contest of the refused second source stands no more than a frozen one:
+/// the second question's contest is delivered.
 #[tokio::test]
 async fn a_frozen_plans_contest_leaves_a_later_source_its_contest() {
     let yarn = "Use yarn for installs in this repository.";
     let asked = "Do release branches still get cut on Thursday?";
-    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
-    let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
-    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
-    let ids = [stated(THURSDAY), stated(PNPM)].map(|text| memory_id(&handler, &project, &text));
-    let first = format!("{yarn} {DOUBT}");
-    let messages = [
-        ("m2", "user", TUESDAY),
-        ("m3", "user", first.as_str()),
-        ("m4", "user", asked),
-    ];
-    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
-    for (job, target) in jobs.iter().zip(&ids) {
-        occupy_derived_id(&handler, &project, job, target, Occupant::Capture);
-    }
-    waits(&handler, Duration::ZERO, Duration::from_secs(5));
-    drain(&handler, SECOND, "s2", &messages, |text, existing| {
-        let day = ids_of(existing, &[&stated(THURSDAY)]);
-        let manager = ids_of(existing, &[&stated(PNPM)]);
-        match text {
-            TUESDAY => vec![replacing(TUESDAY, &day[0])],
-            _ if text == asked => vec![Extracted {
-                contests: day,
-                ..fact(asked)
-            }],
-            _ => vec![
-                replacing(yarn, &manager[0]),
-                Extracted {
-                    contests: day,
-                    ..fact(DOUBT)
-                },
-            ],
+    for spent in [true, false] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
+        capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+        let ids = [stated(THURSDAY), stated(PNPM)].map(|text| memory_id(&handler, &project, &text));
+        let first = format!("{yarn} {DOUBT}");
+        let messages = [
+            ("m2", "user", TUESDAY),
+            ("m3", "user", first.as_str()),
+            ("m4", "user", asked),
+        ];
+        let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+        for (job, target) in jobs.iter().zip(&ids) {
+            occupy_derived_id(&handler, &project, job, target, Occupant::Capture);
         }
-    })
-    .await;
-    production_waits(&handler);
-    let next = json!({"method": "memory.capture.next", "session_id": "s2", "model": "custom-native/model"});
-    handler
-        .handle_native_capture_next(test_route(SECOND), &next)
+        if spent {
+            waits(&handler, Duration::ZERO, Duration::from_secs(5));
+        }
+        drain(&handler, SECOND, "s2", &messages, |text, existing| {
+            let day = ids_of(existing, &[&stated(THURSDAY)]);
+            let manager = ids_of(existing, &[&stated(PNPM)]);
+            match text {
+                TUESDAY => vec![replacing(TUESDAY, &day[0])],
+                _ if text == asked => vec![Extracted {
+                    contests: day,
+                    ..fact(asked)
+                }],
+                _ => vec![
+                    replacing(yarn, &manager[0]),
+                    Extracted {
+                        contests: day,
+                        ..fact(DOUBT)
+                    },
+                ],
+            }
+        })
         .await;
-    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
-    assert_eq!(outcomes, [waits_again(), waits_again(), (true, 1, 0, None)]);
-    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
-    let line = line_of(&block, &stated(THURSDAY));
-    assert!(
-        line.ends_with(&format!(": \"{}\")", stated(asked))),
-        "{block}"
-    );
+        if spent {
+            production_waits(&handler);
+            let next = json!({"method": "memory.capture.next", "session_id": "s2", "model": "custom-native/model"});
+            handler
+                .handle_native_capture_next(test_route(SECOND), &next)
+                .await;
+        }
+        let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+        assert_eq!(
+            outcomes,
+            [waits_again(), waits_again(), (true, 1, 0, None)],
+            "budget spent: {spent}"
+        );
+        let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+        let line = line_of(&block, &stated(THURSDAY));
+        assert!(
+            line.ends_with(&format!(": \"{}\")", stated(asked))),
+            "budget spent: {spent}: {block}"
+        );
+    }
 }
 
 /// A source that repeats a row an earlier message
@@ -14305,6 +14457,17 @@ async fn the_earliest_source_that_waits_on_none_freezes_first() {
     .await;
     let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
     assert_eq!(outcomes, vec![(true, 1, 0, None); 4]);
+    assert!(
+        committed_at(&store, &jobs[2]) < committed_at(&store, &jobs[3]),
+        "the rule's correction commits ahead of the release day's"
+    );
+    let rows = memory_rows(&handler, &project);
+    let question = rows.iter().find(|row| row.1 == stated(ON_THURSDAY_NOTE));
+    assert_eq!(
+        question.expect("the question is stored").3["contests"],
+        json!(["mem-agent"]),
+        "the question about the note is stored with its contest"
+    );
 }
 
 /// A cycle is broken at its earliest member, wherever the walk enters it. One
