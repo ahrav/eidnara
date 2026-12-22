@@ -1653,7 +1653,8 @@ mod tests {
 
     /// The rows a matching page holds ahead of its encoding stay within the byte budget, one batch and one row,
     /// where their payloads are short and another text of theirs is long: 40 memories of a 500,000-byte kind of
-    /// two-byte characters, 40 of a 500,000-byte domain, and 1,500 of an 8,000-byte lineage. The pages, each read
+    /// two-byte characters, 40 of a 500,000-byte domain, 1,500 of an 8,000-byte lineage, and 8,192, as many as one
+    /// walk tests, of a 16,384-byte kind: 134 MB of kinds behind payloads of 35 bytes. The pages, each read
     /// behind the `next` the encoder answers, serve every memory once, newest first. A page that sizes its reads by
     /// the payloads alone holds all the rows at once and serves the same pages; and one that reads them all and
     /// keeps the first of them fails on the oldest memory, whose payload does not decode while the first page is
@@ -1668,10 +1669,12 @@ mod tests {
 
         let (kind, domain) = ("é".repeat(250_000), "d".repeat(500_000));
         let lineage = "l".repeat(8_000);
+        let many = "k".repeat(16_384);
         for (count, per_commit, kind, domain, lineage) in [
             (40, 1, kind.as_str(), MEMORY_DOMAIN, "lineage"),
             (40, 1, "PROJECT_RULES", domain.as_str(), "lineage"),
             (1_500, 250, "PROJECT_RULES", MEMORY_DOMAIN, lineage.as_str()),
+            (MAX_READ_ROWS, 256, many.as_str(), MEMORY_DOMAIN, "lineage"),
         ] {
             let directory = tempfile::tempdir().unwrap();
             let store = KernelStore::open(directory.path()).unwrap();
@@ -1750,6 +1753,97 @@ mod tests {
             let newest_first: Vec<String> =
                 (ids.chunks(per_commit).rev().flatten()).cloned().collect();
             assert_eq!(served, newest_first);
+        }
+    }
+
+    /// A page reads no further candidate once the text of its rows has passed its byte budget, and reads on where
+    /// that text meets the budget exactly. Eighteen memories in commits of their own: the sixteen newest have a kind
+    /// of 500,000 bytes, so the first read by id takes them and no seventeenth; the seventeenth's kind is cut so that
+    /// the seventeen rows' texts are the budget exactly, or one byte more; and the oldest, with 400,000 bytes of
+    /// payload beside its kind, is too long for the read that takes the seventeenth. A row's text is summed here
+    /// from what the test wrote: its payload's JSON, its kind, its scope, and its registry row's id, kind
+    /// (`decision`), domain, source kind and lineage. At the budget exactly the page reads the eighteenth; one byte
+    /// past it the page ends at the seventeenth and answers its position.
+    #[test]
+    fn a_matching_page_reads_on_at_its_text_budget_and_ends_one_byte_past_it() {
+        use crate::kernel_route_fixtures::{
+            MEMORY_DOMAIN, admission, ensure_domain, ensure_route_scope, intent,
+            memory_decision_spec,
+        };
+        use kernel::{DecisionSpec, EventKind, SourceClass, TaintClass};
+
+        fn text(spec: &DecisionSpec) -> usize {
+            serde_json::to_vec(&spec.payload).unwrap().len()
+                + spec.decision_kind.len()
+                + spec.scope_id.as_ref().unwrap().len()
+                + spec.object_id.len()
+                + "decision".len()
+                + spec.domain_id.len()
+                + spec.source_kind.len()
+                + spec.source_id.len()
+        }
+
+        let long_kind = "k".repeat(500_000);
+        for past in [0, 1] {
+            let directory = tempfile::tempdir().unwrap();
+            let store = KernelStore::open(directory.path()).unwrap();
+            let project = ProjectBinding::new(directory.path());
+            for number in (1..=18).rev() {
+                let object_id = format!("memory-{number:02}");
+                let written = store.commit(intent(&object_id), |envelope| {
+                    ensure_domain(envelope, MEMORY_DOMAIN)?;
+                    let (_, scope_id) = ensure_route_scope(envelope, directory.path())?;
+                    let of = |kind: &str, summary: &str| {
+                        memory_decision_spec(&object_id, &scope_id, kind, summary)
+                    };
+                    let spec = match number {
+                        18 => of(&long_kind, &format!("needle {}", "z".repeat(400_000))),
+                        17 => {
+                            let sixteen = 16 * text(&of(&long_kind, "needle"));
+                            let rest =
+                                MAX_READ_ROW_BYTES + past - sixteen - text(&of("", "needle"));
+                            assert!(0 < rest && rest < 500_000, "{rest}");
+                            of(&"k".repeat(rest), "needle")
+                        }
+                        _ => of(&long_kind, "needle"),
+                    };
+                    envelope.insert_decision(spec)?;
+                    envelope.record_admission(admission(
+                        &object_id,
+                        EventKind::Other,
+                        None,
+                        (SourceClass::ExplicitUser, TaintClass::UserExplicit),
+                    ))?;
+                    Ok(String::new())
+                });
+                written.unwrap();
+            }
+            let matching = Matching {
+                terms: portable_contract::TermMatcher::new("needle"),
+                domain_id: MEMORY_DOMAIN.to_owned(),
+                max_rows: MAX_READ_ROWS,
+            };
+            let (page, next) = matching_page(
+                &store,
+                &project,
+                Surface::ExplicitSearch,
+                None,
+                None,
+                &matching,
+                &EvalBudget::unbounded(),
+            )
+            .unwrap();
+            let served: Vec<&str> = (page.rows.iter())
+                .map(|(row, _)| row.object.object_id.as_str())
+                .collect();
+            let expected: Vec<String> = (1..=18 - past)
+                .map(|number| format!("memory-{number:02}"))
+                .collect();
+            assert_eq!(served, expected, "{past} past the budget");
+            if past == 1 {
+                let next = next.map(|next| next.object_id);
+                assert_eq!(next.as_deref(), Some("memory-17"));
+            }
         }
     }
 

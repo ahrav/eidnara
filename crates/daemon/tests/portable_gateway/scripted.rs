@@ -1150,7 +1150,8 @@ async fn a_budget_that_ends_after_a_page_is_partial_with_deadline() {
 /// F2: the scan sends the position a truncated page answers as the next page's, whatever rows the page holds: a
 /// commit with no object, behind a page with a row and behind pages with none, the first page among them. A row of
 /// that commit is still to come. The stop rule compares the rows held with that position's commit, so a page that
-/// ends its answer in the held row's commit and answers an older one settles the scan.
+/// ends its answer in the held row's commit and answers an older one settles the scan, and so does a page with no row
+/// that answers an older commit behind a page that ended in the held row's commit.
 #[tokio::test]
 async fn a_scan_reads_on_from_the_position_a_page_answers() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -1188,6 +1189,16 @@ async fn a_scan_reads_on_from_the_position_a_page_answers() {
     let found = fixture.find(&find_request(&handle, "alpha", 1, 1000)).await;
     assert_eq!(found, answer(vec![result("m-9")], complete()));
     assert_eq!(fixture.calls().len(), 3, "one page read");
+
+    fixture.script(vec![
+        read(0, page(one(9, "alpha"), true)),
+        read(0, page_to(vec![], 5, "")),
+        lookup(0, &["m-9"]),
+        heads(0, &["m-9"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 1, 1000)).await;
+    assert_eq!(found, answer(vec![result("m-9")], complete()));
+    assert_eq!(fixture.calls().len(), 4, "two pages read and no third");
 }
 
 /// F2, PC5: a page with no row that answers a position is a page read, so a deadline that ends the next page's call

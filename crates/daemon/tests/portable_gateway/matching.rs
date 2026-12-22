@@ -328,3 +328,57 @@ async fn the_scan_bound_counts_the_memories_that_hold_a_term() {
     let half = every_row.find("halfterm rareterm", 2).await.0;
     assert_eq!(half, answer([290, 292], scan_bound()));
 }
+
+/// The stop rule where rows share a commit: the scan vouches for the rows it holds only against a position, or a
+/// first row past its bound, of an older commit than each of them, and reads on where a row of a held row's commit
+/// could follow. The memories 1 and 2 stand in one commit, the newest, and the memory 0 in an older one; each holds
+/// `twinterm`, and the scan is served 1 ahead of 2. Under a bound of one row the first row past it, 2, is of the held
+/// row's commit: `scan_bound`. Under a bound of two it is 0, of an older commit than both: `complete`. Then a page
+/// that its cap ends inside a commit: 600 memories of `pageterm` in commits of 256, so the first page of 512 rows
+/// ends inside the oldest commit, at the memory 170, and holds the memory 100 of both terms; the memory 200, of both
+/// terms and of that commit, is still to come. At limit 1 the scan holds its limit behind the first page and reads
+/// the second, which a scan that stops with no test of the held row's commit does not.
+#[tokio::test]
+async fn a_scan_holds_no_stop_inside_the_commit_of_a_row_it_holds() {
+    let daemon = Daemon::start().await;
+    memories(&daemon, 0..1, 1, |_| "twinterm".to_owned()).await;
+    memories(&daemon, 1..3, 2, |_| "twinterm".to_owned()).await;
+    for (bound, limit, keys, report) in [
+        (1, 1, vec![1], scan_bound()),
+        (1, 2, vec![1], scan_bound()),
+        (2, 1, vec![1], complete()),
+        (2, 2, vec![1, 2], complete()),
+        (3, 2, vec![1, 2], complete()),
+    ] {
+        let asking = Asker::bound(&daemon, false, bound).await;
+        let (found, pages) = asking.find("twinterm", limit).await;
+        assert_eq!(found, answer(keys, report), "bound {bound}, limit {limit}");
+        assert_eq!(pages, (1, 0), "bound {bound}, limit {limit}");
+    }
+
+    memories(&daemon, 3..603, COMMIT_ROWS, |index| {
+        let both = if index == 100 || index == 200 {
+            " deepterm"
+        } else {
+            ""
+        };
+        format!("pageterm{both}")
+    })
+    .await;
+    let asking = Asker::bound(&daemon, false, usize::MAX).await;
+    for (query, limit, keys, pages) in [
+        // The first page ends at the memory 170, in the commit of the memories 3 to 258, which holds 100 and 200.
+        ("pageterm deepterm", 1, vec![100], (2, 0)),
+        ("pageterm deepterm", 2, vec![100, 200], (2, 0)),
+        // The newest commit holds the memories 515 to 602, and the first page ends in an older one.
+        ("pageterm", 1, vec![515], (1, 0)),
+    ] {
+        let (found, read) = asking.find(query, limit).await;
+        assert_eq!(
+            found,
+            answer(keys, complete()),
+            "{query:?} at limit {limit}"
+        );
+        assert_eq!(read, pages, "{query:?} at limit {limit}");
+    }
+}

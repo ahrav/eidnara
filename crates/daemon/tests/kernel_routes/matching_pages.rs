@@ -757,44 +757,55 @@ async fn a_walk_cut_at_its_bound_answers_the_commit_it_did_not_test_and_no_id() 
     daemon.handler.shutdown().await.unwrap();
 }
 
-/// A walk whose tested payloads pass 64 MiB ends before the next commit, and its page answers that commit: of 70
-/// decisions that store 1,000,029 bytes each, in commits of their own, the 67 newest stay within 67,108,864 bytes and
-/// the 68th passes them, so the first page tests 68, holds no row and answers the 69th, and the page behind it serves
-/// the one older row that holds the needle.
+/// A walk whose tested payloads pass 64 MiB ends before the next commit, and its page answers that commit; payloads
+/// that meet the 64 MiB exactly do not end it. Decisions in commits of their own, newest first: 64 that store
+/// 1,048,576 bytes each, 67,108,864 together, then a short one, then 64 that store 67,108,865 bytes together, then
+/// the one row that holds the needle. The first page tests the 64, which meet the bound, and so the short one,
+/// holds no row and answers the commit behind the short one: a bound one byte lower answers the short one's. The
+/// second tests the next 64, which pass the bound by one byte, holds no row and answers the oldest row's commit: a
+/// bound one byte higher tests that row too and serves it. The third page serves that row.
 #[tokio::test]
 async fn a_walk_cut_at_its_payload_bytes_answers_the_commit_it_did_not_test() {
+    const MIB: usize = 1024 * 1024;
     let (daemon, _, scope_id) = project_store().await;
     let store = daemon.store();
     let needle = decision("the-oldest", DOMAIN, &scope_id, "a needle", "");
     commit_admitted(&store, "the-oldest", vec![needle]);
-    let half = "z".repeat(500_000);
-    let mut commits = Vec::new();
-    for index in 0..70 {
-        let id = format!("large-{index:02}");
-        let large = decision(&id, DOMAIN, &scope_id, &half, &half);
-        assert_eq!(serde_json::to_vec(&large.payload).unwrap().len(), 1_000_029);
-        commit_admitted(&store, &id, vec![large]);
-        commits.push(daemon.tip());
+    let oldest = daemon.tip();
+    // A decision whose stored payload is `bytes` bytes: two texts and the 29 bytes of JSON around them.
+    let sized = |id: &str, bytes: usize| {
+        let summary = "z".repeat(bytes / 2);
+        let rationale = "z".repeat(bytes - bytes / 2 - 29);
+        let large = decision(id, DOMAIN, &scope_id, &summary, &rationale);
+        assert_eq!(serde_json::to_vec(&large.payload).unwrap().len(), bytes);
+        commit_admitted(&store, id, vec![large]);
+    };
+    sized("older-00", MIB + 1);
+    for index in 1..64 {
+        sized(&format!("older-{index:02}"), MIB);
+    }
+    let behind_the_short_one = daemon.tip();
+    let short = decision("the-short-one", DOMAIN, &scope_id, "a thread", "");
+    commit_admitted(&store, "the-short-one", vec![short]);
+    for index in 0..64 {
+        sized(&format!("newer-{index:02}"), MIB);
     }
     let as_of = daemon.tip();
-    let first = matching_request(&daemon.project, "needle", as_of, None, None);
-    let first = daemon.call(daemon.route, first).await;
-    let cut = json!({"created_commit_seq": commits[70 - 69], "object_id": ""});
-    assert_eq!(
-        (&first["rows"], &first["truncated"], &first["next"]),
-        (&json!([]), &json!(true), &cut)
-    );
-    let second = matching_request(&daemon.project, "needle", as_of, Some(&cut), None);
-    let second = daemon.call(daemon.route, second).await;
-    let served: Vec<(i64, String)> = second["rows"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(position)
-        .collect();
-    assert_eq!(second["truncated"], false);
-    assert_eq!(served.len(), 1);
-    assert_eq!(served[0].1, "the-oldest");
+    let mut before = None;
+    for cut in [behind_the_short_one, oldest] {
+        let request = matching_request(&daemon.project, "needle", as_of, before.as_ref(), None);
+        let page = daemon.call(daemon.route, request).await;
+        let cut = json!({"created_commit_seq": cut, "object_id": ""});
+        assert_eq!(
+            (&page["rows"], &page["truncated"], &page["next"]),
+            (&json!([]), &json!(true), &cut)
+        );
+        before = Some(cut);
+    }
+    let last = matching_request(&daemon.project, "needle", as_of, before.as_ref(), None);
+    let last = daemon.call(daemon.route, last).await;
+    assert_eq!(last["truncated"], false);
+    assert_eq!(served_order(&last), ["the-oldest"]);
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -1061,28 +1072,49 @@ async fn a_payload_that_does_not_decode_fails_the_matching_page_that_reaches_its
     daemon.handler.shutdown().await.unwrap();
 }
 
-/// A stored payload past the wire's frame, which no commit writes, is not read by the walk and is kept for the read
-/// by id: on a row the surface serves, the matching page fails as the plain page does, though the payload decodes
-/// and holds no term, and on a row the surface hides it fails neither.
+/// A stored payload one byte past the wire's frame, which no commit writes, is not read by the walk and is kept for
+/// the read by id: on a row the surface serves, the matching page fails as the plain page does, though the payload
+/// decodes and holds no term, and on a row the surface hides it fails neither. A payload of the frame's length
+/// exactly is read and tested: on the served row, which then holds no term, the matching page serves the one other
+/// row that holds the needle.
 #[tokio::test]
 async fn a_payload_past_the_frame_fails_the_matching_page_of_a_served_row_alone() {
     let (daemon, value, scope_id) = project_store().await;
     commit_range_scope(&daemon.store(), &value);
     commit_hidden(&daemon, &scope_id, "hidden", 1);
     commit_rows(&daemon, &scope_id, "rows", 4);
-    let payload = serde_json::to_vec(&DecisionPayload {
-        summary: "z".repeat(daemon::dispatch::MAX_WIRE_BODY_BYTES),
-        rationale: String::new(),
-    })
-    .unwrap();
+    // A payload of `bytes` bytes: its summary and the 29 bytes of JSON around its two texts.
+    let stored = |bytes: usize| {
+        let payload = serde_json::to_vec(&DecisionPayload {
+            summary: "z".repeat(bytes - 29),
+            rationale: String::new(),
+        });
+        let payload = payload.unwrap();
+        assert_eq!(payload.len(), bytes);
+        payload
+    };
+    let frame = daemon::dispatch::MAX_WIRE_BODY_BYTES;
     let connection = core_connection(&daemon);
     let longer = "UPDATE decisions SET decision_payload=?1 WHERE object_id=?2";
-    for (object_id, fails) in [("hidden-00000", false), ("rows-00000", true)] {
-        let changed = connection.execute(longer, rusqlite::params![payload, object_id]);
+    for (object_id, bytes, fails) in [
+        ("hidden-00000", frame + 1, false),
+        ("rows-00000", frame, false),
+        ("rows-00000", frame + 1, true),
+    ] {
+        let changed = connection.execute(longer, rusqlite::params![stored(bytes), object_id]);
         assert_eq!(changed.unwrap(), 1, "{object_id}");
+        let tip = daemon.tip();
+        if bytes == frame {
+            // The payload still counts toward the walk's 64 MiB, so the walk ends behind its commit and further
+            // pages follow.
+            let pages = matching_pages(&daemon, "needle", tip, tip, ASKINGS[1]).await;
+            let served: Vec<(i64, String)> = rows_of(&pages).iter().map(position).collect();
+            assert_eq!(served.len(), 1);
+            assert_eq!(served[0].1, "rows-00002");
+            continue;
+        }
         let plain = daemon.read("explicit_search", None).await;
         assert_eq!(plain["state"]["kind"] != "available", fails, "{object_id}");
-        let tip = daemon.tip();
         if fails {
             let request = matching_request(&daemon.project, "needle", tip, None, None);
             let page = daemon.call(daemon.route, request).await;
