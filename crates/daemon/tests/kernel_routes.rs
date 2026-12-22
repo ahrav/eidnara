@@ -1877,8 +1877,9 @@ async fn a_route_bound_through_a_symlink_stays_on_the_project_it_was_bound_to() 
     daemon.handler.shutdown().await.unwrap();
 }
 
-/// Both callers of the binding's check take the two spellings the route holds and refuse a third one
-/// of the same directory, each with its own refusal.
+/// Both callers of the binding's check take the two spellings the route holds and refuse every other,
+/// each with its own refusal: a third spelling of the same directory, the empty string, and bytes
+/// that name another directory.
 #[tokio::test]
 async fn a_third_spelling_of_the_bound_root_is_refused() {
     let daemon = Daemon::start().await;
@@ -1891,12 +1892,20 @@ async fn a_third_spelling_of_the_bound_root_is_refused() {
     let link_to_bytes = daemon._data.path().join("link-to-bytes");
     std::os::unix::fs::symlink(&not_utf8, &link_to_bytes).unwrap();
     let with_separator = |root: &Path| PathBuf::from(format!("{}/", root.display()));
+    // The root with the case of its last name changed names another directory.
+    let other_case = real.with_file_name(real.file_name().unwrap().to_ascii_uppercase());
+    assert_ne!(other_case, real);
     for (channel, opened, accepted, refused) in [
         (
             12,
             &real,
             vec![real.clone()],
-            vec![link.clone(), with_separator(&real)],
+            vec![
+                link.clone(),
+                with_separator(&real),
+                PathBuf::new(),
+                other_case,
+            ],
         ),
         (
             13,
