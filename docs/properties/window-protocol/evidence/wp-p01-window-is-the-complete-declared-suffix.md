@@ -180,7 +180,7 @@ Tickets #1062, #1063, and #1065; PRs #1069 (head `6d527babf`) and #1070
   Pi spreads `measure` only under `inputs.eidnaraFolds`
   (`packages/pi-plugin/src/transform/pi-transform.ts:326-335`), set per run
   from the session's project configuration
-  (`packages/pi-plugin/src/index.ts:580`, `:595`). OpenCode spreads it only when
+  (`packages/pi-plugin/src/index.ts:571`, `:586`). OpenCode spreads it only when
   `compactionOff` is not `true`
   (`packages/opencode-plugin/src/hooks/context/opencode-transform-adapter.ts:397`).
 - Lead slots: Pi sets `coldLead: 1` when the first message is a compaction

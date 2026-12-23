@@ -134,7 +134,7 @@ the current candidate builder is exercised through `native_messages` and
     source changes between pages". Marker: the series completed with
     `transform_page_complete` true; `output.messages` is `messages`, length
     1, `[0]` is `member`, and the hook was never called.
-  - `hook.test.ts:275` "preserves host array and returned payload identity
+  - `hook.test.ts:273` "preserves host array and returned payload identity
     through the actual <hook|wrapper>" (2 cases).
   - `messages-transform.test.ts:293` "keeps the current host contents when the
     inner hook mutates then throws"; `:321` "does not roll back a concurrent

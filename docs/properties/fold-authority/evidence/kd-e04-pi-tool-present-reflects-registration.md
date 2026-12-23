@@ -12,7 +12,7 @@ All references are verified at `07ea883b5`, the head of #1071, which holds
 #1068 to #1071.
 
 - Registration: `setEidnaraReduceRegisteredGlobally(!compactionOff)`
-  (`packages/pi-plugin/src/index.ts:393`); the tool registry omits
+  (`packages/pi-plugin/src/index.ts:384`); the tool registry omits
   `eidnara_reduce` when `compactionOff`
   (`packages/pi-plugin/src/tools/index.ts:96`).
 - Pass fields: `reduceRegistered: !compactionOff` and

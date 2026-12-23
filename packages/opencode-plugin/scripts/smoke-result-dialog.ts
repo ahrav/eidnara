@@ -23,6 +23,7 @@ async function open(title: string, message: string) {
     const api = {
         theme: { current: { text: "#ffffff", textMuted: "#808080" } },
         ui: { dialog: { clear: () => closed++ } },
+        renderer: { getSelection: () => screen.renderer.getSelection() },
     };
     const screen = await solid.testRender(
         () => {
@@ -86,8 +87,24 @@ async function open(title: string, message: string) {
         await settled();
         return screen.renderer.getSelection()?.getSelectedText() ?? "";
     };
+    /** Where the closing line stands on the screen. */
+    const closingLine = async (): Promise<{ x: number; y: number }> => {
+        const all = (await settled()).split("\n");
+        const y = all.findIndex((row) => row.includes(CLOSING_LINE));
+        return { x: all[y]?.indexOf(CLOSING_LINE) ?? 0, y };
+    };
+    /** Presses the mouse on the text or on the closing line, and lets it go on the closing line. */
+    const releaseOnClosingLine = async (from: "text" | "line"): Promise<void> => {
+        const line = await closingLine();
+        const [first] = await rows();
+        const start = from === "line" || !first ? line : { x: first.row.search(/\S/), y: first.y };
+        await screen.mockMouse.pressDown(start.x, start.y);
+        if (from === "text") await screen.mockMouse.moveTo(line.x, line.y);
+        await screen.mockMouse.release(line.x, line.y);
+        await settled();
+    };
     const close = () => screen.renderer.destroy();
-    return { frames, text, press, copyAll, closed: () => closed, close };
+    return { frames, text, press, copyAll, releaseOnClosingLine, closed: () => closed, close };
 }
 
 /** All of the text, joined from the screens that each press of the down arrow shows. */
@@ -150,5 +167,14 @@ await short.press("RETURN");
 await short.text();
 check("enter closes the dialog once", short.closed() === 1, `closed ${short.closed()} times`);
 short.close();
+
+const clicked = await open("A click", "Nothing was written.");
+await clicked.releaseOnClosingLine("text");
+check("a drag that ends on the closing line closes nothing", clicked.closed() === 0);
+clicked.close();
+const click = await open("A click", "Nothing was written.");
+await click.releaseOnClosingLine("line");
+check("a click on the closing line closes the dialog once", click.closed() === 1);
+click.close();
 
 finish("smoke-result-dialog");

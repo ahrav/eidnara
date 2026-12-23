@@ -37,14 +37,14 @@ inputs. Any design that promotes the cache to a source inherits both facts.
 - [`activeAgentFromMessages`][activeagent] reads `info.agent` from the last
   user message. It is an argument to the live call and absent from the key.
 - The only invalidation is [`clearToolPermissionDenied`][clearperm], called
-  from the `session.deleted` handler at [hook.ts:367][hookclear]. The event
+  from the `session.deleted` handler at [hook.ts:368][hookclear]. The event
   handler dispatches `session.created`, `session.error`, `message.updated`,
   `message.removed`, `session.compacted`, and `session.deleted`
   ([event-handler.ts][evhandler]); no `permission.*` type is matched.
 - The [capture hook][capture] shares the cache: it reads the live verdict
   and, on a failed read, returns early only when a cached deny exists.
 - `deps.client` is `deps.client` of the hook's [`EidnaraDeps`][hookclient],
-  spread into the transform deps at [hook.ts:310][hookspread], so the live
+  spread into the transform deps at [hook.ts:311][hookspread], so the live
   read runs on every production pass.
 - The host consumes `todo_tool_present` in
   [`capture_todo_state_on_bust`][injection] and
@@ -343,7 +343,7 @@ reviewed implementation. The single-flight design and retention ledger follow.
   compares diagnostics with HEAD source supplied through an in-memory compiler
   host. HEAD and the working tree each report two diagnostics; there are no new
   diagnostic signatures. Both remaining errors are TS2352 and TS2493 at
-  `hook.test.ts:1299`, the preexisting `promptMock.mock.calls[0]?.[0]` assertion.
+  `hook.test.ts:1304`, the preexisting `promptMock.mock.calls[0]?.[0]` assertion.
   The tests do not have a clean typecheck result. A transient production
   `boolean | undefined` return diagnostic was fixed before package typecheck.
 - Missing evidence: Full repo checks, smoke, independent review, and shipping

@@ -37,18 +37,18 @@ At HEAD `0ff62b29a`:
 - Tool registry: `compactionOff = !isCompactionEnabled(pluginConfig)` omits
   `eidnara_reduce` (`packages/opencode-plugin/src/plugin/tool-registry.ts:38-48`;
   removed set at `:19`).
-- Hook: `compactionOff` is resolved once (`hooks/context/hook.ts:228`) and
-  threaded to the phases (`:523`, `:537`, `:597`).
+- Hook: `compactionOff` is resolved once (`hooks/context/hook.ts:226`) and
+  threaded to the phases (`:531`, `:545`, `:605`).
 - Commands: `getEidnaraBuiltinCommands(isCompactionEnabled(pluginConfig))`
-  (`packages/opencode-plugin/src/index.ts:353`) keeps every command registered
+  (`packages/opencode-plugin/src/index.ts:310`) keeps every command registered
   and swaps the description of recomp, wrapup, and flush for an
-  "Unavailable" text (`features/builtin-commands/commands.ts:18-43`). The
+  "Unavailable" text (`features/builtin-commands/commands.ts:6-31`). The
   handler refuses `/eidnara-flush`, `/eidnara-recomp`, and `/eidnara-wrapup`
   with a notification and no daemon call
-  (`hooks/context/command-handler.ts:594-602`).
+  (`hooks/context/command-handler.ts:505-513`).
 - Pi: `compactionRequested = isCompactionEnabled(config)` and Pi's own
   transform-availability gate decide `compactionOff`
-  (`packages/pi-plugin/src/index.ts:391-393` at `07ea883b5`; `:358-365` at
+  (`packages/pi-plugin/src/index.ts:382-384` at `07ea883b5`; `:349-356` at
   `0ff62b29a`).
 
 Checks at HEAD:
@@ -59,12 +59,12 @@ Checks at HEAD:
   and `an empty summarizer chain registers the compaction-off tool set`
   (`packages/opencode-plugin/src/plugin/tool-registry.test.ts:127`, `:154`).
 - `refuses /${command} without a daemon call when compaction is off`
-  (`packages/opencode-plugin/src/hooks/context/command-handler.test.ts:161`,
-  inside the loop at `:160`).
+  (`packages/opencode-plugin/src/hooks/context/command-handler.test.ts:144`,
+  inside the loop at `:143`).
 
 Citation corrections from `265df096` to HEAD: `agent-disable.ts:19-23` is now
-`:21-29`; `tool-registry.ts:34-48` is `:38-48`; `hook.ts:225` is `:228`;
-`index.ts` (Pi) `:85,341-347` is `:13,341-348` at `0ff62b29a` and
+`:21-29`; `tool-registry.ts:34-48` is `:38-48`; `hook.ts:223` is `:226`;
+`index.ts` (Pi) `:84,349-355` is `:13,349-356` at `0ff62b29a` and
 `:13,382-384` at `07ea883b5`;
 `compaction-accessor-guard.test.ts:66` is `:67`.
 
@@ -88,8 +88,8 @@ for an empty chain.
 
 ### Q: Do the refusal and command texts name the right cause under the chain clause?
 
-- Sources examined: `command-handler.ts:594-602`; `commands.ts:19-20`;
-  the refusal test at `command-handler.test.ts:161-177`.
+- Sources examined: `command-handler.ts:505-513`; `commands.ts:7-8`;
+  the refusal test at `command-handler.test.ts:144-160`.
 - Findings: No. Both texts say `compaction.enabled` is false. With an empty
   chain the setting may be absent or true, so the text names the wrong cause.
   The test pins the old text.
@@ -99,7 +99,7 @@ for an empty chain.
 
 ### Q: Is the TUI comment on config-load failure still true?
 
-- Sources examined: `packages/opencode-plugin/src/tui/index.tsx:1098-1106`;
+- Sources examined: `packages/opencode-plugin/src/tui/index.tsx:1097-1105`;
   `git show d7b330113`.
 - Findings: No, at `286ffaf81`. The comment at `:1098` there said
   `isCompactionEnabled` defaults to `true` when the config fails to load, but
@@ -136,8 +136,8 @@ answer) are KD-P04's guarantee, and their witnesses are listed here for the
 latch trail only. Pi's mode is decided in two places, verified at
 `07ea883b5`:
 
-- The boot latch `compactionOff` (`packages/pi-plugin/src/index.ts:391-393`)
-  gates `eidnara_reduce` registration (`:393`), the pass's `tool_present`
+- The boot latch `compactionOff` (`packages/pi-plugin/src/index.ts:382-384`)
+  gates `eidnara_reduce` registration (`:384`), the pass's `tool_present`
   (`:597`), eviction scheduling, which returns before any branch sync
   (`:879`), the `handBack` term (`:963`), and the assistant tag strip
   (`:987-988`).

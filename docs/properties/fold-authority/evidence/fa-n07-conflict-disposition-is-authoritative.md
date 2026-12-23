@@ -37,11 +37,11 @@ source, and package contents are equal across the three #859 slices.
   `:197-204`; tests `conflict-detector.test.ts:578-623`).
 - Consumers: server boot branches on the disposition and clears
   `pluginConfig.enabled` only on `disable`
-  (`packages/opencode-plugin/src/index.ts:177-188`);
+  (`packages/opencode-plugin/src/index.ts:144-155`);
   the Desktop warning uses it (`index.ts:217-225`;
   `plugin/conflict-warning-hook.ts:290`);
   TUI startup shows the dialog for any non-`none` result and returns only on
-  `disable` (`tui/index.tsx:1107-1117`, dialog wording `:87`); setup
+  `disable` (`tui/index.tsx:1106-1116`, dialog wording `:86`); setup
   (`packages/cli/src/commands/setup-opencode.ts:663-672`, `:422-440`); doctor
   (`packages/cli/src/commands/doctor-opencode.ts:549-599`); diagnostics
   (`packages/cli/src/lib/diagnostics-opencode.ts:542-545`); formatting
@@ -86,7 +86,7 @@ or absent observation reports native compaction as active when nothing folds.
 
 Boot reads the host's resolved configuration through `resolveCompactionForBoot`;
 if that fetch fails the file-based check runs (`index.ts:137-147`). The TUI
-re-detects against the files after a repair (`tui/index.tsx:1112-1115`).
+re-detects against the files after a repair (`tui/index.tsx:1111-1114`).
 
 ## What a test must construct
 
@@ -99,7 +99,7 @@ RPC server and sidebar stay up; the TUI startup branch under `warn`.
 
 ### Q: Is the TUI `warn` branch exercised at runtime?
 
-- Sources examined: `tui/index.tsx:1096-1119`; #899's description; the
+- Sources examined: `tui/index.tsx:1095-1118`; #899's description; the
   `tui/*.test.ts` files.
 - Findings: No. #899 records that TUI startup has no unit harness and that
   typecheck, the compiled-TUI freshness check, and the smoke import cover it.
@@ -109,12 +109,12 @@ RPC server and sidebar stay up; the TUI startup branch under `warn`.
 
 ### Q: How does the TUI read a configuration-load failure?
 
-- Sources examined: `tui/index.tsx:1098-1107`; `config/agent-disable.ts:21-29`;
+- Sources examined: `tui/index.tsx:1097-1106`; `config/agent-disable.ts:21-29`;
   `index.ts:77`.
 - Findings: The TUI catches the load error and passes `{}` to
   `isCompactionEnabled`, which is false at HEAD because the chain is empty, so
   the TUI detects under native folds. At `286ffaf81` the comment at
-  `tui/index.tsx:1099` said the call "defaults to `true`", which did not
+  `tui/index.tsx:1098` said the call "defaults to `true`", which did not
   hold; `d7b330113` removed it. The server does not catch the error
   (`index.ts:77`), so it refuses to start. A second comment, at
   `plugin/rpc-handlers.ts:386-387`, said `nativeActive` reads `auto` or

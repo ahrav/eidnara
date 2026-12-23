@@ -483,7 +483,7 @@ Ranked by the gap between what is claimed and what could detect a violation.
    `MAX_EMERGENCY_REQUEST_BUDGET` appears to have no mirror at all. The Rust
    comments explain in detail what breaks if a consumer gets these wrong
    (`history_summarizer.rs:974-982`: a raw array forwarded "at the exact pressure where
-   raw risks provider context-overflow"). One `command-handler.test.ts:1133`
+   raw risks provider context-overflow"). One `command-handler.test.ts:1154`
    assertion pins the TypeScript side to its own constant, not to the Rust one.
 8. **Two documented configuration keys with no implementation and no test that
    would notice.** `history_summarizer.two_pass` and `history_summarizer_timeout_ms` (L6). A

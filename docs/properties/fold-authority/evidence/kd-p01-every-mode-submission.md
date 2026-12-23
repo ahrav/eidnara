@@ -11,8 +11,8 @@ All references are verified at `07ea883b5`, the head of #1071, which holds
 #1068 to #1071.
 
 - The transform is built and the handler registered unconditionally
-  (`packages/pi-plugin/src/index.ts:574-575`). One return precedes
-  `piTransform.run` (`:587`): a compaction-off event for a session with no
+  (`packages/pi-plugin/src/index.ts:565-566`). One return precedes
+  `piTransform.run` (`:578`): a compaction-off event for a session with no
   admitted project identity (`!eidnaraFolds && !deps.projectIdentity`,
   `:572`), added by #1069 for the home directory without
   `allow_home_project`; every other event with a session id reaches the

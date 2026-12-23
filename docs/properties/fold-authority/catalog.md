@@ -298,7 +298,7 @@ compaction-off process issuing a fold command.
 Confidence: high -
 [evidence](evidence/fa-e02-raw-mode-controls-host-surfaces.md). Read at HEAD
 and at `265df096`. Corrections: `agent-disable.ts:19-23` is now `:21-29`,
-`tool-registry.ts:34-48` is `:38-48`, `hook.ts:225` is `:228`, and
+`tool-registry.ts:34-48` is `:38-48`, line 223 of `hook.ts` is `hook.ts:229`, and
 `compaction-accessor-guard.test.ts:66` is `:67`. Pi decides its mode in two
 places, verified at `07ea883b5`: the boot latch `compactionOff`
 (`packages/pi-plugin/src/index.ts:391-393`; at `0ff62b29a` `:358-365`) gates
@@ -310,7 +310,7 @@ Existing check: `packages/opencode-plugin/src/config/compaction-accessor-guard.t
 "isCompactionEnabled requires a summarizer chain and a compaction setting
 that is not false"; `packages/opencode-plugin/src/plugin/tool-registry.test.ts:127`
 and `:154` "an empty summarizer chain registers the compaction-off tool set";
-`packages/opencode-plugin/src/hooks/context/command-handler.test.ts:161`
+`packages/opencode-plugin/src/hooks/context/command-handler.test.ts:162`
 "refuses /${command} without a daemon call when compaction is off"; Pi
 tool omission and command refusals `packages/pi-plugin/src/tools/index.test.ts:19`,
 `packages/pi-plugin/src/commands/eidnara-commands.test.ts:109`, `:369`, and
@@ -322,7 +322,7 @@ Impact: High. Before #898, "enabled" did not establish folding capability.
 Open questions:
 - OQ-4 (#1060, catalog owner): the refusal notification and the command
   descriptions say `compaction.enabled: false` even when the cause is an
-  empty chain (`hooks/context/command-handler.ts:594-602`,
+  empty chain (`hooks/context/command-handler.ts:595-603`,
   `features/builtin-commands/commands.ts:19-20`), and the test pins that text.
   Should the text name both causes? Needs human input.
 - The TUI comment at `packages/opencode-plugin/src/tui/index.tsx:1099` (at
@@ -2476,7 +2476,7 @@ Type: safety
 Reachability: default-production - every pass from both plugins: Pi
 registers its handler in every mode (`packages/pi-plugin/src/index.ts:574-575`)
 and OpenCode resolves `compactionOff` once for its hook
-(`packages/opencode-plugin/src/hooks/context/hook.ts:229`).
+(`packages/opencode-plugin/src/hooks/context/hook.ts:230`).
 Status: active
 Exercised: yes - #1069's "carries the same pass fields for sessions the
 daemon binds differently" compares a folding project, a withdrawn project in
@@ -2559,8 +2559,8 @@ Guarantee: In compaction-off mode an additive success never schedules an
 eviction, strips an assistant tag, or cancels native compaction;
 `session_before_compact` returns `undefined`.
 Check: `always` - at each relevant event return: the eviction scheduler
-returns before any branch sync (`packages/pi-plugin/src/index.ts:919`), the
-compaction gate passes the latch (`:995-998`) to
+returns before any branch sync (`packages/pi-plugin/src/index.ts:920`), the
+compaction gate passes the latch (`:996-999`) to
 `handlePiSessionBeforeCompact`, which returns `undefined` (`:154-157`), and
 the tag strip is skipped (`:987`). Falsifier: an additive success schedules
 `ctx.compact`.
@@ -2815,7 +2815,7 @@ most one OpenCode session-title request
 (`packages/e2e-tests/tests/rust-native-delivery.test.ts:61-67`); the
 fixture's summarizer start count stays zero; the only
 `runContextResearcher` caller is the `/eidnara-aug` command path
-(`packages/opencode-plugin/src/hooks/context/command-handler.ts:400`;
+(`packages/opencode-plugin/src/hooks/context/command-handler.ts:401`;
 Pi's `packages/pi-plugin/src/commands/eidnara-aug.ts`). Falsifier: the
 context hook invokes ContextResearcher.
 Fault/timing angle: None.

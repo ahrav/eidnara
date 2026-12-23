@@ -80,8 +80,8 @@ export interface NotificationSink {
     sessionId?: string;
     /** Protocol 2 and later clients use strict session scoping; absent or below 2 means legacy behavior. */
     protocol?: number;
-    /* */
-    send: (notification: RpcNotification) => void;
+    /** `false` says that the frame was dropped. */
+    send: (notification: RpcNotification) => unknown;
 }
 
 // Protocol 2 sinks with `sessionId` receive scoped notifications only for that `sessionId`.
@@ -142,14 +142,37 @@ export function broadcastLiveNotification(type: string, payload: Record<string, 
     return true;
 }
 
+/** An answer that no TUI has taken yet, and the timer that gives it up. */
+interface WaitingAnswer {
+    notification: RpcNotification;
+    timer: ReturnType<typeof setTimeout>;
+}
+
+let waitingAnswers: WaitingAnswer[] = [];
+
+/** A TUI looks once a second which session it shows; the rest is for its hello to arrive. */
+const ANSWER_WAIT_MS = 1_500;
+let answerWaitMs = ANSWER_WAIT_MS;
+
+/** Takes the answers that wait and match out of the list, so none of their timers fires. */
+function takeWaitingAnswers(matches: (answer: WaitingAnswer) => boolean): void {
+    for (const answer of waitingAnswers) if (matches(answer)) clearTimeout(answer.timer);
+    waitingAnswers = waitingAnswers.filter((answer) => !matches(answer));
+}
+
 /**
  * Sends the text that answers a command of `sessionId` to every TUI that names the session, for its
  * dialog. An answer can quote stored memory, so a legacy TUI that names no session does not get it. It
- * is not queued, since the request that ran the command carries it too. True when a TUI took it.
+ * is not queued, since the request that ran the command carries it too. True when a socket took it.
+ *
+ * The first command of a new session comes ahead of the hello that names the session. So where a TUI is
+ * connected, the answer waits a moment for one, and `onUnshown` runs once that has passed; where none is,
+ * it runs at once. The deletion of the session ends the wait, and neither follows.
  */
 export function showAnswerDialog(
     answer: { title: string; message: string },
     sessionId: string,
+    onUnshown: () => void = () => undefined,
 ): boolean {
     const payload = { action: "show-result-dialog", ...answer };
     const notification = { ...liveNotification("action", payload), sessionId };
@@ -157,13 +180,43 @@ export function showAnswerDialog(
     for (const sink of sinks) {
         if (sink.sessionId !== sessionId) continue;
         try {
-            sink.send(notification);
-            taken = true;
+            if (sink.send(notification) !== false) taken = true;
         } catch {
             // Another TUI on the session can still show it.
         }
     }
-    return taken;
+    if (taken) return true;
+    if (![...sinks].some((sink) => !isLegacySink(sink))) {
+        onUnshown();
+        return false;
+    }
+    const timer = setTimeout(() => {
+        waitingAnswers = waitingAnswers.filter((waiting) => waiting.timer !== timer);
+        onUnshown();
+    }, answerWaitMs);
+    waitingAnswers.push({ notification, timer });
+    return false;
+}
+
+/** Gives a TUI that has just named `sessionId` what waits for it, until `send` says that a frame was dropped. */
+export function offerWaitingAnswers(
+    sessionId: string,
+    send: (notification: RpcNotification) => boolean,
+): void {
+    for (const answer of waitingAnswers) {
+        if (answer.notification.sessionId !== sessionId) continue;
+        if (!send(answer.notification)) return;
+        takeWaitingAnswers((waiting) => waiting === answer);
+    }
+}
+
+export function dropWaitingAnswers(sessionId: string): void {
+    takeWaitingAnswers(({ notification }) => notification.sessionId === sessionId);
+}
+
+/** Shortens the wait of an answer until the next reset of this module's state. */
+export function __setAnswerWaitForTests(ms: number): void {
+    answerWaitMs = ms;
 }
 
 /** A pushed notification stays queued after a failed live send. */
@@ -217,6 +270,8 @@ export function acknowledgeNotifications(ids: readonly number[], scope?: Notific
 
 /** `__resetNotificationStateForTests` simulates a fresh server module by clearing process-local notification state. */
 export function __resetNotificationStateForTests(): void {
+    takeWaitingAnswers(() => true);
+    answerWaitMs = ANSWER_WAIT_MS;
     queue = [];
     nextNotificationId = 1;
     sinks.clear();

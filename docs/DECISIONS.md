@@ -432,12 +432,15 @@ repository, on the evaluation host.
 ### D41. `/eidnara-memory-mark` in OpenCode answers in the response to its request, as a failed request
 
 - State: in force from 2026-12-22, for this command alone. OpenCode's part was read in its source at 1.19.6; no test
-  here fails when the host changes it.
+  of this change fails when the host changes it. Owner-queue row 233 brings one that runs on that release: a command
+  answered while a turn is undone leaves the undo as it is.
 - Choice: the plugin ends the command by throwing a response that OpenCode sends as it is: status 400 with the answer
   as plain text, for a list, an applied mark and a refusal alike, whichever client asked. It writes no row in the
   session. A terminal with Eidnara's TUI plugin that shows the session opens the same text in a dialog. Where none
-  does, OpenCode's own toast says that the command was answered, under its outcome, and quotes nothing. No answer
-  waits for a terminal that comes later. A session that was deleted meanwhile gets an empty 204.
+  takes the text, OpenCode's own toast says that the command was answered, under its outcome, and quotes nothing. The
+  first command of a new session comes ahead of the moment, once a second, at which a terminal names the session it
+  shows, so the dialog is offered for a second and a half while a terminal of ours is connected, and the toast comes
+  only after that. No answer waits longer. A session that was deleted meanwhile gets an empty 204.
 - Reason: OpenCode gives a command hook no way to return a result. A row of the session goes through its prompt,
   which makes an undo that still waits final and discards the undone messages. The request does not say which client
   sent it, and a client other than the terminal shows the text of a failed command and nothing of an empty success, so

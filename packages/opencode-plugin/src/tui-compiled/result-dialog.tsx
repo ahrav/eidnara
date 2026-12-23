@@ -14,8 +14,9 @@ const MIN_TEXT_ROWS = 3;
 
 /**
  * Shows the answer to a command. OpenCode's own alert cuts a text that is longer than the terminal,
- * so this one scrolls by the arrow, page, home and end keys, while its title and its closing line
- * stay. OpenCode places a dialog a quarter down the terminal and closes it on escape.
+ * so this one scrolls by the arrow keys, while its title and its closing line stay. OpenCode binds the
+ * page, home and end keys to the session behind a dialog, and they close it. OpenCode places a dialog a
+ * quarter down the terminal and closes it on escape.
  * Beside a scroll bar OpenTUI wraps text one column wider than it shows, so one column stays free.
  */
 export const ResultDialog = props => {
@@ -30,6 +31,10 @@ export const ResultDialog = props => {
   useKeyboard(key => {
     if (key.name === "return") props.api.ui.dialog.clear();
   });
+  // A drag that ends on the closing line copies text and closes nothing.
+  const closeByClick = () => {
+    if (!props.api.renderer.getSelection()?.getSelectedText()) props.api.ui.dialog.clear();
+  };
   return (() => {
     var _el$ = _$createElement("box"),
       _el$2 = _$createElement("text"),
@@ -54,6 +59,7 @@ export const ResultDialog = props => {
     _$insert(_el$5, () => props.message);
     _$insertNode(_el$6, _$createTextNode(`↑/↓ scroll · enter or esc close`));
     _$setProp(_el$6, "flexShrink", 0);
+    _$setProp(_el$6, "onMouseUp", closeByClick);
     _$effect(_p$ => {
       var _v$ = theme().text,
         _v$2 = textRows(),

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { HostCallError } from "./host-client/errors";
 import { type DispositionPreview, deriveRequestDigest, KernelClient } from "./kernel-client";
 import { FakeKernel, FakeKernelTransport } from "./kernel-client-testing/fake-kernel";
 import {
@@ -8,6 +9,7 @@ import {
     MEMORY_MARK_COMMAND,
     MEMORY_MARK_USAGE,
     type MemoryMarkArgs,
+    type MemoryMarkOutcome,
     markableId,
     memoryMarkOperationId,
     parseMemoryMarkArgs,
@@ -709,6 +711,147 @@ describe("runMemoryMarkCommand", () => {
         });
         expect(outcome).toMatchObject({ kind: "refused", state: { kind: "cancelled" } });
         expect(h.transport.calls.length - before).toBe(1);
+    });
+
+    /** Loses the answer of every commit from now on, or its verdict alone, after the daemon has recorded it. */
+    function loseCommitAnswers(
+        h: ReturnType<typeof harness>,
+        what: "answer" | "verdict",
+    ): () => void {
+        const { transport } = h;
+        const call = transport.call.bind(transport);
+        transport.call = async (request) => {
+            const reply = await call(request);
+            const body = request.body as { preview?: boolean };
+            if (request.method !== "kernel.commit" || body.preview) return reply;
+            if (what === "verdict") return { ...(reply as object), dispositions: [] };
+            throw new HostCallError("outcome_unknown", "deadline", "request_deadline");
+        };
+        return () => {
+            transport.call = call;
+        };
+    }
+
+    for (const [which, repeat, what] of [
+        ["a first one", false, "answer"],
+        ["a repeat", true, "answer"],
+        ["a first one that came without its verdict", false, "verdict"],
+    ] as const) {
+        test(`the line of a mark whose answer was lost settles that mark, ${which}`, async () => {
+            const h = harness();
+            h.kernel.seedApproval("approval-1", PROJECT);
+            const rule = h.kernel.objects.get("mem_labeled");
+            if (!rule) throw new Error("no rule");
+            rule.approval_object_id = "approval-1";
+            const stale = args("mark_stale", "mem_labeled", true);
+            if (repeat) {
+                await wish(h, stale);
+                await wish(h, args("explicit_reject", "mem_labeled", true));
+            }
+            const answersCome = loseCommitAnswers(h, what);
+            const lost = await wish(h, stale);
+            expect(lost).toMatchObject({ kind: "refused", step: "commit" });
+            const reply = formatMemoryMarkOutcome(lost, stale);
+            expect(reply).toStartWith("## Eidnara Memory — Outcome Unknown\n");
+            expect(commandsIn(reply)).toEqual(["mark_stale mem_labeled"]);
+            expect(rule.disposition).toBe("stale");
+            // Another lost answer leaves it as unknown as before.
+            expect(await wish(h, stale)).toEqual(lost);
+            answersCome();
+
+            await run(h, args("quarantine", "mem_labeled", true));
+            const receipts = h.kernel.receipts.size;
+            const settled = await wish(h, stale);
+            expect(settled).toMatchObject({ kind: "applied", replayed: true });
+            expect(formatMemoryMarkOutcome(settled, stale)).toStartWith(
+                "## Eidnara Memory — Recorded Before\n",
+            );
+            expect(h.kernel.receipts.size).toBe(receipts);
+            expect(rule.disposition).toBe("quarantined");
+
+            // The next one is a new wish, judged against the memory as it stands.
+            expect(await wish(h, stale)).toMatchObject({
+                kind: "applied",
+                replayed: false,
+                result: { previous_disposition: "quarantined", disposition: "stale" },
+            });
+        });
+    }
+
+    test("a refusal that is known keeps its heading, and the line is judged anew", async () => {
+        const h = harness();
+        const stale = args("mark_stale", "mem_labeled", true);
+        const refused = await runMemoryMarkCommand({
+            client: h.client,
+            operationId: memoryMarkOperationId(SESSION, stale),
+            repeats: true,
+            actor: "user:test",
+            args: stale,
+            // Asked between the preview and the commit.
+            isCancelled: () => {
+                h.kernel.nextCommitState = { kind: "unavailable", reason: "store_unavailable" };
+                return false;
+            },
+        });
+        expect(formatMemoryMarkOutcome(refused, stale)).toStartWith(
+            "## Eidnara Memory — Commit Refused\n",
+        );
+        const before = h.transport.calls.length;
+        expect(await wish(h, stale)).toMatchObject({ kind: "applied", replayed: false });
+        // The preview and the commit.
+        expect(h.transport.calls.length - before).toBe(2);
+    });
+
+    test("a rejection repeated without an approval says that its way back can be refused", async () => {
+        const h = harness();
+        const reject = args("explicit_reject", "mem_labeled", true);
+        await wish(h, reject);
+        const again = await wish(h, reject);
+        expect(again).toMatchObject({ kind: "unchanged" });
+        const reply = formatMemoryMarkOutcome(again, reject);
+        expect(reply).toContain("\nThe command is refused when this memory has no valid approval.");
+        const back = parseMemoryMarkArgs(commandsIn(reply)[0] ?? "");
+        if (!back.ok) throw new Error(back.message);
+        expect(await wish(h, back.args)).toMatchObject({ kind: "denied" });
+        expect(h.kernel.objects.get("mem_labeled")?.disposition).toBe("rejected");
+    });
+
+    test("no punctuation touches an id that a reply shows", async () => {
+        for (const objectId of ["mem_rule", "my rule"]) {
+            const shown = markableId(objectId);
+            const result = {
+                object_id: objectId,
+                event: "explicit_reject" as const,
+                outcome: "reject",
+                previous_disposition: "active" as const,
+                disposition: "rejected" as const,
+                denied: false,
+            };
+            const visible = { auto_inject: "visible", auto_search: "visible" } as const;
+            const preview = {
+                ...result,
+                visibility_changes: true,
+                current: { ...visible, explicit_search: "visible" },
+                projected: { ...visible, explicit_search: "hidden" },
+            } as DispositionPreview;
+            for (const outcome of [
+                { kind: "needs_confirmation", preview },
+                { kind: "declined", preview },
+                { kind: "unchanged", result },
+                { kind: "denied", result },
+                { kind: "applied", result, commitSeq: 12, replayed: false },
+                {
+                    kind: "refused",
+                    step: "commit",
+                    state: { kind: "unavailable", reason: "outcome_unknown" },
+                },
+            ] satisfies MemoryMarkOutcome[]) {
+                const reply = formatMemoryMarkOutcome(outcome, args("explicit_reject", objectId));
+                const pieces = reply.split(shown);
+                expect(pieces.length).toBeGreaterThan(1);
+                for (const after of pieces.slice(1)) expect(after).toMatch(/^(\s|$)/);
+            }
+        }
     });
 
     test("a denial recorded by the commit itself is reported as denied", async () => {

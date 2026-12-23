@@ -376,8 +376,13 @@ describe("RPC server project gate in the plugin entry", () => {
             }
         });
 
-        for (const tier of ["user", "project"] as const) {
-            test(`a command that the ${tier} config gives one of our names keeps our template`, async () => {
+        for (const [tier, home] of [
+            ["user", false],
+            ["project", false],
+            ["user", true],
+        ] as const) {
+            const where = home ? ", also in a refused home" : "";
+            test(`a command that the ${tier} config gives one of our names keeps our template${where}`, async () => {
                 const mine = {
                     template: "Run the tests, then mark it",
                     description: "Mine",
@@ -399,13 +404,14 @@ describe("RPC server project gate in the plugin entry", () => {
                     );
                 }
                 __setProjectIdentityTestHooks({
-                    homeDirectory: () => join(tmpdir(), "not-the-project"),
+                    homeDirectory: () => (home ? directory : join(tmpdir(), "not-the-project")),
                 });
                 const hooks = await (await freshPluginServer())({
                     directory,
                     client: fakeClient(),
                 });
                 try {
+                    expect(rpcStartSpy).toHaveBeenCalledTimes(home ? 0 : 1);
                     const config: { command?: Record<string, unknown> } = {};
                     await (hooks.config as (config: unknown) => Promise<void>)(config);
                     expect(config.command).toEqual({

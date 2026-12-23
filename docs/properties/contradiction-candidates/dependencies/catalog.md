@@ -956,7 +956,7 @@ Type: safety
 Reachability: default-production - `eidnara_memory` is registered by default
 in opencode (`packages/opencode-plugin/src/plugin/tool-registry.ts:54-59`)
 and pi (`packages/pi-plugin/src/tools/index.ts:69-75`,
-`packages/pi-plugin/src/index.ts:484`).
+`packages/pi-plugin/src/index.ts:475`).
 Status: active
 Exercised: partial - opencode allowlist tests
 (`tools.test.ts:1162-1234`) cover the empty, omitted, and partial

@@ -9,8 +9,9 @@ const MIN_TEXT_ROWS = 3;
 
 /**
  * Shows the answer to a command. OpenCode's own alert cuts a text that is longer than the terminal,
- * so this one scrolls by the arrow, page, home and end keys, while its title and its closing line
- * stay. OpenCode places a dialog a quarter down the terminal and closes it on escape.
+ * so this one scrolls by the arrow keys, while its title and its closing line stay. OpenCode binds the
+ * page, home and end keys to the session behind a dialog, and they close it. OpenCode places a dialog a
+ * quarter down the terminal and closes it on escape.
  * Beside a scroll bar OpenTUI wraps text one column wider than it shows, so one column stays free.
  */
 export const ResultDialog = (props: { api: TuiPluginApi; title: string; message: string }) => {
@@ -23,6 +24,10 @@ export const ResultDialog = (props: { api: TuiPluginApi; title: string; message:
     useKeyboard((key) => {
         if (key.name === "return") props.api.ui.dialog.clear();
     });
+    // A drag that ends on the closing line copies text and closes nothing.
+    const closeByClick = () => {
+        if (!props.api.renderer.getSelection()?.getSelectedText()) props.api.ui.dialog.clear();
+    };
     return (
         <box flexDirection="column" paddingLeft={2} paddingRight={2} paddingBottom={1} gap={1}>
             <text fg={theme().text} flexShrink={0}>
@@ -31,7 +36,8 @@ export const ResultDialog = (props: { api: TuiPluginApi; title: string; message:
             <scrollbox focused maxHeight={textRows()} paddingRight={1}>
                 <text fg={theme().textMuted}>{props.message}</text>
             </scrollbox>
-            <text fg={theme().textMuted} flexShrink={0}>
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: opentui `text` is a terminal layout node, not a DOM element. */}
+            <text fg={theme().textMuted} flexShrink={0} onMouseUp={closeByClick}>
                 ↑/↓ scroll · enter or esc close
             </text>
         </box>

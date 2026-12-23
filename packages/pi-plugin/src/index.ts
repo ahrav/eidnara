@@ -774,6 +774,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     const commandLifetimes = createCommandLifetimes();
     registerEidnaraMemoryMarkCommand(pi, {
+        drawsEntries: statusEntryRendererAvailable,
         kernelClient,
         lifetimes: commandLifetimes,
         projectRoot: (ctx) => {

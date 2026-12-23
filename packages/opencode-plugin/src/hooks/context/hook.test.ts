@@ -17,6 +17,11 @@ import { KERNEL_UNSUPPORTED_NOTICE } from "../../shared/host-lifecycle/start-not
 import { FakeKernel } from "../../shared/kernel-client-testing/fake-kernel";
 import * as logger from "../../shared/logger";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "../../shared/memory-capture";
+import {
+    __resetNotificationStateForTests,
+    __setAnswerWaitForTests,
+    registerNotificationSink,
+} from "../../shared/rpc-notifications";
 import { TimeoutError } from "../../shared/with-timeout";
 import * as permissionAvailability from "./eidnara-reduce-availability";
 import {
@@ -2902,13 +2907,15 @@ describe("eidnara hook", () => {
     });
 
     it("ends a memory list under way when its session is deleted, ahead of its next read", async () => {
+        __resetNotificationStateForTests();
+        const client = createClientMock(undefined, "/other/repo");
         const connectionFile = join(useTempDataHome("hook-list-deleted-"), "host.json");
         writeFileSync(connectionFile, "{}");
         const kernelConfig = { host: { connection_file: connectionFile } };
         const hook = requireHook(
             createEidnaraHook(
                 createDeps({
-                    client: createClientMock(undefined, "/other/repo"),
+                    client,
                     config: {
                         protected_tags: 3,
                         cache_ttl: "5m",
@@ -2954,10 +2961,39 @@ describe("eidnara hook", () => {
 
         await expect(list("ses-stays")).rejects.toMatchObject({ status: 400 });
         expect(reads).toEqual(["ses-stays", "ses-stays"]);
+        // No terminal is connected, so OpenCode's own toast says that there is an answer.
+        await Bun.sleep(0);
+        const { showToast } = client.tui as unknown as { showToast: ReturnType<typeof mock> };
+        expect(showToast.mock.calls).toEqual([
+            [
+                {
+                    body: {
+                        title: "Eidnara Memory",
+                        message:
+                            "/eidnara-memory-mark was answered, but its text could not be shown in a terminal. To check Eidnara's plugin, run:\neidnara doctor",
+                        variant: "info",
+                    },
+                },
+            ],
+        ]);
         onRead = (id) =>
             hook.event({ event: { type: "session.deleted", properties: { info: { id } } } });
         await expect(list("ses-goes")).rejects.toMatchObject({ status: 204 });
         expect(reads).toEqual(["ses-stays", "ses-stays", "ses-goes"]);
+
+        // An answer that waits for a terminal to name its session goes with the session.
+        onRead = async () => undefined;
+        registerNotificationSink({ protocol: 2, send: () => undefined });
+        __setAnswerWaitForTests(20);
+        await expect(list("ses-waits")).rejects.toMatchObject({ status: 400 });
+        await hook.event({
+            event: { type: "session.deleted", properties: { info: { id: "ses-waits" } } },
+        });
+        await Bun.sleep(60);
+        expect(showToast).toHaveBeenCalledTimes(1);
+        for (const send of [client.session.prompt, client.session.promptAsync])
+            expect(send).not.toHaveBeenCalled();
+        __resetNotificationStateForTests();
     });
 
     it("routes rust cleanup from the deleted event directory without an SDK read", async () => {

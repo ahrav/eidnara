@@ -112,18 +112,19 @@ export function sendCtxStatusMessage(
 
 /**
  * Answers a command in the session it was given in. Oh My Pi draws no entry of an extension's, so
- * there the text goes into a notification, and no entry is stored that nobody would see.
+ * there the text goes into a notification, and no entry is stored that nobody would see. The same holds
+ * where a host has the method and the registration of our renderer failed.
  */
 export function answerCommand(
-    pi: PiMessageSender,
+    host: { pi: PiMessageSender; drawsEntries: boolean },
     ctx: Pick<ExtensionCommandContext, "hasUI" | "ui">,
     content: CtxStatusMessageContent,
     /** What the log keeps in place of the text, which can name a memory and quote the user. */
     logged: string,
     details?: unknown,
 ): void {
-    if (typeof pi.registerEntryRenderer === "function") {
-        sendCtxStatusMessage(pi, content, details, logged);
+    if (host.drawsEntries) {
+        sendCtxStatusMessage(host.pi, content, details, logged);
         return;
     }
     const level = content.level === "success" ? "info" : (content.level ?? "info");

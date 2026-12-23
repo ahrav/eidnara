@@ -123,7 +123,7 @@ one session with different evidence got `operation_key_reused`. PR A
 closed it: `memoryMarkOperationId` appends the evidence flags
 (`memory-mark-command.ts:252-263`), so two pieces of evidence are two
 identities; see `domain-model.md` section 7.3 and
-`memory-mark-command.test.ts:224`. The tool's identity is per tool call
+`memory-mark-command.test.ts:226`. The tool's identity is per tool call
 (`execute.ts:430-432`) and never collided. See Q2.
 
 ### C6. U3 typed columns cannot be backfilled from PR A rows
@@ -317,7 +317,7 @@ receipt and returns its `dispositions` (`commit.rs:1224-1240`), and
 asserts the replayed list equals the first response
 (`kernel_routes.rs:6116-6123`). The TS command therefore reports the
 stored verdict with `replayed: true`; its `outcome_unknown` branch
-(`memory-mark-command.ts:362-363`) covers a commit response that omits
+(`memory-mark-command.ts:403-407`) covers a commit response that omits
 the verdict.
 
 Resolution: the recommended shape is already the route's behavior; no
@@ -335,7 +335,7 @@ Options:
 
 - (a) Keep the table: the row lands `denied`, the evidence is on it, the
   client reports "denied" (today's `denied` outcome,
-  `memory-mark-command.ts:365`).
+  `memory-mark-command.ts:410`).
 - (b) Refuse at the route before writing when the requested disposition
   is less restrictive than the prior, so no evidence is recorded against a
   finding that is already more than disputed.

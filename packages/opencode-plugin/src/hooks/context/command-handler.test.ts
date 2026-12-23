@@ -7,6 +7,7 @@ import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-test
 import { openCodeCaptureMessages } from "../../shared/memory-capture";
 import {
     __resetNotificationStateForTests,
+    __setAnswerWaitForTests,
     drainNotifications,
     type RpcNotification,
     registerNotificationSink,
@@ -806,44 +807,52 @@ describe("createEidnaraCommandHandler", () => {
 
         it("answers a client without the TUI in its request, and prompts and toasts none of the text", async () => {
             const { answer, sendNotification, showToast, scopes } = marked();
-            for (const args of ["list", `mark_stale ${RULE} --yes`, "stale"]) {
-                const text = await answer(args);
-                expect(text).toStartWith("Eidnara Memory");
-                const [title, ...message] = text.split("\n\n");
+            for (const [args, title] of [
+                ["list", "Eidnara Memory"],
+                [`quarantine ${RULE}`, "Eidnara Memory — Confirmation Needed"],
+                [`mark_stale ${RULE} --yes`, "Eidnara Memory — Applied"],
+                ["stale", "Eidnara Memory — Invalid Arguments"],
+            ] as const) {
+                const [heading, ...message] = (await answer(args)).split("\n\n");
+                expect(heading).toBe(title);
                 expect(message.join("")).not.toBe("");
                 // The toast also reaches a terminal of another project on the same server.
                 expect(showToast.mock.calls.at(-1)).toEqual([
                     {
                         title,
                         message:
-                            "/eidnara-memory-mark was answered. No terminal with Eidnara's plugin shows its session, so the text is not shown here. `eidnara doctor` checks the plugin.",
+                            "/eidnara-memory-mark was answered, but its text could not be shown in a terminal. To check Eidnara's plugin, run:\neidnara doctor",
                         variant: "info",
                     },
                 ]);
             }
+            expect(showToast).toHaveBeenCalledTimes(4);
             // A row of the session goes through OpenCode's prompt, which makes an undo final.
             expect(sendNotification).not.toHaveBeenCalled();
             expect(scopes).toEqual(
-                Array(2).fill({ sessionId: "ses-mark", projectRoot: "/repo/project" }),
+                Array(3).fill({ sessionId: "ses-mark", projectRoot: "/repo/project" }),
             );
         });
 
-        for (const [who, client] of [
-            ["one on its home screen", { protocol: 2 }],
-            ["one on another session", { sessionId: "ses-other", protocol: 2 }],
-            ["an old one that names no session", {}],
+        for (const [who, client, waited] of [
+            ["one on its home screen", { protocol: 2 }, true],
+            ["one on another session", { sessionId: "ses-other", protocol: 2 }, true],
+            ["an old one that names no session", {}, false],
         ] as const) {
             it(`gives a terminal that does not name the session none of the text: ${who}`, async () => {
                 const received: RpcNotification[] = [];
                 const send = (sent: RpcNotification) => received.push(sent);
                 registerNotificationSink({ ...client, send });
+                __setAnswerWaitForTests(20);
                 const { answer, showToast, sendNotification } = marked();
+                // The request has the text at once, also while a terminal can still name the session.
                 expect(await answer("list")).toContain("User stated: Always run clippy.");
-                expect(received).toEqual([]);
+                expect(showToast).toHaveBeenCalledTimes(waited ? 0 : 1);
+                await Bun.sleep(60);
                 expect(showToast).toHaveBeenCalledTimes(1);
+                expect(received).toEqual([]);
                 expect(JSON.stringify(showToast.mock.calls)).not.toContain("clippy");
                 expect(sendNotification).not.toHaveBeenCalled();
-                // The request had the text, so none is kept for a terminal that comes later.
                 expect(drainNotifications(0, "ses-mark")).toEqual([]);
             });
         }
@@ -867,30 +876,42 @@ describe("createEidnaraCommandHandler", () => {
             const received = connectTui("ses-mark");
             const other = connectTui("ses-other");
             const { answer, sendNotification, showToast } = marked();
-            const texts = [
-                await answer("list"),
-                await answer(`explicit_reject ${RULE}`),
-                await answer(`explicit_reject ${RULE} --yes`),
-            ];
-            expect(texts).toEqual([
-                expect.stringMatching(
-                    /^Eidnara Memory\n\n1 memory of [\s\S]*\n {2}block: User stated: Always/,
+            const page = [
+                "1 memory of /repo/project, page 1 of 1.",
+                "",
+                `- ${RULE}`,
+                "  block: User stated: Always run clippy.",
+                "",
+                '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
+                "Find one by words of its text or by its id:",
+                "/eidnara-memory-mark list WORDS",
+                "Take one out of the block. You confirm it first, and it stays listed here:",
+                "/eidnara-memory-mark mark_stale ID",
+            ].join("\n");
+            const asked = expect.stringMatching(
+                new RegExp(
+                    `^Nothing was written\\. To apply it, run:\\n/eidnara-memory-mark explicit_reject ${RULE} --yes\\n\\n`,
                 ),
-                expect.stringContaining(
-                    `\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark explicit_reject ${RULE} --yes\n\n`,
-                ),
-                expect.stringContaining(
-                    `\nTo take it back, run:\n/eidnara-memory-mark mark_stale ${RULE}\nOnce that is applied, `,
-                ),
-            ]);
-            const dialogs = texts.map((text) => {
-                const [title = "", ...parts] = text.split("\n\n");
-                const message = parts.join("\n\n");
-                return ["action", "ses-mark", { action: "show-result-dialog", title, message }];
-            });
-            expect(
-                received.map(({ type, sessionId, payload }) => [type, sessionId, payload]),
-            ).toEqual(dialogs);
+            );
+            const back = expect.stringContaining(
+                `\nTo take it back, run:\n/eidnara-memory-mark mark_stale ${RULE}\nOnce that is applied, `,
+            );
+            for (const [args, title, message] of [
+                ["list", "Eidnara Memory", page],
+                [`explicit_reject ${RULE}`, "Eidnara Memory — Confirmation Needed", asked],
+                [`explicit_reject ${RULE} --yes`, "Eidnara Memory — Applied", back],
+            ] as const) {
+                const text = await answer(args);
+                expect(text).toStartWith(`${title}\n\n`);
+                expect(text.slice(title.length + 2)).toEqual(message);
+                expect(received.splice(0)).toMatchObject([
+                    {
+                        type: "action",
+                        sessionId: "ses-mark",
+                        payload: { action: "show-result-dialog", title, message },
+                    },
+                ]);
+            }
             expect(other).toEqual([]);
             expect(showToast).not.toHaveBeenCalled();
             expect(sendNotification).not.toHaveBeenCalled();

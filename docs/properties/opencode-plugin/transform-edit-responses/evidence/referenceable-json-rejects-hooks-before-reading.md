@@ -157,9 +157,9 @@ removal, metadata renames, descriptor changes, and prototype pollution.
     publication and NACKs known deliveries when the source changes between
     pages" (`hook` never called); `:2732` (accessor on `info` during the
     directory await, `getter` never called).
-  - `hook.test.ts:212` "rejects <unsupported> at the actual <hook|wrapper>
+  - `hook.test.ts:210` "rejects <unsupported> at the actual <hook|wrapper>
     entry without triggering reads" (12 cases; also `client.session.get`,
-    `client.app.agents`, and `fake.calls` untouched); `hook.test.ts:173`
+    `client.app.agents`, and `fake.calls` untouched); `hook.test.ts:171`
     `it.each` accepts hidden own data through both entries as a positive
     control.
   - `messages-transform.test.ts:61` and `:110` `it.each` families refuse

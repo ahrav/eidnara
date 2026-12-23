@@ -10,7 +10,9 @@ Lens: idempotency and replay. The command's identity is
 `(sessionId, event, objectId)` at `3a3b916b7`; PR A appends the evidence
 flags (`memoryMarkOperationId`, `memory-mark-command.ts:252-263`), so a
 user repeating a command with the same evidence in one session hits the
-replay path by design;
+replay path by design. In the current tree the user's command looks that
+identity up and is then judged under a fresh one; the client's reissue, the
+model's tool, and a line whose first commit has an unknown outcome replay.
 P3 plans to join dispute events by `commit_seq`, which assumes one row set
 per report.
 

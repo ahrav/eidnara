@@ -190,10 +190,10 @@ export function stopHandledCommand(command: string, answer?: string): never {
  *
  * The request carries the whole text in every case, since nothing in it says which client sent it. A
  * TUI of ours that names the session opens the text in its dialog besides. OpenCode's own terminal,
- * read at 1.19.6, ignores what its request is answered with, so where no TUI of ours names the
- * session, OpenCode's toast says that the command was answered, under the outcome. That toast
- * reaches every terminal of the OpenCode server, also one in another project, and so it quotes
- * nothing of the text.
+ * read at 1.19.6, ignores what its request is answered with, so where no TUI of ours takes the text,
+ * OpenCode's toast says that the command was answered, under the outcome. That toast reaches every
+ * terminal of the OpenCode server, also one in another project, and so it quotes nothing of the text,
+ * and it names no cause, since none is known.
  */
 function answerCommand(
     deps: { showToast?: (toast: TuiToast) => void },
@@ -202,12 +202,13 @@ function answerCommand(
     message: string,
 ): never {
     const { command, sessionId } = target;
-    if (!showAnswerDialog({ title, message }, sessionId))
+    showAnswerDialog({ title, message }, sessionId, () =>
         deps.showToast?.({
             title,
-            message: `/${command} was answered. No terminal with Eidnara's plugin shows its session, so the text is not shown here. \`eidnara doctor\` checks the plugin.`,
+            message: `/${command} was answered, but its text could not be shown in a terminal. To check Eidnara's plugin, run:\neidnara doctor`,
             variant: "info",
-        });
+        }),
+    );
     throwSentinel(command, `${title}\n\n${message}`);
 }
 

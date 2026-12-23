@@ -51,6 +51,12 @@ describe("parseMemoryListArgs", () => {
         expect(parseMemoryListArgs("list")).toEqual({ page: 1, words: [] });
         expect(parseMemoryListArgs("list 3")).toEqual({ page: 3, words: [] });
         expect(parseMemoryListArgs("List Tabs 3")).toEqual({ page: 1, words: ["tabs", "3"] });
+        // A page is one number alone, and a word said twice is looked for once.
+        expect(parseMemoryListArgs("list 2 2")).toEqual({ page: 1, words: ["2"] });
+        expect(parseMemoryListArgs("list Tabs in tabs")).toEqual({
+            page: 1,
+            words: ["tabs", "in"],
+        });
         expect(parseMemoryListArgs("mark_stale mem_1")).toBeUndefined();
         expect(parseMemoryListArgs("lists")).toBeUndefined();
     });
@@ -114,6 +120,8 @@ describe("renderMemoryList", () => {
         const page = await h.list("", undefined, { pageRows: kinds.length + 1 });
         for (const kind of kinds) expect(page).toContain(`  block: Of ${kind}.`);
         expect(page).toContain("  not in block: Of PASTED_TEXT.");
+        // It is the newest and unlabeled, and still stands behind every row that can enter the block.
+        expect(ids(page)).toEqual([...[...kinds.keys()].reverse(), kinds.length].map(id));
     });
 
     test("keeps a visible normal row of a kind the block does not render out of its rows", async () => {
@@ -168,26 +176,50 @@ describe("renderMemoryList", () => {
         expect(await h.list("list port")).not.toContain('"contested"');
     });
 
-    test("says that a statement may be contested when the observation could not be read", async () => {
-        const h = harness();
-        h.capture(1, "Assistant reported: The limit is 500.", true);
-        h.capture(2, "User stated: The limit is 300.", false, {
-            contested_by: { memory: id(1), stated_seq: 1 },
+    for (const [what, unread] of [
+        ["reads the observation of its own snapshot", false],
+        ["says that a statement may be contested when the observation cannot be read", true],
+    ] as const) {
+        test(`a page that leaves out what contests a statement ${what}`, async () => {
+            const h = harness();
+            h.capture(1, "Assistant reported: The limit is 500.", true);
+            h.capture(2, "User stated: The limit is 300.", false, {
+                contested_by: { memory: id(1), stated_seq: 1 },
+            });
+            h.kernel.readRowCap = 1;
+            const asked: Array<[ids: unknown, asOf: unknown]> = [];
+            const call = h.transport.call.bind(h.transport);
+            h.transport.call = async (request) => {
+                const body = request.body as { object_ids?: string[]; as_of?: number | null };
+                asked.push([body.object_ids, body.as_of ?? null]);
+                if (unread && body.object_ids)
+                    return { state: { kind: "unavailable", reason: "store_unavailable" } };
+                const reply = await call(request);
+                // Another session writes between the two reads.
+                if (!body.object_ids) h.capture(3, "User stated: Use tabs.", false);
+                return reply;
+            };
+            const snapshot = h.kernel.tip;
+            const label = unread ? "may be contested" : "contested";
+            expect((await h.list()).split("\n")).toContain(
+                `  block, ${label}: User stated: The limit is 300.`,
+            );
+            expect(asked).toEqual([
+                [undefined, null],
+                [[id(1)], snapshot],
+            ]);
         });
-        // The page leaves the observation out, and so does the read that asks for it by id.
-        h.kernel.readRowCap = 1;
-        h.kernel.filteredReadRowCap = 0;
-        expect(await h.list()).toContain(
-            "  block, may be contested: User stated: The limit is 300.",
-        );
-    });
+    }
 
     test("pages by five in the order of their commits, names the next page, and shows the last for one past it", async () => {
         const h = harness();
-        // Ids say nothing of the order: the newest of these twelve is 5.
-        const committed = [3, 11, 7, 1, 12, 4, 9, 2, 10, 6, 8, 5];
+        // Ids say nothing of the order: the newest of these twelve is 5. One commit stores 2 and 9, which meet
+        // at the end of the first page, and then the lesser id comes first.
+        const committed = [3, 11, 7, 1, 12, 4, 2, 9, 10, 6, 8, 5];
         for (const n of committed) h.capture(n, `User stated: Rule ${n}.`, false);
-        const newest = [...committed].reverse().map(id);
+        const [two, nine] = [2, 9].map((n) => h.kernel.objects.get(id(n)));
+        if (two && nine) nine.created_commit_seq = two.created_commit_seq;
+        const newest = [5, 8, 6, 10, 2, 9, 4, 12, 1, 7, 11, 3].map(id);
         const first = await h.list();
         expect(first).toContain("12 memories of /repo/project, page 1 of 3.\n");
         expect(first).toContain("\nNext page:\n/eidnara-memory-mark list 2\n");

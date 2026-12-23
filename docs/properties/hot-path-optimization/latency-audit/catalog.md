@@ -1632,13 +1632,13 @@ Confidence: high - [Evidence](evidence/todowrite-deny-then-read-failure-is-exerc
 The [constant hook marker][permission-failure-witness] asserts the entry
 snapshot, SDK invocation, and observed Error or TimeoutError separately from
 the wire-body and capture-suppression assertions. Both variants pass.
-Existing check: [hook.test.ts:169][permission-failure-test] drives the public
+Existing check: [hook.test.ts:174][permission-failure-test] drives the public
 hook with SDK mocks and Bun fake timers; adequacy remains unaudited.
 Impact: P1's fallback clause passes without the window ever opening.
 Open questions: None.
 
-[permission-failure-witness]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L222-L248
-[permission-failure-test]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L169
+[permission-failure-witness]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L227-L253
+[permission-failure-test]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L174
 
 ## Ring arena and direct frame
 
@@ -3284,7 +3284,7 @@ evaluation of this area and its disposition are recorded in
 [idx-order]: ../../../../crates/memory-store/baseline.sql#L531-L535
 
 [t244]: ../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L249
-[hookclient]: ../../../../packages/opencode-plugin/src/hooks/context/hook.ts#L143-L144
+[hookclient]: ../../../../packages/opencode-plugin/src/hooks/context/hook.ts#L144-L145
 [ismidturn]: ../../../../packages/opencode-plugin/src/hooks/context/read-session-db.ts#L223
 [dbcache]: ../../../../packages/opencode-plugin/src/hooks/context/read-session-db.ts#L32-L215
 [midturndb]: ../../../../packages/opencode-plugin/src/hooks/context/read-session-db.ts#L233

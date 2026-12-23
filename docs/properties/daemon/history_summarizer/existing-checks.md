@@ -485,7 +485,7 @@ proves.
    `MAX_EMERGENCY_REQUEST_BUDGET` (`history_summarizer.rs:983`, 1500 s) appears to have no
    TypeScript mirror at all. The Rust comments explain in detail what breaks when
    a consumer gets these wrong (`:974-982`). One assertion
-   (`command-handler.test.ts:1133`) pins the TypeScript side to its own constant,
+   (`command-handler.test.ts:1154`) pins the TypeScript side to its own constant,
    not to the Rust one.
 
 9. **Two documented configuration keys have no implementation and no test that

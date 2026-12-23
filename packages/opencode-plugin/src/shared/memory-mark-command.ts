@@ -290,6 +290,29 @@ function relaxes(result: DispositionResult): boolean {
     return before === undefined || after === undefined || after < before;
 }
 
+/**
+ * The identity of each commit whose outcome is not known, by the identity of the command line that sent
+ * it. The line given again settles that commit under its own identity before it can be a new wish. An
+ * answer with its verdict takes the entry out; more lost commits than the bound, and the end of the
+ * process, forget it.
+ */
+const unsettledCommits = new Map<string, string>();
+const MAX_UNSETTLED_COMMITS = 100;
+
+function keepUnsettled({ repeats, operationId }: MemoryMarkInput, sentAs: string): void {
+    if (!repeats) return;
+    unsettledCommits.delete(operationId);
+    unsettledCommits.set(operationId, sentAs);
+    const [oldest] = unsettledCommits.keys();
+    if (unsettledCommits.size > MAX_UNSETTLED_COMMITS && oldest !== undefined) {
+        unsettledCommits.delete(oldest);
+    }
+}
+
+function outcomeUnknown(state: MemoryState): boolean {
+    return state.kind === "unavailable" && state.reason === "outcome_unknown";
+}
+
 export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
     const { client, args } = input;
     const operation: DispositionOperation = {
@@ -300,7 +323,7 @@ export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<Memo
         // A copy, so the commit sends the reference the preview judged even if the caller edits its args during the confirmation wait.
         ...(args.evidenceRef === undefined ? {} : { evidence_ref: { ...args.evidenceRef } }),
     };
-    const operations = [operation];
+    const operations: [DispositionOperation] = [operation];
     const sourceKind = input.sourceKind ?? ("user" as const);
     const intent = {
         actor: input.actor,
@@ -310,6 +333,11 @@ export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<Memo
         requestDigest: deriveRequestDigest({ operations, sourceKind }),
         ...(input.signal ? { signal: input.signal } : {}),
     };
+    const unsettled = input.repeats ? unsettledCommits.get(input.operationId) : undefined;
+    if (unsettled !== undefined) {
+        // The user agreed to this commit when it was sent, so nothing is previewed or asked again.
+        return commitMark(input, { ...intent, operationId: unsettled, operations });
+    }
     let previewed = await client.previewDispositions({ ...intent, operations });
     const repeated =
         input.repeats === true && isAvailable(previewed) && previewed.receipt !== undefined;
@@ -354,13 +382,30 @@ export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<Memo
             if (!(await input.confirm(preview))) return { kind: "declined", preview };
         }
     }
+    return commitMark(input, { ...intent, operations }, visibilityChanged);
+}
+
+type MarkCommit = Parameters<KernelClient["commit"]>[0] & { operations: [DispositionOperation] };
+
+async function commitMark(
+    input: MemoryMarkInput,
+    commit: MarkCommit,
+    visibilityChanged?: boolean,
+): Promise<MemoryMarkOutcome> {
     if (input.isCancelled?.())
         return { kind: "refused", step: "commit", state: { kind: "cancelled" } };
-    const committed = await client.commit({ ...intent, operations });
-    if (!isAvailable(committed)) return { kind: "refused", step: "commit", state: committed.state };
-    const result = verdictFor(committed.dispositions, operation);
+    const committed = await input.client.commit(commit);
+    if (!isAvailable(committed)) {
+        if (outcomeUnknown(committed.state)) keepUnsettled(input, commit.operationId);
+        return { kind: "refused", step: "commit", state: committed.state };
+    }
+    const result = verdictFor(committed.dispositions, commit.operations[0]);
     // The receipt exists, so the commit may have been applied; a verdict list that does not answer the operation leaves its effect unknown rather than refused.
-    if (!result) return { kind: "refused", step: "commit", state: unavailable("outcome_unknown") };
+    if (!result) {
+        keepUnsettled(input, commit.operationId);
+        return { kind: "refused", step: "commit", state: unavailable("outcome_unknown") };
+    }
+    unsettledCommits.delete(input.operationId);
     // The object can move between the preview and the commit; the commit's verdict is the one recorded.
     if (result.denied) return { kind: "denied", result };
     return {
@@ -399,7 +444,8 @@ function takeBack(objectId: string): string[] {
     return [
         "To take it back, run:",
         commandLine({ event: "mark_stale", objectId, confirmed: false }),
-        "Once that is applied, state the rule again.",
+        "Once that is applied, state the rule again. A rule stored again has a new id.",
+        "The command is refused when this memory has no valid approval.",
     ];
 }
 
@@ -435,10 +481,6 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
             ].join("\n");
         case "applied": {
             const { event, previous_disposition: before, disposition } = outcome.result;
-            const back = [
-                ...takeBack(args.objectId),
-                "The command is refused when this memory has no valid approval. A rule stored again has a new id.",
-            ];
             // A replayed receipt is of an earlier command, or of this one's first send, whose reply was lost.
             const since = outcome.replayed
                 ? " It was recorded before this answer, so the memory may have changed since."
@@ -446,12 +488,21 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
             return [
                 `${title} — ${outcome.replayed ? "Recorded Before" : "Applied"}`,
                 "",
-                `${event} on ${named}: outcome ${outcome.result.outcome}, disposition ${before} -> ${disposition}.`,
-                ...(disposition === "rejected" ? back : []),
+                `Outcome ${outcome.result.outcome}, disposition ${before} -> ${disposition}, by ${event} on ${named}`,
+                ...(disposition === "rejected" ? takeBack(args.objectId) : []),
                 `Receipt #${outcome.commitSeq}.${since}`,
             ].join("\n");
         }
         case "refused":
+            if (outcome.step === "commit" && outcomeUnknown(outcome.state)) {
+                return [
+                    `${title} — Outcome Unknown`,
+                    "",
+                    "The mark was sent, and no answer came back that says what it did. It may have been applied. To settle it, run the same command again:",
+                    commandLine(args),
+                    `(${stateKey(outcome.state)})`,
+                ].join("\n");
+            }
             return [
                 `${title} — ${outcome.step === "preview" ? "Preview" : "Commit"} Refused`,
                 "",

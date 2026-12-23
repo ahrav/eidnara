@@ -69,11 +69,11 @@ All constructed:
   `encode` on reserved and multi-byte input has a fixed witness
   (`dispute.rs:293`).
 - The fake kernel refuses five path shapes the route refuses
-  (`packages/opencode-plugin/src/shared/memory-mark-command.test.ts:283`).
+  (`packages/opencode-plugin/src/shared/memory-mark-command.test.ts:285`).
 - Command parser: `--path` split at the last `@`; a path without `@`, an
   empty path or oid, and a path holding U+001F print usage
-  (`packages/opencode-plugin/src/shared/memory-mark-command.test.ts:118`,
-  `:160`).
+  (`packages/opencode-plugin/src/shared/memory-mark-command.test.ts:120`,
+  `:162`).
 
 ## Investigation log
 

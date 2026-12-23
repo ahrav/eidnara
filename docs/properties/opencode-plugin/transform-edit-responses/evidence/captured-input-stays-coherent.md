@@ -48,7 +48,7 @@ verified before writing.
   (`:337-345`) reads `output.messages` through `readOwnDataProperty` and calls
   `rustTransform.run(sessionId, output)`; `run` has no separate `messages`
   argument (`rust-mode-transform.ts:1516`).
-- Reachability is `explicit-config-only`: `hook.ts:329` builds the Rust-mode
+- Reachability is `explicit-config-only`: `hook.ts:337` builds the Rust-mode
   transform only when `rustMode` is true, and
   [resolveTransformMode](../../../../../packages/opencode-plugin/src/config/transform-mode.ts)
   (`:18`) requires Rust configuration and user-tier consent.
@@ -156,7 +156,7 @@ inferring coverage from one transport pause.
     response to a `tail_delta` body; `live[0]` is not `original`, `calls`
     holds 3 `transform` entries, `consecutiveFailures` 0, `forceFullWire`
     true; the next run's `bodies[3]` has no `tail_delta` and clears the flag.
-  - `hook.test.ts:362` "rejects source mutation during hook directory lookup
+  - `hook.test.ts:360` "rejects source mutation during hook directory lookup
     before direct transform". Marker: `client.session.get` called once before
     the `parts` getter install; `fake.calls` 0 after and the getter descriptor
     is still in place.

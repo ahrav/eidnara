@@ -24,13 +24,13 @@ Clauses and their disposition at HEAD:
 
 - "Any detected conflict disables server participation": replaced. Boot
   clears `pluginConfig.enabled` only on `disable` and logs and continues on
-  `warn` (`packages/opencode-plugin/src/index.ts:177-188`). The old test
+  `warn` (`packages/opencode-plugin/src/index.ts:144-155`). The old test
   was `hasConflict` (`index.ts:111-113` at `265df096`); `hasConflict` no
   longer exists.
 - "Stops TUI initialization": replaced. The TUI shows the dialog for any
   non-`none` result and returns only on `disable`
-  (`packages/opencode-plugin/src/tui/index.tsx:1111-1117`); at `265df096` it
-  returned on any conflict (`:1056-1059`).
+  (`packages/opencode-plugin/src/tui/index.tsx:1110-1116`); at `265df096` it
+  returned on any conflict (`:1055-1058`).
 - "Compaction repair writes only `false`": replaced. `fixConflicts`
   (`packages/opencode-plugin/src/shared/conflict-fixer.ts:110`) writes each
   patched key's target value (`:120-145`) into the layer
@@ -107,7 +107,7 @@ flag with the file-based arm and with a supplied resolved configuration.
 
 ### Q: Is the TUI boot branch witnessed?
 
-- Sources examined: `tui/index.tsx:1107-1117`; #899's description.
+- Sources examined: `tui/index.tsx:1106-1116`; #899's description.
 - Findings: No runtime witness; see FA-N07.
 - Missing evidence: A TUI startup harness.
 - Conclusion: unresolved, needs a TUI startup witness.

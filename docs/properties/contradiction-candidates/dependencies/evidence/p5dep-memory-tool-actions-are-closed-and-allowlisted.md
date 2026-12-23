@@ -61,8 +61,8 @@ schemas, and the pi `allowedActions` since `3a3b916b7`.
   `eidnara_memory`"; `:69-75` `if (opts.memoryToolEnabled !== false)`
   registers it with no `allowedActions`, so the default applies;
   `packages/pi-plugin/src/subagent-entry.ts:63` `memoryToolEnabled: false`;
-  `packages/pi-plugin/src/index.ts:484` `memoryToolEnabled: true`.
-- Tests (opencode, `tools.test.ts`): `:1189-1200` approve, enforce, and
+  `packages/pi-plugin/src/index.ts:475` `memoryToolEnabled: true`.
+- Tests (opencode, `tools.test.ts`): `:1149-1160` approve, enforce, and
   `delete` refusals; `:1162-1234` allowlist suite (`:1185` empty list refuses
   every action with zero transport calls; `:1197` omitted list refuses
   `dispute`; `:1213` omitted list admits `get`; `:1223` partial list);

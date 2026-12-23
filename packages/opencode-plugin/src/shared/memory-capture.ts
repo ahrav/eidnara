@@ -117,7 +117,7 @@ export function memoryAutoCaptureEnabled(config: {
 }
 
 export const MEMORY_EXTRACTION_WAITS_NOTICE =
-    "Memory extraction waits for a summarizer model; run `eidnara setup` to configure one.";
+    "Memory extraction waits for a summarizer model. To configure one, run: eidnara setup";
 
 /** Memory extraction requires a summarizer model even when auto-capture is enabled. */
 export function memoryExtractionNotice(config: {

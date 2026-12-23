@@ -4,7 +4,7 @@ import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetim
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { createFakePi, fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { registerEidnaraMemoryMarkCommand } from "./eidnara-memory-mark";
-import type { CtxStatusEntryData } from "./pi-command-utils";
+import { type CtxStatusEntryData, registerCtxStatusEntryRenderer } from "./pi-command-utils";
 
 const PROJECT = "/tmp/pi";
 /** A session can start below its project's root. */
@@ -21,7 +21,15 @@ async function loggedBy(act: () => Promise<unknown>): Promise<unknown[][]> {
     }
 }
 
-function harness(options: { memoryNotice?: string; omp?: boolean; project?: string | null } = {}) {
+function harness(
+    options: {
+        memoryNotice?: string;
+        omp?: boolean;
+        /** Pi refuses to register the renderer of our entries. */
+        rendererFails?: boolean;
+        project?: string | null;
+    } = {},
+) {
     const fake = createFakePi();
     const entries: CtxStatusEntryData[] = [];
     const notified: unknown[][] = [];
@@ -32,7 +40,13 @@ function harness(options: { memoryNotice?: string; omp?: boolean; project?: stri
     const pi = {
         ...fake.pi,
         // Oh My Pi has no way to draw an extension's entries.
-        ...(options.omp ? {} : { registerEntryRenderer: () => undefined }),
+        ...(options.omp
+            ? {}
+            : {
+                  registerEntryRenderer: () => {
+                      if (options.rendererFails) throw new Error("no renderer");
+                  },
+              }),
         appendEntry: (_type: string, data: CtxStatusEntryData) => {
             entries.push(data);
         },
@@ -40,6 +54,7 @@ function harness(options: { memoryNotice?: string; omp?: boolean; project?: stri
     const resolver = fakeKernelResolver();
     const lifetimes = createCommandLifetimes();
     registerEidnaraMemoryMarkCommand(pi, {
+        drawsEntries: registerCtxStatusEntryRenderer(pi),
         kernelClient: resolver.kernelClient,
         lifetimes,
         projectRoot: () => (options.project === null ? undefined : PROJECT),
@@ -259,7 +274,7 @@ describe("Pi /eidnara-memory-mark", () => {
             labeled: false,
         });
         const applied = await h.run("quarantine --id=my%0Arule");
-        expect(h.confirmations[0]?.title).toBe("Apply quarantine to --id=my%0Arule?");
+        expect(h.confirmations[0]?.title).toBe("Apply quarantine to --id=my%0Arule");
         for (const text of [h.confirmations[0]?.message, applied.text]) {
             expect(text).toContain("quarantine on --id=my%0Arule");
             expect(text).not.toContain("my\nrule");
@@ -267,26 +282,31 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.kernel.objects.get("my\nrule")?.disposition).toBe("quarantined");
     });
 
-    it("shows its answers in a notification on Oh My Pi, which draws no entry, and stores none", async () => {
-        const h = harness({ omp: true });
-        h.kernel.seedDecision({
-            object_id: "mem_rule",
-            decision_kind: "PROJECT_RULES",
-            summary: "User stated: Always run clippy.",
-            labeled: false,
+    for (const [who, host] of [
+        ["on Oh My Pi, which draws no entry", { omp: true }],
+        ["where Pi did not register the renderer", { rendererFails: true }],
+    ] as const) {
+        it(`shows its answers in a notification ${who}, and stores none`, async () => {
+            const h = harness(host);
+            h.kernel.seedDecision({
+                object_id: "mem_rule",
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: Always run clippy.",
+                labeled: false,
+            });
+            await h.run("list");
+            await h.run("mark_stale mem_rule");
+            await h.run("mark_stale mem_rule");
+            await h.run("stale");
+            expect(h.notified).toEqual([
+                [expect.stringContaining("- mem_rule\n  block: User stated: Always"), "info"],
+                [expect.stringContaining("active -> stale"), "info"],
+                [expect.stringContaining("mem_rule is stale already"), "info"],
+                [expect.stringContaining("Invalid Arguments"), "error"],
+            ]);
+            expect(h.entries).toEqual([]);
         });
-        await h.run("list");
-        await h.run("mark_stale mem_rule");
-        await h.run("mark_stale mem_rule");
-        await h.run("stale");
-        expect(h.notified).toEqual([
-            [expect.stringContaining("- mem_rule\n  block: User stated: Always"), "info"],
-            [expect.stringContaining("active -> stale"), "info"],
-            [expect.stringContaining("mem_rule is stale already"), "info"],
-            [expect.stringContaining("Invalid Arguments"), "error"],
-        ]);
-        expect(h.entries).toEqual([]);
-    });
+    }
 
     it("reads and marks nothing in a home directory that is no project", async () => {
         const h = harness({ project: null });

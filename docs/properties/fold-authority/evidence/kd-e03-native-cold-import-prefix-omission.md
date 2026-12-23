@@ -20,13 +20,13 @@ All references are verified at `07ea883b5`, the head of #1071, which holds
   (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts:860-873`).
 - Pi supplies `measure` only while the session's project lets Eidnara fold:
   `eidnaraFolds = isCompactionEnabled(deps.config)`
-  (`packages/pi-plugin/src/index.ts:580`, passed to the transform at `:595`)
+  (`packages/pi-plugin/src/index.ts:571`, passed to the transform at `:586`)
   and the conditional spread
   (`packages/pi-plugin/src/transform/pi-transform.ts:268-275`).
 - OpenCode supplies it only when `compactionOff` is not `true`
   (`packages/opencode-plugin/src/hooks/context/opencode-transform-adapter.ts:397`);
   the hook resolves `compactionOff` once
-  (`packages/opencode-plugin/src/hooks/context/hook.ts:229`).
+  (`packages/opencode-plugin/src/hooks/context/hook.ts:227`).
 - Pi witness: `packages/pi-plugin/src/transform/pi-delivery.test.ts:341`.
   OpenCode witness:
   `packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts:1417`,

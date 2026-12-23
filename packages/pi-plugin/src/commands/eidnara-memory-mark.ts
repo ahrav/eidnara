@@ -37,6 +37,8 @@ export interface RegisterEidnaraMemoryMarkDeps {
     projectRoot: (ctx: ExtensionCommandContext) => string | undefined;
     /** Says why no message is being read for memories, when none is; an empty list shows it. */
     memoryNotice?: (ctx: ExtensionCommandContext) => string | undefined;
+    /** Whether Pi draws the entries that this plugin stores: what the registration of their renderer answered. */
+    drawsEntries: boolean;
 }
 
 /** What the log keeps of a mark. The reply names the memory and the evidence, and `doctor --issue` posts the log. */
@@ -64,13 +66,14 @@ export function registerEidnaraMemoryMarkCommand(
     deps: RegisterEidnaraMemoryMarkDeps,
 ): void {
     const title = `/${MEMORY_MARK_COMMAND}`;
+    const host = { pi, drawsEntries: deps.drawsEntries };
     pi.registerCommand(MEMORY_MARK_COMMAND, {
         description: MEMORY_MARK_DESCRIPTION,
         handler: async (args, ctx) => {
             const sessionId = resolveSessionId(ctx);
             if (!sessionId) {
                 const text = `## ${title}\n\nNo active Pi session is available.`;
-                answerCommand(pi, ctx, { title, text, level: "error" }, "no active session");
+                answerCommand(host, ctx, { title, text, level: "error" }, "no active session");
                 return;
             }
             // Pi invalidates a command's `ctx` when its session is replaced or reloaded, so reading it throws once the invoking session is gone; a commit after that would reopen the closed session's daemon route.
@@ -83,7 +86,12 @@ export function registerEidnaraMemoryMarkCommand(
             };
             const projectRoot = deps.projectRoot(ctx);
             if (projectRoot === undefined) {
-                answerCommand(pi, ctx, { title, text: NO_PROJECT, level: "warning" }, "no project");
+                answerCommand(
+                    host,
+                    ctx,
+                    { title, text: NO_PROJECT, level: "warning" },
+                    "no project",
+                );
                 return;
             }
             const listed = parseMemoryListArgs(args ?? "");
@@ -99,7 +107,7 @@ export function registerEidnaraMemoryMarkCommand(
                 );
                 if (list === undefined || isCancelled()) return;
                 answerCommand(
-                    pi,
+                    host,
                     ctx,
                     { title, text: `## ${MEMORY_LIST_TITLE}\n\n${list}`, level: "info" },
                     "listed stored memories",
@@ -110,7 +118,7 @@ export function registerEidnaraMemoryMarkCommand(
             const parsed = parseMemoryMarkArgs(args ?? "");
             if (!parsed.ok) {
                 const text = `## Eidnara Memory — Invalid Arguments\n\n${parsed.message}`;
-                answerCommand(pi, ctx, { title, text, level: "error" }, "invalid arguments");
+                answerCommand(host, ctx, { title, text, level: "error" }, "invalid arguments");
                 return;
             }
             const outcome = await deps.lifetimes.run(sessionId, async (signal) => {
@@ -127,7 +135,7 @@ export function registerEidnaraMemoryMarkCommand(
                         ? {
                               confirm: (preview: DispositionPreview) =>
                                   ctx.ui.confirm(
-                                      `Apply ${preview.event} to ${markableId(preview.object_id)}?`,
+                                      `Apply ${preview.event} to ${markableId(preview.object_id)}`,
                                       formatMemoryMarkConfirmation(preview),
                                   ),
                           }
@@ -139,7 +147,7 @@ export function registerEidnaraMemoryMarkCommand(
             if (outcome === undefined || isCancelled()) return;
             const text = formatMemoryMarkOutcome(outcome, parsed.args);
             answerCommand(
-                pi,
+                host,
                 ctx,
                 { title, text, level: outcomeLevel(outcome) },
                 loggedOutcome(parsed.args, outcome),
