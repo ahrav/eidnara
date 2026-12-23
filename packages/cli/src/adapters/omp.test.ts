@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { installedPiPackage } from "../lib/pi-helpers";
 import { OmpAdapter, readOmpRuntimeEnabled } from "./omp";
 
 const original = {
@@ -87,8 +88,8 @@ fi
         return { root, commandLog };
     }
 
-    /** The fake reports no Eidnara plugin until `plugin install` runs, then reports it enabled. */
-    function makeInstallFake(options: { installFails: boolean; listFailsAfterInstall?: boolean }): {
+    /** The fake reports no Eidnara plugin until `plugin link` runs, then reports it enabled. */
+    function makeLinkFake(options: { linkFails: boolean; listFailsAfterLink?: boolean }): {
         commandLog: string;
     } {
         const root = mkdtempSync(join(tmpdir(), "eidnara-omp-adapter-"));
@@ -96,22 +97,22 @@ fi
         const bin = join(root, "bin");
         mkdirSync(bin, { recursive: true });
         const commandLog = join(root, "commands.log");
-        const installed = join(root, "installed");
+        const linked = join(root, "linked");
         writeFileSync(
             join(bin, "omp"),
             `#!/bin/sh
 if [ "$1 $2 $3" = "plugin list --json" ]; then
-  if [ -f "${installed}" ]; then
-    if ${options.listFailsAfterInstall ? "true" : "false"}; then echo "list failed" >&2; exit 1; fi
+  if [ -f "${linked}" ]; then
+    if ${options.listFailsAfterLink ? "true" : "false"}; then echo "list failed" >&2; exit 1; fi
     printf '%s' '{"npm":[{"name":"@eidnara/pi","version":"0.33.0","enabled":true}],"marketplace":[]}'
   else
     printf '%s' '{"npm":[],"marketplace":[]}'
   fi
 elif [ "$1" = "plugin" ]; then
   echo "$1 $2 $3" >> "${commandLog}"
-  if [ "$2" = "install" ]; then
-    if ${options.installFails ? "true" : "false"}; then echo "registry unreachable" >&2; exit 1; fi
-    : > "${installed}"
+  if [ "$2" = "link" ]; then
+    if ${options.linkFails ? "true" : "false"}; then echo "link refused" >&2; exit 1; fi
+    : > "${linked}"
   fi
 fi
 `,
@@ -123,41 +124,42 @@ fi
         return { commandLog };
     }
 
-    it("installs a missing plugin and reports it as added", async () => {
-        const { commandLog } = makeInstallFake({ installFails: false });
+    it("links the installed package when OMP does not hold the plugin and reports it as added", async () => {
+        const { commandLog } = makeLinkFake({ linkFails: false });
 
         const result = await new OmpAdapter().ensurePluginEntry();
 
         expect(result.ok).toBe(true);
         expect(result.action).toBe("added");
-        expect(readFileSync(commandLog, "utf-8").trim()).toBe("plugin install @eidnara/pi");
+        expect(readFileSync(commandLog, "utf-8").trim()).toBe(
+            `plugin link ${installedPiPackage()}`,
+        );
     });
 
-    it("uninstalls again when the install cannot be verified", async () => {
-        const { commandLog } = makeInstallFake({
-            installFails: false,
-            listFailsAfterInstall: true,
-        });
+    it("disables the plugin again when the link cannot be verified", async () => {
+        const { commandLog } = makeLinkFake({ linkFails: false, listFailsAfterLink: true });
 
         const result = await new OmpAdapter().ensurePluginEntry();
 
         expect(result.ok).toBe(false);
         expect(result.message).toContain("could not verify the plugin state");
-        expect(result.message).toContain("removed it again");
+        expect(result.message).toContain("restored the prior plugin state");
         expect(readFileSync(commandLog, "utf-8").trim().split("\n")).toEqual([
-            "plugin install @eidnara/pi",
-            "plugin uninstall @eidnara/pi",
+            `plugin link ${installedPiPackage()}`,
+            "plugin disable @eidnara/pi",
         ]);
     });
 
-    it("reports a failed install without running enable", async () => {
-        const { commandLog } = makeInstallFake({ installFails: true });
+    it("reports a failed link without a second command", async () => {
+        const { commandLog } = makeLinkFake({ linkFails: true });
 
         const result = await new OmpAdapter().ensurePluginEntry();
 
         expect(result.ok).toBe(false);
-        expect(result.message).toContain("registry unreachable");
-        expect(readFileSync(commandLog, "utf-8").trim()).toBe("plugin install @eidnara/pi");
+        expect(result.message).toContain("link refused");
+        expect(readFileSync(commandLog, "utf-8").trim()).toBe(
+            `plugin link ${installedPiPackage()}`,
+        );
     });
 
     it("restores the recorded prior state when enablement cannot be verified", async () => {

@@ -44,7 +44,11 @@ writes:
   are. With `enabled: false`, setup leaves both fields as they are;
   [Turning Eidnara off](../../README.md#turning-eidnara-off) lists the
   settings Eidnara changes.
-- Pi: the `npm:@eidnara/pi` package entry in `settings.json`.
+- Pi: the package entry in `settings.json`: the path of the `@eidnara/pi`
+  package installed beside the CLI. A local entry that Pi loads is kept as it
+  is. An `npm:@eidnara/pi` entry and one whose directory is gone are replaced:
+  the package is not published to the npm registry, and Pi passes over a
+  directory that is not there without a word.
 - OMP: the plugin enabled through `omp`. So that two context managers do not
   run at once, setup turns off `compaction.enabled` while Eidnara compaction
   is on and sets `memory.backend` to `off` while Eidnara memory is on, with
@@ -59,12 +63,10 @@ writes:
 - All three: the user configuration at
   `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc` with its `$schema` URL.
 
-Setup reads only local files and the harness binaries. It makes no network
-requests itself, with one exception: when OMP does not yet have `@eidnara/pi`
-installed, setup runs `omp plugin install @eidnara/pi`, and OMP fetches the
-package and its dependencies from the npm registry. On a host without registry
-access, install the package through `omp` by another route first, or run setup
-for the other harnesses only.
+Setup reads only local files and the harness binaries and makes no network requests
+itself. When OMP does not yet have `@eidnara/pi`, setup runs `omp plugin link`
+on the package installed beside the CLI, which links that directory into OMP and
+fetches nothing.
 
 ## Doctor
 
@@ -92,7 +94,8 @@ configuration only, and what it repairs depends on the harness:
   DCP, or disable OMO hooks; turning `compaction.auto` back on under native
   folds still runs. With `enabled: false`, doctor runs no conflict detection
   and `--force` changes none of these settings.
-- Pi: adds the missing `npm:@eidnara/pi` package entry and writes a missing
+- Pi: registers the installed `@eidnara/pi` package as setup does, where no
+  entry loads it or an entry cannot be loaded, and writes a missing
   `eidnara.jsonc`, which names no setting.
 - OMP: enables the plugin when OMP has it installed but disabled, writes a
   missing `eidnara.jsonc` in the same way, and turns off `compaction.enabled` while
@@ -100,8 +103,8 @@ configuration only, and what it repairs depends on the harness:
   `--force` leaves both as found on an OMP without a version or older than
   17.1.7, under the same `PI_CONFIG_FILES` and `.omp/config.yml` check setup
   uses, and when the plugin is not enabled with a verified extension manifest.
-  A plugin that is not installed is reported; install it
-  with `omp plugin install @eidnara/pi`.
+  A plugin that is not installed is reported; `eidnara setup --harness omp`
+  links it.
 
 `doctor --issue` writes `eidnara-issue-*.md`,
 `eidnara-pi-issue-*.md`, or `eidnara-omp-issue-*.md` in the current directory

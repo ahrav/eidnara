@@ -11,10 +11,8 @@ import {
     getOmpPluginsLockPath,
     getSharedUserConfigPath,
 } from "../lib/paths";
+import { installedPiPackage } from "../lib/pi-helpers";
 import type { HarnessAdapter, HarnessConfigPaths, PluginEntryResult } from "./types";
-
-/** An npm install fetches the package and its dependencies, so it gets longer than an enable. */
-const INSTALL_TIMEOUT_MS = 300_000;
 
 export class OmpAdapter implements HarnessAdapter {
     readonly kind = "omp" as const;
@@ -61,49 +59,21 @@ export class OmpAdapter implements HarnessAdapter {
                 configPath,
             };
         }
-        if (!installed) {
-            // `omp plugin install <npm package>` fetches and enables it; the caller's rollback
-            // for `added` is `omp plugin uninstall`, which undoes both.
-            const install = ["plugin", "install", OMP_PLUGIN_PACKAGE];
-            const result = runOmpCommand(omp.path, install, INSTALL_TIMEOUT_MS);
-            if (!result.ok) {
-                return this.errorResult(
-                    configPath,
-                    result.stderr || result.stdout || `omp ${install.join(" ")} failed`,
-                );
+        let args = ["plugin", "enable", OMP_PLUGIN_PACKAGE];
+        let originalRuntimeEnabled: boolean | undefined;
+        if (installed) {
+            originalRuntimeEnabled = this.readRuntimeEnabled(configPath);
+        } else {
+            // `omp plugin link` puts a link to the directory in place, enables it, and fetches nothing.
+            // `omp plugin uninstall` asks Bun, which does not know a linked package, so the undo is
+            // `omp plugin disable`, here and in the rollback of setup.
+            try {
+                args = ["plugin", "link", installedPiPackage()];
+            } catch (error) {
+                return this.errorResult(configPath, (error as Error).message);
             }
-            const after = listOmpPlugins(omp.path);
-            if (after?.some((plugin) => plugin.name === OMP_PLUGIN_PACKAGE && plugin.enabled)) {
-                return {
-                    ok: true,
-                    action: "added",
-                    message: `Installed ${OMP_PLUGIN_PACKAGE} in OMP.`,
-                    configPath,
-                };
-            }
-            // An error result never reaches the caller's `added` rollback, so the install is
-            // undone here; otherwise the plugin would stay enabled beside restored native settings.
-            const problem =
-                after === null
-                    ? `could not verify the plugin state after \`omp ${install.join(" ")}\` (\`omp plugin list --json\` failed)`
-                    : `${OMP_PLUGIN_PACKAGE} is not enabled after \`omp ${install.join(" ")}\``;
-            const uninstall = runOmpCommand(
-                omp.path,
-                ["plugin", "uninstall", OMP_PLUGIN_PACKAGE],
-                INSTALL_TIMEOUT_MS,
-            );
-            if (!uninstall.ok) {
-                return this.errorResult(
-                    configPath,
-                    `${problem}; removing it again failed (${uninstall.stderr || uninstall.stdout || "omp exited with an error"}). Run \`omp plugin uninstall ${OMP_PLUGIN_PACKAGE}\` by hand if Eidnara must stay off.`,
-                    { pluginMayBeActive: true },
-                );
-            }
-            return this.errorResult(configPath, `${problem}; removed it again.`);
+            originalRuntimeEnabled = false;
         }
-        const originalRuntimeEnabled = this.readRuntimeEnabled(configPath);
-
-        const args = ["plugin", "enable", OMP_PLUGIN_PACKAGE];
         const result = runOmpCommand(omp.path, args, 120_000);
         if (!result.ok) {
             return this.errorResult(
@@ -115,8 +85,8 @@ export class OmpAdapter implements HarnessAdapter {
         if (after?.some((plugin) => plugin.name === OMP_PLUGIN_PACKAGE && plugin.enabled)) {
             return {
                 ok: true,
-                action: "updated",
-                message: `Enabled ${OMP_PLUGIN_PACKAGE} in OMP.`,
+                action: installed ? "updated" : "added",
+                message: `${installed ? "Enabled" : "Linked"} ${OMP_PLUGIN_PACKAGE} in OMP.`,
                 configPath,
             };
         }

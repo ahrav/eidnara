@@ -595,7 +595,7 @@ describe("OMP doctor", () => {
         expect(report).not.toContain("\u001b");
     });
 
-    it("reports an uninstalled plugin with the install command and does not try to repair it", async () => {
+    it("reports an uninstalled plugin with the setup command and does not try to repair it", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-uninstalled-"));
         roots.push(root);
         const agentDir = join(root, ".omp", "agent");
@@ -628,7 +628,8 @@ describe("OMP doctor", () => {
 
         expect(code).toBe(1);
         const output = prompts.messages.join("\n");
-        expect(output).toContain("is not installed in OMP. Run `omp plugin install @eidnara/pi`");
+        expect(output).toContain("is not installed in OMP. Run `eidnara setup --harness omp`");
+        expect(output).not.toContain("omp plugin");
         expect(output).not.toContain("Failed to configure OMP");
         expect(calls.some((args) => args[0] === "plugin")).toBe(false);
     });

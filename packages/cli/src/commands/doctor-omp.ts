@@ -206,11 +206,11 @@ async function runHealthChecks(options: {
         } else {
             const plugin = plugins.find((entry) => entry.name === OMP_PLUGIN_PACKAGE);
             if (!plugin) {
-                // Installing fetches from npm; `--force` repairs configuration only.
+                // Setup links the package; `--force` repairs configuration only.
                 add(
                     results,
                     "fail",
-                    `${OMP_PLUGIN_PACKAGE} is not installed in OMP. Run \`omp plugin install ${OMP_PLUGIN_PACKAGE}\`, then re-run doctor.`,
+                    `${OMP_PLUGIN_PACKAGE} is not installed in OMP. Run \`eidnara setup --harness omp\`, then re-run doctor.`,
                 );
             } else if (!plugin.enabled) {
                 add(results, "fail", `${OMP_PLUGIN_PACKAGE} is installed but disabled in OMP`);

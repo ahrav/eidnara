@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import {
@@ -9,6 +10,7 @@ import {
     invocationSpawnOptions,
 } from "./command-invocation";
 import { findOnPath, isExecutableFile, packageManagerBinCandidates } from "./find-on-path";
+import { installedPackageDir } from "./installed-package";
 import { absoluteHomeDir, envFirstHomeDir } from "./paths";
 
 export interface PiBinaryInfo {
@@ -17,7 +19,6 @@ export interface PiBinaryInfo {
 }
 
 export const PI_PACKAGE_NAME = "@eidnara/pi";
-export const PI_PACKAGE_SOURCE = `npm:${PI_PACKAGE_NAME}`;
 
 /** The `source` string of a Pi `packages[]` entry, or `null` for an unrecognized shape. */
 export function piPackageEntrySource(entry: unknown): string | null {
@@ -46,26 +47,51 @@ function resolveLocalPackagePath(source: string, baseDir: string): string {
     return resolve(baseDir, trimmed);
 }
 
-/** Treats versioned npm specs and local checkouts of `@eidnara/pi` as the same package to prevent duplicate plugin loads. */
-export function isEidnaraPiPackageEntry(entry: unknown, baseDir: string): boolean {
+export type PiPackageEntry =
+    /** A directory that holds the package, which Pi loads. */
+    | { state: "loads"; where: string }
+    /** An npm source. The package is not published, so Pi does not load it. */
+    | { state: "unpublished"; where: string }
+    /** A directory that is not there. Pi passes over it without a word. */
+    | { state: "gone"; where: string };
+
+/**
+ * What Pi makes of an entry of `packages[]` that stands for `@eidnara/pi`, or `null` for an entry of
+ * another package. `where` is the npm source or the resolved directory. A directory that is gone can
+ * no longer name its package, so it counts by the path an install gives it.
+ */
+export function eidnaraPiPackageEntry(entry: unknown, baseDir: string): PiPackageEntry | null {
     const source = piPackageEntrySource(entry);
-    if (source === null) return false;
+    if (source === null) return null;
     const trimmed = source.trim();
     if (trimmed.startsWith("npm:")) {
         const spec = trimmed.slice("npm:".length).trim();
         const name = /^(@?[^@]+(?:\/[^@]+)?)(?:@.+)?$/.exec(spec)?.[1];
-        return name === PI_PACKAGE_NAME;
+        return name === PI_PACKAGE_NAME ? { state: "unpublished", where: trimmed } : null;
     }
-    if (NON_LOCAL_SOURCE_PREFIXES.some((prefix) => trimmed.startsWith(prefix))) return false;
+    if (NON_LOCAL_SOURCE_PREFIXES.some((prefix) => trimmed.startsWith(prefix))) return null;
+    let where: string;
+    try {
+        where = resolveLocalPackagePath(trimmed, baseDir);
+    } catch {
+        return null;
+    }
     try {
         // A FIFO or directory at the manifest path is rejected instead of blocking the read.
-        const manifest = JSON.parse(
-            readRegularFileSync(join(resolveLocalPackagePath(trimmed, baseDir), "package.json")),
-        ) as { name?: unknown };
-        return manifest.name === PI_PACKAGE_NAME;
+        const manifest = JSON.parse(readRegularFileSync(join(where, "package.json"))) as {
+            name?: unknown;
+        };
+        return manifest.name === PI_PACKAGE_NAME ? { state: "loads", where } : null;
     } catch {
-        return false;
+        return !existsSync(where) && where.endsWith(join(sep, PI_PACKAGE_NAME))
+            ? { state: "gone", where }
+            : null;
     }
+}
+
+/** The `@eidnara/pi` package directory installed beside this CLI, the source setup and doctor register. */
+export function installedPiPackage(moduleUrl: string = import.meta.url): string {
+    return installedPackageDir(PI_PACKAGE_NAME, ["pi", "pi-plugin"], moduleUrl);
 }
 
 const PI_BINARY_ENV = "EIDNARA_PI_BINARY";

@@ -170,18 +170,17 @@ const OMP_HOST: PiCompatibleSetupHost = {
     },
     rollbackPluginEntry: async (registration) => {
         if (registration.action === "already_present") return;
-        const action = registration.action === "added" ? "uninstall" : "disable";
-        const manualStep = `Run \`omp plugin ${action} ${OMP_PLUGIN_PACKAGE}\` by hand.`;
+        const manualStep = `Run \`omp plugin disable ${OMP_PLUGIN_PACKAGE}\` by hand.`;
         const omp = detectOmpBinary();
         if (!omp) {
             throw new Error(
-                `Could not ${action} ${OMP_PLUGIN_PACKAGE}: OMP binary not found. ${manualStep}`,
+                `Could not disable ${OMP_PLUGIN_PACKAGE}: OMP binary not found. ${manualStep}`,
             );
         }
-        const result = runOmpCommand(omp.path, ["plugin", action, OMP_PLUGIN_PACKAGE], 120_000);
+        const result = runOmpCommand(omp.path, ["plugin", "disable", OMP_PLUGIN_PACKAGE], 120_000);
         if (!result.ok) {
             throw new Error(
-                `Could not ${action} ${OMP_PLUGIN_PACKAGE}: ${result.stderr || result.stdout || "omp exited with an error"}. ${manualStep}`,
+                `Could not disable ${OMP_PLUGIN_PACKAGE}: ${result.stderr || result.stdout || "omp exited with an error"}. ${manualStep}`,
             );
         }
     },

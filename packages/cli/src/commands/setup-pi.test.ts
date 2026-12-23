@@ -14,15 +14,9 @@ import { join } from "node:path";
 
 import { parse as parseJsonc } from "comment-json";
 import { getSharedUserConfigPath } from "../lib/paths";
-import { PI_MINIMUM_VERSION, PI_PACKAGE_SOURCE } from "../lib/pi-helpers";
+import { installedPiPackage, PI_MINIMUM_VERSION } from "../lib/pi-helpers";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
-import {
-    type PiCompatibleSetupHost,
-    removePiSettingsPackage,
-    runSetup,
-    type SetupEnvironment,
-    writePiSettingsPackage,
-} from "./setup-pi";
+import { type PiCompatibleSetupHost, runSetup, type SetupEnvironment } from "./setup-pi";
 
 const tempRoots: string[] = [];
 const originalHome = process.env.HOME;
@@ -140,65 +134,46 @@ afterEach(() => {
 });
 
 describe("Pi settings rollback", () => {
-    it("removes only the package entry added by setup", () => {
-        const root = makeTempRoot();
-        const settingsPath = join(root, "settings.json");
-        writeFileSync(
-            settingsPath,
-            JSON.stringify({ packages: ["unrelated-package", "npm:@eidnara/pi"] }),
-        );
+    for (const [what, before, message] of [
+        [
+            "the entry that setup replaced",
+            `{\n  "packages": [ "npm:one", /* mine */ "npm:@eidnara/pi" ], // keep\n  "other": 1\n}\n`,
+            "Replaced npm:@eidnara/pi with",
+        ],
+        ["an absent settings file", null, "Added"],
+    ] as const) {
+        it.if(canRefuseWrites)(`puts back ${what} when a later step of setup fails`, async () => {
+            const root = makeTempRoot();
+            const agentDir = join(root, ".pi", "agent");
+            setConfigEnv(root, agentDir);
+            mkdirSync(agentDir, { recursive: true });
+            const settingsPath = join(agentDir, "settings.json");
+            if (before !== null) writeFileSync(settingsPath, before);
+            const configPath = unwritableConfigPath(root);
+            const env: SetupEnvironment = {
+                detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
+                getPiVersion: () => "1.10.0",
+                getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+                paths: {
+                    getPiAgentConfigDir: () => agentDir,
+                    getPiUserConfigPath: () => configPath,
+                    getPiUserExtensionsPath: () => settingsPath,
+                },
+            };
+            // The confirmations are configurePi=true and context_researcherEnabled=false.
+            const prompts = new MockPrompts({ confirms: [true, false] });
 
-        expect(removePiSettingsPackage(settingsPath)).toBe(true);
-        expect(parseJsonc(readFileSync(settingsPath, "utf-8"))).toEqual({
-            packages: ["unrelated-package"],
+            const code = await runSetup({ prompts, env });
+
+            expect(code).toBe(1);
+            const log = prompts.messages.join("\n");
+            expect(log).toContain(message);
+            expect(log).toContain("rolled back Pi changes.");
+            expect(existsSync(settingsPath) ? readFileSync(settingsPath, "utf-8") : null).toBe(
+                before,
+            );
         });
-        expect(removePiSettingsPackage(settingsPath)).toBe(false);
-    });
-
-    it("restores an absent packages field when setup added the only entry", () => {
-        const root = makeTempRoot();
-        const settingsPath = join(root, "settings.json");
-        writeFileSync(settingsPath, "{}");
-
-        expect(writePiSettingsPackage(settingsPath)).toBe(true);
-        expect(removePiSettingsPackage(settingsPath, "npm:@eidnara/pi", true)).toBe(true);
-        expect(parseJsonc(readFileSync(settingsPath, "utf-8"))).toEqual({});
-    });
-
-    it("refuses to overwrite a non-array packages value instead of discarding it", () => {
-        const root = makeTempRoot();
-        const settingsPath = join(root, "settings.json");
-        const original = JSON.stringify({ packages: { legacy: true } });
-        writeFileSync(settingsPath, original);
-
-        expect(() => writePiSettingsPackage(settingsPath)).toThrow(/expected an array/);
-        expect(readFileSync(settingsPath, "utf-8")).toBe(original);
-    });
-
-    it("does not rewrite settings.json when the package is already registered", () => {
-        const root = makeTempRoot();
-        const settingsPath = join(root, "settings.json");
-        const original = `{\n\t"packages": [ /* mine */ "npm:@eidnara/pi" ],\n\t"other": 1 // keep\n}\n`;
-        writeFileSync(settingsPath, original);
-
-        expect(writePiSettingsPackage(settingsPath)).toBe(false);
-        expect(readFileSync(settingsPath, "utf-8")).toBe(original);
-    });
-
-    it("keeps comments on the remaining package entries when removing the Eidnara entry", () => {
-        const root = makeTempRoot();
-        const settingsPath = join(root, "settings.json");
-        writeFileSync(
-            settingsPath,
-            `{\n  "packages": [\n    // first\n    "npm:one",\n    /* second */ "npm:two",\n    "npm:@eidnara/pi"\n  ]\n}\n`,
-        );
-
-        expect(removePiSettingsPackage(settingsPath)).toBe(true);
-        const written = readFileSync(settingsPath, "utf-8");
-        expect(written).toContain("// first");
-        expect(written).toContain("/* second */");
-        expect(parseJsonc(written)).toEqual({ packages: ["npm:one", "npm:two"] });
-    });
+    }
 });
 
 describe("runSetup", () => {
@@ -939,30 +914,6 @@ describe("runSetup", () => {
         expect(config.history_summarizer?.model).toBe("anthropic/claude-haiku-4-5");
     });
 
-    it("round-trips mixed string and object package entries when adding Eidnara", () => {
-        const root = makeTempRoot();
-        const settingsPath = join(root, "settings.json");
-        mkdirSync(root, { recursive: true });
-        writeFileSync(
-            settingsPath,
-            JSON.stringify({
-                packages: ["npm:one", { name: "two", version: "2.0.0" }],
-            }),
-        );
-
-        const added = writePiSettingsPackage(settingsPath);
-        const updated = parseJsonc(readFileSync(settingsPath, "utf-8")) as {
-            packages?: unknown[];
-        };
-
-        expect(added).toBe(true);
-        expect(updated.packages).toEqual([
-            "npm:one",
-            { name: "two", version: "2.0.0" },
-            "npm:@eidnara/pi",
-        ]);
-    });
-
     it("writes Pi settings and eidnara config with mocked prompts", async () => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
@@ -998,7 +949,7 @@ describe("runSetup", () => {
         const settings = parseJsonc(readFileSync(settingsPath, "utf-8")) as {
             packages?: string[];
         };
-        expect(settings.packages).toContain("npm:@eidnara/pi");
+        expect(settings.packages).toContain(installedPiPackage());
 
         const config = parseJsonc(readFileSync(configPath, "utf-8")) as {
             history_summarizer?: { model?: string; thinking_level?: string };
@@ -1157,21 +1108,8 @@ describe("runSetup", () => {
 
         expect(code).toBe(0);
         expect(prompts.messages.join("\n")).not.toContain("older than the required");
-        expect(readFileSync(join(agentDir, "settings.json"), "utf-8")).toContain(PI_PACKAGE_SOURCE);
-    });
-});
-
-describe("writePiSettingsPackage", () => {
-    it("treats a version-pinned source as already registered", () => {
-        const root = makeTempRoot();
-        const settingsPath = join(root, "settings.json");
-        writeFileSync(settingsPath, `{ "packages": ["npm:@eidnara/pi@0.1.0"] }\n`);
-
-        expect(writePiSettingsPackage(settingsPath, "npm:@eidnara/pi")).toBe(false);
-        expect(parseJsonc(readFileSync(settingsPath, "utf-8"))).toEqual({
-            packages: ["npm:@eidnara/pi@0.1.0"],
-        });
-        // A different scoped package is not the plugin.
-        expect(writePiSettingsPackage(settingsPath, "npm:@eidnara/pi-extras")).toBe(true);
+        expect(readFileSync(join(agentDir, "settings.json"), "utf-8")).toContain(
+            installedPiPackage(),
+        );
     });
 });

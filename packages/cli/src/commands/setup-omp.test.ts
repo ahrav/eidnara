@@ -337,7 +337,7 @@ describe("OMP setup transaction", () => {
         expect(readFileSync(pluginLog, "utf-8").trim()).toBe("plugin disable @eidnara/pi");
     });
 
-    it("uninstalls a plugin that setup installed and leaves an already-present one alone", async () => {
+    it("disables a plugin that setup linked and leaves an already-present one alone", async () => {
         const { pluginLog } = makeFakeOmp();
 
         await __test.OMP_HOST.rollbackPluginEntry?.({
@@ -351,10 +351,10 @@ describe("OMP setup transaction", () => {
         await __test.OMP_HOST.rollbackPluginEntry?.({
             ok: true,
             action: "added",
-            message: "installed",
+            message: "linked",
             configPath: "unused",
         });
-        expect(readFileSync(pluginLog, "utf-8").trim()).toBe("plugin uninstall @eidnara/pi");
+        expect(readFileSync(pluginLog, "utf-8").trim()).toBe("plugin disable @eidnara/pi");
     });
 
     it("restores native settings when a later setup step rolls back", async () => {

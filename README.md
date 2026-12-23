@@ -108,7 +108,7 @@ daemon's embedding lane reports ready. CI runs it on every change to the native 
 
 Install the tarballs into a directory of their own. Save this as `package.json` there, with `T` replaced by the
 absolute path of `dist-tarballs`. The two `overrides` entries make the plugins resolve the shared-memory addon and
-the native payload from the tarballs:
+the native payload from the tarballs, so both have to stay:
 
 ```json
 {
