@@ -48,7 +48,7 @@ sessions, and a long session keeps working inside its context window.
   session-start message, without the project memory. `/share`, `/export` and `/bug` carry that text with the session.
   While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
-  serves. A session file that an earlier version of Eidnara folded into still holds the project memory of that day.
+  serves. A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the session's latest, the agent has that memory at such a time and Pi's own compaction can read it, and the file keeps it also behind a later fold.
 
 ## Supported harnesses and platform
 

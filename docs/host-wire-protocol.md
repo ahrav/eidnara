@@ -2083,7 +2083,7 @@ source that names a replacement meets a conflict and is planned again. The
 `<project-memory>` block of a session's m0 holds the live, project-scoped,
 positive-category facts visible on `auto_inject`, selected newest first until
 `memory.injection_budget_tokens` is spent and rendered grouped by category,
-and leaves out facts captured from that session's own messages. The agent
+and leaves out facts captured from that session's own messages. Where it is there, the block is the last section of m0: one blank line stands before it, and its closing tag, on a line of its own, ends the text. The Pi plugin reads it by that place, and writes m0 without it into Pi's session file when it folds. The agent
 guidance says that a line of the block which opens with a `mem_` id names
 an `eidnara_memory` handle, and that a line which opens with a number names
 none and `eidnara_search` on a few distinctive words of that entry returns

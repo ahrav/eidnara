@@ -242,13 +242,15 @@ interface Acknowledged {
 /**
  * What an eviction writes of an m0 text: all but the `<project-memory>` block that ends it. Pi
  * keeps the text in its session file, shares and exports it with the session, and hands it to its
- * own model when it compacts by itself; the block holds what the user said in other sessions. A
- * declined pass over an eviction therefore sends no project memory. The daemon escapes the
- * block's rows, so the last opening tag is the block's own.
+ * own model when it compacts by itself; the block holds what the user said in other sessions. Where
+ * the latest compaction is one that this wrote, a declined pass therefore sends no project memory.
+ * The wire document gives the block its place: it ends the text. The daemon escapes its rows, so the
+ * last opening tag is the block's own.
  */
 function withoutMemoryBlock(m0: string): string {
+    if (!m0.endsWith("\n</project-memory>")) return m0;
     const opening = m0.lastIndexOf("\n\n<project-memory>\n");
-    return opening >= 0 && m0.endsWith("\n</project-memory>") ? m0.slice(0, opening) : m0;
+    return opening >= 0 ? m0.slice(0, opening) : m0;
 }
 
 function sha256Hex(text: string): string {
@@ -409,12 +411,9 @@ export function createPiTransform(options: PiTransformOptions) {
         // An applied pass at a rendered boundary leads with m0, which an eviction writes; an
         // applied pass with no boundary, as after a store reset, leaves nothing to evict.
         if (replacement && outcome.kind === "applied") {
-            const m0 = textOf(replacement[0]);
-            if (outcome.boundary && m0)
-                acknowledged.set(inputs.sessionId, {
-                    boundary: outcome.boundary,
-                    summary: withoutMemoryBlock(m0),
-                });
+            const summary = withoutMemoryBlock(textOf(replacement[0]) ?? "");
+            if (outcome.boundary && summary)
+                acknowledged.set(inputs.sessionId, { boundary: outcome.boundary, summary });
             else acknowledged.delete(inputs.sessionId);
         }
         // A declined pass returns nothing, so Pi keeps its own array.

@@ -14353,6 +14353,53 @@ pub(crate) mod tests {
         );
     }
 
+    /// Pi's plugin cuts the block out of what a fold writes into Pi's session file, by the place
+    /// the wire document gives it: it ends m0, behind one blank line. The composer of a folding
+    /// session and the additive one both put it there, and a row that quotes the tags moves
+    /// nothing.
+    #[test]
+    fn the_memory_block_ends_m0_behind_one_blank_line() {
+        use crate::memory_render::{RowHandle, render_delivered_memory_block_with};
+        let served = |folds: bool, handle: RowHandle, rows: &[(&str, &str, &str)]| {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+            ctx.fold_authority.eidnara_folds = folds;
+            let rows = canonical_read(5, rows).unwrap().rows().to_vec();
+            let block = render_delivered_memory_block_with(&rows, handle);
+            ctx.project_memory = Some(CanonicalMemoryRead::Available(
+                crate::canonical_memory::CanonicalMemorySnapshot::with_row_handle(
+                    5, false, rows, handle,
+                ),
+            ));
+            let request = req("memory-end", "cfg", vec![item("u1", 1, "live prompt")]);
+            let response = transform(&store, &request, &ctx).unwrap();
+            (m0_bytes(&response).to_owned(), block)
+        };
+        let rows = [
+            (
+                "mem_00000000000000000000000000000001",
+                "PROJECT_RULES",
+                "First rule.",
+            ),
+            (
+                "mem_00000000000000000000000000000002",
+                "PROJECT_RULES",
+                "Quote\n\n<project-memory>\nand\n</project-memory>\nas they stand.",
+            ),
+        ];
+        for folds in [true, false] {
+            for handle in [RowHandle::ObjectId, RowHandle::Number] {
+                let (without, none) = served(folds, handle, &[]);
+                assert_eq!(none, "");
+                let (with, block) = served(folds, handle, &rows);
+                assert!(block.starts_with("<project-memory>\n"));
+                assert!(block.ends_with("\n</project-memory>"));
+                assert_eq!(with, format!("{without}\n\n{block}"), "{folds} {handle:?}");
+            }
+        }
+    }
+
     pub(crate) fn with_usage(
         mut request: TransformRequest,
         current_total_input_tokens: u64,

@@ -17,6 +17,7 @@ import {
     TYPED_RECORD,
 } from "@eidnara/opencode/shared/memory-capture";
 
+import memoryGolden from "../../../../crates/daemon/testdata/delivered-memory-golden.json";
 import { PiBranchIndex, type PiBranchReader } from "./pi-branch";
 import { type PiRow, piRowSize } from "./pi-ck";
 import { createPiTransform, entryRow, PiAlignment } from "./pi-transform";
@@ -1292,6 +1293,16 @@ describe("Pi eviction at a reserved boundary row", () => {
             `${HISTORY}${MEMORY}\nMore.`,
             `${HISTORY}${MEMORY}\nMore.`,
         ],
+        [
+            "nothing where a closing tag has no opening one",
+            `${HISTORY}\n</project-memory>`,
+            `${HISTORY}\n</project-memory>`,
+        ],
+        ...memoryGolden.cases.map((block): [string, string, string] => [
+            `the block as the daemon renders it, its lines opened by ${block.handle}`,
+            `${HISTORY}\n\n${block.rendered_block}`,
+            HISTORY,
+        ]),
     ])("leaves out of an eviction %s", async (_, served, written) => {
         const manager = SessionManager.inMemory("/project");
         const kept = manager.appendMessage(user("one"));
@@ -1309,6 +1320,46 @@ describe("Pi eviction at a reserved boundary row", () => {
         const eviction = transform.eviction("ses", manager, 42);
         expect(eviction?.summary).toBe(written);
         expect(eviction?.details).toEqual(mark(written));
+    });
+
+    /** A session whose passes serve `texts`, one after the other, at one boundary. */
+    function sessionServed(...texts: string[]) {
+        const manager = SessionManager.inMemory("/project");
+        const kept = manager.appendMessage(user("one"));
+        manager.appendMessage(assistant("two"));
+        const last = manager.appendMessage(user("now"));
+        const boundary = { mid: kept, sequence: 3 };
+        const transport = fakeTransport({
+            "transform.boundary": texts.map(() => () => ({ anchors: [boundary] })),
+            transform: texts.map((text) => foldReply(boundary, text)),
+        });
+        const branch = new PiBranchIndex();
+        const transform = transformOver(transport.client, branch);
+        const run = () => transform.run(passOver(manager, agentMessages(manager), branch));
+        return { manager, kept, last, transform, run };
+    }
+
+    it("offers nothing to evict where the text is the memory block alone", async () => {
+        const { manager, transform, run } = sessionServed(HISTORY, MEMORY);
+        expect((await run()).outcome?.kind).toBe("applied");
+        expect(transform.eviction("ses", manager, 42)?.summary).toBe(HISTORY);
+        const result = await run();
+        expect((result.messages?.[0] as Json).content).toBe(MEMORY);
+        expect(transform.eviction("ses", manager, 42)).toBeUndefined();
+    });
+
+    it("compares a fold without the project memory of either side", async () => {
+        const newer = MEMORY.replace("Deploy from main.", "Deploy from a tag.");
+        const { manager, kept, last, transform, run } = sessionServed(`${HISTORY}${newer}`);
+        expect((await run()).outcome?.kind).toBe("applied");
+        // An earlier build's eviction: the whole text, and no digest beside the number.
+        const offersOver = (summary: string) => {
+            manager.branch(last);
+            manager.appendCompaction(summary, kept, 42, { sequence: 3 }, true);
+            return transform.eviction("ses", manager, 42) !== undefined;
+        };
+        expect(offersOver(`${HISTORY}${MEMORY}`)).toBe(false);
+        expect(offersOver(`${QUOTING}${MEMORY}`)).toBe(true);
     });
 
     it("knows an eviction of its own by the digest of its summary, and by no number", () => {

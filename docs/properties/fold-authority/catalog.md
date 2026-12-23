@@ -2771,19 +2771,27 @@ next pass; #1071: the delivered block appears once per request after a Pi
 compaction, and Pi's compaction requests carry no project-memory block or
 session-history shell.
 Guarantee: Successive passes start from the host's session-derived array; a
-served synthetic prefix is never re-ingested, and Pi's compaction requests
-carry no `<project-memory>` block and no `<session-history>` shell, so the
-host builds its summary without m0 or m1 text as input.
+served synthetic prefix is never re-ingested. On a branch with no fold of
+Eidnara, Pi's compaction requests carry no `<project-memory>` block and no
+`<session-history>` shell, so the host builds its summary without m0 or m1 text
+as input. On a folded branch Pi hands its compactor the latest compaction's
+stored summary, which is the fold: the history in its shell and the documents. A
+fold of this version adds no project-memory block to it; one that an earlier
+build wrote ends with the block of its day.
 Check: `always` - at capture, the next `native_messages` carries no id of
 the `eidnara:synthetic:` form the codec mints
 (`crates/daemon/src/codec/pi.rs:38`, `:1537`); the witness asserts it on
 every submitted body (`packages/pi-plugin/src/transform/pi-delivery.test.ts:184`).
-At every compaction request, the serialized request contains neither
+On a branch with no fold, at every compaction request, the serialized request contains neither
 `<project-memory>` nor `<session-history>`
-(`packages/e2e-tests/tests/pi-rust-delivery.test.ts:197-201`). The summary's
+(`packages/e2e-tests/tests/pi-rust-delivery.test.ts:197-201`). Over a fold of this version,
+the request holds the history and no line of the project memory
+(`packages/pi-plugin/src/transform/pi-eviction.test.ts:346`). The summary's
 own text is the model's output and is not asserted; the input-side condition
 is the oracle. Falsifier: the second ingress contains the first pass's
-synthetic prefix; a compaction request carries either marker.
+synthetic prefix; a compaction request carries either marker from another
+place than the stored summary of a fold, or a project-memory block from a fold
+that this version wrote.
 Fault/timing angle: Repeated turns, host compaction.
 Required faults and enabling state: Three turns and one Pi compaction.
 Confidence: high - [evidence](evidence/kd-p10-request-local-knowledge.md).
@@ -2844,13 +2852,15 @@ budget.
 Guarantee: Adapters publish accepted daemon knowledge once per request,
 including epoch-HARD updates.
 Check: `always-or-unreached` - at accepted publication, the
-`<project-memory>` block appears once in the request's messages and each
+`<project-memory>` block that the pass publishes appears once in the request's messages and each
 memory line appears once inside that block; unreached for a pass with no
 stored memory. The witnesses count each line over the whole request
 (`packages/e2e-tests/tests/pi-rust-delivery.test.ts:167-169`), a tightening
 that holds because their prompts echo no memory text; a user message that
-quotes a memory line is not a second publication. Falsifier: reusing an old
-m0 instead of the accepted HARD payload; two blocks in one request.
+quotes a memory line is not a second publication, and neither is the block that
+ends the stored summary of a fold an earlier build wrote, a row of the host that
+an additive pass keeps. Falsifier: reusing an old
+m0 instead of the accepted HARD payload; two published blocks in one request.
 Fault/timing angle: A memory created between passes.
 Required faults and enabling state: An admitted verified memory; a second
 memory seeded between turns; a Pi compaction.

@@ -44,6 +44,12 @@ Three turns and one Pi compaction.
   exclude both markers (`:197-201`). The summary text itself is the model's
   output (`:204-212` check only that the stored summary reaches the next
   request), so the record's guarantee is scoped to the compaction input.
+- Precondition: The witness runs with Eidnara folding off and with no earlier
+  fold on the branch. After a fold, Pi puts the latest compaction's summary into
+  the prompt as its previous summary, so the request holds the history shell.
+  `packages/pi-plugin/src/transform/pi-eviction.test.ts:346` is the witness for
+  that branch: the history is there and no line of the project memory. A fold
+  that an earlier build wrote still brings the block of its day.
 - Missing evidence: None for the input clause; the summary's content is not
   under the adapter's control and is not claimed.
 - Conclusion: resolved with answer.
