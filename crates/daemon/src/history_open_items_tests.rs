@@ -1447,8 +1447,12 @@ fn a_lift_claim_that_cites_text_a_harness_set_into_the_users_message_retires_not
     assert_eq!(failed, Vec::<String>::new());
 }
 
-/// A `synthetic` flag withholds its own part alone, a record withholds each part of the message,
-/// and a record of another value than `false` or a command line is none.
+/// A `synthetic` or `ignored` flag that is a string or `null`, and a `synthetic` of `true`,
+/// withholds its own part alone, and a flag of `false` withholds none. A record on any of the
+/// message's own text parts withholds each part of the message, and a record of another value
+/// than `false` or a command line, or on a part that is not the message's own, is none. The
+/// ranges are read from the native text, where a lift between two reminders the cleaning removes
+/// lies inside their tag pair.
 #[test]
 fn a_part_no_mark_withholds_lifts_the_constraint() {
     let lift = format!("The baseline is done, so {LIFT}.");
@@ -1458,26 +1462,40 @@ fn a_part_no_mark_withholds_lifts_the_constraint() {
     let parts = |first: Value, second: Value| opencode_row(5, "user", json!([first, second]));
     let part =
         |text: &str, key: &str, value: Value| json!({ "type": "text", "text": text, key: value });
-    let recorded = part("Carry on.", "metadata", json!({ "eidnara-typed": false }));
+    let recorded = || part("Carry on.", "metadata", json!({ "eidnara-typed": false }));
     let ignored = part(&lift, "ignored", json!("yes"));
+    let null_ignored = part(&lift, "ignored", json!(null));
+    let flagged = part(&lift, "synthetic", json!("yes"));
+    let null_flag = part(&lift, "synthetic", json!(null));
+    let mut unflagged = part(&lift, "synthetic", json!(false));
+    unflagged["ignored"] = json!(false);
+    let mut set_record = synthetic_part("All done.");
+    set_record["metadata"] = json!({ "eidnara-typed": false });
     let split_marker = "<!-- OMO_INTERNAL<system-reminder>x</system-reminder>_INITIATOR -->";
+    let reminder = "<system-reminder>\ny\n</system-reminder>";
+    let typed_row = |text: String| opencode_row(5, "user", json!([typed_part(&text)]));
     let cases = [
-        (parts(recorded, typed_part(&lift)), false),
+        (parts(recorded(), typed_part(&lift)), false),
+        (parts(typed_part(&lift), recorded()), false),
         (parts(typed_part("Carry on."), ignored), false),
+        (parts(typed_part("Carry on."), null_ignored), false),
+        (parts(typed_part("Carry on."), flagged), false),
+        (parts(typed_part("Carry on."), null_flag), false),
         (parts(typed_part("Carry on."), synthetic_part(&lift)), false),
         (parts(typed_part(&lift), synthetic_part("All done.")), true),
+        (parts(typed_part("Carry on."), unflagged), true),
+        (parts(typed_part(&lift), set_record), true),
         (recorded_row(&lift, json!(true)), true),
         (recorded_row(&lift, json!("wrap-up")), true),
         (recorded_row(&lift, json!("/ wrap-up")), true),
         // A marker that a removed reminder joins costs the typed lift ahead of it no range.
+        (typed_row(format!("{lift} {split_marker}")), true),
+        // A pair runs from the first reminder's opening line to the last one's closing line.
         (
-            opencode_row(
-                5,
-                "user",
-                json!([typed_part(&format!("{lift} {split_marker}"))]),
-            ),
-            true,
+            typed_row(format!("Carry on.\n{reminder}\n{lift}\n{reminder}\nGo on.")),
+            false,
         ),
+        (typed_row(format!("{lift}\n{reminder}\nGo on.")), true),
     ];
     for (fifth, lifts) in cases {
         let shown = fifth.to_string();
