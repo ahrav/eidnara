@@ -5141,12 +5141,12 @@ impl HandlerCore {
     async fn stored_lineage(&self, session_id: &str, resolved_root: &Path) -> Option<Option<bool>> {
         let deletes = self.source_capture.epoch();
         let store = self.store()?;
-        if !store.has_cache_state(session_id).unwrap_or(false) {
-            return Some(None);
-        }
         let (asked, session) = (store, session_id.to_string());
         let root = resolved_root.to_path_buf();
         let proven = kernel_routes::blocking(move || {
+            if !asked.has_cache_state(&session).unwrap_or(false) {
+                return None;
+            }
             let names_itself = || canonical_root(&root) == root;
             let stood = names_itself();
             let row = |root| asked.knows_transform_session_root(&session, root);
@@ -5180,7 +5180,13 @@ impl HandlerCore {
 
     /// `stored_lineage`, asked again where a `session.delete` ran while the store was asked, [`LINEAGE_QUESTIONS`] times in
     /// all. Behind the last of them the store has no answer for now, and the call is refused as it is with no store.
+    /// The caller's thread looks at the session's cache state once, ahead of the first question, so that a session with
+    /// none asks nothing; each question looks again on the blocking pool, where a held connection holds no runtime thread.
     async fn durable_lineage(&self, session: &str, root: &Path) -> Result<Option<bool>, ()> {
+        let cached = |store: Arc<MemoryStore>| store.has_cache_state(session).unwrap_or(false);
+        if !self.store().is_some_and(cached) {
+            return Ok(None);
+        }
         for _ in 0..LINEAGE_QUESTIONS {
             if let Some(lineage) = self.stored_lineage(session, root).await {
                 return Ok(lineage);
@@ -34403,6 +34409,49 @@ mod tests {
             };
             assert_eq!(error_frame(ended).0, "store_unavailable");
             assert_eq!(wakes.counted(), LINEAGE_QUESTIONS, "one lookup a question");
+        });
+    }
+
+    /// A question that a call asks again reads the store on the blocking pool alone. Another thread holds the store's connection until the poll that starts the second question has returned, or for 10 s where that poll waits for the connection.
+    #[test]
+    fn a_lineage_question_asked_again_reads_the_store_off_the_polling_thread() {
+        runtime_with_a_small_pool().block_on(async {
+            let (handler, store, _dir, project) = handler_with_a_stored_proof().await;
+            bind_ses(&handler, 8, &project);
+            let mut call = Box::pin(call_facade_on_channel(
+                &handler,
+                8,
+                "eidnara_note",
+                note_write(),
+            ));
+            let wakes = Arc::new(Wakes(Default::default()));
+            assert!(poll_behind_a_held_pool(&mut call, &wakes).is_pending());
+            handler.source_capture.invalidate_sessions();
+
+            let (holds, held) = std::sync::mpsc::channel::<()>();
+            let (returned, poll_returned) = std::sync::mpsc::channel::<()>();
+            let holder = std::thread::spawn(move || {
+                let waited = store.with_conn_for_test(|_| {
+                    holds.send(()).unwrap();
+                    Ok(poll_returned.recv_timeout(Duration::from_secs(10)).is_err())
+                });
+                waited.unwrap()
+            });
+            held.recv().unwrap();
+            let waker = std::task::Waker::from(Arc::clone(&wakes));
+            let polled = call
+                .as_mut()
+                .poll(&mut std::task::Context::from_waker(&waker));
+            let _ = returned.send(());
+            assert!(
+                !holder.join().unwrap(),
+                "the poll waited for the store's connection"
+            );
+            assert!(polled.is_pending(), "the second question waits on the pool");
+            assert!(
+                !tool_is_error(call.await),
+                "the second answer serves the call"
+            );
         });
     }
 
