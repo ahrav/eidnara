@@ -359,7 +359,8 @@ async fn close_rejects_new_sends() {
 
 /// A writer that ends under a live owner ends the generation. The client and its route are made on a runtime of
 /// their own, and that runtime is dropped, which ends the writer while the owner keeps the client; a queue-full
-/// answer here would tell a gateway that the connection still lives.
+/// answer here would tell a gateway that the connection still lives. The unpolled client's runtime runs nothing
+/// behind the connect, so its writer ends before its first poll.
 #[tokio::test]
 async fn a_call_after_the_runtime_of_the_clients_tasks_is_dropped_answers_client_closed() {
     let host = TestHost::start().await;
@@ -382,9 +383,17 @@ async fn a_call_after_the_runtime_of_the_clients_tasks_is_dropped_answers_client
             (client, route)
         });
         drop(runtime);
-        let _ = made.send(bound_client);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("client runtime");
+        let unpolled = runtime
+            .block_on(Client::connect(&publication))
+            .expect("client connects");
+        drop(runtime);
+        let _ = made.send((bound_client, unpolled));
     });
-    let (client, route) = bound
+    let ((client, route), unpolled) = bound
         .await
         .expect("the client thread hands the client over");
     // The writer retired the generation at its own end, so already the first request meets the recorded close.
@@ -396,7 +405,13 @@ async fn a_call_after_the_runtime_of_the_clients_tasks_is_dropped_answers_client
         assert_eq!(error.outcome(), SendOutcome::NotSent, "the {call} call");
         assert_eq!(error.code(), "client_closed", "the {call} call");
     }
-    drop(client);
+    let error = unpolled
+        .host_status()
+        .await
+        .expect_err("a client whose writer never ran sends nothing");
+    assert_eq!(error.outcome(), SendOutcome::NotSent, "the unpolled client");
+    assert_eq!(error.code(), "client_closed", "the unpolled client");
+    drop((client, unpolled));
     host.shutdown_gracefully().await;
 }
 

@@ -353,8 +353,9 @@ impl Client {
     /// Discovery validates one descriptor-anchored snapshot before any dial.
     ///
     /// A connect cut off by its one deadline, `CLIENT_HANDSHAKE_TIMEOUT`, fails with `handshake_timeout`, also
-    /// where it waits for the daemon's proof. `authentication_failed` is every other failure of the
-    /// authentication, a wrong proof among them.
+    /// where it waits for the daemon's proof. A step's own failure that stands ready as the deadline passes is
+    /// still reported as that failure, `setup_failed` for one. `authentication_failed` is every failure of the
+    /// authentication but its timeout, a wrong proof among them.
     pub async fn connect(path: impl AsRef<Path>) -> Result<Self, ClientError> {
         Self::connect_accepting(path, |_| true).await
     }
@@ -511,8 +512,12 @@ impl Client {
         let client = Self {
             inner: Arc::clone(&inner),
         };
-        let writer_inner = Arc::clone(&inner);
-        let writer = tokio::spawn(writer_loop(writer_inner, ring_tx, data_rx, control_rx));
+        let writer = tokio::spawn(writer_loop(
+            Arc::clone(&inner),
+            ring_tx,
+            data_rx,
+            control_rx,
+        ));
         let reader_inner = Arc::clone(&inner);
         let reader = tokio::spawn(async move {
             ring_reader_loop(reader_inner, ring_rx).await;
@@ -675,9 +680,10 @@ impl Client {
     /// The request body is never replayed.
     ///
     /// Once the connection has ended, a call fails with `client_closed`, not sent; one that the end overtakes
-    /// before its admission fails with `connection_retired`, not sent. A call pending at the end fails with the
-    /// code of what ended the connection and its own send outcome; that code is `connection_retired` where the
-    /// client's own tasks ended, as with their runtime. `writer_queue_full` refuses one call on a live connection.
+    /// before its admission fails with `connection_retired` or `route_not_live`, not sent. A call pending at the
+    /// end fails with the code of what ended the connection and its own send outcome; that code is
+    /// `connection_retired` where the client's writer task was dropped, as with its runtime. `writer_queue_full`
+    /// refuses one call on a live connection.
     pub async fn request(
         &self,
         route: ClientRoute,
@@ -1491,9 +1497,10 @@ impl Inner {
                 ));
             }
             Err(mpsc::error::TrySendError::Closed(())) => {
-                // `WriterTask` retires before it closes the queues, so the check above refuses this call.
-                // Only a panicking writer closes them first, while it unwinds; the call then retires
-                // the generation, with the guards released first as on exhausted correlations.
+                // The queues close behind a recorded close, which the check above reads: the loop returns
+                // behind one, and a dropped `WriterTask` retires first. A panicking writer alone closes
+                // them ahead of one; the call then retires the generation, with the guards released
+                // first as on exhausted correlations.
                 drop(frame);
                 drop(correlations);
                 drop(pending);
@@ -2897,10 +2904,10 @@ struct InFlight {
     completed: oneshot::Receiver<Result<Publication, SendFailure>>,
 }
 
-/// The writer's future, whose end retires the generation. `drop` runs ahead of the fields' drops,
-/// so both queues are still open while it waits out an admission between its reserve and its send,
-/// and the retirement settles that call too. It is spawned as it is: a guard inside the loop, or an
-/// `async` block around this value, does not exist yet in a writer dropped before its first poll.
+/// The writer's future, whose end retires the generation. Dropped before it completes, it retires
+/// ahead of its fields' drops: both queues are still open while it waits out an admission between
+/// its reserve and its send, and the retirement settles that call too. Spawn it directly: built
+/// inside an `async` block, or as a guard inside the loop, it would exist only from the first poll.
 struct WriterTask {
     inner: Arc<Inner>,
     frames: Pin<Box<dyn Future<Output = ()> + Send>>,
@@ -4228,7 +4235,8 @@ mod tests {
         }
     }
 
-    /// A call holds its reserved slot when the writer ends, and sends behind that end.
+    /// A call holds its reserved slot when the writer ends; the writer's end waits for the call's send and then
+    /// settles it.
     #[test]
     fn a_writer_that_ends_between_a_calls_reserve_and_its_send_settles_the_call() {
         let (inner, data_rx, control_rx) = test_inner(CLIENT_QUEUED_BYTES);
@@ -4240,7 +4248,8 @@ mod tests {
         *lock_unpoisoned(&inner.after_reserve) = Some(Box::new(move || {
             // The drop needs a thread of its own: the retirement waits for the admission this hook runs in.
             let thread = std::thread::spawn(move || drop(runtime));
-            // A writer that closes its queue without that wait gets the time to; no assertion rests on it.
+            // A writer that wrongly closes its queue without that wait gets the time to, and the last assertion
+            // then finds the call's bytes held. No assertion on a right writer rests on this wait.
             let waited = StdInstant::now();
             while !queue.is_closed() && waited.elapsed() < Duration::from_millis(250) {
                 std::thread::sleep(Duration::from_millis(1));
