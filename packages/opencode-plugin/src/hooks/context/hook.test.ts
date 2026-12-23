@@ -853,7 +853,7 @@ describe("eidnara hook", () => {
                     });
                 },
             };
-            const transport = new HostModuleTransport("/tmp/unused-eidnara-host.json");
+            const transport = new HostModuleTransport(join(tmpdir(), "unused-eidnara-host.json"));
             Object.assign(transport, {
                 client: host,
                 ensureRoute: async (sessionId: string) => ({
