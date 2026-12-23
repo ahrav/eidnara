@@ -2151,7 +2151,7 @@ describe("eidnara hook", () => {
                 await send("session.status", { status: { type: "busy" } });
                 await completes({ time: { created: 1 } });
             },
-            true,
+            false,
         ],
     ];
     for (const [name, end, on] of ENDS) {

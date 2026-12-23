@@ -40,9 +40,9 @@ details do not authorize a weaker acceptance threshold.
   checks empty-hint query reuse; the
   [SOFT/replay test](../../../../../crates/daemon/src/transform.rs#L21111-L21216)
   checks frozen m0/m1 bytes. Both are unaudited component checks.
-- [transform-session-client.ts:77,1248-1280](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L77) with the [adapter profile](../../../../../packages/opencode-plugin/src/hooks/context/opencode-transform-adapter.ts#L412)
+- [transform-session-client.ts:77,1271-1303](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L77) with the [adapter profile](../../../../../packages/opencode-plugin/src/hooks/context/opencode-transform-adapter.ts#L412)
   sets headroom to 250 permille; the
-  [final application check](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L1866-L1871)
+  [final application check](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L1889-L1894)
   passes it to [charge/validate](../../../../../packages/opencode-plugin/src/hooks/context/invocation-budget.ts#L53-L130).
   The heuristic sums entry bytes, estimates once, and rounds the 25% uplift up.
   A known-limit candidate declines only when it is over the limit, grows in bytes,

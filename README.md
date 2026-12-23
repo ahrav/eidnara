@@ -268,8 +268,8 @@ compacts and asks again after an error that it takes for a refusal for length, a
 compaction is on. Where the provider's words tell them nothing of the length, where Eidnara folds for OpenCode, or where
 Pi has nothing to compact, the turn ends in the provider's error. Your message is still in the session then: refer to it
 in a short one, or go back before it and send a shorter one, since a second copy of a long text makes the next request
-longer. With the harness's compaction turned off and no summarizer for Eidnara, nothing makes room, and a session meets
-the end of the window earlier by the size of that addition.
+longer. A compaction or fold comes earlier by the size of that addition. With the harness's compaction turned off and no
+summarizer for Eidnara, nothing makes room, and a session meets the end of the window earlier by that size.
 
 ## Model calls Eidnara adds
 

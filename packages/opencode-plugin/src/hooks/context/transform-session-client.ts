@@ -287,7 +287,10 @@ export function isOtherFront(then: RequestFront, now: RequestFront): boolean {
 /** A request that went out only because its growth is small. */
 interface GrownRequest {
     readonly front: RequestFront;
-    /** The newest id in the harness's array, which does not hold the row for the answer yet. */
+    /**
+     * The id of the newest assistant row in the array, which does not hold the row for the answer
+     * yet. The server makes it, while a client can name the user's message.
+     */
     readonly newestId: string | undefined;
 }
 
@@ -860,7 +863,8 @@ export interface TransformSessionClient {
      * an assistant message that ended by itself and for one that the user stopped. A harness sends
      * one request of a session at a time and reports its end before the next one goes out. `rowId`
      * names the message that ended, where the harness reports the end of any message it has. Such
-     * ids are time-ordered, and a message as old as the array of the request ends nothing.
+     * ids are time-ordered, and a message as old as the newest assistant row in the array of the
+     * request ends nothing.
      */
     settle(sessionId: string, answered: boolean, rowId?: string): void;
     state(sessionId: string): Readonly<TransformSessionState>;
@@ -870,6 +874,15 @@ export interface TransformSessionClient {
 /** For the line of a declined pass: its size alone does not say why a small addition stays out. */
 function heldBack(state: TransformSessionState): string {
     return state.growthHold ? " while additions are held back" : "";
+}
+
+/** Keeps further additions over the limit out of a session whose last one got no answer. */
+function holdGrowth(sessionId: string, state: TransformSessionState, front: RequestFront): void {
+    state.growthHold = front;
+    sessionLog.info(
+        sessionId,
+        "additions over the limit are held back: a request that had one was not answered",
+    );
 }
 
 function ensureState(
@@ -1224,6 +1237,12 @@ export function createTransformSessionClient(
             }
         };
         if (!rerun) state.passCount += 1;
+        // A harness reports the end of a request before it prepares the next one. A record that is
+        // open here is of a request whose end nobody reported, which counts as no answer.
+        if (state.grown && !source.summarizes) {
+            holdGrowth(sessionId, state, state.grown.front);
+            state.grown = undefined;
+        }
         // Clearing a session replaces its state object; supersession, clearing, and ordinal invalidation abort the capture lease.
         const assertCurrentPass = (): void => {
             if (states.get(sessionId) !== state) throw new PassDeclined(sessionId, "cleared");
@@ -1232,12 +1251,16 @@ export function createTransformSessionClient(
         const charge = (bytes: number, detail: string): void => {
             if (!lease.reserve(bytes)) throw new CaptureBudgetExceeded(detail);
         };
+        let newestAnswer = -1;
         /** The text of the user rows that came together last, whether the window holds them or not. */
         const latestInputBytes = (): number | undefined => {
             let bytes: number | undefined;
             for (let index = hostSource.host.length - 1; index >= 0; index -= 1) {
                 const found = hostSource.userBytesAt?.(index);
-                if (found === null && bytes !== undefined) break;
+                if (found === null) {
+                    if (newestAnswer < 0) newestAnswer = index;
+                    if (bytes !== undefined) break;
+                }
                 if (typeof found === "number") bytes = (bytes ?? 0) + found;
                 if (bytes !== undefined && bytes > MAX_LATEST_INPUT_BYTES) break;
             }
@@ -1271,7 +1294,7 @@ export function createTransformSessionClient(
             // where `noteServed` asks: the first id can be a walk over the whole session.
             const { host } = hostSource;
             const grows = admission.branch === "small_growth";
-            newestId = grows ? host.idAt(host.length - 1) : undefined;
+            newestId = grows && newestAnswer >= 0 ? host.idAt(newestAnswer) : undefined;
             hostHead =
                 grows || (state.growthHold && admission.branch === "fits")
                     ? host.idAt(0)
@@ -2002,12 +2025,7 @@ export function createTransformSessionClient(
                     answered && rowId !== undefined ? { id: rowId, front } : undefined;
                 failed = answered ? undefined : front;
             }
-            if (!failed) return;
-            state.growthHold = failed;
-            sessionLog.info(
-                sessionId,
-                "additions over the limit are held back: a request that had one was not answered",
-            );
+            if (failed) holdGrowth(sessionId, state, failed);
         },
         state(sessionId) {
             return { ...ensureState(states, sessionId) };

@@ -1589,6 +1589,8 @@ describe("cold import by fold authority", () => {
                 outcomes,
                 methods,
                 unanswered: () => transform.settle("ses", false),
+                ends: (answered: boolean, rowId: string) =>
+                    transform.settle("ses", answered, rowId),
             };
         }
 
@@ -1700,11 +1702,10 @@ describe("cold import by fold authority", () => {
         }
 
         it("count what OpenCode adds to a message of the user, and not what it leaves out of the request", async () => {
-            const { serve } = session();
             const beside = (mark: object) =>
                 row("u", "user", [...text(9), { ...text(70_001)[0], ...mark }]);
-            expect(await serve([...LONG, beside({ ignored: true })])).toBe(true);
-            expect(await serve([...LONG, beside({ synthetic: true })])).toBe(false);
+            expect(await session().serve([...LONG, beside({ ignored: true })])).toBe(true);
+            expect(await session().serve([...LONG, beside({ synthetic: true })])).toBe(false);
         });
 
         it("stay out after a request that was not answered until one fits behind another fold", async () => {
@@ -1760,6 +1761,16 @@ describe("cold import by fold authority", () => {
             expect(await serve(OVER)).toBe(false);
             expect(await serve(compacted(LONG.slice(0, 1)))).toBe(true);
             expect(await serve(OVER)).toBe(true);
+        });
+
+        it("know the answer's row where a client gave the user's message a later id", async () => {
+            const { serve, ends } = session();
+            const asked = [...LONG, row("z-ask", "user", text(9))];
+            expect(await serve(asked)).toBe(true);
+            ends(true, "b-answer");
+            expect(await serve(asked)).toBe(true);
+            ends(false, "b-later");
+            expect(await serve(asked)).toBe(false);
         });
 
         it("take nothing from a request that was judged and then not published", async () => {

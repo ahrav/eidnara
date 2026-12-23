@@ -18,7 +18,7 @@ again 2026-12-23 for the shared session client and Pi's transform.
   upward rounding, and labels the charge `heuristic` with fixed revision
   `utf8-bytes-div-3.5-v1`. Its comment states that this projection never
   substitutes for native token counting.
-- `packages/opencode-plugin/src/hooks/context/transform-session-client.ts:1866-1890`
+- `packages/opencode-plugin/src/hooks/context/transform-session-client.ts:1889-1913`
   validates `application.lengths` against all `inputLengths` before
   `source.publish` publishes the candidate. The OpenCode and Pi transforms both
   run it, under their own profiles.

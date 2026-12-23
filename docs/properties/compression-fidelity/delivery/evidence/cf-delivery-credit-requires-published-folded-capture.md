@@ -19,7 +19,7 @@ independent false-success routes. Inspected 2026-09-19 at
 - [history_summarizer.rs:4234-4286](../../../../../crates/daemon/src/history_summarizer.rs#L4234-L4286)
   tests valid scripted publication in-process; status unaudited. Its presence
   does not prove the direct-host/OpenCode seam is qualified.
-- [transform-session-client.ts:1833-1966](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L1833-L1966)
+- [transform-session-client.ts:1856-1989](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L1856-L1989)
   validates recipe, source, boundary, and invocation before replacing the host
   array. Failure reports raw serving. The input can still answer the follow-up.
 - [rust-mode-transform.test.ts:1896-1992](../../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L1896-L1992)

@@ -353,6 +353,28 @@ describe("Pi publication by return", () => {
         expect(JSON.stringify(result.messages)).not.toContain("pi summary");
     });
 
+    for (const [left, grows] of [
+        ["no message of the user", false],
+        ["a short one", true],
+    ] as const) {
+        it(`${grows ? "goes" : "does not go"} over the limit behind a compaction with ${left} left in it`, async () => {
+            const manager = SessionManager.inMemory("/project");
+            manager.appendMessage(user("old"));
+            // 300,000 bytes, over the estimate of the limit below without what the pass adds.
+            const kept = manager.appendMessage(assistant("word ".repeat(60_000)));
+            manager.appendCompaction("pi summary", kept, 100);
+            if (grows) manager.appendMessage(user("next"));
+            const reply = foldReply({ mid: kept, sequence: 1 });
+            const transport = fakeTransport({
+                "transform.boundary": [() => ({ anchors: [] })],
+                transform: [(body) => ({ ...(reply(body) as Json), boundary: null })],
+            });
+            const pass = { ...passOver(manager, agentMessages(manager)), contextLimit: 100_000 };
+            const result = await transformOver(transport.client, pass.branch).run(pass);
+            expect(result.messages !== undefined).toBe(grows);
+        });
+    }
+
     it("returns nothing when the pass declines, so Pi keeps its array", async () => {
         const { manager } = session();
         const transport = fakeTransport({
