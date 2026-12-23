@@ -499,14 +499,14 @@ struct Admitted {
 }
 
 impl Admitted {
-    /// Whether `tier`, as `load` read it, replaces this one. It does where the load began behind this admission. Between loads in flight together, the file that changed last wins, since a write or a rename moves a file's change time to the present; a file wins over a missing one, as its first writing; and the load that began last wins a tie.
+    /// Whether `tier`, as `load` read it, replaces this one. It does where the load began behind this admission. Between loads in flight together, the file with the later change time wins, which is the later edit where the file system keeps a change time, its clock was not set back, and no directory above the file was renamed; a file wins over a missing one, as its first writing; and the load that began last wins a tie.
     fn gives_way_to(&self, load: u64, tier: &TierConfig) -> bool {
         let changed = |tier: &TierConfig| tier.stamp.as_ref().map(|stamp| stamp.ctime);
         load > self.at || (changed(tier), load) >= (changed(&self.tier), self.load)
     }
 }
 
-/// The admitted projects a cache holds. Past it, a root without a config file gives way first, also the one just loaded, and then the root whose load merged longest ago. An entry without a document moves no fence, since any file a load beside it read replaces it.
+/// The admitted projects a cache holds, with and without a document. Past it, the oldest entry of a root without a config file gives way first, also the one just loaded and however few documents are held, and then the root whose load merged longest ago. An entry without a document moves no fence, since any file a load beside it read replaces it.
 const ADMITTED_PROJECT_CAPACITY: usize = 8;
 
 /// Upper bound on the bytes the merged-config memo retains: two tiers and one
@@ -514,7 +514,8 @@ const ADMITTED_PROJECT_CAPACITY: usize = 8;
 /// A merge whose estimate exceeds it is served without being memoized.
 pub const MERGED_CONFIG_RETAINED_BYTES_BOUND: u64 = 4 << 20;
 
-/// A source changed within this long before a load is not memoized: a
+/// A tier changed within this long before its read, or a guidance override
+/// before the merge, is not memoized: a
 /// filesystem stamps times from a coarse clock, so a second rewrite inside the
 /// same tick could keep every `stat` field the memo compares.
 const RECENT_CHANGE_MARGIN: std::time::Duration = std::time::Duration::from_secs(1);
