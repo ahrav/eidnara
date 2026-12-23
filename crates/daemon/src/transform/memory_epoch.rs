@@ -65,14 +65,10 @@ impl Session {
 
     /// A pass at `input_tokens` of 200,000: 1,000 defers, 150,000 passes the execute threshold.
     fn pass(&self, input_tokens: u64) -> TransformResponse {
-        self.attempt(input_tokens).unwrap()
-    }
-
-    fn attempt(&self, input_tokens: u64) -> Result<TransformResponse, TransformError> {
         let messages = vec![item("u1", 1, "live prompt")];
         let mut request = with_usage(req("epoch", self.cfg, messages), input_tokens, 200_000);
         request.serializer_profile = self.profile.to_string();
-        transform(&self.store, &request, &self.ctx)
+        transform(&self.store, &request, &self.ctx).unwrap()
     }
 
     fn meta(&self) -> ModuleMeta {
@@ -216,22 +212,17 @@ fn a_disable_or_a_withdrawn_inventory_rebuilds_m0() {
 }
 
 #[test]
-fn a_withdrawn_item_the_read_still_renders_fails_the_pass_and_writes_nothing() {
+fn a_hard_from_a_read_that_still_renders_a_withdrawn_fact_drops_it_at_the_next_pass() {
     for profile in NATIVE {
         let mut s = Session::new(profile, false);
         s.ctx.memory_inventory_served = &withdrawn_by_9;
-        // The pass's read renders the fact the check found withdrawn.
+        // The check runs after the pass's read, which still renders the fact it finds withdrawn.
         s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
-        let version = s.store.load("epoch").unwrap().row_version;
-        let failed = s.attempt(1_000);
-        assert!(
-            matches!(failed, Err(TransformError::WithdrawnMemoryInRead)),
-            "{profile}: {:?}",
-            failed.map(|response| outcome(&response).0.to_owned())
-        );
-        assert_eq!(s.store.load("epoch").unwrap().row_version, version);
-        // A read that no longer renders it composes the HARD.
-        s.ctx.project_memory = canonical_read(9, &[SECOND]);
+        let stale = s.pass(1_000);
+        assert_eq!(outcome(&stale), HARD_EPOCH, "{profile}");
+        assert!(served(&stale).contains("First rule."), "{profile}");
+        // The next pass's read shows the withdrawal, and its check rebuilds m0 without the fact.
+        s.ctx.project_memory = canonical_read(10, &[SECOND]);
         let rebuilt = s.pass(1_000);
         assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
         assert!(!served(&rebuilt).contains("First rule."), "{profile}");
@@ -411,6 +402,36 @@ fn an_inventory_that_would_pass_the_lineage_copy_limit_is_stored_oversized() {
     assert!(
         serde_json::to_string(&with_items).unwrap().len() > memory_store::MAX_DURABLE_TEXT_BYTES
     );
+}
+
+/// `core` with its m0 grown to `bytes`, past what the core bound lets the inventory list beside.
+fn with_m0_of(core: &mut CoreState, bytes: usize) {
+    let m0 = core.frozen_units.iter_mut().find(|unit| unit.key == "m0");
+    m0.unwrap().frozen_payload = "x".repeat(bytes);
+}
+
+#[test]
+fn a_soft_asks_the_core_bound_and_an_inventory_that_lists_nothing_stays_as_it_is() {
+    for profile in NATIVE {
+        // A SOFT over a core past the bound stores the listed inventory's oversized form.
+        let s = Session::new(profile, false);
+        s.rewrite_core(|core| with_m0_of(core, MAX_CORE_WITH_INVENTORY_BYTES));
+        assert!(!s.inventory().unwrap().oversized, "{profile}");
+        assert!(s.store.arm_soft_refresh("epoch").unwrap());
+        assert_eq!(outcome(&s.pass(150_000)).0, "SOFT", "{profile}");
+        assert!(s.inventory().unwrap().oversized, "{profile}");
+
+        // An inventory that lists nothing has nothing to drop and claims no kernel memory.
+        let empty = Session::first_read(profile, false, canonical_read(5, &[]));
+        let mut core = empty.store.load("epoch").unwrap().core;
+        with_m0_of(&mut core, MAX_CORE_WITH_INVENTORY_BYTES);
+        bound_core_with_inventory(&mut core);
+        let inventory = m0_inventory(&core).unwrap();
+        assert!(
+            !inventory.oversized && !inventory.holds_memory(),
+            "{profile}"
+        );
+    }
 }
 
 #[test]

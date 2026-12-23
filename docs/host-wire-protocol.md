@@ -2107,17 +2107,12 @@ records that inventory with it: the project, the kernel history, each
 rendered fact with the source revision the read served it at, each contesting
 fact a line quotes, and each `NAMED_FILES` line's record; a synthetic line
 such as `ALSO_IN_MEMORY` or `CHANGED_DOCS` enters none of it. A fact is still
-served when `auto_inject` shows it at that revision. A corrected fact is
-still served only while `auto_inject` still shows it, under its current class,
-at the commit m0 was composed from, and a chain of at most 16 corrections
-committed by the pinned read reaches a positive-category fact `auto_inject`
-shows in the same read. A quoted contesting fact is served while it stays
-quotable, and a file record while `explicit_search` shows it unhidden at
-normal sensitivity. Every pass whose pinned read is newer than m0's
-composition checks the inventory, whether or not the block's revision moved.
-When the check finds an item withdrawn that the pass's own read still
-renders, the pass reads again and composes from that read; a second such
-read fails the pass. A withheld read is no change for an m0 that holds no
+served while `auto_inject` shows it at that revision, so a correction, which
+replaces the fact with a successor, rebuilds m0. A quoted contesting fact is
+served while it stays quotable, and a file record while `explicit_search`
+shows it unhidden at normal sensitivity. Every pass whose pinned read is newer
+than m0's composition checks the inventory, whether or not the block's
+revision moved. A withheld read is no change for an m0 that holds no
 kernel memory. The first pass that keeps m0 across a changed revision or a
 pending state-sync epoch answers `project_memory_epoch: "held"` (Section
 7.10.5). The memory such an epoch brings reaches the session at its next
@@ -2130,8 +2125,9 @@ an inventory item the pinned read no longer serves, a failed inventory read,
 and an m0 with no readable inventory, such as one a build before the
 inventory composed, rebuild m0 at the next pass as `HARD`, with
 `materialize_reason` `project_memory_epoch` unless a cause of higher priority
-names it. An inventory past 256 KiB, or one whose core would pass the 512 KiB
-that a lineage copy scans the whole core under, is recorded as oversized: such
+names it. An inventory past 256 KiB, or one that lists an item and whose core
+would pass the 512 KiB that a lineage copy scans the whole core under after a
+`HARD` or a `SOFT`, is recorded as oversized: such
 an m0 holds no epoch and rebuilds at the first one. A pending state-sync
 epoch waits for an available read. Every other profile, and a session under
 Eidnara fold authority, rebuilds m0 at the first pass that observes an epoch.

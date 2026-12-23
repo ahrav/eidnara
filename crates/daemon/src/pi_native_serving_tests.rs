@@ -1090,15 +1090,6 @@ impl NativeMemory {
     }
 }
 
-fn quarantine(envelope: &mut kernel::Envelope<'_>, id: &str) -> Result<(), kernel::KernelError> {
-    let classes = (
-        kernel::SourceClass::TrustedLocalCode,
-        kernel::TaintClass::CurrentCode,
-    );
-    let hide = kernel_route_fixtures::admission(id, kernel::EventKind::Quarantine, None, classes);
-    envelope.record_admission(hide).map(drop)
-}
-
 /// Admits decision `id` as current code on an observation of its own source kind, lineage and
 /// revision.
 fn verify_on(
@@ -1152,27 +1143,16 @@ fn successor(
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn a_superseded_fact_keeps_native_pi_m0_only_while_its_successor_is_served() {
+async fn a_correction_rebuilds_native_pi_m0_with_its_successor() {
     let s = NativeMemory::new(native_config_with_a_live_chain()).await;
     s.write("mem-old", "Old rule.");
     let (first, m0) = s.m0().await;
     assert!(m0.contains("mem-old: Old rule."), "{first}");
 
-    // A correction whose successor the block serves keeps m0.
+    // The correction's successor is shown, and m0 is rebuilt to show it.
     s.change("replace-old", |envelope| {
         envelope.supersede_decision("mem-old", successor(&s, "mem-new", "mem-old-lineage", 2))?;
         verify_on(envelope, "mem-new", ("repo", "mem-old-lineage", 2))
-    });
-    let held = s.pass().await;
-    assert_eq!(held["project_memory_epoch"], "held", "{held}");
-    assert_eq!(held["native_messages"], first["native_messages"], "{held}");
-
-    // A second correction whose successor is hidden in the commit that links it leaves the
-    // chain from m0's fact with no served successor.
-    s.change("replace-new", |envelope| {
-        envelope.supersede_decision("mem-new", successor(&s, "mem-newer", "mem-old-lineage", 3))?;
-        verify_on(envelope, "mem-newer", ("repo", "mem-old-lineage", 3))?;
-        quarantine(envelope, "mem-newer")
     });
     let (rebuilt, m0) = s.m0().await;
     assert_eq!(
@@ -1180,7 +1160,8 @@ async fn a_superseded_fact_keeps_native_pi_m0_only_while_its_successor_is_served
         "{rebuilt}"
     );
     assert!(!m0.contains("Old rule."), "{m0}");
-    assert_native_commit(&s.store, &s.rows, (1_000, 200_000), "the successor HARD");
+    assert!(m0.contains("mem-new: Successor rule."), "{m0}");
+    assert_native_commit(&s.store, &s.rows, (1_000, 200_000), "the correction HARD");
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -1392,28 +1373,17 @@ impl NativeMemory {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn a_correction_keeps_native_pi_m0_only_while_the_corrected_fact_keeps_its_class() {
+async fn a_correction_of_a_cited_fact_rebuilds_native_pi_m0_and_a_later_tightening_leaves_it() {
     let s = NativeMemory::new(native_config_with_a_live_chain()).await;
     ingest_evidence(&s.kernel, "ev-cited", CITED, kernel::Sensitivity::Normal);
     s.write_citing("mem-cited", "Cited rule.", "ev-cited");
     let (first, m0) = s.m0().await;
     assert!(m0.contains("mem-cited: Cited rule."), "{first}");
-    // A correction whose successor the block shows holds m0.
     s.change("correct-cited", |envelope| {
         let spec = successor(&s, "mem-corrected", "mem-cited-lineage", 2);
         envelope.supersede_decision("mem-cited", spec)?;
         verify_on(envelope, "mem-corrected", ("repo", "mem-cited-lineage", 2))
     });
-    let held = s.pass().await;
-    assert_eq!(held["project_memory_epoch"], "held", "{held}");
-    assert_eq!(held["native_messages"], first["native_messages"], "{held}");
-    // The corrected fact's evidence tightens; its successor cites none and stays shown.
-    ingest_evidence(
-        &s.kernel,
-        "ev-cited-again",
-        CITED,
-        kernel::Sensitivity::Sensitive,
-    );
     let (rebuilt, m0) = s.m0().await;
     assert_eq!(
         rebuilt["materialize_reason"], "project_memory_epoch",
@@ -1421,38 +1391,133 @@ async fn a_correction_keeps_native_pi_m0_only_while_the_corrected_fact_keeps_its
     );
     assert!(!m0.contains("Cited rule."), "{m0}");
     assert!(m0.contains("mem-corrected: Successor rule."), "{m0}");
+    // The corrected fact's evidence tightens; the rebuilt m0 holds only its successor.
+    ingest_evidence(
+        &s.kernel,
+        "ev-cited-again",
+        CITED,
+        kernel::Sensitivity::Sensitive,
+    );
+    let steady = s.pass().await;
+    assert_eq!(steady["action"], "SOFT+", "{steady}");
+    assert_eq!(
+        steady["native_messages"], rebuilt["native_messages"],
+        "{steady}"
+    );
+}
+
+/// Writes `mem-stated`, a capture statement, and `mem-report`, a verified report, in one commit;
+/// `contested` records a contest of the statement by the report.
+fn write_statement_and_report(s: &NativeMemory, contested: bool) {
+    let scope = s.bound.kernel_project.scope_id();
+    s.change("statement-and-report", |envelope| {
+        kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
+        let spec = kernel_route_fixtures::memory_decision_spec(
+            "mem-report",
+            &scope,
+            "PROJECT_RULES",
+            REPORT,
+        );
+        envelope.insert_decision(spec)?;
+        kernel_route_fixtures::verify_decision(envelope, "mem-report")?;
+        let mut spec = statement(&scope, "mem-stated", 1);
+        if contested {
+            spec.payload.rationale =
+                json!({ "contested_by": { "memory": "mem-report", "stated_seq": 1 } }).to_string();
+        }
+        envelope.insert_decision(spec)?;
+        verify_on(envelope, "mem-stated", ("assistant", "memory_capture", 1))
+    });
+}
+
+const REPORT: &str = "Assistant reported: the limit is 500.";
+
+/// A capture statement `id` at revision `revision` of the capture lineage.
+fn statement(scope: &str, id: &str, revision: i64) -> kernel::DecisionSpec {
+    let mut spec = kernel_route_fixtures::memory_decision_spec(
+        id,
+        scope,
+        "PROJECT_RULES",
+        "User stated: The limit is 300.",
+    );
+    spec.source_id = crate::memory_capture::CAPTURE_SOURCE_ID.to_string();
+    spec.source_kind = "assistant".to_string();
+    spec.source_revision = revision;
+    spec
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn a_hard_after_a_withdrawal_its_pass_read_missed_composes_from_a_read_after_the_check() {
+async fn a_fact_withdrawn_from_its_row_and_still_quoted_rebuilds_native_pi_m0_once() {
     let s = NativeMemory::new(native_config_with_a_live_chain()).await;
-    ingest_evidence(&s.kernel, "ev-cited", CITED, kernel::Sensitivity::Normal);
-    s.write_citing("mem-cited", "Cited rule.", "ev-cited");
+    write_statement_and_report(&s, true);
     let (first, m0) = s.m0().await;
-    assert!(m0.contains("mem-cited: Cited rule."), "{first}");
-    s.write("mem-later", "A later rule.");
-    // The evidence tightens after the pass read its memory and before its inventory check.
-    let kernel = Arc::clone(&s.kernel);
-    *s.handler.before_inventory_check.lock().unwrap() = Some(Box::new(move || {
-        ingest_evidence(
-            &kernel,
-            "ev-cited-again",
-            CITED,
-            kernel::Sensitivity::Sensitive,
+    assert!(m0.contains(&format!("mem-report: {REPORT}")), "{first}");
+    assert!(
+        m0.contains(&format!("by mem-report: \"{REPORT}\"")),
+        "{first}"
+    );
+    // The report leaves the block as a row and stays quotable as a labeled report.
+    s.change("stale-report", |envelope| {
+        let classes = (
+            kernel::SourceClass::TrustedLocalCode,
+            kernel::TaintClass::CurrentCode,
         );
-    }));
+        let stale = kernel_route_fixtures::admission(
+            "mem-report",
+            kernel::EventKind::MarkStale,
+            None,
+            classes,
+        );
+        envelope.record_admission(stale).map(drop)
+    });
     let (rebuilt, m0) = s.m0().await;
     assert_eq!(
         rebuilt["materialize_reason"], "project_memory_epoch",
         "{rebuilt}"
     );
-    assert!(!m0.contains("Cited rule."), "{m0}");
-    assert!(m0.contains("mem-later: A later rule."), "{m0}");
-    let inventory = s.inventory_payload();
-    assert!(
-        !inventory.contains("mem-cited") && inventory.contains("mem-later"),
+    assert!(!m0.contains(&format!("mem-report: {REPORT}")), "{m0}");
+    assert!(m0.contains(&format!("by mem-report: \"{REPORT}\"")), "{m0}");
+    let inventory: Value = serde_json::from_str(&s.inventory_payload()).unwrap();
+    assert_eq!(inventory["contests"], json!(["mem-report"]), "{inventory}");
+    assert_eq!(
+        inventory["facts"],
+        json!([["mem-stated", 1]]),
         "{inventory}"
     );
+    let steady = s.pass().await;
+    assert_eq!(
+        (steady["action"].clone(), steady["committed"].clone()),
+        (json!("SOFT+"), json!(false)),
+        "{steady}"
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_contest_recorded_after_the_freeze_rebuilds_native_pi_m0() {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    write_statement_and_report(&s, false);
+    let (first, m0) = s.m0().await;
+    assert!(m0.contains("User stated: The limit is 300."), "{first}");
+    assert!(!m0.contains("contested"), "{first}");
+    // Capture records a contest by writing the statement's successor with the contest.
+    let scope = s.bound.kernel_project.scope_id();
+    s.change("contest-stated", |envelope| {
+        let mut spec = statement(&scope, "mem-stated-contested", 2);
+        spec.payload.rationale =
+            json!({ "contested_by": { "memory": "mem-report", "stated_seq": 1 } }).to_string();
+        envelope.supersede_decision("mem-stated", spec)?;
+        verify_on(
+            envelope,
+            "mem-stated-contested",
+            ("assistant", "memory_capture", 2),
+        )
+    });
+    let (rebuilt, m0) = s.m0().await;
+    assert_eq!(
+        rebuilt["materialize_reason"], "project_memory_epoch",
+        "{rebuilt}"
+    );
+    assert!(m0.contains(&format!("by mem-report: \"{REPORT}\"")), "{m0}");
 }
 
 #[tokio::test(flavor = "current_thread")]

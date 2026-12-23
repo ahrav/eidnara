@@ -709,38 +709,30 @@ enum EpochHold {
 /// The hold an epoch or an inventory check takes on an additive Pi or OpenCode pass; `None`
 /// sends it to its HARD: no inventory, an inventory of another project or an oversized one,
 /// memory no longer injected, an available read after an m0 frozen from no canonical read, or a
-/// check that failed or found an item withdrawn. A withdrawn item that the pass's own read still
-/// renders fails the pass, so the HARD composes from a read taken after the check.
+/// check that failed or found an item withdrawn.
 fn memory_epoch_hold(
     meta: &ModuleMeta,
     ctx: &ProducerContext<'_>,
     inventory: Option<&MemoryInventory>,
-) -> Result<Option<EpochHold>, TransformError> {
-    let Some(inventory) = inventory
-        .filter(|inventory| inventory.project == ctx.memory_project && !inventory.oversized)
-    else {
-        return Ok(None);
+) -> Option<EpochHold> {
+    let inventory = inventory
+        .filter(|inventory| inventory.project == ctx.memory_project && !inventory.oversized)?;
+    let read = match ctx.injected_memory()? {
+        CanonicalMemoryRead::Withheld(_) => return Some(EpochHold::Withheld),
+        CanonicalMemoryRead::Available(read) => read,
     };
-    let read = match ctx.injected_memory() {
-        None => return Ok(None),
-        Some(CanonicalMemoryRead::Withheld(_)) => return Ok(Some(EpochHold::Withheld)),
-        Some(CanonicalMemoryRead::Available(read)) => read,
-    };
-    let Some(ProjectMemoryComposition::Canonical { known_as_of, .. }) = &meta.project_memory else {
-        return Ok(None);
-    };
+    if !matches!(
+        meta.project_memory,
+        Some(ProjectMemoryComposition::Canonical { .. })
+    ) {
+        return None;
+    }
     let reads = InventoryReads {
-        frozen: *known_as_of,
         read: read.known_as_of(),
         history: read.history(),
     };
-    match (ctx.memory_inventory_served)(inventory, reads) {
-        InventoryCheck::Served => Ok(Some(EpochHold::Held)),
-        InventoryCheck::Withdrawn(ids) if read.inventory().lists_any(&ids) => {
-            Err(TransformError::WithdrawnMemoryInRead)
-        }
-        InventoryCheck::Withdrawn(_) | InventoryCheck::Failed => Ok(None),
-    }
+    ((ctx.memory_inventory_served)(inventory, reads) == InventoryCheck::Served)
+        .then_some(EpochHold::Held)
 }
 
 /// Whether turning memory off owes a HARD that rebuilds m0 without its memory blocks: on the
@@ -806,9 +798,13 @@ fn bound_core_with_inventory(core: &mut CoreState) {
     else {
         return;
     };
+    // An inventory that lists nothing stays as it is: its oversized form would claim kernel memory.
     let Ok(inventory) = serde_json::from_str::<MemoryInventory>(&unit.frozen_payload) else {
         return;
     };
+    if !inventory.holds_memory() {
+        return;
+    }
     let oversized = MemoryInventory::oversized(inventory.project, inventory.history);
     if let Ok(payload) = serde_json::to_string(&oversized) {
         unit.frozen_payload = payload;
@@ -2027,10 +2023,6 @@ pub enum TransformError {
     /// More rows landed above the folded sequence mid-pass than m1 reads; retried like a CAS conflict.
     #[error("history_segment set moved under the pass: more new rows than the m1 row cap")]
     HistorySegmentSetMoved,
-    /// The inventory check found an item withdrawn that the pass's own project-memory read still
-    /// renders; the pass composes nothing from that read.
-    #[error("the pass's project-memory read renders an item its inventory check found withdrawn")]
-    WithdrawnMemoryInRead,
     #[error("search: {0}")]
     Search(String),
     #[error("wire: {0}")]
@@ -3221,7 +3213,7 @@ fn apply_additive_only(
             .zip(available_read)
             .is_some_and(|(frozen, read)| read.known_as_of() > frozen);
     let epoch_hold = if native && (epoch_due || inventory_check_due) && !unproven_m0 {
-        memory_epoch_hold(&loaded.meta, ctx, inventory.as_ref())?
+        memory_epoch_hold(&loaded.meta, ctx, inventory.as_ref())
     } else {
         None
     };
@@ -3481,6 +3473,7 @@ fn apply_additive_only(
                 queued: Vec::new(),
                 run_started: false,
             })?;
+            bound_core_with_inventory(&mut core);
             let applied_m1_signal = revision_signal_for_context(
                 store,
                 ctx.note_project_path,

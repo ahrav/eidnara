@@ -67,23 +67,12 @@ impl MemoryInventory {
             || !self.contests.is_empty()
             || !self.files.is_empty()
     }
-
-    /// Whether any of `ids` is a fact, quoted contest or file record of this inventory.
-    pub fn lists_any(&self, ids: &[String]) -> bool {
-        ids.iter().any(|id| {
-            self.facts.iter().any(|(fact, _)| fact == id)
-                || self.contests.contains(id)
-                || self.files.contains(id)
-        })
-    }
 }
 
-/// The kernel commits and history an inventory check reads against: `frozen`, the commit of the
-/// read m0 was composed from; `read`, the pass's pinned commit; `history`, that read's
-/// [`history_stamp`].
+/// The kernel commit and history an inventory check reads against: `read`, the pass's pinned
+/// commit; `history`, that read's [`history_stamp`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InventoryReads {
-    pub frozen: i64,
     pub read: i64,
     pub history: u64,
 }
@@ -635,18 +624,13 @@ pub(crate) fn delivered_rows(
         .collect())
 }
 
-/// The most successor links an inventory check follows from a fact its read no longer serves.
-const MAX_SUCCESSOR_HOPS: usize = 16;
-
 /// Which items of `inventory` are no longer served in `project`, checked at the pass's pinned
 /// commit `reads.read` on the kernel history `reads.history` stamps.
 ///
-/// A fact is served when the auto-inject surface shows it at the source revision it was served
-/// at. A fact that surface no longer has is served only while it is still shown at the freeze
-/// commit `reads.frozen` under the current classes, and the chain of successor links committed by
-/// the pinned commit reaches a fact the surface shows in the same read. A contest is served while
-/// it stays quotable, and a file record while explicit search shows it unhidden at normal
-/// sensitivity. A failed read, and a store whose history is not the one the pinned read came
+/// A fact is served while the auto-inject surface shows it at the source revision it was served
+/// at, so a fact a correction replaced is withdrawn. A contest is served while it stays quotable,
+/// and a file record while explicit search shows it unhidden at normal sensitivity. A failed
+/// read, and a store whose history is not the one the pinned read came
 /// from, answer [`InventoryCheck::Failed`].
 pub(crate) fn inventory_served(
     kernel: &KernelOpenCoordinator,
@@ -691,32 +675,12 @@ fn inventory_withdrawals(
             .into_iter()
             .map(|served| (served.0.object.object_id.clone(), served))
             .collect();
-    let mut gone = Vec::new();
     for (id, revision) in &inventory.facts {
-        match facts.get(id) {
-            Some((row, decision)) => {
-                if !(shown_fact(row, decision.as_ref()) && row.object.source_revision == *revision)
-                {
-                    withdrawn.push(id.clone());
-                }
-            }
-            None => gone.push((id, *revision)),
-        }
-    }
-    if !gone.is_empty() {
-        let ids: Vec<String> = gone.iter().map(|(id, _)| (*id).clone()).collect();
-        let frozen: std::collections::HashMap<String, _> =
-            served_objects(store, project, Surface::AutoInject, reads.frozen, &ids)?
-                .into_iter()
-                .map(|served| (served.0.object.object_id.clone(), served))
-                .collect();
-        for (id, revision) in gone {
-            let unchanged = frozen.get(id).is_some_and(|(row, decision)| {
-                shown_fact(row, decision.as_ref()) && row.object.source_revision == revision
-            });
-            if !(unchanged && replaced_by_served(store, project, id, reads.read)?) {
-                withdrawn.push(id.clone());
-            }
+        let shown = facts.get(id).is_some_and(|(row, decision)| {
+            shown_fact(row, decision.as_ref()) && row.object.source_revision == *revision
+        });
+        if !shown {
+            withdrawn.push(id.clone());
         }
     }
     let quotable = quotable_observations(store, project, reads.read, &inventory.contests)?;
@@ -750,45 +714,6 @@ fn inventory_withdrawals(
     );
     store.require_incarnation(target.incarnation)?;
     Ok(withdrawn)
-}
-
-/// Whether the successor chain of fact `id`, each link committed by `read`, reaches within
-/// [`MAX_SUCCESSOR_HOPS`] a positive-category fact the auto-inject surface shows at `read`.
-fn replaced_by_served(
-    store: &kernel::KernelStore,
-    project: &ProjectBinding,
-    id: &str,
-    read: i64,
-) -> Result<bool, kernel::KernelError> {
-    let mut current = id.to_owned();
-    for _ in 0..MAX_SUCCESSOR_HOPS {
-        let (_, states) = store.object_states(std::slice::from_ref(&current))?;
-        let successor = states.into_iter().flatten().next().and_then(|state| {
-            let linked = state
-                .object
-                .invalidated_commit_seq
-                .is_some_and(|seq| seq <= read);
-            state.object.superseded_by.filter(|_| linked)
-        });
-        let Some(successor) = successor else {
-            return Ok(false);
-        };
-        let served = served_objects(
-            store,
-            project,
-            Surface::AutoInject,
-            read,
-            std::slice::from_ref(&successor),
-        )?;
-        if served
-            .iter()
-            .any(|(row, decision)| shown_fact(row, decision.as_ref()))
-        {
-            return Ok(true);
-        }
-        current = successor;
-    }
-    Ok(false)
 }
 
 /// Whether the auto-inject block shows `row`, read with `decision`: visible, with a decision of a
@@ -3791,7 +3716,6 @@ mod tests {
         let target = store.capture_commit_read_target().unwrap();
         let inventory = MemoryInventory::default();
         let reads = InventoryReads {
-            frozen: target.through_commit,
             read: target.through_commit,
             history: history_stamp(target.incarnation),
         };
