@@ -105,6 +105,12 @@ one memory in one volume. Mount each at a path of its own, or give each a volume
 volume, since a second one can join the daemon of the first, which reads the project files in its own container. An
 image with musl, such as Alpine, is not supported.
 
+Outside a container too the path is what counts. A project that is moved or renamed, or whose home directory has another
+name on a new machine, begins without its statements; they stay in the store, no command moves them, and a link at the
+old path does not bring them back. To take the memory to another machine, run `eidnara daemon stop` on both, remove
+`$XDG_DATA_HOME/eidnara/context` there, and put a whole copy of the one here in its place, made with `cp -a` or the
+like. A file of the former store that stays beside the copy can damage it.
+
 ## Install
 
 The packages are at version 0.1.0 and are installed from tarballs built from this repository. They are not on the
