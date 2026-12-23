@@ -126,7 +126,7 @@ control channel and the test would still pass.
 ### Q: Does the child receive the snapshot, or only the provider row?
 
 - Sources examined: `subprocess.rs:200-233`, `:391`, `:517-519`;
-  `opencode.rs:255-266`, `:312-334`; `pi.rs:390-401`, `:522-544`; the record's
+  `opencode.rs:255-266`, `:312-335`; `pi.rs:390-401`, `:522-544`; the record's
   `Guarantee` line.
 - Findings: only the provider row plus adapter-owned variables. The record's
   phrase "the admitted snapshot with the launch identity stripped and exactly

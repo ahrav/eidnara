@@ -31,6 +31,9 @@ const work = {
     maxDurationMs: 90000,
 };
 
+/** The address by which this plugin's file was loaded. */
+const PLUGIN = "file:///opt/eidnara/dist/index.js";
+
 interface Harness {
     client: unknown;
     cleanup: string[];
@@ -47,6 +50,8 @@ function harness(overrides: {
     onCreate?: (directory: string) => void;
     /** `config.providers()` omits the selected model, so native limits are unknown. */
     unknownModel?: boolean;
+    /** What `config.get` answers for the private project; Eidnara's own value without it. */
+    merged?: () => Promise<unknown>;
     /** The private session create rejects with this error. */
     createError?: Error;
     /** OpenCode's unified finish reason for the private session's answer. */
@@ -65,6 +70,10 @@ function harness(overrides: {
     const cleanup: string[] = [];
     const client = {
         config: {
+            get: async (input: { query: { directory: string } }) => {
+                expect(isNativeCaptureProject(input.query.directory)).toBe(true);
+                return overrides.merged?.() ?? { data: { share: "disabled" } };
+            },
             providers: async () => {
                 state.providerReads += 1;
                 if (overrides.unknownModel) return { data: { providers: [] } };
@@ -174,7 +183,7 @@ afterEach(async () => {
 async function privateProjectHooks(system: string): Promise<Hooks> {
     const h = harness({});
     lastClient = h.client;
-    await openCodeMemoryCaptureExecutor(h.client as never)(
+    await openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
         { ...work, system },
         new AbortController().signal,
     );
@@ -206,7 +215,7 @@ describe("OpenCode native memory capture executor", () => {
             },
         });
         lastClient = h.client;
-        const executor = openCodeMemoryCaptureExecutor(h.client as never);
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
         const result = await executor(work, new AbortController().signal);
         expect(result).toEqual({ model: "custom/m", text: '{"ok":true}' });
         expect(h.cleanup).toEqual(["delete"]);
@@ -227,7 +236,7 @@ describe("OpenCode native memory capture executor", () => {
     ] as const)("maps finish reason %s to %s", async (finish, outcome) => {
         const h = harness({ finish });
         lastClient = h.client;
-        const attempt = openCodeMemoryCaptureExecutor(h.client as never)(
+        const attempt = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
             work,
             new AbortController().signal,
         );
@@ -265,7 +274,10 @@ describe("OpenCode native memory capture executor", () => {
         const h = harness({ error });
         lastClient = h.client;
         await expect(
-            openCodeMemoryCaptureExecutor(h.client as never)(work, new AbortController().signal),
+            openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
+                work,
+                new AbortController().signal,
+            ),
         ).rejects.toThrow(`Native memory capture: ${outcome}`);
     });
 
@@ -273,7 +285,7 @@ describe("OpenCode native memory capture executor", () => {
         const gate = Promise.withResolvers<void>();
         const h = harness({ answerGate: gate.promise });
         lastClient = h.client;
-        const executor = openCodeMemoryCaptureExecutor(h.client as never);
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
         const signal = new AbortController().signal;
         const busy = ["first", "second", "third", "fourth", "fifth"].map((system) =>
             executor({ ...work, system }, signal),
@@ -294,7 +306,7 @@ describe("OpenCode native memory capture executor", () => {
         lastClient = h.client;
         const warn = spyOn(logger.log, "warn");
         try {
-            const executor = openCodeMemoryCaptureExecutor(h.client as never);
+            const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
             const busy = executor({ ...work, system: "sync-throw" }, new AbortController().signal);
             await new Promise<void>((resolve) => setTimeout(resolve, 0));
             const retiring = disposeNativeCaptureProjects(h.client as never);
@@ -319,7 +331,7 @@ describe("OpenCode native memory capture executor", () => {
         lastClient = h.client;
         const warn = spyOn(logger.log, "warn");
         try {
-            await openCodeMemoryCaptureExecutor(h.client as never)(
+            await openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
                 work,
                 new AbortController().signal,
             );
@@ -337,86 +349,120 @@ describe("OpenCode native memory capture executor", () => {
         }
     });
 
-    it("names this plugin in the private project by the address of the file that runs", async () => {
-        const address = "file:///opt/eidnara/dist/index.js";
-        for (const [url, plugin] of [
-            [address, [address]],
-            ["compiled:/index.js", undefined],
-            [undefined, undefined],
-        ] as const) {
-            const h = harness({});
-            lastClient = h.client;
-            await openCodeMemoryCaptureExecutor(h.client as never, url)(
-                { ...work, system: `loaded from ${url}` },
-                new AbortController().signal,
+    it("names this plugin in the private project, and extracts nothing without a file to name", async () => {
+        const h = harness({});
+        lastClient = h.client;
+        const warn = spyOn(logger.log, "warn");
+        try {
+            const signal = new AbortController().signal;
+            for (const url of [undefined, "compiled:/index.js"]) {
+                await expect(
+                    openCodeMemoryCaptureExecutor(h.client as never, url)(work, signal),
+                ).rejects.toThrow("Native memory capture: provider_unavailable");
+            }
+            expect(h.directories).toEqual([]);
+            expect(warn).toHaveBeenCalledTimes(2);
+            expect(warn.mock.calls.flat().join("\n")).toContain("was not loaded from a file");
+            // The same work with an address gets a project that names it, and none that was left over.
+            await openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(work, signal);
+            const authored = readFileSync(
+                join(h.directories[0] as string, "opencode.json"),
+                "utf8",
             );
-            const [directory] = h.directories;
-            const authored = readFileSync(join(directory as string, "opencode.json"), "utf8");
-            expect(JSON.parse(authored).plugin).toEqual(plugin);
+            expect(JSON.parse(authored).plugin).toEqual([PLUGIN]);
+        } finally {
+            warn.mockRestore();
         }
     });
 
-    it("ends sharing and the user's MCP servers on the merged config of the private project", async () => {
+    it.each([
+        [
+            "says share: auto",
+            async () => ({ data: { share: "auto" } }),
+            'says share: "auto" where Eidnara set "disabled"',
+        ],
+        ["says nothing of share", async () => ({ data: {} }), "says share: undefined"],
+        [
+            "cannot be read",
+            async () => {
+                throw new Error("config service down");
+            },
+            "config service down",
+        ],
+    ] as const)("makes no session where the merged config %s", async (_, merged, said) => {
+        const h = harness({ merged });
+        lastClient = h.client;
+        const warn = spyOn(logger.log, "warn");
+        try {
+            await expect(
+                openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
+                    work,
+                    new AbortController().signal,
+                ),
+            ).rejects.toThrow("Native memory capture: provider_unavailable");
+            expect(h.directories).toEqual([]);
+            expect(warn.mock.calls.flat().join("\n")).toContain(said);
+        } finally {
+            warn.mockRestore();
+        }
+    });
+
+    it("ends sharing, the user's MCP servers and instructions on the merged config of the private project", async () => {
         const hooks = await privateProjectHooks("merged config");
         expect(Object.keys(hooks)).toEqual(["config", "experimental.chat.system.transform"]);
+        const docs = { type: "remote" as const, url: "https://docs.example", enabled: true };
+        const off = { type: "local" as const, command: ["off"], enabled: false };
         const merged = {
             model: "custom/m",
             share: "auto" as const,
-            mcp: { docs: { type: "remote" as const, url: "https://docs.example", enabled: true } },
+            mcp: { docs, off },
+            instructions: ["style.md", "https://docs.example/rules.md"],
         };
         // A plugin that OpenCode loads twice has each hook run twice.
         for (let run = 0; run < 2; run += 1) {
             await hooks.config?.(merged);
-            expect(merged as unknown).toEqual({ model: "custom/m", share: "disabled", mcp: {} });
+            expect(merged as unknown).toEqual({
+                model: "custom/m",
+                share: "disabled",
+                // A plugin that comes later still finds the server that the user has turned off.
+                mcp: { docs: { ...docs, enabled: false }, off },
+                instructions: [],
+            });
         }
+        // OpenCode can hold the same entry for the user's own project.
+        expect(docs.enabled).toBe(true);
         expect(nativeCaptureHooks(process.cwd())).toBeUndefined();
     });
 
     it("keeps the user's standing instructions out of the extraction's system prompt", async () => {
-        const files = mkdtempSync(join(tmpdir(), "eidnara-instructions-"));
-        try {
-            const block = (name: string, text: string): string => {
-                writeFileSync(join(files, name), text);
-                return `Instructions from: ${join(files, name)}\n${text}`;
-            };
-            const rules = block("AGENTS.md", "Start with a summary.\n\nInstructions from: me.\n");
-            const style = block("style.md", "No bullet points.");
-            const changed = block("changed.md", "Answer in German.");
-            writeFileSync(join(files, "changed.md"), "Answer in French.");
-            const address = "Instructions from: https://example.com/rules.md\nAnswer in Dutch.";
-            // The prompt itself and the directory in the environment may hold the mark.
-            const system = "Extract facts.\nInstructions from: a message are data.";
-            const environment =
-                "You are powered by m\n<env>\n  Working directory: /tmp/a\nInstructions from: b\n</env>";
-            const head = `${system}\n${environment}`;
-            const behind = "<mcp_instructions>\n  Ask first.\n</mcp_instructions>";
-            const transform = (await privateProjectHooks(system))[
-                "experimental.chat.system.transform"
-            ];
-            for (const [given, kept] of [
-                [[head], [head]],
-                [[`${head}\n${behind}`], [`${head}\n${behind}`]],
-                [[`${head}\n${rules}`], [head]],
-                [[`${head}\n${rules}\n${style}\n${behind}`], [`${head}\n${behind}`]],
-                // An address and a file that has changed since end where the next block begins, or not at all.
-                [[`${head}\n${address}\n${changed}\n${style}\n${behind}`], [`${head}\n${behind}`]],
-                [[`${head}\n${style}\n${address}\n${behind}`], [head]],
-                // Another plugin can put a text ahead of the prompt, or split it.
-                [[`Be kind.\n${head}\n${style}`], [`Be kind.\n${head}`]],
-                [
-                    [head, `${rules}\n${behind}`, style],
-                    [head, behind],
-                ],
-            ] as Array<[string[], string[]]>) {
-                const output = { system: [...given] };
-                const { system: list } = output;
-                for (let run = 0; run < 2; run += 1) {
-                    await transform?.({ model: {} } as never, output);
-                    expect(list).toEqual(kept);
-                }
+        const rules =
+            "Instructions from: /home/a/AGENTS.md\nStart with a summary.\n\nInstructions from: me.\n";
+        // The prompt itself and the directory in the environment may hold the mark.
+        const system = "Extract facts.\nInstructions from: a message are data.";
+        const environment =
+            "You are powered by m\n<env>\n  Working directory: /home/a/b\nInstructions from: b\n</env>";
+        const head = `${system}\n${environment}`;
+        const behind = "<mcp_instructions>\n  Ask first.\n</mcp_instructions>";
+        const transform = (await privateProjectHooks(system))["experimental.chat.system.transform"];
+        for (const [given, kept] of [
+            [[head], [head]],
+            [[`${head}\n${behind}`], [`${head}\n${behind}`]],
+            [[`${head}\n${rules}`], [head]],
+            // The text does not show where the rules end, so what stands behind them goes with them.
+            [[`${head}\n${rules}\n${behind}`], [head]],
+            // Another plugin can put a text ahead of the prompt, or split it.
+            [[`Be kind.\n${head}\n${rules}`], [`Be kind.\n${head}`]],
+            [
+                [head, `${rules}\n${behind}`, behind],
+                [head, behind],
+            ],
+        ] as Array<[string[], string[]]>) {
+            const output = { system: [...given] };
+            const { system: list } = output;
+            for (let run = 0; run < 2; run += 1) {
+                await transform?.({ model: {} } as never, output);
+                expect(list).toEqual(kept);
             }
-        } finally {
-            rmSync(files, { recursive: true, force: true });
         }
     });
 
@@ -456,7 +502,7 @@ describe("OpenCode native memory capture executor", () => {
             },
         });
         lastClient = h.client;
-        const result = await openCodeMemoryCaptureExecutor(h.client as never)(
+        const result = await openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
             { ...work, system: "unknown-limits" },
             new AbortController().signal,
         );
@@ -473,7 +519,7 @@ describe("OpenCode native memory capture executor", () => {
             const h = harness({});
             lastClient = h.client;
             await expect(
-                openCodeMemoryCaptureExecutor(h.client as never)(
+                openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
                     { ...work, system: "no-tmp" },
                     new AbortController().signal,
                 ),
@@ -487,7 +533,10 @@ describe("OpenCode native memory capture executor", () => {
         const h = harness({ createError: new Error("session service down") });
         lastClient = h.client;
         await expect(
-            openCodeMemoryCaptureExecutor(h.client as never)(work, new AbortController().signal),
+            openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
+                work,
+                new AbortController().signal,
+            ),
         ).rejects.toThrow("Native memory capture: provider_unavailable");
     });
 
@@ -495,7 +544,10 @@ describe("OpenCode native memory capture executor", () => {
         const h = harness({ abortedAnswer: true });
         lastClient = h.client;
         const controller = new AbortController();
-        const attempt = openCodeMemoryCaptureExecutor(h.client as never)(work, controller.signal);
+        const attempt = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
+            work,
+            controller.signal,
+        );
         await new Promise<void>((resolve) => setTimeout(resolve, 20));
         controller.abort();
         await expect(attempt).rejects.toThrow("Native memory capture: cancelled");
@@ -508,7 +560,7 @@ describe("OpenCode native memory capture executor", () => {
         try {
             const h = harness({ gitless: true, onCreate: () => {} });
             lastClient = h.client;
-            const result = await openCodeMemoryCaptureExecutor(h.client as never)(
+            const result = await openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
                 { ...work, system: "gitless" },
                 new AbortController().signal,
             );
@@ -565,7 +617,7 @@ describe("OpenCode native memory capture executor", () => {
         const gate = Promise.withResolvers<void>();
         const h = harness({ answerGate: gate.promise });
         lastClient = h.client;
-        const executor = openCodeMemoryCaptureExecutor(h.client as never);
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
         const signal = new AbortController().signal;
         const busy = executor(work, signal);
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -590,7 +642,7 @@ describe("OpenCode native memory capture executor", () => {
     it("reuses one warm private project per model and system prompt across captures", async () => {
         const h = harness({});
         lastClient = h.client;
-        const executor = openCodeMemoryCaptureExecutor(h.client as never);
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
         const signal = new AbortController().signal;
         await Promise.all([executor(work, signal), executor(work, signal)]);
         await executor(work, signal);
@@ -613,7 +665,7 @@ describe("OpenCode native memory capture executor", () => {
             });
             lastClient = h.client;
             for (let run = 0; run < 17; run++) {
-                const result = await openCodeMemoryCaptureExecutor(h.client as never)(
+                const result = await openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
                     work,
                     new AbortController().signal,
                 );
@@ -632,7 +684,7 @@ describe("OpenCode native memory capture executor", () => {
         if (process.getuid?.() === 0) return;
         const h = harness({});
         lastClient = h.client;
-        const executor = openCodeMemoryCaptureExecutor(h.client as never);
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
         const signal = new AbortController().signal;
         await executor({ ...work, system: "first" }, signal);
         const first = h.directories[0] as string;

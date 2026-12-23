@@ -298,7 +298,7 @@ compaction-off process issuing a fold command.
 Confidence: high -
 [evidence](evidence/fa-e02-raw-mode-controls-host-surfaces.md). Read at HEAD
 and at `265df096`. Corrections: `agent-disable.ts:19-23` is now `:21-29`,
-`tool-registry.ts:34-48` is `:38-48`, `hook.ts:225` is `:228`, and
+`tool-registry.ts:34-48` is `:38-48`, line 223 of `hook.ts` is now `hook.ts:234`, and
 `compaction-accessor-guard.test.ts:66` is `:67`. Pi decides its mode in two
 places, verified at `07ea883b5`: the boot latch `compactionOff`
 (`packages/pi-plugin/src/index.ts:382-384`; at `0ff62b29a` `:349-356`) gates
@@ -2476,7 +2476,7 @@ Type: safety
 Reachability: default-production - every pass from both plugins: Pi
 registers its handler in every mode (`packages/pi-plugin/src/index.ts:565-566`)
 and OpenCode resolves `compactionOff` once for its hook
-(`packages/opencode-plugin/src/hooks/context/hook.ts:229`).
+(`packages/opencode-plugin/src/hooks/context/hook.ts:234`).
 Status: active
 Exercised: yes - #1069's "carries the same pass fields for sessions the
 daemon binds differently" compares a folding project, a withdrawn project in

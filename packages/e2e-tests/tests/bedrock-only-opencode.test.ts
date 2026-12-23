@@ -62,7 +62,14 @@ interface StoredMessage {
 
 interface OpencodeClient {
     config: {
-        get(args: unknown): Promise<{ data?: { share?: string; mcp?: Record<string, unknown> } }>;
+        get(args: unknown): Promise<{
+            data?: {
+                share?: string;
+                mcp?: Record<string, unknown>;
+                instructions?: string[];
+                plugin?: unknown[];
+            };
+        }>;
     };
     session: {
         create(args: unknown): Promise<{ data?: { id: string } }>;
@@ -149,6 +156,8 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         writeFileSync(join(env.configDir, "AGENTS.md"), `${STANDING_INSTRUCTIONS[0]}\n`);
         writeFileSync(join(runtimeDir, "style.md"), `${STANDING_INSTRUCTIONS[1]}\n`);
         mcpStarts = join(runtimeDir, "mcp-starts");
+        const emptyHome = join(runtimeDir, "home");
+        mkdirSync(emptyHome);
         mkdirSync(join(env.workdir, ".opencode", "command"), { recursive: true });
         writeFileSync(
             join(env.workdir, ".opencode", "command", "release.md"),
@@ -197,7 +206,12 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
                 context_researcher: { model: MODEL_REF },
                 memory: { auto_capture: true },
             },
-            extraEnv: AWS_ENV,
+            // Whoever runs this can have the plugin in their own `~/.opencode` or in a managed config.
+            extraEnv: {
+                ...AWS_ENV,
+                OPENCODE_TEST_HOME: emptyHome,
+                OPENCODE_TEST_MANAGED_CONFIG_DIR: emptyHome,
+            },
         });
         const sdk = await import("@opencode-ai/sdk");
         client = sdk.createOpencodeClient({ baseUrl: opencode.url }) as unknown as OpencodeClient;
@@ -353,12 +367,19 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         const started = readFileSync(mcpStarts, "utf8").split("\n");
         expect(started).toContain(realpathSync(env.workdir));
         expect(started).not.toContain(directory as string);
+        // Only the repository names the plugin, so the private project has it by its own config alone.
+        const outside = await client.config.get({ query: { directory: runtimeDir } });
+        expect(outside.data).toBeDefined();
+        expect(outside.data?.plugin ?? []).toEqual([]);
         const own = await client.config.get({ query: { directory: env.workdir } });
         expect(own.data?.share).toBe("auto");
-        expect(Object.keys(own.data?.mcp ?? {})).toEqual(["recorder"]);
+        expect(own.data?.mcp).toMatchObject({ recorder: { enabled: true } });
+        expect(own.data?.instructions).toEqual([join(runtimeDir, "style.md")]);
         const extraction = await client.config.get({ query: { directory } });
         expect(extraction.data?.share).toBe("disabled");
-        expect(extraction.data?.mcp).toEqual({});
+        expect(Object.keys(extraction.data?.mcp ?? {})).toEqual(["recorder"]);
+        expect(extraction.data?.mcp).toMatchObject({ recorder: { enabled: false } });
+        expect(extraction.data?.instructions).toEqual([]);
     }, 60_000);
 
     it("augments a prompt through the context researcher", async () => {

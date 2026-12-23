@@ -322,7 +322,7 @@ async fn run_opencode(
         OsString::from("OPENCODE_DISABLE_PROJECT_CONFIG"),
         OsString::from("1"),
     ));
-    // OpenCode releases before 1.19.6 can publish the session of a run, and with it the whole
+    // OpenCode releases before 1.19.1 can publish the session of a run, and with it the whole
     // prompt, where a config says `share: "auto"`.
     child_env.push((
         OsString::from("OPENCODE_DISABLE_SHARE"),
