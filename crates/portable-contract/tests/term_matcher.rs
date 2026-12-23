@@ -34,33 +34,26 @@ fn many(query: &str) -> String {
 /// is in the text exactly where the count is above zero.
 #[track_caller]
 fn agree(query: &str, text: &str) -> usize {
-    let matched = TermMatcher::new(query).matched(text);
-    assert_eq!(
-        matched,
-        reference(query, text),
-        "query {query:?} in text {text:?}"
-    );
-    assert_eq!(
-        TermMatcher::new(query).matches(text),
-        matched > 0,
-        "query {query:?} in text {text:?}"
-    );
+    let matched = reference(query, text);
     let among_many = many(query);
-    assert_eq!(
-        TermMatcher::new(&among_many).matched(text),
-        reference(&among_many, text),
-        "query {among_many:?} in text {text:?}"
-    );
-    assert_eq!(
-        TermMatcher::new(&among_many).matches(text),
-        matched > 0,
-        "query {among_many:?} in text {text:?}"
-    );
     assert_eq!(
         reference(&among_many, text),
         matched,
         "the filler is in {text:?}"
     );
+    for query in [query, among_many.as_str()] {
+        let matcher = TermMatcher::new(query);
+        assert_eq!(
+            matcher.matched(text),
+            matched,
+            "query {query:?} in text {text:?}"
+        );
+        assert_eq!(
+            matcher.matches(text),
+            matched > 0,
+            "query {query:?} in text {text:?}"
+        );
+    }
     matched
 }
 

@@ -1,7 +1,9 @@
 //! The reference ranking function, which the shared fixture holds a provider to; scoring stays each provider's
 //! own. In this tree the crate's own tests, the conformance crate's scripted provider and a test of the gateway's
 //! scan call [`rank`]; the gateway counts terms with a [`TermMatcher`] and orders with [`rank_counted`], and the
-//! conformance crate's test stub and the TypeScript plugins rank with their own code. [`rank`] states its place.
+//! conformance crate's test stub and the TypeScript plugins rank with their own code. The daemon's matching page
+//! of `kernel.read` asks a [`TermMatcher`] only whether a decision's text holds a term, to choose the candidates
+//! it reads; it counts and ranks nothing. [`rank`] states its place.
 
 use std::cmp::Reverse;
 
@@ -142,7 +144,7 @@ pub fn rank_counted(limit: usize, entries: &[Counted<'_>]) -> Vec<usize> {
 /// count is a measured value of one x86-64 host (AMD EPYC 9R14), where the two ways cross at about 24 terms for
 /// rows of 150 bytes and at about 37 for rows of 4,000 bytes, with terms that are words of the rows' own text,
 /// so that from 40 terms the automaton lost on neither; other processors, texts and shares of absent terms were
-/// not measured.
+/// not measured. [`TermMatcher::matches`] takes the same switch; where its two ways cross was not measured.
 const AUTOMATON_TERMS: usize = 40;
 
 /// The most entries of an automaton's table, which then takes 16 MiB, and its two lists of states at most as
@@ -332,23 +334,24 @@ impl Automaton {
         })
     }
 
-    /// How many of the terms the lowered `text` contains. A text of ASCII alone is read as it stands, since the
-    /// columns fold `A` to `Z` onto `a` to `z`, which is what lowering does to such a text; any other text is
-    /// lowered first, as [`matched_terms`] lowers it.
+    /// How many of the terms the lowered `text` contains, as [`matched_terms`] counts them.
     fn matched(&self, text: &str) -> usize {
-        if text.is_ascii() {
-            self.count(text.as_bytes())
-        } else {
-            self.count(text.to_lowercase().as_bytes())
-        }
+        Self::read(text, |bytes| self.count(bytes))
     }
 
-    /// Whether a term ends somewhere in the lowered `text`, read as [`Self::matched`] reads it.
+    /// Whether a term ends somewhere in the lowered `text`.
     fn matches(&self, text: &str) -> bool {
+        Self::read(text, |bytes| self.ends_a_term(bytes))
+    }
+
+    /// Hands `scan` the bytes the automaton reads for `text`. A text of ASCII alone is read as it stands, since
+    /// the columns fold `A` to `Z` onto `a` to `z`, which is what lowering does to such a text; any other text
+    /// is lowered first, as [`matched_terms`] lowers it.
+    fn read<T>(text: &str, scan: impl FnOnce(&[u8]) -> T) -> T {
         if text.is_ascii() {
-            self.ends_a_term(text.as_bytes())
+            scan(text.as_bytes())
         } else {
-            self.ends_a_term(text.to_lowercase().as_bytes())
+            scan(text.to_lowercase().as_bytes())
         }
     }
 
@@ -446,6 +449,10 @@ mod tests {
         let text = format!("{} and {}", terms[0], &terms[1][1..]);
         assert_eq!(matched_terms(&terms, &text), 1);
         assert_eq!(past.matched(&text), 1);
+        // The presence test of the same matcher, which searches term by term too: a text that holds a term
+        // other than the first, and one that holds none.
+        assert!(past.matches(&format!("x {} y", terms[7])));
+        assert!(!past.matches(&format!("x {} y", &terms[7][1..])));
         assert_eq!(past.len(), AUTOMATON_TERMS);
     }
 }
