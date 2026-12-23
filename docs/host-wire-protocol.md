@@ -3435,7 +3435,8 @@ An `ok` response carries:
 | `operations` | the recipe |
 | `boundary` | the rendered coverage boundary after the pass, `{"mid", "sequence"}` as `transform.boundary` lists it, or `null` when the session holds no coverage; the consumer declares it on its next pass |
 | `boundary_id`, `reconcile_pending`, `version`, `row_version`, `surface_state`, `committed` | the session's state after the pass |
-| `served_from`, `materialize_reason`, `first_divergence`, `timings`, `project_memory`, `cache_ttl`, `history_summarizer`, `host_directives`, `channel2_directive`, `note_deliveries`, `lineage_switch_consumed_id`, `lineage_descent_disposition` | optional diagnostics and host directives |
+| `project_memory` | what the session's `<project-memory>` block was composed from: `{"kind": "canonical", "known_as_of", "truncated", "revision"}`, or `{"kind": "withheld", "state"}` when the Kernel read was not served and no block was composed. `state` is the outcome key of that Kernel read, such as `abstained` or `unavailable:store_starting`, and while no block is composed it is that of the latest pass. `unavailable:store_unsupported` says that this build cannot use the Kernel store; a consumer tells its user once. Absent before the first composition, and with memory or automatic injection off |
+| `served_from`, `materialize_reason`, `first_divergence`, `timings`, `cache_ttl`, `history_summarizer`, `host_directives`, `channel2_directive`, `note_deliveries`, `lineage_switch_consumed_id`, `lineage_descent_disposition` | optional diagnostics and host directives |
 
 No response member carries a message ordinal.
 

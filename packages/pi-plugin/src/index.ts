@@ -130,7 +130,15 @@ const managedDemandStart = createLazyManagedDemandStart({
 /** Daemon start refusals stay queued through hooks without a UI and show at the first hook that has one. */
 export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasUI">): void {
     if (!ctx.hasUI || pendingStartNotices.length === 0) return;
-    for (const notice of pendingStartNotices.splice(0)) ctx.ui.notify(notice, "warning");
+    try {
+        while (pendingStartNotices.length > 0) {
+            ctx.ui.notify(pendingStartNotices[0] as string, "warning");
+            pendingStartNotices.shift();
+        }
+    } catch (error) {
+        // Pi throws on a context it has replaced. The notice waits for the next one, and the hook goes on.
+        warn("notice not shown:", error);
+    }
 }
 
 const PI_RELOAD_RETRY = "Run /reload after fixing the file (/reload-plugins in OMP).";
@@ -860,6 +868,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     }),
             });
             if (!result.messages) return undefined;
+            // These messages have no project memory; the notice shows at the turn's end.
+            if (result.outcome?.kind === "applied" && result.outcome.kernelStoreRefused)
+                startRefusals.kernelUnsupported();
             if (piTransform.nativeAuthority(sessionId) !== true) taggedSessions.add(sessionId);
             return { messages: result.messages as unknown as typeof event.messages };
         } catch (error) {

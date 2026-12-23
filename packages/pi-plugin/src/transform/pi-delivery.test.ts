@@ -8,10 +8,11 @@ import { __setProjectIdentityTestHooks } from "@eidnara/opencode/features/contex
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import { defaultTransformCaptureAdmission } from "@eidnara/opencode/hooks/context/transform-capture";
 import { HALF_CAP_BLOCKS } from "@eidnara/opencode/hooks/context/window-cap";
+import { KERNEL_UNSUPPORTED_NOTICE } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 
 import { createTestAgentSession, type TestAgentSession } from "../__tests__/agent-session";
 import { createCountingPi, textOf, userMessage } from "../__tests__/test-utils";
-import eidnaraPiExtension, { __test } from "../index";
+import eidnaraPiExtension, { __test, showPendingStartNotices } from "../index";
 import { EIDNARA_PI_SUBAGENT_ENV } from "../subagent-runner";
 
 type Json = Record<string, unknown>;
@@ -599,6 +600,51 @@ describe("Pi context handler in compaction-off mode", () => {
             const first = harness.requests[0];
             expect(first?.messages).toHaveLength(preloadedRows + 1);
             expect(textOf(first?.messages[0] as never)).toBe("row 0");
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("queues one notice once a pass is served without memory for a refused Kernel store", async () => {
+        writeUserConfig(CHAIN);
+        let state = "unavailable:store_starting";
+        let recipe: Json = {};
+        const { call } = daemon((body) => ({
+            ...keepWindow(body),
+            project_memory: { kind: "withheld", state },
+            ...recipe,
+        }));
+        const shown = (): string[] => {
+            const notices: string[] = [];
+            const ui = { notify: (notice: string) => notices.push(notice) };
+            showPendingStartNotices({ hasUI: true, ui } as never);
+            return notices.filter((notice) => notice === KERNEL_UNSUPPORTED_NOTICE);
+        };
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+            });
+            await harness.session.prompt("the store is still opening");
+            expect(shown()).toEqual([]);
+
+            state = "unavailable:store_unsupported";
+            recipe = { base_revision: "another-array" };
+            await harness.session.prompt("an answer that is not applied");
+            expect(shown()).toEqual([]);
+
+            recipe = {};
+            await harness.session.prompt("the store is refused");
+            await harness.session.prompt("and stays so");
+            const replaced = {
+                notify: () => {
+                    throw new Error("this context was replaced");
+                },
+            };
+            // A screen that fails keeps the notice for the next one and stops no hook.
+            showPendingStartNotices({ hasUI: true, ui: replaced } as never);
+            expect(shown()).toEqual([KERNEL_UNSUPPORTED_NOTICE]);
+            expect(shown()).toEqual([]);
         } finally {
             call.mockRestore();
         }

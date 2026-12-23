@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it, mock } from "bun:test";
+import { afterEach, describe, expect, it, jest, mock } from "bun:test";
 import {
     __resetNotificationStateForTests,
     type RpcNotification,
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
+import { HOST_SDK_READ_TIMEOUT_MS } from "../../shared/with-timeout";
 import {
     __ignoredNotificationTest,
     flushIgnoredMessages,
@@ -11,9 +12,43 @@ import {
     MAX_QUEUED_NOTIFICATION_DELIVERY_ATTEMPTS,
     sendIgnoredMessage,
     sendUserPrompt,
+    showHostToast,
 } from "./send-session-notification";
 
 const DEFAULT_TITLE = "New session - 2026-06-11T12:00:00.000Z";
+
+describe("showHostToast", () => {
+    const shown = (showToast: () => unknown) =>
+        showHostToast({ tui: { showToast } } as never, {
+            title: "Eidnara memory",
+            message: "text",
+            variant: "info",
+            duration: 1_000,
+        });
+
+    it("answers false only for a toast the host refused", async () => {
+        expect(await shown(async () => ({ data: true }))).toBe(true);
+        expect(await shown(async () => ({ error: "no TUI" }))).toBe(false);
+        expect(await shown(async () => Promise.reject(new Error("disposed")))).toBe(false);
+        expect(
+            await shown(() => {
+                throw new Error("disposed");
+            }),
+        ).toBe(false);
+    });
+
+    it("counts a toast the host has not answered as shown, since it can still appear", async () => {
+        jest.useFakeTimers();
+        try {
+            const answer = shown(() => new Promise(() => {}));
+            await Promise.resolve();
+            jest.advanceTimersByTime(HOST_SDK_READ_TIMEOUT_MS);
+            expect(await answer).toBe(true);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+});
 
 describe("sendIgnoredMessage", () => {
     afterEach(() => {
