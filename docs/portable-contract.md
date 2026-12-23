@@ -103,15 +103,6 @@ no client can pair it:
 {"refusal":"malformed_request"}
 ```
 
-A refusal with `malformed_request` may carry `fault`, an object that names where the line failed: `step`, one of
-`line`, for a line refused unread, `shape` and `ranges`; `what`, one of `unread`, `not_json`, `no_operation`,
-`unknown_member`, `missing_member`, `repeated_member`, `wrong_type`, `out_of_range` and `not_served`, the last for
-a member that a capability gates on a build that does not list the capability; and `member`, the name of the
-member of the request's table that failed, where one did. Each is a word of this document: a fault holds no byte
-of the line's own text, and a member the tables do not list is counted and never named. A provider may leave
-`fault` out, and a client reads the refusal from `request_id`, `refusal` and `versions` alone, as the section on
-evolution gives; a word of `step` or `what` that a client does not know names no fault.
-
 A request id is 1 to 128 bytes and is never reused by a client within one gateway process; a client that reuses
 one is at fault, and the provider answers that request as any other. The answer carries the decoded id byte for
 byte, though its escaping on the line may differ. It pairs answers and nothing else: it is no idempotency key,

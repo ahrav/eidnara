@@ -273,17 +273,34 @@ const NAMED_LINE_BYTES: usize = 64 * 1024;
 /// member of another type, the integer past its type and the list past its bound.
 fn shape_fault(line: &[u8], error: &serde_json::Error) -> Fault {
     use serde_json::error::Category;
-    if matches!(error.classify(), Category::Syntax | Category::Eof) {
-        return Fault::shape(What::NotJson, None);
-    }
     let message = error.to_string();
     let named = |prefix: &str, table: Table| {
         let name = message.strip_prefix(prefix)?.split('`').next()?;
         (table.iter()).find_map(|(member, ..)| (*member == name).then_some(*member))
     };
-    let value = (line.len() <= NAMED_LINE_BYTES)
+    let short = line.len() <= NAMED_LINE_BYTES;
+    let value = short
         .then(|| serde_json::from_slice::<Value>(line).ok())
         .flatten();
+    // The typed decode gives a syntax error to a line that is no JSON text and also to a JSON text of another
+    // outer form than a request's: a list, a number, an object of no member or of two. A short line is JSON
+    // where it reads as a value. A long line is read with nothing kept, which passes over the text of a string,
+    // so an error that speaks of an escape, a surrogate or a code point is of a string that is no text.
+    if matches!(error.classify(), Category::Syntax | Category::Eof) {
+        let no_text = ["escape", "surrogate", "code point"]
+            .iter()
+            .any(|word| message.contains(word));
+        let json = match short {
+            true => value.is_some(),
+            false => !no_text && serde_json::from_slice::<IgnoredAny>(line).is_ok(),
+        };
+        if !json {
+            return Fault::shape(What::NotJson, None);
+        }
+        if !short {
+            return Fault::shape(What::NoOperation, None);
+        }
+    }
     let body = value.as_ref().and_then(Value::as_object);
     let body = body.filter(|line| line.len() == 1);
     let body = body.and_then(|line| line.iter().next());
@@ -372,9 +389,26 @@ pub fn request_fault(line: &[u8]) -> Option<Fault> {
         Refused::Unread => Fault::UNREAD,
         Refused::Shape(error) => shape_fault(line, error),
         Refused::Range(member) => Fault::range(member),
-        Refused::Form => Fault::shape(What::WrongType, None),
+        Refused::Form => form_fault(line),
     };
     checked(line, fault).err()
+}
+
+/// The fault of a line that the typed decode read from a list where the contract defines an object: a request
+/// written as a list of its values is no operation's object, and a candidate written so is an entry of another
+/// type. A line too long to read twice names no member.
+fn form_fault(line: &[u8]) -> Fault {
+    if line.len() > NAMED_LINE_BYTES {
+        return Fault::shape(What::WrongType, None);
+    }
+    let value = serde_json::from_slice::<Value>(line).ok();
+    let body = value.as_ref().and_then(Value::as_object);
+    let body = body.and_then(|line| line.values().next());
+    if body.is_some_and(Value::is_object) {
+        Fault::shape(What::WrongType, Some("candidates"))
+    } else {
+        Fault::shape(What::NoOperation, None)
+    }
 }
 
 /// The request `line` holds, a line with no line feed at its end, or what `refusal` makes of the first failure of

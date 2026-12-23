@@ -343,14 +343,22 @@ impl Sealed for ReadAnswer {
                 3 => key = line.string()?,
                 4 => content = strings(line, CONTENT)?,
                 5 => provenance = strings(line, PROVENANCE)?,
+                // A head that does not read whole is passed over and reads as absent, under any outcome: a
+                // string in it that is no text, or a member of it that stands twice, fails no line.
                 6 => {
-                    line.object(&["content", "provenance"], |line, member| {
-                        match member {
-                            0 => head.0 = strings(line, CONTENT)?,
-                            _ => head.1 = strings(line, PROVENANCE)?,
-                        }
-                        Some(())
+                    let mut read = ([None; 3], [None; 4]);
+                    let whole = line.whole(|line| {
+                        line.object(&["content", "provenance"], |line, member| {
+                            match member {
+                                0 => read.0 = strings(line, CONTENT)?,
+                                _ => read.1 = strings(line, PROVENANCE)?,
+                            }
+                            Some(())
+                        })
                     })?;
+                    if whole {
+                        head = read;
+                    }
                 }
                 _ => return None,
             }
@@ -701,7 +709,11 @@ pub enum ReadOutcome {
         /// The content and provenance a Read of `key` at `revision` answers, from the head this answer was made
         /// from, where the provider carries them. A provider that carries none leaves the member out, and the
         /// client follows with a Read of the pair.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "whole_head"
+        )]
         head: Option<Head>,
     },
     Missing,
@@ -717,6 +729,16 @@ pub struct MemoryContent {
     pub category: String,
     pub summary: String,
     pub rationale: String,
+}
+
+/// Decodes a head that is whole, and one that is not as absent, as the line's own reader does: a head that is no
+/// object, lacks a required member or holds a word of another type is none.
+fn whole_head<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Head>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    let whole = value
+        .is_object()
+        .then(|| serde_json::from_value(value).ok());
+    Ok(whole.flatten())
 }
 
 /// The head a `changed` answer names, as a `content` answer would give it.

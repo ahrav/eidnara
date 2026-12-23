@@ -952,11 +952,9 @@ fn a_line_with_one_fault_names_its_step_what_failed_and_the_member() {
             unknown.insert(at, ("secret_word", "1"));
             let unknown = line_of(operation, &unknown);
             assert_eq!(fault(&unknown), shape("unknown_member", None), "{unknown}");
-            assert!(
-                !serde_json::to_string(&fault(&unknown))
-                    .unwrap()
-                    .contains("secret")
-            );
+            // The fault as it is written holds no part of the member's name.
+            let written = portable_contract::request_fault(unknown.as_bytes());
+            assert!(!serde_json::to_string(&written).unwrap().contains("secret"));
         }
     }
 }
@@ -1020,6 +1018,61 @@ fn the_faults_of_a_first_hour_are_named() {
     ];
     for (line, expected) in lines {
         assert_eq!(fault(&line), expected, "{line}");
+        refused(&line);
+    }
+    // A JSON text of another outer form than a request's is no operation and not "no JSON", though the typed
+    // decode gives both a syntax error: a decoder that names every syntax error `not_json` fails here. A request
+    // written as a list of its values is no operation's object either, and a candidate written so is an entry of
+    // another type.
+    let read = r#""read":{"request_id":"r-1","handle":"h","source":"memory","key":"k","revision":4,"deadline_ms":500}"#;
+    let candidate = find(
+        r#""query":"q","sources":["memory"],"limit":5,"deadline_ms":500,"candidates":[["memory","k",1,[]]]"#,
+    );
+    for (line, expected) in [
+        ("[]".to_owned(), named("shape", "no_operation", None)),
+        ("{}".to_owned(), named("shape", "no_operation", None)),
+        ("5".to_owned(), named("shape", "no_operation", None)),
+        ("null".to_owned(), named("shape", "no_operation", None)),
+        (
+            format!(r#"{{{read},"x":1}}"#),
+            named("shape", "no_operation", None),
+        ),
+        (
+            format!(r#"{{{read},"find":{{}}}}"#),
+            named("shape", "no_operation", None),
+        ),
+        (
+            r#"{"read":["r-1","h","memory","k",4,500]}"#.to_owned(),
+            named("shape", "no_operation", None),
+        ),
+        (
+            r#"{"read":["r-1"]}"#.to_owned(),
+            named("shape", "no_operation", None),
+        ),
+        (candidate, named("shape", "wrong_type", Some("candidates"))),
+        (format!("{{{read}}} x"), named("shape", "not_json", None)),
+        (
+            r#"{"read":{"request_id":"\ud800"}}"#.to_owned(),
+            named("shape", "not_json", None),
+        ),
+        // The same three kinds in lines too long to be read twice.
+        (
+            format!("[{}]", vec!["1"; 40_000].join(",")),
+            named("shape", "no_operation", None),
+        ),
+        (
+            format!("[{}", vec!["1"; 40_000].join(",")),
+            named("shape", "not_json", None),
+        ),
+        (
+            find(&format!(
+                r#""query":"\ud800{}","sources":["memory"],"limit":5,"deadline_ms":500"#,
+                "x".repeat(70_000)
+            )),
+            named("shape", "not_json", None),
+        ),
+    ] {
+        assert_eq!(fault(&line), expected, "{}", &line[..line.len().min(120)]);
         refused(&line);
     }
     // A line refused unread, and a list past its bound in a line too long to be read twice.

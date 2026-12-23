@@ -212,13 +212,13 @@ async fn refusals_reach_no_daemon_and_a_lost_daemon_is_answered_unavailable_once
     let handle = handle_of(&process.exchange(&bind("b-1", "ws-lost")), "b-1");
     daemon.fixture.kill();
 
-    let refused = |step: &str, what: &str| json!({"refusal": "malformed_request", "fault": {"step": step, "what": what}});
+    let refused = json!({"refusal": "malformed_request"});
     process.send(b"{\"find\": not json");
-    assert_eq!(process.answer(), refused("shape", "not_json"));
+    assert_eq!(process.answer(), refused);
     let mut over = br#"{"find":{"request_id":"f-over","query":""#.to_vec();
     over.resize(MAX_LINE_BYTES, b'q');
     process.send(&over);
-    assert_eq!(process.answer(), refused("line", "unread"));
+    assert_eq!(process.answer(), refused);
     let mut named = [
         (find("f-project", &handle, "term"), "find", "project"),
         (find("f-user", &handle, "term"), "find", "user"),
@@ -229,8 +229,7 @@ async fn refusals_reach_no_daemon_and_a_lost_daemon_is_answered_unavailable_once
         let request_id = request[*operation]["request_id"].clone();
         assert_eq!(
             process.exchange(request),
-            json!({"request_id": request_id, "refusal": "malformed_request",
-                "fault": {"step": "shape", "what": "unknown_member"}})
+            json!({"request_id": request_id, "refusal": "malformed_request"})
         );
     }
 
@@ -265,10 +264,7 @@ async fn a_line_written_behind_another_logs_its_wait_from_its_arrival() {
     let complete = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
     assert_eq!(process.answer(), nothing_found("f-1", complete.clone()));
     assert_eq!(process.answer(), nothing_found("f-2", complete));
-    assert_eq!(
-        process.answer(),
-        json!({"refusal": "malformed_request", "fault": {"step": "shape", "what": "not_json"}})
-    );
+    assert_eq!(process.answer(), json!({"refusal": "malformed_request"}));
     let (status, left, stderr) = process.finish();
     assert_eq!((status, left), (0, Vec::<String>::new()), "{stderr}");
     let waits: Vec<(String, u64)> = stderr
@@ -537,10 +533,14 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
         json!({"request_id": "r-1", "outcome": "changed", "key": key, "revision": 2})
     );
     let content = process.exchange(&read("r-2", &handle, key, 2));
-    // The changed answer carried its head: the content and provenance of the pair it named.
+    // The changed answer carried its head: the content and provenance of the pair it named, which are the
+    // correction's text and the names the seeding statement gave its writer.
     let carried = head.expect("the changed answer carries its head");
     assert_eq!(carried["content"], content["content"]);
     assert_eq!(carried["provenance"], content["provenance"]);
+    assert_eq!(carried["provenance"]["source_kind"], "assistant");
+    assert_eq!(carried["provenance"]["lineage"], "eidnara_memory");
+    assert_eq!(carried["provenance"]["scope"], "workspace");
     assert_eq!(
         content["content"],
         json!({"category": "FACT", "summary": "amber kettle notes, mended", "rationale": ""}),
@@ -729,6 +729,34 @@ fn an_unknown_gateway_argument_is_a_usage_error() {
             "{stderr}"
         );
     }
+}
+
+/// The cause in the log is its own Bind's alone: behind a Bind refused `daemon_unreachable` for a root with no
+/// publication, a Bind that offers no served version is refused `unsupported_version`, and its line names no
+/// cause. A gateway that kept the cause of an earlier Bind would name `discovery_failed` on the second line.
+#[test]
+fn the_log_names_a_cause_on_the_line_of_the_bind_that_found_no_daemon_alone() {
+    let root = tempfile::tempdir().expect("a data root");
+    let mut unoffered = bind("b-2", "ws-alone");
+    unoffered["bind"]["versions"] = json!([99]);
+    let input = format!("{}\n{unoffered}\n", bind("b-1", "ws-alone"));
+    let output = run(root.path(), &[], input.as_bytes());
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let stdout = String::from_utf8(output.stdout).expect("UTF-8 answers");
+    let refusals: Vec<Value> = (stdout.lines())
+        .map(|line| serde_json::from_str::<Value>(line).expect("an answer")["refusal"].clone())
+        .collect();
+    assert_eq!(
+        refusals,
+        [json!("daemon_unreachable"), json!("unsupported_version")]
+    );
+    let stderr = String::from_utf8(output.stderr).expect("a UTF-8 log");
+    let causes: Vec<Value> = (stderr.lines())
+        .map(|line| serde_json::from_str::<Value>(line).expect("a log line"))
+        .filter(|note| note["event"] == "answered")
+        .map(|note| note["cause"].clone())
+        .collect();
+    assert_eq!(causes, [json!("discovery_failed"), Value::Null], "{stderr}");
 }
 
 /// K9: with no data root, and with a data root that no daemon runs under, the process starts no daemon: Bind

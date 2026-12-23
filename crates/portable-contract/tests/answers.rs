@@ -1628,25 +1628,6 @@ fn an_object_or_a_list_where_a_number_or_a_boolean_is_defined_is_no_value() {
     }
 }
 
-/// A refusal that names its fault reads, for a client of this version, as the refusal alone: the three answer
-/// types decode the line as they decode it without the member, so a build that adds `fault` breaks no client
-/// that does not know it. A decoder that fails a refusal for a member it does not know fails here.
-#[test]
-fn a_refusal_that_names_its_fault_decodes_as_the_refusal_without_it() {
-    let plain = r#"{"request_id":"r-1","refusal":"malformed_request"}"#;
-    let named = r#"{"request_id":"r-1","refusal":"malformed_request","fault":{"step":"ranges","what":"out_of_range","member":"limit"}}"#;
-    assert_eq!(decoded::<BindAnswer>(named), decoded::<BindAnswer>(plain));
-    assert_eq!(decoded::<FindAnswer>(named), decoded::<FindAnswer>(plain));
-    assert_eq!(decoded::<ReadAnswer>(named), decoded::<ReadAnswer>(plain));
-    let find: FindAnswer = decoded(named);
-    assert_eq!(
-        find.body,
-        FindBody::Refused {
-            refusal: Refusal::MalformedRequest
-        }
-    );
-}
-
 /// A `changed` answer may carry its head: the content and provenance of the pair it names. The head decodes to
 /// the fields of the line, written here by hand, and encodes back to the line's JSON; an answer with no head
 /// decodes as before. A head that lacks a required member reads as absent, so the answer is the plain `changed`
@@ -1695,6 +1676,30 @@ fn a_changed_answer_reads_the_head_it_carries_and_one_that_is_not_whole_as_absen
     ] {
         let line = format!(r#"{{{pair},"head":{head}}}"#);
         assert_eq!(read_outcome(decoded(&line)), plain, "{line}");
+    }
+    // A head that is not whole by a string that is no text, or by a member of it that stands twice, is absent
+    // too, and fails no line: a reader that reads the head as it reads the answer's own members fails here.
+    let surrogate = r#""content":{"category":"FACT","summary":"\ud800","rationale":"r"}"#;
+    for head in [
+        format!("{{{surrogate},{provenance}}}"),
+        format!("{{{content},{content},{provenance}}}"),
+        format!(r#"{{{content},{provenance},"\ud800":1}}"#),
+    ] {
+        let line = format!(r#"{{{pair},"head":{head}}}"#);
+        assert_eq!(read_outcome(decoded(&line)), plain, "{line}");
+        let missing = format!(r#"{{"request_id":"r-1","outcome":"missing","head":{head}}}"#);
+        assert_eq!(read_outcome(decoded(&missing)), ReadOutcome::Missing);
+    }
+    // The derived decode reads a head as the line's own reader does, whole or absent.
+    for head in [
+        format!("{{{content},{provenance}}}"),
+        format!("{{{no_rationale},{provenance}}}"),
+        "5".to_owned(),
+        r#"{"content":{"category":"c","summary":"s","rationale":"r"},"provenance":{"source_kind":"k","lineage":"l","label":null,"scope":"workspace"}}"#.to_owned(),
+    ] {
+        let line = format!(r#"{{{pair},"head":{head}}}"#);
+        let derived: ReadAnswer = serde_json::from_str(&line).unwrap();
+        assert_eq!(Some(derived), decode_answer(line.as_bytes()), "{line}");
     }
     let twice = format!(r#"{{{pair},"head":{{}},"head":{{{content},{provenance}}}}}"#);
     assert_eq!(decode_answer::<ReadAnswer>(twice.as_bytes()), None);

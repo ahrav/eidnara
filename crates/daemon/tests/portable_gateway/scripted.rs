@@ -2493,13 +2493,14 @@ async fn a_shed_line_that_fails_a_check_answers_as_the_check_gives() {
     assert_eq!(served, Served::Ended);
     let unknown = json!({"step": "shape", "what": "unknown_member"});
     let not_served = json!({"step": "ranges", "what": "not_served", "member": "candidates"});
-    let refused = |request_id: &str, fault: &Value| json!({"request_id": request_id, "refusal": "malformed_request", "fault": fault});
+    let refused =
+        |request_id: &str| json!({"request_id": request_id, "refusal": "malformed_request"});
     assert_eq!(
         json_lines(output),
         [
             json!({"request_id": "f-hold", "results": [], "sources": [complete()]}),
-            refused("f-named", &unknown),
-            refused("f-candidates", &not_served),
+            refused("f-named"),
+            refused("f-candidates"),
             json!({"request_id": "f-two", "results": [], "sources": [
                 {"source": "other", "outcome": "denied"},
                 {"source": "memory", "outcome": "unavailable"},

@@ -48,7 +48,7 @@ pub enum Served {
 /// names no `memory`; and the refusal word, `content` or the outcome word for a Read. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
 /// `duration_us`, `wait_us`, `request_id` when available, `fault` for a line refused with `malformed_request`, as
-/// the refusal names it, and `cause` for a Bind refused with `daemon_unreachable` where
+/// [`request_fault`] names it, and `cause` for a Bind refused with `daemon_unreachable` where
 /// [`Gateway::unreachable_cause`] holds one. A failed write or flush of `log` is ignored; a failed
 /// read of `input`, or a failed write or flush of `output`, ends `serve` with its error, with no `answered` line
 /// for that answer and no final event.
@@ -387,22 +387,21 @@ impl Answered {
     }
 }
 
-/// The refusal of a line the contract does not define. `fault` names where the line failed, in words of the
-/// contract alone; a client that does not know the member passes over it, as over any unknown member of a refusal.
+/// The refusal of a line the contract does not define.
 #[derive(Serialize)]
 struct MalformedAnswer {
     #[serde(skip_serializing_if = "Option::is_none")]
     request_id: Option<String>,
     refusal: Refusal,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    fault: Option<Fault>,
 }
 
+/// The refusal of a line that failed at `fault`. The fault goes to the log's line alone: the answer holds the
+/// members the contract's decoding keeps and no other, which the real-build provider of the conformance crate
+/// holds every gateway answer to.
 fn refused(request_id: Option<String>, fault: Option<Fault>) -> io::Result<Answered> {
     let answer = MalformedAnswer {
         request_id: request_id.clone(),
         refusal: Refusal::MalformedRequest,
-        fault,
     };
     let answered = Answered::of(&answer, request_id, word(&Refusal::MalformedRequest))?;
     Ok(Answered { fault, ..answered })
@@ -901,10 +900,10 @@ mod tests {
         assert_eq!(
             values(&output),
             [
-                malformed(None, "line", "unread", None),
-                malformed(None, "shape", "not_json", None),
-                malformed(None, "shape", "not_json", None),
-                malformed(Some("f-1"), "shape", "unknown_member", None),
+                malformed(None),
+                malformed(None),
+                malformed(None),
+                malformed(Some("f-1")),
                 json!({"request_id": "f-1", "results": [], "sources": [
                     {"source": "memory", "outcome": "denied"},
                     {"source": "other", "outcome": "denied"},
@@ -978,7 +977,7 @@ mod tests {
         note
     }
 
-    /// A fault as the line and the log carry it.
+    /// A fault as the log carries it.
     fn fault(step: &str, what: &str, member: Option<&str>) -> Value {
         let mut fault = json!({"step": step, "what": what});
         if let Some(member) = member {
@@ -987,10 +986,9 @@ mod tests {
         fault
     }
 
-    /// The refusal of a malformed line with its fault.
-    fn malformed(request_id: Option<&str>, step: &str, what: &str, member: Option<&str>) -> Value {
-        let mut answer =
-            json!({"refusal": "malformed_request", "fault": fault(step, what, member)});
+    /// The refusal of a malformed line: the fault stands in the log's line alone.
+    fn malformed(request_id: Option<&str>) -> Value {
+        let mut answer = json!({"refusal": "malformed_request"});
         if let Some(request_id) = request_id {
             answer["request_id"] = json!(request_id);
         }
@@ -1131,7 +1129,7 @@ mod tests {
             values(&output),
             [
                 json!({"request_id": "b-1", "refusal": "unsupported_version", "versions": [1]}),
-                malformed(Some("f-1"), "ranges", "not_served", Some("candidates")),
+                malformed(Some("f-1")),
                 json!({"request_id": "f-2", "results": [], "sources": [{"source": "other", "outcome": "denied"}]}),
             ]
         );
@@ -1160,10 +1158,7 @@ mod tests {
         let (mut gateway, mut output, mut log) = (unbound(), Vec::new(), Vec::new());
         let served = ready(serve(&mut gateway, input.as_slice(), &mut output, &mut log));
         assert_eq!(served.unwrap(), Served::Ended);
-        assert_eq!(
-            values(&output),
-            [malformed(None, "line", "unread", None), denied("r-1")]
-        );
+        assert_eq!(values(&output), [malformed(None), denied("r-1")]);
         assert_eq!(
             notes(&log),
             [

@@ -439,6 +439,8 @@ impl<D: Daemon> Gateway<D> {
     /// I/O and time drivers.
     #[must_use = "the answer carries the binding's only handle"]
     pub async fn bind(&mut self, request: &BindRequest) -> BindAnswer {
+        // The cause is this Bind's own: one refused with another word, or bound, names none.
+        self.unreachable = None;
         let refused = |refusal, versions| BindAnswer {
             request_id: Some(request.request_id.clone()),
             body: BindBody::Refused { refusal, versions },
@@ -461,7 +463,6 @@ impl<D: Daemon> Gateway<D> {
         let Some(version) = choose_version(&request.versions, SERVED_VERSIONS) else {
             return refused(Refusal::UnsupportedVersion, Some(SERVED_VERSIONS.to_vec()));
         };
-        self.unreachable = None;
         let (route, project_root) = match route::open(&self.daemon, &self.config, &identity).await {
             Ok(opened) => opened,
             Err(refusal) => {

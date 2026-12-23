@@ -359,6 +359,21 @@ impl<'a> Reader<'a> {
         Some(())
     }
 
+    /// Reads the next value with `read`, or passes over it where `read` fails on it: `Some(false)` then, and
+    /// `None` where the value is no JSON. A member that reads as absent when it is not whole is read so, and the
+    /// line stays decodable.
+    pub(crate) fn whole(&mut self, read: impl FnOnce(&mut Self) -> Option<()>) -> Option<bool> {
+        let mut ahead = Self {
+            text: self.text,
+            at: self.at,
+        };
+        if read(&mut ahead).is_some() {
+            self.at = ahead.at;
+            return Some(true);
+        }
+        self.pass().map(|()| false)
+    }
+
     /// Reads an object and calls `member` to read the value of each member whose name `names` holds, with the
     /// name's place there; every other member's value is passed over, and so is a value that is no object, which
     /// reads as an object with no member. Each name is read as text, so an escaped spelling of a name is that
