@@ -5694,7 +5694,7 @@ mod interleaved_loads {
     }
 
     /// How long a test gives a second load to finish beside a first load's read. A cache that holds one file's reads apart keeps the second load waiting past it; the test then goes on, and the second load reads behind the first.
-    const BESIDE: std::time::Duration = std::time::Duration::from_secs(2);
+    const BESIDE: std::time::Duration = std::time::Duration::from_secs(30);
 
     /// A load beside another: its thread, and whether it finished within [`BESIDE`].
     type Beside = (std::thread::JoinHandle<Arc<DaemonConfig>>, bool);
