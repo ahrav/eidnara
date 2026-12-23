@@ -600,9 +600,10 @@ impl SourceIdentity {
     }
 }
 
-/// The last merge with the identities of every file it read. A load whose
-/// user tier, project tier, and guidance override all keep their identities
-/// is served from it, with its warnings emitted again. The project tier's path
+/// The last merge with the identities of every file it read. A load that
+/// answers from the two tiers it was merged from, by the same identities, is
+/// served from it while the guidance override keeps its identity, with its
+/// warnings emitted again. The project tier's path
 /// lies below its project root, so it also names the root.
 #[derive(Debug, Clone)]
 struct MergedConfig {
@@ -878,8 +879,8 @@ impl ConfigCache {
     }
 
     /// Tier read failures are reported on every load so a long-running daemon keeps
-    /// surfacing a config file it cannot use. A load whose sources all keep the
-    /// identities the last merge recorded returns that merge and its warnings;
+    /// surfacing a config file it cannot use. A load that [`MergedConfig`] serves
+    /// returns the last merge and its warnings;
     /// a merge with a source that could not be read, or that changed within
     /// [`RECENT_CHANGE_MARGIN`], is never memoized, so it is read again.
     fn merge_load(
@@ -889,17 +890,18 @@ impl ConfigCache {
         (project_identity, project_tier): TierRead,
         project_root: &Path,
     ) -> (Arc<DaemonConfig>, Vec<String>) {
-        let (user_identity, user_tier) = user.clone().unzip();
+        let (user_identity, user_tier) = user.unzip();
         let settled_before = std::time::SystemTime::now()
             .checked_sub(RECENT_CHANGE_MARGIN)
             .unwrap_or(std::time::UNIX_EPOCH);
         let user_path = user_identity
             .as_ref()
             .map(|identity| identity.path.as_path());
+        // The memo was merged from the held tiers. Two documents can share a stamp, so only a load that answers from both held tiers takes it.
         if let Some(merged) = &self.merged
+            && (user_tier.iter()).all(|tier| Arc::ptr_eq(tier, &self.user))
+            && Arc::ptr_eq(&project_tier, &self.project)
             && merged.serves(user_identity.as_ref(), &project_identity)
-            && user.iter().all(|(identity, tier)| identity.describes(tier))
-            && project_identity.describes(&project_tier)
         {
             return (Arc::clone(&merged.effective), merged.warnings.clone());
         }
@@ -5490,6 +5492,36 @@ mod interleaved_loads {
             } else {
                 assert!(!outer.memory_enabled, "user tier: {user_tier}");
             }
+        }
+    }
+
+    /// Two documents of one file can share a stamp: two edits in one clock tick, or an edit in place behind the stamp of a load that is reading. The outer load reads the edit under the stamp of the document a nested load memoized, and answers from its own read. A cache that compares stamps, or that trusts a settled tier, answers with the memo.
+    #[test]
+    fn a_load_answers_the_edit_it_read_beside_a_memo_under_the_same_stamp() {
+        let cases = [(true, true), (true, false), (false, true), (false, false)]
+            .map(|case| (Fixture::new(), case));
+        settle();
+        for (fixture, (user_tier, settled)) in cases {
+            let nested = fixture.clone();
+            let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+                let (identity, mut tier) = match project_root {
+                    Some(_) => read_tier(project_root, held).unwrap(),
+                    None => read_source(SourceIdentity::of(&nested.user), held),
+                };
+                if project_root.is_none() == user_tier {
+                    assert!(nested.load(&nested.root).memory_enabled);
+                    assert!(nested.cache.lock().unwrap().merged.is_some());
+                    let tier = Arc::make_mut(&mut tier);
+                    tier.value = Some(parse_tier(MEMORY_OFF).unwrap());
+                    tier.settled = settled;
+                }
+                Some((identity, tier))
+            };
+            let outer = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
+            assert!(
+                !outer.memory_enabled,
+                "user tier: {user_tier}, settled: {settled}"
+            );
         }
     }
 
