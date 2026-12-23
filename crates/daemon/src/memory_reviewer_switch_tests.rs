@@ -1857,7 +1857,7 @@ async fn a_callers_row_that_reads_as_a_typed_lines_statement_is_no_users_word() 
     assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
 }
 
-/// Records the disposition `event` on the memory `object_id` through the memory route, as the user's own command sends it: the route refuses a model's disposition on a statement the user made.
+/// Records the disposition `event` on the memory `object_id` through the memory route, as the user's own command sends it. On the default branch since `e70b311e0` the route refuses a model's disposition on a statement the user made; the user's own is applied with that refusal and without it.
 async fn dispose(rig: &Rig, object_id: &str, event: &str) {
     let operations = vec![json!({ "op": "disposition", "object_id": object_id, "event": event })];
     let key = format!("{event} {object_id}");
