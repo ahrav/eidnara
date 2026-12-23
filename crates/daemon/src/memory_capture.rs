@@ -2567,7 +2567,7 @@ impl CaptureWork {
             .complete_memory_capture(job.row(), receipt.commit_seq)
             .is_err()
         {
-            return Err((Unpublished::Retained, Some(frozen)));
+            return Err((Unpublished::Committed(receipt.commit_seq), Some(frozen)));
         }
         // The source's reading is held until here, so a plan the Kernel
         // releases back to extraction is extracted with the same reading.
@@ -2578,7 +2578,8 @@ impl CaptureWork {
         Ok(Published::Completed(receipt.commit_seq))
     }
 
-    /// A rejected kernel transaction wrote nothing, and each recovery acts
+    /// A rejected kernel transaction wrote nothing (one the Kernel committed
+    /// whose completion the queue refused is kept to replay), and each recovery acts
     /// on the freeze of the plan the commit read. A conflict means a target moved under the
     /// frozen plan, the Kernel holds another receipt for the job, or a
     /// correction's successor id already holds a row: the plan
@@ -2627,7 +2628,7 @@ impl CaptureWork {
                     .refuse_memory_capture_commit(job.row(), freeze, code, retry_at, now),
                 code,
             ),
-            Unpublished::Retained => (
+            Unpublished::Retained | Unpublished::Committed(_) => (
                 self.store.retain_memory_capture_plan(
                     job.row(),
                     freeze,
@@ -2640,14 +2641,17 @@ impl CaptureWork {
         if outcome.map_err(|_| "store_failed")? == CaptureRefusal::Abandoned {
             eprintln!("daemon: memory capture source abandoned: {code}");
         }
-        Ok(Published::Recovered)
+        Ok(match recovery {
+            Unpublished::Committed(seq) => Published::Completed(seq),
+            _ => Published::Recovered,
+        })
     }
 }
 
 /// How one publication left its source.
 pub(super) enum Published {
-    /// The store completed the source on a receipt, a replayed one among them,
-    /// with the receipt's commit sequence.
+    /// The Kernel committed the plan at its receipt's commit sequence, a replayed
+    /// one among them; the store completed the source or kept its plan to replay.
     Completed(i64),
     /// The plan stays frozen with no backoff for the next drain's plan
     /// window: the capture gate stayed held to the deadline, or the
@@ -2668,7 +2672,7 @@ struct Frozen {
 /// How often a publication checks the capture gate while another holds it.
 const GATE_POLL: Duration = Duration::from_millis(5);
 
-/// How the capture queue recovers a publication that did not commit.
+/// How the capture queue recovers a publication that did not complete.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Unpublished {
     /// The plan is released and the source is extracted again.
@@ -2678,6 +2682,9 @@ enum Unpublished {
     Refused(&'static str),
     /// The failure says nothing about the plan, which is kept and retried.
     Retained,
+    /// The Kernel committed the plan at this sequence and the queue's completion
+    /// write failed: the plan is kept, and its replay completes the source.
+    Committed(i64),
 }
 
 /// The recovery for each Kernel error a capture commit can return. A conflict

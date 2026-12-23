@@ -18476,16 +18476,12 @@ async fn a_failed_publication_leaves_the_sources_behind_it_frozen() {
     occupy_derived_id(&handler, &project, &jobs[0], &day, Occupant::Capture);
     // A connection of the test's own plants the refusal: the store's
     // connections make no trigger.
-    let refuse = "CREATE TRIGGER refuse_release BEFORE UPDATE OF last_error ON memory_capture_jobs \
-        WHEN NEW.last_error='reconciliation_conflict' \
-        BEGIN SELECT RAISE(ABORT,'refused'); END";
-    let file = "SELECT file FROM pragma_database_list WHERE name='main'";
-    let file: String = store
-        .with_conn_for_test(|conn| conn.query_row(file, [], |row| row.get(0)))
-        .unwrap();
-    let raw = rusqlite::Connection::open(file).unwrap();
-    raw.execute(refuse, []).unwrap();
-    drop(raw);
+    plant_trigger(
+        &store,
+        "CREATE TRIGGER refuse_release BEFORE UPDATE OF last_error ON memory_capture_jobs \
+         WHEN NEW.last_error='reconciliation_conflict' \
+         BEGIN SELECT RAISE(ABORT,'refused'); END",
+    );
     let (work, prompt) = issue(&handler, SECOND, "s2").await;
     assert_eq!(prompt_texts(&prompt), [TUESDAY, HUGO]);
     let offered = prompt["existing_memories"].as_array().unwrap();
@@ -18528,5 +18524,71 @@ async fn a_failed_publication_leaves_the_sources_behind_it_frozen() {
     assert!(
         queue_row(&store, &jobs[1]).5.is_some() && !job_outcome(&store, &jobs[1]).0,
         "the statement behind the failed publication is frozen and not published"
+    );
+}
+
+/// Creates `trigger` in the store's file through a connection of the test's
+/// own.
+fn plant_trigger(store: &MemoryStore, trigger: &str) {
+    let file = "SELECT file FROM pragma_database_list WHERE name='main'";
+    let file: String = store
+        .with_conn_for_test(|conn| conn.query_row(file, [], |row| row.get(0)))
+        .unwrap();
+    let raw = rusqlite::Connection::open(file).unwrap();
+    raw.execute(trigger, []).unwrap();
+}
+
+/// A plan the Kernel committed counts as committed for the sources behind
+/// it, whatever the store's completion write answered. One batch of a
+/// question about the release day and a later correction of it. The
+/// correction's Kernel commit returns its receipt, the store refuses the
+/// write that completes its source, and the plan is kept for the next
+/// drain. The question gave way to the correction and freezes behind it:
+/// the statement is replaced, so the question drops its contest and commits
+/// in the pass, as it does behind a completed correction.
+#[tokio::test]
+async fn a_plan_the_kernel_committed_counts_for_the_sources_behind_it() {
+    let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
+    let stored = [("m1", "user", THURSDAY)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let messages = [("m2", "user", DOUBTED_THURSDAY), ("m3", "user", TUESDAY)];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    plant_trigger(
+        &store,
+        &format!(
+            "CREATE TRIGGER refuse_completion BEFORE UPDATE OF commit_seq ON memory_capture_jobs \
+             WHEN NEW.commit_seq IS NOT NULL AND NEW.job_id='{}' \
+             BEGIN SELECT RAISE(ABORT,'refused'); END",
+            jobs[1]
+        ),
+    );
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let day = ids_of(existing, &[&stated(THURSDAY)]);
+        if text == TUESDAY {
+            return vec![replacing(TUESDAY, &day[0])];
+        }
+        vec![Extracted {
+            contests: day,
+            ..fact(text)
+        }]
+    })
+    .await;
+    let correction = queue_row(&store, &jobs[1]);
+    assert_eq!(
+        (correction.2.as_deref(), correction.5.is_some()),
+        (Some("kernel_write_failed"), true),
+        "the correction keeps its plan behind the refused completion"
+    );
+    assert_eq!(
+        job_outcome(&store, &jobs[0]),
+        (true, 1, 0, None),
+        "the question commits in the pass"
+    );
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        block.contains(&stated(TUESDAY))
+            && !block.contains(&stated(THURSDAY))
+            && !block.contains("contested"),
+        "the Kernel replaced the release day: {block}"
     );
 }
