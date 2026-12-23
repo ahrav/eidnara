@@ -181,11 +181,11 @@ it("resolves a canonical lease model to the host provider and returns the lease 
     expect(streamed).toEqual(["openai-codex/m"]);
 });
 
-it("resolves a Google lease model under the google provider Pi registers", async () => {
+function geminiCapture(registeredUnder: string) {
     const model: Model<Api> = {
         id: "gemini-2.5-flash",
         name: "gemini",
-        provider: "google",
+        provider: registeredUnder,
         api: source,
         baseUrl: "http://127.0.0.1",
         reasoning: false,
@@ -225,13 +225,13 @@ it("resolves a Google lease model under the google provider Pi registers", async
         modelRegistry: {
             find: (provider: string, id: string) => {
                 looked.push(`${provider}/${id}`);
-                return provider === "google" && id === model.id ? model : undefined;
+                return provider === registeredUnder && id === model.id ? model : undefined;
             },
             getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "k", headers: {} }),
         },
     } as never);
-    for (const lease of ["google/gemini-2.5-flash", "google-antigravity/gemini-2.5-flash"]) {
-        const output = await executor(
+    const capture = (lease: string) =>
+        executor(
             {
                 model: lease,
                 system: "system",
@@ -242,10 +242,30 @@ it("resolves a Google lease model under the google provider Pi registers", async
             },
             new AbortController().signal,
         );
-        expect(output).toEqual({ model: lease, text: "ok" });
-    }
-    expect(looked).toEqual(["google/gemini-2.5-flash", "google/gemini-2.5-flash"]);
-    expect(streamed).toEqual(["google/gemini-2.5-flash", "google/gemini-2.5-flash"]);
+    return { capture, looked, streamed };
+}
+
+it("resolves a google lease model under the google provider", async () => {
+    const { capture, looked, streamed } = geminiCapture("google");
+    expect(await capture("google/gemini-2.5-flash")).toEqual({
+        model: "google/gemini-2.5-flash",
+        text: "ok",
+    });
+    expect(looked).toEqual(["google/gemini-2.5-flash"]);
+    expect(streamed).toEqual(["google/gemini-2.5-flash"]);
+});
+
+it("resolves a google-antigravity lease in a registry that holds google-antigravity alone", async () => {
+    const { capture, looked, streamed } = geminiCapture("google-antigravity");
+    expect(await capture("google-antigravity/gemini-2.5-flash")).toEqual({
+        model: "google-antigravity/gemini-2.5-flash",
+        text: "ok",
+    });
+    await expect(capture("google/gemini-2.5-flash")).rejects.toMatchObject({
+        code: "provider_unavailable",
+    });
+    expect(looked).toEqual(["google-antigravity/gemini-2.5-flash", "google/gemini-2.5-flash"]);
+    expect(streamed).toEqual(["google-antigravity/gemini-2.5-flash"]);
 });
 
 it("reports provider auth and transport failures as provider_unavailable, not model_failed", async () => {

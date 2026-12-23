@@ -6,7 +6,8 @@
  *   openai/<model>         openai-codex/<model>   openai-codex/<model>
  *   google/<model>         google/<model>         google-antigravity/<model>
  *
- * Pi registers Gemini under `google` alone, so a Pi `google-antigravity/<model>` ref reads as `google/<model>`.
+ * A Pi `google-antigravity/<model>` ref stays as written when Pi is asked for a model, since that provider exists in
+ * Pi only where an extension registers it, and reads as `google/<model>` in the canonical form.
  * Pi and OMP retain separate transforms so a rename in one cannot alter the other.
  *
  *
@@ -54,10 +55,11 @@ export function piModelRefToCanonical(ref: string): string {
 }
 
 /**
- * `resolveModelRefForPi` maps Pi-form and canonical refs to the same Pi-form ref.
+ * `resolveModelRefForPi` resolves both `openai/<model>` and `openai-codex/<model>` to `openai-codex/<model>`, and
+ * returns `google/<model>` and `google-antigravity/<model>` unchanged.
  * */
 export function resolveModelRefForPi(ref: string): string {
-    return remapProviderPrefix(piModelRefToCanonical(ref), CANONICAL_TO_PI_PROVIDER);
+    return remapProviderPrefix(ref, CANONICAL_TO_PI_PROVIDER);
 }
 
 /**

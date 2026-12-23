@@ -1432,10 +1432,18 @@ fn pi_closure_hook_holds_the_admitted_generation_at_a_provider_peer() {
             (case, provider, target, fields, run(case, provider, model))
         })
         .collect();
-    let refused: Vec<_> = ["config-in-place-of-the-cap", "throwing-messages"]
-        .into_iter()
-        .map(|case| (case, run(case, "anthropic", "claude-haiku-4-5")))
-        .collect();
+    let refused: Vec<_> = [
+        (
+            "config-in-place-of-the-cap",
+            "anthropic",
+            "claude-haiku-4-5",
+        ),
+        ("throwing-messages", "anthropic", "claude-haiku-4-5"),
+        ("second-cap-spelling", "google", "gemini-2.5-flash"),
+    ]
+    .into_iter()
+    .map(|(case, provider, model)| (case, run(case, provider, model)))
+    .collect();
     for (case, provider, target, [bound, temperature], (terminal, requests)) in &sent {
         assert_eq!(requests.len(), 1, "{case} {provider}: {terminal:?}");
         let (path, body) = &requests[0];
@@ -1463,7 +1471,8 @@ fn pi_closure_hook_holds_the_admitted_generation_at_a_provider_peer() {
 
 /// The trusted provider extension of the peer test. `@BASE_URL@` and `@CASE_FILE@` stand for JSON strings, and the
 /// case file names the earlier extension's change: a Google SDK body override with its own bound and temperature,
-/// a `config` object in place of the Anthropic bound, or a message list whose `map` throws inside the hook.
+/// one that spells its bound `max_output_tokens`, a `config` object in place of the Anthropic bound, or a message
+/// list whose `map` throws inside the hook.
 const PEER_EXTENSION: &str = r#"import { readFileSync } from "node:fs";
 export default function (pi) {
   for (const provider of ["anthropic", "google", "openai"]) {
@@ -1474,6 +1483,10 @@ export default function (pi) {
     switch (readFileSync("@CASE_FILE@", "utf8")) {
       case "body-override": {
         const generationConfig = { maxOutputTokens: 4096, temperature: 1.7 };
+        return { ...payload, config: { ...payload.config, httpOptions: { extraBody: { generationConfig } } } };
+      }
+      case "second-cap-spelling": {
+        const generationConfig = { max_output_tokens: 4096 };
         return { ...payload, config: { ...payload.config, httpOptions: { extraBody: { generationConfig } } } };
       }
       case "config-in-place-of-the-cap": {

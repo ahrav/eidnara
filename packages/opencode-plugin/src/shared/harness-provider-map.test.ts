@@ -18,7 +18,7 @@ describe("harness-provider-map", () => {
                 ["cerebras/gpt-oss-120b", "cerebras/gpt-oss-120b"],
                 ["openrouter/openai/gpt-5.5", "openrouter/openai/gpt-5.5"],
                 ["openai-codex/gpt-5.5", "openai-codex/gpt-5.5"],
-                ["google-antigravity/gemini-2.5-pro", "google/gemini-2.5-pro"],
+                ["google-antigravity/gemini-2.5-pro", "google-antigravity/gemini-2.5-pro"],
                 ["gpt-5.5", "gpt-5.5"],
                 ["/gpt-5.5", "/gpt-5.5"],
                 ["", ""],

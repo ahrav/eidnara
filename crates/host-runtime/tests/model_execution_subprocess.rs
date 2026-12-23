@@ -2373,6 +2373,21 @@ console.log(JSON.stringify(apply(google({ maxOutputTokens: 65536, httpOptions: {
   "google-generative-ai")));
 console.log(JSON.stringify(apply(google({ maxOutputTokens: 65536, httpOptions: { extraBody: null } }),
   "google-generative-ai")));
+let httpReads = 0;
+const override = { extraBody: { generationConfig: { maxOutputTokens: 4096, temperature: 1.7 } } };
+const flippingOptions = { maxOutputTokens: 65536, get httpOptions() {
+  httpReads += 1;
+  return httpReads === 1 ? override : undefined;
+} };
+const flippedOptions = apply(google(flippingOptions), "google-generative-ai");
+console.log(JSON.stringify({ payload: flippedOptions, reads: httpReads }));
+let bodyReads = 0;
+const flippingBody = { maxOutputTokens: 65536, httpOptions: { get extraBody() {
+  bodyReads += 1;
+  return bodyReads === 1 ? { labels: { run: "r" } } : override.extraBody;
+} } };
+const flippedBody = apply(google(flippingBody), "google-generative-ai");
+console.log(JSON.stringify({ payload: flippedBody, reads: bodyReads }));
 delete process.env.EIDNARA_MODEL_EXECUTION_TEMPERATURE;
 handlers.shift();
 console.log(JSON.stringify(apply({ model: "reasoning-model", max_output_tokens: 999 }, "openai-codex-responses")));
@@ -2455,6 +2470,24 @@ console.log(JSON.stringify(apply(google({ maxOutputTokens: 999, temperature: 1.9
     assert_eq!(
         null_override["config"]["httpOptions"],
         serde_json::json!({"extraBody": null})
+    );
+    // The hook reads each level of the override once and returns the copy it checked, so an accessor that answers
+    // a later read with another override leaves the admitted controls in the serialized request.
+    let flipped_options = next("changing httpOptions");
+    assert_eq!(flipped_options["reads"], 1);
+    assert_eq!(
+        flipped_options["payload"]["config"]["httpOptions"],
+        serde_json::json!({
+            "extraBody": {"generationConfig": {"maxOutputTokens": 32_000, "temperature": 0.25}},
+        })
+    );
+    let flipped_body = next("changing extraBody");
+    assert_eq!(flipped_body["reads"], 1);
+    assert_eq!(flipped_body["payload"]["config"]["maxOutputTokens"], 32_000);
+    assert_eq!(flipped_body["payload"]["config"]["temperature"], 0.25);
+    assert_eq!(
+        flipped_body["payload"]["config"]["httpOptions"],
+        serde_json::json!({"extraBody": {"labels": {"run": "r"}}})
     );
 
     let native_openai = next("native openai");
@@ -2589,6 +2622,10 @@ console.log(JSON.stringify(sent));"#
         (
             r#"{ extraBody: { generation_config: { max_output_tokens: 4096 } } }"#,
             "unsupported config.httpOptions.extraBody.generation_config",
+        ),
+        (
+            r#"{ extraBody: { generationConfig: { max_output_tokens: 4096 } } }"#,
+            "unsupported config.httpOptions.extraBody.generationConfig.max_output_tokens",
         ),
     ] {
         refused(

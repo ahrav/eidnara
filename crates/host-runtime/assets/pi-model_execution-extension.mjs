@@ -90,29 +90,32 @@ function requestModel(ctx) {
 
 // The Google GenAI SDK sends `config.httpOptions.extraBody` merged over the
 // request body it built from `config`, so the members of that override win.
-// The hook returns the override with the generation controls it owns written
-// into its `generationConfig`, the spelling of the body the SDK builds.
-function googleBodyOverride(config, withGeneration) {
-	const httpOptions = config.httpOptions;
-	if (httpOptions === undefined) return undefined;
-	if (!isPlainObject(httpOptions)) refuse("unsupported config.httpOptions shape");
-	const extraBody = httpOptions.extraBody;
-	if (extraBody === undefined || extraBody === null) return undefined;
-	if (!isPlainObject(extraBody)) refuse("unsupported config.httpOptions.extraBody shape");
+// `config` is the copy the hook returns. The hook copies each level of the
+// override once, checks the copy, and installs it in `config`, so the request
+// carries the values the hook checked. It writes the generation controls it
+// owns into the override's `generationConfig`, the spelling of the body the SDK
+// builds, and leaves one spelling of the cap in it.
+function ownGoogleBodyOverride(config, withGeneration) {
+	if (config.httpOptions === undefined) return;
+	if (!isPlainObject(config.httpOptions)) refuse("unsupported config.httpOptions shape");
+	const httpOptions = { ...config.httpOptions };
+	config.httpOptions = httpOptions;
+	if (httpOptions.extraBody === undefined || httpOptions.extraBody === null) return;
+	if (!isPlainObject(httpOptions.extraBody)) refuse("unsupported config.httpOptions.extraBody shape");
+	const extraBody = { ...httpOptions.extraBody };
+	httpOptions.extraBody = extraBody;
 	if ("generation_config" in extraBody) {
 		refuse("unsupported config.httpOptions.extraBody.generation_config");
 	}
-	if (!("generationConfig" in extraBody)) return undefined;
+	if (!("generationConfig" in extraBody)) return;
 	if (!isPlainObject(extraBody.generationConfig)) {
 		refuse("unsupported config.httpOptions.extraBody.generationConfig shape");
 	}
-	return {
-		...httpOptions,
-		extraBody: {
-			...extraBody,
-			generationConfig: withGeneration(extraBody.generationConfig, "maxOutputTokens"),
-		},
-	};
+	const generationConfig = withGeneration(extraBody.generationConfig, "maxOutputTokens");
+	if ("max_output_tokens" in generationConfig) {
+		refuse("unsupported config.httpOptions.extraBody.generationConfig.max_output_tokens");
+	}
+	extraBody.generationConfig = generationConfig;
 }
 
 // A run sends one user message and ends, so the only later request that
@@ -178,16 +181,19 @@ export default function (pi) {
 	});
 	function ownGeneration(event, ctx) {
 		const payload = event?.payload;
+		// Every check below reads `next`, the copy the hook returns, which holds each
+		// top-level member as read once from the payload.
+		const next = isPlainObject(payload) ? { ...payload } : payload;
 		// A flagged run whose system text was not replaced, or whose request holds
 		// other system text, would send the harness's own lines to
 		// the model while its caller counts on the text as written.
-		if (plainSystem && !carriesWrittenSystem(written, payload)) {
+		if (plainSystem && !carriesWrittenSystem(written, next)) {
 			refuse("the system text could not be sent as written");
 		}
 		const maxOutputTokens = requiredNumber(MAX_OUTPUT_TOKENS_ENV);
 		const requestedTemperature = process.env[TEMPERATURE_ENV] === undefined
 			? undefined : requiredNumber(TEMPERATURE_ENV);
-		if (!isPlainObject(payload)) {
+		if (!isPlainObject(next)) {
 			refuse("unsupported provider payload shape");
 		}
 		const model = requestModel(ctx);
@@ -195,17 +201,17 @@ export default function (pi) {
 		const refusesTemperature = model?.compat?.supportsTemperature === false;
 		const temperature = refusesTemperature ? undefined : requestedTemperature;
 		const places = GENERATION_PLACES.filter(
-			(place) => (place.object ?? place.field) in payload && (!place.sdk || place.apis.includes(api)),
+			(place) => (place.object ?? place.field) in next && (!place.sdk || place.apis.includes(api)),
 		);
 		// A present but non-object generation object would be copied through unowned; the hook
 		// refuses rather than forward a generation-control field it cannot cap.
 		for (const place of places) {
-			if (place.object !== undefined && !isPlainObject(payload[place.object])) {
+			if (place.object !== undefined && !isPlainObject(next[place.object])) {
 				refuse(`unsupported ${place.object} shape`);
 			}
 		}
 		const sdk = places.some((place) => place.sdk);
-		if (sdk && (typeof payload.model !== "string" || !Array.isArray(payload.contents))) {
+		if (sdk && (typeof next.model !== "string" || !Array.isArray(next.contents))) {
 			refuse("unsupported Google GenAI payload shape");
 		}
 		if (!places.some((place) => place.apis.includes(api))) {
@@ -222,7 +228,6 @@ export default function (pi) {
 			if (refusesTemperature) delete next.temperature;
 			return next;
 		};
-		const next = { ...payload };
 		if (Array.isArray(next.messages)) {
 			next.messages = withoutConversationCacheMarkers(next.messages);
 		}
@@ -238,11 +243,8 @@ export default function (pi) {
 		}
 		for (const place of places) {
 			if (place.object === undefined) continue;
-			next[place.object] = withGeneration(payload[place.object], place.key);
-			if (place.sdk) {
-				const httpOptions = googleBodyOverride(payload[place.object], withGeneration);
-				if (httpOptions !== undefined) next[place.object].httpOptions = httpOptions;
-			}
+			next[place.object] = withGeneration(next[place.object], place.key);
+			if (place.sdk) ownGoogleBodyOverride(next[place.object], withGeneration);
 		}
 		return next;
 	}

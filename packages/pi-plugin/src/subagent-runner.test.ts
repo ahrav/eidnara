@@ -457,7 +457,7 @@ describe("subagent-runner pure helpers", () => {
                 ...baseOptions,
                 model: "google-antigravity/gemini-2.5-flash",
             }),
-        ).toEqual(expect.arrayContaining(["--model", "google/gemini-2.5-flash"]));
+        ).toEqual(expect.arrayContaining(["--model", "google-antigravity/gemini-2.5-flash"]));
         expect(buildArgsForTest({ ...baseOptions, model: "anthropic/claude-opus-4-8" })).toEqual(
             expect.arrayContaining(["--model", "anthropic/claude-opus-4-8"]),
         );
@@ -1193,21 +1193,23 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         }
     });
 
-    it("runs both Google spellings once under the google provider Pi registers", async () => {
+    it("runs each Google spelling once as the user wrote it", async () => {
         for (const model of ["google/gemini-2.5-pro", "google-antigravity/gemini-2.5-pro"]) {
             __test.resetProviderFormCache();
             const child = createMockChild();
             const { runner, spawnImpl } = runnerWith([child, createMockChild()]);
 
             const resultPromise = runner.run({ ...baseOptions, model });
-            child.writeStderr("No API key found for google. Use /login to authenticate.");
+            child.writeStderr(
+                `No API key found for ${model.split("/")[0]}. Use /login to authenticate.`,
+            );
             child.emitClose(1);
 
             const result = await resultPromise;
             expect(result.ok, model).toBe(false);
             expect(spawnImpl, model).toHaveBeenCalledTimes(1);
             expect(spawnImpl.mock.calls[0]?.[1], model).toEqual(
-                expect.arrayContaining(["--model", "google/gemini-2.5-pro"]),
+                expect.arrayContaining(["--model", model]),
             );
         }
     });
