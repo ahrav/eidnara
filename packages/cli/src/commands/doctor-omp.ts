@@ -166,10 +166,11 @@ async function runHealthChecks(options: {
         writeUserConfig: false,
         hostSupported: true,
     };
-    // Looked for ahead of the read below: where a file appears in between or later, the plan still says
-    // that there is none, and the repair stops at the write.
+    // Looked for ahead of the read below, and again behind OMP's answers. A plan that was made while
+    // there was no file ends at the write, also where a file has appeared by the second look.
     const userConfigBase = eidnaraUserConfigBasePath();
-    const userConfig = userConfigBase === undefined ? null : detectConfigFile(userConfigBase);
+    if (userConfigBase !== undefined)
+        repairPlan.writeUserConfig = detectConfigFile(userConfigBase).format === "none";
     const eidnara = readEidnaraModes(getSharedUserConfigPath());
     // The project parse check below reports an `unreadable` project config as a failure.
     if (
@@ -296,7 +297,7 @@ async function runHealthChecks(options: {
     // Both `.jsonc` and `.json` are loadable config files, and `.jsonc` wins
     // when both exist, so a default `.jsonc` must not be written next to a `.json`.
     const projectConfig = detectConfigFile(eidnaraProjectConfigBasePath(options.cwd));
-    if (userConfig === null) {
+    if (userConfigBase === undefined) {
         // No absolute `HOME` or `XDG_CONFIG_HOME`: there is no user tier to check or create.
         add(
             results,
@@ -305,7 +306,9 @@ async function runHealthChecks(options: {
         );
     }
     for (const [label, detected, required] of [
-        ...(userConfig === null ? [] : [["user", userConfig, true] as const]),
+        ...(userConfigBase === undefined
+            ? []
+            : [["user", detectConfigFile(userConfigBase), true] as const]),
         ["project", projectConfig, false] as const,
     ]) {
         if (detected.format === "none") {

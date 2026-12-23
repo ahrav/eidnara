@@ -1,6 +1,6 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
-import {
+import fs, {
     existsSync,
     mkdirSync,
     mkdtempSync,
@@ -23,6 +23,13 @@ import {
 } from "./jsonc-config";
 
 describe("writeEmptyUserConfig", () => {
+    /** The one member of the file is the id that the published schema gives itself. */
+    const written = {
+        $schema: JSON.parse(
+            readFileSync(join(import.meta.dir, "../../../../assets/eidnara.schema.json"), "utf-8"),
+        ).$id,
+    };
+
     it("creates the file and its directory, and leaves whatever stands at the path as it is", () => {
         const directory = mkdtempSync(join(tmpdir(), "eidnara-cli-jsonc-create-"));
         const created = join(directory, "config", "eidnara.jsonc");
@@ -36,7 +43,7 @@ describe("writeEmptyUserConfig", () => {
 
         try {
             writeEmptyUserConfig(created);
-            expect(Object.keys(JSON.parse(readFileSync(created, "utf-8")))).toEqual(["$schema"]);
+            expect(JSON.parse(readFileSync(created, "utf-8"))).toEqual(written);
             expect(() => writeEmptyUserConfig(saved)).toThrow(saved);
             expect(readFileSync(saved, "utf-8")).toBe(settings);
             expect(() => writeEmptyUserConfig(link)).toThrow(link);
@@ -69,8 +76,27 @@ describe("writeEmptyUserConfig", () => {
             expect(readdirSync(directory)).toEqual([]);
             writeEmptyUserConfig(path);
             expect(readdirSync(directory)).toEqual(["eidnara.jsonc"]);
-            expect(Object.keys(JSON.parse(readFileSync(path, "utf-8")))).toEqual(["$schema"]);
+            expect(JSON.parse(readFileSync(path, "utf-8"))).toEqual(written);
         } finally {
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
+    it("counts the file as written where its sibling cannot be removed", () => {
+        const directory = mkdtempSync(join(tmpdir(), "eidnara-cli-jsonc-create-"));
+        const path = join(directory, "eidnara.jsonc");
+        const remove = spyOn(fs, "rmSync").mockImplementation(() => {
+            throw new Error("EPERM");
+        });
+
+        try {
+            writeEmptyUserConfig(path);
+            expect(JSON.parse(readFileSync(path, "utf-8"))).toEqual(written);
+            // What stopped the write is what the caller hears, and not the removal.
+            expect(() => writeEmptyUserConfig(path)).toThrow("EEXIST");
+            expect(remove).toHaveBeenCalledTimes(2);
+        } finally {
+            remove.mockRestore();
             rmSync(directory, { recursive: true, force: true });
         }
     });

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { linkSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import fs from "node:fs";
 import { dirname } from "node:path";
 import {
     isCommentJsonObjectRoot,
@@ -234,17 +234,22 @@ export function readJsoncConfigForUpdate(path: string): Record<string, unknown> 
  * another process saved since the caller looked is the user's. It does not look for the `.json` file
  * that the loaders read when there is no `.jsonc`. The name appears with the whole text or not at all:
  * the text goes to a sibling, which is then linked to `path`, and a link replaces and follows nothing.
+ * A sibling that cannot be removed stays, and the file is written all the same.
  */
 export function writeEmptyUserConfig(path: string): void {
     const $schema =
         "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json";
-    mkdirSync(dirname(path), { recursive: true });
+    fs.mkdirSync(dirname(path), { recursive: true });
     const staged = `${path}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
     try {
-        writeFileSync(staged, `${JSON.stringify({ $schema }, null, 2)}\n`, { flag: "wx" });
-        linkSync(staged, path);
+        fs.writeFileSync(staged, `${JSON.stringify({ $schema }, null, 2)}\n`, { flag: "wx" });
+        fs.linkSync(staged, path);
     } finally {
-        rmSync(staged, { force: true });
+        try {
+            fs.rmSync(staged, { force: true });
+        } catch {
+            // best-effort
+        }
     }
 }
 
