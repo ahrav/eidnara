@@ -52,15 +52,18 @@ afterEach(async () => {
 });
 
 const M0 = "<session-history>\n## 1-2 · folded\n</session-history>";
+const MEMORY = "\n\n<project-memory>\nmem_1: Deploy from main.\n</project-memory>";
 
 /**
  * A daemon that folds every pass through the second-newest row. A `fixed` daemon renders the
  * boundary of its first pass on every later pass, so the acknowledged boundary never moves.
+ * `memory` is what its text holds behind the history.
  */
 function foldingDaemon(
     fixed = false,
     otherCallMs = 0,
     headOf: (rows: { id: string; message?: Json }[]) => number = (rows) => rows.length - 2,
+    memory = "",
 ) {
     const transforms: Json[] = [];
     const boundaries: (string | undefined)[] = [];
@@ -98,7 +101,7 @@ function foldingDaemon(
                             id: "eidnara:synthetic:m0",
                             message: {
                                 role: "user",
-                                content: [{ type: "text", text: M0 }],
+                                content: [{ type: "text", text: `${M0}${memory}` }],
                                 timestamp: 0,
                             },
                         },
@@ -340,6 +343,47 @@ describe("Pi eviction", () => {
         }
     });
 
+    it("hands Pi's own compaction a previous summary without the project memory", async () => {
+        const { call } = foldingDaemon(true, 0, undefined, MEMORY);
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                settings: SETTINGS,
+            });
+            await harness.session.prompt(`one ${"x".repeat(400)}`);
+            await harness.session.prompt(`two ${"x".repeat(400)}`);
+            await eventually(() => compactions(harness as TestAgentSession).length > 0);
+            call.mockImplementation(async (input) => {
+                if (input.method === "transform") throw new Error("daemon down");
+                return input.method === "transform.boundary"
+                    ? { anchors: [] }
+                    : { state: "accepted" };
+            });
+            await harness.session.prompt(`three ${"x".repeat(400)}`);
+            const ends = compactionEnds(harness);
+            const before = harness.requests.length;
+            harness.respond([
+                fauxAssistantMessage("", {
+                    stopReason: "error",
+                    errorMessage: "prompt is too long: 213462 tokens > 200000 maximum",
+                }),
+                fauxAssistantMessage("pi summary"),
+                fauxAssistantMessage("pi summary"),
+                fauxAssistantMessage("after the recovery"),
+            ]);
+            await harness.session.prompt("overflowing");
+            await eventually(() => ends.some((end) => end.reason === "overflow"));
+            const asked = harness.requests.slice(before).map((sent) => JSON.stringify(sent));
+            const updates = asked.filter((sent) => sent.includes("<previous-summary>"));
+            expect(updates).not.toEqual([]);
+            for (const sent of updates) expect(sent).toContain("## 1-2 · folded");
+            expect(asked.filter((sent) => sent.includes("mem_1"))).toEqual([]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("hands an overflow with no acknowledged boundary back to Pi, though every pass applied", async () => {
         const call = unfoldedDaemon();
         try {
@@ -369,6 +413,25 @@ describe("Pi eviction", () => {
             expect(latest?.summary).toBe(
                 "pi summary\n\n---\n\n**Turn Context (split turn):**\n\npi summary",
             );
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("keeps the project memory in the request and out of the session Pi stores", async () => {
+        const { call } = foldingDaemon(false, 0, undefined, MEMORY);
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                settings: SETTINGS,
+            });
+            await harness.session.prompt(`one ${"x".repeat(400)}`);
+            await harness.session.prompt(`two ${"x".repeat(400)}`);
+            await eventually(() => compactions(harness as TestAgentSession).length > 0);
+            expect(textOf(harness.requests.at(-1)?.messages[0])).toBe(`${M0}${MEMORY}`);
+            expect(compactions(harness)[0]?.summary).toBe(M0);
+            expect(JSON.stringify(harness.sessionManager.getEntries())).not.toContain("mem_1");
         } finally {
             call.mockRestore();
         }
