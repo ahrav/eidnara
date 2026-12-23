@@ -6,9 +6,9 @@ import { createFakePi, fakeContext, fakeKernelResolver } from "../__tests__/test
 import { registerEidnaraMemoryMarkCommand } from "./eidnara-memory-mark";
 import { type CtxStatusEntryData, registerCtxStatusEntryRenderer } from "./pi-command-utils";
 
-const PROJECT = "/tmp/pi";
+const PROJECT = "/projects/pi";
 /** A session can start below its project's root. */
-const CWD = "/tmp/pi/nested";
+const CWD = "/projects/pi/nested";
 
 /** The whole calls of the logger while `act` runs, since a logger takes data beside its message. */
 async function loggedBy(act: () => Promise<unknown>): Promise<unknown[][]> {
@@ -206,7 +206,7 @@ describe("Pi /eidnara-memory-mark", () => {
         const h = harness();
         for (const [object_id, projectRoot] of [
             ["mem_rule", PROJECT],
-            ["mem_foreign", "/tmp/other"],
+            ["mem_foreign", "/projects/other"],
         ] as const)
             h.kernel.seedDecision({
                 object_id,
