@@ -2364,7 +2364,7 @@ The replacement oracle runs in default production: an empty chain binds
 native authority and every cold native pass reaches `coldHead`.
 Status: invalidated
 Invalidated: #1069 supplies Pi's `measure` only when the session's project
-lets Eidnara fold (`packages/pi-plugin/src/index.ts:572`, `:587`,
+lets Eidnara fold (`packages/pi-plugin/src/index.ts:820`, `:853-857`,
 `packages/pi-plugin/src/transform/pi-transform.ts:282-289`); #1070 supplies
 OpenCode's only when `compactionOff` is not `true`
 (`packages/opencode-plugin/src/hooks/context/opencode-transform-adapter.ts:397`).
