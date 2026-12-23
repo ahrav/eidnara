@@ -239,10 +239,12 @@ extracting `1-2264` and grepping it.
 unlike `ring_transport.rs`, which has two (`:279-290` and `:560-563`). Combined
 with `lock_unpoisoned` (`client.rs:2242-2246`), which converts every mutex
 poisoning into `PoisonError::into_inner`, a panic while holding an `Inner` mutex
-is recovered rather than propagated, and a panic in `writer_loop` or
-`ring_reader_loop` propagates as a `JoinError` into `join_tasks_until`, which
-aborts and swallows it (`let _ = task.await`, `:1691`). No `retire` runs on that
-path. Status unaudited.
+is recovered rather than propagated. Since #1535 the writer's end retires the
+generation, by a panic or otherwise: the runtime drops the ended task's future,
+and the `Drop` of `WriterTask` runs `retire`
+(`crates/host-runtime/src/client.rs:2924-2928`). A panic in `ring_reader_loop`
+still retires nothing: it ends as a `JoinError`, which `join_tasks_until`
+discards (`crates/host-runtime/src/client.rs:2185-2193`). Status unaudited.
 
 **`unreachable!()`: 2.** `:1440` and `:1457`, both catch-all arms of the
 terminal-type match inside `dispatch`, guarded by the outer
@@ -539,11 +541,11 @@ Stated so a later pass knows what was and was not looked at.
   surviving mechanism is stronger than byte evidence, not weaker. A correction
   that simply deletes the phrase would lose the fact that the obligation is now
   discharged by a different and better mechanism. (needs human input)
-- Can a panic in `writer_loop` or `ring_reader_loop` leave the generation live and
-  every pending caller waiting to its own deadline? The absence of any
-  `catch_unwind` in `1-2264` and the `let _ = task.await` at `:1691` argue yes,
-  but proving it needs a panic seam that does not exist. (unresolved, needs an
-  injectable panic point)
+- Can a panic in `ring_reader_loop` leave the generation live and every pending
+  caller waiting to its own deadline? The absence of any `catch_unwind` in the
+  file's production half and the discarded `JoinError` in `join_tasks_until`
+  (`crates/host-runtime/src/client.rs:2185-2193`) argue yes, but proving it needs
+  a panic seam that does not exist. (unresolved, needs an injectable panic point)
 
 ## Dated note (2026-10-12, #989)
 

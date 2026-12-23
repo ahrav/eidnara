@@ -816,9 +816,11 @@ guard. Neither has a dedicated check. `:331`'s semaphore is the
 
 **`catch_unwind`: none found.** There is no panic boundary in this file, unlike
 `ring_transport.rs`, which has two (`ring_transport.rs:279-290`, `:560-563`). A
-panic in `writer_loop` or `ring_reader_loop` therefore propagates as a
-`JoinError` into `join_tasks_until` (`:1687-1691`), which aborts and swallows it
-(`let _ = task.await`, `:1691`), and no `retire` runs.
+panic in `writer_loop` retires the generation since #1535, as every end of the
+writer does: the runtime drops the ended task's future, and the `Drop` of
+`WriterTask` runs `retire` (`crates/host-runtime/src/client.rs:2924-2928`). A panic
+in `ring_reader_loop` still retires nothing: it ends as a `JoinError`, which
+`join_tasks_until` discards (`crates/host-runtime/src/client.rs:2185-2193`).
 
 **`let _ =` (discarded results): 17.** Clustered by what is being discarded:
 
@@ -978,10 +980,11 @@ Ranked by the gap between what the code decides and what any check proves.
   being well covered and merely well tested. Unverifiable from workflow content;
   it is repository settings. Carried forward from
   `../../part-2-rescope/scope-map-and-risk-ranking.md:750-752`.
-- Can a panic in `writer_loop` or `ring_reader_loop` leave the generation live
-  and every pending caller waiting? Lead L3 argues yes from the absence of a
-  `catch_unwind` and the `let _ = task.await` at `:1691`, but proving it needs a
-  panic seam that does not exist. (unresolved, needs an injectable panic point)
+- Can a panic in `ring_reader_loop` leave the generation live and every pending
+  caller waiting? Quiet area 8 argues yes from the absence of a `catch_unwind` and the
+  discarded `JoinError` in `join_tasks_until`
+  (`crates/host-runtime/src/client.rs:2185-2193`), but proving it needs a panic
+  seam that does not exist. (unresolved, needs an injectable panic point)
 
 ## Dated note (2026-10-12, #989)
 

@@ -2904,9 +2904,9 @@ struct InFlight {
     completed: oneshot::Receiver<Result<Publication, SendFailure>>,
 }
 
-/// The writer's future, whose end retires the generation. Dropped before it completes, it retires
-/// ahead of its fields' drops: both queues are still open while it waits out an admission between
-/// its reserve and its send, and the retirement settles that call too. Spawn it directly: built
+/// The writer's future, whose end retires the generation. Dropped before it completes, a panic aside,
+/// it retires ahead of its fields' drops: both queues are still open while it waits out an admission
+/// between its reserve and its send, and the retirement settles that call too. Spawn it directly: built
 /// inside an `async` block, or as a guard inside the loop, it would exist only from the first poll.
 struct WriterTask {
     inner: Arc<Inner>,
