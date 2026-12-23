@@ -9752,3 +9752,6 @@ async fn a_latched_artifact_store_samples_the_recorded_latched_block() {
     }
     daemon.handler.shutdown().await.unwrap();
 }
+
+#[path = "kernel_routes/matching_pages.rs"]
+mod matching_pages;
