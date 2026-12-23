@@ -548,6 +548,8 @@ impl FileStamp {
 pub struct SourceIdentity {
     path: PathBuf,
     stamp: Option<FileStamp>,
+    /// The status call failed for another reason than a missing file, so a missing stamp shows no absence.
+    error: bool,
 }
 
 impl SourceIdentity {
@@ -559,12 +561,14 @@ impl SourceIdentity {
     /// reports it, following a final symlink; only a symlink costs a second
     /// `stat`.
     fn lstat(path: PathBuf) -> (Self, bool) {
-        let metadata = fs::symlink_metadata(&path).ok();
+        let metadata = fs::symlink_metadata(&path);
+        let error = (metadata.as_ref()).is_err_and(|error| error.kind() != io::ErrorKind::NotFound);
+        let metadata = metadata.ok();
         let exists = metadata
             .as_ref()
             .is_some_and(|metadata| !metadata.is_symlink() || path.exists());
         let stamp = metadata.as_ref().map(FileStamp::of);
-        (Self { path, stamp }, exists)
+        (Self { path, stamp, error }, exists)
     }
 
     fn is_current(&self) -> bool {
@@ -582,7 +586,7 @@ impl SourceIdentity {
     /// path between the two calls, so the memo is keyed only on the file whose
     /// contents it holds.
     fn describes(&self, tier: &TierConfig) -> bool {
-        tier.warning.is_none() && self.stamp == tier.stamp
+        !self.error && tier.warning.is_none() && self.stamp == tier.stamp
     }
 
     /// Whether the entry's ctime, which every write, rename, and attribute
@@ -1035,7 +1039,8 @@ fn discover_tier(base: PathBuf) -> SourceIdentity {
         return jsonc;
     }
     let (json, exists) = SourceIdentity::lstat(jsonc.path.with_extension("json"));
-    if exists { json } else { jsonc }
+    let chosen = exists || (json.error && !jsonc.error);
+    if chosen { json } else { jsonc }
 }
 
 /// Largest config tier file read. A project controls its own `.eidnara`
@@ -5523,6 +5528,50 @@ mod interleaved_loads {
                 "user tier: {user_tier}, settled: {settled}"
             );
         }
+    }
+
+    /// Puts a file where `dir` stood, so the status call and the open of a file below it both fail with `ENOTDIR`, also for a privileged user.
+    fn fail_lookups_below(dir: &Path) {
+        std::fs::rename(dir, dir.with_extension("away")).unwrap();
+        std::fs::write(dir, "").unwrap();
+    }
+
+    /// The cache holds a missing file for a tier beside the opt-out a load admitted for it. A load whose status call on that tier fails has seen no absence: it warns and keeps the opt-out. A cache that takes the failure for a missing file is handed the held one, admits it over the opt-out and answers the defaults without a warning.
+    #[test]
+    fn a_failed_status_call_beside_a_held_missing_file_keeps_the_admitted_document() {
+        // An older load, which found no project file, merges behind the load that admitted the opt-out.
+        let fixture = Fixture::new();
+        let root = fixture.other_root.clone();
+        fixture.load_around(
+            &root,
+            |_| {},
+            |fixture| {
+                write_project(&fixture.other_root, MEMORY_OFF);
+                assert!(!fixture.load(&fixture.other_root).memory_enabled);
+            },
+        );
+        fail_lookups_below(&root.join(".eidnara"));
+        let config = fixture.load(&root);
+        assert_unresolved(&config);
+        assert!(!config.memory_enabled, "project tier");
+
+        // The user's opt-out is admitted, and its load waits for its project tier.
+        let mut fixture = Fixture::new();
+        let home = fixture.root.join("home");
+        std::fs::create_dir(&home).unwrap();
+        fixture.user = home.join("user.jsonc");
+        fixture.load(&fixture.root);
+        std::fs::write(&fixture.user, MEMORY_OFF).unwrap();
+        fixture.load_around(
+            &fixture.root,
+            move |fixture| {
+                fail_lookups_below(&home);
+                let config = fixture.load(&fixture.root);
+                assert_unresolved(&config);
+                assert!(!config.memory_enabled, "user tier");
+            },
+            |_| {},
+        );
     }
 
     /// The first load waits for its project tier while the second admits the old document, and then reads the edit. The first load admits the edit, whose file changed later. A cache that held the edit out and left a memo of it would serve it to every later load without admitting it, and a broken file would bring the old document back.
