@@ -392,8 +392,8 @@ pointer" while its verdict column said **No**.
 **Error 2: three keys called absent everywhere have workspace consumers.** The
 "absent everywhere" bucket was defined as zero occurrences in
 `crates/daemon/src`, and then named as absence. `history_summarizer_timeout_ms` is read at
-`pi-plugin/src/index.ts:676` and threaded through `:1297`, `:1313`, `:1332`;
-`history_budget_percentage` at `:693` and `:1229`; `output_reserve` through
+`pi-plugin/src/index.ts:703` and threaded through `:1338`, `:1354`, `:1417`;
+`history_budget_percentage` at `:720` and `:1270`; `output_reserve` through
 `setOutputReserveConfig` at lines 427 and 600 of `pi-plugin/src/config/index.ts`.
 These discovery-time lines come from the source tree the catalog was copied
 from, which this repository does not hold, so they are unverified here; in the
