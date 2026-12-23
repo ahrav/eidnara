@@ -1246,6 +1246,323 @@ fn without<'a>(switches: &[(&'a str, &'a str)], name: &str) -> Vec<(&'a str, &'a
         .collect()
 }
 
+/// The daemon's Pi launch of the pinned closure against a local provider peer. A trusted provider extension in the
+/// closure, loaded ahead of the payload hook, points the Anthropic, Google, and OpenAI providers at the peer and
+/// plays the earlier extension each case names. A case that sends reaches the peer once, with the admitted bound
+/// and temperature where its provider reads them; a refused case ends the child before any request reaches the
+/// peer, which records every request it receives.
+#[test]
+#[ignore = "requires the Pi closure roots; run explicitly in release qualification"]
+fn pi_closure_hook_holds_the_admitted_generation_at_a_provider_peer() {
+    let pi_install = PathBuf::from(
+        std::env::var_os("EIDNARA_PI_CLOSURE_INSTALL_ROOT")
+            .expect("EIDNARA_PI_CLOSURE_INSTALL_ROOT"),
+    );
+    let pi_runtime = PathBuf::from(
+        std::env::var_os("EIDNARA_PI_CLOSURE_RUNTIME_ROOT")
+            .expect("EIDNARA_PI_CLOSURE_RUNTIME_ROOT"),
+    );
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let lock: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(repo.join("release/production-inputs.lock.json"))
+            .expect("read production inputs lock"),
+    )
+    .expect("decode production inputs lock");
+    let manifest_path = lock["harnesses"]["pi"]["closure"]["manifest_path"]
+        .as_str()
+        .expect("lock names the Pi closure manifest");
+    let mut manifest: ClosureManifest = serde_json::from_slice(
+        &std::fs::read(repo.join(manifest_path)).expect("read Pi closure manifest"),
+    )
+    .expect("decode Pi closure manifest");
+
+    let (base_url, peer) = provider_peer();
+    let root = tempfile::tempdir().expect("peer test root");
+    let case_file = root.path().join("case");
+    let extension_root = root.path().join("extension");
+    std::fs::create_dir(&extension_root).expect("extension root");
+    let extension = PEER_EXTENSION
+        .replace(
+            "\"@BASE_URL@\"",
+            &serde_json::to_string(&base_url).expect("base URL"),
+        )
+        .replace(
+            "\"@CASE_FILE@\"",
+            &serde_json::to_string(case_file.to_str().expect("UTF-8 case path"))
+                .expect("case path"),
+        );
+    std::fs::write(extension_root.join("provider-peer.mjs"), &extension)
+        .expect("write peer extension");
+    let extension_node = "peer/provider-peer.mjs";
+    manifest.source_roots.push("peer".to_owned());
+    manifest.source_roots.sort();
+    manifest.extensions = vec![extension_node.to_owned()];
+    manifest.nodes.push(ClosureNode {
+        path: extension_node.to_owned(),
+        source_root: "peer".to_owned(),
+        source_path: "provider-peer.mjs".to_owned(),
+        kind: NodeKind::Extension,
+        mode: 0o600,
+        size_bytes: extension.len() as u64,
+        sha256: sha256(extension.as_bytes()),
+        dependencies: Vec::new(),
+    });
+    manifest
+        .nodes
+        .sort_by(|left, right| left.path.cmp(&right.path));
+    let store =
+        HarnessClosureStore::open(&root.path().join("store/closures")).expect("open closure store");
+    let closure = std::sync::Arc::new(
+        store
+            .materialize(
+                &ClosureCandidate {
+                    manifest,
+                    source_roots: BTreeMap::from([
+                        ("peer".to_owned(), extension_root),
+                        ("pi-install".to_owned(), pi_install),
+                        ("runtime".to_owned(), pi_runtime),
+                    ]),
+                },
+                &BTreeSet::new(),
+            )
+            .expect("materialize the Pi closure with the peer extension"),
+    );
+    let state = tempfile::tempdir_in(root.path()).expect("model execution state");
+    let backend = PiBackend::new(
+        PiRuntimeDescriptor {
+            interpreter_node: closure
+                .manifest()
+                .interpreter
+                .clone()
+                .expect("Pi interpreter"),
+            entrypoint_node: closure
+                .manifest()
+                .entrypoint
+                .clone()
+                .expect("Pi entrypoint"),
+            provider_extension_nodes: vec![extension_node.to_owned()],
+            closure,
+        },
+        EnvSnapshot::capture_from(
+            ["ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"]
+                .map(|name| (OsString::from(name), OsString::from("peer-key"))),
+        )
+        .expect("credential snapshot"),
+        StateRoot::resolve(Some(state.path())).expect("model execution state root"),
+    );
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("test runtime");
+    let run = |case: &str, provider: &str, model: &str| {
+        std::fs::write(&case_file, case).expect("write case");
+        peer.lock().expect("peer log").clear();
+        let terminal = runtime.block_on(backend.execute(
+            BackendRequest {
+                prompt: "Reply with the single word: ready".to_owned(),
+                system: None,
+                provider: provider.to_owned(),
+                model: model.to_owned(),
+                max_output_tokens: 64,
+                temperature: Some(0.25),
+                harness: Harness::Pi,
+                session: "provider-peer".to_owned(),
+                run_id: format!("{case}-{provider}"),
+            },
+            EventSink::new(std::sync::Arc::new(|_: BackendEvent| SinkStatus::Accepted)),
+            CancellationToken::new(),
+        ));
+        let requests = peer.lock().expect("peer log").clone();
+        eprintln!(
+            "{case} {provider}/{model}: {} request(s), {terminal:?}",
+            requests.len()
+        );
+        (terminal, requests)
+    };
+    // Each sent case: the request target's prefix, then the body paths of the bound and the temperature.
+    let sent: [(&str, &str, &str, &str, [&str; 2]); 5] = [
+        (
+            "plain",
+            "google",
+            "gemini-2.5-flash",
+            "/models/gemini-2.5-flash:streamGenerateContent",
+            [
+                "/generationConfig/maxOutputTokens",
+                "/generationConfig/temperature",
+            ],
+        ),
+        (
+            "plain",
+            "google-antigravity",
+            "gemini-2.5-flash",
+            "/models/gemini-2.5-flash:streamGenerateContent",
+            [
+                "/generationConfig/maxOutputTokens",
+                "/generationConfig/temperature",
+            ],
+        ),
+        (
+            "body-override",
+            "google",
+            "gemini-2.5-flash",
+            "/models/gemini-2.5-flash:streamGenerateContent",
+            [
+                "/generationConfig/maxOutputTokens",
+                "/generationConfig/temperature",
+            ],
+        ),
+        (
+            "plain",
+            "anthropic",
+            "claude-haiku-4-5",
+            "/v1/messages",
+            ["/max_tokens", "/temperature"],
+        ),
+        (
+            "plain",
+            "openai",
+            "gpt-5-mini",
+            "/responses",
+            ["/max_output_tokens", "/temperature"],
+        ),
+    ];
+    let sent: Vec<_> = sent
+        .into_iter()
+        .map(|(case, provider, model, target, fields)| {
+            (case, provider, target, fields, run(case, provider, model))
+        })
+        .collect();
+    let refused: Vec<_> = ["config-in-place-of-the-cap", "throwing-messages"]
+        .into_iter()
+        .map(|case| (case, run(case, "anthropic", "claude-haiku-4-5")))
+        .collect();
+    for (case, provider, target, [bound, temperature], (terminal, requests)) in &sent {
+        assert_eq!(requests.len(), 1, "{case} {provider}: {terminal:?}");
+        let (path, body) = &requests[0];
+        assert!(path.starts_with(target), "{case} {provider}: {path}");
+        let body: serde_json::Value = serde_json::from_str(body).expect("JSON request body");
+        assert_eq!(
+            body.pointer(bound),
+            Some(&serde_json::json!(64)),
+            "{case} {provider}: {body}"
+        );
+        assert_eq!(
+            body.pointer(temperature),
+            Some(&serde_json::json!(0.25)),
+            "{case} {provider}: {body}"
+        );
+    }
+    for (case, (terminal, requests)) in &refused {
+        assert!(requests.is_empty(), "{case} sent {requests:?}");
+        assert!(
+            matches!(terminal, BackendTerminal::Failed(_)),
+            "{case}: {terminal:?}"
+        );
+    }
+}
+
+/// The trusted provider extension of the peer test. `@BASE_URL@` and `@CASE_FILE@` stand for JSON strings, and the
+/// case file names the earlier extension's change: a Google SDK body override with its own bound and temperature,
+/// a `config` object in place of the Anthropic bound, or a message list whose `map` throws inside the hook.
+const PEER_EXTENSION: &str = r#"import { readFileSync } from "node:fs";
+export default function (pi) {
+  for (const provider of ["anthropic", "google", "openai"]) {
+    pi.registerProvider(provider, { baseUrl: "@BASE_URL@" });
+  }
+  pi.on("before_provider_request", (event) => {
+    const payload = event.payload;
+    switch (readFileSync("@CASE_FILE@", "utf8")) {
+      case "body-override": {
+        const generationConfig = { maxOutputTokens: 4096, temperature: 1.7 };
+        return { ...payload, config: { ...payload.config, httpOptions: { extraBody: { generationConfig } } } };
+      }
+      case "config-in-place-of-the-cap": {
+        const { max_tokens: _bound, ...rest } = payload;
+        return { ...rest, config: { maxOutputTokens: 9 } };
+      }
+      case "throwing-messages": {
+        const get = (target, key) => {
+          if (key === "map") throw new Error("hostile message list");
+          return Reflect.get(target, key);
+        };
+        return { ...payload, messages: new Proxy(payload.messages, { get }) };
+      }
+      default:
+        return undefined;
+    }
+  });
+}
+"#;
+
+/// The request target and body of each request a provider peer received.
+type PeerLog = std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>;
+
+/// A local provider endpoint that records each request's target and body of up to 1 MiB, and answers each with an
+/// HTTP 400 error, which ends a Pi print run without a retry. A connection that sends nothing for 30 seconds is
+/// dropped.
+fn provider_peer() -> (String, PeerLog) {
+    use std::io::{BufRead, Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind provider peer");
+    let base_url = format!("http://{}", listener.local_addr().expect("peer address"));
+    let log = PeerLog::default();
+    let record = std::sync::Arc::clone(&log);
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            if stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(30)))
+                .is_err()
+            {
+                continue;
+            }
+            let Ok(clone) = stream.try_clone() else {
+                continue;
+            };
+            let mut reader = std::io::BufReader::new(clone.take(1 << 20));
+            let mut request_line = String::new();
+            if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
+                continue;
+            }
+            let target = request_line
+                .split_whitespace()
+                .nth(1)
+                .unwrap_or_default()
+                .to_owned();
+            let mut length = 0;
+            loop {
+                let mut header = String::new();
+                if reader.read_line(&mut header).unwrap_or(0) == 0 || header == "\r\n" {
+                    break;
+                }
+                if let Some((name, value)) = header.split_once(':')
+                    && name.eq_ignore_ascii_case("content-length")
+                {
+                    length = value.trim().parse().unwrap_or(0);
+                }
+            }
+            let mut body = Vec::new();
+            let _ = reader.take(length).read_to_end(&mut body);
+            record
+                .lock()
+                .expect("peer log")
+                .push((target, String::from_utf8_lossy(&body).into_owned()));
+            let answer = r#"{"type":"error","error":{"type":"invalid_request_error","message":"peer refuses"}}"#;
+            let _ = write!(
+                stream,
+                concat!(
+                    "HTTP/1.1 400 Bad Request\r\n",
+                    "content-type: application/json\r\n",
+                    "content-length: {}\r\n",
+                    "connection: close\r\n\r\n{}",
+                ),
+                answer.len(),
+                answer
+            );
+        }
+    });
+    (base_url, log)
+}
+
 #[test]
 fn retained_closure_rejects_extra_missing_and_wrong_mode_nodes() {
     let (extra_temp, _source, extra_candidate) = setup();

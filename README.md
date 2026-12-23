@@ -151,9 +151,7 @@ eidnara doctor --harness pi --force
 
 The daemon's own Pi model calls run from a verified copy of Pi 1.10.0 installed with
 `npm install -g @earendil-works/pi-coding-agent@1.10.0` and run by Node.js 24.24.0; a Pi session from another
-install reaches the daemon without that copy, and the plugin log names the reason. Gemini (`google/...`) models do
-not run through the daemon on Pi in this release, so give Eidnara's own model calls on Pi another provider;
-`eidnara doctor --harness pi` says the same.
+install reaches the daemon without that copy, and the plugin log names the reason.
 
 For OpenCode, install the pinned release with npm (`npm install -g opencode-ai@1.19.6`): the daemon runs model calls
 with that package's `bin/opencode.exe`, whose SHA-256 the harness closure pins. `eidnara setup --harness opencode`

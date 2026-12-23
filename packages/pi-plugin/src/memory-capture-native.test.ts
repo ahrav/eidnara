@@ -181,6 +181,73 @@ it("resolves a canonical lease model to the host provider and returns the lease 
     expect(streamed).toEqual(["openai-codex/m"]);
 });
 
+it("resolves a Google lease model under the google provider Pi registers", async () => {
+    const model: Model<Api> = {
+        id: "gemini-2.5-flash",
+        name: "gemini",
+        provider: "google",
+        api: source,
+        baseUrl: "http://127.0.0.1",
+        reasoning: false,
+        input: ["text"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 32000,
+        maxTokens: 16000,
+    };
+    const result: AssistantMessage = {
+        role: "assistant",
+        content: [{ type: "text", text: "ok" }],
+        api: source,
+        provider: model.provider,
+        model: model.id,
+        stopReason: "stop",
+        timestamp: 0,
+        usage: {
+            input: 1,
+            output: 1,
+            cacheRead: 0,
+            cacheWrite: 0,
+            totalTokens: 2,
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        },
+    };
+    const streamed: string[] = [];
+    const stream: Parameters<typeof registerApiProvider>[0]["streamSimple"] = (streamModel) => {
+        streamed.push(`${streamModel.provider}/${streamModel.id}`);
+        const events = createAssistantMessageEventStream();
+        events.push({ type: "text_delta", contentIndex: 0, delta: "ok", partial: result });
+        events.push({ type: "done", reason: "stop", message: result });
+        return events;
+    };
+    registerApiProvider({ api: source, stream, streamSimple: stream }, source);
+    const looked: string[] = [];
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: (provider: string, id: string) => {
+                looked.push(`${provider}/${id}`);
+                return provider === "google" && id === model.id ? model : undefined;
+            },
+            getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "k", headers: {} }),
+        },
+    } as never);
+    for (const lease of ["google/gemini-2.5-flash", "google-antigravity/gemini-2.5-flash"]) {
+        const output = await executor(
+            {
+                model: lease,
+                system: "system",
+                prompt: "source",
+                maxOutputTokens: 8192,
+                maxOutputBytes: 131072,
+                maxDurationMs: 90000,
+            },
+            new AbortController().signal,
+        );
+        expect(output).toEqual({ model: lease, text: "ok" });
+    }
+    expect(looked).toEqual(["google/gemini-2.5-flash", "google/gemini-2.5-flash"]);
+    expect(streamed).toEqual(["google/gemini-2.5-flash", "google/gemini-2.5-flash"]);
+});
+
 it("reports provider auth and transport failures as provider_unavailable, not model_failed", async () => {
     const model: Model<Api> = {
         id: "m",

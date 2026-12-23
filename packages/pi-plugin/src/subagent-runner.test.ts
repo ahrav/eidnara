@@ -449,11 +449,15 @@ describe("subagent-runner pure helpers", () => {
         expect(
             buildArgsForTest({
                 ...baseOptions,
-                model: "google/antigravity-gemini-3.5-flash",
+                model: "google/gemini-2.5-flash",
             }),
-        ).toEqual(
-            expect.arrayContaining(["--model", "google-antigravity/antigravity-gemini-3.5-flash"]),
-        );
+        ).toEqual(expect.arrayContaining(["--model", "google/gemini-2.5-flash"]));
+        expect(
+            buildArgsForTest({
+                ...baseOptions,
+                model: "google-antigravity/gemini-2.5-flash",
+            }),
+        ).toEqual(expect.arrayContaining(["--model", "google/gemini-2.5-flash"]));
         expect(buildArgsForTest({ ...baseOptions, model: "anthropic/claude-opus-4-8" })).toEqual(
             expect.arrayContaining(["--model", "anthropic/claude-opus-4-8"]),
         );
@@ -1149,12 +1153,7 @@ describe("PiSubagentRunner spawn lifecycle", () => {
     });
 
     it("retries a translated provider with the canonical form after a missing-key exit", async () => {
-        // Every provider with two host forms takes the same path: the translated form
-        // spawns first, its missing-key exit triggers one canonical-form retry.
-        for (const [model, translated] of [
-            ["openai/gpt-5.5", "openai-codex/gpt-5.5"],
-            ["google/gemini-2.5-pro", "google-antigravity/gemini-2.5-pro"],
-        ] as const) {
+        for (const [model, translated] of [["openai/gpt-5.5", "openai-codex/gpt-5.5"]] as const) {
             __test.resetProviderFormCache();
             const first = createMockChild();
             const second = createMockChild();
@@ -1190,6 +1189,25 @@ describe("PiSubagentRunner spawn lifecycle", () => {
             );
             expect(spawnImpl.mock.calls[1]?.[1], model).toEqual(
                 expect.arrayContaining(["--model", model]),
+            );
+        }
+    });
+
+    it("runs both Google spellings once under the google provider Pi registers", async () => {
+        for (const model of ["google/gemini-2.5-pro", "google-antigravity/gemini-2.5-pro"]) {
+            __test.resetProviderFormCache();
+            const child = createMockChild();
+            const { runner, spawnImpl } = runnerWith([child, createMockChild()]);
+
+            const resultPromise = runner.run({ ...baseOptions, model });
+            child.writeStderr("No API key found for google. Use /login to authenticate.");
+            child.emitClose(1);
+
+            const result = await resultPromise;
+            expect(result.ok, model).toBe(false);
+            expect(spawnImpl, model).toHaveBeenCalledTimes(1);
+            expect(spawnImpl.mock.calls[0]?.[1], model).toEqual(
+                expect.arrayContaining(["--model", "google/gemini-2.5-pro"]),
             );
         }
     });

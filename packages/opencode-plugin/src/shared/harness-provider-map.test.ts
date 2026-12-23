@@ -12,19 +12,13 @@ describe("harness-provider-map", () => {
         it("maps the diverging auth-plugin providers and passes every other ref through unchanged", () => {
             const cases: Array<[string, string]> = [
                 ["openai/gpt-5.5", "openai-codex/gpt-5.5"],
-                [
-                    "google/antigravity-gemini-3.5-flash",
-                    "google-antigravity/antigravity-gemini-3.5-flash",
-                ],
+                ["google/gemini-2.5-flash", "google/gemini-2.5-flash"],
                 ["openai/some/nested/id", "openai-codex/some/nested/id"],
                 ["anthropic/claude-opus-4-8", "anthropic/claude-opus-4-8"],
                 ["cerebras/gpt-oss-120b", "cerebras/gpt-oss-120b"],
                 ["openrouter/openai/gpt-5.5", "openrouter/openai/gpt-5.5"],
                 ["openai-codex/gpt-5.5", "openai-codex/gpt-5.5"],
-                [
-                    "google-antigravity/antigravity-gemini-3.1-pro",
-                    "google-antigravity/antigravity-gemini-3.1-pro",
-                ],
+                ["google-antigravity/gemini-2.5-pro", "google/gemini-2.5-pro"],
                 ["gpt-5.5", "gpt-5.5"],
                 ["/gpt-5.5", "/gpt-5.5"],
                 ["", ""],
@@ -63,6 +57,11 @@ describe("harness-provider-map", () => {
                 ]);
                 expect(modelRefLookupOrder("custom-provider/model")).toEqual([
                     "custom-provider/model",
+                ]);
+                // OMP keeps its `google-antigravity` form; Pi's form of a Google ref is the canonical one.
+                expect(modelRefLookupOrder("google/gemini-2.5-flash")).toEqual([
+                    "google/gemini-2.5-flash",
+                    "google-antigravity/gemini-2.5-flash",
                 ]);
             });
         });

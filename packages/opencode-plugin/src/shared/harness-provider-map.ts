@@ -1,10 +1,12 @@
 /**
  *
  *
- *   --------------------   -----------------
- *   openai/<model>         openai-codex/<model>
- *   google/<model>         google-antigravity/<model>
+ *   canonical              Pi                     OMP
+ *   --------------------   --------------------   --------------------------
+ *   openai/<model>         openai-codex/<model>   openai-codex/<model>
+ *   google/<model>         google/<model>         google-antigravity/<model>
  *
+ * Pi registers Gemini under `google` alone, so a Pi `google-antigravity/<model>` ref reads as `google/<model>`.
  * Pi and OMP retain separate transforms so a rename in one cannot alter the other.
  *
  *
@@ -16,7 +18,6 @@
 
 const CANONICAL_TO_PI_PROVIDER: Readonly<Record<string, string>> = {
     openai: "openai-codex",
-    google: "google-antigravity",
 };
 
 const PI_TO_CANONICAL_PROVIDER: Readonly<Record<string, string>> = {

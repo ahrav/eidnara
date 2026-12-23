@@ -10,14 +10,15 @@
 // reasoning-only models keep their native decoding behavior. A model whose
 // Pi registry entry sets `compat.supportsTemperature: false` receives no
 // temperature at all: the hook sends none, as Pi's own provider does, and
-// removes any `temperature` an earlier handler left in a spelling it owns,
+// removes any `temperature` an earlier handler left in a place it owns,
 // since that API refuses the field and a refused request costs a whole
 // retried run.
-// The hook preserves every
-// unrelated payload field, and throws on payload shapes it does not
-// recognize. Pi's runner logs a handler's throw and sends the payload it
-// had, so a throw here is a diagnostic on standard error; the system-text
-// guard in the handler ends the process, which is what fails a run.
+// The hook preserves every unrelated payload field. Pi's runner catches a
+// handler's exception, reports it, and sends the payload as it stood before
+// that handler, so every refusal here, and any exception while the hook
+// validates or rewrites a payload, writes a reason to standard error and ends
+// the process with status 1 before the request leaves. The adapter reports
+// that exit as a failed run.
 //
 // The hook also owns where a run writes provider cache entries; see
 // `withoutConversationCacheMarkers`.
@@ -26,20 +27,48 @@
 // variables set by host-runtime's Pi backend; they are plain bounded numbers
 // and one flag, never prompt or credential material.
 //
-// The flag asks for the caller's system text as written. Pi appends the
-// current date and the working directory to a custom system prompt; a caller
-// whose evidence carries its own times sets the flag, and the hook gives the
-// model the custom prompt alone.
+// The flag asks for the caller's system text as written. Pi appends its own
+// sections, such as the model and the working directory, to a custom system
+// prompt; a caller whose evidence carries its own context sets the flag, and
+// the hook gives the model the custom prompt alone.
 
 const MAX_OUTPUT_TOKENS_ENV = "EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS";
 const TEMPERATURE_ENV = "EIDNARA_MODEL_EXECUTION_TEMPERATURE";
 const PLAIN_SYSTEM_ENV = "EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM";
 
+// Each place a payload can carry its output-token cap: a top-level `field`, or
+// `key` inside the nested generation object `object`. `apis` names the Pi model
+// APIs whose adapter reads the cap there. A payload passes the guard only when
+// it carries the place its request's model API reads, and the hook rewrites
+// every place it carries, so a larger limit an earlier extension left in a
+// second place does not reach the provider. `config` is the Google GenAI SDK's
+// parameter object: the hook treats it as a generation object only on a
+// request whose model API builds it.
+const GENERATION_PLACES = [
+	{ field: "max_output_tokens", apis: ["openai-codex-responses", "openai-responses"] },
+	{ field: "max_completion_tokens", apis: ["openai-completions"] },
+	{ field: "max_tokens", apis: ["anthropic-messages", "openai-completions"] },
+	{ field: "maxOutputTokens", apis: [] },
+	{ object: "generationConfig", key: "maxOutputTokens", apis: [] },
+	{ object: "inferenceConfig", key: "maxTokens", apis: ["bedrock-converse-stream"] },
+	{ object: "config", key: "maxOutputTokens", apis: ["google-generative-ai"], sdk: true },
+];
+
+// Writes the reason and ends the process with status 1; the exit runs even
+// when standard error cannot be written.
+function refuse(reason) {
+	try {
+		process.stderr.write(`model_execution payload hook: ${reason}\n`);
+	} finally {
+		process.exit(1);
+	}
+}
+
 function requiredNumber(name) {
 	const raw = process.env[name];
 	const value = Number(raw);
 	if (raw === undefined || raw === "" || !Number.isFinite(value)) {
-		throw new Error(`model_execution payload hook: missing or invalid ${name}`);
+		refuse(`missing or invalid ${name}`);
 	}
 	return value;
 }
@@ -48,15 +77,42 @@ function isPlainObject(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// Pi's model registry marks models whose API refuses `temperature`. A context
-// that cannot report its model counts as accepting, so the requested
-// temperature is sent and the host's refusal retry still applies.
-function modelRefusesTemperature(ctx) {
+// The model the request runs under, read once from the extension context; a
+// context that cannot report its model yields none.
+function requestModel(ctx) {
 	try {
-		return ctx?.model?.compat?.supportsTemperature === false;
+		const model = ctx?.model;
+		return isPlainObject(model) ? model : undefined;
 	} catch {
-		return false;
+		return undefined;
 	}
+}
+
+// The Google GenAI SDK sends `config.httpOptions.extraBody` merged over the
+// request body it built from `config`, so the members of that override win.
+// The hook returns the override with the generation controls it owns written
+// into its `generationConfig`, the spelling of the body the SDK builds.
+function googleBodyOverride(config, withGeneration) {
+	const httpOptions = config.httpOptions;
+	if (httpOptions === undefined) return undefined;
+	if (!isPlainObject(httpOptions)) refuse("unsupported config.httpOptions shape");
+	const extraBody = httpOptions.extraBody;
+	if (extraBody === undefined || extraBody === null) return undefined;
+	if (!isPlainObject(extraBody)) refuse("unsupported config.httpOptions.extraBody shape");
+	if ("generation_config" in extraBody) {
+		refuse("unsupported config.httpOptions.extraBody.generation_config");
+	}
+	if (!("generationConfig" in extraBody)) return undefined;
+	if (!isPlainObject(extraBody.generationConfig)) {
+		refuse("unsupported config.httpOptions.extraBody.generationConfig shape");
+	}
+	return {
+		...httpOptions,
+		extraBody: {
+			...extraBody,
+			generationConfig: withGeneration(extraBody.generationConfig, "maxOutputTokens"),
+		},
+	};
 }
 
 // A run sends one user message and ends, so the only later request that
@@ -120,95 +176,82 @@ export default function (pi) {
 		written = custom;
 		return { systemPrompt: custom };
 	});
-	pi.on("before_provider_request", (event, ctx) => {
+	function ownGeneration(event, ctx) {
+		const payload = event?.payload;
 		// A flagged run whose system text was not replaced, or whose request holds
 		// other system text, would send the harness's own lines to
-		// the model while its caller counts on the text as written. Pi catches a
-		// handler's throw and sends the request anyway, so the run ends here with a
-		// failing exit status, which the adapter reports as a failed run.
-		if (plainSystem && !carriesWrittenSystem(written, event?.payload)) {
-			process.stderr.write(
-				"model_execution payload hook: the system text could not be sent as written\n",
-			);
-			process.exit(1);
+		// the model while its caller counts on the text as written.
+		if (plainSystem && !carriesWrittenSystem(written, payload)) {
+			refuse("the system text could not be sent as written");
 		}
 		const maxOutputTokens = requiredNumber(MAX_OUTPUT_TOKENS_ENV);
 		const requestedTemperature = process.env[TEMPERATURE_ENV] === undefined
 			? undefined : requiredNumber(TEMPERATURE_ENV);
-		const refusesTemperature = modelRefusesTemperature(ctx);
-		const temperature = refusesTemperature ? undefined : requestedTemperature;
-		const payload = event.payload;
 		if (!isPlainObject(payload)) {
-			throw new Error(
-				"model_execution payload hook: unsupported provider payload shape",
-			);
+			refuse("unsupported provider payload shape");
 		}
-		// Closed shape set: at least one known provider-native output-token
-		// spelling must already exist on the payload (or a Gemini-style
-		// generationConfig object). Anything else is an unknown wire family
-		// and the request fails closed rather than running uncapped. Every
-		// recognized spelling that is present gets rewritten — an earlier
-		// extension can leave more than one (say `max_completion_tokens`
-		// plus `max_tokens`), and rewriting only the first would preserve a
-		// larger limit in the field the provider actually honors.
-		const spellings = [
-			"max_output_tokens",
-			"max_completion_tokens",
-			"max_tokens",
-			"maxOutputTokens",
-		].filter((name) => name in payload);
-		// A present but non-object generationConfig would be copied through unowned; the hook
+		const model = requestModel(ctx);
+		const api = typeof model?.api === "string" ? model.api : undefined;
+		const refusesTemperature = model?.compat?.supportsTemperature === false;
+		const temperature = refusesTemperature ? undefined : requestedTemperature;
+		const places = GENERATION_PLACES.filter(
+			(place) => (place.object ?? place.field) in payload && (!place.sdk || place.apis.includes(api)),
+		);
+		// A present but non-object generation object would be copied through unowned; the hook
 		// refuses rather than forward a generation-control field it cannot cap.
-		for (const name of ["generationConfig", "inferenceConfig"]) {
-			if (name in payload && !isPlainObject(payload[name])) {
-				throw new Error(`model_execution payload hook: unsupported ${name} shape`);
+		for (const place of places) {
+			if (place.object !== undefined && !isPlainObject(payload[place.object])) {
+				refuse(`unsupported ${place.object} shape`);
 			}
 		}
-		const generationConfig = isPlainObject(payload.generationConfig)
-			? payload.generationConfig
-			: null;
-		const inferenceConfig = isPlainObject(payload.inferenceConfig)
-			? payload.inferenceConfig
-			: null;
-		if (spellings.length === 0 && generationConfig === null && inferenceConfig === null) {
-			throw new Error(
-				"model_execution payload hook: no recognized output-token field; refusing to send without generation controls",
+		const sdk = places.some((place) => place.sdk);
+		if (sdk && (typeof payload.model !== "string" || !Array.isArray(payload.contents))) {
+			refuse("unsupported Google GenAI payload shape");
+		}
+		if (!places.some((place) => place.apis.includes(api))) {
+			refuse(
+				"no output-token field the request's model API reads; refusing to send without generation controls",
 			);
 		}
+		const withGeneration = (value, key) => {
+			const next = {
+				...value,
+				[key]: maxOutputTokens,
+				...(temperature === undefined ? {} : { temperature }),
+			};
+			if (refusesTemperature) delete next.temperature;
+			return next;
+		};
 		const next = { ...payload };
 		if (Array.isArray(next.messages)) {
 			next.messages = withoutConversationCacheMarkers(next.messages);
 		}
-		for (const name of spellings) {
-			next[name] = maxOutputTokens;
+		const fields = places.filter((place) => place.object === undefined);
+		for (const place of fields) {
+			next[place.field] = maxOutputTokens;
 		}
-		if (spellings.length > 0 && temperature !== undefined) {
+		if (fields.length > 0 && temperature !== undefined) {
 			next.temperature = temperature;
 		}
 		if (refusesTemperature) {
 			delete next.temperature;
 		}
-		if (generationConfig !== null) {
-			next.generationConfig = {
-				...generationConfig,
-				maxOutputTokens,
-				...(temperature === undefined ? {} : { temperature }),
-			};
-			if (refusesTemperature) {
-				delete next.generationConfig.temperature;
-			}
-		}
-		if (inferenceConfig !== null) {
-			next.inferenceConfig = {
-				...inferenceConfig,
-				maxTokens: maxOutputTokens,
-				...(temperature === undefined ? {} : { temperature }),
-			};
-			if (refusesTemperature) {
-				delete next.inferenceConfig.temperature;
+		for (const place of places) {
+			if (place.object === undefined) continue;
+			next[place.object] = withGeneration(payload[place.object], place.key);
+			if (place.sdk) {
+				const httpOptions = googleBodyOverride(payload[place.object], withGeneration);
+				if (httpOptions !== undefined) next[place.object].httpOptions = httpOptions;
 			}
 		}
 		return next;
+	}
+	pi.on("before_provider_request", (event, ctx) => {
+		try {
+			return ownGeneration(event, ctx);
+		} catch {
+			refuse("the provider payload could not be checked or rewritten");
+		}
 	});
 	// A run is one admitted request. Pi answers a length stop or an overflow by compacting the
 	// prompt and asking again, which would send a summary request outside the generation
