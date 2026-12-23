@@ -1526,6 +1526,34 @@ async fn a_statement_of_an_edited_command_takes_no_time_from_one_of_equal_body()
     }
 }
 
+/// A typed line's statement whose cited block was replaced is one whose source is gone, though a second block of the same command, of equal text, holds the evidence row live. The rule `first` cites one block, and the statement takes nothing from another block of its message: the user's rule comes to no review on the typed line's claim.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_typed_line_whose_cited_block_is_replaced_takes_nothing_from_an_equal_block() {
+    let rig = Rig::open(ReviewApply::Contest).await;
+    rig.state_rules(&[THURSDAY]).await;
+    let mut command = opencode_user("s2", "cmd-1", SAID_AT_MS, COMMAND_BODY, Some("/release v2"));
+    let part = command["parts"][0].clone();
+    command["parts"] = json!([part, part]);
+    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![command])
+        .await;
+    let cited = capture_line(&rig, "cmd-1", TYPED_LINE, TYPED_LINE, "first").await;
+    let edited = opencode_user(
+        "s2",
+        "cmd-1",
+        SAID_AT_MS + 9_000,
+        "Edited.",
+        Some("/release v2"),
+    );
+    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![edited])
+        .await;
+    rig.settle_capture().await;
+    let holds = first_citing_message(&rig, &cited["citation_evidence"][0]);
+    assert_eq!(holds, "cmd-1", "the block that is left holds the row live");
+    rig.decides(&[KEEP]);
+    assert_eq!(rig.drain().await, 0);
+    assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+}
+
 /// The memory a contest names for a cited claim is the claim's own statement or none. A row that cites the claim's evidence stands beside the statement, and once the statement is retired, with its claim still published, the row takes its place in no contest.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_cited_claim_whose_statement_is_gone_names_no_memory_that_cites_it() {
@@ -2079,6 +2107,66 @@ async fn a_queued_review_whose_memory_lost_its_own_source_makes_no_request() {
     assert!(rig.block().await.contains(&stated(THURSDAY)));
 }
 
+/// A statement cited across two blocks of equal text keeps its message's time while one of them stands. Equal blocks of one message share an evidence row, so the statement lists that row at both blocks; the first block is then replaced, and the second still cites the row. The statement is as old as its message, and a message the user wrote after it brings it to review.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_statement_cited_across_two_equal_blocks_is_as_old_as_the_one_that_stands() {
+    a_statement_cited_across_two_equal_blocks_is_reviewed(false).await;
+}
+
+/// Limit, recorded: the block that stands is found where it is the evidence row's first live descriptor. Beside a second message of equal text whose descriptor stands ahead of it, the statement is dated by its recording, and the later message brings it to no review.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "a limit of the statement's dating: the block that stands is read as the evidence row's first live descriptor, and a repeat of the message can stand ahead of it"]
+async fn a_statement_cited_across_two_equal_blocks_is_as_old_as_the_one_that_stands_beside_a_repeat()
+ {
+    a_statement_cited_across_two_equal_blocks_is_reviewed(true).await;
+}
+
+/// The user's message `x-1` holds two blocks of equal text, a statement is captured across both, the first block is replaced, and a later message of the user's brings the statement to review. With `repeat`, the window also holds a second message of that text whose descriptor stands ahead of the block that is left.
+async fn a_statement_cited_across_two_equal_blocks_is_reviewed(repeat: bool) {
+    let rig = Rig::open(ReviewApply::Contest).await;
+    let part = json!({ "type": "text", "text": THURSDAY });
+    let mut said = opencode_user("s2", "x-1", SAID_AT_MS, THURSDAY, None);
+    said["parts"] = json!([part, part]);
+    let left = block_lineage(&rig, "x-1", 1);
+    let ahead = |id: &String| block_lineage(&rig, id, 0) < left;
+    let repeat = repeat.then(|| (2..).map(|n| format!("x-{n}")).find(ahead).unwrap());
+    let repeated = repeat
+        .iter()
+        .map(|id| opencode_user("s2", id, SAID_AT_MS + 1_000, THURSDAY, None));
+    let window = std::iter::once(said).chain(repeated).collect();
+    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", window)
+        .await;
+    rig.settle_capture().await;
+    let binding = binding_with_harness(rig.project.to_str().unwrap(), "opencode", "s2");
+    let config = rig.config.clone();
+    rig.handler
+        .bind_route(test_route(34), SessionBinding { config, ..binding });
+    let both = format!("{THURSDAY}\n{THURSDAY}");
+    let lasting =
+        |_: &str, _: &[Value]| vec![memory_auto_delivery_tests::classed(&both, "lasting")];
+    let messages = [("x-1", "user", both.as_str())];
+    memory_auto_delivery_tests::capture(&rig.handler, 34, "s2", &messages, lasting).await;
+    let (summary, _, rationale) = searched(&rig, "Thursday").await.remove(0);
+    assert_eq!(rationale["citation_block"], "span", "{rationale}");
+    assert_eq!(rationale["citation_blocks"], json!([0, 1]), "{rationale}");
+    let evidence = &rationale["citation_evidence"];
+    assert_eq!(evidence[0], evidence[1], "{rationale}");
+    let replaced = opencode_user("s2", "x-1", SAID_AT_MS + 9_000, "Edited.", None);
+    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![replaced])
+        .await;
+    rig.settle_capture().await;
+    if let Some(repeat) = repeat {
+        assert_eq!(first_citing_message(&rig, &evidence[0]), repeat);
+    }
+    rig.user_says_later("later-1", SAID_AT_MS + 60_000, TUESDAY)
+        .await;
+    rig.decides(&[KEEP]);
+    assert_eq!(rig.drain().await, 1);
+    let state: Value = serde_json::from_str(&rig.attempts()[0].prompt).unwrap();
+    assert_eq!(state["memory"]["text"], summary);
+    assert_eq!(state["later"][0]["text"], TUESDAY);
+}
+
 /// Limit, pinned: a change that cites two contradictions, one of them a claim that fell while the models answered, is applied on the one that stands, and the proposal on record still names both. The worker leaves the fallen claim out of what it decides on; automatic acceptance reads the proposal as it was sealed. The fallen claim stands second among the two citations and then first.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_retire_citing_a_fallen_claim_beside_a_standing_message_keeps_both_on_record() {
@@ -2187,27 +2275,29 @@ async fn a_statement_cited_by_block_is_as_old_as_its_own_message_beside_a_later_
     }
 }
 
+/// The lineage of block `block` of the OpenCode message `id` of session `s2` in `rig`'s store.
+fn block_lineage(rig: &Rig, id: &str, block: usize) -> String {
+    let project = kernel_routes::ProjectBinding::new(&rig.project);
+    let identity =
+        crate::harness_sources::message_identity(project.digest(), "opencode", "s2", id, block);
+    let identity: Vec<(&str, &str)> = identity
+        .iter()
+        .map(|(name, value)| (*name, value.as_str()))
+        .collect();
+    kernel::source_identity::encode_preserving_span(&kernel::source_identity::Occurrence {
+        class: kernel::source_identity::OccurrenceClass::Messages.code(),
+        identity: &identity,
+        revision: "1",
+        representation: "text",
+        span: None,
+    })
+    .unwrap()
+    .lineage_id
+}
+
 /// `ids`, the ids of two OpenCode messages of session `s2`, in the order the descriptors of their first blocks take in `rig`'s store. A descriptor's object id is its lineage and then its revision, and a lineage digests the project, so the order can differ from one rig to the next.
 fn in_descriptor_order<'a>(rig: &Rig, ids: [&'a str; 2]) -> [&'a str; 2] {
-    let project = kernel_routes::ProjectBinding::new(&rig.project);
-    let lineage = |id: &str| {
-        let identity =
-            crate::harness_sources::message_identity(project.digest(), "opencode", "s2", id, 0);
-        let identity: Vec<(&str, &str)> = identity
-            .iter()
-            .map(|(name, value)| (*name, value.as_str()))
-            .collect();
-        kernel::source_identity::encode_preserving_span(&kernel::source_identity::Occurrence {
-            class: kernel::source_identity::OccurrenceClass::Messages.code(),
-            identity: &identity,
-            revision: "1",
-            representation: "text",
-            span: None,
-        })
-        .unwrap()
-        .lineage_id
-    };
-    if lineage(ids[0]) < lineage(ids[1]) {
+    if block_lineage(rig, ids[0], 0) < block_lineage(rig, ids[1], 0) {
         ids
     } else {
         [ids[1], ids[0]]

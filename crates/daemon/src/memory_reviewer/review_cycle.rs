@@ -1438,7 +1438,7 @@ enum CitedMessage {
         object_id: String,
         written: Option<i64>,
     },
-    /// The message the rationale names has no live descriptor citing the row, as when it was edited. Another message of equal text can still hold the row live; the statement is one whose source is gone.
+    /// The message the rationale names has no live descriptor citing the row, at the block the rationale lists and, for a statement cited by another rule than `first`, as the row's first descriptor, as when it was edited. Another message of equal text can still hold the row live; the statement is one whose source is gone.
     Gone,
 }
 
@@ -1486,8 +1486,13 @@ fn own_message(
             preview.live_source_descriptor_of_lineage(OccurrenceClass::Messages, &lineage)
         })
         .map_err(CycleError::Kernel)?;
+    // Equal blocks of the named message share the evidence row. Where the block read above cites it no more, another block of that message can, and it is the descriptor the lookup by evidence returned. A statement cited by the rule `first` cites one block and takes none in its place.
+    let own_id = ("message_id".to_owned(), message.clone());
+    let first = crate::memory_capture::cited_by_rule_first(statement);
+    let named = !first && citing.detail.identity.contains(&own_id);
     Ok(own
         .filter(|own| own.detail.evidence_id == evidence_id)
+        .or_else(|| named.then_some(*citing))
         .map_or(CitedMessage::Gone, |own| CitedMessage::Named {
             written: source_time(&own.detail.class, &own.detail.revision),
             object_id: own.object_id,
