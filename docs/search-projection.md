@@ -54,7 +54,7 @@ budget, and for an Intent within the record's own deadline.
 A storage failure that the store's own mapping meets, other than a full device, an exhausted quota, or an open
 or create that the system refused for lack of a descriptor, latches the kernel's artifact store (Section 7.6 of `docs/host-wire-protocol.md`
 names the other latch sites), and each new artifact ingest is refused until the
-store is opened again, which today is a restart of the daemon. A claim-source
+store is opened again, which today is a restart of the daemon. An ingest refused for lack of a descriptor ends its claim-source slice blocked too, with the store open, and the next slice tries that memory again. A claim-source
 slice that reaches a memory whose publication needs a new ingest while the store is latched ends blocked
 at that memory and stays blocked until then, and the fused search ranks without
 that memory and every later one. Until a slice reaches such a memory,
