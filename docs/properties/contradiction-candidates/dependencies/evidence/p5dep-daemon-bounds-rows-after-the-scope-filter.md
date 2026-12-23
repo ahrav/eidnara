@@ -3,7 +3,8 @@
 HEAD `3a3b916b7`; the `read.rs`, `admission.rs`, and `kernel_routes.rs`
 references are re-verified at the #1209 branch tip, and the `read.rs` and
 `admission.rs` references again at the #1513 branch tip, which adds the
-matching page. Surface S2.
+matching page, and once more at `d9dbad4ac` of the #1531 branch, which
+moves lines of both files. Surface S2.
 
 ## Discovery trigger
 
@@ -53,8 +54,13 @@ arguments. Lens: resource boundaries; C6.
     `CorruptCanonicalRow`.
   - `:827-862` cumulative cut where payload bytes pass
     `max_row_bytes`, from the second row on where `kernel.read` keeps its
-    first row, whose payload past the frame is `CorruptCanonicalRow`;
-    `truncated = true` on cut.
+    first row; `truncated = true` on cut. Keeping the first row is an
+    exception to the page's budget and not to the frame: a kept first row
+    whose payload passes the frame is `CorruptCanonicalRow`. For a matching
+    page's row alone, the frame holds the payload and the row's other stored
+    texts together, by the walk's measure: such a row is
+    `CorruptCanonicalRow` where it would be the page's first row and is cut
+    behind another row.
   - `:863-884` `decisions_for_objects_as_of` for the retained ids; a missing
     row is `CorruptCanonicalRow`.
 - `read.rs:364-498` `newest_page`, the path of a `kernel.read` request with

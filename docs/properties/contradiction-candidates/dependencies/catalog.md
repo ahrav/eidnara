@@ -242,7 +242,7 @@ Reachability: default-production - `domain_decisions_in_serving_order`
 (`canonical_memory.rs:334`) and `read_visible_within` with `RowSelection::DomainDecisions("memory")`
 (`crates/daemon/src/memory_capture.rs:4211-4218`) reach the domain read, both on default paths.
 Status: active
-Exercised: yes - `crates/kernel/tests/kernel_canonical_read.rs:228`, `:432`
+Exercised: yes - `crates/kernel/tests/kernel_canonical_read.rs:228`, `:502`
 compare the domain selection to the filtered full read and show another
 domain's payload volume does not cost the domain read.
 Guarantee: `visible_domain_decisions_as_of_in_scope(surface, as_of, domain,
@@ -261,7 +261,7 @@ Confidence: high - [evidence](evidence/p5dep-domain-decision-read-matches-domain
 Read `admission.rs:4611-4622` (`ids_predicate`) and `:3465-3559` (the domain reads and `visible_selected_as_of`).
 Existing check: `the_domain_selection_equals_the_filtered_full_read`,
 `the_domain_selection_reads_no_row_of_another_domains_payload_pressure`,
-in-module `admission.rs:8741-8757`. Status unaudited.
+in-module `admission.rs:8709-8758`. Status unaudited.
 Impact: the P5 candidate set would include non-memory decisions or fail on
 another domain's corruption.
 Open questions: None.
@@ -342,7 +342,12 @@ both paths keep at most `MAX_READ_ROWS` (8192) newest rows by
 the row list where the rows' cumulative size passes `MAX_READ_ROW_BYTES` (`read_visible_page` by payload bytes,
 `newest_page` by each row's whole stored text; on `kernel.read` each keeps a page's first row whatever it weighs), and
 fail the read as `CorruptCanonicalRow` when a kept decision has no decision
-row; `read_visible_page` reads `decision_payload_sizes_as_of` for the kept
+row. Keeping a page's first row is an exception to the page's byte budget and not to the frame
+(`MAX_WIRE_BODY_BYTES`): a kept first row fails the read as `CorruptCanonicalRow` where its stored text passes the
+frame on `newest_page` and where its payload passes it on `read_visible_page`. For a matching page's row alone,
+`read_visible_page` holds the payload and the row's other stored texts together to the frame, by the measure of the
+Kernel's walk: such a row fails the read where it would be the page's first row and ends the page behind another row,
+whatever the payload budget has left. `read_visible_page` reads `decision_payload_sizes_as_of` for the kept
 decision ids before loading any payload and only then loads
 `decisions_for_objects_as_of` for the retained ids, and `newest_page` takes
 each row's text bytes from its chunk row and loads `decisions_for_objects_as_of`
@@ -351,10 +356,10 @@ stored; under `kernel.read` each of these is the read's `_limited`
 sibling, taken with the request's budget.
 Check: `always` - on both paths, `rows.len() <= 8192`; `truncated == (filtered_count >
 8192 || byte_cut)`, where the filtered set holds the rows that pass the
-selection, the cursor, and the scope filter; the retained set is a prefix of
+selection, the cursor, and the scope filter, and a matching page's end ahead of a row past the frame counts as a byte cut; the retained set is a prefix of
 sort-then-truncate of the filtered set, whole when no byte cut (payload bytes, or row text on `newest_page`) applies; no `decisions_for_objects_as_of` call names an id outside the retained
 set; and the cut's measure (payload sizes, or row text on `newest_page`) of the retained rows is at most
-`MAX_READ_ROW_BYTES`, or the retained set is exactly the prefix the cut allows, with its first row among it on `kernel.read`. `always` because every read must
+`MAX_READ_ROW_BYTES`, or the retained set is exactly the prefix the cut allows, with its first row among it on `kernel.read`; and no retained row passes the frame by its measure (stored text on `newest_page`; payload on `read_visible_page`, with the row's other stored texts for a matching page's row). `always` because every read must
 hold these bounds.
 Fault/timing angle: the row bound cannot be a SQL `LIMIT` because the filter
 runs after SQL (`read.rs:380-381`, `:790-795`); a bound applied before the filter would
