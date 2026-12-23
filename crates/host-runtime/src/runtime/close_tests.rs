@@ -1483,12 +1483,12 @@ async fn a_frame_larger_than_its_budget_closes_its_connection() {
     .await;
     assert!(charge.is_none());
     assert!(generation.token.is_cancelled());
-    assert_eq!(asked.elapsed(), Duration::ZERO);
+    assert_eq!(asked.elapsed(), Duration::ZERO, "no time passes");
 }
 
 /// An answer whose charge has to wait stands for the frame deadline, counted from when it was asked for, and then
-/// closes its own connection. The connection's first answer here is 10 s older, and its deadline is still open: a
-/// deadline kept from an earlier answer closes the connection 10 s early.
+/// closes its own connection. Of the two answers before it here, the deadline of the first is past and that of the
+/// second, 10 s older, is still open: a deadline kept from either closes the connection early.
 #[tokio::test(start_paused = true)]
 async fn a_waiting_answers_deadline_is_counted_from_its_own_asking() {
     let CloseFixture {
@@ -1507,12 +1507,14 @@ async fn a_waiting_answers_deadline_is_counted_from_its_own_asking() {
             vec![0],
         )
     };
-    answer(1).await.expect("the first answer is queued");
-    drop(queue.recv().await.expect("the first answer's frame"));
-    tokio::time::sleep(Duration::from_secs(10)).await;
+    for (corr, then) in [(1, 31), (2, 10)] {
+        answer(corr).await.expect("an answer is queued");
+        drop(queue.try_recv().expect("the answer's frame"));
+        tokio::time::sleep(Duration::from_secs(then)).await;
+    }
     let _spent = shared.egress_budget.try_charge(4096).unwrap();
     let asked = Instant::now();
-    assert!(answer(2).await.is_err());
+    assert!(answer(3).await.is_err());
     assert!(generation.token.is_cancelled());
     assert_eq!(
         asked.elapsed(),
