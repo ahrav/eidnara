@@ -1937,7 +1937,7 @@ async fn a_claim_that_is_gone_leaves_the_review_its_other_later_reference() {
         let rig =
             a_later_statement_of(COMMAND_BODY, Some("/release v2"), TYPED_LINE, "first").await;
         let later = memory_id(&rig, &stated(TYPED_LINE)).await;
-        claim_of(&rig, &stated(TYPED_LINE)).await;
+        let claim = claim_evidence(&rig, &stated(TYPED_LINE)).await;
         rig.user_says_later("later-1", SAID_AT_MS + 60_000, TUESDAY)
             .await;
         // The earlier statement's review, of the claim and the message, and the typed line's own, of the message.
@@ -1948,8 +1948,11 @@ async fn a_claim_that_is_gone_leaves_the_review_its_other_later_reference() {
                 // The claim consumer retires the claim's descriptor.
                 claim_of(&rig, &stated(THURSDAY)).await;
             }
-            // The statement is retired and its claim is still published.
-            "revoked" => retire_memory(&rig, &later),
+            // The statement is retired and its claim is still published: the claim consumer is another owner's from here on, so the pass that runs the review does not catch it up.
+            "revoked" => {
+                rig.handler.kernel.set_claims_feed_search();
+                retire_memory(&rig, &later);
+            }
             "stale" => dispose(&rig, &later, "mark_stale").await,
             "edited" => {
                 let at_ms = SAID_AT_MS + 9_000;
@@ -1962,6 +1965,22 @@ async fn a_claim_that_is_gone_leaves_the_review_its_other_later_reference() {
         }
         rig.decides(&[KEEP, KEEP]);
         rig.drain().await;
+        if gone == "revoked" {
+            let kernel = rig.handler.kernel.kernel_store().unwrap();
+            let budget = kernel::applicability::EvalBudget::new(None, Arc::default());
+            let claims = kernel::source_identity::OccurrenceClass::CanonicalClaims;
+            let citing = kernel.source_descriptor_citing_evidence(
+                claims,
+                &claim,
+                kernel.tip().unwrap(),
+                &budget,
+            );
+            let live = matches!(citing, Ok(kernel::CitingDescriptor::Live(_)));
+            assert!(
+                live,
+                "the claim's descriptor is published through the run: {citing:?}"
+            );
+        }
         let reviews: Vec<Value> = rig
             .attempts()
             .iter()
