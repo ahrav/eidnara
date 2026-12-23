@@ -2507,7 +2507,7 @@ Type: safety
 Reachability: default-production - every pass from both plugins: Pi
 registers its handler in every mode (`packages/pi-plugin/src/index.ts:574-575`)
 and OpenCode resolves `compactionOff` once for its hook
-(`packages/opencode-plugin/src/hooks/context/hook.ts:234`).
+(`packages/opencode-plugin/src/hooks/context/hook.ts:241`).
 Status: active
 Exercised: yes - #1069's "carries the same pass fields for sessions the
 daemon binds differently" compares a folding project, a withdrawn project in
