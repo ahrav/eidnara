@@ -94,21 +94,21 @@ arguments. Lens: resource boundaries; C6.
   happens at serialization (`encode_page`, `:982-984`, whose `encode` cuts the
   rows it writes in `write_rows`, `:996-1071`), so the wire flag can
   be `true` while this one is `false`.
-- Tests: `crates/daemon/tests/kernel_routes.rs:1980`
+- Tests: `crates/daemon/tests/kernel_routes.rs:2128`
   `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_truncation`;
-  `:2100` `bounded_selection_matches_a_full_sort_and_truncate`; `:2132`
-  `a_read_over_the_byte_budget_serves_the_newest_rows_that_fit`; `:6993`
+  `:2250` `bounded_selection_matches_a_full_sort_and_truncate`; `:2282`
+  `a_read_over_the_byte_budget_serves_the_newest_rows_that_fit`; `:7188`
   `paging_with_before_serves_every_row_of_a_surface_over_the_row_cap_once`
-  (the row bound with a `before` cursor); `:7131`
-  `a_read_continues_past_the_rows_its_scope_filter_drops`; `:7919`
-  `a_page_serves_the_decisions_its_chunk_carried_by_size_alone`; `:7970`
+  (the row bound with a `before` cursor); `:7324`
+  `a_read_continues_past_the_rows_its_scope_filter_drops`; `:8112`
+  `a_page_serves_the_decisions_its_chunk_carried_by_size_alone`; `:8163`
   `the_row_cap_serves_a_surface_of_its_size_whole_and_flags_one_row_more`;
-  `:8016`
+  `:8211`
   `a_read_fails_closed_for_a_decision_object_without_a_live_decision_row`;
-  `:8160` `a_full_page_reads_later_chunks_to_decide_truncation`.
+  `:8355` `a_full_page_reads_later_chunks_to_decide_truncation`.
   The route tests' over-cap and over-budget reads carry no `object_ids` and
   no `matching`, and so run `newest_page`;
-  `:2100` checks the `NewestRows` heap that `read_visible_page` uses, and
+  `:2250` checks the `NewestRows` heap that `read_visible_page` uses, and
   `crates/daemon/src/kernel_routes/read.rs:1512`
   `a_domain_selection_over_the_row_cap_keeps_the_newest_rows` puts one row
   more than the cap through `read_visible`.
@@ -151,7 +151,7 @@ read at `requested`.
   cannot serve as stored on `newest_page` (an instrumented store or a count
   of ids in the call).
 - A decision row deleted via raw SQL; assert `CorruptCanonicalRow` (existing
-  for `newest_page`: `crates/daemon/tests/kernel_routes.rs:7320` ends the
+  for `newest_page`: `crates/daemon/tests/kernel_routes.rs:8228` ends the
   decision row at the tip).
 
 ## Investigation log

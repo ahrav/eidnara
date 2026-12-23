@@ -239,8 +239,8 @@ Open questions:
 
 Type: safety
 Reachability: default-production - `domain_decisions_in_serving_order`
-(`canonical_memory.rs:334`) and `read_visible_within` with `RowSelection::DomainDecisions("memory")`
-(`crates/daemon/src/memory_capture.rs:4211-4218`) reach the domain read, both on default paths.
+(`canonical_memory.rs:576`) and `read_visible_within` with `RowSelection::DomainDecisions("memory")`
+(`crates/daemon/src/memory_capture.rs:4488-4495`) reach the domain read, both on default paths.
 Status: active
 Exercised: yes - `crates/kernel/tests/kernel_canonical_read.rs:228`, `:502`
 compare the domain selection to the filtered full read and show another
@@ -294,7 +294,7 @@ must keep them (`admission.rs:4733-4755`).
 Required faults and enabling state: scopes with no term, with a non-exact
 operator, with a redacted value; a redacted filter value; a NULL scope row.
 Confidence: high - [evidence](evidence/p5dep-scope-prefilter-is-a-superset-of-the-scope-verdict.md).
-Read `admission.rs:4723-4728` (the `WHERE` tail) and `project.rs:207-220`.
+Read `admission.rs:4723-4728` (the `WHERE` tail) and `project.rs:201-214`.
 Existing check: `a_scope_filter_keeps_rows_whose_redacted_term_the_algebra_reports_uncertain`.
 Status unaudited.
 Re-exercised by #1167: the pass applies the SQL prefilter and then
@@ -308,7 +308,7 @@ and rows with no scope (D5); a prefilter that dropped uncertain rows would
 hide same-project decisions from the candidate set.
 Open questions:
 - D5: the daemon `ScopeFilter::matches` returns `false` for a `None` scope
-  (`project.rs:212-214`) while the SQL keeps NULL scopes (`admission.rs:4666`). Is a
+  (`project.rs:206-208`) while the SQL keeps NULL scopes (`admission.rs:4666`). Is a
   decision with no scope ever written in the `memory` domain at HEAD?
   (partial: `ProjectBinding::scope_spec` always attaches a scope for
   route-written rows; other writers not audited)
@@ -324,16 +324,16 @@ the rows and payload bytes its page has left, and a request with neither
 through `newest_page` (`read.rs:364`); `read_visible`
 (`read.rs:668`) and `read_visible_within` (`read.rs:720`) put the capture
 read of the `memory` domain and the classifier's named-id read
-(`crates/daemon/src/lib.rs:15250`) on `read_visible_page`.
+(`crates/daemon/src/lib.rs:15554`) on `read_visible_page`.
 Status: active
 Exercised: yes - on the `newest_page` path,
-`crates/daemon/tests/kernel_routes.rs:1960`, `:7272`, and `:7461` construct
-over-cap row counts, and `:2114` and `:7221` over-budget payloads. On the
-`read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2082`
+`crates/daemon/tests/kernel_routes.rs:2128`, `:8163`, and `:8355` construct
+over-cap row counts, and `:2282` and `:8112` over-budget payloads. On the
+`read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2250`
 constructs over-cap inputs for `NewestRows` alone,
 `crates/daemon/src/kernel_routes/read.rs:1512` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
-`crates/daemon/src/lib.rs:39342` puts over-budget payloads through
+`crates/daemon/src/lib.rs:40599` puts over-budget payloads through
 `read_visible`.
 Guarantee: after the Kernel read, the optional `before` cursor of
 `kernel.read`, and the daemon `ScopeFilter` (`read.rs:381`, `:761`),
@@ -377,14 +377,14 @@ Existing check: `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_trunca
 `a_read_over_the_byte_budget_serves_the_newest_rows_that_fit`, and, for the
 cursor under the row cap,
 `paging_with_before_serves_every_row_of_a_surface_over_the_row_cap_once`
-(`crates/daemon/tests/kernel_routes.rs:7020`); for `newest_page`,
-`a_read_continues_past_the_rows_its_scope_filter_drops` (`:7153`),
-`a_page_serves_the_decisions_its_chunk_carried_by_size_alone` (`:7176`),
+(`crates/daemon/tests/kernel_routes.rs:7188`); for `newest_page`,
+`a_read_continues_past_the_rows_its_scope_filter_drops` (`:7324`),
+`a_page_serves_the_decisions_its_chunk_carried_by_size_alone` (`:8112`),
 `the_row_cap_serves_a_surface_of_its_size_whole_and_flags_one_row_more`
-(`:7225`), and
+(`:8163`), and
 `a_read_fails_closed_for_a_decision_object_without_a_live_decision_row`
-(`:7273`), and `a_full_page_reads_later_chunks_to_decide_truncation`
-(`:7414`); for `read_visible_page`,
+(`:8211`), and `a_full_page_reads_later_chunks_to_decide_truncation`
+(`:8355`); for `read_visible_page`,
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
 (`crates/daemon/src/kernel_routes/read.rs:1512`). The route tests' over-cap
 and over-budget reads carry no `object_ids` and no `matching`, so `newest_page` serves them.
@@ -417,7 +417,7 @@ matching row (`admission.rs:3483-3497`); the only bounds are the daemon's,
 applied afterwards.
 Check: `sometimes` - a campaign must produce at least one history in which
 `rows.len() > MAX_READ_ROWS` is observed on the Kernel API's return value
-inside the over-cap fixture (`kernel_routes.rs:1960`), calling the Kernel
+inside the over-cap fixture (`kernel_routes.rs:2128`), calling the Kernel
 API directly rather than probing `read.rs:787-788`, so that the daemon-side
 bound and the plan's OQ5-1 concern are exercised rather than vacuously
 satisfied. `sometimes` because this is situation coverage of the state
@@ -432,7 +432,7 @@ Existing check: none for the Kernel-side count.
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
 (`crates/daemon/src/kernel_routes/read.rs:1512`) constructs the state and
 observes it through the daemon's `truncated` flag. The route cap test
-(`kernel_routes.rs:1960`) constructs over-cap rows, but its `kernel.read`
+(`kernel_routes.rs:2128`) constructs over-cap rows, but its `kernel.read`
 reads them through `visible_chunk_as_of_in_scope`, so it would witness this
 state only by calling the domain read directly. Status unaudited.
 Relied on by #1167: the pass calls
@@ -885,7 +885,7 @@ Reachability: default-production - `review.list` and `review.read` are routed
 methods on any bound route.
 Status: active
 Exercised: yes - `memory_reviewer_wire.rs:238-252` (unknown field and
-malformed identity are `invalid_params`), `:643-649` (`v` field on accept),
+malformed identity are `invalid_params`), `:780-789` (`v` field on accept),
 `:25-34` (`disabled` without MODULE authority).
 Guarantee: for `review.list`, `review.read`, `review.accept`, and
 `kernel.read`: the route binding and `project_root` are checked first and a
@@ -905,7 +905,7 @@ Required faults and enabling state: a route bound to another root; a body
 with an unknown field; a root without MODULE authority; an injected store
 read failure.
 Confidence: high - [evidence](evidence/p5dep-review-reads-parse-strict-bodies-after-the-envelope.md).
-Read `wire.rs:32-51`, `:145-153`, `:217-234`; `kernel_routes/mod.rs:451-491`.
+Read `wire.rs:32-51`, `:145-153`, `:217-234`; `kernel_routes/mod.rs:451-490`.
 Existing check: the wire tests above; the literal-set test at
 `wire.rs:448-463+`. Status unaudited.
 Re-exercised by #1168: `review.candidates` joins the family through
@@ -923,8 +923,8 @@ joined the family after `3a3b916b7`: it reads the Kernel alone and has no
 `disabled` terminal (`host-wire-protocol.md:865`); this record does not
 cover it.
 Open questions:
-- D6: `kind` is stripped as an envelope key (`crates/daemon/src/kernel_routes/mod.rs:497`, `:503-506`) but the doc at
-  `host-wire-protocol.md:839` names three envelope fields. Is a body field
+- D6: `kind` is stripped as an envelope key (`crates/daemon/src/kernel_routes/mod.rs:496`, `:502-505`) but the doc at
+  `host-wire-protocol.md:847` names three envelope fields. Is a body field
   `kind` meant to be accepted silently? (needs human input)
 
 ### p5dep-observational-routes-read-and-take-no-background-part
@@ -964,7 +964,7 @@ Type: safety
 Reachability: default-production - `eidnara_memory` is registered by default
 in opencode (`packages/opencode-plugin/src/plugin/tool-registry.ts:54-59`)
 and pi (`packages/pi-plugin/src/tools/index.ts:69-75`,
-`packages/pi-plugin/src/index.ts:475`).
+`packages/pi-plugin/src/index.ts:618`).
 Status: active
 Exercised: partial - opencode allowlist tests
 (`tools.test.ts:1162-1234`) cover the empty, omitted, and partial
