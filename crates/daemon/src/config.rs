@@ -5982,3 +5982,383 @@ mod interleaved_loads {
         );
     }
 }
+
+/// A walk of every order of the lock sections of a few loads and of the edits between them, over files held in memory. It calls the cache's own `begin_load`, `admit_user` and `merge_load` in the order `effective_for_project` does, with a reader that answers from the files of this module.
+#[cfg(test)]
+mod walk {
+    use super::*;
+    use std::collections::{BTreeMap, HashSet};
+    use std::hash::{Hash, Hasher};
+
+    const USER: usize = 0;
+
+    #[derive(Clone, Debug)]
+    struct File {
+        path: PathBuf,
+        /// `None` for a missing file.
+        version: Option<u32>,
+        /// Counts the file's states: an edit, a first writing and a removal each add one.
+        generation: u32,
+        ctime: i64,
+        broken: bool,
+    }
+
+    fn document(file: usize, version: u32) -> Value {
+        if file == USER {
+            serde_json::json!({"history_summarizer": {"model": format!("u{version}")}})
+        } else {
+            serde_json::json!({"execute_threshold_percentage": 70 + version})
+        }
+    }
+
+    /// What the daemon's reader answers for `file`, as `read_source` and `read_tier_cached` do.
+    fn read(index: usize, file: &File, held: &Arc<TierConfig>, settled: bool) -> TierRead {
+        let stamp = (file.version.is_some() || file.broken).then(|| FileStamp {
+            dev: 1,
+            ino: index as u64 + 1,
+            len: 1,
+            mtime: (file.ctime, 0),
+            ctime: (file.ctime, 0),
+        });
+        let identity = SourceIdentity {
+            path: file.path.clone(),
+            stamp: stamp.clone(),
+        };
+        if held.path == identity.path && held.settled && identity.describes(held) {
+            return (identity, Arc::clone(held));
+        }
+        let tier = if file.broken {
+            TierConfig {
+                path: file.path.clone(),
+                stamp: None,
+                settled: false,
+                value: None,
+                warning: Some("broken".to_owned()),
+            }
+        } else {
+            TierConfig {
+                path: file.path.clone(),
+                settled: settled || stamp.is_none(),
+                stamp,
+                value: file.version.map(|version| document(index, version)),
+                warning: None,
+            }
+        };
+        (identity, Arc::new(tier))
+    }
+
+    #[derive(Clone)]
+    struct Load {
+        root: usize,
+        pc: u8,
+        number: u64,
+        held: Option<(Arc<TierConfig>, Arc<TierConfig>)>,
+        user: Option<TierRead>,
+        project: Option<TierRead>,
+        /// The generation and version this load read of the user file and of its project file.
+        read: [Option<(u32, Option<u32>)>; 2],
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Edit {
+        Write(usize),
+        Remove(usize),
+    }
+
+    #[derive(Clone)]
+    struct World {
+        cache: ConfigCache,
+        files: Vec<File>,
+        clock: i64,
+        loads: Vec<Load>,
+        edits: usize,
+        trace: Vec<String>,
+    }
+
+    /// What a merged config shows of the user document and of the project document it was built from.
+    fn shown(config: &DaemonConfig) -> (Vec<String>, f64) {
+        (
+            config.model_chain.clone(),
+            config.execute_threshold_percentage,
+        )
+    }
+
+    /// What `shown` gives for a user file and a project file at these versions.
+    fn expected(user: Option<u32>, project: Option<u32>) -> (Vec<String>, f64) {
+        let default = DaemonConfig::default();
+        (
+            user.map_or(default.model_chain, |version| vec![format!("u{version}")]),
+            project.map_or(default.execute_threshold_percentage, |version| {
+                f64::from(70 + version)
+            }),
+        )
+    }
+
+    impl World {
+        fn new(roots: &[usize], missing_projects: bool) -> Self {
+            let file = |index: usize, missing: bool| File {
+                path: PathBuf::from(format!("/walk/{index}/eidnara.jsonc")),
+                version: (!missing).then_some(0),
+                generation: 0,
+                ctime: 1,
+                broken: false,
+            };
+            Self {
+                cache: ConfigCache::default(),
+                files: vec![
+                    file(USER, false),
+                    file(1, missing_projects),
+                    file(2, missing_projects),
+                ],
+                clock: 1,
+                loads: roots
+                    .iter()
+                    .map(|&root| Load {
+                        root,
+                        pc: 0,
+                        number: 0,
+                        held: None,
+                        user: None,
+                        project: None,
+                        read: [None, None],
+                    })
+                    .collect(),
+                edits: 0,
+                trace: Vec::new(),
+            }
+        }
+
+        fn apply(&mut self, edit: Edit) {
+            self.clock += 1;
+            let (Edit::Write(index) | Edit::Remove(index)) = edit;
+            let file = &mut self.files[index];
+            file.generation += 1;
+            file.ctime = self.clock;
+            file.version = matches!(edit, Edit::Write(_)).then_some(file.generation);
+            self.trace.push(format!("{edit:?}"));
+        }
+
+        /// The next lock section or read of load `index`; a merge answers what the load shows its caller.
+        fn step(&mut self, index: usize, settled: bool) -> Option<(Vec<String>, f64)> {
+            let load = &mut self.loads[index];
+            let root = PathBuf::from(format!("/walk/{}", load.root));
+            load.pc += 1;
+            self.trace.push(format!("L{index}.{}", load.pc));
+            match load.pc {
+                1 => {
+                    let (number, user, project) = self.cache.begin_load();
+                    load.number = number;
+                    load.held = Some((user, project));
+                }
+                2 => {
+                    let file = &self.files[USER];
+                    let held = &load.held.as_ref().unwrap().0;
+                    load.user = Some(read(USER, file, held, settled));
+                    load.read[0] = Some((file.generation, file.version));
+                }
+                3 => self.cache.admit_user(load.number, load.user.as_ref()),
+                4 => {
+                    let file = &self.files[load.root];
+                    let held = &load.held.as_ref().unwrap().1;
+                    load.project = Some(read(load.root, file, held, settled));
+                    load.read[1] = Some((file.generation, file.version));
+                }
+                _ => {
+                    let (effective, _) = self.cache.merge_load(
+                        load.number,
+                        load.user.clone(),
+                        load.project.clone().unwrap(),
+                        &root,
+                    );
+                    return Some(shown(&effective));
+                }
+            }
+            None
+        }
+
+        /// What a load of `root` shows once `file` is broken: the documents the cache falls back to.
+        fn recovers_to(&self, file: usize, root: usize, settled: bool) -> (Vec<String>, f64) {
+            let mut world = self.clone();
+            world.clock += 1;
+            world.files[file].broken = true;
+            world.files[file].ctime = world.clock;
+            world.loads = World::new(&[root], false).loads;
+            (0..5)
+                .filter_map(|_| world.step(0, settled))
+                .next_back()
+                .unwrap()
+        }
+
+        /// Holds the finished loads to one rule for each file a load read: once the file breaks, the cache recovers to the latest state of the file that a load read. `evicting` allows a project the fall to no document.
+        fn check(&self, settled: bool, evicting: bool, found: &mut Found) {
+            for file in 0..self.files.len() {
+                let part = usize::from(file != USER);
+                let reads: Vec<(u64, (u32, Option<u32>))> = (self.loads.iter())
+                    .filter(|load| file == USER || load.root == file)
+                    .map(|load| (load.number, load.read[part].unwrap()))
+                    .collect();
+                let Some(&(_, (_, latest))) = reads.iter().max_by_key(|(_, read)| read.0) else {
+                    continue;
+                };
+                let root = if file == USER {
+                    self.loads[0].root
+                } else {
+                    file
+                };
+                let got = self.recovers_to(file, root, settled);
+                let (got, want, none) = if file == USER {
+                    (
+                        format!("{:?}", got.0),
+                        format!("{:?}", expected(latest, None).0),
+                        format!("{:?}", expected(None, None).0),
+                    )
+                } else {
+                    (
+                        format!("{}", got.1),
+                        format!("{}", expected(None, latest).1),
+                        format!("{}", expected(None, None).1),
+                    )
+                };
+                if got == want || (evicting && file != USER && got == none) {
+                    continue;
+                }
+                // A load that began earlier and read a later state of the file than a load that began later.
+                let inverted = reads.iter().any(|(number, read)| {
+                    reads
+                        .iter()
+                        .any(|(later, earlier)| number < later && read.0 > earlier.0)
+                });
+                let kind = if got == none {
+                    "lost"
+                } else if want == none {
+                    "removed document back"
+                } else {
+                    "replaced document back"
+                };
+                let tier = if file == USER { "user" } else { "project" };
+                let class = format!("{tier}: {kind}; reads out of begin order: {inverted}");
+                found.note(class, &self.trace, format!("recovers to {got}, latest read {want}; reads (load number, (generation, version)): {reads:?}"));
+            }
+        }
+    }
+
+    #[derive(Default)]
+    struct Found(BTreeMap<String, (u64, Vec<String>, String)>);
+
+    impl Found {
+        fn note(&mut self, class: String, trace: &[String], detail: String) {
+            let entry = self
+                .0
+                .entry(class)
+                .or_insert((0, trace.to_vec(), detail.clone()));
+            entry.0 += 1;
+            if trace.len() < entry.1.len() {
+                (entry.1, entry.2) = (trace.to_vec(), detail);
+            }
+        }
+    }
+
+    fn walk(
+        world: World,
+        edits: &[Edit],
+        settled: bool,
+        evicting: bool,
+        seen: &mut HashSet<u64>,
+        found: &mut Found,
+        ends: &mut u64,
+    ) {
+        let loads: Vec<String> = (world.loads.iter())
+            .map(|load| {
+                format!(
+                    "{} {} {} {:?} {:?}",
+                    load.root, load.pc, load.number, load.read, load.held
+                )
+            })
+            .collect();
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        format!(
+            "{:?} {:?} {} {loads:?}",
+            world.cache, world.files, world.edits
+        )
+        .hash(&mut hasher);
+        if !seen.insert(hasher.finish()) {
+            return;
+        }
+        if world.loads.iter().all(|load| load.pc == 5) {
+            *ends += 1;
+            world.check(settled, evicting, found);
+            return;
+        }
+        for index in 0..world.loads.len() {
+            let pc = world.loads[index].pc;
+            // The loads begin in their order: they differ in nothing else.
+            if pc == 5 || (pc == 0 && index > 0 && world.loads[index - 1].pc == 0) {
+                continue;
+            }
+            let mut next = world.clone();
+            if let Some(got) = next.step(index, settled) {
+                let load = &next.loads[index];
+                let want = expected(load.read[0].unwrap().1, load.read[1].unwrap().1);
+                if got != want {
+                    found.note(
+                        "a load answers another state than it read".to_owned(),
+                        &next.trace,
+                        format!("{got:?} for {want:?}"),
+                    );
+                }
+            }
+            walk(next, edits, settled, evicting, seen, found, ends);
+        }
+        if let Some(&edit) = edits.get(world.edits) {
+            let mut next = world.clone();
+            next.edits += 1;
+            next.apply(edit);
+            walk(next, edits, settled, evicting, seen, found, ends);
+        }
+    }
+
+    /// Every order of the lock sections and reads of three loads over two roots, and of up to two edits among them, each a new version of the user file or of a root's project file (and, with `WALK_REMOVE` set, a removal), from files that exist and from roots with no project file. Prints each class of order behind which a broken file recovers to another state than the latest one a load read.
+    #[test]
+    fn every_order_of_three_loads_and_two_edits() {
+        let patterns: [&[usize]; 4] = [&[1, 1, 1], &[1, 1, 2], &[1, 2, 1], &[1, 2, 2]];
+        let removes = std::env::var_os("WALK_REMOVE").is_some();
+        let mut kinds: Vec<Edit> = (0..3).map(Edit::Write).collect();
+        if removes {
+            kinds.extend((0..3).map(Edit::Remove));
+        }
+        let mut lists: Vec<Vec<Edit>> = vec![vec![]];
+        for &first in &kinds {
+            lists.push(vec![first]);
+            lists.extend(kinds.iter().map(|&second| vec![first, second]));
+        }
+        let (mut states, mut ends) = (0usize, 0u64);
+        let mut found = Found::default();
+        for missing in [false, true] {
+            for settled in [true, false] {
+                for pattern in patterns {
+                    let roots: HashSet<usize> = pattern.iter().copied().collect();
+                    let evicting = ADMITTED_PROJECT_CAPACITY < roots.len();
+                    for edits in &lists {
+                        let mut seen = HashSet::new();
+                        let world = World::new(pattern, missing);
+                        walk(
+                            world, edits, settled, evicting, &mut seen, &mut found, &mut ends,
+                        );
+                        states += seen.len();
+                    }
+                }
+            }
+        }
+        println!(
+            "walk: capacity {ADMITTED_PROJECT_CAPACITY}, removals {removes}, {} edit lists, {states} states, {ends} ends",
+            lists.len()
+        );
+        for (class, (count, trace, detail)) in &found.0 {
+            println!(
+                "walk: {count} ends: {class}\n      shortest: {}\n      {detail}",
+                trace.join(" ")
+            );
+        }
+        assert!(found.0.is_empty(), "{} classes", found.0.len());
+    }
+}
