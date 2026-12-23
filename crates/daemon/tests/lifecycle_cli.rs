@@ -2604,6 +2604,91 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
     );
 }
 
+/// A data home in which a start staged the payload of [`write_bound_payload`] and a stop ended its daemon: the
+/// payload's directory, the arguments of that start, and the staged notices file.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn stage_a_bound_payload(
+    root: &Path,
+    janitor: &mut DaemonJanitor,
+) -> (PathBuf, [String; 5], PathBuf) {
+    let payload = root.join("payload-source");
+    let digest = write_bound_payload(&payload);
+    let start = [
+        "start",
+        "--payload-dir",
+        payload.to_str().expect("payload path"),
+        "--payload-manifest-digest",
+        digest.as_str(),
+    ]
+    .map(str::to_owned);
+    start_and_stop(janitor, &start);
+    let store = host_runtime::generation::GenerationStore::open_probe(Some(&janitor.root))
+        .expect("generation store")
+        .expect("the store exists");
+    let host_runtime::generation::CurrentProfile::Current(current) =
+        store.read_current().expect("current selector")
+    else {
+        panic!("the start selected no generation");
+    };
+    let notices = store
+        .root()
+        .join(host_runtime::generation::GENERATIONS_DIR_NAME)
+        .join(current)
+        .join("payload/notices.txt");
+    (payload, start, notices)
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn start_and_stop(janitor: &mut DaemonJanitor, start: &[String]) {
+    let args: Vec<&str> = start.iter().map(String::as_str).collect();
+    let out = run(&janitor.root, &args);
+    janitor.active = true;
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+    assert_result(&out.json(), "start", true, "running", "started");
+    let out = run(&janitor.root, &["stop"]);
+    assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
+    janitor.active = false;
+}
+
+/// A start of the payload that is staged already reads none of the payload's files, so it copies nothing and asks for
+/// no free room: staging takes the size of each file ahead of either.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_start_of_the_staged_payload_copies_nothing() {
+    use std::os::unix::fs::MetadataExt as _;
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let root_path = root.path().canonicalize().expect("canonical root");
+    let mut janitor = DaemonJanitor {
+        root: root_path.join("data"),
+        active: false,
+    };
+    let (payload, start, notices) = stage_a_bound_payload(&root_path, &mut janitor);
+    let staged = || std::fs::metadata(&notices).expect("staged notices").ino();
+    let before = staged();
+    std::fs::remove_dir_all(payload.join("payload")).expect("the payload's files go");
+    start_and_stop(&mut janitor, &start);
+    assert_eq!(staged(), before);
+}
+
+/// A staged file that was damaged while no daemon ran is put right by the next start of its payload.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_start_stages_a_damaged_payload_anew() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let root_path = root.path().canonicalize().expect("canonical root");
+    let mut janitor = DaemonJanitor {
+        root: root_path.join("data"),
+        active: false,
+    };
+    let (_, start, notices) = stage_a_bound_payload(&root_path, &mut janitor);
+    let intact = std::fs::read(&notices).expect("staged notices");
+    std::fs::write(&notices, intact.to_ascii_uppercase()).expect("a damaged file of the same size");
+    start_and_stop(&mut janitor, &start);
+    assert_eq!(std::fs::read(&notices).expect("staged notices"), intact);
+}
+
 /// Two simultaneous `start` commands against one data root race for `transaction.lock`.
 /// Exactly one starts the daemon; the other observes the winner (or its in-flight transaction) and never spawns a second incarnation.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
