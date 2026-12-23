@@ -39,6 +39,9 @@ struct Live {
     revision: i64,
     /// The scope it stands under; `None` for the route's own scope.
     scope: Option<String>,
+    /// Whether the generator knows that the explicit-search surface serves it: a decision of the domain, admitted,
+    /// not `secret`, and made from no row a mark was filed on.
+    shown: bool,
 }
 
 /// How many writes of each kind the store took.
@@ -80,6 +83,11 @@ struct History {
     next: usize,
     taken: Taken,
     at_tip: Vec<(i64, Vec<Value>)>,
+    /// The rows a mark was filed on, taken or not: of such a row, and of a row made from one, the generator does
+    /// not know what the surface serves.
+    marked: std::collections::HashSet<String>,
+    /// The most live rows one check knew the surface to serve.
+    known_most: std::cell::Cell<usize>,
     /// The most rows a check found on an automatic surface.
     automatic: std::cell::Cell<usize>,
 }
@@ -193,10 +201,13 @@ impl History {
                 lineage: "lineage-memory-first".to_owned(),
                 revision: 1,
                 scope: None,
+                shown: true,
             }],
             next: 0,
             taken: Taken::default(),
             at_tip: Vec::new(),
+            marked: std::collections::HashSet::new(),
+            known_most: std::cell::Cell::new(0),
             automatic: std::cell::Cell::new(0),
         };
         history.record().await;
@@ -308,6 +319,7 @@ impl History {
                 lineage: lineage.to_owned(),
                 revision,
                 scope: None,
+                shown: true,
             });
         }
         if self.route_commit(operations).await {
@@ -330,9 +342,11 @@ impl History {
             json!({"op": "supersede_decision", "replaced_object_id": old.object_id, "spec": spec});
         if self.route_commit(vec![operation]).await {
             self.taken.corrections += 1;
+            let shown = self.known(&old);
             self.live.push(Live {
                 object_id: id,
                 revision,
+                shown,
                 ..old
             });
         } else {
@@ -368,9 +382,11 @@ impl History {
             .collect();
         if self.route_commit(operations).await {
             self.taken.merges += 1;
+            let shown = merged.iter().all(|old| self.known(old));
             self.live.push(Live {
                 object_id: id,
                 revision,
+                shown,
                 ..merged.swap_remove(0)
             });
         } else {
@@ -396,6 +412,10 @@ impl History {
             json!({"op": "supersede_decision", "replaced_object_id": old.object_id, "spec": spec});
         if self.route_commit(vec![operation]).await {
             self.taken.folds += 1;
+            // What a fold of a marked row does to its survivor is the daemon's to say.
+            if !self.known(&old) {
+                self.marked.insert(survivor.object_id);
+            }
         } else {
             self.live.push(old);
         }
@@ -429,6 +449,7 @@ impl History {
         }
         let row = self.live[self.rng.below(self.live.len() as u64) as usize].clone();
         let event = self.rng.below(EVENTS.len() as u64) as usize;
+        self.marked.insert(row.object_id.clone());
         if self
             .route_commit(vec![disposition(&row.object_id, EVENTS[event])])
             .await
@@ -493,6 +514,8 @@ impl History {
                 spec.sensitivity = Sensitivity::Secret;
             }
             let admitted = self.rng.below(8) != 0;
+            let shown =
+                admitted && domain_id == DOMAIN && !matches!(spec.sensitivity, Sensitivity::Secret);
             specs.push((spec, admitted, self.rng.below(3), revision));
             if self.names_project(scope.as_ref()) {
                 rows.push(Live {
@@ -500,6 +523,7 @@ impl History {
                     lineage,
                     revision,
                     scope,
+                    shown,
                 });
             }
         }
@@ -588,10 +612,12 @@ impl History {
             Ok(_) => {
                 self.taken.store_corrections += 1;
                 if self.names_project(scope.as_ref()) {
+                    let shown = self.known(&old);
                     self.live.push(Live {
                         object_id: id,
                         revision,
                         scope,
+                        shown,
                         ..old
                     });
                 }
@@ -639,6 +665,7 @@ impl History {
         }
         let row = self.live[self.rng.below(self.live.len() as u64) as usize].clone();
         let event = EVENTS[self.rng.below(EVENTS.len() as u64) as usize];
+        self.marked.insert(row.object_id.clone());
         let roll = self.rng.below(2);
         self.next += 1;
         let written =
@@ -927,6 +954,13 @@ async fn matching_pages_equal_the_plain_pages_at_each_snapshot_of_a_history() {
             history.step().await;
             history.record().await;
             let tip = history.daemon.tip();
+            let (_, rows) = &history.at_tip[history.at_tip.len() - 1];
+            let apart = history.against_the_writes(rows);
+            differences.extend(
+                apart
+                    .into_iter()
+                    .map(|found| format!("seed {seed}, at the tip {tip}: {found}")),
+            );
             history
                 .check(tip, None, &SMALL_ASKINGS, &mut differences)
                 .await;
@@ -934,11 +968,15 @@ async fn matching_pages_equal_the_plain_pages_at_each_snapshot_of_a_history() {
         assert_eq!(history.walks_by_scope(), seed % 2 == 1, "seed {seed}");
         let taken = &history.taken;
         eprintln!(
-            "seed {seed}: {taken:?}, {} snapshots, up to {} rows on an automatic surface",
+            "seed {seed}: {taken:?}, {} snapshots, up to {} rows on an automatic surface, up to {} live rows known served",
             history.at_tip.len(),
-            history.automatic.get()
+            history.automatic.get(),
+            history.known_most.get()
         );
-        assert!(history.automatic.get() > 0, "seed {seed}");
+        assert!(
+            history.automatic.get() > 0 && history.known_most.get() > 20,
+            "seed {seed}"
+        );
         for reached in [
             taken.inserts,
             taken.store_inserts,
@@ -1406,6 +1444,7 @@ impl History {
                     lineage: lineage.to_owned(),
                     revision,
                     scope: None,
+                    shown: true,
                 });
             }
             let corrected = self.take_live(false);
@@ -1419,6 +1458,7 @@ impl History {
                 rows.push(Live {
                     object_id: id,
                     revision,
+                    shown: self.known(old),
                     ..old.clone()
                 });
             }
@@ -1428,6 +1468,7 @@ impl History {
             }
             if let Some(row) = self.live.first() {
                 operations.push(disposition(&row.object_id, "explicit_reject"));
+                self.marked.insert(row.object_id.clone());
             }
             if self.route_commit(operations).await {
                 self.taken.combined += 1;
@@ -1456,6 +1497,7 @@ impl History {
                 .clone()
         });
         let roll = self.rng.below(2);
+        self.marked.extend(marked.clone());
         self.next += 1;
         let written =
             self.daemon
@@ -1493,6 +1535,7 @@ impl History {
                     lineage,
                     revision,
                     scope: Some(scope),
+                    shown: false,
                 });
             }
             Err(_) => self.taken.refused += 1,
@@ -1585,5 +1628,48 @@ async fn matching_pages_of_a_snapshot_stay_equal_while_writes_land_inside_a_read
             differences[..differences.len().min(12)].join("\n")
         );
         history.daemon.handler.shutdown().await.unwrap();
+    }
+}
+
+impl History {
+    /// Whether the generator knows that the surface serves `row`: it wrote the row as one the surface serves, and
+    /// filed no mark on it.
+    fn known(&self, row: &Live) -> bool {
+        row.shown && !self.marked.contains(&row.object_id)
+    }
+
+    /// Holds the plain rows of the tip to what the generator wrote, which stands apart from both reads: every
+    /// decision of the domain they hold is a live row of a scope that names the project, so none is a row the
+    /// history retired, corrected, folded away or wrote under a scope the project's filter refuses; and they
+    /// hold every live row the generator knows the surface serves.
+    fn against_the_writes(&self, plain: &[Value]) -> Vec<String> {
+        let served: std::collections::HashSet<String> = plain
+            .iter()
+            .filter(|row| {
+                row["object"]["object_kind"] == "decision" && row["object"]["domain_id"] == DOMAIN
+            })
+            .map(|row| position(row).1)
+            .collect();
+        let live: std::collections::HashSet<&str> =
+            self.live.iter().map(|row| row.object_id.as_str()).collect();
+        let mut found = Vec::new();
+        for id in &served {
+            if !live.contains(id.as_str()) {
+                found.push(format!(
+                    "the plain pages serve {id}, which is no live row of the project"
+                ));
+            }
+        }
+        let known = self.live.iter().filter(|row| self.known(row)).count();
+        self.known_most.set(self.known_most.get().max(known));
+        for row in &self.live {
+            if self.known(row) && !served.contains(&row.object_id) {
+                found.push(format!(
+                    "the plain pages hold no row {}, a live row of the lineage {} under {:?}",
+                    row.object_id, row.lineage, row.scope
+                ));
+            }
+        }
+        found
     }
 }
