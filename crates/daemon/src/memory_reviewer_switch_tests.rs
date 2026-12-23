@@ -1863,10 +1863,36 @@ async fn a_typed_lines_statement_marked_stale_is_no_later_word_of_the_users() {
     }
 }
 
-/// A review queued on a typed line's claim and on a later message of the user's runs on the message where the claim is gone before the run: gone evidence is passed reference by reference, and the review is shown the message alone. The claim is gone where its statement is retired, with its descriptor retired too or still published, and where a caller marked the statement stale. With the claim standing, the same review is shown both.
+/// A command edited after its typed line's claim was queued is a source that is gone, as it is where the edit comes before the selection: the queued review makes no request and the earlier statement stays as it is, also where a second command of the same body holds the body's evidence row live.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_command_edited_after_its_claim_is_queued_ends_the_review_without_a_request() {
+    let command = |id, at_ms, body| opencode_user("s2", id, at_ms, body, Some("/release v2"));
+    for second in [false, true] {
+        let rig = Rig::open(ReviewApply::Apply).await;
+        rig.state_rules(&[THURSDAY]).await;
+        let mut window = vec![command("cmd-1", SAID_AT_MS, COMMAND_BODY)];
+        if second {
+            window.push(command("cmd-2", SAID_AT_MS + 1_000, COMMAND_BODY));
+        }
+        rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", window)
+            .await;
+        capture_line(&rig, "cmd-1", TYPED_LINE, TYPED_LINE, "first").await;
+        assert_eq!(select_apart(&rig).await, 1, "the claim queued one review");
+        let edited = vec![command("cmd-1", SAID_AT_MS + 9_000, "Edited.")];
+        rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", edited)
+            .await;
+        rig.settle_capture().await;
+        rig.flagged(&[RETIRE_CITING_LATER]);
+        assert_eq!(rig.drain().await, 1, "a second command: {second}");
+        assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+        assert!(rig.block().await.contains(&stated(THURSDAY)));
+    }
+}
+
+/// A review queued on a typed line's claim and on a later message of the user's runs on the message where the claim is gone before the run: gone evidence is passed reference by reference, and the review is shown the message alone. The claim is gone where its statement is retired, with its descriptor retired too or still published, where a caller marked the statement stale, and where its command was edited. With the claim standing, the same review is shown both.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_claim_that_is_gone_leaves_the_review_its_other_later_reference() {
-    for gone in ["standing", "retired", "revoked", "stale"] {
+    for gone in ["standing", "retired", "revoked", "stale", "edited"] {
         let rig =
             a_later_statement_of(COMMAND_BODY, Some("/release v2"), TYPED_LINE, "first").await;
         let later = memory_id(&rig, &stated(TYPED_LINE)).await;
@@ -1884,6 +1910,13 @@ async fn a_claim_that_is_gone_leaves_the_review_its_other_later_reference() {
             // The statement is retired and its claim is still published.
             "revoked" => retire_memory(&rig, &later),
             "stale" => dispose(&rig, &later, "mark_stale").await,
+            "edited" => {
+                let at_ms = SAID_AT_MS + 9_000;
+                let edited = opencode_user("s2", "cmd-1", at_ms, "Edited.", Some("/release v2"));
+                rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![edited])
+                    .await;
+                rig.settle_capture().await;
+            }
             _ => {}
         }
         rig.decides(&[KEEP, KEEP]);

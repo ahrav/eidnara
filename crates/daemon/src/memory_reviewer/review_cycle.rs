@@ -1600,7 +1600,15 @@ pub(super) fn claim_stands(kernel: &KernelStore, evidence_id: &str) -> Result<bo
     let Some(object_id) = decision_of(&claim) else {
         return Ok(false);
     };
-    approved_statement(kernel, object_id, &budget)
+    let max = super::selection::MAX_LINKED_EVIDENCE;
+    let cited = kernel.linked_decision_evidence_within_budget(object_id, tip, max, &budget);
+    let cited = cited.map_err(read)?;
+    let statement = decision_row(kernel, object_id).map_err(read)?;
+    let (Some(statement), Some(first)) = (statement, cited.iter().find(|row| row.live)) else {
+        return Ok(false);
+    };
+    let own = own_message(kernel, &statement, &first.evidence_id, tip, &budget)?;
+    Ok(!matches!(own, CitedMessage::Gone) && approved_statement(kernel, object_id, &budget)?)
 }
 
 /// The live decision row of the memory `object_id`; `None` when the store holds none.
