@@ -1904,6 +1904,29 @@ async fn a_command_edited_after_its_claim_is_queued_ends_the_review_without_a_re
     }
 }
 
+/// A command whose template gives back the whole line the user typed, its slash name included, stores that line as its body, so capture finds the offered text as a stored block and cites it by the rule `block`. The typed line would be the user's later word all the same, and this change does not make it one: the reviewer tells a typed line by the rule `first` and a repository file's block, and a body offered whole is cited by `block` too. The test states what stays out of reach until capture records where an offered line came from. A template that gives back the arguments alone stores a body the offered line does not begin with, which capture cites by `first`: that typed line is the user's later word, as the second test shows.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "a limit of the claim link: a body that is the whole typed line, slash name included, is cited by the rule `block`, as a body offered whole is"]
+async fn a_typed_line_a_template_echoes_is_the_users_later_word() {
+    let rig = a_later_statement_of(COMMAND_LINE, Some(COMMAND_LINE), COMMAND_LINE, "block").await;
+    rig.decides(&[KEEP]);
+    assert_eq!(rig.drain().await, 1, "the typed line reviews the statement");
+    let later = reviewed_on_one_later_reference(&rig);
+    assert_eq!(later["text"], stated(TYPED_LINE));
+}
+
+/// A command whose template gives back its arguments alone stores the typed sentence without the slash name. The offered line does not begin with that body, so capture cites it by the rule `first`, and the typed line is the user's later word by its own claim.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_typed_line_whose_arguments_a_template_gives_back_is_the_users_later_word() {
+    let body = format!("v2\n\n{TYPED_LINE}");
+    let rig = a_later_statement_of(&body, Some(COMMAND_LINE), COMMAND_LINE, "first").await;
+    rig.decides(&[KEEP]);
+    assert_eq!(rig.drain().await, 1, "the typed line reviews the statement");
+    let later = reviewed_on_one_later_reference(&rig);
+    assert_eq!(later["text"], stated(TYPED_LINE));
+    assert_eq!(later["time"], Value::Null);
+}
+
 /// A review queued on a typed line's claim and on a later message of the user's runs on the message where the claim is gone before the run: gone evidence is passed reference by reference, and the review is shown the message alone. The claim is gone where its statement is retired, with its descriptor retired too or still published, where a caller marked the statement stale, and where its command was edited. With the claim standing, the same review is shown both.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_claim_that_is_gone_leaves_the_review_its_other_later_reference() {
