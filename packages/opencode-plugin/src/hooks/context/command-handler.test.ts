@@ -88,7 +88,7 @@ async function answerOf(promise: Promise<unknown>): Promise<string> {
     expect(error?.["~effect/ErrorReporter/ignore"]).toBe(true);
     expect(error?.status).toBe(400);
     expect(error?.headers).toEqual({ "content-type": "text/plain; charset=utf-8" });
-    const { _tag, body } = error?.body as { _tag: string; body: Uint8Array };
+    const { _tag, body } = (error?.body ?? {}) as { _tag: string; body: Uint8Array };
     expect(_tag).toBe("Uint8Array");
     return new TextDecoder().decode(body);
 }
