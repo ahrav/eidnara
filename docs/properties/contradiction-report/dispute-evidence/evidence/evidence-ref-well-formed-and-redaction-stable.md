@@ -16,7 +16,7 @@ ordinary path.
   `confined_path::check(path)`, `decodes_to_itself(path)`, and no
   `redact_durable_text` detection in the path (`dispute.rs:149-162`).
 - `is_lower_hex_oid` accepts exactly 40 or 64 lowercase hex bytes; PR A
-  made it `pub` (`crates/kernel/src/scope.rs:710-716`) and re-exported it
+  made it `pub` (`crates/kernel/src/scope.rs:764-769`) and re-exported it
   (`crates/kernel/src/lib.rs:163`).
 - `confined_path::check` refuses NUL, empty, `.`, and `..` components,
   protected components, and more than `MAX_COMPONENTS` components

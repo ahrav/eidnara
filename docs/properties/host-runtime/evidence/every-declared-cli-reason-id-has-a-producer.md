@@ -7,8 +7,9 @@ payload generation, not the connection generation of `connection.rs`.
 ## Discovery trigger
 
 `remediation_for` (`crates/daemon/src/bin/eidnara-host.rs:155-195`) is pinned by
-a test to the release contract, so every declared id has a remediation. Reading
-the table for what emits each id, rather than what maps it, separates the two
+a test to the release contract's reason-level remediations: each declared failing
+id has one but `harness_unavailable`, which the contract leaves to its subreason.
+Reading the table for what emits each id, rather than what maps it, separates the two
 questions.
 
 ## Evidence trail
@@ -126,9 +127,9 @@ A data root on a filesystem without `RENAME_EXCHANGE` - or an injected
 `EOPNOTSUPP` at `exchange_dirs` - plus a corrupt unprotected occupant at the
 digest name, asserting the emitted reason is not `native_payload_invalid`. Nothing
 constructs it. The one adjacent test,
-`remediation_mapping_matches_release_contract` (`eidnara-host.rs:2921-3022`), pins
-reason to remediation in both directions and skips `harness_unavailable`
-explicitly; it proves the table matches the contract and says nothing about
+`remediation_mapping_matches_release_contract` (`eidnara-host.rs:2921-3022`), compares
+the table with the contract for each id the contract declares, and for the arms its
+own list names, and holds `harness_unavailable` to none; it says nothing about
 whether any id can be emitted.
 
 ## Investigation log

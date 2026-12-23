@@ -112,13 +112,17 @@ refuses a store at the prior baseline untouched (`:496`).
 | `the_budgeted_scope_read_answers_as_the_unbudgeted_one_and_stops_at_its_deadline` | `crates/kernel/tests/kernel_scope.rs:460` | `scope_terms_within_budget` equals `scope_terms`, answers `None` for a missing scope, and returns `Deadline` on an expired budget and on a fully held reader pool | sweep | unaudited |
 | `every_standing_equals_the_claim_facts_of_its_claim_at_every_snapshot`, `standing_refusals_match_the_claim_facts_refusals` | `crates/kernel/tests/kernel_claim_standing.rs:111`, `:168` | the sweep's claim standing read equals the registry row, decision row, own admission row, and served standing of claim facts at every snapshot, and refuses as claim facts does | sweep | unaudited |
 
-Also: `crates/daemon/src/config.rs:3076` and `:3294` (default, tier, and
-resolved-config freezing; current-tree lines, corrected by symbol from 2826 and
-3044), `crates/daemon/src/lib.rs:21707` (bound route and
-status block), `crates/host-runtime/src/control.rs:2124` (host forwarding
-allowlist against `docs/host-wire-protocol.md`), and
+Also: `contradiction_candidates_default_off_and_only_the_user_tier_enables_them`
+(`crates/daemon/src/config.rs:2961`) and
+`the_daemon_level_flag_follows_the_user_tier_and_a_resolved_config_keeps_its_value`
+(`crates/daemon/src/config.rs:3179`),
+`a_route_keeps_the_candidate_flag_it_was_bound_with_and_health_reports_the_block`
+(`crates/daemon/src/lib.rs:21882`),
+`the_candidate_block_is_sanitized_field_by_field_and_documented`
+(`crates/host-runtime/src/control.rs:2060`, the host's forwarding allowlist
+against `docs/host-wire-protocol.md`), and
 `a_delete_as_read_spares_a_row_rewritten_since_the_read`
-(`crates/memory-store/tests/contradiction_candidates.rs:791`).
+(`crates/memory-store/tests/contradiction_candidates.rs:858`).
 
 ## S-B trigger and S-C candidate set (`crates/daemon/src/candidate_pass_tests.rs`, #1167)
 
