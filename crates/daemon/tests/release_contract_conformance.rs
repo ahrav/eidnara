@@ -641,3 +641,23 @@ fn source_health_vocabulary_matches_the_release_contract() {
         MAX_NEXT_RETRY_IN_SECONDS
     );
 }
+
+/// The portable contract's Deployment section pairs the reason of a data root that is too long, and of one the rule
+/// refuses, with the remediation the release file gives that reason. A sentence that names another remediation, or a
+/// reason the release file does not hold, fails here.
+#[test]
+fn the_portable_contract_pairs_each_data_root_reason_with_its_remediation() {
+    let document = include_str!("../../../docs/portable-contract.md");
+    let document = document.split_whitespace().collect::<Vec<_>>().join(" ");
+    let contract = release_file("host-release.json");
+    let failing = contract["cli"]["reasons"]["failing_by_precedence"]
+        .as_array()
+        .expect("the failing reasons");
+    for reason in ["data_dir_too_long", "data_dir_insecure"] {
+        let entry = failing.iter().find(|entry| entry["id"] == reason);
+        let remediation = entry.and_then(|entry| entry["remediation"].as_str());
+        let remediation = remediation.unwrap_or_else(|| panic!("{reason} has no remediation"));
+        let sentence = format!("the reason `{reason}` and the remediation `{remediation}`");
+        assert!(document.contains(&sentence), "{sentence}");
+    }
+}

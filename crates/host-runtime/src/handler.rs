@@ -465,7 +465,7 @@ pub(crate) struct WorkLedgers {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum BlockingWorkFailed {
-    /// The closure panicked; the panic reached stderr through the redacting hook.
+    /// The closure panicked; the redacting hook queued its diagnostic, which the log's writer can drop.
     Panicked,
     /// The runtime stopped before the work ran or before its result was delivered.
     RuntimeStopped,

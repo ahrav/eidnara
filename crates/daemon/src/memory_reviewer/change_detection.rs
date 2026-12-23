@@ -291,7 +291,7 @@ impl DetectionMemory {
         let wait = match waits.get(project) {
             Some(wait) => *wait,
             None => {
-                eprintln!(
+                reportln!(
                     "daemon: memory_reviewer change detection waits for capture's queue of a project to settle"
                 );
                 let wait = CaptureWait {
@@ -309,7 +309,7 @@ impl DetectionMemory {
         if now_ms.saturating_sub(wait.since) < bound {
             return true;
         }
-        eprintln!(
+        reportln!(
             "daemon: memory_reviewer change detection reads a session while capture's queue of its project is unsettled after {} minutes",
             CAPTURE_WAIT.as_secs() / 60
         );
@@ -347,7 +347,7 @@ impl DetectionMemory {
             return;
         }
         if cut.insert(project.to_string()) {
-            eprintln!(
+            reportln!(
                 "daemon: memory_reviewer change detection stopped a project's session scan at a bound ({MAX_EXAMINED_DESCRIPTORS} message descriptors of the store examined, {MAX_SCANNED_DESCRIPTORS} of the project held, or {} seconds); its sessions are not read until the store changes",
                 READ_DEADLINE.as_secs()
             );
@@ -1713,7 +1713,7 @@ pub async fn pass(
                 began_ms
             }
             Err(error) => {
-                eprintln!(
+                reportln!(
                     "daemon: memory_reviewer change detection could not record when a project's review began: {error}"
                 );
                 return outcome;
@@ -1745,7 +1745,7 @@ pub async fn pass(
             }
         }
         Err(error) => {
-            eprintln!(
+            reportln!(
                 "daemon: memory_reviewer change detection could not read capture's queue: {error}"
             );
             return outcome;
@@ -1799,7 +1799,7 @@ pub async fn pass(
             return outcome;
         }
         Err(error) => {
-            eprintln!(
+            reportln!(
                 "daemon: memory_reviewer change detection could not read the project: {error}"
             );
             return outcome;
@@ -1847,7 +1847,7 @@ pub async fn pass(
             match recheck {
                 Recheck::Allowed => {}
                 Recheck::Refused(what) | Recheck::Unread(what) => {
-                    eprintln!(
+                    reportln!(
                         "daemon: memory_reviewer change detection held a request back: {what} changed or could not be read since the read"
                     );
                     complete = false;
@@ -1931,7 +1931,7 @@ pub async fn pass(
                 }
                 Ok(_) => {
                     sent_any = true;
-                    eprintln!(
+                    reportln!(
                         "daemon: memory_reviewer change detection answer ended before its end"
                     );
                     complete = false;
@@ -1950,12 +1950,12 @@ pub async fn pass(
                     let recheck = *locked(&gated);
                     match recheck {
                         Recheck::Refused(what) | Recheck::Unread(what) if !failure.sent => {
-                            eprintln!(
+                            reportln!(
                                 "daemon: memory_reviewer change detection held a request back at the handoff: {what} changed or could not be read since the read"
                             );
                             unjudged |= matches!(recheck, Recheck::Unread(_));
                         }
-                        _ => eprintln!(
+                        _ => reportln!(
                             "daemon: memory_reviewer change detection request ended without an answer: {:?}",
                             failure.error
                         ),
@@ -1965,7 +1965,7 @@ pub async fn pass(
                 }
             };
             let Some(answered) = parse_answer(&text, &chunk, read.messages.len()) else {
-                eprintln!("daemon: memory_reviewer change detection answer is not the closed form");
+                reportln!("daemon: memory_reviewer change detection answer is not the closed form");
                 complete = false;
                 break;
             };
@@ -2020,7 +2020,7 @@ pub async fn pass(
                 Err(error) => {
                     outcome.refused += 1;
                     complete = false;
-                    eprintln!(
+                    reportln!(
                         "daemon: memory_reviewer change detection left a change unwritten: {error}"
                     );
                 }
@@ -2051,14 +2051,14 @@ pub async fn pass(
             Err(error) => {
                 // Everything but the receipt settled: the next pass writes only the receipt, after its wait.
                 memory.note_answered(&frontier, crate::now_ms());
-                eprintln!(
+                reportln!(
                     "daemon: memory_reviewer change detection could not record its pass: {error}"
                 );
             }
         }
     }
     let digest = format!("{:x}", Sha256::digest(read.session.as_bytes()));
-    eprintln!(
+    reportln!(
         "daemon: memory_reviewer change detection session={} messages={} withheld={} unjudged={} left_out={} statements={} omitted={} requests={} render_refused={} findings={} ungrounded={} replaced={} contested={} retired={} ended={} refused={} covered={}{}",
         &digest[..16],
         read.messages.len(),

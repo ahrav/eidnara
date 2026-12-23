@@ -635,20 +635,41 @@ fn blocking_work_panic_payload_is_redacted_from_process_stderr() {
     assert_panic_payload_is_redacted_from_process_stderr("blocking_panic");
 }
 
+const PANIC_CHILD_END: &str = "the last report of the child that panics";
+
 /// Re-runs this binary as the child that panics in `mode`, then inspects its stderr.
 fn assert_panic_payload_is_redacted_from_process_stderr(mode: &str) {
-    let output = Command::new(std::env::current_exe().expect("test executable"))
+    use std::io::BufRead as _;
+    use std::process::Stdio;
+
+    let mut child = Command::new(std::env::current_exe().expect("test executable"))
         .args(["--exact", "panic_redaction_subprocess_child", "--nocapture"])
         .env(PANIC_CHILD_ENV, mode)
-        .output()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .expect("run panic redaction subprocess");
+    // The diagnostic is a report of the log's writer, and a process that ends drops a report that is still queued.
+    // The child stays until its last report is read here, and the writer's queue keeps the diagnostic ahead of it.
+    let mut log = std::io::BufReader::new(child.stderr.take().expect("the child's stderr"));
+    let mut stderr = String::new();
+    while !stderr.ends_with(&format!("{PANIC_CHILD_END}\n")) {
+        if log
+            .read_line(&mut stderr)
+            .expect("the child's stderr is text")
+            == 0
+        {
+            break;
+        }
+    }
+    // `wait_with_output` closes the child's standard input first.
+    let output = child.wait_with_output().expect("the child ends");
     assert!(
         output.status.success(),
-        "subprocess failed:\nstdout={}\nstderr={}",
+        "subprocess failed:\nstdout={}\nstderr={stderr}",
         String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
     );
-    let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         stderr.contains(REDACTED_PANIC_DIAGNOSTIC),
         "fixed redacted diagnostic missing: {stderr}"
@@ -668,6 +689,11 @@ async fn panic_redaction_subprocess_child() {
     let Some(mode) = std::env::var_os(PANIC_CHILD_ENV) else {
         return;
     };
+    // The child's own bound: its parent reads until the last report below or the child's end.
+    std::thread::spawn(|| {
+        std::thread::sleep(4 * BUDGET);
+        std::process::exit(1);
+    });
     let mode = mode.to_string_lossy().into_owned();
     std::panic::set_hook(Box::new(|info| eprintln!("prior panic hook: {info}")));
 
@@ -694,6 +720,9 @@ async fn panic_redaction_subprocess_child() {
     host.shutdown_gracefully().await;
 
     let _ = std::panic::catch_unwind(|| panic!("UNRELATED-PANIC-CANARY"));
+    // The process stays until its parent has read this report: an exit drops what the writer has still queued.
+    host_runtime::reportln!("{PANIC_CHILD_END}");
+    let _ = std::io::stdin().read_line(&mut String::new());
 }
 
 /// Releases the held blocking closures when dropped, so a failed assertion cannot leave a
@@ -2637,4 +2666,114 @@ async fn cancel_route_close_and_shutdown_wait_for_the_held_production_inbound_co
         observer.close().await.expect("observer closes");
         host.shutdown_gracefully().await;
     }
+}
+
+#[cfg(target_os = "linux")]
+const STANDING_WRITER_CHILD_ENV: &str = "EIDNARA_HOST_PANIC_BEHIND_A_REPORT_CHILD";
+
+#[cfg(target_os = "linux")]
+const SETTLED_WITH: &str = "the panicking request settled with ";
+
+/// Standard error is a pipe that nobody reads, the log's writer stands in the write of a report that the pipe
+/// cannot hold, and 64 reports fill the writer's queue behind it. A handler callback then panics, and its request
+/// still answers `internal_error`: the hook offers its diagnostic to the queue and goes on without a place there.
+/// Where the hook writes to standard error itself, it waits for the writer's write on the thread that polls the
+/// handler, where it waits for a place in the queue it waits for the reader, and the request has no answer at the
+/// child's bound.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_handler_panic_settles_its_request_while_the_log_writer_stands_in_a_write() {
+    use std::io::Write as _;
+    use std::process::Stdio;
+
+    // A pipe of one page holds no cut report whole, so the writer stands in the report's write.
+    let (reports, unread) = std::io::pipe().expect("pipe");
+    rustix::pipe::fcntl_setpipe_size(&reports, 4_096).expect("pipe of one page");
+    let mut child = Command::new(std::env::current_exe().expect("test executable"))
+        .args(["--exact", "handler_panic_behind_a_standing_writer_child"])
+        .args(["--ignored", "--nocapture"])
+        .env(STANDING_WRITER_CHILD_ENV, "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(unread)
+        .spawn()
+        .expect("run the child");
+
+    // Once a byte of the report lies in the pipe, the writer stands in its write.
+    let deadline = std::time::Instant::now() + 4 * BUDGET;
+    let mut held = false;
+    while !held && std::time::Instant::now() < deadline && matches!(child.try_wait(), Ok(None)) {
+        std::thread::sleep(Duration::from_millis(1));
+        held = rustix::io::ioctl_fionread(&reports).expect("the pipe's bytes") > 0;
+    }
+    let mut input = child.stdin.take().expect("the child's input");
+    let _ = input.write_all(b"\n");
+    // The child ends by itself, with its answer or at its own bound.
+    let output = child.wait_with_output().expect("the child ends");
+    let said = String::from_utf8_lossy(&output.stdout);
+    let settled = said.lines().find_map(|line| line.split_once(SETTLED_WITH));
+
+    assert!(held, "the writer wrote nothing of the report");
+    assert_eq!(
+        settled.map(|(_, code)| code),
+        Some("internal_error"),
+        "{said}"
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+#[ignore = "a child role that its parent test starts"]
+async fn handler_panic_behind_a_standing_writer_child() {
+    use std::io::Read as _;
+
+    if std::env::var_os(STANDING_WRITER_CHILD_ENV).is_none() {
+        return;
+    }
+    // The child's own bound: a hook that waits for the writer holds the one thread of this runtime, and the
+    // timeout of the read below with it.
+    std::thread::spawn(|| {
+        std::thread::sleep(2 * BUDGET);
+        println!("{SETTLED_WITH}no answer");
+        std::process::exit(1);
+    });
+    let host = TestHost::start().await;
+    let mut client = host.client().await;
+    let (channel, epoch) = client
+        .route_open(LINKED_MODULE_ID, ROOT, "opencode", "panic-behind-a-report")
+        .await
+        .expect("route");
+    // 1 MiB is cut to 64 KiB, which the pipe does not hold.
+    host_runtime::reportln!("{}", "r".repeat(1024 * 1024));
+    // The parent writes one byte once a part of the report lies in the pipe.
+    std::io::stdin()
+        .read_exact(&mut [0])
+        .expect("the parent's byte");
+    // The writer holds the long report, so these 64 fill its queue: the hook's line finds no place, and a hook
+    // that waits for one holds the thread that polls the handler.
+    for _ in 0..64 {
+        host_runtime::reportln!("a report that waits");
+    }
+    let corr = client.next_corr();
+    let sent = client
+        .send_frame(
+            TY_REQUEST,
+            FLAGS_INTERACTIVE,
+            channel,
+            epoch,
+            corr,
+            &mode_body(serde_json::json!({"mode": "panic"})),
+        )
+        .await;
+    // No assertion here: a panic's message goes to the standard error that the writer holds.
+    let code = match (sent, client.frame_within(BUDGET).await) {
+        (Ok(()), Ok(frame)) if frame.ty == TY_ERROR && frame.corr == corr => frame.error_code(),
+        (Ok(()), Ok(frame)) => format!("a frame of type {}", frame.ty),
+        (sent, frame) => format!("{:?} {:?}", sent.err(), frame.err()),
+    };
+    println!("{SETTLED_WITH}{code}");
+    // The writer still stands in its write, so the process ends here and not behind the host's shutdown. An exit
+    // runs no destructor, and the host's data root is a temporary directory.
+    drop(host);
+    std::process::exit(0);
 }
