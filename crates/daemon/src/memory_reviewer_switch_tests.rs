@@ -1677,7 +1677,7 @@ async fn select_apart(rig: &Rig) -> usize {
         .total()
 }
 
-/// A typed line's claim that the store retires between the selection and the run is evidence that is gone, as a retired message is: the run makes no request, its receipt completes as the abstention `expectation_changed`, no hold is taken, the earlier statement stays delivered whatever the scripted reviewer would propose, and no later pass reviews it on that claim. With the claim left standing, the same job asks both models and the earlier statement is retired.
+/// A typed line's claim that the store retires between the selection and the run is evidence that is gone, as a retired message is: the run makes no request, its receipt completes as the abstention `expectation_changed`, no review hold is taken, the earlier statement stays delivered whatever the scripted reviewer would propose, and no later pass reviews it on that claim. With the claim left standing, the same job asks both models and the earlier statement is retired.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_review_whose_linked_claim_is_retired_before_it_runs_is_kept_without_a_request() {
     use memory_store::memory_reviewer_ledger::{AbstainReason, MemoryReviewerReceiptTerminal};
@@ -1812,6 +1812,53 @@ async fn a_callers_row_that_reads_as_a_typed_lines_statement_is_no_users_word() 
     );
     assert_eq!(rig.drain().await, 0, "the caller's row is no user's word");
     assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+}
+
+/// A review queued on a typed line's claim and on a later message of the user's runs on the message where the claim is gone before the run: gone evidence is passed reference by reference, and the review is shown the message alone. The claim is gone where its statement is retired, with its descriptor retired too or still published. With the claim standing, the same review is shown both.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_claim_that_is_gone_leaves_the_review_its_other_later_reference() {
+    for gone in ["standing", "retired", "revoked"] {
+        let rig =
+            a_later_statement_of(COMMAND_BODY, Some("/release v2"), TYPED_LINE, "first").await;
+        let later = memory_id(&rig, &stated(TYPED_LINE)).await;
+        claim_of(&rig, &stated(TYPED_LINE)).await;
+        rig.user_says_later("later-1", SAID_AT_MS + 60_000, TUESDAY)
+            .await;
+        // The earlier statement's review, of the claim and the message, and the typed line's own, of the message.
+        assert_eq!(select_apart(&rig).await, 2, "{gone}");
+        match gone {
+            "retired" => {
+                retire_memory(&rig, &later);
+                // The claim consumer retires the claim's descriptor.
+                claim_of(&rig, &stated(THURSDAY)).await;
+            }
+            // The statement is retired and its claim is still published.
+            "revoked" => retire_memory(&rig, &later),
+            _ => {}
+        }
+        rig.decides(&[KEEP, KEEP]);
+        rig.drain().await;
+        let reviews: Vec<Value> = rig
+            .attempts()
+            .iter()
+            .map(|attempt| serde_json::from_str(&attempt.prompt).unwrap())
+            .filter(|state: &Value| state["memory"]["text"] == stated(THURSDAY))
+            .collect();
+        assert_eq!(reviews.len(), 1, "{gone}: {:?}", rig.attempts());
+        let mut shown: Vec<&str> = reviews[0]["later"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|later| later["text"].as_str().unwrap())
+            .collect();
+        shown.sort_unstable();
+        let claim = stated(TYPED_LINE);
+        let mut expected = vec![TUESDAY];
+        if gone == "standing" {
+            expected.insert(0, &claim);
+        }
+        assert_eq!(shown, expected, "{gone}: {}", reviews[0]);
+    }
 }
 
 /// A statement is as old as the message its rationale names, whichever rule cited it. Two messages of equal text share one evidence row, which a reader dates by the first of their descriptors in object id order: the user states a rule, then types a command's line about it, then repeats the rule word for word, and the repeat's descriptor stands first. The statement captured from the first message is still older than the typed line, which brings it to review.
