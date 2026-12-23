@@ -479,12 +479,30 @@ pub struct ConfigCache {
     user: Arc<TierConfig>,
     project: Arc<TierConfig>,
     loads: u64,
-    /// Admitted documents carry the number of the load that read them, so a load that began earlier and merges later does not put back a document an edit has replaced. The newest load alone leaves a memo, so no memo keeps a document it serves from being admitted.
-    admitted_user: Option<(u64, Option<Value>)>,
-    admitted_projects: std::collections::VecDeque<(PathBuf, (u64, Option<Value>))>,
+    /// The last admitted document of the user tier and of each project, each with what orders it against a later merge ([`Admitted`]). Every load offers its user document, also one the memo serves. A load whose valid project document is held out leaves no memo, so no memo keeps a document it serves from being admitted.
+    admitted_user: Option<Admitted>,
+    admitted_projects: std::collections::VecDeque<(PathBuf, Admitted)>,
     /// The highest load number among evicted projects. An older load of a root without an entry admits nothing: the root's newer document may be among the evicted.
     evicted: u64,
     merged: Option<MergedConfig>,
+}
+
+/// An admitted tier, and what orders it against the tier another load read. A load's number orders when loads began; they read later, with no lock held, so two loads in flight together can read in either order.
+#[derive(Debug, Clone)]
+struct Admitted {
+    /// The number of the load that read the tier.
+    load: u64,
+    /// The highest load number begun at the admission. A load of a higher number began behind it and so read behind it.
+    at: u64,
+    tier: Arc<TierConfig>,
+}
+
+impl Admitted {
+    /// Whether `tier`, as `load` read it, replaces this one. It does where the load began behind this admission. Between loads in flight together, the file that changed last wins, since a write or a rename moves a file's change time to the present; a file wins over a missing one, as its first writing; and the load that began last wins a tie.
+    fn gives_way_to(&self, load: u64, tier: &TierConfig) -> bool {
+        let changed = |tier: &TierConfig| tier.stamp.as_ref().map(|stamp| stamp.ctime);
+        load > self.at || (changed(tier), load) >= (changed(&self.tier), self.load)
+    }
 }
 
 const ADMITTED_PROJECT_CAPACITY: usize = 8;
@@ -829,6 +847,7 @@ impl ConfigCache {
     ) -> (Arc<DaemonConfig>, Vec<String>) {
         let (load, user, project) = self.begin_load();
         let user = user_identity.map(|identity| read_source(identity, &user));
+        self.admit_user(load, user.as_ref());
         let project = read_tier(Some(project_root), &project).expect("a project has a tier");
         self.merge_load(load, user, project, project_root)
     }
@@ -840,15 +859,16 @@ impl ConfigCache {
     }
 
     fn admit_user(&mut self, load: u64, read: Option<&TierRead>) {
-        let document = read.and_then(|(_, tier)| tier.value.clone());
-        let unread = read.is_some_and(|(_, tier)| tier.warning.is_some());
+        let tier = read.map(|(_, tier)| Arc::clone(tier)).unwrap_or_default();
         let mut rejections = Vec::new();
-        if let Some(document) = &document {
+        if let Some(document) = &tier.value {
             authority_rejections(document, true, &mut rejections);
         }
-        let newer = matches!(&self.admitted_user, Some((by, _)) if *by > load);
-        if !unread && rejections.is_empty() && !newer {
-            self.admitted_user = Some((load, document));
+        let admits =
+            (self.admitted_user.as_ref()).is_none_or(|held| held.gives_way_to(load, &tier));
+        if tier.warning.is_none() && rejections.is_empty() && admits {
+            let at = self.loads;
+            self.admitted_user = Some(Admitted { load, at, tier });
         }
     }
 
@@ -895,12 +915,10 @@ impl ConfigCache {
             authority_rejections(project, false, &mut project_rejections);
         }
         let user = if user_rejections.is_empty() {
-            let newer = self.admitted_user.take().filter(|(by, _)| *by > load);
-            self.admitted_user = Some(newer.unwrap_or((load, user.clone())));
             user
         } else {
             match &self.admitted_user {
-                Some((_, admitted)) => admitted.clone(),
+                Some(admitted) => admitted.tier.value.clone(),
                 None => user.as_ref().and_then(without_authority_blocks),
             }
         };
@@ -910,20 +928,23 @@ impl ConfigCache {
             .position(|(root, _)| root == project_root)
             .and_then(|index| self.admitted_projects.remove(index))
             .map(|(_, project)| project);
+        let mut admits = true;
         let (project, admitted_project) = if project_rejections.is_empty() {
-            let fence = retained.as_ref().map_or(self.evicted, |(by, _)| *by);
-            let own = (fence <= load).then(|| (load, project.clone()));
+            let (at, tier) = (self.loads, Arc::clone(&self.project));
+            admits = (retained.as_ref())
+                .map_or(self.evicted <= load, |held| held.gives_way_to(load, &tier));
+            let own = admits.then_some(Admitted { load, at, tier });
             (project, own.or(retained))
         } else if let Some(retained) = retained {
-            (retained.1.clone(), Some(retained))
+            (retained.tier.value.clone(), Some(retained))
         } else {
             (project.as_ref().and_then(without_authority_blocks), None)
         };
         if let Some(admitted_project) = admitted_project {
             if self.admitted_projects.len() == ADMITTED_PROJECT_CAPACITY
-                && let Some((_, (by, _))) = self.admitted_projects.pop_front()
+                && let Some((_, evicted)) = self.admitted_projects.pop_front()
             {
-                self.evicted = self.evicted.max(by);
+                self.evicted = self.evicted.max(evicted.load);
             }
             self.admitted_projects
                 .push_back((project_root.to_path_buf(), admitted_project));
@@ -960,7 +981,7 @@ impl ConfigCache {
             && guidance
                 .as_ref()
                 .is_none_or(|identity| identity.stamp.is_some() && identity.stamp == guidance_read);
-        let settled = load == self.loads
+        let settled = admits
             && (user_identity.is_none() || self.user.settled)
             && self.project.settled
             && (guidance.iter()).all(|identity| identity.changed_before(settled_before));
@@ -5464,7 +5485,7 @@ mod interleaved_loads {
         }
     }
 
-    /// The first load waits for its project tier while the second admits the old document, and then reads the edit. A memo of the first load would serve the edit to every later load without admitting it, and a broken file would bring the old document back.
+    /// The first load waits for its project tier while the second admits the old document, and then reads the edit. The first load admits the edit, whose file changed later. A cache that held the edit out and left a memo of it would serve it to every later load without admitting it, and a broken file would bring the old document back.
     #[test]
     fn a_document_read_late_by_an_earlier_load_is_admitted_by_the_next_load() {
         let fixture = Fixture::new();
@@ -5927,5 +5948,79 @@ mod interleaved_loads {
             !config.memory_enabled,
             "eight roots with no document evicted the root's admitted one"
         );
+    }
+
+    /// The edit renames a file that is older than the one it replaces, such as a restored backup. A rename moves the change time and leaves the modification time, so a cache that orders by the modification time keeps the document the rename replaced.
+    #[test]
+    fn a_renamed_older_file_a_load_answered_with_stands_when_its_file_breaks() {
+        let fixture = Fixture::new();
+        let project_file = fixture.root.join(".eidnara/eidnara.jsonc");
+        let older = fixture.root.join("older.jsonc");
+        std::fs::write(&older, MEMORY_OFF).unwrap();
+        settle();
+        std::fs::write(&project_file, "{}").unwrap();
+        let first = fixture.load_around(
+            &fixture.root,
+            {
+                let project_file = project_file.clone();
+                move |fixture| {
+                    assert!(fixture.load(&fixture.root).memory_enabled);
+                    settle();
+                    std::fs::rename(&older, &project_file).unwrap();
+                }
+            },
+            |_| {},
+        );
+        assert!(!first.memory_enabled, "a load answers what it read");
+
+        write_project(&fixture.root, BROKEN);
+        let config = fixture.load(&fixture.root);
+        assert_unresolved(&config);
+        assert!(!config.memory_enabled);
+    }
+
+    /// Two loads of the user's file are in flight. The one that began last reads the file ahead of the edit that turns memory off and is admitted last, so the edit is the document it must not replace. A cache that takes a higher load number for a later read puts the replaced document back.
+    #[test]
+    fn a_user_load_that_began_later_and_read_earlier_puts_back_no_replaced_document() {
+        let fixture = Fixture::new();
+        let read = || read_source(SourceIdentity::of(&fixture.user), &Arc::default());
+        let mut cache = fixture.cache.lock().unwrap();
+        let (first, ..) = cache.begin_load();
+        let (second, ..) = cache.begin_load();
+        let replaced = read();
+        edit(&fixture.user, MEMORY_OFF);
+        cache.admit_user(first, Some(&read()));
+        cache.admit_user(second, Some(&replaced));
+        drop(cache);
+
+        std::fs::write(&fixture.user, BROKEN).unwrap();
+        let config = fixture.load(&fixture.root);
+        assert_unresolved(&config);
+        assert!(!config.memory_enabled);
+    }
+
+    /// Nine other roots are admitted beside the root's first load, and one of them is evicted, so that load admits nothing. It merges last. A memo of it would serve its document to the root's next load, and no load would admit it.
+    #[test]
+    fn a_first_load_that_an_eviction_kept_from_admitting_leaves_the_admission_to_the_next_load() {
+        let fixture = Fixture::new();
+        write_project(&fixture.root, MEMORY_OFF);
+        settle();
+        fixture.load_around(
+            &fixture.root,
+            |_| {},
+            |fixture| {
+                for index in 0..=ADMITTED_PROJECT_CAPACITY {
+                    let other = fixture.other_root.join(index.to_string());
+                    write_project(&other, "{}");
+                    fixture.load(&other);
+                }
+            },
+        );
+        assert!(!fixture.load(&fixture.root).memory_enabled);
+
+        write_project(&fixture.root, BROKEN);
+        let config = fixture.load(&fixture.root);
+        assert_unresolved(&config);
+        assert!(!config.memory_enabled);
     }
 }
