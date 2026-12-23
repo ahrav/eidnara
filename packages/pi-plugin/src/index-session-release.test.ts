@@ -2178,6 +2178,10 @@ describe("Pi daemon transport across runtime teardown", () => {
         },
         {
             row: "first",
+            // Holds the rollback between two inputs on a first read: the entry is read, and takes
+            // the event typed last and timed first. A floor at the first waiting event's time
+            // hides the entry and one at the earliest time held does not, so the witness that a
+            // first read has no floor is row fresh.
             order: "the clock steps back between two templates' inputs, ahead of the second's entry, the first of a session that began with none",
             steps: [
                 typedAt(20, "/zero"),
