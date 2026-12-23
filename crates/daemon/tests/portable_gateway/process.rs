@@ -212,13 +212,13 @@ async fn refusals_reach_no_daemon_and_a_lost_daemon_is_answered_unavailable_once
     let handle = handle_of(&process.exchange(&bind("b-1", "ws-lost")), "b-1");
     daemon.fixture.kill();
 
-    let refused = json!({"refusal": "malformed_request"});
+    let refused = |step: &str, what: &str| json!({"refusal": "malformed_request", "fault": {"step": step, "what": what}});
     process.send(b"{\"find\": not json");
-    assert_eq!(process.answer(), refused);
+    assert_eq!(process.answer(), refused("shape", "not_json"));
     let mut over = br#"{"find":{"request_id":"f-over","query":""#.to_vec();
     over.resize(MAX_LINE_BYTES, b'q');
     process.send(&over);
-    assert_eq!(process.answer(), refused);
+    assert_eq!(process.answer(), refused("line", "unread"));
     let mut named = [
         (find("f-project", &handle, "term"), "find", "project"),
         (find("f-user", &handle, "term"), "find", "user"),
@@ -229,7 +229,8 @@ async fn refusals_reach_no_daemon_and_a_lost_daemon_is_answered_unavailable_once
         let request_id = request[*operation]["request_id"].clone();
         assert_eq!(
             process.exchange(request),
-            json!({"request_id": request_id, "refusal": "malformed_request"})
+            json!({"request_id": request_id, "refusal": "malformed_request",
+                "fault": {"step": "shape", "what": "unknown_member"}})
         );
     }
 
@@ -264,7 +265,10 @@ async fn a_line_written_behind_another_logs_its_wait_from_its_arrival() {
     let complete = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
     assert_eq!(process.answer(), nothing_found("f-1", complete.clone()));
     assert_eq!(process.answer(), nothing_found("f-2", complete));
-    assert_eq!(process.answer(), json!({"refusal": "malformed_request"}));
+    assert_eq!(
+        process.answer(),
+        json!({"refusal": "malformed_request", "fault": {"step": "shape", "what": "not_json"}})
+    );
     let (status, left, stderr) = process.finish();
     assert_eq!((status, left), (0, Vec::<String>::new()), "{stderr}");
     let waits: Vec<(String, u64)> = stderr

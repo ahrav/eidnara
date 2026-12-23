@@ -2491,14 +2491,15 @@ async fn a_shed_line_that_fails_a_check_answers_as_the_check_gives() {
         .await
         .unwrap();
     assert_eq!(served, Served::Ended);
-    let refused =
-        |request_id: &str| json!({"request_id": request_id, "refusal": "malformed_request"});
+    let unknown = json!({"step": "shape", "what": "unknown_member"});
+    let not_served = json!({"step": "ranges", "what": "not_served", "member": "candidates"});
+    let refused = |request_id: &str, fault: &Value| json!({"request_id": request_id, "refusal": "malformed_request", "fault": fault});
     assert_eq!(
         json_lines(output),
         [
             json!({"request_id": "f-hold", "results": [], "sources": [complete()]}),
-            refused("f-named"),
-            refused("f-candidates"),
+            refused("f-named", &unknown),
+            refused("f-candidates", &not_served),
             json!({"request_id": "f-two", "results": [], "sources": [
                 {"source": "other", "outcome": "denied"},
                 {"source": "memory", "outcome": "unavailable"},
@@ -2512,14 +2513,19 @@ async fn a_shed_line_that_fails_a_check_answers_as_the_check_gives() {
         json!({"event": "answered", "request_id": request_id, "outcome": outcome,
             "duration_us": 0, "wait_us": wait_us})
     };
+    let faulted = |request_id: &str, fault: &Value| {
+        let mut note = answered(request_id, "malformed_request", 1_251_000);
+        note["fault"] = fault.clone();
+        note
+    };
     let mut held = answered("f-hold", "complete", 0);
     held["duration_us"] = json!(1_251_000);
     assert_eq!(
         json_lines(log),
         [
             held,
-            answered("f-named", "malformed_request", 1_251_000),
-            answered("f-candidates", "malformed_request", 1_251_000),
+            faulted("f-named", &unknown),
+            faulted("f-candidates", &not_served),
             answered("f-two", "unavailable", 1_251_000),
             answered("f-blank", "unavailable", 1_251_000),
             answered("r-other", "denied", 1_251_000),
