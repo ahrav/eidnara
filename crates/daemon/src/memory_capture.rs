@@ -4881,14 +4881,24 @@ pub(crate) fn cited_by_rule_first(decision: &kernel::DecisionRow) -> bool {
 
 /// The native id of the message `decision`'s rationale names, with the index
 /// of the block cited through `evidence`: capture lists the cited blocks and
-/// their evidence ids in one order; a caller's row with no list cites one.
+/// their evidence ids in one order, and a caller's row with no list cites one
+/// under the rule `first`. A rationale that states no rule capture writes, or
+/// whose lists are not one length, cites none.
 pub(crate) fn cited_block(decision: &kernel::DecisionRow, evidence: &str) -> Option<(String, u64)> {
+    use cite::BlockRule::{Block, First, Span};
     let rationale: Value = serde_json::from_str(&decision.payload.rationale).ok()?;
     let message = rationale.get("message")?.as_str()?.to_owned();
-    let cited = rationale.get("citation_evidence").and_then(Value::as_array);
-    let at = cited.map_or(Some(0), |cited| cited.iter().position(|id| id == evidence))?;
-    let block = rationale.get("citation_blocks")?.get(at)?.as_u64()?;
-    Some((message, block))
+    let rule = rationale.get("citation_block")?.as_str()?;
+    let rule = [First, Block, Span]
+        .into_iter()
+        .find(|known| known.as_str() == rule)?;
+    let blocks = rationale.get("citation_blocks")?.as_array()?;
+    let cited = rationale.get("citation_evidence").map(Value::as_array);
+    let aligned = |cited: &&Vec<Value>| cited.len() == blocks.len();
+    let at = cited.map_or((rule == First).then_some(0), |cited| {
+        cited.filter(aligned)?.iter().position(|id| id == evidence)
+    })?;
+    Some((message, blocks.get(at)?.as_u64()?))
 }
 
 /// Whether `decision` records work the user left in progress.
@@ -18272,7 +18282,7 @@ mod tests {
         assert!(cited_by_rule_first(&escaped));
     }
 
-    /// The block a statement cites through an evidence id is the one recorded at that id's place, since capture lists the cited blocks and their evidence ids in one order. An id the rationale does not list names no block, a caller's row with no list cites its one block, and a rationale with no message names none.
+    /// The block a statement cites through an evidence id is the one recorded at that id's place, since capture lists the cited blocks and their evidence ids in one order. An id the rationale does not list names no block, a caller's row with no list cites its one block under the rule `first` alone, and a rationale with no message names none. A rationale that states no rule capture writes, or lists that are not one length, or an evidence entry that is no list, cites no block: a caller's JSON that only resembles a citation is not read as one.
     #[test]
     fn a_cited_block_is_read_at_the_place_of_its_evidence_id() {
         let cited = |rationale: Value, evidence: &str| {
@@ -18293,14 +18303,26 @@ mod tests {
             };
             cited_block(&decision, evidence)
         };
-        let span = json!({"message":"m","citation_blocks":[2,4],"citation_evidence":["a","b"]});
+        let span = json!({"message":"m","citation_block":"span","citation_blocks":[2,4],"citation_evidence":["a","b"]});
         assert_eq!(cited(span.clone(), "a"), Some(("m".to_owned(), 2)));
         assert_eq!(cited(span.clone(), "b"), Some(("m".to_owned(), 4)));
         assert_eq!(cited(span, "c"), None);
-        let unlisted = json!({"message":"m","citation_blocks":[2,4]});
+        let unlisted = json!({"message":"m","citation_block":"first","citation_blocks":[2,4]});
         assert_eq!(cited(unlisted, "c"), Some(("m".to_owned(), 2)));
-        let unnamed = json!({"citation_blocks":[2],"citation_evidence":["a"]});
+        let unnamed =
+            json!({"citation_block":"block","citation_blocks":[2],"citation_evidence":["a"]});
         assert_eq!(cited(unnamed, "a"), None);
+        for no_citation in [
+            json!({"message":"m","citation_blocks":[0]}),
+            json!({"message":"m","citation_block":"block","citation_blocks":[0]}),
+            json!({"message":"m","citation_blocks":[0],"citation_evidence":["a"]}),
+            json!({"message":"m","citation_block":"nearest","citation_blocks":[0],"citation_evidence":["a"]}),
+            json!({"message":"m","citation_block":"first","citation_blocks":[0],"citation_evidence":"a"}),
+            json!({"message":"m","citation_block":"span","citation_blocks":[0],"citation_evidence":["a","b"]}),
+            json!({"message":"m","citation_block":"span","citation_blocks":[0,1],"citation_evidence":["a"]}),
+        ] {
+            assert_eq!(cited(no_citation.clone(), "a"), None, "{no_citation}");
+        }
     }
 
     #[test]
