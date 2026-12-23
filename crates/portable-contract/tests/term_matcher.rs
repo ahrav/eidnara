@@ -1,5 +1,6 @@
-//! The one-pass term matcher against the reference function: `TermMatcher::matched` counts what `matched_terms`
-//! counts for the terms of the same query, on cases worked by hand and on generated queries and texts.
+//! The term matcher against the reference function: `TermMatcher::matched` counts what `matched_terms` counts
+//! for the terms of the same query, and `TermMatcher::matches` says whether that count is above zero, on cases
+//! worked by hand and on generated queries and texts.
 //!
 //! Wrong matchers these tests reject, each run by hand against them: one that reports a state's own term and not
 //! the shorter terms that end at the same byte (`he` inside `she`); one that returns to the start after a byte
@@ -9,7 +10,10 @@
 //! (`bc` inside `xabc`); one that counts one shorter term behind the state's own and no further (`xabc`, `abc`
 //! and `bc` inside `xabc`), or any fixed count of them (up to eight suffixes of one text); one that folds a text's
 //! bytes where the reference lowers its characters (`É`, `İ`, a
-//! final `Σ`), and one that folds none; and one whose set of terms met holds 64 terms.
+//! final `Σ`), and one that folds none; and one whose set of terms met holds 64 terms. And of `matches`, which
+//! ends at the first term found: one that looks for a query's first term alone (`cached ache` in `a headache`),
+//! one that does not lower the text (`release` in `The RELEASE`), with few terms and with many, and one that
+//! answers for a query with no term.
 
 use portable_contract::{TermMatcher, matched_terms, query_terms};
 
@@ -26,7 +30,8 @@ fn many(query: &str) -> String {
 }
 
 /// The count of `query` in `text`, which the matcher and the reference function agree on with the terms of
-/// `query` alone and among 40 more that the text does not hold.
+/// `query` alone and among 40 more that the text does not hold; with each set of terms the matcher says a term
+/// is in the text exactly where the count is above zero.
 #[track_caller]
 fn agree(query: &str, text: &str) -> usize {
     let matched = TermMatcher::new(query).matched(text);
@@ -35,10 +40,20 @@ fn agree(query: &str, text: &str) -> usize {
         reference(query, text),
         "query {query:?} in text {text:?}"
     );
+    assert_eq!(
+        TermMatcher::new(query).matches(text),
+        matched > 0,
+        "query {query:?} in text {text:?}"
+    );
     let among_many = many(query);
     assert_eq!(
         TermMatcher::new(&among_many).matched(text),
         reference(&among_many, text),
+        "query {among_many:?} in text {text:?}"
+    );
+    assert_eq!(
+        TermMatcher::new(&among_many).matches(text),
+        matched > 0,
         "query {among_many:?} in text {text:?}"
     );
     assert_eq!(
@@ -111,6 +126,7 @@ fn a_query_with_no_term_matches_no_text() {
         let matcher = TermMatcher::new(query);
         assert!(matcher.is_empty(), "{query:?} has no term");
         assert_eq!(matcher.matched("a b c !! é anything"), 0);
+        assert!(!matcher.matches("a b c !! é anything"));
     }
     assert!(!TermMatcher::new("ab").is_empty());
     assert!(!TermMatcher::new(&many("")).is_empty());
@@ -178,6 +194,11 @@ fn generated_queries_and_texts_count_as_the_reference_counts() {
                     matched_terms(&terms, &text),
                     "query {query:?} in text {text:?}"
                 );
+                assert_eq!(
+                    matcher.matches(&text),
+                    matched > 0,
+                    "query {query:?} in text {text:?}"
+                );
                 matched_some += usize::from(matched > 0);
                 matched_several += usize::from(matched > 1);
             }
@@ -222,6 +243,7 @@ fn the_longest_query_of_the_contract_counts_as_the_reference_counts() {
         let text = sequence.string(&pieces, 600);
         let matched = matcher.matched(&text);
         assert_eq!(matched, matched_terms(&terms, &text), "text {text:?}");
+        assert_eq!(matcher.matches(&text), matched > 0, "text {text:?}");
         most = most.max(matched);
     }
     assert!(most > 300, "a text holds {most} of the terms");

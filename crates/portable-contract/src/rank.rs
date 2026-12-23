@@ -209,6 +209,19 @@ impl TermMatcher {
             None => matched_terms(&self.terms, text),
         }
     }
+
+    /// Whether the lowered `text` contains at least one of the query's terms: what `self.matched(text) > 0`
+    /// answers, for every text, ended at the first term found.
+    #[must_use]
+    pub fn matches(&self, text: &str) -> bool {
+        match &self.automaton {
+            Some(automaton) => automaton.matches(text),
+            None => {
+                let text = text.to_lowercase();
+                self.terms.iter().any(|term| text.contains(term.as_str()))
+            }
+        }
+    }
 }
 
 /// The dictionary automaton of Aho and Corasick over the bytes of a query's terms, with every transition
@@ -328,6 +341,28 @@ impl Automaton {
         } else {
             self.count(text.to_lowercase().as_bytes())
         }
+    }
+
+    /// Whether a term ends somewhere in the lowered `text`, read as [`Self::matched`] reads it.
+    fn matches(&self, text: &str) -> bool {
+        if text.is_ascii() {
+            self.ends_a_term(text.as_bytes())
+        } else {
+            self.ends_a_term(text.to_lowercase().as_bytes())
+        }
+    }
+
+    /// Whether a term ends somewhere in `bytes`: the first transition into a state that ends one.
+    fn ends_a_term(&self, bytes: &[u8]) -> bool {
+        let mut row = 0usize;
+        for &byte in bytes {
+            let entry = self.next[row | usize::from(self.columns[usize::from(byte)])];
+            if entry & HIT != 0 {
+                return true;
+            }
+            row = entry as usize;
+        }
+        false
     }
 
     /// The count of terms that end somewhere in `bytes`.
