@@ -560,7 +560,12 @@ fn open_lease_file(path: &std::path::Path) -> std::io::Result<File> {
             Err(error) => return Err(error),
         }
 
-        let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+        let mut temp = tempfile::Builder::new()
+            .prefix(&format!(
+                ".{}.",
+                path.file_name().unwrap_or_default().display()
+            ))
+            .tempfile_in(parent)?;
         persist_epoch(temp.as_file_mut(), 0)?;
         // Synced before the rename, so a power cut never leaves the published name with no bytes.
         temp.as_file().sync_all()?;
@@ -581,7 +586,12 @@ fn open_lease_file(path: &std::path::Path) -> std::io::Result<File> {
                     Err(error) => return Err(error),
                 }
             }
-            Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            // The holder of the published file may already have removed the temporary one.
+            Err(error)
+                if matches!(
+                    error.error.kind(),
+                    std::io::ErrorKind::AlreadyExists | std::io::ErrorKind::NotFound
+                ) => {}
             Err(error) => return Err(error.error),
         }
     }
@@ -784,6 +794,31 @@ impl FileLeaseStore {
             file,
             key: key.clone(),
         })
+    }
+
+    /// Removes the temporary files that interrupted creations of `held`'s lease file left. `held` is exclusive: its lease file stands, so a creation that still runs has lost its race.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error from listing the lease directory or from a removal that failed for a reason other than the file being absent.
+    pub fn remove_interrupted_creations(&self, held: &HeldFileLease) -> std::io::Result<()> {
+        let prefix = format!(".{}.lease.", fnv1a_hex(&held.key.identity()));
+        for entry in std::fs::read_dir(&self.base_dir)? {
+            let entry = entry?;
+            if entry
+                .file_name()
+                .as_encoded_bytes()
+                .starts_with(prefix.as_bytes())
+            {
+                match std::fs::remove_file(entry.path()) {
+                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                        return Err(error);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(())
     }
 }
 

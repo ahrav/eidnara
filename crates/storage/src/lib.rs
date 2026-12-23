@@ -2319,11 +2319,11 @@ mod sqlite_backend {
 
     /// Removes the descriptor's database and journals under the store's exclusive lease. A WAL-mode connection left open across the removal would keep committing into the unlinked inodes and, on close, unlink by path whatever replacement had been opened since; holding the exclusive lease excludes every live store, opener, and inspection of this descriptor for the duration.
     ///
-    /// The parent directory is synced after the removal. Stale inspection copies of this database are removed with it. The lease sidecar stays and its epoch is advanced by the acquisition, which takes an empty sidecar from a floor of 0: no store opens under that epoch, and the next open takes its floor from any fence row a failed removal left. A missing parent directory removes nothing.
+    /// The parent directory is synced after the removal. Stale inspection copies of this database and the temporary files of interrupted lease creations are removed with it. The lease sidecar stays and its epoch is advanced by the acquisition, which takes an empty sidecar from a floor of 0: no store opens under that epoch, and the next open takes its floor from any fence row a failed removal left. A missing parent directory removes nothing.
     ///
     /// # Errors
     ///
-    /// Returns [`StoreError::UnsupportedBackend`] for non-SQLite descriptors, [`StoreError::Lease`] when a live holder has the lease or the lease sidecar cannot be used, [`StoreError::Io`] for a relative path, an unreadable parent, or a removal that failed for a reason other than the file being absent, and [`StoreError::DurabilityUnknown`] when the files were removed and the directory sync after them failed.
+    /// Returns [`StoreError::UnsupportedBackend`] for non-SQLite descriptors, [`StoreError::Lease`] when a live holder has the lease or the lease sidecar cannot be used, [`StoreError::Io`] for a relative path, an unreadable parent, or a removal that failed for a reason other than the file being absent, and [`StoreError::DurabilityUnknown`] when the files were removed and the removal of an interrupted lease creation or the directory sync after them failed.
     pub fn delete_sqlite_family(descriptor: &StorageDescriptor) -> Result<(), StoreError> {
         let path = match &descriptor.backend {
             StorageBackend::Sqlite { path } => Path::new(path),
@@ -2354,7 +2354,7 @@ mod sqlite_backend {
             .map(|f| f.to_string_lossy().into_owned())
             .unwrap_or_else(|| path.display().to_string());
         let leases = FileLeaseStore::new(parent).map_err(StoreError::Io)?;
-        let _lease = leases
+        let lease = leases
             .acquire_above(&lease_key(descriptor, &db_file_name)?, 0)
             .map_err(StoreError::Lease)?;
         // An unfit member refuses the whole family before any member is removed, so a failure never leaves a partial removal behind.
@@ -2370,8 +2370,8 @@ mod sqlite_backend {
         if let Some(file_name) = path.file_name() {
             remove_stale_inspection_copies(parent, file_name)?;
         }
-        std::fs::File::open(parent)
-            .and_then(|directory| directory.sync_all())
+        (leases.remove_interrupted_creations(&lease))
+            .and_then(|()| std::fs::File::open(parent)?.sync_all())
             .map_err(StoreError::DurabilityUnknown)
     }
 

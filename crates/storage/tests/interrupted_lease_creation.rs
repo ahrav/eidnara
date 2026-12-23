@@ -1,0 +1,87 @@
+//! A store's first open that ends between the sync of its lease file's temporary name and the rename. The synced
+//! temporary file stays in the directory, and a caller that removes the family needs the directory to hold the
+//! lease sidecar alone. A removal that leaves the temporary file keeps `verify_sqlite_family_removed` refusing the
+//! directory for good.
+//!
+//! The test needs `strace` on the `PATH` and leave to trace a child of its own; it fails and says so without them.
+
+#![cfg(target_os = "linux")]
+#![forbid(unsafe_code)]
+
+use std::os::unix::process::ExitStatusExt as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use storage::{
+    Isolation, StorageBackend, StorageDescriptor, delete_sqlite_family, open_sqlite,
+    verify_sqlite_family_removed,
+};
+
+const DATABASE_ENV: &str = "EIDNARA_TEST_INTERRUPTED_LEASE_DATABASE";
+const CHILD_ROLE: &str = "a_process_opens_a_fresh_store";
+
+fn descriptor(database: &Path) -> StorageDescriptor {
+    StorageDescriptor {
+        module_id: "test-module".into(),
+        storage_namespace: "main".into(),
+        isolation: Isolation::Module,
+        backend: StorageBackend::Sqlite {
+            path: database.to_string_lossy().into_owned(),
+        },
+    }
+}
+
+#[test]
+#[ignore = "child role; the parent test launches it"]
+fn a_process_opens_a_fresh_store() {
+    let database = PathBuf::from(std::env::var_os(DATABASE_ENV).expect("the database"));
+    drop(open_sqlite(&descriptor(&database), "").expect("the first open"));
+}
+
+/// Kills a first open of `database` at its first rename, which is the lease file's, and returns the file it left.
+fn interrupt_the_first_open(database: &Path) -> PathBuf {
+    let root = database.parent().expect("the store's directory");
+    let entries = || -> Vec<PathBuf> {
+        (std::fs::read_dir(root).into_iter().flatten())
+            .map(|entry| entry.expect("a directory entry").path())
+            .collect()
+    };
+    let before = entries();
+    let status = Command::new("strace")
+        .args(["-f", "-qq", "-o", "/dev/null", "-e", "signal=none"])
+        .args(["-e", "trace=/^rename", "-e", "inject=/^rename:signal=KILL"])
+        .arg(std::env::current_exe().expect("this binary"))
+        .args(["--ignored", "--exact", CHILD_ROLE])
+        .env(DATABASE_ENV, database)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .expect("the test needs `strace` on the PATH");
+    assert_eq!(status.signal(), Some(9), "the child: {status:?}");
+    let mut left = entries();
+    left.retain(|path| !before.contains(path));
+    assert_eq!(left.len(), 1, "a kill at the rename leaves: {left:?}");
+    let left = left.remove(0);
+    assert_eq!(
+        std::fs::read(&left).expect("the file left"),
+        b"00000000000000000000"
+    );
+    assert!(left.extension().is_none_or(|end| end != "lease"));
+    left
+}
+
+#[test]
+fn a_removal_takes_the_temporary_lease_file_its_own_first_open_left_and_no_other() {
+    let root = std::env::temp_dir().join(format!("storage-interrupted-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let database = root.join("store.db");
+    let own = interrupt_the_first_open(&database);
+    let other = interrupt_the_first_open(&root.join("other.db"));
+
+    delete_sqlite_family(&descriptor(&database)).expect("the family is removed");
+    assert!(other.exists(), "another database's creation may still run");
+    std::fs::remove_file(&other).expect("the other database's file is cleared");
+    let removed = verify_sqlite_family_removed(&descriptor(&database));
+    assert!(removed.is_ok(), "{removed:?}; {} was left", own.display());
+    let _ = std::fs::remove_dir_all(&root);
+}
