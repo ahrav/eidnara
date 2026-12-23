@@ -135,10 +135,10 @@ a machine where a harness runs the product, let the harness make the first
 start. A running daemon keeps the harness closures it started with, and a
 daemon started by hand, as `eidnara daemon start` starts one, holds none. A
 `start` from a later session of a harness the daemon does not hold, with the
-same credentials and AWS source, answers `already_running` and copies nothing;
+same API keys and AWS profile, answers `already_running` and copies nothing;
 the session runs with the product on, and that harness's daemon-side model
 calls stay off until the daemon is stopped and a session of that harness
-starts it. A `start` with other credentials or another AWS source answers
+starts it. A `start` with other API keys or another AWS profile answers
 `harness_unavailable`, and that session runs with the product off until the
 daemon is stopped.
 

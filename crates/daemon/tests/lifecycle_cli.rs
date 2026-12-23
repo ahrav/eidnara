@@ -1400,18 +1400,78 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
     };
     let start = run(&data, &["start"]);
     assert_eq!(start.code, 1, "{} {}", start.stdout, start.stderr);
+    let refused = start.json();
     assert_result(
-        &start.json(),
+        &refused,
         "start",
         false,
         "stopped",
         "native_payload_invalid",
+    );
+    assert!(
+        refused["checks"]
+            .as_array()
+            .expect("checks")
+            .iter()
+            .any(|check| check["id"] == "artifact.current_generation"
+                && check["status"] == "fail"
+                && check["reason"] == "native_payload_invalid"),
+        "the refused start reports the failing generation check: {refused}"
     );
     janitor.active = false;
     assert!(
         retained.0.validate(&retained.1).is_ok(),
         "a start refused for its generation keeps every retained closure"
     );
+}
+
+/// Serve refuses a Ready snapshot whose digest this build does not qualify before it publishes, for either harness,
+/// and its log names the harness and the reason ahead of the stable startup error.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn serve_logs_why_it_refuses_an_unqualified_ready_snapshot() {
+    use host_runtime::generation::{CurrentProfile, GenerationStore};
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let started = run(
+        &data,
+        &[
+            "start",
+            "--payload-dir",
+            payload.to_str().expect("payload path"),
+        ],
+    );
+    assert_result(&started.json(), "start", true, "running", "started");
+    let stopped = run(&data, &["stop"]);
+    assert_eq!(stopped.code, 0);
+    janitor.active = false;
+    let store = GenerationStore::open_probe(Some(&data)).expect("store");
+    let Ok(CurrentProfile::Current(digest)) = store.expect("a staged generation").read_current()
+    else {
+        panic!("the start selected no generation");
+    };
+    for harness in ["opencode", "pi"] {
+        let mut envelope =
+            serde_json::json!({"schema": 3, "data_dir": data, "payload_manifest_digest": digest});
+        envelope[harness] =
+            serde_json::json!({"state": "ready", "manifest_sha256": "a".repeat(64)});
+        let served = run_with_envelope(&data, &["serve"], Some(&envelope));
+        assert_eq!(served.code, 1, "{}", served.stderr);
+        assert_eq!(
+            served.stderr,
+            format!(
+                "eidnara-host serve: ready {harness} harness closure refused: descriptor_invalid\n\
+                 eidnara-host serve: ready harness closure failed revalidation\n"
+            )
+        );
+    }
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]

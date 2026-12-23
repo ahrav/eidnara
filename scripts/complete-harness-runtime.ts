@@ -27,8 +27,9 @@ interface Manifest extends Record<string, unknown> {
 
 /** `directory` is the bundle directory, relative to the entrypoint's npm package root. `externals` are the npm
  * package names the closure pins, each an exact version in the package's `dependencies`. `exclude` names packages
- * the bundle imports and the closure omits, such as an optional native; each must fail resolution from the package
- * root. */
+ * the bundle imports and the closure omits, such as an optional native; no directory of an excluded name may stand
+ * in the `node_modules` directory of the package root or of any directory above it, where Node looks the name
+ * up. */
 export interface BundleSpec {
     directory: string;
     externals: string[];
@@ -287,7 +288,8 @@ export function completeRuntimeClosure(input: unknown, sourceRoots: Record<strin
                     pending.push(path);
                 } else if (entry.isFile()) {
                     pinFile(path, onModule && MODULE.test(entry.name)
-                        ? (bytes) => onModule(path, bytes.toString("utf8")) : undefined);
+                        ? (bytes) => onModule(path, bytes.toString("utf8")) : undefined,
+                    entry.name === "package.json" ? MAX_PACKAGE_JSON_BYTES : MAX_MEMBER_BYTES);
                 } else {
                     throw new Error(`Runtime member is not a regular file or directory: ${path}`);
                 }
@@ -329,6 +331,11 @@ export function completeRuntimeClosure(input: unknown, sourceRoots: Record<strin
         for (const specifier of scanSpecifiers(source, path)) {
             const found = classifySpecifier(specifier);
             if (found.kind === "relative") {
+                // An ES module import decodes a percent escape in its URL and a CommonJS require reads it as written,
+                // so a request that holds a percent sign names no one file for both.
+                if (specifier.includes("%")) {
+                    throw new Error(`${path} imports ${specifier}, which holds a percent sign`);
+                }
                 const target = posix.join(posix.dirname(path), specifier);
                 if (target !== bundleRoot && !target.startsWith(`${bundleRoot}/`)) {
                     throw new Error(`${path} imports ${specifier}, which leaves the bundle directory`);
@@ -341,8 +348,9 @@ export function completeRuntimeClosure(input: unknown, sourceRoots: Record<strin
             specifiers.get(found.name)?.add(specifier);
         }
     });
-    // Node loads an exact existing file before it tries an extension, a directory index or a directory's
-    // package.json, so a scanned relative request that names a pinned bundle file loads that file in the copy.
+    // For a relative request without a percent sign, a CommonJS require loads the exact existing file it spells before
+    // it tries an extension, a directory index or a directory's package.json, and an ES module import loads that
+    // file alone, so a scanned relative request that names a pinned bundle file loads that file in the copy.
     for (const { path, specifier, target } of relatives) {
         if (!visited.has(target)) {
             throw new Error(`${path} imports ${specifier}, which names no file of the bundle`);
@@ -371,11 +379,14 @@ export function completeRuntimeClosure(input: unknown, sourceRoots: Record<strin
         }
     }
     for (const name of [...exclude].sort()) {
-        const named = specifiers.get(name);
-        if (named === undefined) throw new Error(`The import scan did not find excluded ${name}`);
-        for (const specifier of named) {
-            const target = resolved(specifier);
-            if (target !== undefined) throw new Error(`Excluded ${specifier} resolves to ${target}`);
+        if (!specifiers.has(name)) throw new Error(`The import scan did not find excluded ${name}`);
+        for (let directory = join(realRoot, packageRoot); ; directory = posix.dirname(directory)) {
+            const candidate = join(directory, "node_modules", name);
+            if (posix.basename(directory) !== "node_modules"
+                && lstatSync(candidate, { throwIfNoEntry: false }) !== undefined) {
+                throw new Error(`Excluded ${name} is installed at ${candidate}`);
+            }
+            if (directory === posix.dirname(directory)) break;
         }
     }
     const pinnedExternals: string[] = [];

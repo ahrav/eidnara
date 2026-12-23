@@ -176,9 +176,9 @@ model, and a verified copy of the harness it runs model calls with.
 The gateway of the [portable contract](docs/portable-contract.md), `eidnara-host gateway`, connects to a daemon that
 runs and never starts one. On a machine where a harness runs the product, let the harness make the first start. A
 running daemon keeps the harness closures it started with, and a daemon started by hand, as `eidnara daemon start`
-starts one, holds none. A later session of a harness the daemon does not hold, with the same credentials and AWS
-source, joins it with the product on, and that harness's daemon-side model calls stay off until the daemon is
-stopped and a session of that harness starts it. A session with other credentials or another AWS source is refused
+starts one, holds none. A later session of a harness the daemon does not hold, with the same API keys and AWS
+profile, joins it with the product on, and that harness's daemon-side model calls stay off until the daemon is
+stopped and a session of that harness starts it. A session with other API keys or another AWS profile is refused
 with `harness_unavailable` and runs with the product off until the daemon is stopped.
 
 What a fresh install does:

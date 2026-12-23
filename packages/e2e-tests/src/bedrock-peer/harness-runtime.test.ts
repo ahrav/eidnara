@@ -1,6 +1,7 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import * as fs from "node:fs";
 import {
     chmodSync,
     existsSync,
@@ -178,7 +179,77 @@ test("a cache another user can write is refused", () => {
     chmodSync(cache, 0o777);
     expect(ensure).toThrow(`${cache} is writable by others or not owned by this user or root`);
     expect(spawnSync("chmod", ["1777", cache]).status).toBe(0);
-    expect(ensure).toThrow("must be a directory this user owns that no other user can write");
+    expect(ensure).toThrow("must be a directory this user owns with mode 0700");
+});
+
+test("the cache must have mode 0700, and a member's mode below it is not asked", () => {
+    const cache = scratch("pi-install-cache-");
+    const calls: string[] = [];
+    const ensure = () => ensurePiInstall({ cacheRoot: cache, manifest, install: installer(calls) });
+    const root = ensure();
+    chmodSync(join(root, ENTRY), 0o664);
+    chmodSync(cache, 0o755);
+    expect(ensure).toThrow(
+        `Pi install cache ${cache} must be a directory this user owns with mode 0700`,
+    );
+    chmodSync(cache, 0o700);
+    expect(ensure()).toBe(root);
+    expect(calls.length).toBe(1);
+});
+
+test("a link raced in at a cache component the run creates is refused before any install step", () => {
+    for (const raced of ["link", "directory"] as const) {
+        const base = scratch("pi-install-raced-");
+        const cache = join(base, "middle", "cache");
+        const target = join(base, "target");
+        mkdirSync(target, { mode: 0o755 });
+        const original = fs.mkdirSync;
+        const spy = spyOn(fs, "mkdirSync").mockImplementation(((
+            path: fs.PathLike,
+            options?: fs.Mode | fs.MakeDirectoryOptions | null,
+        ) => {
+            if (path === cache) {
+                if (raced === "link") symlinkSync(target, join(base, "middle"));
+                else original(join(base, "middle"), { mode: 0o755 });
+            }
+            return original(path, options);
+        }) as typeof fs.mkdirSync);
+        const calls: string[] = [];
+        try {
+            const ensure = () =>
+                ensurePiInstall({ cacheRoot: cache, manifest, install: installer(calls) });
+            if (raced === "link") {
+                expect(ensure).toThrow(`${join(base, "middle")} is a symbolic link`);
+                expect(calls.length).toBe(0);
+            } else {
+                expect(ensure()).toBe(join(cache, PREFIX_NAME, "lib"));
+                expect(calls.length).toBe(1);
+            }
+        } finally {
+            spy.mockRestore();
+        }
+    }
+});
+
+test("a cache named through a link resolves to its real directory, whose ancestors are checked", () => {
+    const base = scratch("pi-install-alias-");
+    const open = join(base, "open");
+    mkdirSync(join(open, "real"), { recursive: true, mode: 0o755 });
+    symlinkSync(join(open, "real"), join(base, "alias"));
+    const calls: string[] = [];
+    const ensure = (name: string) =>
+        ensurePiInstall({
+            cacheRoot: join(base, "alias", name),
+            manifest,
+            install: installer(calls),
+        });
+    expect(ensure("cache")).toBe(join(open, "real", "cache", PREFIX_NAME, "lib"));
+    chmodSync(open, 0o777);
+    const refusal = `${open} is writable by others or not owned by this user or root`;
+    expect(() => ensure("cache")).toThrow(refusal);
+    expect(() => ensure("cold")).toThrow(refusal);
+    expect(existsSync(join(open, "real", "cold"))).toBe(false);
+    expect(calls.length).toBe(1);
 });
 
 test("an install unlike its pins publishes nothing and names the file", () => {
@@ -189,7 +260,7 @@ test("an install unlike its pins publishes nothing and names the file", () => {
     expect(readdirSync(cache)).toEqual([]);
 });
 
-test("of two runs on a cold cache, the first rename publishes and the other run stops", async () => {
+test("of two runs on a cold cache, the first rename publishes and the other run takes it", async () => {
     const cache = scratch("pi-install-cache-");
     const signals = scratch("pi-install-signals-");
     const script = join(signals, "first.ts");
@@ -229,11 +300,8 @@ test("of two runs on a cold cache, the first rename publishes and the other run 
             new Response(first.stdout).text(),
             new Response(first.stderr).text(),
         ]);
-        expect(code).toBe(1);
-        expect(stdout).toBe("");
-        expect(stderr).toContain(
-            `Pi install ${join(cache, PREFIX_NAME)} appeared during this install; run again to use it`,
-        );
+        expect(code, stderr).toBe(0);
+        expect(stdout.trim()).toBe(second);
         expect(calls.length).toBe(1);
         expect(second).toBe(join(cache, PREFIX_NAME, "lib"));
         expect(readFileSync(join(second, ENTRY), "utf8")).toBe(BYTES);
@@ -243,6 +311,22 @@ test("of two runs on a cold cache, the first rename publishes and the other run 
         await first.exited;
     }
 }, 90_000);
+
+test("a run whose rename finds a prefix unlike its pins stops and names it", () => {
+    const cache = scratch("pi-install-cache-");
+    const prefix = join(cache, PREFIX_NAME);
+    expect(() =>
+        ensurePiInstall({
+            cacheRoot: cache,
+            manifest,
+            install: (stage) => {
+                installer([])(stage);
+                installer([], "changed\n")(prefix);
+            },
+        }),
+    ).toThrow(`Pi install ${prefix} is not whole (${ENTRY} unlike its pin); delete it`);
+    expect(readdirSync(cache)).toEqual([PREFIX_NAME]);
+});
 
 test("the Pi arm entrypoint is the file the closure pins as a pi process's bin", () => {
     const closure = JSON.parse(

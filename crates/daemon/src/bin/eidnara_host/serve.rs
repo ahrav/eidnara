@@ -311,20 +311,9 @@ impl LauncherEnvelope {
             credential_identities = previous.credential_identities.clone();
             aws_source = previous.aws_source.clone();
         }
-        let candidate_digests: BTreeSet<String> = [self.opencode.as_ref(), self.pi.as_ref()]
-            .into_iter()
-            .flatten()
-            .map(|candidate| candidate.manifest_sha256.clone())
-            .collect();
-        // A start that joins a running daemon keeps the harnesses of its committed selection: a candidate for a
-        // harness that selection does not hold is withheld here, before any copy, so that harness's daemon-side
-        // model calls read `descriptor_absent` until a fresh start. The withheld digest stays in
-        // `candidate_digests`, which keeps a retained copy of it out of the prune below.
         let joining = running && !require_previous_credentials && committed;
-        let opencode_source = self
-            .opencode
-            .filter(|_| !(joining && previous.opencode.is_none()));
-        let pi_source = self.pi.filter(|_| !(joining && previous.pi.is_none()));
+        let (opencode_source, pi_source, candidate_digests) =
+            join_candidates(self.opencode, self.pi, &previous, joining);
         let supplied_opencode = opencode_source.is_some();
         let supplied_pi = pi_source.is_some();
         // Trees the committed selection still cites may back a running backend, so the
@@ -392,6 +381,30 @@ impl LauncherEnvelope {
             changed,
         })
     }
+}
+
+/// A start that joins a running daemon keeps the harnesses of its committed selection: a candidate for a harness that
+/// selection does not hold is withheld here, before any copy, so that harness's daemon-side model calls read
+/// `descriptor_absent` until a fresh start. The returned digests are those of every supplied candidate, withheld or
+/// not, so the prune keeps a retained copy of a withheld digest.
+fn join_candidates(
+    opencode: Option<HarnessCandidate>,
+    pi: Option<HarnessCandidate>,
+    previous: &HarnessSelection,
+    joining: bool,
+) -> (
+    Option<HarnessCandidate>,
+    Option<HarnessCandidate>,
+    BTreeSet<String>,
+) {
+    let digests = [opencode.as_ref(), pi.as_ref()]
+        .into_iter()
+        .flatten()
+        .map(|candidate| candidate.manifest_sha256.clone())
+        .collect();
+    let opencode = opencode.filter(|_| !(joining && previous.opencode.is_none()));
+    let pi = pi.filter(|_| !(joining && previous.pi.is_none()));
+    (opencode, pi, digests)
 }
 
 fn merge_selection(
@@ -985,8 +998,11 @@ fn harness_backend(
     let ready = |snapshot: Option<&HarnessSnapshot>| {
         matches!(snapshot, Some(HarnessSnapshot::Ready { .. }))
     };
-    let degraded = |snapshot: Option<&HarnessSnapshot>, reason: &'static str| {
+    let degraded = |harness: &str, snapshot: Option<&HarnessSnapshot>, reason: &'static str| {
         if ready(snapshot) {
+            log_cause(&format_args!(
+                "ready {harness} harness closure refused: {reason}"
+            ));
             Err("ready harness closure failed revalidation")
         } else {
             Ok(unavailable(reason))
@@ -1006,9 +1022,9 @@ fn harness_backend(
                     )
                     .with_aws_source(aws.cloned()),
                 ),
-                None => degraded(envelope.opencode.as_ref(), "closure_incomplete")?,
+                None => degraded("opencode", envelope.opencode.as_ref(), "closure_incomplete")?,
             },
-            Err(reason) => degraded(envelope.opencode.as_ref(), reason)?,
+            Err(reason) => degraded("opencode", envelope.opencode.as_ref(), reason)?,
         };
     let pi: Arc<dyn LlmExecutionBackend> =
         match open_snapshot(envelope.pi.as_ref(), "pi", store.as_ref()) {
@@ -1031,10 +1047,10 @@ fn harness_backend(
                             .with_aws_source(aws.cloned()),
                         )
                     }
-                    _ => degraded(envelope.pi.as_ref(), "closure_incomplete")?,
+                    _ => degraded("pi", envelope.pi.as_ref(), "closure_incomplete")?,
                 }
             }
-            Err(reason) => degraded(envelope.pi.as_ref(), reason)?,
+            Err(reason) => degraded("pi", envelope.pi.as_ref(), reason)?,
         };
     Ok(HarnessDispatchBackend::new(opencode, pi))
 }
@@ -2499,6 +2515,83 @@ mod tests {
                 }],
             },
             source_roots: BTreeMap::from([("install".to_owned(), source.to_path_buf())]),
+        }
+    }
+
+    /// A join against a selection that holds one harness keeps the candidate for that harness and withholds the
+    /// other's, in both directions. The prune, protecting what `prepare` protects, keeps the retained copy of the
+    /// withheld digest and removes an unrelated tree.
+    #[test]
+    fn join_candidates_withhold_the_unselected_harness_and_protect_its_digest() {
+        let root = tempfile::tempdir().expect("closure root");
+        let closure_root = root.path().join("closures");
+        std::fs::create_dir_all(&closure_root).expect("closure root");
+        std::fs::set_permissions(&closure_root, std::fs::Permissions::from_mode(0o700))
+            .expect("closure root mode");
+        let store = HarnessClosureStore::open(&closure_root).expect("closure store");
+        let retain = |name: &str, harness: &str| {
+            let mut candidate = executable_closure_candidate(&root.path().join(name));
+            candidate.manifest.harness = harness.to_owned();
+            candidate.manifest.package = name.to_owned();
+            store
+                .materialize(&candidate, &BTreeSet::new())
+                .expect("closure materializes")
+                .digest()
+                .to_owned()
+        };
+        let offer = |digest: &str| HarnessCandidate {
+            manifest_sha256: digest.to_owned(),
+            source_roots: BTreeMap::new(),
+        };
+        let digest = |candidate: Option<HarnessCandidate>| candidate.map(|c| c.manifest_sha256);
+        for (selected, withheld) in [("opencode", "pi"), ("pi", "opencode")] {
+            let kept = retain(&format!("{selected}-selected"), selected);
+            let retained = retain(&format!("{withheld}-retained"), withheld);
+            let unrelated = retain(&format!("{selected}-unrelated"), selected);
+            let previous = HarnessSelection {
+                opencode: (selected == "opencode").then(|| kept.clone()),
+                pi: (selected == "pi").then(|| kept.clone()),
+                ..HarnessSelection::default()
+            };
+            let (opencode_offer, pi_offer) = if selected == "opencode" {
+                (&kept, &retained)
+            } else {
+                (&retained, &kept)
+            };
+            let (opencode, pi, mut protected) = join_candidates(
+                Some(offer(opencode_offer)),
+                Some(offer(pi_offer)),
+                &previous,
+                true,
+            );
+            let (expect_opencode, expect_pi) = if selected == "opencode" {
+                (Some(kept.clone()), None)
+            } else {
+                (None, Some(kept.clone()))
+            };
+            assert_eq!(digest(opencode), expect_opencode, "{selected} selected");
+            assert_eq!(digest(pi), expect_pi, "{selected} selected");
+            protected.extend(previous.opencode.iter().chain(previous.pi.iter()).cloned());
+            store.prune(&protected).expect("prune");
+            assert!(store.validate(&kept).is_ok(), "the selected tree stays");
+            assert!(
+                store.validate(&retained).is_ok(),
+                "the retained copy of the withheld {withheld} digest outlives the prune"
+            );
+            assert!(
+                store.validate(&unrelated).is_err(),
+                "the prune removes a tree nothing protects"
+            );
+            let (opencode, pi, _) = join_candidates(
+                Some(offer(opencode_offer)),
+                Some(offer(pi_offer)),
+                &previous,
+                false,
+            );
+            assert!(
+                opencode.is_some() && pi.is_some(),
+                "a start that does not join withholds nothing"
+            );
         }
     }
 

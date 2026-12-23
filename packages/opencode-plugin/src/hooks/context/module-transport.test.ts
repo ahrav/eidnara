@@ -1556,6 +1556,7 @@ describe("managed startup envelope harness closures", () => {
                     NODE_ENV: "production",
                     TMPDIR: root,
                     EIDNARA_LOG_PATH: logPath,
+                    EIDNARA_LOG_LEVEL: "info",
                 },
                 stdout: "pipe",
                 stderr: "pipe",

@@ -14,7 +14,7 @@ import {
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import lock from "../../../../release/production-inputs.lock.json";
-import { realDirectory, requireTrustedAncestors } from "../atomic-publish";
+import { realDirectory, requireOwnedPath, requireTrustedAncestors } from "../atomic-publish";
 import type { BedrockCredentials } from "./sigv4";
 
 const REPO_ROOT = join(import.meta.dir, "../../../..");
@@ -166,28 +166,36 @@ function ownerPrivateDirectory(path: string): boolean {
 
 /**
  * `options.cacheRoot` defaults to `eidnara/e2e` under an absolute `XDG_CACHE_HOME` or under `~/.cache`.
- * `ensurePiInstall` canonicalizes the cache path and checks its ancestors before and after creating the cache
- * directory. The cache and the install prefix must be directories this user owns with group and other write bits
- * clear. The closure digest names the install prefix. When the prefix is absent, `ensurePiInstall` installs into a
- * staging directory, checks the staged files against the `pi-install` pins, and renames the staging directory to the
- * prefix when the pins match. `ensurePiInstall` reuses an existing prefix that meets the ownership and permission
- * requirements and whose pins match; otherwise the error names the prefix to delete before retrying. The returned
- * `lib` directory is the closure's `pi-install` source root.
+ * `ensurePiInstall` canonicalizes the cache path, checks its ancestors before and after creating the cache directory,
+ * and requires each component it created to be this user's directory. The cache must be this user's directory with
+ * mode 0700, which grants traversal to the owner alone. The closure digest names the install prefix. When the
+ * prefix is absent, `ensurePiInstall` installs into a staging directory, checks the staged files against the
+ * `pi-install` pins, and renames the staging directory to the prefix when the pins match. The rename also replaces an
+ * empty directory that appears at the prefix during the install. `ensurePiInstall` reuses an existing prefix, or one
+ * another run renamed into place first, when it is this user's directory closed to other users' writes and its pins
+ * match; otherwise the error names the prefix to delete before retrying. The returned `lib` directory is the
+ * closure's `pi-install` source root.
  */
 export function ensurePiInstall(options: PiInstallOptions = {}): string {
     const pi = options.manifest ?? readManifest(PI_MANIFEST);
     const cache = realDirectory(options.cacheRoot ?? defaultPiInstallCache());
+    let existing = cache;
+    while (lstatSync(existing, { throwIfNoEntry: false }) === undefined)
+        existing = dirname(existing);
+    if (lstatSync(existing).isSymbolicLink()) throw new Error(`${existing} is a symbolic link`);
     requireTrustedAncestors(cache);
     mkdirSync(cache, { recursive: true, mode: 0o700 });
     requireTrustedAncestors(cache);
-    if (!ownerPrivateDirectory(cache)) {
+    requireOwnedPath(cache, existing);
+    const owned = lstatSync(cache);
+    if (owned.uid !== process.getuid?.() || (owned.mode & 0o777) !== 0o700) {
         throw new Error(
-            `Pi install cache ${cache} must be a directory this user owns that no other user can write`,
+            `Pi install cache ${cache} must be a directory this user owns with mode 0700`,
         );
     }
     const prefix = join(cache, `pi-${lock.harnesses.pi.closure.sha256}`);
     const root = join(prefix, "lib");
-    if (lstatSync(prefix, { throwIfNoEntry: false }) !== undefined) {
+    const standing = (): string => {
         let mismatch: string | undefined;
         try {
             mismatch = ownerPrivateDirectory(prefix)
@@ -198,7 +206,8 @@ export function ensurePiInstall(options: PiInstallOptions = {}): string {
         }
         if (mismatch === undefined) return root;
         throw new Error(`Pi install ${prefix} is not whole (${mismatch}); delete it and run again`);
-    }
+    };
+    if (lstatSync(prefix, { throwIfNoEntry: false }) !== undefined) return standing();
     const stage = mkdtempSync(`${prefix}.stage-`);
     try {
         (options.install ?? npmGlobalInstall)(stage, pi);
@@ -211,9 +220,7 @@ export function ensurePiInstall(options: PiInstallOptions = {}): string {
         } catch (error) {
             const code = (error as NodeJS.ErrnoException).code;
             if (code !== "ENOTEMPTY" && code !== "EEXIST") throw error;
-            throw new Error(
-                `Pi install ${prefix} appeared during this install; run again to use it`,
-            );
+            return standing();
         }
         return root;
     } finally {
@@ -235,18 +242,18 @@ export function piClosureEntrypoint(
  */
 function piInstallMismatch(pi: ClosureManifest, root: string): string | undefined {
     const checked = new Set<string>();
-    const realDirectory = (path: string): boolean => {
+    const isRealDirectory = (path: string): boolean => {
         if (checked.has(path)) return true;
         const real = lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
         if (real) checked.add(path);
         return real;
     };
-    if (!realDirectory(root)) return "no real install directory";
+    if (!isRealDirectory(root)) return "no real install directory";
     for (const node of pi.nodes.filter((candidate) => candidate.source_root === "pi-install")) {
         let directory = root;
         for (const part of node.source_path.split("/").slice(0, -1)) {
             directory = join(directory, part);
-            if (!realDirectory(directory))
+            if (!isRealDirectory(directory))
                 return `${node.source_path} below a missing or linked directory`;
         }
         const path = join(root, node.source_path);

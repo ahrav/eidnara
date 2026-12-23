@@ -219,7 +219,7 @@ test("refuses an external whose bytes the package's exact pin does not fix", () 
     expect(() => missing.complete()).toThrow(`External helper does not resolve from ${PACKAGE}`);
 });
 
-test("refuses a scanned package unless it is a named external or an exclusion Node cannot resolve", () => {
+test("refuses a scanned package unless it is a named external or an exclusion no node_modules on the way up holds", () => {
     const f = bundleFixture();
     f.write(`${PACKAGE}/dist/bundle/chunks/optional.cjs`,
         "try { require('bufferutil'); } catch {}\nconst load = () => import('kerberos');\n");
@@ -240,7 +240,15 @@ test("refuses a scanned package unless it is a named external or an exclusion No
     installed.writeJson("node_modules/kerberos/package.json", { name:"kerberos", version:"2.0.0", main:"index.js" });
     installed.write("node_modules/kerberos/index.js", "module.exports = {};\n");
     expect(() => installed.complete(installed.manifest, { exclude:["kerberos"] }))
-        .toThrow(`Excluded kerberos resolves to ${join(installed.root,"node_modules/kerberos/index.js")}`);
+        .toThrow(`Excluded kerberos is installed at ${join(installed.root,"node_modules/kerberos")}`);
+    const importOnly = bundleFixture();
+    importOnly.write(importOnly.entry, "import('kerberos').then((loaded) => console.log(loaded.default));\n");
+    importOnly.writeJson(`${PACKAGE}/node_modules/kerberos/package.json`,
+        { name:"kerberos", version:"2.0.0", exports:{ import:"./index.mjs" } });
+    importOnly.write(`${PACKAGE}/node_modules/kerberos/index.mjs`, "export default 'imported';\n");
+    expect(run(importOnly.root, importOnly.entry).stdout.trim()).toBe("imported");
+    expect(() => importOnly.complete(importOnly.skeleton(), { exclude:["kerberos"] }))
+        .toThrow(`Excluded kerberos is installed at ${join(importOnly.root,`${PACKAGE}/node_modules/kerberos`)}`);
 });
 
 test("reads import specifiers from parsed syntax and classifies them as Node loads them", () => {
@@ -338,6 +346,14 @@ test("refuses links, non-regular members, nested node_modules and paths the clos
         { name:"helper", version:"1.2.3", exports:{ "./other":"./index.js" }, padding:"x".repeat(1024 * 1024) });
     expect(() => large.complete())
         .toThrow(`Runtime member exceeds 1048576 bytes: ${PACKAGE}/node_modules/helper/package.json`);
+    const nestedMetadata = (padding: string) => {
+        const f = bundleFixture();
+        f.writeJson(`${PACKAGE}/node_modules/helper/sub/package.json`, { main:"../index.js", padding });
+        return () => f.complete();
+    };
+    expect(nestedMetadata("")().externals).toEqual(["helper@1.2.3"]);
+    expect(nestedMetadata("x".repeat(1024 * 1024)))
+        .toThrow(`Runtime member exceeds 1048576 bytes: ${PACKAGE}/node_modules/helper/sub/package.json`);
     const backslash = bundleFixture();
     backslash.write(`${PACKAGE}/dist/bundle/a\\b.js`, "module.exports = 0;\n");
     expect(() => backslash.complete()).toThrow("Runtime member path is not a closure path");
@@ -401,6 +417,34 @@ test("refuses a relative import that leaves the bundle and a package.json betwee
         sha256:createHash("sha256").update(bytes).digest("hex"), dependencies:[] }];
     expect(() => scoped.complete(skeleton))
         .toThrow(`package.json between the bundle and the package root: ${PACKAGE}/dist`);
+});
+
+test("refuses a relative request that holds a percent sign, which an ES module import decodes", () => {
+    const esm = (source: string) => {
+        const f = bundleFixture();
+        const entry = `${PACKAGE}/dist/bundle/cli.mjs`;
+        f.writeJson(`${PACKAGE}/package.json`, { name:"@sample/cli", version:"1.0.0",
+            bin:{ sample:"dist/bundle/cli.mjs" }, dependencies:{ helper:"1.2.3" } });
+        f.write(`${PACKAGE}/dist/bundle/%2e%2e/leaf.mjs`, "export default 'decoy';\n");
+        f.write(`${PACKAGE}/dist/leaf.mjs`, "export default 'outside';\n");
+        f.write(`${PACKAGE}/dist/bundle/inner.mjs`, "export default 'inner';\n");
+        f.write(entry, source);
+        const bytes = readFileSync(join(f.root,entry));
+        const skeleton = { ...f.skeleton(), entrypoint:entry };
+        skeleton.nodes = [...skeleton.nodes.filter((node) => node.kind === "interpreter"), { path:entry,
+            source_path:entry, source_root:"install", kind:"module", mode:0o600, size_bytes:bytes.length,
+            sha256:createHash("sha256").update(bytes).digest("hex"), dependencies:[] }];
+        return { f, entry, complete:() => f.complete(skeleton) };
+    };
+    for (const source of ["import leaf from './%2e%2e/leaf.mjs';\nconsole.log(leaf);\n",
+        "const leaf = await import('./%2e%2e/leaf.mjs');\nconsole.log(leaf.default);\n"]) {
+        const escaping = esm(source);
+        expect(run(escaping.f.root, escaping.entry).stdout.trim()).toBe("outside");
+        expect(escaping.complete)
+            .toThrow(`${escaping.entry} imports ./%2e%2e/leaf.mjs, which holds a percent sign`);
+    }
+    const inner = esm("import inner from './inner.mjs';\nconsole.log(inner);\n");
+    expect(run(copyRuntime(inner.f.root, inner.complete().manifest), inner.entry).stdout.trim()).toBe("inner");
 });
 
 test("refuses an external whose lookup entry is a link, and accepts the same hoisted install without it", () => {
