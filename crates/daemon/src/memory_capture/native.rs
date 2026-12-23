@@ -1581,19 +1581,23 @@ impl CaptureWork {
         }
         let mut repeats = vec![Vec::new(); settled.len()];
         for (at, (memories, _)) in settled.iter().enumerate() {
-            // A statement a reading named repeats the row it would name as its
-            // copy ([`join_read_statements`]), unless its source claims that row.
+            // A source repeats the rows its plan would name as copies: those its
+            // memories name and those of the statements a reading named that
+            // join them ([`join_read_statements`]), a row it claims left out.
             let (index, job) = &accepted[at];
             let whole = super::states_whole_message(job);
-            let read = reads[at].0.iter().filter_map(|statement| {
-                let label = super::quotation_attribution(true, statement.speaker);
-                let mut statement = statement.clone();
-                statement.content = format!("{label}: {}", statement.quote);
-                class_copy(&plan.existing, whole, &proses[*index], &statement)
-            });
-            let read = read.filter(|row| !claimed[at].contains(row));
-            let proposed = (memories.iter()).flat_map(|memory| memory.duplicate_of.clone());
-            repeats[at].extend(proposed.chain(read));
+            let (prose, read) = (&proses[*index], reads[at].0.clone());
+            let rows = [plan.existing.as_slice(), &[]];
+            let joined = join_read_statements(
+                &job.text,
+                whole,
+                prose,
+                memories.clone(),
+                read,
+                rows,
+                &claimed[at],
+            );
+            repeats[at].extend(joined.into_iter().filter_map(|memory| memory.duplicate_of));
         }
         let mut sources: Vec<_> = (accepted.into_iter().zip(settled).zip(reads))
             .zip(own.into_iter().zip(&gave_way))

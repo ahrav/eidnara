@@ -15971,6 +15971,84 @@ async fn a_read_statement_of_a_row_its_source_replaces_adds_no_wait() {
     );
 }
 
+/// A statement a reading named that its source's own memory already
+/// delivers joins nothing, names no copy and so adds no wait. Stored: the
+/// release day, the package manager and the integration rule. One batch of
+/// a question about the package manager whose message says the release day
+/// again and, with those words, asks about the rule; a question about the
+/// release day; and a correction of the package manager whose message says
+/// the release day again, which the extractor quotes whole with no link and
+/// the reading names too. The first message gave way to the correction and
+/// follows it; the correction waits for nothing, since its plan names no
+/// copy of the release day. So the first message freezes ahead of the later
+/// question, while the release day stands as it was, and every source
+/// commits, as in message order; the question then contests the release day.
+#[tokio::test]
+async fn a_read_statement_its_source_already_delivers_adds_no_wait() {
+    let yarn = "Use yarn for installs in this repository.";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [
+        ("m0", "user", THURSDAY),
+        ("m1", "user", PNPM),
+        ("m9", "user", INTEGRATION_RULE),
+    ];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let reading = DaemonConfig {
+        statement_reading: crate::config::StatementReadingConfig {
+            enabled: true,
+            ..Default::default()
+        },
+        ..capture_config()
+    };
+    bind(&handler, SECOND, &project, "s2", reading);
+    let (first, last) = (
+        format!("{ASKED_PNPM} {THURSDAY}"),
+        format!("{yarn} {THURSDAY}"),
+    );
+    let messages = [
+        ("m2", "user", first.as_str()),
+        ("m3", "user", DOUBTED_THURSDAY),
+        ("m4", "user", last.as_str()),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    let read = |message: &str| {
+        if message == last {
+            vec![THURSDAY]
+        } else {
+            Vec::new()
+        }
+    };
+    let extract = |text: &str, existing: &[Value]| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        let asking = |quote: &str, target: &str| Extracted {
+            contests: id(target),
+            ..fact(quote)
+        };
+        if text == last {
+            return vec![replacing(yarn, &id(PNPM)[0]), fact(THURSDAY)];
+        }
+        if text == DOUBTED_THURSDAY {
+            return vec![asking(DOUBTED_THURSDAY, THURSDAY)];
+        }
+        vec![
+            asking(ASKED_PNPM, PNPM),
+            Extracted {
+                duplicate_of: id(THURSDAY).into_iter().next(),
+                ..asking(THURSDAY, INTEGRATION_RULE)
+            },
+        ]
+    };
+    drain_read(&handler, SECOND, "s2", &messages, read, extract).await;
+    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert_eq!(outcomes, vec![(true, 1, 0, None); 3], "{block}");
+    let line = line_of(&block, &stated(THURSDAY));
+    assert!(
+        line.ends_with(&format!(": \"{}\")", stated(DOUBTED_THURSDAY))),
+        "the question contests the release day: {block}"
+    );
+}
+
 /// A read statement is left out behind a later message's contest of its
 /// row, also where that contest left the row as it stood. The release day
 /// stands contested by a doubt. A question about the package manager whose
