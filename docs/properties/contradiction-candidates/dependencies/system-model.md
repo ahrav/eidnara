@@ -227,7 +227,7 @@ C9 `source_capture.rs:3`: "The response bytes never wait on the kernel or the
 job"; single publication slot; at most one screened batch under a 5 s budget.
 C10 `source_capture.rs:7`: counters carry a closed vocabulary, never unit text.
 C11 `storage/AGENTS.md`: single baseline; reject mismatches.
-`memory-reviewer-operations.md:104-106`, `:253-259`: a store at another
+`memory-reviewer-operations.md:163-165`, `:311-318`: a store at another
 baseline refuses to open; the activation gate binds `memstore_baseline_digest`.
 C12 `local_file.rs:240`: owners first, evidence second; cited evidence kept;
 descriptors retired.
