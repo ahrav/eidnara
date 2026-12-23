@@ -1024,9 +1024,10 @@ Open questions:
    conversation, or commits are found". `packages/docs/src/content/docs/reference/configuration.md:119-120`
    repeats both. Line 200 of the source repository's `README.md` at `e447c927` (this
    repository's root README holds no such text) says it "run[s] a background
-   `eidnara_search` each turn". This repository's root README describes the hint
-   at `README.md:224` as "a search hint beside a user message when a stored memory
-   matches it".
+   `eidnara_search` each turn". This repository's root README described the hint
+   as "a search hint beside a user message when a stored memory matches it".
+   Closed for those texts by owner-queue row 139: both schema descriptions and
+   `README.md:250` name the session's own folded history.
    Code side: `run_user_hint_lexical_search` (`transform.rs:8843-8961`) reads
    exactly one source, `store.load_history_segment_candidates` (`:8866`), and scores
    it with a local inverse-document-frequency sum (`:8898-8946`). No note table

@@ -1,27 +1,24 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
     resolveEidnaraProjectConfigPath,
 } from "@eidnara/opencode/config/config-paths";
-import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
 import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { loadPiConfig } from "@eidnara/pi/config";
-import { stringify as stringifyJsonc } from "comment-json";
 import { OmpAdapter } from "../adapters/omp";
 import type { PluginEntryResult } from "../adapters/types";
-import { writeFileAtomic } from "../lib/atomic-write";
 import { collectPiHistorySummarizerDumps, collectPiRecentSessions } from "../lib/diagnostics-pi";
 import { displayedProjectPath, projectModeOverrides, readEidnaraModes } from "../lib/eidnara-modes";
 import { writeNewFile } from "../lib/fs-utils";
 import { describeHistorySummarizerDumps } from "../lib/history_summarizer-dumps";
 import { capBodyToGithubLimit } from "../lib/issue-body";
-import { readJsoncLenient } from "../lib/jsonc-config";
+import { readJsoncLenient, writeEmptyUserConfig } from "../lib/jsonc-config";
 import {
     detectOmpBinary,
     getOmpSetting,
@@ -169,6 +166,11 @@ async function runHealthChecks(options: {
         writeUserConfig: false,
         hostSupported: true,
     };
+    // Looked for ahead of the read below, and again behind OMP's answers. A plan that was made while
+    // there was no file ends at the write, also where a file has appeared by the second look.
+    const userConfigBase = eidnaraUserConfigBasePath();
+    if (userConfigBase !== undefined)
+        repairPlan.writeUserConfig = detectConfigFile(userConfigBase).format === "none";
     const eidnara = readEidnaraModes(getSharedUserConfigPath());
     // The project parse check below reports an `unreadable` project config as a failure.
     if (
@@ -294,7 +296,6 @@ async function runHealthChecks(options: {
 
     // Both `.jsonc` and `.json` are loadable config files, and `.jsonc` wins
     // when both exist, so a default `.jsonc` must not be written next to a `.json`.
-    const userConfigBase = eidnaraUserConfigBasePath();
     const projectConfig = detectConfigFile(eidnaraProjectConfigBasePath(options.cwd));
     if (userConfigBase === undefined) {
         // No absolute `HOME` or `XDG_CONFIG_HOME`: there is no user tier to check or create.
@@ -407,15 +408,6 @@ async function runHealthChecks(options: {
     };
 }
 
-function writeDefaultConfig(path: string): void {
-    mkdirSync(dirname(path), { recursive: true });
-    const config = {
-        $schema: "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
-        ...EidnaraConfigSchema.parse({}),
-    };
-    writeFileAtomic(path, `${stringifyJsonc(config, null, 2)}\n`);
-}
-
 interface RepairOutcome {
     fixed: number;
     /** Repairs that were attempted and did not take; the doctor exits non-zero when any did. */
@@ -432,16 +424,20 @@ async function repair(
     let failed = 0;
     const userConfigBase = eidnaraUserConfigBasePath();
     const userConfig = userConfigBase === undefined ? null : detectConfigFile(userConfigBase);
-    if (plan.writeUserConfig && userConfig !== null && userConfig.format === "none") {
+    if (plan.writeUserConfig && userConfig !== null) {
         try {
-            writeDefaultConfig(userConfig.path);
+            if (userConfig.format !== "none") throw new Error("a file has appeared there");
+            writeEmptyUserConfig(userConfig.path);
             prompts.log.success(`Wrote default Eidnara config to ${userConfig.path}`);
             fixed += 1;
         } catch (error) {
             failed += 1;
             prompts.log.error(
-                `Could not write default Eidnara config to ${userConfig.path}: ${error instanceof Error ? error.message : String(error)}`,
+                `Could not write default Eidnara config to ${userConfig.path}: ${error instanceof Error ? error.message : String(error)}. OMP's own settings stay as they are; run doctor again.`,
             );
+            // The plan was made for a user without a configuration. The file that stands there now can
+            // turn Eidnara's memory off, and OMP's own must then stay on.
+            return { fixed, failed };
         }
     }
     const omp = deps.detectOmpBinary();
