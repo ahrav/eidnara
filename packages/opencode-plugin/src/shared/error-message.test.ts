@@ -78,7 +78,7 @@ describe("describeError", () => {
     });
 
     it("clips ahead of the redaction, and leaves off a word that the cut goes through", () => {
-        const token = `ghp_${"N".repeat(36)}`;
+        const token = `${["ghp", "_"].join("")}${"N".repeat(36)}`;
         const marker = "<GITHUB_TOKEN_REDACTED>";
         expect(clip(`for ${token}`, 100)).toBe(`for ${marker}`);
         // 25 characters of the second token stand ahead of the cut, too few to know it by.

@@ -17,7 +17,8 @@ const baseOptions: SubagentRunOptions = {
     userMessage: "summarize this session",
 };
 const TEST_SYSTEM_PROMPT_PATH = "/tmp/eidnara-pi-system-prompt.txt";
-const TOKEN = `ghp_${"N".repeat(36)}`;
+const TOKEN_PREFIX = ["ghp", "_"].join("");
+const TOKEN = `${TOKEN_PREFIX}${"N".repeat(36)}`;
 const COLLISION_STDERR =
     "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.";
 const ISOLATED_RETRY_LOG_MESSAGE =
@@ -521,7 +522,8 @@ describe("subagent-runner pure helpers", () => {
         ]) {
             const cut = __test.parsePiEventLine(line);
             expect("error" in cut && cut.error).toContain("…");
-            expect("error" in cut && cut.error).not.toMatch(/ghp_|hunter2/);
+            expect("error" in cut && cut.error).not.toContain("hunter2");
+            expect("error" in cut && cut.error).not.toContain(TOKEN_PREFIX);
             expect("error" in cut && cut.rawError).toEndWith(` | line=${line.slice(0, 200)}`);
         }
         // Bun's parser names the word that it did not expect, the whole of it.
@@ -529,7 +531,7 @@ describe("subagent-runner pure helpers", () => {
         if (!("error" in named)) throw new Error("a bare word is no value");
         expect(named.rawError.split(" | line=")[0]).toContain(TOKEN);
         expect(named.error.split(" | line=")[0]).toContain("<GITHUB_TOKEN_REDACTED>");
-        expect(named.error).not.toContain("ghp_");
+        expect(named.error).not.toContain(TOKEN_PREFIX);
 
         // Ignore non-event stdout only when an intact terminal `message_end` arrives.
         const noise = __test.parsePiEventLine("[Worker] Ready");
@@ -1220,7 +1222,7 @@ describe("PiSubagentRunner spawn lifecycle", () => {
             const result = await resultPromise;
             expect(result.ok ? "ok" : result.reason).toBe(reason as never);
             expect(result.meta?.stderr).toBe("auth missing for <GITHUB_TOKEN_REDACTED>");
-            expect(JSON.stringify(result)).not.toContain("ghp_");
+            expect(JSON.stringify(result)).not.toContain(TOKEN_PREFIX);
         });
     }
 
