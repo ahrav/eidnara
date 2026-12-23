@@ -400,7 +400,9 @@ export class PiSubagentRunner implements SubagentRunner {
         // provider-form, extension-isolation, and fallback spawn, not only the last one.
         const startTime = Date.now();
         const result = await this.runModelChain(options, startTime);
-        return { ...result, durationMs: Date.now() - startTime };
+        // The same object: `RAW_OUTPUT` knows the child's output by it.
+        result.durationMs = Date.now() - startTime;
+        return result;
     }
 
     /**
