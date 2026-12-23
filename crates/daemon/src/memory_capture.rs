@@ -2128,7 +2128,7 @@ impl HandlerCore {
     /// and a message is a source only when its wire role and its own row's role
     /// are both `assistant`: a row's role does not show who composed a `user`
     /// entry's text, and Pi stores a prompt template's body as one. The Pi plugin
-    /// offers what the user typed. A request of another serializer profile, one that
+    /// alone offers the user's text, and its `userTyped: false` marks a row whose text it does not offer as the user's. A request of another serializer profile, one that
     /// carries no rows, and one whose rows and messages differ in number
     /// each yield no source. OpenCode marks synthetic text per part (`@file` contents,
     /// reminders) and that flag is not carried on the wire, so only the OpenCode
