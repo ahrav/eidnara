@@ -321,6 +321,7 @@ test("a run whose rename finds a prefix unlike its pins stops and names it", () 
             manifest,
             install: (stage) => {
                 installer([])(stage);
+                mkdirSync(prefix, { mode: 0o700 });
                 installer([], "changed\n")(prefix);
             },
         }),

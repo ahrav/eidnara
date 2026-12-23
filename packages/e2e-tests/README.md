@@ -182,8 +182,8 @@ resolving to the `opencode.exe` the OpenCode release closure pins), `node`
 on `PATH` matching the Pi closure's interpreter pin, and `npm` with registry
 access: the first run installs `@earendil-works/pi-coding-agent` at the
 pinned version with `npm install --global` into `eidnara/e2e` under
-`$XDG_CACHE_HOME` (or `~/.cache`), a directory the invoking user owns that no
-other user can write. The release closure pins the package's `package.json`,
+`$XDG_CACHE_HOME` (or `~/.cache`), a directory the invoking user owns with
+mode `0700`. The release closure pins the package's `package.json`,
 its `dist/bundle/`, and three packages beside the bundle (`jiti`, `typebox`,
 `@silvia-odwyer/photon-node`), each an exact version in the package's
 `dependencies`, at the paths a global install gives them under the package's
