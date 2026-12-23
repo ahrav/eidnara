@@ -31356,4 +31356,71 @@ pub(crate) mod tests {
             "tag_mint_tokenized_bytes must equal the bytes the tokenizer received"
         );
     }
+
+    /// A harness can leave `eidnara_reduce` out of a session that folds, from its first pass or behind
+    /// passes that had it. Its tool results are then served as they came, also where the store holds
+    /// marks and a reminder for them.
+    #[test]
+    fn a_folding_session_without_the_reduce_tool_renders_no_advice_to_reduce() {
+        let huge = "word ".repeat(40_000);
+        let open = |dir: &tempfile::TempDir| {
+            let s = store(dir.path());
+            s.replace_history_segments("ses", &[comp(1, 1, 1, "covered", "SUMMARY")])
+                .unwrap();
+            s
+        };
+        // Both results as one pass serves them, with a short word in the place of the long output.
+        let results = |s: &MemoryStore, tool_present: bool| {
+            let mut request = profile_req(
+                SerializerProfile::Pi,
+                "ses",
+                "cfg0",
+                vec![
+                    item("covered", 1, "covered"),
+                    assistant_tool_call("call1", 2, "c1"),
+                    tool_result("result1", 3, "c1", &huge),
+                    assistant_tool_call("call2", 4, "c2"),
+                    tool_result("result2", 5, "c2", &huge),
+                ],
+            );
+            request.tool_present = tool_present;
+            request.protected_tags = 0;
+            // A nearly full window would drop both results in a later pass, and the advice on them.
+            let served = run(s, &with_usage(request, 100, 1024), &spine());
+            assert!(m0_bytes(&served).contains("SUMMARY"), "{tool_present}");
+            ["result1", "result2"].map(|mid| tail_bytes(&served, mid).replacen(&huge, "OUTPUT", 1))
+        };
+
+        let dir = tempfile::tempdir().unwrap();
+        let never = open(&dir);
+        for pass in ["first", "second"] {
+            assert_eq!(results(&never, false), ["OUTPUT", "OUTPUT"], "{pass}");
+        }
+        assert!(never.load_channel1_appends("ses").unwrap().is_empty());
+
+        let dir = tempfile::tempdir().unwrap();
+        let s = open(&dir);
+        results(&s, true);
+        let marked = results(&s, true);
+        let stored = s.load_channel1_appends("ses").unwrap();
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].block_id, "result2#0");
+        assert!(stored[0].reminder_text.contains("eidnara_reduce"));
+        let tags = s.load_tags_for_session("ses").unwrap();
+        let mark = |block_id: &str| {
+            let row = tags.iter().find(|row| row.block_id == block_id).unwrap();
+            tag_prefix(row.tag_number)
+        };
+        assert_eq!(
+            marked,
+            [
+                format!("{}OUTPUT", mark("result1#0")),
+                format!("{}OUTPUT{}", mark("result2#0"), stored[0].reminder_text),
+            ]
+        );
+        for pass in ["the one that turns", "the next"] {
+            assert_eq!(results(&s, false), ["OUTPUT", "OUTPUT"], "{pass}");
+        }
+        assert_eq!(s.load_channel1_appends("ses").unwrap(), stored);
+    }
 }
