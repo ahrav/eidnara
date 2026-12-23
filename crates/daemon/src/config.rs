@@ -4397,6 +4397,30 @@ mod tests {
         );
     }
 
+    /// `eidnara doctor --force` writes a user tier that names no setting. It resolves like one that
+    /// holds the default of each top-level key of the plugin schema that has one. A leaf whose
+    /// default stands in no such default object is not compared.
+    #[test]
+    fn a_user_tier_that_names_no_setting_resolves_like_one_that_names_every_default() {
+        let schema: Value = serde_json::from_str(PLUGIN_CONFIG_SCHEMA)
+            .expect("the plugin config schema asset parses");
+        let every_default: serde_json::Map<String, Value> = schema["properties"]
+            .as_object()
+            .expect("the schema declares its top-level keys")
+            .iter()
+            .filter_map(|(key, leaf)| Some((key.clone(), leaf.get("default")?.clone())))
+            .collect();
+        assert!(every_default.contains_key("memory"), "{every_default:?}");
+        for user in [
+            serde_json::json!({ "$schema": schema["$id"] }),
+            Value::Object(every_default),
+        ] {
+            let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
+            assert_eq!(cfg, DaemonConfig::default(), "{user}");
+            assert!(warnings.is_empty(), "{user}: {warnings:?}");
+        }
+    }
+
     /// A user tier that sets one of the six keys absent from the plugin schema leaves every
     /// daemon field at its built-in default and adds no warning. Those keys are
     /// `/memory/budget_tokens`, `/memory/user_profile_budget_tokens`,
