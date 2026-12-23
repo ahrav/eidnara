@@ -1039,7 +1039,7 @@ describe("runMemoryMarkCommand approval authority", () => {
         return h;
     }
 
-    test("an assistant-sourced dispute is denied a relaxation the stored approval would admit", async () => {
+    test("an assistant-sourced dispute is refused on a memory that rests on an approval", async () => {
         const h = approvedQuarantine();
         const input = args("mark_disputed", "mem_held", true);
         const outcome = await runMemoryMarkCommand({
@@ -1049,15 +1049,10 @@ describe("runMemoryMarkCommand approval authority", () => {
             sourceKind: "assistant",
             args: input,
         });
-        expect(outcome).toMatchObject({
-            kind: "denied",
-            result: {
-                object_id: "mem_held",
-                event: "mark_disputed",
-                previous_disposition: "quarantined",
-                disposition: "quarantined",
-                denied: true,
-            },
+        expect(outcome).toEqual({
+            kind: "refused",
+            step: "preview",
+            state: { kind: "invalid", reason: "admission_policy" },
         });
         expect(
             h.transport.calls.map((call) => (call.body as { preview?: boolean }).preview),

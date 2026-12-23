@@ -179,7 +179,7 @@ fn log_line(stage: &'static str, reason: Count, count: usize) -> String {
 }
 
 fn log(stage: &'static str, reason: Count, count: usize) {
-    eprintln!("{}", log_line(stage, reason, count));
+    reportln!("{}", log_line(stage, reason, count));
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

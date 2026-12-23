@@ -337,11 +337,11 @@ that source-catalog contract, not a census of all current user-facing docs.
 | `execute_threshold_percentage` (object form) | not parsed | documented, example at `:791` | none | **No.** `number_at` (`config.rs:963-968`) returns `None` for an object; 4b's `sel-per-model-and-token-thresholds-inert-in-module` |
 | `execute_threshold_tokens` | not parsed | documented (`:168`, `:319-338`), doc claims clamp to `90% x context_limit` | none in the config reader | Not through this reader: the adapter sets token thresholds to `None` (`transform.rs:5447-5454`). The scheduler does implement a token cap when supplied directly (`scheduler.rs:419-427`); parser absence is not implementation absence |
 | `compaction.enabled` | `true` (`config.rs:116`) | `true` (`:172`) | none; user-only (`config.rs:663-672`) | Yes, user tier (`config.rs:812-816`); project warns (`config.rs:729-732`) |
-| `memory.enabled` | `true` (`config.rs:117`) | `true` (`:589`) | none | Yes, read at `config.rs:817-821`. A project may only turn it off; a project `true` over a user `false` warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs:1398-1401` in the current tree) |
+| `memory.enabled` | `true` (`config.rs:117`) | `true` (`:589`) | none | Yes, read at `config.rs:817-821`. A project may only turn it off; a project `true` over a user `false` warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs:1407-1410` in the current tree) |
 | `memory.injection_budget_tokens` | `4000.0` (`config.rs:23`, `config.rs:123`) | `4000`, range `500-20000` (`:591`) | `.max(1.0)` only (`config.rs:847-851`); in the current tree `apply_memory_budget` (`crates/daemon/src/config.rs`) keeps `500` through `20000` and warns and keeps the default outside it | Yes, user tier only: `UserOnly` and `privileged()` (`config.rs:627-693`); project warns (`config.rs:729-732`). Divergent at the snapshot: neither documented bound existed |
 | `memory.budget_tokens` (deprecated) | falls back to the same field (`config.rs:852-864`) | absent from the documented table | `.max(1.0)` (`config.rs:856`); the snapshot applied the same range as the standard key | No in the current reader: the key is not read, so it does not change the budget and adds no warning |
 | `memory.user_profile_budget_tokens` | `4000.0` (`config.rs:25`, `config.rs:124`) | **undocumented** | snapshot `.max(1.0)` (`config.rs:865-869`) | No in the current reader: the key is not read, so the field stays at 4000 |
-| `memory.auto_promote` | `true` (`config.rs:120`) | `true` (`:592`) | none | Yes, read at `config.rs:870-874`. A project may only turn it off; a project `true` over a user `false` warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs:1402-1405` in the current tree) |
+| `memory.auto_promote` | `true` (`config.rs:120`) | `true` (`:592`) | none | Yes, read at `config.rs:870-874`. A project may only turn it off; a project `true` over a user `false` warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs:1411-1414` in the current tree) |
 | `memory.auto_search.enabled` | `true` (`config.rs:58`) | `true` (`:682`) | none | Yes, both tiers (`config.rs:822-826`, `config.rs:717-733`) |
 | `memory.auto_search.score_threshold` | `0.6` (`config.rs:34`) | `0.6`, prose range `0.3-0.95` (`:683`, `:706`) | `clamp(0.3, 0.95)`, silent (`config.rs:827-831`) | Yes. Bound matches the prose; the clamp is invisible to the caller |
 | `memory.auto_search.min_prompt_chars` | `20` (`config.rs:35`) | `20`, **no range documented** (`:684`, `:707`) | `clamp(5, 500)` (`config.rs:832-836`); a `0` is silently discarded by `positive_usize_at` (`config.rs:955-961`) | Yes. **Divergent**: an undocumented bound and an undocumented discard |
@@ -380,11 +380,11 @@ privileged.
 
 | Reader classification | Keys at the snapshot | Evidence at the snapshot | Keys in the current tree |
 | --- | --- | --- | --- |
-| User-only | 14 | `config.rs:659-672` | 25 (`crates/daemon/src/config.rs:1360-1384`) |
-| Project-allowed | 9 | `config.rs:673-681` | 7 (`crates/daemon/src/config.rs:1385-1391`) |
-| Project-raise-only | 2 | `config.rs:682-692` | 3 (`crates/daemon/src/config.rs:1392-1405`) |
-| Total registered | 25 | `config.rs:560-586`, `config.rs:588-618` | 35 (`crates/daemon/src/config.rs:1230-1266`) |
-| Privileged subset | 12 | `config.rs:627-640`; overlaps the tier classes above | 24 (`crates/daemon/src/config.rs:1320-1343`) |
+| User-only | 14 | `config.rs:659-672` | 25 (`crates/daemon/src/config.rs:1369-1393`) |
+| Project-allowed | 9 | `config.rs:673-681` | 7 (`crates/daemon/src/config.rs:1394-1400`) |
+| Project-raise-only | 2 | `config.rs:682-692` | 3 (`crates/daemon/src/config.rs:1401-1414`) |
+| Total registered | 25 | `config.rs:560-586`, `config.rs:588-618` | 35 (`crates/daemon/src/config.rs:1239-1275`) |
+| Privileged subset | 12 | `config.rs:627-640`; overlaps the tier classes above | 24 (`crates/daemon/src/config.rs:1329-1352`) |
 
 The source-catalog nine/thirteen-defect debate and 24-key route matrix are
 historical framing, preserved in the
@@ -608,10 +608,10 @@ Exercised: partial - snapshot evidence at `74044960e`: the hostile fixture at
 effective values, but derives its expected ignored-key count from `tier_class`;
 the pointer inventory at `:1820-1855` checks registration, not policy. In the
 current tree the hostile fixture
-(`crates/daemon/src/config.rs:3210-3370`) supplies all 35 registered keys with
+(`crates/daemon/src/config.rs:3219-3379`) supplies all 35 registered keys with
 the same derived count, and
 `project_tier_may_only_turn_memory_and_auto_promote_off`
-(`crates/daemon/src/config.rs:2816-2861`) asserts four rows for each memory
+(`crates/daemon/src/config.rs:2825-2870`) asserts four rows for each memory
 switch with literal expectations: user false with project true, user true with
 project false, and no user tier with project true and with project false. No
 single independent per-key oracle covers this whole contract.
@@ -733,14 +733,17 @@ Open questions:
 Type: safety
 Reachability: explicit-config-only
 Status: invalidated
-Exercised: yes - `config.rs:2133-2182` constructs malformed and unreadable
-tiers and asserts path-specific warnings, repeated warnings, same-mtime repair,
-and silent missing tiers. Test adequacy remains `unaudited`.
+Exercised: yes - `config.rs:4245-4319` constructs a malformed user tier and an
+unreadable project tier and asserts warnings that name the user tier's file by
+its path and the project tier's file as `.eidnara/eidnara.jsonc of the bound
+project`, repeated warnings, same-mtime repair, and silent missing tiers. Test
+adequacy remains `unaudited`.
 Guarantee: A configuration file that exists but cannot be parsed produces a
 distinguishable signal rather than the same result as an absent file.
-Check: `always` - an unusable tier produces a warning naming its path and
-failure kind on each resolution; a missing tier does not. These semantics apply
-to every file resolution, including repeated failures.
+Check: `always` - an unusable tier produces a warning naming its file (the user
+tier's by its path, the project tier's as `.eidnara/<file name> of the bound
+project`) and failure kind on each resolution; a missing tier does not. These
+semantics apply to every file resolution, including repeated failures.
 Fault/timing angle: failed reads bypass the mtime fast path
 (`config.rs:363-366`). Successful cached values can still conceal a same-mtime
 edit, which is a separate condition and not evidence of silent parse failure.

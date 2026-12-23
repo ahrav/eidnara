@@ -381,10 +381,10 @@ impl Disclosure<'_> {
                 finished,
             } => {
                 if !finished {
-                    eprintln!(
+                    reportln! {
                         "daemon: memory_reviewer disclosure terminal NotDispatched not recorded for {}/{} attempt {attempt_index}: {reason}",
                         self.project, hold.subject
-                    );
+                    }
                 }
                 return Err(DisclosureRefusal::ChargedNotDispatched {
                     attempt_index,
@@ -959,10 +959,10 @@ impl Disclosure<'_> {
             Ok(()) => refusal,
             Err(error) => {
                 let hold = &self.broker.binding().hold;
-                eprintln!(
+                reportln! {
                     "daemon: memory_reviewer disclosure terminal {terminal:?} not recorded for {}/{} attempt {attempt_index} ({refusal}): {error}",
                     self.project, hold.subject
-                );
+                }
                 DisclosureRefusal::TerminalNotRecorded {
                     attempt_index,
                     error,

@@ -1669,14 +1669,14 @@ pub fn stderr_line(line: String) {
             .spawn(move || {
                 use std::io::Write;
                 for line in rx {
-                    let _ = writeln!(std::io::stderr().lock(), "{line}");
+                    let _ = std::io::stderr().write_all((line + "\n").as_bytes());
                 }
             })
             .ok()
             .map(|_| tx)
     });
     if let Some(queue) = queue {
-        let _ = queue.try_send(line);
+        let _ = queue.try_send(crate::cut_report(line));
     }
 }
 
