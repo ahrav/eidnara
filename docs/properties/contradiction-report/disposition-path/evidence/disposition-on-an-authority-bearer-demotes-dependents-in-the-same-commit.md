@@ -29,30 +29,30 @@ on it (investigation log).
   `ExplicitUser`/`UserExplicit`) through the route under `source_kind:
   "user"` and the commit is `available` (`kernel_routes.rs:5608-5609`).
 - `record_admission_inner` wraps the write in `with_authority_cascade`
-  (`crates/kernel/src/admission.rs:1118-1133`); the bearer list is
-  `[subject]` when `subject_grants_authority(subject)` (`:1149-1151`);
+  (`crates/kernel/src/admission.rs:1182-1197`); the bearer list is
+  `[subject]` when `subject_grants_authority(subject)` (`:1213-1215`);
   after the write, `demote_dependents_if_authority_lost(bearer, reason)`
-  runs (`:1129-1131`).
+  runs (`:1220-1222`).
 - `subject_grants_authority` is `subject_is_accepted_decision &&
-  validate_approval(subject)` (`:1159-1170`).
+  validate_approval(subject)` (`:1251-1262`).
 - `demote_dependents_if_authority_lost` returns `(0, 0)` while
   `validate_approval(subject)` still holds, else runs
-  `demote_authority_dependents` (`:1175-1189`).
+  `demote_authority_dependents` (`:1267-1281`).
 - `validate_approval` walks `authority_chain_cte` and requires
   `approval_qualifies_predicate` on each member, whose `approval_row_
   fields` demand `disposition='active'`, `effective_maturity IN
-  ('approved','enforced')` (`:859-872`). A disposition that writes
+  ('approved','enforced')` (`:951-964`). A disposition that writes
   `disposition != active` and `effective_maturity = candidate` (see
   `disposition-never-raises-maturity-and-withdraws-effective-support`)
   fails both.
 - `demote_authority_dependents` walks the frontier, writes one
   `ApprovalRevoked` per dependent via `demote_one_dependent`, and defers
-  past `MAX_AUTHORITY_DEMOTIONS = 4_096` (`:681-686`, `:1503-1541`). The
-  doc at `:1496-1502` says a deferred dependent "already grants nothing"
+  past `MAX_AUTHORITY_DEMOTIONS = 4_096` (`:775-778`, `:1595-1634`). The
+  doc at `:1588-1594` says a deferred dependent "already grants nothing"
   because validity is read from the chain.
 - `ApprovalRevoked` lowers `effective_maturity` to `min(prior.effective,
-  automatic_ceiling)` (`remaining_support`, `:1674-1679`; evaluator
-  `:309-318`).
+  automatic_ceiling)` (`remaining_support`, `:1768-1772`; evaluator
+  `:401-411`).
 - Kernel test `quarantining_an_approval_demotes_its_dependents_and_ends_
   its_authority` (`kernel_admission.rs:1503`) asserts the dependent's
   latest row is `explicit_labeled` after the quarantine (`:1536-1544`).
@@ -138,7 +138,7 @@ read `kernel.read`.
 
 ### Q: How is a deferred dependent's served visibility repaired?
 
-- Sources examined: `admission.rs:1524-1530`, `:1531-1569`.
+- Sources examined: `admission.rs:1588-1594`, `:1595-1634`.
 - Findings: validity is already withdrawn through the chain read; the
   served row is not rewritten; the comment names chunked repair as
   remaining work. No repair job was found in this pass.
