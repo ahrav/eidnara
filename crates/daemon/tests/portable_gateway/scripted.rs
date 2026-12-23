@@ -959,6 +959,35 @@ async fn a_scan_stopped_by_its_bound_is_partial_unless_its_rows_are_settled() {
     );
 }
 
+/// The scan bound bounds the rows ranked and no page: a bound of two rows falls at the first page's end, over three
+/// visible memories, at limit 1. The two the bound admits each hold one of the query's two terms, so the position the
+/// page answers settles nothing, and the page holds no row the bound leaves unranked: the gateway asks the next page
+/// behind the first page's last row, meets the third memory there and answers `partial` with `scan_bound`, beside
+/// the better of the two rows it ranked. The third memory holds both terms, so a scan that ranked it would answer it.
+/// A scan that stopped once it had read as many rows as its bound would ask one page, and the script's second page
+/// would stay unasked.
+#[tokio::test]
+async fn a_scan_bound_that_falls_at_a_pages_end_reads_on_for_the_first_row_past_it() {
+    let (fixture, handle) = Fixture::bound(2).await;
+    fixture.calls();
+    let first = vec![memory(9, "m-9", "alpha"), memory(8, "m-8", "alpha")];
+    fixture.script(vec![
+        read(0, page(first, true)),
+        read(0, page(vec![memory(7, "m-7", "alpha beta")], false)),
+        lookup(0, &["m-9"]),
+        heads(0, &["m-9"]),
+    ]);
+    let found = fixture
+        .find(&find_request(&handle, "alpha beta", 1, 1000))
+        .await;
+    assert_eq!(found, answer(vec![result("m-9")], partial("scan_bound")));
+    let calls = fixture.calls();
+    let pages = [(None, 512), (Some((90, 8, "m-8".to_owned())), 1_024)]
+        .map(|(from, max_rows)| Call::Read(from, asks("alpha beta", max_rows), limit_ms(1000)));
+    assert_eq!(calls[..2], pages);
+    assert_eq!(calls.len(), 4, "two pages read");
+}
+
 /// FD1, FD3, with the stop rule that the follow of #1344 gives the scan: a scan reads no further page once the rows
 /// it holds are settled, `limit` rows that each hold every term, with the page's last row of an older commit than
 /// each of them. The answer is then `complete`, also where
