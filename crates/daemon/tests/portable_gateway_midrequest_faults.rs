@@ -220,6 +220,10 @@ fn signal(pid: u32, name: &str) {
     }
 }
 
+/// The answers of every gateway of this process that broke the rule of exactly one answer for a request, under
+/// its id: each stage fails on them at its end.
+static OUT_OF_TURN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
 /// A Bind of the probe's workspace for the host session `name`.
 fn bind_line(name: &str) -> Value {
     bind_line_in(WORKSPACE, name)
@@ -233,12 +237,16 @@ fn bind_line_in(workspace: &str, name: &str) -> Value {
 }
 
 /// A gateway process, its answers read by a thread so that every wait has a bound, and its log read and dropped.
+/// Each answer is held to the id of the request it follows, and a line that waits when the next request is sent
+/// came with no request waiting for it: both go to [`OUT_OF_TURN`].
 struct Gateway {
     child: Child,
     input: Option<ChildStdin>,
     answers: Receiver<(String, Instant)>,
     handle: String,
     sent: u64,
+    /// The id of the last Find or Read line made, which the next answer is held to; empty ahead of the first.
+    last_id: String,
 }
 
 impl Gateway {
@@ -268,6 +276,7 @@ impl Gateway {
             answers,
             handle: String::new(),
             sent: 0,
+            last_id: String::new(),
         }
     }
 
@@ -294,6 +303,11 @@ impl Gateway {
 
     /// Writes one line and returns the instant behind the write; `None` where the gateway's input is closed.
     fn send(&mut self, line: &Value) -> Option<Instant> {
+        // A line that waits here came with no request waiting for it.
+        while let Ok((stray, _)) = self.answers.try_recv() {
+            let said = format!("a line with no request waiting for it: {stray}");
+            OUT_OF_TURN.lock().expect("out of turn").push(said);
+        }
         let input = self.input.as_mut()?;
         writeln!(input, "{line}").ok()?;
         input.flush().ok()?;
@@ -303,19 +317,29 @@ impl Gateway {
     /// Waits `wait` for one answer line: the answer and the instant it was read; `None` where none came.
     fn answer(&mut self, wait: Duration) -> Option<(Value, Instant)> {
         let (line, at) = self.answers.recv_timeout(wait).ok()?;
-        Some((serde_json::from_str(&line).unwrap_or(Value::Null), at))
+        let answer: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
+        if !self.last_id.is_empty() && answer["request_id"] != self.last_id.as_str() {
+            let said = format!(
+                "an answer to the request {} under another id: {line}",
+                self.last_id
+            );
+            OUT_OF_TURN.lock().expect("out of turn").push(said);
+        }
+        Some((answer, at))
     }
 
     /// A Find of the herd's word with the limit 32.
     fn find_line(&mut self, deadline_ms: u32) -> Value {
         self.sent += 1;
-        json!({"find": {"request_id": format!("f-{}", self.sent), "handle": self.handle, "query": HERD_WORD,
+        self.last_id = format!("f-{}", self.sent);
+        json!({"find": {"request_id": self.last_id, "handle": self.handle, "query": HERD_WORD,
             "sources": ["memory"], "limit": 32, "deadline_ms": deadline_ms}})
     }
 
     fn read_line(&mut self, key: &str, revision: u64, deadline_ms: u32) -> Value {
         self.sent += 1;
-        json!({"read": {"request_id": format!("r-{}", self.sent), "handle": self.handle, "source": "memory",
+        self.last_id = format!("r-{}", self.sent);
+        json!({"read": {"request_id": self.last_id, "handle": self.handle, "source": "memory",
             "key": key, "revision": revision, "deadline_ms": deadline_ms}})
     }
 
@@ -669,6 +693,9 @@ impl Stage {
             for (line, count) in &lines {
                 println!("LOG {count:>6} {line}");
             }
+        }
+        for said in OUT_OF_TURN.lock().expect("out of turn").drain(..) {
+            self.broke(said);
         }
         let broken = self.broken.lock().expect("broken");
         assert!(
