@@ -335,13 +335,13 @@ export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<Memo
     };
     const unsettled = input.repeats ? unsettledCommits.get(input.operationId) : undefined;
     if (unsettled !== undefined) {
-        // The user agreed to this commit when it was sent, so nothing is previewed or asked again.
-        return commitMark(input, { ...intent, operationId: unsettled, operations });
+        // Under its own identity a commit that landed replays, and one that did not is judged and asked about.
+        intent.operationId = unsettled;
     }
     let previewed = await client.previewDispositions({ ...intent, operations });
     const repeated =
         input.repeats === true && isAvailable(previewed) && previewed.receipt !== undefined;
-    if (repeated) {
+    if (repeated && unsettled === undefined) {
         if (input.isCancelled?.())
             return { kind: "refused", step: "preview", state: { kind: "cancelled" } };
         // No receipt can stand under this identity, so the daemon judges the object as it is now.

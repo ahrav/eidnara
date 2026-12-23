@@ -1126,3 +1126,44 @@ describe("memoryMarkOperationId flag order", () => {
         );
     });
 });
+
+describe("runMemoryMarkCommand after a commit that was lost and did not land", () => {
+    test("the line given again is judged anew, and asks where the memory has moved since", async () => {
+        const h = harness();
+        const give = (input: MemoryMarkArgs) =>
+            runMemoryMarkCommand({
+                client: h.client,
+                operationId: memoryMarkOperationId(SESSION, input),
+                repeats: true,
+                actor: "user:test",
+                args: input,
+            });
+        const call = h.transport.call.bind(h.transport);
+        h.transport.call = async (request) => {
+            if ((request.body as { preview?: boolean }).preview) return call(request);
+            throw new HostCallError("outcome_unknown", "deadline", "request_deadline");
+        };
+        const stale = args("mark_stale", "mem_labeled");
+        // The mark changed nothing of what is visible, so the user was never asked.
+        expect(await give(stale)).toMatchObject({
+            kind: "refused",
+            state: { kind: "unavailable", reason: "outcome_unknown" },
+        });
+        h.transport.call = call;
+
+        // Another writer verified the memory: the mark would now take it out of the automatic surfaces.
+        const rule = h.kernel.objects.get("mem_labeled");
+        if (!rule) throw new Error("no rule");
+        rule.labeled = false;
+        expect(await give(stale)).toMatchObject({ kind: "needs_confirmation" });
+        expect(h.kernel.receipts.size).toBe(0);
+        expect(rule.disposition).toBe("active");
+
+        expect(await give(args("mark_stale", "mem_labeled", true))).toMatchObject({
+            kind: "applied",
+            replayed: false,
+            visibilityChanged: true,
+        });
+        expect(h.kernel.receipts.size).toBe(1);
+    });
+});
