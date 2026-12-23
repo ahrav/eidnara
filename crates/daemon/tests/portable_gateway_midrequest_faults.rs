@@ -1829,3 +1829,115 @@ fn answers_stay_in_their_workspace_when_connections_change_hands() {
     );
     stage.finish();
 }
+
+/// The daemon stopped ahead of a Bind and at random instants inside one, and continued behind the Bind's answer:
+/// the Bind is refused as retryable within the internal client's bounds (2 s for a connect, 30 s for a route's
+/// open, 5 s for a close), the same gateway binds behind the continue, and the daemon gives all five connections.
+#[test]
+fn the_daemon_stopped_inside_a_bind() {
+    let stage = Stage::new();
+    let daemon = stage.daemon();
+    let mut rng = Rng::of_the_run("the_daemon_stopped_inside_a_bind");
+    for round in 0..3 {
+        let mut gateways: Vec<Gateway> = (0..4)
+            .map(|_| Gateway::started(&stage.build, &stage.root))
+            .collect();
+        let mut sent = Vec::new();
+        if round == 0 {
+            signal(daemon, "-STOP");
+        }
+        for gateway in &mut gateways {
+            sent.push(gateway.send(&bind_line("sib")).expect("a send"));
+            if round > 0 {
+                // The four Binds are a few milliseconds apart, and the stop falls among them.
+                thread::sleep(Duration::from_micros(rng.below(2_500)));
+            }
+        }
+        signal(daemon, "-STOP");
+        let mut told = Vec::new();
+        for (gateway, sent) in gateways.iter_mut().zip(&sent) {
+            let answer = gateway.answer(Duration::from_secs(60));
+            let (word, took) = answer.map_or(
+                ("no answer within 60 s".to_owned(), u128::MAX),
+                |(answer, at)| {
+                    let word = answer["refusal"].as_str().map_or_else(
+                        || {
+                            gateway.handle = answer["handle"].as_str().unwrap_or("").to_owned();
+                            "bound".to_owned()
+                        },
+                        str::to_owned,
+                    );
+                    (word, at.duration_since(*sent).as_millis())
+                },
+            );
+            if !["bound", "daemon_unreachable", "daemon_busy"].contains(&word.as_str())
+                || took > 38_000
+            {
+                stage.broke(format!(
+                    "a Bind on a daemon stopped inside it answers {word} at {took} ms"
+                ));
+            }
+            told.push(format!("{word} at {took} ms"));
+        }
+        signal(daemon, "-CONT");
+        let mut again = Vec::new();
+        for gateway in &mut gateways {
+            if gateway.handle.is_empty() {
+                let began = Instant::now();
+                loop {
+                    gateway.send(&bind_line("sib2")).expect("a send");
+                    let answer = gateway
+                        .answer(Duration::from_secs(60))
+                        .map_or(Value::Null, |(answer, _)| answer);
+                    if let Some(handle) = answer["handle"].as_str() {
+                        gateway.handle = handle.to_owned();
+                        again.push(format!(
+                            "bound {} ms behind the continue",
+                            began.elapsed().as_millis()
+                        ));
+                        break;
+                    }
+                    if began.elapsed() > Duration::from_secs(10) {
+                        stage.broke(format!(
+                            "the same gateway does not bind within 10 s of the continue: {answer}"
+                        ));
+                        again.push(format!("{}", answer["refusal"]));
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(20));
+                }
+            }
+            let found = stage.find(
+                "a gateway bound behind a Bind that a stopped daemon refused",
+                gateway,
+                5_000,
+            );
+            if !found.starts_with("complete") {
+                stage.broke(format!(
+                    "a gateway bound behind a stopped daemon's refusal answers {found}"
+                ));
+            }
+        }
+        // The four gateways hold four connections, so one more binds where no refused Bind left one held.
+        let fifth = Gateway::bound(&stage.build, &stage.root, "fifth").is_ok();
+        if !fifth {
+            stage.broke(
+                "a fifth gateway does not bind beside four: a refused Bind left a connection held"
+                    .to_owned(),
+            );
+        }
+        let said = if round == 0 {
+            "ahead of four Binds"
+        } else {
+            "at a random instant inside four Binds"
+        };
+        println!(
+            "GRID | SIGSTOP {said}, SIGCONT behind their answers | {told:?} | the same gateways: {again:?}, each Find complete; a fifth gateway binds beside them: {fifth}"
+        );
+    }
+    println!(
+        "GRID | the stopped Binds | - | {}",
+        stage.at_rest("behind the stopped Binds")
+    );
+    stage.finish();
+}
