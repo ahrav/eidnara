@@ -1,4 +1,5 @@
 import { readField } from "./guarded-read";
+import { redactSecretText } from "./redaction";
 
 /** If the brand check or a field read throws, fall back to the value's string form. */
 export function getErrorMessage(error: unknown): string {
@@ -45,9 +46,17 @@ function readString(value: unknown): string | undefined {
     return undefined;
 }
 
-function clip(value: string, max: number): string {
-    if (value.length <= max) return value;
-    return `${value.slice(0, max)}…`;
+/**
+ * The first `max` characters of `value`, redacted. The cut comes first: a marker is shorter than
+ * many a value, and would bring text into view from behind the cut. A word that the cut goes
+ * through is left off, since a part of a token is not known for one.
+ */
+export function clip(value: string, max: number): string {
+    if (value.length <= max) return redactSecretText(value);
+    let end = max;
+    if (!/\s/.test(value.charAt(max)))
+        while (end > 0 && !/\s/.test(value.charAt(end - 1))) end -= 1;
+    return `${redactSecretText(value.slice(0, end))}…`;
 }
 
 /** If error classification throws, return a description from `stringForm` alone. */

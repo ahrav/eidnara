@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { describeError, getErrorMessage } from "./error-message";
+import { clip, describeError, getErrorMessage } from "./error-message";
 
 describe("describeError", () => {
     it("extracts name and message from standard Error", () => {
@@ -75,6 +75,21 @@ describe("describeError", () => {
         const desc = describeError(outer);
         expect(desc.causeName).toBe("TypeError");
         expect(desc.brief).toContain("cause=TypeError");
+    });
+
+    it("clips ahead of the redaction, and leaves off a word that the cut goes through", () => {
+        const token = `ghp_${"N".repeat(36)}`;
+        const marker = "<GITHUB_TOKEN_REDACTED>";
+        expect(clip(`for ${token}`, 100)).toBe(`for ${marker}`);
+        // 25 characters of the second token stand ahead of the cut, too few to know it by.
+        expect(clip(`for ${token} ${token}`, 70)).toBe(`for ${marker} …`);
+        expect(clip("one two three", 7)).toBe("one two…");
+        // The value is far longer than its marker. What stood behind the cut stays there.
+        const early = `password="${"p".repeat(100)}"`;
+        const shown = clip(`${early} then api_key="hunter2`, early.length);
+        expect(shown).toBe(clip(`${early} and`, early.length));
+        expect(shown).toContain("<REDACTED");
+        expect(describeError(new Error(`for ${token}`)).brief).toContain(`message="for ${marker}"`);
     });
 
     it("clips very long messages in brief", () => {

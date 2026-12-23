@@ -5,6 +5,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve as resolvePath } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { clip, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import {
     ompModelRefToCanonical,
     piModelRefToCanonical,
@@ -307,6 +308,11 @@ const MODEL_RESOLUTION_ERROR_PATTERNS = [
     /model.+not configured/i,
 ] as const;
 
+/** Characters of a child's stderr that are collected, and shown redacted. */
+const STDERR_KEPT = 16_000;
+/** What a child wrote to its stderr, by the result that shows it redacted. The retries read it here. */
+const RAW_STDERR = new WeakMap<SubagentRunResult, string>();
+
 /** Each canonical provider prefix maps to the Pi provider form that last succeeded. */
 const PI_PROVIDER_FORM_CACHE = new Map<string, string>();
 
@@ -592,7 +598,7 @@ export class PiSubagentRunner implements SubagentRunner {
                 if (settled) return;
                 settled = true;
                 cleanupSystemPromptFile();
-                resolve(result);
+                resolve(withRedactedStderr(result));
             };
 
             // `emitProgress` isolates progress callback failures from the runner.
@@ -666,12 +672,13 @@ export class PiSubagentRunner implements SubagentRunner {
 
             // `emitProgress` forwards stderr before child exit, including while child exit is delayed.
             let stderr = "";
-            child.stderr?.on("data", (chunk: Buffer) => {
-                const text = chunk.toString("utf8");
+            // One decoder for the stream: a chunk can end inside a character.
+            child.stderr?.setEncoding("utf8");
+            child.stderr?.on("data", (text: string) => {
                 stderr += text;
-                // `stderr` is capped at 16,000 characters to bound memory on chatty failures.
-                if (stderr.length > 16_000) {
-                    stderr = `${stderr.slice(0, 16_000)}…[truncated]`;
+                // The cap bounds memory on chatty failures.
+                if (stderr.length > STDERR_KEPT) {
+                    stderr = `${stderr.slice(0, STDERR_KEPT)}…[truncated]`;
                 }
                 emitProgress({ type: "stderr", chunk: text });
             });
@@ -870,7 +877,7 @@ export class PiSubagentRunner implements SubagentRunner {
                     settle({
                         ok: false,
                         reason: "timeout",
-                        error: `pi subagent timed out after ${options.timeoutMs}ms${progressSuffix}${stderr.length > 0 ? ` | stderr: ${stderr.slice(0, 500)}` : ""}`,
+                        error: `pi subagent timed out after ${options.timeoutMs}ms${progressSuffix}${stderr.length > 0 ? ` | stderr: ${clip(stderr, 500)}` : ""}`,
                         durationMs: Date.now() - startTime,
                         meta: {
                             stderr: stderr.length > 0 ? stderr : undefined,
@@ -977,7 +984,7 @@ export class PiSubagentRunner implements SubagentRunner {
                     settle({
                         ok: false,
                         reason: "non_zero_exit",
-                        error: `pi exited (code=${code}, signal=${signal}) without emitting agent_end. stderr: ${stderr.slice(0, 500) || "(empty)"}`,
+                        error: `pi exited (code=${code}, signal=${signal}) without emitting agent_end. stderr: ${clip(stderr, 500) || "(empty)"}`,
                         durationMs: Date.now() - startTime,
                         meta: {
                             stderr: stderr.length > 0 ? stderr : undefined,
@@ -991,7 +998,7 @@ export class PiSubagentRunner implements SubagentRunner {
                 settle({
                     ok: false,
                     reason: "no_assistant",
-                    error: `pi exited successfully without emitting agent_end. stderr: ${stderr.slice(0, 500) || "(empty)"}`,
+                    error: `pi exited successfully without emitting agent_end. stderr: ${clip(stderr, 500) || "(empty)"}`,
                     durationMs: Date.now() - startTime,
                     meta: {
                         stderr: stderr.length > 0 ? stderr : undefined,
@@ -1007,9 +1014,16 @@ export class PiSubagentRunner implements SubagentRunner {
     }
 }
 
+function withRedactedStderr(result: SubagentRunResult): SubagentRunResult {
+    const raw = result.meta?.stderr;
+    if (typeof raw !== "string") return result;
+    const shown = { ...result, meta: { ...result.meta, stderr: clip(raw, STDERR_KEPT) } };
+    RAW_STDERR.set(shown, raw);
+    return shown;
+}
+
 function getResultStderr(result: FailedRunResult): string {
-    const stderr = result.meta?.stderr;
-    return typeof stderr === "string" ? stderr : "";
+    return RAW_STDERR.get(result) ?? "";
 }
 
 function hasNoExtensionsArg(args: readonly string[]): boolean {
@@ -1334,7 +1348,7 @@ export function parsePiEventLine(
     } catch (error) {
         return {
             ok: false,
-            error: `failed to parse event: ${error instanceof Error ? error.message : String(error)} | line=${line.slice(0, 200)}`,
+            error: `failed to parse event: ${clip(getErrorMessage(error), 200)} | line=${clip(line, 200)}`,
         };
     }
 }
