@@ -5,6 +5,9 @@ import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 
 const CLI_PACKAGE_NAME = "@eidnara/cli";
 
+/** The package to register does not lie where an install or a checkout holds it. */
+export class MissingPackageError extends Error {}
+
 /** The `name` of `dir/package.json`, or undefined when the file is absent, unreadable, or nameless. */
 function packageName(dir: string): string | undefined {
     try {
@@ -32,7 +35,7 @@ export function installedPackageDir(name: string, siblings: string[], moduleUrl:
     const top = parsePath(dir).root;
     while (packageName(dir) !== CLI_PACKAGE_NAME) {
         if (dir === top) {
-            throw new Error(
+            throw new MissingPackageError(
                 `cannot find the ${CLI_PACKAGE_NAME} package that holds ${fileURLToPath(moduleUrl)}`,
             );
         }
@@ -42,7 +45,7 @@ export function installedPackageDir(name: string, siblings: string[], moduleUrl:
         const candidate = join(dir, "..", sibling);
         if (packageName(candidate) === name) return realpathSync(candidate);
     }
-    throw new Error(
+    throw new MissingPackageError(
         `${name} is not installed beside ${CLI_PACKAGE_NAME} at ${dir}; install both tarballs into one directory as the README describes`,
     );
 }

@@ -1,7 +1,10 @@
+import { realpathSync, unlinkSync } from "node:fs";
 import { dirname } from "node:path";
+import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { stringify as stringifyJsonc } from "comment-json";
 import { resolveLinkTarget, writeFileAtomic } from "../lib/atomic-write";
-import { readJsoncConfig, readJsoncConfigForUpdate } from "../lib/jsonc-config";
+import { MissingPackageError } from "../lib/installed-package";
+import { readJsoncConfig, readJsoncTextForUpdate } from "../lib/jsonc-config";
 import {
     getEidnaraLogPath,
     getPiAgentDir,
@@ -16,10 +19,116 @@ import {
 } from "../lib/pi-helpers";
 import type { HarnessAdapter, HarnessConfigPaths, PluginEntryResult } from "./types";
 
+/** What a registration does to `packages[]`. */
+interface PiPackagePlan {
+    /** The local entry that Pi loads already. */
+    loaded?: string;
+    /** Where no entry loads: the package to register, and the index of the dead entry whose place it takes. */
+    register?: { source: string; replaces?: number };
+    /** The entries that Pi cannot load. */
+    dead: { index: number; where: string }[];
+    /** Entries that the system refuses to look up, each with the reason. They stay as they are. */
+    closed: string[];
+}
+
+/** The object form of an entry can carry filters, which say what Pi loads of the package. */
+function hasFilters(entry: unknown): boolean {
+    return (
+        typeof entry === "object" &&
+        entry !== null &&
+        Object.keys(entry).some((key) => key !== "source")
+    );
+}
+
+function planPiPackages(
+    packages: readonly unknown[],
+    settingsPath: string,
+    packageDir: () => string,
+): PiPackagePlan {
+    // Pi resolves a relative path against the directory that names the settings file.
+    const baseDir = dirname(settingsPath);
+    const entries = packages.map((entry) => eidnaraPiPackageEntry(entry, baseDir));
+    const dead = entries.flatMap((entry, index) =>
+        entry?.state === "unpublished" || entry?.state === "gone"
+            ? [{ index, where: entry.where }]
+            : [],
+    );
+    const loaded = entries.find((entry) => entry?.state === "loads")?.where;
+    const closed = entries.flatMap((entry) =>
+        entry?.state === "inaccessible" ? [`${entry.where} (${entry.code})`] : [],
+    );
+    if (loaded !== undefined) return { loaded, dead, closed };
+    if (closed.length > 0) {
+        // Once it can be read again, Pi would find a package registered beside it twice.
+        throw new Error(
+            `packages[] names ${closed.join(", ")}, which cannot be looked up. Make it readable, or take it out with \`pi remove\``,
+        );
+    }
+    const replaced = dead.find(({ index }) => hasFilters(packages[index])) ?? dead[0];
+    return { register: { source: packageDir(), replaces: replaced?.index }, dead, closed };
+}
+
+/** The plan as a sentence without its full stop: what was done, or what would be. */
+function describePlan(plan: PiPackagePlan, settingsPath: string, done: boolean): string {
+    const verb = (past: string, base: string) => (done ? past : `would ${base}`);
+    const dead = plan.dead.map(({ where }) => where).join(", ");
+    if (plan.register) {
+        return dead
+            ? `${verb("Replaced", "replace")} ${dead} with ${plan.register.source} in ${settingsPath}`
+            : `${verb("Added", "add")} ${plan.register.source} to ${settingsPath}`;
+    }
+    const left =
+        plan.closed.length > 0
+            ? `; ${plan.closed.join(", ")} cannot be looked up and stays as it is`
+            : "";
+    return dead
+        ? `${verb("Removed", "remove")} ${dead} beside ${plan.loaded} in ${settingsPath}${left}`
+        : `${PI_PACKAGE_NAME} is already registered at ${plan.loaded} in ${settingsPath}${left}`;
+}
+
+function readPackages(file: string): {
+    text: string | null;
+    settings: PiSettingsLike;
+    packages: unknown[];
+} {
+    const { text, value } = readJsoncTextForUpdate(file);
+    const settings: PiSettingsLike = value;
+    if (settings.packages !== undefined && !Array.isArray(settings.packages)) {
+        throw new Error("`packages` is not an array; refusing to replace it");
+    }
+    return { text, settings, packages: settings.packages ?? [] };
+}
+
+export interface PiPackagePreview {
+    ok: boolean;
+    message: string;
+    /** No `@eidnara/pi` lies beside this CLI, and no entry loads one from elsewhere. */
+    packageMissing?: boolean;
+}
+
+/** What `ensurePiPackageEntry` would do to the settings as they stand. It writes nothing. */
+export function previewPiPackageEntry(
+    settingsPath: string,
+    packageDir: () => string = installedPiPackage,
+): PiPackagePreview {
+    try {
+        const { packages } = readPackages(resolveLinkTarget(settingsPath));
+        const plan = planPiPackages(packages, settingsPath, packageDir);
+        return { ok: true, message: describePlan(plan, settingsPath, false) };
+    } catch (error) {
+        return {
+            ok: false,
+            message: error instanceof Error ? error.message : String(error),
+            packageMissing: error instanceof MissingPackageError,
+        };
+    }
+}
+
 /**
  * Leaves the settings file with an entry that Pi loads. A local entry of the user's that loads is
- * kept as it is. Without one, the package installed beside this CLI takes the place of the first
- * entry that Pi cannot load, or is added. Every other entry that Pi cannot load is removed.
+ * kept as it is. Without one, the package installed beside this CLI takes the place of an entry that
+ * Pi cannot load, or is added. That entry is the first with filters, whose filters then stand, and
+ * else the first; every other entry that Pi cannot load is removed, its filters with it.
  */
 export function ensurePiPackageEntry(
     settingsPath: string,
@@ -27,54 +136,51 @@ export function ensurePiPackageEntry(
 ): PluginEntryResult {
     try {
         const file = resolveLinkTarget(settingsPath);
-        const settings = readJsoncConfigForUpdate(file) as PiSettingsLike;
-        if (settings.packages !== undefined && !Array.isArray(settings.packages)) {
-            throw new Error("`packages` is not an array; refusing to replace it");
-        }
-        const packages = settings.packages ?? [];
-        // Pi resolves a relative path against the directory that names the settings file.
-        const baseDir = dirname(settingsPath);
-        const entries = packages.map((entry) => eidnaraPiPackageEntry(entry, baseDir));
-        const loaded = entries.find((entry) => entry?.state === "loads");
-        const dead = entries.flatMap((entry, index) =>
-            entry && entry.state !== "loads" ? [{ index, where: entry.where }] : [],
-        );
-        if (loaded && dead.length === 0) {
-            return {
-                ok: true,
-                action: "already_present",
-                message: `${PI_PACKAGE_NAME} is already registered at ${loaded.where} in ${settingsPath}.`,
-                configPath: settingsPath,
-            };
+        const { text: before, settings, packages } = readPackages(file);
+        const plan = planPiPackages(packages, settingsPath, packageDir);
+        const message = `${describePlan(plan, settingsPath, true)}.`;
+        if (!plan.register && plan.dead.length === 0) {
+            return { ok: true, action: "already_present", message, configPath: settingsPath };
         }
 
-        const deadSources = dead.map((entry) => entry.where).join(", ");
-        let message = `Removed ${deadSources} beside ${loaded?.where} in ${settingsPath}.`;
-        if (!loaded) {
-            const source = packageDir();
-            const replaced = dead.shift();
-            message = replaced
-                ? `Replaced ${deadSources} with ${source} in ${settingsPath}.`
-                : `Added ${source} to ${settingsPath}.`;
-            const entry = replaced && packages[replaced.index];
-            if (replaced === undefined) {
+        const replaces = plan.register?.replaces;
+        if (plan.register) {
+            const { source } = plan.register;
+            const entry = replaces === undefined ? undefined : packages[replaces];
+            if (replaces === undefined) {
                 packages.push(source);
             } else if (typeof entry === "object") {
                 // The object form carries the user's filters, so its source alone changes.
                 Object.assign(entry as object, { source });
             } else {
-                packages[replaced.index] = source;
+                packages[replaces] = source;
             }
         }
         // Splicing in place preserves comments that comment-json attaches to the other entries.
-        for (const { index } of dead.reverse()) packages.splice(index, 1);
+        for (const { index } of [...plan.dead].reverse()) {
+            if (index !== replaces) packages.splice(index, 1);
+        }
         settings.packages = packages;
-        writeFileAtomic(file, `${stringifyJsonc(settings, null, 2)}\n`);
+        const written = `${stringifyJsonc(settings, null, 2)}\n`;
+        writeFileAtomic(file, written);
         return {
             ok: true,
-            action: deadSources ? "updated" : "added",
+            action: plan.dead.length > 0 ? "updated" : "added",
             message,
             configPath: settingsPath,
+            undo: () => {
+                const byHand = plan.register
+                    ? `${message} To take that entry out, run \`pi remove ${plan.register.source}\`.`
+                    : message;
+                // The look and the write are two steps: a save between them is still lost.
+                if (!stillHolds(settingsPath, file, written)) {
+                    throw new Error(
+                        `${settingsPath} changed after setup wrote it, so setup leaves it as it is. ${byHand}`,
+                    );
+                }
+                if (before === null) unlinkSync(file);
+                else writeFileAtomic(file, before);
+            },
         };
     } catch (err) {
         return {
@@ -83,6 +189,18 @@ export function ensurePiPackageEntry(
             message: `Failed to update ${settingsPath}: ${(err as Error).message}`,
             configPath: settingsPath,
         };
+    }
+}
+
+/** Whether `settingsPath` still leads to `file` and that holds `written`. */
+function stillHolds(settingsPath: string, file: string, written: string): boolean {
+    try {
+        return (
+            realpathSync.native(settingsPath) === realpathSync.native(file) &&
+            readRegularFileSync(file) === written
+        );
+    } catch {
+        return false;
     }
 }
 

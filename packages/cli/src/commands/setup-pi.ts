@@ -4,12 +4,11 @@ import { resolveEidnaraProjectConfigPath } from "@eidnara/opencode/config/config
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { stringify as stringifyJsonc } from "comment-json";
-import { ensurePiPackageEntry } from "../adapters/pi";
+import { ensurePiPackageEntry, type PiPackagePreview, previewPiPackageEntry } from "../adapters/pi";
 import type { PluginEntryResult } from "../adapters/types";
 import { type AgentBlockKind, pruneInvalidAgentFields } from "../lib/agent-config";
 import { writeFileAtomic } from "../lib/atomic-write";
 import { type EidnaraModes, projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
-import { restoreFiles, snapshotFiles } from "../lib/file-snapshot";
 import { assertJsoncConfigsParseable, readJsoncConfigForUpdate } from "../lib/jsonc-config";
 import { pickModel } from "../lib/model-picker";
 import { getPiAgentDir, getPiUserExtensionsPath, getSharedUserConfigPath } from "../lib/paths";
@@ -46,6 +45,8 @@ export interface PiCompatibleSetupHost {
     versionWarning?: (version: string, minimum: string) => string;
     /** Convert this host's model selector to the shared canonical config form. */
     modelRefToCanonical?: (ref: string) => string;
+    /** What `ensurePluginEntry` would do, without a write. */
+    previewPluginEntry?: (settingsPath: string) => PiPackagePreview;
     ensurePluginEntry: (settingsPath: string) => Promise<PluginEntryResult>;
     beforeWrite?: (options: {
         binaryPath: string;
@@ -85,9 +86,6 @@ const DEFAULT_ENV: SetupEnvironment = {
     },
 };
 
-/** `snapshot` is the settings file as it was before the registration. */
-type PiPluginEntryResult = PluginEntryResult & { snapshot: ReturnType<typeof snapshotFiles> };
-
 const DEFAULT_HOST: PiCompatibleSetupHost = {
     displayName: "Pi",
     cliName: "pi",
@@ -98,14 +96,9 @@ const DEFAULT_HOST: PiCompatibleSetupHost = {
         `${PI_PACKAGE_NAME} declares \`@earendil-works/pi-coding-agent\` ^${minimum} as its peer range, ` +
         `so older Pi installs may not load this extension.\n` +
         `Run \`pi update --self\` (or \`npm install -g @earendil-works/pi-coding-agent@latest\`) before continuing.`,
-    ensurePluginEntry: async (settingsPath): Promise<PiPluginEntryResult> => {
-        const snapshot = snapshotFiles([settingsPath]);
-        return { ...ensurePiPackageEntry(settingsPath), snapshot };
-    },
-    rollbackPluginEntry: async (registration) => {
-        if (registration.action === "already_present") return;
-        restoreFiles((registration as PiPluginEntryResult).snapshot);
-    },
+    previewPluginEntry: (settingsPath) => previewPiPackageEntry(settingsPath),
+    ensurePluginEntry: async (settingsPath) => ensurePiPackageEntry(settingsPath),
+    rollbackPluginEntry: async (registration) => registration.undo?.(),
 };
 
 function ensureDir(path: string): void {
@@ -236,6 +229,15 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
             : `${host.displayName} detected at ${binary.path}`,
     );
 
+    const settingsPath = env.paths.getPiUserExtensionsPath();
+    // Ahead of the first question: without a package to register, every answer would be for nothing.
+    const missing = host.previewPluginEntry?.(settingsPath);
+    if (missing?.packageMissing) {
+        prompts.log.error(missing.message);
+        prompts.outro("Setup stopped: install the missing package, then rerun setup.");
+        return 1;
+    }
+
     const minimum = host.minimumVersion;
     const versionTooOld =
         minimum !== undefined && version !== null && compareVersionStrings(version, minimum) < 0;
@@ -267,7 +269,6 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     const allModels = env.getAvailableModels(binary.path);
     spinner.stop(`Found ${allModels.length} model choices`);
 
-    const settingsPath = env.paths.getPiUserExtensionsPath();
     const configPath = env.paths.getPiUserConfigPath();
     if (configPath === undefined) {
         prompts.log.error(
@@ -291,9 +292,15 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         prompts.outro("Setup stopped — fix the malformed config and rerun setup.");
         return 1;
     }
+    const preview = configureHost ? host.previewPluginEntry?.(settingsPath) : undefined;
+    if (preview?.ok === false) {
+        prompts.log.error(preview.message);
+        prompts.outro(`Setup stopped: ${settingsPath} stays as it is.`);
+        return 1;
+    }
     if (configureHost && dryRun) {
         prompts.log.message(
-            `[dry-run] would register ${host.packageSource} for ${host.displayName} in ${settingsPath}`,
+            `[dry-run] ${preview?.message ?? `would register ${host.packageSource} for ${host.displayName} in ${settingsPath}`}`,
         );
     } else if (!configureHost) {
         prompts.log.warn(`Skipped ${host.displayName} package registration.`);
@@ -389,10 +396,12 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
                 prompts.log.error(
                     rollbackError instanceof Error ? rollbackError.message : String(rollbackError),
                 );
-                prompts.log.warn(
-                    `Left ${host.displayName} native settings as configured for Eidnara: ` +
-                        `restoring them while the Eidnara plugin is still registered would run two context managers at once.`,
-                );
+                if (host.beforeWrite) {
+                    prompts.log.warn(
+                        `Left ${host.displayName} native settings as configured for Eidnara: ` +
+                            `restoring them while the Eidnara plugin is still registered would run two context managers at once.`,
+                    );
+                }
                 prompts.outro(
                     `Setup stopped — undo the ${host.displayName} plugin registration by hand, then rerun setup.`,
                 );

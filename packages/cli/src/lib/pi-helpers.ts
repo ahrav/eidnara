@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { statSync } from "node:fs";
 
 import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,7 +53,9 @@ export type PiPackageEntry =
     /** An npm source. The package is not published, so Pi does not load it. */
     | { state: "unpublished"; where: string }
     /** A directory that is not there. Pi passes over it without a word. */
-    | { state: "gone"; where: string };
+    | { state: "gone"; where: string }
+    /** An install's directory that the system refuses to look up, so nobody can say what it holds. */
+    | { state: "inaccessible"; where: string; code: string };
 
 /**
  * What Pi makes of an entry of `packages[]` that stands for `@eidnara/pi`, or `null` for an entry of
@@ -72,7 +74,8 @@ export function eidnaraPiPackageEntry(entry: unknown, baseDir: string): PiPackag
     if (NON_LOCAL_SOURCE_PREFIXES.some((prefix) => trimmed.startsWith(prefix))) return null;
     let where: string;
     try {
-        where = resolveLocalPackagePath(trimmed, baseDir);
+        // `resolve` drops the last slash, which a file URL and a `~/` path keep.
+        where = resolve(resolveLocalPackagePath(trimmed, baseDir));
     } catch {
         return null;
     }
@@ -83,9 +86,20 @@ export function eidnaraPiPackageEntry(entry: unknown, baseDir: string): PiPackag
         };
         return manifest.name === PI_PACKAGE_NAME ? { state: "loads", where } : null;
     } catch {
-        return !existsSync(where) && where.endsWith(join(sep, PI_PACKAGE_NAME))
+        return where.endsWith(join(sep, PI_PACKAGE_NAME)) ? unreadPackageEntry(where) : null;
+    }
+}
+
+/** An install's path whose manifest cannot be read. `existsSync` answers false for a refused lookup too. */
+function unreadPackageEntry(where: string): PiPackageEntry | null {
+    try {
+        statSync(where);
+        return null;
+    } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code ?? "unknown error";
+        return code === "ENOENT" || code === "ENOTDIR"
             ? { state: "gone", where }
-            : null;
+            : { state: "inaccessible", where, code };
     }
 }
 
@@ -125,13 +139,23 @@ export function detectPiBinary(): PiBinaryInfo | null {
     return candidate ? { path: candidate, source: "home" } : null;
 }
 
+/**
+ * Setup and doctor start Pi offline. A start that loads the settings, as the one for the model list
+ * does, otherwise installs each npm source there that is not installed yet, and an earlier setup left
+ * `npm:@eidnara/pi` among them.
+ */
+function offlineSpawnOptions(invocation: CommandInvocation) {
+    const options = invocationSpawnOptions(invocation);
+    return { ...options, env: { ...(options.env ?? process.env), PI_OFFLINE: "1" } };
+}
+
 export function getPiVersion(piPath: string, timeout = 10_000): string | null {
     try {
         const invocation = getPiCommandInvocation(piPath, ["--version"]);
         const result = spawnSync(invocation.command, invocation.args, {
             encoding: "utf-8",
             timeout,
-            ...invocationSpawnOptions(invocation),
+            ...offlineSpawnOptions(invocation),
         });
         // A failing executable can print a dependency's version to stderr;
         // only a clean exit's output is a Pi version.
@@ -153,7 +177,7 @@ export function runPiCommand(piPath: string, args: string[], timeout = 20_000): 
             encoding: "utf-8",
             stdio: ["ignore", "pipe", "ignore"],
             timeout,
-            ...invocationSpawnOptions(invocation),
+            ...offlineSpawnOptions(invocation),
         }).trim();
     } catch {
         return null;

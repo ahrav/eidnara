@@ -169,9 +169,9 @@ function asEidnaraEntry(entry: unknown): PiPackageEntry | null {
     return eidnaraPiPackageEntry(entry, getPiAgentDir());
 }
 
-/** Why Pi runs without the package that `entry` names, or `null` where it loads it. */
+/** Why Pi runs without the package that `entry` names, or `null` where it loads it or nobody can look. */
 function deadPackageEntryReason(entry: PiPackageEntry): string | null {
-    if (entry.state === "loads") return null;
+    if (entry.state === "loads" || entry.state === "inaccessible") return null;
     const cause =
         entry.state === "gone"
             ? "which is not there, and Pi passes over it without a word"
@@ -263,13 +263,24 @@ async function runHealthChecks(options: {
             const entries = packages.flatMap((entry) => asEidnaraEntry(entry) ?? []);
             const loaded = entries.find((entry) => entry.state === "loads");
             const dead = entries.flatMap((entry) => deadPackageEntryReason(entry) ?? []);
+            const closed = entries.flatMap((entry) =>
+                entry.state === "inaccessible" ? [entry] : [],
+            );
             if (loaded) {
                 add(results, "pass", `${PI_PACKAGE_NAME} is registered at ${loaded.where}`);
-            } else if (dead.length === 0) {
+            } else if (dead.length === 0 && closed.length === 0) {
                 add(results, "fail", `${PI_PACKAGE_NAME} is missing from packages[]`);
             }
             for (const reason of dead) add(results, "fail", reason);
-            repairPlan.addPackageEntry = !loaded || dead.length > 0;
+            for (const entry of closed) {
+                add(
+                    results,
+                    loaded ? "warn" : "fail",
+                    `packages[] names ${entry.where}, which cannot be looked up (${entry.code}), so doctor cannot say whether Pi loads it. Make it readable, or take it out with \`pi remove ${entry.where}\``,
+                );
+            }
+            // Without a loaded entry the writer refuses beside one that it cannot look up.
+            repairPlan.addPackageEntry = loaded ? dead.length > 0 : closed.length === 0;
         }
     }
 

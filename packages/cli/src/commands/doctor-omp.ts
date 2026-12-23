@@ -15,13 +15,7 @@ import { writeNewFile } from "../lib/fs-utils";
 import { describeHistorySummarizerDumps } from "../lib/history_summarizer-dumps";
 import { capBodyToGithubLimit } from "../lib/issue-body";
 import { readJsoncLenient } from "../lib/jsonc-config";
-import {
-    detectOmpBinary,
-    getOmpSetting,
-    getOmpVersion,
-    OMP_UNSUPPORTED,
-    type OmpBinaryInfo,
-} from "../lib/omp-helpers";
+import { detectOmpBinary, OMP_UNSUPPORTED, type OmpBinaryInfo } from "../lib/omp-helpers";
 import {
     getEidnaraLogPath,
     getOmpConfigPath,
@@ -55,8 +49,6 @@ interface HealthReport {
 interface DoctorDeps {
     prompts: PromptIO;
     detectOmpBinary: () => OmpBinaryInfo | null;
-    getOmpVersion: typeof getOmpVersion;
-    getOmpSetting: typeof getOmpSetting;
     now: () => Date;
     execFileSync: typeof execFileSync;
     spawnSync: typeof spawnSync;
@@ -73,8 +65,6 @@ export interface RunOmpDoctorOptions {
 const DEFAULT_DEPS: DoctorDeps = {
     prompts: promptIO,
     detectOmpBinary,
-    getOmpVersion,
-    getOmpSetting,
     now: () => new Date(),
     execFileSync,
     spawnSync,
@@ -122,26 +112,15 @@ async function runHealthChecks(options: {
     if (!omp) {
         add(results, "fail", "OMP binary not found on PATH or in standard user bin directories");
     } else {
-        const version = options.deps.getOmpVersion(omp.path);
-        if (!version) add(results, "fail", `OMP at ${omp.path} could not report its version`);
-        else add(results, "pass", `OMP ${version} detected at ${omp.path}`);
-        // Setup of an earlier release may have turned these off for the plugin; doctor names the way back and changes nothing.
-        if (options.deps.getOmpSetting(omp.path, "compaction.enabled") === false) {
-            add(
-                results,
-                "warn",
-                "OMP native compaction is off. If an earlier Eidnara setup turned it off, turn it on again with `omp config set compaction.enabled true`",
-            );
-        }
-        if (options.deps.getOmpSetting(omp.path, "memory.backend") === "off") {
-            add(
-                results,
-                "info",
-                "OMP automatic memory is off, as OMP has it by default. If you had it on ahead of an earlier Eidnara setup, set your backend again with `omp config set memory.backend <backend>`",
-            );
-        }
+        add(results, "pass", `OMP found at ${omp.path}`);
     }
     add(results, "fail", OMP_UNSUPPORTED);
+    // Doctor asks `omp` nothing: `omp config get` can move OMP's own settings files.
+    add(
+        results,
+        "info",
+        "If an earlier Eidnara setup turned OMP's own compaction or memory off, turn them on again with `omp config set compaction.enabled true` and `omp config set memory.backend <backend>`",
+    );
 
     const projectConfig = detectConfigFile(eidnaraProjectConfigBasePath(options.cwd));
     if (userConfigBase === undefined) {

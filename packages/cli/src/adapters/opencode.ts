@@ -216,6 +216,8 @@ export function matchesPluginEntry(entry: unknown, pkgName: string): boolean {
     else if (Array.isArray(entry) && typeof entry[0] === "string") candidate = entry[0];
     if (!candidate) return false;
     if (isFileUrl(candidate)) return false;
+    // OpenCode reads `npm:<package>` as the package itself.
+    candidate = candidate.replace(/^npm:/, "");
     // The matcher uses the final `@` so scoped package names retain their scope.
     const at = candidate.lastIndexOf("@");
     const head = at > 0 ? candidate.slice(0, at) : candidate;

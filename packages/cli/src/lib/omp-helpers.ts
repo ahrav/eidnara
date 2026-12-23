@@ -159,20 +159,3 @@ export function listOmpPlugins(ompPath: string): OmpPluginInfo[] | null {
         return null;
     }
 }
-
-export function getOmpSetting(ompPath: string, key: "compaction.enabled"): boolean | null;
-export function getOmpSetting(ompPath: string, key: "memory.backend"): string | null;
-export function getOmpSetting(
-    ompPath: string,
-    key: "compaction.enabled" | "memory.backend",
-): boolean | string | null {
-    const result = runOmpCommand(ompPath, ["config", "get", key, "--json"], 10_000);
-    if (!result.ok) return null;
-    try {
-        const parsed = JSON.parse(result.stdout) as { value?: unknown };
-        const expected = key === "compaction.enabled" ? "boolean" : "string";
-        return typeof parsed.value === expected ? (parsed.value as boolean | string) : null;
-    } catch {
-        return null;
-    }
-}

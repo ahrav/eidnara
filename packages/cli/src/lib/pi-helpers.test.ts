@@ -235,6 +235,27 @@ describe("getAvailableModels", () => {
             "models list",
         ]);
     });
+
+    it.if(isPosix)("starts Pi offline for every probe, whatever the environment says", () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-offline-"));
+        tempDirs.push(root);
+        const log = join(root, "calls.log");
+        const pi = fakePi(`echo "$PI_OFFLINE $*" >> "${log}"\necho 1.10.0`);
+        const previous = process.env.PI_OFFLINE;
+        process.env.PI_OFFLINE = "0";
+        try {
+            expect(getPiVersion(pi)).toBe("1.10.0");
+            expect(getAvailableModels(pi)).toEqual([]);
+        } finally {
+            if (previous === undefined) delete process.env.PI_OFFLINE;
+            else process.env.PI_OFFLINE = previous;
+        }
+        expect(readFileSync(log, "utf-8").trim().split("\n")).toEqual([
+            "1 --version",
+            "1 --list-models",
+            "1 models list",
+        ]);
+    });
 });
 
 describe("eidnaraPiPackageEntry", () => {
@@ -289,6 +310,59 @@ describe("eidnaraPiPackageEntry", () => {
         mkdirSync(where, { recursive: true });
         expect(eidnaraPiPackageEntry(entry, agentDir)).toBeNull();
     });
+
+    it("takes an install that is gone for the same one with and without a last slash", () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-entry-"));
+        tempDirs.push(root);
+        const where = join(root, "node_modules", "@eidnara", "pi");
+        const previousHome = process.env.HOME;
+        process.env.HOME = root;
+        try {
+            for (const entry of [
+                where,
+                "node_modules/@eidnara/pi",
+                "~/node_modules/@eidnara/pi",
+                pathToFileURL(where).href,
+            ]) {
+                for (const source of [entry, `${entry}/`]) {
+                    expect(eidnaraPiPackageEntry({ source }, root)).toEqual({
+                        state: "gone",
+                        where,
+                    });
+                }
+            }
+        } finally {
+            if (previousHome === undefined) delete process.env.HOME;
+            else process.env.HOME = previousHome;
+        }
+    });
+
+    it.if(isPosix && process.getuid?.() !== 0)(
+        "tells an install that it may not look up from one that is gone",
+        () => {
+            const root = mkdtempSync(join(tmpdir(), "eidnara-pi-entry-"));
+            tempDirs.push(root);
+            const where = join(root, "node_modules", "@eidnara", "pi");
+            mkdirSync(where, { recursive: true });
+            writeFileSync(join(where, "package.json"), JSON.stringify({ name: "@eidnara/pi" }));
+            const closed = join(root, "node_modules");
+            chmodSync(closed, 0o000);
+            try {
+                expect(eidnaraPiPackageEntry(where, root)).toEqual({
+                    state: "inaccessible",
+                    where,
+                    code: "EACCES",
+                });
+            } finally {
+                chmodSync(closed, 0o755);
+            }
+            expect(eidnaraPiPackageEntry(where, root)?.state).toBe("loads");
+            // A file in the way of the path is as good as an absent directory.
+            rmSync(closed, { recursive: true });
+            writeFileSync(closed, "");
+            expect(eidnaraPiPackageEntry(where, root)?.state).toBe("gone");
+        },
+    );
 
     it("rejects local checkouts of other packages, git sources, and unknown shapes", () => {
         const { dir } = checkoutOf("eidnara-theme");

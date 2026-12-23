@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
+    chmodSync,
     existsSync,
     mkdirSync,
     mkdtempSync,
@@ -1450,6 +1451,47 @@ describe("Pi doctor", () => {
             "npm:last",
         ]);
     });
+
+    it.if(process.platform !== "win32" && process.getuid?.() !== 0)(
+        "names an entry that it may not look up, and --force leaves it with its filters",
+        async () => {
+            const root = makeTempRoot();
+            const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+            const agentDir = setEnv(root, cwd);
+            writeHealthyFiles(agentDir, cwd);
+            const settingsPath = join(agentDir, "settings.json");
+            const install = join(root, "eidnara-install");
+            const where = join(install, "node_modules", "@eidnara", "pi");
+            const checkout = join(root, "eidnara-pi-checkout");
+            mkdirSync(checkout);
+            writeFileSync(join(checkout, "package.json"), JSON.stringify({ name: "@eidnara/pi" }));
+            const filtered = { source: INSTALLED_ENTRY, extensions: [] };
+            const forced = async (packages: unknown[]) => {
+                const before = JSON.stringify({ packages });
+                writeFileSync(settingsPath, before);
+                const prompts = new MockPrompts();
+                const options = { ...baseOptions(root, cwd, prompts), prompts, force: true };
+                const { code, output } = await runCapturing(options);
+                expect(readFileSync(settingsPath, "utf-8")).toBe(before);
+                return { code, output };
+            };
+            const named = `packages[] names ${where}, which cannot be looked up (EACCES)`;
+            chmodSync(install, 0o000);
+            try {
+                const alone = await forced([filtered]);
+                expect(alone.code).toBe(1);
+                expect(alone.output).toContain(`FAIL ${named}`);
+                expect(alone.output).not.toContain("is missing from packages[]");
+
+                const beside = await forced([filtered, checkout]);
+                expect(beside.code).toBe(0);
+                expect(beside.output).toContain(`WARN ${named}`);
+                expect(beside.output).toContain(`PASS @eidnara/pi is registered at ${checkout}`);
+            } finally {
+                chmodSync(install, 0o755);
+            }
+        },
+    );
 
     it("fails an npm entry, which Pi cannot load, and --force removes it beside a local one", async () => {
         const root = makeTempRoot();

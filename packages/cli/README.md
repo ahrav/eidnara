@@ -49,12 +49,22 @@ writes:
   package installed beside the CLI. A local entry that Pi loads is kept as it
   is. An `npm:@eidnara/pi` entry and one whose directory is gone are replaced:
   the package is not published to the npm registry, and Pi passes over a
-  directory that is not there without a word.
+  directory that is not there without a word. Of several such entries the first
+  with filters gives its place and its filters, and the others are removed. An
+  entry that the system refuses to look up stays as it is, and setup names it.
+  Setup looks for the package ahead of its first question and stops without it.
+  When a later step fails, setup puts `settings.json` back as it was, unless
+  another program has saved the file since; then it leaves the file and says
+  which entry to take out.
 - Both: the user configuration at
   `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc` with its `$schema` URL.
 
-Setup reads only local files and the harness binaries and makes no network requests
-itself.
+Setup reads local files and makes no network request itself. It asks the harness
+for its models, in a dry run too. Pi is started offline for that, so it installs
+no package that its settings name. OpenCode is started without its plugins where
+its configuration names `@eidnara/opencode` by package name, since it would fetch
+that package first; models that another plugin adds are then not in the list.
+What else OpenCode fetches when it starts is its own.
 
 ## Doctor
 
@@ -85,10 +95,10 @@ configuration only, and what it repairs depends on the harness:
 - Pi: registers the installed `@eidnara/pi` package as setup does, where no
   entry loads it or an entry cannot be loaded, and writes a missing
   `eidnara.jsonc`, which names no setting.
-- OMP: repairs nothing. `doctor --harness omp` fails, since OMP is not supported
-  in this release. Where OMP's own compaction or memory is off, it names the
-  command that turns it on again, since a setup of an earlier release may have
-  turned it off.
+- OMP: repairs nothing and starts no `omp`. `doctor --harness omp` fails, since
+  OMP is not supported in this release. It names the commands that turn OMP's
+  own compaction and memory on again, since a setup of an earlier release may
+  have turned them off.
 
 `doctor --issue` writes `eidnara-issue-*.md`,
 `eidnara-pi-issue-*.md`, or `eidnara-omp-issue-*.md` in the current directory

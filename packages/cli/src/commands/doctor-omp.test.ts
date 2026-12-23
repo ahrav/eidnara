@@ -95,9 +95,6 @@ describe("OMP doctor", () => {
                 prompts,
                 deps: {
                     detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                    getOmpVersion: () => "17.1.7",
-                    getOmpSetting: ((_path: string, key: string) =>
-                        key === "compaction.enabled" ? false : "off") as never,
                 },
                 daemonStorage: observeDaemonStorage(async () => {
                     reads += 1;
@@ -148,44 +145,42 @@ describe("OMP doctor", () => {
         expect(explicit.code).toBe(1);
     });
 
-    it("says that OMP is not supported and names the way back for settings that are off", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-"));
-        roots.push(root);
-        const configDir = join(root, ".config", "eidnara");
-        mkdirSync(configDir, { recursive: true });
-        writeFileSync(join(configDir, "eidnara.jsonc"), FOLDING_USER_TIER);
-        process.env.HOME = root;
-        process.env.PI_CODING_AGENT_DIR = join(root, ".omp", "agent");
-        process.env.XDG_CONFIG_HOME = join(root, ".config");
-        process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        const run = async (compaction: boolean, memory: string) => {
+    it.if(process.platform !== "win32")(
+        "says that OMP is not supported and names the two commands without starting omp",
+        async () => {
+            const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-"));
+            roots.push(root);
+            const configDir = join(root, ".config", "eidnara");
+            mkdirSync(configDir, { recursive: true });
+            writeFileSync(join(configDir, "eidnara.jsonc"), FOLDING_USER_TIER);
+            const starts = join(root, "starts.log");
+            const omp = join(root, "omp");
+            writeFileSync(omp, `#!/bin/sh\necho "$*" >> "${starts}"\n`, { mode: 0o755 });
+            process.env.HOME = root;
+            process.env.PI_CODING_AGENT_DIR = join(root, ".omp", "agent");
+            process.env.XDG_CONFIG_HOME = join(root, ".config");
+            process.env.XDG_DATA_HOME = join(root, ".local", "share");
             const prompts = new MockPrompts();
+
             const code = await runDoctor({
                 cwd: root,
                 prompts,
-                deps: {
-                    detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                    getOmpVersion: () => "17.1.7",
-                    getOmpSetting: ((_path: string, key: string) =>
-                        key === "compaction.enabled" ? compaction : memory) as never,
-                },
+                deps: { detectOmpBinary: () => ({ path: omp, source: "path" }) },
             });
-            return { code, output: prompts.messages.join("\n") };
-        };
 
-        const off = await run(false, "off");
-        expect(off.code).toBe(1);
-        expect(off.output).toContain("OMP 17.1.7 detected");
-        expect(off.output).toContain(`error:FAIL ${OMP_UNSUPPORTED}`);
-        expect(off.output).toContain("omp config set compaction.enabled true");
-        expect(off.output).toContain("omp config set memory.backend");
-        expect(off.output).toContain("FAIL 1");
-
-        const on = await run(true, "mnemopi");
-        expect(on.code).toBe(1);
-        expect(on.output).toContain(`error:FAIL ${OMP_UNSUPPORTED}`);
-        expect(on.output).not.toContain("omp config set");
-    });
+            expect(code).toBe(1);
+            const output = prompts.messages.join("\n");
+            expect(output).toContain(`success:PASS OMP found at ${omp}`);
+            expect(output).toContain(`error:FAIL ${OMP_UNSUPPORTED}`);
+            expect(output).toContain("omp config set compaction.enabled true");
+            expect(output).toContain("omp config set memory.backend <backend>");
+            expect(output).toContain("FAIL 1");
+            expect(existsSync(starts)).toBe(false);
+            // The launcher does record a start, so its silence above says that there was none.
+            execFileSync(omp, ["config", "get", "memory.backend"]);
+            expect(readFileSync(starts, "utf-8")).toBe("config get memory.backend\n");
+        },
+    );
 
     it.if(process.platform !== "win32")(
         "reports a FIFO user config as a load warning instead of blocking",
@@ -209,9 +204,6 @@ describe("OMP doctor", () => {
                 prompts,
                 deps: {
                     detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                    getOmpVersion: () => "17.1.7",
-                    getOmpSetting: ((_path: string, key: string) =>
-                        key === "compaction.enabled" ? false : "off") as never,
                 },
             });
 
@@ -251,9 +243,6 @@ describe("OMP doctor", () => {
                     prompts,
                     deps: {
                         detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                        getOmpVersion: () => "17.1.7",
-                        getOmpSetting: ((_path: string, key: string) =>
-                            key === "compaction.enabled" ? false : "off") as never,
                     },
                 });
             } finally {
@@ -263,7 +252,7 @@ describe("OMP doctor", () => {
 
             expect(code).toBe(1);
             const output = prompts.messages.join("\n");
-            expect(output).toContain("OMP 17.1.7 detected");
+            expect(output).toContain("OMP found at /fake/omp");
             expect(output).toContain("FAIL OMP user-level paths are unavailable");
             expect(output).toContain("FAIL 3");
             expect(existsSync(join(root, ".omp"))).toBe(false);
@@ -292,9 +281,6 @@ describe("OMP doctor", () => {
             prompts,
             deps: {
                 detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7",
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? false : "off") as never,
             },
         });
 
@@ -344,9 +330,6 @@ describe("OMP doctor", () => {
             prompts,
             deps: {
                 detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7",
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? false : "off") as never,
             },
         });
 
@@ -459,9 +442,6 @@ describe("OMP doctor", () => {
             prompts,
             deps: {
                 detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7",
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? false : "off") as never,
             },
         });
 
