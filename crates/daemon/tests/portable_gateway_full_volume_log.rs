@@ -6,9 +6,9 @@
 //! once with the log refusing them, and holds the second arm to what the first answers. The last test's log stands past
 //! a file-size limit, which `prlimit` sets.
 //!
-//! The fault of the others is made by `strace`, which must be installed and allowed to trace: it refuses the calls that write to
-//! the named files with `ENOSPC`. The host's `start` runs under `strace -f`, which follows the daemon that `start`
-//! spawns. Ending `strace` lifts the fault, which is the volume with space freed.
+//! The fault of the others is made by `strace`, which must be installed and allowed to trace: it refuses the calls
+//! that write to the named files with `ENOSPC`. The host's `start` runs under `strace -f`, which follows the daemon
+//! that `start` spawns. Ending `strace` lifts the fault, which is the volume with space freed.
 //!
 //! Limits. The fault refuses every write to a named file, also one in place, which a full volume of a block file
 //! system still takes. It names files that exist when it is set, so a file made under a new name later is not
@@ -529,9 +529,14 @@ fn a_daemon_started_with_its_log_past_a_file_size_limit_serves_a_find_and_a_plug
     let log = host.log();
     let length = || std::fs::metadata(&log).expect("the log's length").len();
     assert!(length() > 0, "a start under no limit wrote no log line");
-    let file = std::fs::OpenOptions::new().write(true).open(&log);
-    let grown = file.and_then(|file| file.set_len(LOG_PAST_THE_LIMIT));
-    grown.expect("the log grows");
+    // `stop` can answer ahead of the first daemon's last log line, so a copy takes the log's place and that line goes
+    // to the old file.
+    let grown = host.scratch.path().join("grown.log");
+    std::fs::copy(&log, &grown).expect("the log is copied");
+    let file = std::fs::OpenOptions::new().write(true).open(&grown);
+    let resized = file.and_then(|file| file.set_len(LOG_PAST_THE_LIMIT));
+    resized.expect("the log grows");
+    std::fs::rename(&grown, &log).expect("the grown log takes the log's place");
     let mut start = Command::new("/usr/bin/prlimit");
     start.arg(format!("--fsize={FILE_SIZE_LIMIT}")).arg(BIN);
     host.environment(start.args(host.start_args()).stdin(Stdio::null()));
