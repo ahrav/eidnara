@@ -868,6 +868,10 @@ impl ConfigCache {
         let admits =
             (self.admitted_user.as_ref()).is_none_or(|held| held.gives_way_to(load, &tier));
         if tier.warning.is_none() && rejections.is_empty() && admits {
+            // The memo of a rejected user file answers with the document admitted before this one. Two edits in one clock tick can share a stamp, so the documents are compared.
+            if (self.admitted_user.as_ref()).is_none_or(|held| held.tier.value != tier.value) {
+                self.merged = None;
+            }
             let at = self.loads;
             self.admitted_user = Some(Admitted { load, at, tier });
         }
@@ -6056,5 +6060,27 @@ mod interleaved_loads {
         );
         write_project(&fixture.root, BROKEN);
         assert!(!fixture.load(&fixture.root).memory_enabled, "the ninth");
+    }
+
+    /// The first load reads the user's edit. A second load then finds the user's file rejected, answers with the document admitted before the edit, and leaves a memo of that answer. The first load admits its edit and waits for its project tier. A load of the unchanged rejected file now answers with the edit and not with the memo.
+    #[test]
+    fn a_user_document_admitted_behind_a_memo_of_its_rejected_file_takes_effect_at_the_next_load() {
+        let fixture = Fixture::new();
+        fixture.load(&fixture.root);
+        let nested = fixture.clone();
+        let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+            if project_root.is_some() {
+                assert_eq!(nested.load(&nested.root).model_chain, ["model-b"]);
+                return read_tier(project_root, held);
+            }
+            nested.write_user("model-b");
+            let read = read_source(SourceIdentity::of(&nested.user), held);
+            std::fs::write(&nested.user, REJECTED).unwrap();
+            settle();
+            assert_eq!(nested.load(&nested.root).model_chain, ["model-a"]);
+            assert!(nested.cache.lock().unwrap().merged.is_some());
+            Some(read)
+        };
+        ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
     }
 }
