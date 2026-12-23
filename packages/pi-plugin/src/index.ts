@@ -851,6 +851,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 // array, so an additive pass omits no host message.
                 eidnaraFolds,
                 contextLimit: geometry?.usableSoft,
+                routed: model !== undefined && isVirtualModel(model),
                 fields: (messages, completedAtMs) =>
                     piPassFields({
                         config: deps.config,

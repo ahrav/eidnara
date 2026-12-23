@@ -89,6 +89,11 @@ describe("invocation budget", () => {
         });
         expect(validateInvocation([35_001, ...incoming], incoming, budget).ok).toBe(false);
         expect(validateInvocation([35_001, ...incoming], incoming, budget, () => 1).ok).toBe(true);
+        // What was not read ahead of the window can be what the user sent last.
+        expect(validateInvocation([7_000, ...incoming], incoming, budget, () => 0).ok).toBe(true);
+        expect(validateInvocation([7_000, ...incoming], incoming, budget, () => undefined).ok).toBe(
+            false,
+        );
     });
 
     it("grants the quarter from a limit of 48,000 on, beside a known 20,000 tokens of text at most", () => {

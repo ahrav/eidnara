@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { MOCK_MODEL_ID } from "../src/opencode-runner/spawn";
 import { memoryId, occurrences, textOf } from "../src/pi-runner/rust-fixture";
 import { parseRustPassLine, RustTestHarness } from "../src/rust-harness";
@@ -77,12 +79,19 @@ describe.skipIf(!prereqs.ok)("opencode knowledge delivery under native authority
     it("keeps a small addition over the limit out of OpenCode's own summary, and holds it back between a refused request and the compaction that follows", async () => {
         const h = await RustTestHarness.createWithHost(
             { modelContextLimit: 80_000, openCodeConfigExtra: { compaction: { auto: true } } },
-            async (env) =>
-                HermeticHostStack.start({
+            async (env) => {
+                // The daemon can leave OpenCode's own summary out of a request. The addition has to
+                // be larger than that, or the request is no longer than the one OpenCode has.
+                writeFileSync(
+                    join(env.workdir, "ARCHITECTURE.md"),
+                    "The parser reads one line at a time.\n".repeat(200),
+                );
+                return HermeticHostStack.start({
                     dataDir: env.dataDir,
                     fixtureBin: await buildDirectHostFixture(),
                     daemonConfig: { memory: { auto_capture: false } },
-                }),
+                });
+            },
         );
         try {
             h.mock.setDefault({

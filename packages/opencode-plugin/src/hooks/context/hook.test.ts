@@ -2027,6 +2027,7 @@ describe("eidnara hook", () => {
                 event: { type, properties: { sessionID: sessionId, ...properties } },
             } as never);
         let head: unknown[] = [];
+        let requests = 0;
         return {
             send,
             toasts: client.tui.showToast,
@@ -2041,6 +2042,7 @@ describe("eidnara hook", () => {
                 };
                 const output = { messages: [...head, ...messages, answer] };
                 const sent = output.messages.length;
+                requests += 1;
                 await hook["experimental.chat.messages.transform"]({}, output);
                 return output.messages.length === sent + 1;
             },
@@ -2048,7 +2050,7 @@ describe("eidnara hook", () => {
             completes: (fields: Record<string, unknown>) =>
                 send("message.updated", {
                     info: {
-                        id: "m-next",
+                        id: `m-next-${requests}`,
                         role: "assistant",
                         sessionID: sessionId,
                         time: { created: 1, completed: 2 },
@@ -2090,6 +2092,32 @@ describe("eidnara hook", () => {
         ["a tool call", ({ completes }) => completes({ finish: "tool-calls" }), true],
         ["a stop by the user", ({ completes }) => completes(ABORTED), true],
         ["a stop for length", ({ completes }) => completes({ finish: "length" }), false],
+        ["a filter's stop", ({ completes }) => completes({ finish: "content-filter" }), false],
+        ["a stop for no known reason", ({ completes }) => completes({ finish: "other" }), false],
+        [
+            "an answer whose message then got an error",
+            async ({ completes }) => {
+                await completes({ finish: "stop" });
+                await completes({ finish: "stop", ...FAILED });
+            },
+            false,
+        ],
+        [
+            "an update of an older answer and none of its own",
+            async ({ completes }) => {
+                await completes({ id: "m-answer", finish: "stop" });
+                await completes({});
+            },
+            false,
+        ],
+        [
+            "an error on an older message and an answer of its own",
+            async ({ completes }) => {
+                await completes({ id: "m-answer", ...FAILED });
+                await completes({ finish: "stop" });
+            },
+            true,
+        ],
         // OpenCode tells of it in `session.error` alone.
         ["an overflow", ({ completes }) => completes({}), false],
         ["an error about something else", ({ completes }) => completes(FAILED), false],
@@ -2110,11 +2138,10 @@ describe("eidnara hook", () => {
             false,
         ],
         [
-            "an answer and an error that came later",
+            "an answer and an error of the session that came later",
             async ({ send, completes }) => {
                 await completes({ finish: "stop" });
                 await send("session.error", OVERFLOW);
-                await completes({});
             },
             true,
         ],
@@ -2147,9 +2174,11 @@ describe("eidnara hook", () => {
         expect(session.toasts).not.toHaveBeenCalled();
         // The provider refuses the summary. The request that was answered before it is not meant.
         await send("session.error", OVERFLOW);
-        await completes({});
+        await completes({ id: "m-summary", summary: true });
         expect(await serves(200_000)).toBe(true);
 
+        // Neither does a summary that comes to an end answer the request that waits.
+        await completes({ id: "m-summary", summary: true, finish: "stop" });
         await completes({});
         await session.compacting();
         expect(await serves(1_000)).toBe(true);

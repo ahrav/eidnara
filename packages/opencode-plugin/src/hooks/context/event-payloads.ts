@@ -34,6 +34,8 @@ export interface SessionCreatedInfo {
 
 export interface MessageUpdatedAssistantInfo {
     role: "assistant";
+    /** Set on the message that holds the summary of a compaction. */
+    summary?: boolean;
     finish?: string;
     sessionID: string;
     /**
@@ -125,6 +127,7 @@ export function getMessageUpdatedAssistantInfo(
 
     return {
         role: "assistant",
+        ...(info.summary === true ? { summary: true } : {}),
         finish: typeof info.finish === "string" ? info.finish : undefined,
         sessionID: info.sessionID,
         messageID: typeof info.id === "string" ? info.id : undefined,

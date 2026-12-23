@@ -56,10 +56,12 @@ export interface EventHandlerDeps {
     contextUsageMap: BoundedSessionMap<ContextUsageEntry>;
     onSessionCacheInvalidated?: (sessionId: string) => void;
     /**
-     * The session's latest request is over, or OpenCode sends it again. `answered` is `true` for an
-     * assistant message that ended by itself and for one that the user stopped.
+     * A request of the session is over, or OpenCode sends the latest one again. `answered` is
+     * `true` for an assistant message that ended by itself and for one that the user stopped.
+     * OpenCode creates that message, `rowId`, ahead of the request, and can update it again once it
+     * is complete.
      */
-    onRequestOver?: (sessionId: string, answered: boolean) => void;
+    onRequestOver?: (sessionId: string, answered: boolean, rowId?: string) => void;
     /** No compaction of the session is under way. */
     onCompactionOver?: (sessionId: string) => void;
     /** Fires when a message at or after the newest usage response is removed; `model` is the newest remaining persisted response's model, or `undefined` when none remains. */
@@ -98,12 +100,13 @@ function invalidateOnOverflow(
 
 /**
  * Whether a completed assistant message ended by itself or was stopped by the user. OpenCode
- * completes the message of an overflow with no `finish` and no error.
+ * completes the message of an overflow with no `finish` and no error, and a refusal by the provider
+ * or a reason it does not know has a `finish` of its own.
  */
 function answers(info: { finish?: string | undefined; error?: unknown }): boolean {
     if (info.error !== undefined && info.error !== null)
         return isRecord(info.error) && info.error.name === "MessageAbortedError";
-    return info.finish !== undefined && info.finish !== "length" && info.finish !== "error";
+    return info.finish === "stop" || info.finish === "tool-calls";
 }
 
 export function createEventHandler(deps: EventHandlerDeps) {
@@ -190,7 +193,9 @@ export function createEventHandler(deps: EventHandlerDeps) {
                 return;
             }
 
-            if (info.completedAt !== undefined) deps.onRequestOver?.(info.sessionID, answers(info));
+            // The summary of a compaction ends no request of the conversation.
+            if (info.completedAt !== undefined && info.messageID && !info.summary)
+                deps.onRequestOver?.(info.sessionID, answers(info), info.messageID);
 
             // OpenCode may report overflow through `session.error` or the assistant message error; either can arrive first or be absent.
             if (info.error !== undefined && info.error !== null) {

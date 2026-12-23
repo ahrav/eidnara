@@ -19,7 +19,7 @@ independent false-success routes. Inspected 2026-09-19 at
 - [history_summarizer.rs:4234-4286](../../../../../crates/daemon/src/history_summarizer.rs#L4234-L4286)
   tests valid scripted publication in-process; status unaudited. Its presence
   does not prove the direct-host/OpenCode seam is qualified.
-- [transform-session-client.ts:1797-1930](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L1797-L1930)
+- [transform-session-client.ts:1833-1966](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L1833-L1966)
   validates recipe, source, boundary, and invocation before replacing the host
   array. Failure reports raw serving. The input can still answer the follow-up.
 - [rust-mode-transform.test.ts:1896-1992](../../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L1896-L1992)
@@ -33,7 +33,7 @@ independent false-success routes. Inspected 2026-09-19 at
   [reset](../../../../../packages/e2e-tests/src/mock-provider/server.ts#L214-L216)
   deletes them, and its [handler](../../../../../packages/e2e-tests/src/mock-provider/server.ts#L267-L308)
   records the received body. Retain observations before scripted helper reuse.
-- [invocation-budget.ts:105-127](../../../../../packages/opencode-plugin/src/hooks/context/invocation-budget.ts#L105-L127)
+- [invocation-budget.ts:106-130](../../../../../packages/opencode-plugin/src/hooks/context/invocation-budget.ts#L106-L130)
   admits fitting, shrinking, small-growth, and unknown-limit arrays. Preserve these
   rules; record their reason rather than inventing an exact provider token cap.
 

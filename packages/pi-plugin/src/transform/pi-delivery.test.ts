@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
-import { fauxAssistantMessage } from "@earendil-works/pi-ai/compat";
+import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat";
 import { type ExtensionFactory, SessionManager } from "@earendil-works/pi-coding-agent";
 import { __setProjectIdentityTestHooks } from "@eidnara/opencode/features/context/project-identity";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
@@ -969,6 +969,55 @@ describe("Pi context handler in compaction-off mode", () => {
             const h = await refusedSession({}, stopped);
             await h.session.prompt("next");
             expect(served(h.requests.at(-1))[0]).toBe(M0);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("keeps the block past the estimate in the request behind a tool call", async () => {
+        writeUserConfig({});
+        const { call } = daemon((body) => additive(body));
+        try {
+            const h = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                settings: PI_SETTINGS,
+                contextWindow: 200_000,
+                tools: ["bash"],
+            });
+            harness = h;
+            for (const turn of LONG_SESSION) await h.session.prompt(turn);
+            const before = h.requests.length;
+            h.respond([
+                fauxAssistantMessage(fauxToolCall("bash", { command: "true" }, { id: "call-1" }), {
+                    stopReason: "toolUse",
+                }),
+            ]);
+            await h.session.prompt("run it");
+            const run = h.requests.slice(before);
+            expect(run.map((request) => served(request)[0])).toEqual([M0, M0]);
+            expect(JSON.stringify(run[1]?.messages)).toContain("call-1");
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("sends a session past the estimate as Pi has it where a virtual model routes the request", async () => {
+        writeUserConfig({});
+        const { call } = daemon((body) => additive(body));
+        try {
+            const h = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                settings: PI_SETTINGS,
+                contextWindow: 200_000,
+                virtualWindow: 200_000,
+            });
+            harness = h;
+            await h.session.prompt("first");
+            expect(served(h.requests.at(-1))[0]).toBe(M0);
+            for (const turn of LONG_SESSION) await h.session.prompt(turn);
+            expect(served(h.requests.at(-1))[0]).toBe("first");
         } finally {
             call.mockRestore();
         }

@@ -206,6 +206,11 @@ export interface PiPassInputs {
      */
     eidnaraFolds: boolean;
     contextLimit: number | undefined;
+    /**
+     * The selected model routes each request to another one, whose window nobody names here. The
+     * limit is then no measure of what may be added to a request that is over it.
+     */
+    routed?: boolean;
     /** `completedAtMs(index)` returns the session-write timestamp for the message at `index`. */
     fields(
         messages: readonly Json[],
@@ -373,13 +378,17 @@ export function createPiTransform(options: PiTransformOptions) {
             idOf: (value) => (value as PiRow).id,
             liveWindow: (start, end) => rows(start, end, false),
             contextLimit: () => inputs.contextLimit,
-            userBytesAt(index) {
-                const message = inputs.messages[index] as Json;
-                if (message.role === "assistant") return null;
-                return message.role === "user"
-                    ? Buffer.byteLength(piMessageText(message))
-                    : undefined;
-            },
+            ...(inputs.routed
+                ? {}
+                : {
+                      userBytesAt(index: number) {
+                          const message = inputs.messages[index] as Json;
+                          if (message.role === "assistant") return null;
+                          return message.role === "user"
+                              ? Buffer.byteLength(piMessageText(message))
+                              : undefined;
+                      },
+                  }),
             prepare: async (members) => {
                 const window = members as PiRow[];
                 const writtenAt = (index: number): number | undefined => {

@@ -376,7 +376,7 @@ checks are verified in source; compliance with R9 remains a claim under test.
 Existing check: `crates/daemon/src/decay_render.rs:1020-1037,1599-1770`,
 `crates/daemon/src/transform.rs:22965-22984,21111-21216`, and
 `crates/daemon/tests/transform_canonical_memory.rs:48-217,243-449`, plus
-`packages/opencode-plugin/src/hooks/context/invocation-budget.test.ts:7-111`;
+`packages/opencode-plugin/src/hooks/context/invocation-budget.test.ts:7-116`;
 status unaudited. No joined check for all R9 serving-work restrictions was found.
 Impact: A fidelity result can conceal extra production work, weakened admission,
 lost cache reuse, or a hard-budget regression. Evaluation owns cost accounting.

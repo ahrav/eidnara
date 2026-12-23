@@ -20,6 +20,7 @@ import {
 import {
     type HarnessProfileIdentity,
     type InvocationValidation,
+    MAX_LATEST_INPUT_BYTES,
     validateInvocation,
 } from "./invocation-budget";
 import {
@@ -265,8 +266,29 @@ function parseAnchorPage(
  * which a compaction of the harness's own replaces.
  */
 interface RequestFront {
-    readonly boundary: TransformBoundary | null;
+    /** `null` where nothing is folded, `undefined` where the daemon's answer did not say. */
+    readonly boundary: TransformBoundary | null | undefined;
+    /** `undefined` where the first row could not be named. */
     readonly hostHead: string | undefined;
+}
+
+/** Whether `now` is known to stand behind another fold or compaction than `then`. */
+export function isOtherFront(then: RequestFront, now: RequestFront): boolean {
+    return (
+        (then.hostHead !== undefined &&
+            now.hostHead !== undefined &&
+            then.hostHead !== now.hostHead) ||
+        (then.boundary !== undefined &&
+            now.boundary !== undefined &&
+            !sameBoundary(then.boundary, now.boundary))
+    );
+}
+
+/** A request that went out only because its growth is small. */
+interface GrownRequest {
+    readonly front: RequestFront;
+    /** The newest id in the harness's array, which does not hold the row for the answer yet. */
+    readonly newestId: string | undefined;
 }
 
 /** The client's per-session pass state. */
@@ -283,8 +305,10 @@ export interface TransformSessionState {
     pinnedHead?: string;
     /** `true` when the latest transformed response reported native fold authority. */
     nativeAuthority?: boolean;
-    /** Set while a request that went out only because its growth is small waits for its answer. */
-    grown?: RequestFront | undefined;
+    /** Set while such a request waits for its answer. */
+    grown?: GrownRequest | undefined;
+    /** The row that answered the latest one. The harness can still put an error on it. */
+    answeredRow?: { readonly id: string; readonly front: RequestFront } | undefined;
     /**
      * Set once such a request was not answered: no other one goes out until a request has fitted
      * behind another front, so an input that a compaction left in place is not refused twice.
@@ -737,8 +761,9 @@ export interface TransformPassSource {
      */
     contextLimit(members: readonly unknown[]): number | undefined;
     /**
-     * UTF-8 bytes of text in host slot `index` where the user wrote it, `null` where it is the
-     * assistant's, and `undefined` for any other. A harness without it gets no share over the limit.
+     * UTF-8 bytes of text in host slot `index` where the user wrote it, `Infinity` where they
+     * cannot be read, `null` where the row is the assistant's, and `undefined` for any other. A
+     * pass without it gets no share over the limit.
      */
     userBytesAt?(index: number): number | null | undefined;
     /**
@@ -833,11 +858,18 @@ export interface TransformSessionClient {
     /**
      * The session's latest request is over, or the harness sends it again. `answered` is `true` for
      * an assistant message that ended by itself and for one that the user stopped. A harness sends
-     * one request of a session at a time and reports its end before the next one goes out.
+     * one request of a session at a time and reports its end before the next one goes out. `rowId`
+     * names the message that ended, where the harness reports the end of any message it has. Such
+     * ids are time-ordered, and a message as old as the array of the request ends nothing.
      */
-    settle(sessionId: string, answered: boolean): void;
+    settle(sessionId: string, answered: boolean, rowId?: string): void;
     state(sessionId: string): Readonly<TransformSessionState>;
     readonly retainedOutputs: RetainedOutputs;
+}
+
+/** For the line of a declined pass: its size alone does not say why a small addition stays out. */
+function heldBack(state: TransformSessionState): string {
+    return state.growthHold ? " while additions are held back" : "";
 }
 
 function ensureState(
@@ -1207,10 +1239,12 @@ export function createTransformSessionClient(
                 const found = hostSource.userBytesAt?.(index);
                 if (found === null && bytes !== undefined) break;
                 if (typeof found === "number") bytes = (bytes ?? 0) + found;
+                if (bytes !== undefined && bytes > MAX_LATEST_INPUT_BYTES) break;
             }
             return bytes;
         };
         let hostHead: string | undefined;
+        let newestId: string | undefined;
         const judge = (
             candidateLengths: readonly number[],
             incomingLengths: readonly number[],
@@ -1233,9 +1267,15 @@ export function createTransformSessionClient(
                 servedBefore,
             );
             admission = admissionOf(invocation);
-            // Read ahead of the publication, which can write into the host's own array.
-            if (state.growthHold || admission.branch === "small_growth")
-                hostHead = hostSource.host.idAt(0);
+            // Read ahead of the publication, which can write into the host's own array, and only
+            // where `noteServed` asks: the first id can be a walk over the whole session.
+            const { host } = hostSource;
+            const grows = admission.branch === "small_growth";
+            newestId = grows ? host.idAt(host.length - 1) : undefined;
+            hostHead =
+                grows || (state.growthHold && admission.branch === "fits")
+                    ? host.idAt(0)
+                    : undefined;
             return invocation;
         };
         /**
@@ -1247,14 +1287,10 @@ export function createTransformSessionClient(
             boundary: TransformBoundary | null | undefined,
         ): void => {
             if (!invocation.ok || source.summarizes) return;
-            const front = { boundary: boundary ?? null, hostHead };
-            state.grown = invocation.reason === "small_growth" ? front : undefined;
+            const front = { boundary, hostHead };
+            state.grown = invocation.reason === "small_growth" ? { front, newestId } : undefined;
             const hold = state.growthHold;
-            if (
-                hold &&
-                invocation.reason === "fits" &&
-                (hold.hostHead !== hostHead || !sameBoundary(hold.boundary, front.boundary))
-            ) {
+            if (hold && invocation.reason === "fits" && isOtherFront(hold, front)) {
                 state.growthHold = undefined;
                 sessionLog.info(
                     sessionId,
@@ -1321,7 +1357,7 @@ export function createTransformSessionClient(
                     if (!invocation.ok) {
                         sessionLog.debug(
                             sessionId,
-                            `rust transform fail-open declined: invocation_budget (${invocation.candidate.chargedTokens} charged tokens over ${invocation.limit}, growing from ${invocation.incoming.bytes} to ${invocation.candidate.bytes} bytes)`,
+                            `rust transform fail-open declined: invocation_budget (${invocation.candidate.chargedTokens} charged tokens over ${invocation.limit}, growing from ${invocation.incoming.bytes} to ${invocation.candidate.bytes} bytes${heldBack(state)})`,
                         );
                         return false;
                     }
@@ -1837,7 +1873,7 @@ export function createTransformSessionClient(
                     throw new PassDeclined(
                         sessionId,
                         "invocation_budget",
-                        `${invocation.candidate.chargedTokens} charged tokens over ${invocation.limit}, growing from ${invocation.incoming.bytes} to ${invocation.candidate.bytes} bytes, under ${invocation.candidate.profile.identity} ${invocation.candidate.profile.revision}`,
+                        `${invocation.candidate.chargedTokens} charged tokens over ${invocation.limit}, growing from ${invocation.incoming.bytes} to ${invocation.candidate.bytes} bytes${heldBack(state)}, under ${invocation.candidate.profile.identity} ${invocation.candidate.profile.revision}`,
                         "warn",
                     );
                 }
@@ -1948,17 +1984,30 @@ export function createTransformSessionClient(
             retainedOutputs.release(sessionId);
             return routeRoot;
         },
-        settle(sessionId, answered) {
+        settle(sessionId, answered, rowId) {
             const state = states.get(sessionId);
-            if (!state?.grown) return;
-            if (!answered) {
-                state.growthHold = state.grown;
-                sessionLog.info(
-                    sessionId,
-                    "additions over the limit are held back: a request that had one was not answered",
-                );
+            if (!state) return;
+            const { grown, answeredRow } = state;
+            let failed: RequestFront | undefined;
+            if (rowId !== undefined && rowId === answeredRow?.id) {
+                if (answered) return;
+                failed = answeredRow.front;
+                state.answeredRow = undefined;
+            } else {
+                if (!grown) return;
+                const { front, newestId } = grown;
+                if (rowId !== undefined && newestId !== undefined && rowId <= newestId) return;
+                state.grown = undefined;
+                state.answeredRow =
+                    answered && rowId !== undefined ? { id: rowId, front } : undefined;
+                failed = answered ? undefined : front;
             }
-            state.grown = undefined;
+            if (!failed) return;
+            state.growthHold = failed;
+            sessionLog.info(
+                sessionId,
+                "additions over the limit are held back: a request that had one was not answered",
+            );
         },
         state(sessionId) {
             return { ...ensureState(states, sessionId) };

@@ -408,16 +408,16 @@ Open questions: None.
 Type: safety
 Reachability: default-production - the OpenCode and Pi transforms share the
 session client, which calls `validateInvocation` before it publishes at
-`packages/opencode-plugin/src/hooks/context/transform-session-client.ts:1830-1854`.
+`packages/opencode-plugin/src/hooks/context/transform-session-client.ts:1866-1890`.
 On Pi the check covers the message array alone, not the system prompt or the
 tool schemas.
 Status: active
 Exercised: partial - `packages/opencode-plugin/src/hooks/context/invocation-budget.test.ts:25-49`
 checks the byte-budget boundary and shrink rule. The publication path is checked
 by `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts:718-919`
-on OpenCode and by `packages/pi-plugin/src/transform/pi-delivery.test.ts:749-1123`
+on OpenCode and by `packages/pi-plugin/src/transform/pi-delivery.test.ts:749-1172`
 on Pi. The daemon capacity boundary remains checked by
-`crates/daemon/tests/edit_receipts.rs:827`. No test charges Pi's system-prompt slot.
+`crates/daemon/tests/edit_receipts.rs:842-858`. No test charges Pi's system-prompt slot.
 Guarantee: The daemon binds append allowance and replacement capacity before
 preparation; every reachable host adapter charges the whole assembled surface
 under its harness-owned heuristic profile and declines a growing publication

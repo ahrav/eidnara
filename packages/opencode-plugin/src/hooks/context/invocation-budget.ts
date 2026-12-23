@@ -86,7 +86,7 @@ const MIN_GROWTH_LIMIT = 48_000;
  * `keepRecentTokens`. The compaction that follows a refusal takes a larger message into its
  * summary, and the user would be answered on that instead of on what they sent.
  */
-const MAX_LATEST_INPUT_BYTES = 20_000 * BYTE_BUDGET_BYTES_PER_TOKEN;
+export const MAX_LATEST_INPUT_BYTES = 20_000 * BYTE_BUDGET_BYTES_PER_TOKEN;
 
 /**
  * The limit is judged by an estimate that reads a tool's metadata, an image's base64, and the JSON
@@ -99,8 +99,9 @@ const MAX_LATEST_INPUT_BYTES = 20_000 * BYTE_BUDGET_BYTES_PER_TOKEN;
  * A candidate with no more bytes than a decline would serve is accepted over the limit, allowing
  * an oversized window to compact. A decline serves the incoming window and, when the window starts
  * after the host array's head, the host messages before it. `servedBeforeWindow(needed)` returns
- * at least `needed` UTF-8 bytes of those messages when they hold that many, and their total
- * otherwise.
+ * at least `needed` UTF-8 bytes of those messages when they hold that many, their total otherwise,
+ * and `undefined` when they were not read to an end. They can hold what the user sent last, so
+ * there is no share then.
  */
 export function validateInvocation(
     candidateLengths: readonly number[],
@@ -114,10 +115,12 @@ export function validateInvocation(
     const incoming = chargeInvocation(incomingLengths, budget);
     if (candidate.bytes <= incoming.bytes) return { ok: true, candidate, reason: "shrinks" };
     const needed = candidate.bytes - incoming.bytes;
-    const servedBefore = servedBeforeWindow?.(needed) ?? 0;
-    if (servedBefore >= needed) return { ok: true, candidate, reason: "shrinks" };
-    const added = chargeInvocation([needed - servedBefore], budget).chargedTokens;
+    const servedBefore = servedBeforeWindow ? servedBeforeWindow(needed) : 0;
+    if (servedBefore !== undefined && servedBefore >= needed)
+        return { ok: true, candidate, reason: "shrinks" };
+    const added = chargeInvocation([needed - (servedBefore ?? 0)], budget).chargedTokens;
     if (
+        servedBefore !== undefined &&
         budget.maxTokens >= MIN_GROWTH_LIMIT &&
         added <= budget.maxTokens * GROWTH_SHARE &&
         (budget.latestInputBytes?.() ?? Number.POSITIVE_INFINITY) <= MAX_LATEST_INPUT_BYTES

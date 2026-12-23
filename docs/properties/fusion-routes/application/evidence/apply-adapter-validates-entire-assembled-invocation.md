@@ -12,25 +12,25 @@ again 2026-12-23 for the shared session client and Pi's transform.
 
 ## Evidence trail
 
-- `packages/opencode-plugin/src/hooks/context/invocation-budget.ts:1-127`
+- `packages/opencode-plugin/src/hooks/context/invocation-budget.ts:1-130`
   defines the host byte-budget projection. `chargeInvocation` sums UTF-8 byte
   lengths, divides by 3.5 with upward rounding, adds permille headroom with
   upward rounding, and labels the charge `heuristic` with fixed revision
   `utf8-bytes-div-3.5-v1`. Its comment states that this projection never
   substitutes for native token counting.
-- `packages/opencode-plugin/src/hooks/context/transform-session-client.ts:1830-1854`
+- `packages/opencode-plugin/src/hooks/context/transform-session-client.ts:1866-1890`
   validates `application.lengths` against all `inputLengths` before
   `source.publish` publishes the candidate. The OpenCode and Pi transforms both
   run it, under their own profiles.
-- `packages/opencode-plugin/src/hooks/context/invocation-budget.test.ts:25-111`
+- `packages/opencode-plugin/src/hooks/context/invocation-budget.test.ts:25-116`
   checks admission at the limit, refusal one below it, shrinking, small-growth,
   and unknown-limit admission.
 - `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts:718-919`
   drives fitting, over-limit, shrinking, small-growth, and untrusted-limit
   outcomes through the OpenCode publication path.
-- `packages/pi-plugin/src/transform/pi-delivery.test.ts:749-1123` drives fitting,
+- `packages/pi-plugin/src/transform/pi-delivery.test.ts:749-1172` drives fitting,
   over-limit, and small-growth outcomes through a real Pi session.
-- `crates/daemon/tests/edit_receipts.rs:827` checks append allowance and
+- `crates/daemon/tests/edit_receipts.rs:842-858` checks append allowance and
   replacement capacity before preparation. This is daemon boundary evidence,
   not proof that a host adapter validates its assembled invocation.
 - Retired witness: `packages/pi-plugin/src/context-application-pi.ts` and
@@ -76,7 +76,7 @@ on OpenCode and on Pi.
 
 - Sources examined: deleted-path checks for `context-application-pi.ts` and
   `context-application-pi.test.ts`, current Pi build entries, and
-  `crates/daemon/tests/edit_receipts.rs:827`, and `pi-transform.ts`.
+  `crates/daemon/tests/edit_receipts.rs:842-858`, and `pi-transform.ts`.
 - Findings: in part. Rust checks daemon capacity. Pi's transform runs the shared
   check over the message array it returns, and real Pi sessions exercise it. The
   system prompt and the tool schemas stay outside that check.

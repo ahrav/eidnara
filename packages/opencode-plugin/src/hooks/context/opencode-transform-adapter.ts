@@ -190,23 +190,28 @@ function isSyntheticUserMessage(message: MessageLike | undefined): boolean {
 /**
  * The text of one host row for `TransformPassSource.userBytesAt`. OpenCode writes user rows of its
  * own, to carry on after a compaction or to mark one; a file the user attached is text of theirs.
+ * No getter runs: a row with a field that is no plain data can hold any length of text. Neither is
+ * there a share behind a row without an id, since the ids tell the answer's row from older ones.
  */
 function openCodeUserBytes(row: unknown): number | null | undefined {
+    if (messageId(row) === undefined) return Number.POSITIVE_INFINITY;
     const role = readOwnDataProperty(readOwnDataProperty(row, "info"), "role");
     if (role === "assistant") return null;
+    if (typeof role !== "string") return Number.POSITIVE_INFINITY;
     if (role !== "user") return undefined;
     const parts = readOwnDataProperty(row, "parts");
     const count = readOwnDataProperty(parts, "length");
+    if (typeof count !== "number") return Number.POSITIVE_INFINITY;
     let typed = false;
     let bytes = 0;
-    for (let index = 0; typeof count === "number" && index < count; index += 1) {
+    for (let index = 0; index < count; index += 1) {
         const part = readOwnDataProperty(parts, index);
         if (readOwnDataProperty(part, "ignored") === true) continue;
-        typed ||=
-            readOwnDataProperty(part, "synthetic") !== true &&
-            readOwnDataProperty(part, "type") !== "compaction";
+        const type = readOwnDataProperty(part, "type");
+        typed ||= readOwnDataProperty(part, "synthetic") !== true && type !== "compaction";
         const text = readOwnDataProperty(part, "text");
         if (typeof text === "string") bytes += Buffer.byteLength(text);
+        else if (typeof type !== "string" || type === "text") return Number.POSITIVE_INFINITY;
     }
     return typed ? bytes : undefined;
 }

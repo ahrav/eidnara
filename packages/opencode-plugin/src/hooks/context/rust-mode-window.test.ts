@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -1662,6 +1662,51 @@ describe("cold import by fold authority", () => {
             });
         }
 
+        for (const name of ["text", "parts"] as const) {
+            it(`stay out where the ${name} of the message ahead of the window cannot be read`, async () => {
+                const read = mock();
+                // An older message that is short is not to stand in for the one that is not read.
+                const older = [row("old", "user", text(9)), row("b", "assistant", text(2))];
+                const plain = row("ask", "user", text(9));
+                const hidden = row("ask", "user", text(9));
+                const holder = name === "parts" ? hidden : (hidden.parts[0] as object);
+                Object.defineProperty(holder, name, { get: read });
+                const answer = row("a", "assistant", text(2));
+                const { serve } = session({
+                    off: false,
+                    reply: (index) =>
+                        index === 0
+                            ? {
+                                  boundary: { mid: "a", sequence: 1 },
+                                  operations: [{ op: "keep", source: "input", start: 0, count: 4 }],
+                              }
+                            : { boundary: { mid: "a", sequence: 1 } },
+                });
+                await serve([...older, plain, answer]);
+                expect(await serve([...older, hidden, answer, ...LONG])).toBe(false);
+                expect(await serve([...older, plain, answer, ...LONG])).toBe(true);
+                expect(read).not.toHaveBeenCalled();
+            });
+        }
+
+        const goesOn = row("go-on", "user", [{ type: "text", text: "Continue", synthetic: true }]);
+        for (const [name, last, grows] of [
+            ["no message of the user", goesOn, false],
+            ["a short one", row("go-on", "user", text(9)), true],
+        ] as const) {
+            it(`${grows ? "go" : "do not go"} into a run behind a compaction with ${name} left in it`, async () => {
+                expect(await session().serve(compacted([...LONG, last]))).toBe(grows);
+            });
+        }
+
+        it("count what OpenCode adds to a message of the user, and not what it leaves out of the request", async () => {
+            const { serve } = session();
+            const beside = (mark: object) =>
+                row("u", "user", [...text(9), { ...text(70_001)[0], ...mark }]);
+            expect(await serve([...LONG, beside({ ignored: true })])).toBe(true);
+            expect(await serve([...LONG, beside({ synthetic: true })])).toBe(false);
+        });
+
         it("stay out after a request that was not answered until one fits behind another fold", async () => {
             const boundary = { mid: "a-0", sequence: 1 };
             const { serve, unanswered } = session({
@@ -1694,6 +1739,27 @@ describe("cold import by fold authority", () => {
             expect(await serve(OVER)).toBe(false);
             expect(await serve(compacted(FITS))).toBe(true);
             expect(await serve(compacted(OVER))).toBe(true);
+        });
+
+        const nameless = {
+            info: { role: "user", sessionID: "ses", model } as MessageLike["info"],
+            parts: text(9),
+        };
+        it("do not go behind a newest message that has no id", async () => {
+            expect(await session().serve([...LONG, nameless])).toBe(false);
+        });
+
+        it("stay out where a request that fits begins with a message that has no id", async () => {
+            const { serve, unanswered } = session({
+                off: false,
+                reply: () => ({ boundary: { mid: "a-0", sequence: 1 } }),
+            });
+            expect(await serve(OVER)).toBe(true);
+            unanswered();
+            expect(await serve([nameless, ...LONG.slice(0, 1)])).toBe(true);
+            expect(await serve(OVER)).toBe(false);
+            expect(await serve(compacted(LONG.slice(0, 1)))).toBe(true);
+            expect(await serve(OVER)).toBe(true);
         });
 
         it("take nothing from a request that was judged and then not published", async () => {
