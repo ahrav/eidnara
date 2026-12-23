@@ -3658,13 +3658,16 @@ Read at one snapshot (`as_of`) from the first page to the one that says
 snapshot hold, that are decision objects of the domain `decisions_of`, and
 whose summary, a line feed and rationale, as the page serves them, hold a term
 of the query: the same JSON values in the same order, with equal `known_as_of`,
-and with equal `tip` where no commit lands between the reads. A matching page
-answers `gated: false`.
+and with equal `tip` where no commit lands between the reads. The equality is
+stated for a store whose decision rows its one writer wrote, which stand in
+commit order. A matching page answers `gated: false`.
 
 A page's walk tests at most 8,192 of the decisions that the snapshot holds
 behind `before` under the project's scopes, of every domain and every
 visibility, whole commits newest first, and ends between two commits; a first
-commit that alone holds more is tested whole. It tests a decision only under a
+commit that alone holds more is tested whole. Once the stored payloads of the
+decisions it has tested pass 64 MiB (67,108,864 bytes) it likewise ends before
+the next commit that holds a decision it would test. It tests a decision only under a
 scope that names the route's project as the route's scope filter judges it: of
 the scopes whose project term the Kernel's scope-term statement keeps for the
 project (an exact or set value that names it, a redacted value, or any other
@@ -3709,8 +3712,9 @@ page and fails none. The walk loads a kept scope's terms where it meets the
 scope's first decision in a commit it reaches, the commit its bound ends it
 before among them, and before that decision's text is read; so a page also
 fails on such a scope whose decisions the surface hides, which a plain page
-passes over. A decision the walk tests whose stored payload does not decode is
-kept, so the read by id fails the page that reaches its row, where it is a
+passes over. A decision the walk tests whose stored payload does not decode, or
+is longer than the body maximum of Section 6.3 and so is not read, is kept, so
+the read by id fails the page that reaches its row, where it is a
 decision object of the domain `decisions_of` that the surface serves, whatever
 the query. A decision of an admitted scope whose object id is not UTF-8 fails
 the walk that meets it, whatever the query. A served row whose registry commit
