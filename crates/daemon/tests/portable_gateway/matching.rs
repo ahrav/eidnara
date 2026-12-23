@@ -385,3 +385,6 @@ async fn a_scan_holds_no_stop_inside_the_commit_of_a_row_it_holds() {
         assert_eq!(read, pages, "{query:?} at limit {limit}");
     }
 }
+
+#[path = "matching_history.rs"]
+mod history;

@@ -65,6 +65,9 @@ struct History {
     rng: Lcg,
     /// The digest that names the project in a scope term.
     digest: String,
+    /// Whether some texts are heavy: about 20 KiB of words, or 250 to 500 KiB of a control byte, which JSON writes
+    /// in six bytes, so that a few such rows pass a page's byte budget.
+    heavy: bool,
     /// The id of the route's own scope.
     own: String,
     /// The scopes that name the project beside the route's own: an exact term, a set term and a range term.
@@ -179,6 +182,7 @@ impl History {
                     .to_vec()
             },
             own,
+            heavy: false,
             digest,
             other,
             live: vec![Live {
@@ -221,8 +225,8 @@ const LINEAGES: [&str; 3] = ["lineage-a", "lineage-b", "lineage-c"];
 impl History {
     /// A route write's spec for `id` of `lineage` at `revision`, its texts of [`WORDS`].
     fn route_spec(&mut self, id: &str, lineage: &str, revision: i64) -> Value {
-        let summary = words(&mut self.rng, &format!("memory {id}"));
-        let rationale = words(&mut self.rng, "because");
+        let summary = self.text(&format!("memory {id}"));
+        let rationale = self.text("because");
         json!({
             "decision_id": format!("decision-{id}"),
             "object_id": id,
@@ -243,8 +247,8 @@ impl History {
         lineage: &str,
         revision: i64,
     ) -> DecisionSpec {
-        let summary = words(&mut self.rng, &format!("memory {id}"));
-        let rationale = words(&mut self.rng, "because");
+        let summary = self.text(&format!("memory {id}"));
+        let rationale = self.text("because");
         let mut spec = decision(id, domain_id, scope_id.unwrap_or(""), &summary, &rationale);
         spec.scope_id = scope_id.map(str::to_owned);
         spec.source_id = lineage.to_owned();
@@ -436,7 +440,7 @@ impl History {
 
 /// The classes a store write is admitted under: an assistant's inference, or the user's explicit word.
 fn classes(roll: u64) -> (SourceClass, TaintClass) {
-    if roll % 2 == 0 {
+    if roll.is_multiple_of(2) {
         (SourceClass::ModelInference, TaintClass::AssistantInference)
     } else {
         (SourceClass::ExplicitUser, TaintClass::UserExplicit)
@@ -712,8 +716,20 @@ async fn matching_rows(
     tip: i64,
     asking: Asking,
 ) -> Result<Vec<Value>, String> {
+    matching_rows_behind(daemon, query, as_of, tip, asking, None).await
+}
+
+/// [`matching_rows`] of the pages behind the position `first`.
+async fn matching_rows_behind(
+    daemon: &Daemon,
+    query: &str,
+    as_of: i64,
+    tip: i64,
+    asking: Asking,
+    first: Option<Value>,
+) -> Result<Vec<Value>, String> {
     let mut rows: Vec<Value> = Vec::new();
-    let mut before: Option<Value> = None;
+    let mut before: Option<Value> = first;
     let mut most = asking.first;
     for _ in 0..20_000 {
         let request = matching_request(&daemon.project, query, as_of, before.as_ref(), most);
@@ -843,15 +859,20 @@ impl History {
     }
 }
 
-/// Over four generated histories of 160 writes each, the matching pages of each query equal the plain pages' rows
+/// Over five generated histories of 160 writes each, the matching pages of each query equal the plain pages' rows
 /// that hold a term at the snapshot of every commit: read while that commit is the tip, and read again behind
 /// every later write, where the plain pages also equal the plain pages read at the tip. A snapshot ahead of the
-/// tip answers a matching read as it answers a plain one.
+/// tip answers a matching read as it answers a plain one. Two stores hold the project's own scope alone, which the
+/// walk reads by its index; two hold three more scopes that name the project; and one holds 520 more, past the
+/// scopes a read lists.
 #[tokio::test]
 async fn matching_pages_equal_the_plain_pages_at_each_snapshot_of_a_history() {
     let mut differences = Vec::new();
-    for seed in [86, 1_483, 7, 2_026] {
+    for seed in [86, 1_483, 7, 2_026, 520] {
         let mut history = History::start(seed, seed % 2 == 1).await;
+        if seed == 520 {
+            history.crowd(520);
+        }
         for _ in 0..160 {
             history.step().await;
             history.record().await;
@@ -1072,6 +1093,227 @@ async fn matching_pages_equal_the_plain_pages_past_a_walks_bound_over_a_history(
                 .check(*as_of, Some(recorded), &ASKINGS, &mut differences)
                 .await;
         }
+        history.daemon.handler.shutdown().await.unwrap();
+    }
+    assert!(
+        differences.is_empty(),
+        "{} differences, the first of them:\n{}",
+        differences.len(),
+        differences[..differences.len().min(12)].join("\n")
+    );
+}
+
+/// The rows of the plain pages at `as_of` behind the position `first`, or the state of a page that is not
+/// `available`.
+async fn plain_rows_behind(
+    daemon: &Daemon,
+    as_of: i64,
+    first: Option<Value>,
+) -> Result<Vec<Value>, Value> {
+    let mut rows: Vec<Value> = Vec::new();
+    let mut before = first;
+    loop {
+        let mut request = read_request(&daemon.project, SESSION, "explicit_search", Some(as_of));
+        if let Some(before) = &before {
+            request["before"] = before.clone();
+        }
+        let page = daemon.call(daemon.route, request).await;
+        if state_of(&page).0 != "available" {
+            return Err(page["state"].clone());
+        }
+        rows.extend(page["rows"].as_array().unwrap().iter().cloned());
+        if page["truncated"] == false {
+            return Ok(rows);
+        }
+        let (created_commit_seq, object_id) = position(rows.last().unwrap());
+        before = Some(json!({"created_commit_seq": created_commit_seq, "object_id": object_id}));
+    }
+}
+
+/// A matching read answers as the plain read does at a snapshot no store holds and behind a position no page
+/// answered: a snapshot ahead of the tip, at zero and below it; and positions of a commit ahead of the snapshot,
+/// of no commit, between two rows of a commit, at a row's id and behind the last id of a commit. Where the plain
+/// read serves pages, the matching pages behind the same position hold their rows that hold a term.
+#[tokio::test]
+async fn a_matching_read_at_any_snapshot_and_behind_any_position_answers_as_the_plain_read_does() {
+    let mut differences = Vec::new();
+    for (seed, lone) in [(5, false), (6, true)] {
+        let mut history = History::start(seed, lone).await;
+        for _ in 0..80 {
+            history.step().await;
+        }
+        let daemon = &history.daemon;
+        let tip = daemon.tip();
+        let (plain, _) = plain_rows(daemon, tip).await;
+        let ids: Vec<String> = plain.iter().map(|row| position(row).1).collect();
+        for as_of in [tip + 1, tip + 1_000, i64::MAX, 0, -1, i64::MIN] {
+            let plain = daemon.read("explicit_search", Some(as_of)).await;
+            let request = matching_request(&daemon.project, QUERIES[0], as_of, None, None);
+            let matching = daemon.call(daemon.route, request).await;
+            let rows = holding_a_term(plain["rows"].as_array().unwrap_or(&Vec::new()), QUERIES[0]);
+            if plain["state"] != matching["state"]
+                || matching["rows"].as_array().unwrap_or(&Vec::new()) != &rows
+            {
+                differences.push(format!(
+                    "seed {seed}, the snapshot {as_of} at tip {tip}: a plain read answers {} and a matching read {}",
+                    plain["state"], matching["state"]
+                ));
+            }
+        }
+        let mut rng = Lcg(seed);
+        for round in 0..240 {
+            let as_of = if rng.below(3) == 0 {
+                1 + rng.below(tip as u64) as i64
+            } else {
+                tip
+            };
+            let commit = match rng.below(10) {
+                0 => i64::MAX,
+                1 => i64::MIN,
+                2 => 0,
+                3 => -1,
+                4 => as_of + 1 + rng.below(3) as i64,
+                _ => 1 + rng.below(as_of as u64) as i64,
+            };
+            let id = &ids[rng.below(ids.len() as u64) as usize];
+            let object_id = match rng.below(7) {
+                0 => String::new(),
+                1 | 2 => id.clone(),
+                3 => format!("{id}0"),
+                4 => id[..id.len() - 1].to_owned(),
+                5 => "\u{10ffff}".to_owned(),
+                _ => ["M", "a", "m", "z", "0"][rng.below(5) as usize].to_owned(),
+            };
+            let before = json!({"created_commit_seq": commit, "object_id": object_id});
+            let query = QUERIES[round % QUERIES.len()];
+            let asking = SMALL_ASKINGS[round % SMALL_ASKINGS.len()];
+            let found = match plain_rows_behind(daemon, as_of, Some(before.clone())).await {
+                Ok(plain) => {
+                    let expected = holding_a_term(&plain, query);
+                    let first = Some(before.clone());
+                    match matching_rows_behind(daemon, query, as_of, tip, asking, first).await {
+                        Ok(rows) => difference(&expected, &rows),
+                        Err(stopped) => Some(stopped),
+                    }
+                }
+                Err(state) => {
+                    let request =
+                        matching_request(&daemon.project, query, as_of, Some(&before), None);
+                    let matching = daemon.call(daemon.route, request).await;
+                    (matching["state"] != state).then(|| {
+                        format!(
+                            "a plain read answers {state} and a matching read {}",
+                            matching["state"]
+                        )
+                    })
+                }
+            };
+            differences.extend(found.map(|found| {
+                format!("seed {seed}, snapshot {as_of}, behind {before}, {query:?} asked {asking:?}: {found}")
+            }));
+        }
+        history.daemon.handler.shutdown().await.unwrap();
+    }
+    assert!(
+        differences.is_empty(),
+        "{} differences, the first of them:\n{}",
+        differences.len(),
+        differences[..differences.len().min(12)].join("\n")
+    );
+}
+
+impl History {
+    /// Adds `count` scopes that name the project by an exact term, so the store holds more scopes whose project
+    /// term can match the project than a read lists (512), and the walk asks the scope terms' statement about
+    /// each scope it meets.
+    fn crowd(&mut self, count: usize) {
+        let scopes: Vec<String> = (0..count)
+            .map(|index| format!("scope-crowd-{index:04}"))
+            .collect();
+        self.daemon
+            .store()
+            .commit(intent("history-crowd"), |envelope| {
+                for scope_id in &scopes {
+                    envelope.insert_scope(scope(scope_id, vec![exact("project", &self.digest)]))?;
+                }
+                Ok(String::new())
+            })
+            .unwrap();
+        self.naming.extend(scopes);
+    }
+}
+
+impl History {
+    /// A text of [`WORDS`] behind `lead`, and in a heavy history, one time in six, behind about 20 KiB of words,
+    /// or, one time in six, behind 250 to 500 KiB of a control byte.
+    fn text(&mut self, lead: &str) -> String {
+        let text = words(&mut self.rng, lead);
+        if !self.heavy {
+            return text;
+        }
+        match self.rng.below(12) {
+            0 | 1 => format!("{} {text}", "filler words ".repeat(1_600)),
+            2 | 3 => {
+                let bytes = 250 * 1024 + self.rng.below(250 * 1024) as usize;
+                format!("{} {text}", "\u{1}".repeat(bytes))
+            }
+            _ => text,
+        }
+    }
+}
+
+/// Over two histories whose texts are heavy one time in three, so that a page's payload sizes and its encoded
+/// bytes cut it among corrected, retired and hidden rows, the matching pages of each query equal the plain pages'
+/// rows that hold a term at every ninth snapshot, read behind every later write.
+#[tokio::test]
+async fn matching_pages_equal_the_plain_pages_where_heavy_rows_cut_the_pages_of_a_history() {
+    const HEAVY_ASKINGS: [Asking; 3] = [
+        Asking {
+            first: None,
+            doubling: false,
+        },
+        Asking {
+            first: Some(2),
+            doubling: true,
+        },
+        Asking {
+            first: Some(5),
+            doubling: false,
+        },
+    ];
+    let mut differences = Vec::new();
+    for (seed, lone) in [(21, false), (22, true)] {
+        let mut history = History::start(seed, lone).await;
+        history.heavy = true;
+        for _ in 0..110 {
+            history.step().await;
+            history.record().await;
+        }
+        eprintln!(
+            "seed {seed}: {:?}, {} snapshots",
+            history.taken,
+            history.at_tip.len()
+        );
+        let mut cut_pages = 0;
+        for (as_of, recorded) in history.at_tip.iter().rev().step_by(9) {
+            let request = read_request(
+                &history.daemon.project,
+                SESSION,
+                "explicit_search",
+                Some(*as_of),
+            );
+            let first = history.daemon.call(history.daemon.route, request).await;
+            if first["truncated"] == true {
+                cut_pages += 1;
+            }
+            history
+                .check(*as_of, Some(recorded), &HEAVY_ASKINGS, &mut differences)
+                .await;
+        }
+        assert!(
+            cut_pages > 0,
+            "seed {seed}: no snapshot's plain rows take two pages"
+        );
         history.daemon.handler.shutdown().await.unwrap();
     }
     assert!(
