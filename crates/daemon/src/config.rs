@@ -25,7 +25,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
 use serde_json::Value;
@@ -479,41 +479,14 @@ pub struct ConfigCache {
     user: Arc<TierConfig>,
     project: Arc<TierConfig>,
     loads: u64,
-    /// Admitted documents carry what orders them ([`Admitted`]), so a load whose read came earlier and whose merge comes later does not put back a document an edit has replaced. The newest load alone leaves a memo, so no memo keeps a document it serves from being admitted.
-    admitted_user: Option<(Admitted, Option<Value>)>,
-    admitted_projects: std::collections::VecDeque<(PathBuf, (Admitted, Option<Value>))>,
-    /// The highest load number begun when a document since evicted was admitted. A load of no higher number was in flight beside that admission or began ahead of it, and admits nothing for a root without an entry: the root's newer document may be among the evicted.
-    evicted: u64,
+    /// Admitted documents carry the number of the read they came from, taken under the file's read lock, so a load whose merge comes late does not put back a user document that a later read replaced. The newest load alone leaves a memo, so no memo keeps a document it serves from being admitted.
+    admitted_user: Option<(u64, Option<Value>)>,
+    admitted_projects: std::collections::VecDeque<(PathBuf, (u64, Option<Value>))>,
     merged: Option<MergedConfig>,
-}
-
-/// What orders two admitted documents of one file. A load's number orders when loads began; a load reads its tiers later, with no lock held, so two loads in flight together can read in either order.
-#[derive(Debug, Clone, Copy)]
-struct Admitted {
-    /// The number of the load that read the document.
-    load: u64,
-    /// The highest load number begun when the document was admitted: a load of a higher number began behind the admission, so it read behind the admitted document's read.
-    at: u64,
-    /// The change time of the file the document was read from; `None` for a missing file.
-    changed: Option<(i64, i64)>,
-}
-
-impl Admitted {
-    /// Whether a document that `load` read from a file of change time `changed` replaces this one. A load that began behind this admission read later and replaces it. A load in flight beside it replaces it where its file changed later, since an edit moves the change time forward, and where it read a file and this one read none, a file's first writing; it gives way where it read no file and this one read one, so a file removed beside two loads in flight stays admitted until the next load. Its number decides where the two change times are equal or neither load read a file.
-    fn gives_way_to(self, load: u64, changed: Option<(i64, i64)>) -> bool {
-        match (changed, self.changed) {
-            _ if load > self.at => true,
-            (Some(own), Some(held)) if own != held => own > held,
-            (Some(_), None) => true,
-            (None, Some(_)) => false,
-            _ => load >= self.load,
-        }
-    }
-}
-
-/// The change time of the file a tier holds.
-fn changed(tier: &TierConfig) -> Option<(i64, i64)> {
-    tier.stamp.as_ref().map(|stamp| stamp.ctime)
+    /// The lock a load holds across its read of the user tier and the admission behind it, so that the user tier's reads are numbered and admitted in the order they are made.
+    user_read: Arc<Mutex<()>>,
+    /// The same for a root's project tier, held to the load's merge, for each root that a load holds or awaits.
+    project_reads: std::collections::HashMap<PathBuf, Arc<Mutex<()>>>,
 }
 
 const ADMITTED_PROJECT_CAPACITY: usize = 8;
@@ -733,21 +706,43 @@ impl MergedConfig {
 impl ConfigCache {
     /// Loads user config from the platform path and project config below `project_root`.
     /// Warnings go to stderr. `read` runs with `cache` unlocked, and the user document is admitted ahead of the project read, so a project file that does not answer hides it from no other root; the merge reads the user's guidance override under the lock.
+    ///
+    /// A load takes the number of each read under that file's read lock and holds the lock to the read's admission, so the reads of one file are made one at a time and their numbers order them. A read that does not return holds every later load of its file: of the root for a project file, of every root for the user's.
     pub fn effective_for_project(
         cache: &Mutex<Self>,
         read: &TierReader,
         project_root: &Path,
     ) -> Arc<DaemonConfig> {
-        let (load, user, project) = cache.lock().expect("config mutex").begin_load();
+        let lock = || cache.lock().expect("config mutex");
+        let (user_read, project_read) = lock().read_locks(project_root);
+        let reading = user_read.lock().unwrap_or_else(PoisonError::into_inner);
+        let (user_load, user, _) = lock().begin_load();
         let user = read(None, &user);
-        let mut admitting = cache.lock().expect("config mutex");
-        admitting.admit_user(load, user.as_ref());
-        drop(admitting);
+        lock().admit_user(user_load, user.as_ref());
+        drop(reading);
+        let reading = project_read.lock().unwrap_or_else(PoisonError::into_inner);
+        let (load, _, project) = lock().begin_load();
         let project = read(Some(project_root), &project).expect("a project has a tier");
-        let mut cache = cache.lock().expect("config mutex");
-        let (effective, warnings) = cache.merge_load(load, user, project, project_root);
+        let mut cache = lock();
+        let (effective, warnings) =
+            cache.merge_load((user_load, load), user, project, project_root);
+        // The map's reference and this load's are the only two: no other load awaits the root's lock.
+        if Arc::strong_count(&project_read) == 2 {
+            cache.project_reads.remove(project_root);
+        }
+        drop(cache);
+        drop(reading);
         emit_warnings(warnings);
         effective
+    }
+
+    /// The read locks of the user tier and of `project_root`'s project tier.
+    fn read_locks(&mut self, project_root: &Path) -> (Arc<Mutex<()>>, Arc<Mutex<()>>) {
+        let project = self.project_reads.entry(project_root.to_path_buf());
+        (
+            Arc::clone(&self.user_read),
+            Arc::clone(project.or_default()),
+        )
     }
 
     /// The key is user-tier only, so the merge names the filesystem root as its project and its
@@ -859,7 +854,7 @@ impl ConfigCache {
         let (load, user, project) = self.begin_load();
         let user = user_identity.map(|identity| read_source(identity, &user));
         let project = read_tier(Some(project_root), &project).expect("a project has a tier");
-        self.merge_load(load, user, project, project_root)
+        self.merge_load((load, load), user, project, project_root)
     }
 
     /// The load's number, and the user and project tiers it starts from.
@@ -875,12 +870,9 @@ impl ConfigCache {
         if let Some(document) = &document {
             authority_rejections(document, true, &mut rejections);
         }
-        let changed = read.and_then(|(_, tier)| changed(tier));
-        let held =
-            matches!(&self.admitted_user, Some((held, _)) if !held.gives_way_to(load, changed));
-        if !unread && rejections.is_empty() && !held {
-            let at = self.loads;
-            self.admitted_user = Some((Admitted { load, at, changed }, document));
+        let newer = matches!(&self.admitted_user, Some((by, _)) if *by > load);
+        if !unread && rejections.is_empty() && !newer {
+            self.admitted_user = Some((load, document));
         }
     }
 
@@ -891,7 +883,7 @@ impl ConfigCache {
     /// [`RECENT_CHANGE_MARGIN`], is never memoized, so it is read again.
     fn merge_load(
         &mut self,
-        load: u64,
+        (user_load, load): (u64, u64),
         user: Option<TierRead>,
         (project_identity, project_tier): TierRead,
         project_root: &Path,
@@ -926,13 +918,9 @@ impl ConfigCache {
         if let Some(project) = &project {
             authority_rejections(project, false, &mut project_rejections);
         }
-        let at = self.loads;
         let user = if user_rejections.is_empty() {
-            let changed = user_path.and(changed(&self.user));
-            let held = self.admitted_user.take();
-            let held = held.filter(|(held, _)| !held.gives_way_to(load, changed));
-            self.admitted_user =
-                Some(held.unwrap_or((Admitted { load, at, changed }, user.clone())));
+            let newer = self.admitted_user.take().filter(|(by, _)| *by > user_load);
+            self.admitted_user = Some(newer.unwrap_or((user_load, user.clone())));
             user
         } else {
             match &self.admitted_user {
@@ -946,39 +934,20 @@ impl ConfigCache {
             .position(|(root, _)| root == project_root)
             .and_then(|index| self.admitted_projects.remove(index))
             .map(|(_, project)| project);
-        // A load the fence keeps from admitting its document leaves no memo, which would serve that document to every later load with no load admitting it.
-        let mut fenced = false;
         let (project, admitted_project) = if project_rejections.is_empty() {
-            let changed = changed(&self.project);
-            let replaces = match &retained {
-                Some((held, _)) => held.gives_way_to(load, changed),
-                None => {
-                    fenced = load <= self.evicted;
-                    !fenced
-                }
-            };
-            let own = replaces.then(|| (Admitted { load, at, changed }, project.clone()));
-            (project, own.or(retained))
+            // The root's reads are made one at a time and each is merged under the root's lock, so this one is the latest.
+            (project.clone(), Some((load, project)))
         } else if let Some(retained) = retained {
             (retained.1.clone(), Some(retained))
         } else {
             (project.as_ref().and_then(without_authority_blocks), None)
         };
         if let Some(admitted_project) = admitted_project {
-            // A root with no document gives way first, the incoming one among them, so the capacity holds documents ahead of roots that have none: a root without an entry and a root admitted with no document both fall back to no document.
-            let mut entry = Some((project_root.to_path_buf(), admitted_project));
             if self.admitted_projects.len() == ADMITTED_PROJECT_CAPACITY {
-                let held = &self.admitted_projects;
-                let empty = held.iter().position(|(_, (_, held))| held.is_none());
-                let evicted = match (empty, &entry) {
-                    (None, Some((_, (_, None)))) => entry.take(),
-                    (empty, _) => self.admitted_projects.remove(empty.unwrap_or(0)),
-                };
-                if let Some((_, (evicted, _))) = evicted {
-                    self.evicted = self.evicted.max(evicted.at);
-                }
+                self.admitted_projects.pop_front();
             }
-            self.admitted_projects.extend(entry);
+            self.admitted_projects
+                .push_back((project_root.to_path_buf(), admitted_project));
         }
 
         let (mut effective, mut warnings) =
@@ -1013,7 +982,6 @@ impl ConfigCache {
                 .as_ref()
                 .is_none_or(|identity| identity.stamp.is_some() && identity.stamp == guidance_read);
         let settled = load == self.loads
-            && !fenced
             && (user_identity.is_none() || self.user.settled)
             && self.project.settled
             && (guidance.iter()).all(|identity| identity.changed_before(settled_before));
