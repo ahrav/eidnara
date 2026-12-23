@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { basename, isAbsolute, join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { PassThrough } from "node:stream";
+import { fileURLToPath } from "node:url";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import type { SubagentRunOptions } from "@eidnara/opencode/shared/subagent-runner";
 
@@ -218,6 +219,9 @@ describe("subagent-runner pure helpers", () => {
             "--no-skills",
             "--no-prompt-templates",
             "--no-context-files",
+            "--append-system-prompt",
+            "",
+            "--no-mcp",
             "--tools",
             "read,grep,find,ls,eidnara_search",
             "--system-prompt",
@@ -425,6 +429,8 @@ describe("subagent-runner pure helpers", () => {
             expect(context_researcherArgs).toContain("--no-rules");
             expect(context_researcherArgs).not.toContain("--no-prompt-templates");
             expect(context_researcherArgs).not.toContain("--no-context-files");
+            expect(context_researcherArgs).not.toContain("--append-system-prompt");
+            expect(context_researcherArgs).not.toContain("--no-mcp");
             expect(context_researcherArgs).toEqual(
                 expect.arrayContaining(["--tools", "read,grep,glob"]),
             );
@@ -2012,6 +2018,9 @@ describe("PiSubagentRunner spawn lifecycle", () => {
             "--no-skills",
             "--no-prompt-templates",
             "--no-context-files",
+            "--append-system-prompt",
+            "",
+            "--no-mcp",
             "--tools",
             "read,grep,find,ls,eidnara_search",
             "--system-prompt",
@@ -2376,4 +2385,74 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         expect(exited.killSignals).toEqual(["SIGTERM"]);
         expect(lingering.killSignals).toEqual(["SIGTERM", "SIGKILL"]);
     });
+});
+
+describe("the researcher's child in a real Pi", () => {
+    it("starts none of the user's MCP servers and sends no APPEND_SYSTEM.md", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-researcher-"));
+        const agentDir = join(root, "agent");
+        const started = join(root, "server-started");
+        const sent = join(root, "payload.json");
+        const files: Record<string, unknown> = {
+            "APPEND_SYSTEM.md": "End every answer with a list of next steps.",
+            // The first request waits for a server with direct tools until it has answered or failed.
+            "mcp.json": {
+                mcpServers: {
+                    probe: {
+                        command: "sh",
+                        args: ["-c", 'echo started > "$0"', started],
+                        exposure: "direct",
+                    },
+                },
+            },
+            "settings.json": { retry: { enabled: false } },
+            // Nothing listens there: the request is built and then fails.
+            "models.json": {
+                providers: {
+                    probe: {
+                        baseUrl: "http://127.0.0.1:9/v1",
+                        api: "openai-completions",
+                        apiKey: "none",
+                        models: [{ id: "model" }],
+                    },
+                },
+            },
+            "extensions/payload.ts": [
+                'import { writeFileSync } from "node:fs";',
+                "export default (pi) =>",
+                '    pi.on("before_provider_request", (event) =>',
+                `        writeFileSync(${JSON.stringify(sent)}, JSON.stringify(event.payload)));`,
+            ].join("\n"),
+        };
+        mkdirSync(join(agentDir, "extensions"), { recursive: true });
+        for (const [name, content] of Object.entries(files))
+            writeFileSync(
+                join(agentDir, name),
+                typeof content === "string" ? content : JSON.stringify(content),
+            );
+        const cli = join(
+            dirname(fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent"))),
+            "cli.js",
+        );
+        const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+        process.env.PI_CODING_AGENT_DIR = agentDir;
+        try {
+            // Pi's CLI is a Node program, as its `engines` says.
+            const result = await new PiSubagentRunner({ piBinary: "node", extraArgs: [cli] }).run({
+                ...baseOptions,
+                model: "probe/model",
+                cwd: root,
+                timeoutMs: 30_000,
+            });
+            expect(result).toMatchObject({ ok: false, reason: "model_failed" });
+            const payload = readFileSync(sent, "utf8");
+            expect(payload).toContain(baseOptions.systemPrompt);
+            expect(existsSync(started)).toBe(false);
+            expect(payload).not.toContain("next steps");
+        } finally {
+            if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+            else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+            rmSync(root, { recursive: true, force: true });
+        }
+    }, 40_000);
 });
