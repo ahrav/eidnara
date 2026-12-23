@@ -12,6 +12,9 @@ import {
 import os, { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
+import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
+import { loadPiConfig } from "@eidnara/pi/config";
 import { parse as parseJsonc } from "comment-json";
 import type { PiDiagnosticReport } from "../lib/diagnostics-pi";
 import { PI_MINIMUM_VERSION } from "../lib/pi-helpers";
@@ -319,13 +322,74 @@ describe("Pi doctor", () => {
             packages?: string[];
         };
         expect(settings.packages).toContain("npm:@eidnara/pi");
-        expect(existsSync(join(root, ".config", "eidnara", "eidnara.jsonc"))).toBe(true);
+        const userConfig = join(root, ".config", "eidnara", "eidnara.jsonc");
+        expect(Object.keys(JSON.parse(readFileSync(userConfig, "utf-8")))).toEqual(["$schema"]);
         const output = prompts.messages.join("\n");
         expect(output).toContain("Added npm:@eidnara/pi");
         expect(output).toContain("Wrote default Eidnara config");
         expect(output).toContain("Repair attempted; 2 item(s) changed");
         expect(output).toContain(`PASS Pi ${version} detected`);
         expect(output).toContain(`PASS Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
+    });
+
+    it("writes a user config that both plugins resolve like the defaults the schema writes out, and that keeps a project opt-out in Pi", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [] }));
+        const userConfig = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const resolved = () => ({
+            pi: loadPiConfig({ cwd }),
+            openCode: loadPluginConfigDetailed(cwd).config,
+        });
+
+        await runDoctor({ ...baseOptions(root, cwd, new MockPrompts()), force: true });
+        const written = resolved();
+        // A project's opt-out beside a value that Pi refuses holds where the user's file does not name
+        // the key. A user's file that names it takes the whole key back.
+        const project = join(cwd, ".eidnara", "eidnara.jsonc");
+        const todowriteUnderProject = () => {
+            writeFileSync(
+                project,
+                JSON.stringify({ todowrite: { enabled: false, overlay: "off" } }),
+            );
+            const { enabled } = loadPiConfig({ cwd }).config.todowrite;
+            rmSync(project);
+            return enabled;
+        };
+        expect(todowriteUnderProject()).toBe(false);
+        const schemaLine = JSON.parse(readFileSync(userConfig, "utf-8"));
+        writeFileSync(
+            userConfig,
+            JSON.stringify({ ...schemaLine, ...EidnaraConfigSchema.parse({}) }),
+        );
+
+        expect(written.pi.warnings).toEqual([]);
+        expect(written).toEqual(resolved());
+        expect(todowriteUnderProject()).toBe(true);
+    });
+
+    it("leaves a user config that is a dangling link as it is, and says that the repair failed", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [] }));
+        const userConfig = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const target = join(root, "dotfiles.jsonc");
+        symlinkSync(target, userConfig);
+        const prompts = new MockPrompts();
+        const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+        try {
+            const code = await runDoctor({ ...baseOptions(root, cwd, prompts), force: true });
+            expect(code).toBe(1);
+            expect(errorSpy.mock.calls.flat().join("\n")).toContain(
+                `FAIL Could not write ${userConfig}: `,
+            );
+        } finally {
+            errorSpy.mockRestore();
+        }
+        expect(existsSync(target)).toBe(false);
+        expect(prompts.messages.join("\n")).not.toContain("Wrote default Eidnara config");
     });
 
     for (const [label, override] of [
