@@ -610,8 +610,8 @@ the kernel. Five adjacent observations, not disagreements:
 [cap-default]: ../../../../../crates/kernel/src/cas/mod.rs#L23
 [cap-error]: ../../../../../crates/kernel/src/cas/mod.rs#L317-L324
 [tmp-sweep]: ../../../../../crates/kernel/src/cas/mod.rs#L485-L511
-[recover]: ../../../../../crates/kernel/src/open.rs#L493-L498
-[lock-writer]: ../../../../../crates/kernel/src/open.rs#L510-L527
+[recover]: ../../../../../crates/kernel/src/open.rs#L497-L502
+[lock-writer]: ../../../../../crates/kernel/src/open.rs#L514-L531
 [facts]: ../../../../../crates/kernel/src/facts.rs#L202-L222
 [maintenance]: ../../../../../crates/kernel/src/retention.rs#L190-L211
 [delete]: ../../../../../crates/kernel/src/cas/deletion.rs#L237

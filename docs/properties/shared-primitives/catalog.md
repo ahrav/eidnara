@@ -121,12 +121,12 @@ Open questions:
 Type: safety
 Reachability: default-production - every kernel and module-store open acquires an exclusive file lease through this crate.
 Status: active
-Exercised: not yet - store-instance recreation does not test device durability.
+Exercised: not yet - store-instance recreation does not test device durability; the sync order of a fresh file's creation is recorded, and no check covers a later epoch write.
 Guarantee: An epoch returned by `acquire` survives power loss and stays strictly below every later returned epoch for the same physical root and key.
 Check: `always` - Witness by `(physical_root_identity, module_id, backend, scope_key)`; after each acknowledged acquisition and crash-image recovery, assert `always(reacquired_epoch > acknowledged_epoch)`. This checks the durability promise at the acknowledgement boundary.
-Fault/timing angle: Power loss after file creation or epoch write but before file data and directory entry reach stable storage.
+Fault/timing angle: Power loss after an epoch write but before its data reaches stable storage. A fresh file is created with epoch zero synced before its name stands and its directory synced after, so a loss there leaves epoch zero or the written epoch, never a file of no bytes.
 Required faults and enabling state: A first-ever acquisition to exercise directory-entry durability, a later acquisition to exercise content durability, and volatile-cache loss rather than process death alone.
-Confidence: high - [evidence](evidence/returned-epoch-is-crash-durable.md). High that no `sync_data`, `sync_all`, or directory sync exists. `persist_epoch` calls `Write::flush`, which is not a durability barrier, so no power-loss atomicity or durability claim follows.
+Confidence: high - [evidence](evidence/returned-epoch-is-crash-durable.md). High that no sync follows an acquisition's epoch write. `persist_epoch` calls `Write::flush`, which is not a durability barrier, and `open_lease_file` syncs only the epoch zero it publishes and the directory, so no power-loss durability claim follows for a returned epoch.
 Existing check: `epoch_persists_across_store_instances`; status **unaudited**.
 Impact: A post-reboot writer can reuse a superseded writer's token.
 Open questions:
@@ -138,13 +138,13 @@ Open questions:
 Type: safety
 Reachability: default-production - every kernel and module-store open acquires an exclusive file lease through this crate.
 Status: active
-Exercised: yes - existing empty content through ordinary acquisition; non-decimal UTF-8, trailing whitespace, invalid UTF-8, oversized input, 20-digit `u64` overflow, a leading `+` or `-`, surrounding spaces, hex, and a digit separator through ordinary and floor-based acquisition.
-Guarantee: Ordinary and shared acquisition reject empty content. Every acquisition mode rejects nonempty content that is not a valid `u64` without issuing an epoch.
-Check: `always` - For each invalid existing body, use `always(matches!(acquire(key), Err(LeaseError::Io(error))) && error.kind() == InvalidData && bytes_after == bytes_before)`. A corruption-specific public variant does not exist; `LeaseError` exposes only `Held` and `Io`.
+Exercised: yes - existing empty content through ordinary and shared acquisition; non-decimal UTF-8, trailing whitespace, invalid UTF-8, oversized input, 20-digit `u64` overflow, a leading `+` or `-`, surrounding spaces, hex, and a digit separator through ordinary and floor-based acquisition.
+Guarantee: Ordinary exclusive acquisition rejects empty content, and shared acquisition reads it as epoch zero without writing. Every acquisition mode rejects nonempty content that is not a valid `u64` without issuing an epoch.
+Check: `always` - For each nonempty invalid body, and for an empty body under ordinary exclusive acquisition, use `always(matches!(acquire(key), Err(LeaseError::Io(error))) && error.kind() == InvalidData && bytes_after == bytes_before)`. A corruption-specific public variant does not exist; `LeaseError` exposes only `Held` and `Io`.
 Fault/timing angle: Valid-UTF-8 garbage, decimal overflow, foreign non-decimal writes, and future-format bytes. A torn body that remains valid decimal belongs to epoch monotonicity, not this parse-failure property.
 Required faults and enabling state: Place malformed content in the exact derived lease path while no holder is live; include invalid UTF-8 and content longer than 20 bytes.
 Confidence: high - [evidence](evidence/invalid-epoch-fails-closed.md). High for the exercised input classes. `read_epoch` accepts only 1-20 ASCII digits in `u64` range.
-Existing check: `invalid_epoch_states_fail_closed` asserts exact `LeaseError::Io(InvalidData)` classification and unchanged bytes for twelve malformed bodies; status **audited** at U2.
+Existing check: `invalid_epoch_states_fail_closed` asserts exact `LeaseError::Io(InvalidData)` classification and unchanged bytes for twelve malformed bodies, and epoch zero with unchanged bytes for an empty body under shared acquisition; status **audited** at U2 before the shared case changed.
 Impact: Silent reset to epoch 1 reissues old fence tokens.
 Open questions: None. for the current format. Empty content is recoverable only through `acquire_above` with an authoritative floor.
 
@@ -175,8 +175,8 @@ Guarantee: Distinct `LeaseKey` values produce distinct identity strings, and a f
 Check: `always` - Inside the crate, `always(k1 == k2 || lease_path(k1) != lease_path(k2))` for generated and adversarial pairs, where a key that carries the separator is rejected before it reaches a path. The file stores no identity, so collision detection by stored-key verification is a design follow-up, not an available check.
 Fault/timing angle: No timing fault is needed. A field containing `U+001F` would make the tuple encoding ambiguous; `LeaseKey::identity` refuses such a field with a panic. FNV-1a-64 has no collision handling.
 Required faults and enabling state: Construct keys containing the separator in different fields. A targeted FNV collision is a separate enabling state whose practical cost remains open.
-Confidence: high - [evidence](evidence/distinct-lease-keys-do-not-alias.md). High that the separator is rejected in every field (`LeaseKey::identity` (`crates/lease/src/lib.rs:617-643`)); high that collision handling is absent; low on practical targeted-FNV cost.
-Existing check: `distinct_identity_axes_do_not_conflict` covers distinct scope, module, and backend axes; `separator_in_a_key_field_fails_closed_instead_of_aliasing` (`crates/lease/src/lib.rs:2160-2179`) covers the separator in each field; status **unaudited**.
+Confidence: high - [evidence](evidence/distinct-lease-keys-do-not-alias.md). High that the separator is rejected in every field (`LeaseKey::identity` (`crates/lease/src/lib.rs:632-647`)); high that collision handling is absent; low on practical targeted-FNV cost.
+Existing check: `distinct_identity_axes_do_not_conflict` covers distinct scope, module, and backend axes; `separator_in_a_key_field_fails_closed_instead_of_aliasing` (`crates/lease/src/lib.rs:2170-2190`) covers the separator in each field; status **unaudited**.
 Impact: Unrelated stores falsely contend and share one epoch sequence.
 Open questions:
 

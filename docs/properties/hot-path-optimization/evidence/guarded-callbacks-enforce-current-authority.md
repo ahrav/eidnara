@@ -281,7 +281,7 @@ passes 86 tests. The anchors below are to that merged tree.
 [scope-install]: ../../../../crates/storage/src/lib.rs#L1190-L1292
 [mode-hold]: ../../../../crates/storage/src/lib.rs#L1093-L1095
 [apply]: ../../../../crates/storage/src/lib.rs#L2154-L2192
-[gate-tests]: ../../../../crates/storage/src/lib.rs#L2315-L2654
+[gate-tests]: ../../../../crates/storage/src/lib.rs#L3028-L3368
 [probe]: ../../../../crates/storage/src/lib.rs#L5035-L5132
 [read-witness]: ../../../../crates/storage/src/lib.rs#L5348-L5377
 [temp-write]: ../../../../crates/storage/src/lib.rs#L5384-L5407

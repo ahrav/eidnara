@@ -353,7 +353,7 @@ Checks added with the mode-gated authorizer (implementation base
 [mode-restore-test]: ../../../crates/storage/src/lib.rs#L5413-L5465
 [baseline-gate-test]: ../../../crates/storage/src/lib.rs#L5471-L5501
 [surface-guard-test]: ../../../crates/storage/src/lib.rs#L5508-L5528
-[gate-tests]: ../../../crates/storage/src/lib.rs#L2315-L2654
+[gate-tests]: ../../../crates/storage/src/lib.rs#L3028-L3368
 [flush-unwind-test]: ../../../crates/storage/src/lib.rs#L5530-L5572
 
 ## History render
