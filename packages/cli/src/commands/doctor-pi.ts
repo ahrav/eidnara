@@ -1,21 +1,18 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, isAbsolute } from "node:path";
+import { basename, isAbsolute } from "node:path";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
 } from "@eidnara/opencode/config/config-paths";
-import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
 import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { loadPiConfig } from "@eidnara/pi/config";
-import { stringify as stringifyJsonc } from "comment-json";
 
-import { writeFileAtomic } from "../lib/atomic-write";
 import { collectDiagnostics, sanitizeString } from "../lib/diagnostics-pi";
 import { describeHistorySummarizerDumps } from "../lib/history_summarizer-dumps";
-import { readJsoncLenient } from "../lib/jsonc-config";
+import { readJsoncLenient, writeEmptyUserConfig } from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
 import { readLogTailLines } from "../lib/log-tail";
 import { bundleIssueReport } from "../lib/logs-pi";
@@ -397,15 +394,6 @@ async function runHealthChecks(options: {
     return { results, repairPlan, ...summarize(results) };
 }
 
-function writeDefaultEidnaraConfig(path: string): void {
-    mkdirSync(dirname(path), { recursive: true });
-    const config = {
-        $schema: "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
-        ...EidnaraConfigSchema.parse({}),
-    };
-    writeFileAtomic(path, `${stringifyJsonc(config, null, 2)}\n`);
-}
-
 interface RepairOutcome {
     fixed: number;
     failed: number;
@@ -443,7 +431,7 @@ function repair(plan: RepairPlan, prompts: PromptIO): RepairOutcome {
         const detected = userConfigBase === undefined ? null : detectConfigFile(userConfigBase);
         if (detected !== null && detected.format === "none") {
             try {
-                writeDefaultEidnaraConfig(detected.path);
+                writeEmptyUserConfig(detected.path);
                 prompts.log.success(`Wrote default Eidnara config to ${detected.path}`);
                 outcome.fixed += 1;
             } catch (error) {
