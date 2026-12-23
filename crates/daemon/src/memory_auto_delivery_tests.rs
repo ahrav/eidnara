@@ -15375,10 +15375,11 @@ async fn answer_extraction(
 }
 
 /// Another session has leased a source when the source's session is deleted and
-/// its message offered again, which queues it once the daemon has started anew
-/// and knows of no deletion. The answer is about the deleted row: it stores
-/// nothing and leaves the new row queued, and that row's own extraction stores
-/// the message once.
+/// its message offered again, which queues it once the daemon knows of no
+/// deletion; the test empties the set by hand, and the lease lives on, as it
+/// does behind 4,096 later deletions. The answer is about the deleted row: it
+/// stores nothing and leaves the new row queued, and that row's own extraction
+/// stores the message once.
 #[tokio::test]
 async fn an_answer_for_a_deleted_source_leaves_the_row_its_message_got_again() {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;

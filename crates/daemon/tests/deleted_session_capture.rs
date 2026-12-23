@@ -12,7 +12,7 @@ use host_runtime::inbound_copy_gate::{INLINE_COPY_MAX_BYTES, hold_inbound_copies
 use serde_json::{Value, json};
 use support::direct_host::request_json;
 use support::in_process_host::{Host, watchdog};
-use support::kernel_daemon::{KernelDaemon, SESSION};
+use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
 
 fn capture(id: &str, text: &str) -> Value {
     json!({"method": "memory.capture", "session_id": SESSION, "messages": [
@@ -51,4 +51,36 @@ async fn a_request_that_is_still_being_read_when_its_session_is_deleted_stores_n
     assert_eq!(overtaken, json!({"state": "accepted", "jobs": []}));
     assert_eq!(ask(status).await["pending"], 0);
     host.stop().await;
+}
+
+/// The daemon keeps the deleted ids in memory alone, so a session that comes back under its old id is captured after
+/// a restart over the same store.
+#[tokio::test]
+async fn a_session_that_comes_back_after_a_restart_is_captured_again() {
+    let start = |data| {
+        KernelDaemon::start_with(StartOptions {
+            data,
+            harness: "pi".to_owned(),
+            ..StartOptions::default()
+        })
+    };
+    let offer = capture("again", "Use port 4321 for staging.");
+    let status = json!({"method": "memory.capture.status", "session_id": SESSION});
+    let delete = json!({"method": "session.delete", "session_id": SESSION});
+
+    let first = start(None).await;
+    let stored = first.call(offer.clone()).await;
+    assert_eq!(stored["jobs"].as_array().map(Vec::len), Some(1), "{stored}");
+    assert_eq!(first.call(delete).await["ok"], true);
+    assert_eq!(
+        first.call(offer.clone()).await,
+        json!({"state": "accepted", "jobs": []})
+    );
+    assert_eq!(first.call(status.clone()).await["pending"], 0);
+
+    let second = start(Some(first.shutdown_keeping_data().await)).await;
+    let stored = second.call(offer).await;
+    assert_eq!(stored["jobs"].as_array().map(Vec::len), Some(1), "{stored}");
+    assert_eq!(second.call(status).await["pending"], 1);
+    second.shutdown().await;
 }

@@ -7251,7 +7251,7 @@ impl HandlerCore {
     /// `session.delete` removes the bound session in two stores, in order, under the capture commit gate:
     ///
     /// 1. The Kernel retires every live `messages` and `raw_tool_spans` descriptor the bound project, harness, and session own, in receipt-keyed pages. The retired rows stay readable as history. Then it sets `deleted_at` on the session's live use-outcome records; the served set stays readable.
-    /// 2. The memory store deletes the session's rows, and the capture memo and generation ticket drop the session's pending work. The gate keeps the session's id, and a `memory.capture` request of it stores nothing until the daemon restarts.
+    /// 2. The memory store deletes the session's rows, and the capture memo and generation ticket drop the session's pending work. The gate keeps the session's id, and a `memory.capture` request of it stores nothing until the daemon restarts or 4,096 later deletions have pushed the id out.
     ///
     /// Outcomes, each safe to retry with the same session:
     /// - `{ok: true, deleted_rows}` once both steps completed. A repeat answers `ok` again.
@@ -7260,7 +7260,7 @@ impl HandlerCore {
     /// - `store_write_failed` when the memory-store delete fails after step 1 committed. The captured sources are already retired, and a retry completes step 2.
     /// - `store_unavailable` when no store is open, before either step, or when the blocking work did not report back, after which either step may have committed. A retry converges.
     ///
-    /// A deployment without a kernel skips step 1. Recovery from a failed outcome is the caller's next `session.delete` of the session. A harness session that keeps running after the delete republishes its sources on its next pass: stored receipts answer for its earlier units, and new messages publish fresh descriptors. What it offers through `memory.capture` is not taken any more.
+    /// A deployment without a kernel skips step 1. Recovery from a failed outcome is the caller's next `session.delete` of the session. A harness session that keeps running after the delete republishes its sources on its next pass: stored receipts answer for its earlier units, and new messages publish fresh descriptors. What it offers through `memory.capture` is not taken while the gate keeps its id.
     async fn handle_session_delete_value(
         self: &Arc<Self>,
         channel: RouteHandle,
@@ -27195,6 +27195,29 @@ mod tests {
         );
         assert_eq!(pending(), 1);
 
+        // This one gets as far as the memory store's own sweep, which is rolled back.
+        store
+            .execute_tag_sql_for_test(
+                "CREATE TRIGGER capture_sweep_fault BEFORE DELETE ON memory_capture_jobs
+                 BEGIN SELECT RAISE(ABORT, 'injected capture sweep fault'); END;",
+            )
+            .unwrap();
+        let refused = delete().await;
+        assert!(
+            matches!(&refused, PreparedOutcome::Error { code, .. } if code == "store_write_failed"),
+            "{refused:?}"
+        );
+        let answer = capture(7, "ses", "canary").await;
+        assert_eq!(
+            jobs(&answer),
+            Some(1),
+            "a sweep that failed deletes no session: {answer}"
+        );
+        assert_eq!(pending(), 2);
+        store
+            .execute_tag_sql_for_test("DROP TRIGGER capture_sweep_fault;")
+            .unwrap();
+
         assert_eq!(tool_body(delete().await)["ok"], json!(true));
         assert_eq!(pending(), 0);
         for id in ["staging", "production"] {
@@ -27262,6 +27285,63 @@ mod tests {
             tool_body(request.await.unwrap()),
             json!({"state":"accepted","jobs":[]})
         );
+        let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+        assert_eq!(status.pending, 0);
+    }
+
+    /// A request keeps the gate from its question to its last write, so a deletion that starts in
+    /// between sweeps what it wrote.
+    #[tokio::test]
+    async fn a_deletion_waits_for_a_capture_request_that_has_asked_and_not_written() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, dir, project) =
+            handler_with_store(Arc::clone(&state), default_test_config());
+        handler.bind_route(test_route(7), capture_binding(&project, "opencode"));
+        // Another writer of the store's file holds the request at its first write.
+        let writer = rusqlite::Connection::open(sqlite_store_path(
+            dir.path().join("data").to_str().unwrap(),
+            DEFAULT_MODULE_ID,
+        ))
+        .unwrap();
+        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let core = Arc::clone(&handler.core);
+        let request = tokio::spawn(async move {
+            core.handle_memory_capture(
+                test_route(7),
+                &json!({"method":"memory.capture","session_id":"ses","messages":[
+                    {"id":"u1","role":"user","text":"Use port 4321 for staging."},
+                    {"id":"u2","role":"user","text":"Production listens on 8080."}]}),
+            )
+            .await
+        });
+        let held = || handler.capture_commit_gate.try_lock().is_err();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+        while !held() {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "the request takes the gate"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(
+            held() && !request.is_finished(),
+            "the request keeps the gate while its write waits"
+        );
+        let core = Arc::clone(&handler.core);
+        let deletion = tokio::spawn(async move {
+            core.handle_session_delete_value(
+                test_route(7),
+                &json!({"method":"session.delete","session_id":"ses"}),
+            )
+            .await
+        });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(!deletion.is_finished(), "the deletion waits");
+        writer.execute_batch("ROLLBACK").unwrap();
+        let answer = tool_body(request.await.unwrap());
+        assert_eq!(answer["jobs"].as_array().map(Vec::len), Some(2), "{answer}");
+        assert_eq!(tool_body(deletion.await.unwrap())["ok"], json!(true));
         let status = store.memory_capture_status(&capture_key(&project)).unwrap();
         assert_eq!(status.pending, 0);
     }

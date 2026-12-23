@@ -69,9 +69,10 @@ const MAX_CAPTURE_WORKERS: usize = 16;
 /// Per worker: 4.5 read byte caps for [`select_existing_memories`] and 4 MiB for buffers and plans.
 pub(crate) const WORKER_RETAINED_BYTES: u64 =
     kernel_routes::read::MAX_READ_ROW_BYTES as u64 * 9 / 2 + 4 * 1024 * 1024;
-/// The workers' reservations, and the failure recorder's memo and
-/// checkpoints at their own bound.
+/// The workers' reservations, and at their own bounds the failure recorder's memo and
+/// checkpoints, the readings, and the ids of deleted sessions.
 pub(crate) const RETAINED_BYTES_BOUND: u64 = MAX_CAPTURE_WORKERS as u64 * WORKER_RETAINED_BYTES
+    + deleted::RETAINED_BYTES_BOUND
     + failures::RETAINED_BYTES_BOUND
     + reading::RETAINED_BYTES_BOUND;
 
@@ -2210,8 +2211,8 @@ impl HandlerCore {
         let project = capture_project(&binding);
         let harness = binding.harness.clone();
         let gate = Arc::clone(&self.capture_commit_gate);
-        // Session deletion sweeps under the same gate and leaves the session's id there, so a batch
-        // lands whole before the sweep or not at all, never half-swept.
+        // Session deletion sweeps under the same gate and leaves the session's id there. So none
+        // comes between two messages of a batch, and a batch behind one stores nothing.
         kernel_routes::blocking(move || {
             let deleted = gate.lock().expect("capture publication mutex");
             if deleted.contains(&session) {
