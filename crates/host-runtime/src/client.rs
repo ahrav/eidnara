@@ -4380,6 +4380,69 @@ mod tests {
         assert_eq!(inner.queue_budget.used(), 0);
     }
 
+    /// Behind the writer's end the retirement has cleared the routes, so `close_route` finds nothing to close. A
+    /// `close` that waits on its Goodbye at that end finds the connection retired and returns `Ok`; a `close_route`
+    /// that waits so fails, and the calls of other routes read the writer's end and not the route's.
+    #[tokio::test]
+    async fn closes_at_the_writers_end_read_a_retired_connection() {
+        for (waiting, whole, result, sibling_code) in [
+            (false, false, Ok(()), "connection_retired"),
+            (true, true, Ok(()), "owner_close"),
+            (true, false, Err("connection_retired"), "connection_retired"),
+        ] {
+            let (inner, data_rx, control_rx) = test_inner(CLIENT_QUEUED_BYTES);
+            let (write, _writes, _control_writes) = fake_ring_writer();
+            let runtime = writer_runtime();
+            runtime.spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
+            let deadline = Instant::now() + Duration::from_secs(30);
+            let (kind, mut sibling) = unary_sender();
+            inner
+                .admit(route(2), Vec::new(), false, kind, deadline)
+                .expect("a call of the other route is queued");
+            let client = Client {
+                inner: Arc::clone(&inner),
+            };
+            let closed_route = ClientRoute {
+                handle: route(1),
+                generation: inner.generation,
+            };
+            let mut closing: Pin<Box<dyn Future<Output = Result<(), ClientError>> + '_>> = if whole
+            {
+                Box::pin(client.close())
+            } else {
+                Box::pin(client.close_route(closed_route))
+            };
+            if waiting {
+                let mut idle = Context::from_waker(std::task::Waker::noop());
+                assert!(closing.as_mut().poll(&mut idle).is_pending());
+                assert_eq!(
+                    inner.control_budget.used(),
+                    HEADER_LEN,
+                    "a Goodbye is queued"
+                );
+            }
+            // A runtime is not dropped inside another one.
+            std::thread::spawn(move || drop(runtime))
+                .join()
+                .expect("the writer's runtime is dropped");
+            assert_eq!(
+                closing.await.map_err(|error| error.code()),
+                result,
+                "waiting={waiting}, whole={whole}"
+            );
+            let settled = sibling
+                .try_recv()
+                .expect("the other route's call is settled")
+                .expect_err("with an error");
+            assert_eq!(
+                settled.code(),
+                sibling_code,
+                "waiting={waiting}, whole={whole}"
+            );
+            assert_eq!(settled.outcome(), SendOutcome::NotSent);
+        }
+    }
+
     /// The authentication's timeout answers `handshake_timeout`; a wrong proof and every other
     /// authentication error answer `authentication_failed`.
     #[test]
@@ -4549,10 +4612,7 @@ mod tests {
         assert!(control_rx.try_recv().is_err(), "not-sent needs no Cancel");
 
         let (write, writes, _control_writes) = fake_ring_writer();
-        let writer_inner = Arc::clone(&inner);
-        let writer = tokio::spawn(async move {
-            writer_loop(writer_inner, write, data_rx, control_rx).await;
-        });
+        let writer = tokio::spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert!(
             matches!(writes.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)),
@@ -4635,10 +4695,7 @@ mod tests {
             )
             .expect("admitted");
         let (write, writes, _control_writes) = fake_ring_writer();
-        let writer_inner = Arc::clone(&inner);
-        let writer = tokio::spawn(async move {
-            writer_loop(writer_inner, write, data_rx, control_rx).await;
-        });
+        let writer = tokio::spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
         let ring_write = tokio::task::spawn_blocking(move || {
             writes
                 .recv_timeout(Duration::from_secs(2))
@@ -4666,10 +4723,7 @@ mod tests {
             .admit(route(1), b"late".to_vec(), false, kind, expires)
             .expect("admitted");
         let (write, writes, _control_writes) = fake_ring_writer();
-        let writer_inner = Arc::clone(&inner);
-        let writer = tokio::spawn(async move {
-            writer_loop(writer_inner, write, data_rx, control_rx).await;
-        });
+        let writer = tokio::spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
         let ring_write = tokio::task::spawn_blocking(move || {
             writes
                 .recv_timeout(Duration::from_secs(2))
@@ -4716,10 +4770,7 @@ mod tests {
             publishes.push(publish);
         }
         let (write, writes, _control_writes) = fake_ring_writer();
-        let writer_inner = Arc::clone(&inner);
-        let writer = tokio::spawn(async move {
-            writer_loop(writer_inner, write, data_rx, control_rx).await;
-        });
+        let writer = tokio::spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
         // The bridge takes the head and blocks on ring capacity; the rest wait in its channel.
         let head = tokio::task::spawn_blocking(move || {
             let head = writes
@@ -4939,10 +4990,7 @@ mod tests {
             )
             .expect("admitted");
         let (write, writes, control_writes) = fake_ring_writer();
-        let writer_inner = Arc::clone(&inner);
-        let writer = tokio::spawn(async move {
-            writer_loop(writer_inner, write, data_rx, control_rx).await;
-        });
+        let writer = tokio::spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
         let request = tokio::task::spawn_blocking(move || {
             let request = writes
                 .recv_timeout(Duration::from_secs(2))
@@ -4996,10 +5044,7 @@ mod tests {
             receivers.push(rx);
         }
         let (write, writes, control_writes) = fake_ring_writer();
-        let writer_inner = Arc::clone(&inner);
-        let writer = tokio::spawn(async move {
-            writer_loop(writer_inner, write, data_rx, control_rx).await;
-        });
+        let writer = tokio::spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
         // The bridge holds every data frame without completing it.
         let held = tokio::task::spawn_blocking(move || {
             let held: Vec<RingWrite> = (0..(WRITER_WINDOW - 1))
@@ -7546,12 +7591,9 @@ mod tests {
             .expect("admitted");
         let (write, writes, _control_writes) = fake_ring_writer();
         drop(writes);
-        let writer_inner = Arc::clone(&inner);
-        tokio::spawn(async move {
-            writer_loop(writer_inner, write, data_rx, control_rx).await;
-        })
-        .await
-        .expect("writer exits after retiring");
+        tokio::spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx))
+            .await
+            .expect("writer exits after retiring");
         let error = rx.await.expect("settled").expect_err("retired");
         assert_eq!(error.outcome(), SendOutcome::NotSent);
         assert_eq!(error.code(), "write_failed");
