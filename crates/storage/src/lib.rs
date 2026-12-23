@@ -7531,4 +7531,35 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&root);
     }
+
+    /// A power cut can leave the sidecar a name with no bytes: its epoch is written and never synced, and the
+    /// syncs of the database beside it make the name durable. The fence row is the floor from which
+    /// `acquire_above` recovers an empty sidecar. An open that reads the sidecar's epoch before it has that
+    /// floor, as the inspection's shared lease does, refuses this store at every open from then on.
+    #[test]
+    fn database_epoch_survives_a_lease_sidecar_left_empty() {
+        let (root, d) = tmp();
+        let first = open_sqlite(&d, "").expect("first open");
+        let first_epoch = first.epoch();
+        drop(first);
+
+        let lease = std::fs::read_dir(&root)
+            .expect("read store directory")
+            .map(|entry| entry.expect("directory entry").path())
+            .find(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension == "lease")
+            })
+            .expect("lease sidecar");
+        std::fs::write(lease, b"").expect("empty the lease sidecar");
+        let second = open_sqlite(&d, "").expect("open behind an empty sidecar");
+        assert!(second.epoch() > first_epoch);
+        let db_epoch: i64 = second
+            .with_conn(|conn| {
+                conn.query_row("SELECT epoch FROM fence WHERE id = 0", [], |row| row.get(0))
+            })
+            .expect("database fence");
+        assert_eq!(db_epoch as u64, second.epoch());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

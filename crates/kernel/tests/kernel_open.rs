@@ -618,3 +618,37 @@ fn a_family_created_under_the_previous_baseline_is_refused_untouched() {
     assert_family_bytes_unchanged(dir.path(), &before_main, &before_wal, "prior baseline");
     assert_refusal_left_only_open_scaffolding(dir.path());
 }
+
+/// A power cut can leave the lease file a name with no bytes: its epoch is written and never synced, and the
+/// syncs of the root's other entries make the name durable. The durable fence is the floor the open already
+/// re-acquires above where a lease's epoch does not exceed it, as behind a lease directory that was lost. An
+/// open that reads the file's epoch before it has read that fence refuses this root at every open from then on.
+#[test]
+fn a_lease_file_left_empty_reopens_above_the_durable_fence() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = KernelStore::open(dir.path()).unwrap();
+    let first_epoch = first.lease_epoch();
+    drop(first);
+
+    let lease = fs::read_dir(dir.path().join("leases"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "lease")
+        })
+        .expect("the lease file");
+    fs::write(&lease, b"").unwrap();
+
+    let second = KernelStore::open(dir.path()).expect("open behind an empty lease file");
+    assert!(second.lease_epoch() > first_epoch);
+    assert_eq!(
+        inspect(dir.path(), |conn| conn.query_row(
+            "SELECT writer_epoch FROM writer_fence WHERE id=0",
+            [],
+            |row| row.get::<_, i64>(0)
+        ))
+        .unwrap(),
+        i64::try_from(second.lease_epoch()).unwrap()
+    );
+}

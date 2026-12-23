@@ -1,0 +1,155 @@
+//! An outside seat's probe (h83, attack, faults): the crash-ownership registry of model execution behind a power
+//! cut that falls just after a run's record was published.
+//!
+//! `GroupRecord::record` writes a record under a dot-prefixed name and renames it to its published name, so that
+//! a host that crashes leaves no half-written record. It syncs neither the bytes nor the directory. A process
+//! crash keeps the page cache, and the published record is whole. A power cut takes the bytes that were never
+//! synced, while the rename stands once any later sync on the volume has committed it: the record is then a
+//! published name with no bytes. Its boot line is gone with its bytes, so the sweep of the next boot cannot tell
+//! that the record names no process of this boot, reads it as a same-boot record it cannot interpret, and
+//! retains it; the retained record fails `ModelExecutionComponent::initialize`, and the daemon does not start,
+//! at that start and at every later one.
+//!
+//! This host gives no way to cut power or to change the boot id, so the test builds the state from the
+//! publishing host's own record: a child role of this binary publishes one record under `strace`, which writes
+//! each of its sync calls; the recorded group's leader is ended, as a cut ends every process; and where no sync
+//! call names the record under either of its names, the record is left with no bytes. The sweep must then
+//! complete and retire the record. The control is the same steps with no byte taken, which is a host that was
+//! killed. At the commit that added this file the test failed with "a same-boot registry record could not be
+//! interpreted; it is retained".
+//!
+//! A change that makes the record durable before its rename, or that retires a record of no bytes, passes the
+//! test as it stands. A change that carries the boot id in the record's name, as a run directory's name carries
+//! its owner's, closes the fault across a boot and not in this test, which stays within one boot; such a change
+//! gives the emptied record a name of another boot here.
+//!
+//! The test needs `strace` on the `PATH`; where it is missing the test fails and says so. Found by the outside
+//! seat `outside-attack-faults` (h83) of the portable memory interface campaign; its commands and figures stand
+//! in its finding `OUTSIDE-attack-empty-run-record-behind-a-power-cut`.
+
+#![cfg(target_os = "linux")]
+#![forbid(unsafe_code)]
+
+use std::os::unix::process::CommandExt as _;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+
+use host_runtime::model_execution::subprocess::group_registry::{
+    GroupRecord, StateRoot, new_group_nonce, sweep_orphaned_groups,
+};
+
+const DATA_DIR_ENV: &str = "EIDNARA_TEST_GROUP_RECORD_DATA_DIR";
+const LEADER_ENV: &str = "EIDNARA_TEST_GROUP_RECORD_LEADER";
+const CHILD_ROLE: &str = "a_host_publishes_a_group_record_and_ends";
+
+/// The child role: a host that records the leader's group, as a run's registrar does, and ends with no cleanup.
+#[test]
+#[ignore = "child role; the parent test launches it"]
+fn a_host_publishes_a_group_record_and_ends() {
+    let data_dir = PathBuf::from(std::env::var_os(DATA_DIR_ENV).expect("the data directory"));
+    let leader: i32 = (std::env::var(LEADER_ENV).ok())
+        .and_then(|pid| pid.parse().ok())
+        .expect("the leader's process id");
+    let root = StateRoot::resolve(Some(&data_dir)).expect("the state root resolves");
+    let nonce = new_group_nonce().expect("a group nonce");
+    let record = GroupRecord::record(&root, leader, &nonce).expect("the record is published");
+    drop(record);
+    std::process::exit(0);
+}
+
+/// A host publishes one record and ends; then, where `cut`, the record's bytes are taken unless a sync call of
+/// that host named the record; then the sweep of a host that starts behind it.
+fn the_sweep_behind_a_host_that_ended(cut: bool) {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let data_dir = scratch.path().join("data");
+    std::fs::create_dir(&data_dir).expect("the data directory");
+    let mut leader = Command::new("/bin/sleep")
+        .arg("30")
+        .process_group(0)
+        .spawn()
+        .expect("a leader of its own group");
+
+    let strace = std::env::var_os("PATH")
+        .and_then(|path| {
+            std::env::split_paths(&path)
+                .map(|directory| directory.join("strace"))
+                .find(|candidate| candidate.is_file())
+        })
+        .expect("the test needs `strace` on the PATH");
+    let calls = scratch.path().join("calls.strace");
+    let status = Command::new(strace)
+        .args(["-f", "-y", "-qq", "-e", "trace=fsync,fdatasync"])
+        .args(["-e", "signal=none", "-o"])
+        .arg(&calls)
+        .arg(std::env::current_exe().expect("this binary"))
+        .args(["--ignored", "--exact", CHILD_ROLE])
+        .env(DATA_DIR_ENV, &data_dir)
+        .env(LEADER_ENV, leader.id().to_string())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .expect("strace starts");
+    assert!(
+        status.success(),
+        "the child role under `strace`: {status:?}; `strace` needs leave to trace a child of its own"
+    );
+    // A cut ends every process, the recorded group among them.
+    leader.kill().expect("the leader is ended");
+    leader.wait().expect("the leader is reaped");
+
+    let root = StateRoot::resolve(Some(&data_dir)).expect("the state root resolves");
+    let record = std::fs::read_dir(root.path())
+        .expect("the registry")
+        .map(|entry| entry.expect("a registry entry").path())
+        .find(|path| path.is_file())
+        .expect("the published record");
+    let name = (record.file_name().and_then(|name| name.to_str())).expect("the record's name");
+    let (published, unpublished) = (format!("/{name}>"), format!("/.{name}.tmp>"));
+    let synced = std::fs::read_to_string(&calls)
+        .expect("the record of the host's sync calls")
+        .lines()
+        .any(|call| call.contains(&published) || call.contains(&unpublished));
+    if cut && !synced {
+        std::fs::write(&record, b"").expect("the record is left with no bytes");
+    }
+
+    let swept = sweep_orphaned_groups(&root);
+    let bytes = if synced { "synced" } else { "never synced" };
+    assert!(
+        swept.is_ok(),
+        "the sweep: {swept:?}; the record's bytes were {bytes}"
+    );
+    assert!(
+        !record.exists(),
+        "the sweep left the record in the registry"
+    );
+}
+
+/// The control: the host ends with no step of its own and every byte it wrote stands, as behind a kill.
+#[test]
+fn the_sweep_retires_the_record_of_a_host_that_was_killed() {
+    the_sweep_behind_a_host_that_ended(false);
+}
+
+/// The cut: the bytes the host wrote and never synced are gone, and the record's published name stands.
+#[test]
+fn the_sweep_retires_a_record_whose_bytes_a_power_cut_took() {
+    the_sweep_behind_a_host_that_ended(true);
+}
+
+/// What a cut left of a record that an earlier build renamed with no sync: a published name with no bytes. It
+/// names no group, and the sweep retires it; a sweep that retains it fails every later start of the daemon.
+#[test]
+fn the_sweep_retires_a_record_of_no_bytes_that_an_earlier_build_left() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let root = StateRoot::resolve(Some(scratch.path())).expect("the state root resolves");
+    let record = root.path().join("41999-00c0ffee00c0ffee");
+    std::fs::write(&record, b"").expect("a record of no bytes");
+
+    let swept = sweep_orphaned_groups(&root);
+    assert!(matches!(swept, Ok(0)), "the sweep: {swept:?}");
+    assert!(
+        !record.exists(),
+        "the sweep left the record in the registry"
+    );
+}
