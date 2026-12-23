@@ -935,8 +935,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // A settle with no start known, or with a message in Pi's queue, drops and clears nothing.
         // A prompt whose handlers outlast a whole run of a later prompt loses its event here and
         // is offered its stored text, or the line of a lone event that waits when its entry is
-        // read, whose own entry is then offered nothing, or nothing while an input typed between
-        // its message's stamp and its entry waits: the stated limit of #1477, since
+        // read, or nothing while an input typed between its message's stamp and its entry waits.
+        // The lone event's own entry is then offered nothing where no event waits when it is
+        // read, and where one waits, the waiting event's line: the stated limit of #1477, since
         // a mark at every drop would silence each run behind an input another handler consumed.
         if (started === undefined || ctx.hasPendingMessages()) return;
         dropWaiting(typing, (input) => input.seq < started);

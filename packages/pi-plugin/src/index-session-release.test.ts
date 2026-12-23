@@ -2371,6 +2371,32 @@ describe("Pi daemon transport across runtime teardown", () => {
             offers: { go: "Go.", a: "/c", c: null },
         },
         {
+            row: "next",
+            // The offers of `a` and `c` are a limit held for later, not the rule's aim: behind the
+            // take of row outlasted, the template's own entry has the one event of the template
+            // typed behind it and takes that by age, and the last entry is offered nothing.
+            order: "row outlasted with a second template typed while the first is in its handlers",
+            steps: [
+                typedAt(10, "Prompt a."),
+                typedAt(12, "Go."),
+                { start: 14 },
+                stored("go", "Go.", 13, 15),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                { start: 32 },
+                stored("a", "Prompt a.", 31, 33),
+                CHECKPOINT,
+                typedAt(33, "/d"),
+                stored("c", body("/c"), 34, 35),
+                CHECKPOINT,
+                stored("d", body("/d"), 36, 37),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { go: "Go.", a: "/c", c: "/d", d: null },
+        },
+        {
             row: "again",
             order: "a template steered into a run that expands to the line the run's entry took by age",
             steps: [
