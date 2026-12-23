@@ -33,7 +33,7 @@ None`. PR A adds the fields and the requirement.
   (`commit.rs:12-15`, `:46-53`).
 - TypeScript: `parseMemoryMarkArgs` prints usage when a dispute cites
   nothing or another event cites something
-  (`packages/opencode-plugin/src/shared/memory-mark-command.ts:137-138`).
+  (`packages/opencode-plugin/src/shared/memory-mark-command.ts:170-171`).
   The fake kernel mirrors the rule (`disputeEvidenceWellFormed`,
   `packages/opencode-plugin/src/shared/kernel-client-testing/fake-kernel.ts:335-351`,
   applied at `:691`).
@@ -76,7 +76,7 @@ share it.
 All four are constructed: `a_dispute_needs_evidence_and_other_events_take_none`
 (`crates/daemon/tests/kernel_routes.rs:5973`), the unit test of the same
 name (`dispute.rs:401`), and the parser test at
-`memory-mark-command.test.ts:137`. The tool arm (#1161) refuses before
+`memory-mark-command.test.ts:151`. The tool arm (#1161) refuses before
 sending: `refuses missing evidence and unsupported events before sending;
 renders denials and refusals`
 (`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1534`)

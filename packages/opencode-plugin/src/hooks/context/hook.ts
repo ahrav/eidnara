@@ -13,6 +13,7 @@ import {
 } from "../../plugin/rust-tool-backends";
 import type { PluginContext } from "../../plugin/types";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
+import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { projectConfigDisabled } from "../../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../../shared/fold-authority-status";
 import { isHostCallError } from "../../shared/host-client/errors";
@@ -36,6 +37,7 @@ import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
 import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
+import { dropWaitingAnswers } from "../../shared/rpc-notifications";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import { createEidnaraCommandHandler } from "./command-handler";
 import { invalidateToolPermissionDenied } from "./eidnara-reduce-availability";
@@ -199,6 +201,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     };
     const sessionDirectoryFor: SessionDirectoryResolver = (sessionId, fallbackDirectory) =>
         resolveSessionDirectory(sessionDirectoryDeps, sessionId, fallbackDirectory);
+    const commandLifetimes = createCommandLifetimes();
     const clearDeletedSessionRoutingState = (sessionId: string): void => {
         sessionDirectoryBySession.delete(sessionId);
         sessionMetadataReadStateBySession.delete(sessionId);
@@ -847,6 +850,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 sessionDirectoryBySession.set(sessionId, directory);
             }
             rustTransform.clearSession(sessionId);
+            commandLifetimes.end(sessionId);
+            dropWaitingAnswers(sessionId);
             // Memory reads from hooks, tools, and sidebar polls hold kernel routes on the shared transport; host route capacity is finite.
             closeKernelSession(deps.config, sessionId);
             systemPromptHash.clearSession(sessionId);
@@ -867,6 +872,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         memoryNotice: memoryExtractionNotice(deps.config),
         resolveProjectRoot: projectRootForCommand,
         isSessionDeleted: (sessionId) => deletedSessions.has(sessionId),
+        lifetimes: commandLifetimes,
         isSubagentSession,
         // The DB fallback gives /eidnara-status the model-specific threshold before the first hook after a restart.
         getLiveModelKey: (sessionId) => {
@@ -880,6 +886,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             systemPromptRefreshSessions.add(sessionId);
             pendingMaterializationSessions.add(sessionId);
         },
+        showToast: (toast) => showHostToast(deps.client, toast),
         offerCommandLine,
         sendNotification: async (sessionId, text, params) => {
             const notificationParams = {

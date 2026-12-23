@@ -1,7 +1,7 @@
 /// <reference types="bun-types" />
 
 import { afterEach, beforeEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -15,12 +15,18 @@ import {
 import { createMessagesTransformHandler } from "../../plugin/messages-transform";
 import { HostCallError } from "../../shared/host-client/errors";
 import { KERNEL_UNSUPPORTED_NOTICE } from "../../shared/host-lifecycle/start-notice";
+import { FakeKernel } from "../../shared/kernel-client-testing/fake-kernel";
 import * as logger from "../../shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
     MEMORY_EXTRACTION_WAITS_NOTICE,
 } from "../../shared/memory-capture";
+import {
+    __resetNotificationStateForTests,
+    __setAnswerWaitForTests,
+    registerNotificationSink,
+} from "../../shared/rpc-notifications";
 import { TimeoutError } from "../../shared/with-timeout";
 import * as permissionAvailability from "./eidnara-reduce-availability";
 import {
@@ -3864,6 +3870,96 @@ describe("eidnara hook", () => {
             { system: ["third prompt"] },
         );
         expect(liveSessionState.historyRefreshSessions.has(sessionId)).toBe(false);
+    });
+
+    it("ends a memory list under way when its session is deleted, ahead of its next read", async () => {
+        __resetNotificationStateForTests();
+        const client = createClientMock(undefined, "/other/repo");
+        const connectionFile = join(useTempDataHome("hook-list-deleted-"), "host.json");
+        writeFileSync(connectionFile, "{}");
+        const kernelConfig = { host: { connection_file: connectionFile } };
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({
+                    client,
+                    config: {
+                        protected_tags: 3,
+                        cache_ttl: "5m",
+                        history_summarizer: FOLDING_SUMMARIZER,
+                        ...kernelConfig,
+                    },
+                }),
+            ),
+        );
+        const kernel = new FakeKernel();
+        const [rule, observed] = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
+        const capture = (object_id: string, summary: string, contest: object) =>
+            kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary,
+                labeled: false,
+                rationale: JSON.stringify({ source: "memory_capture", session: "s1", ...contest }),
+                source_id: "memory_capture",
+            });
+        capture(observed, "Assistant reported: The limit is 500.", {});
+        const contested_by = { memory: observed, stated_seq: 1 };
+        capture(rule, "User stated: The limit is 300.", { contested_by });
+        // The page holds the rule alone, so what contests it takes a read of its own.
+        kernel.readRowCap = 1;
+        createKernelClient({ sessionId: "ses-stays", projectRoot: "/x", config: kernelConfig });
+        const shared = sharedStateForTest(kernelConfig)?.module;
+        if (!shared) throw new Error("the kernel client must resolve a shared transport");
+        shared.closeSession = () => undefined;
+        const reads: string[] = [];
+        let onRead = async (_id: string): Promise<void> => undefined;
+        shared.call = async (request) => {
+            reads.push(request.sessionId);
+            const reply = kernel.reply(request);
+            await onRead(request.sessionId);
+            return reply;
+        };
+        const list = (sessionID: string) =>
+            hook["command.execute.before"](
+                { command: "eidnara-memory-mark", sessionID, arguments: "list" },
+                { parts: [] } as never,
+            );
+
+        await expect(list("ses-stays")).rejects.toMatchObject({ status: 400 });
+        expect(reads).toEqual(["ses-stays", "ses-stays"]);
+        // No terminal is connected, so OpenCode's own toast says that there is an answer.
+        await Bun.sleep(0);
+        const { showToast } = client.tui as unknown as { showToast: ReturnType<typeof mock> };
+        expect(showToast.mock.calls).toEqual([
+            [
+                {
+                    body: {
+                        title: "Eidnara Memory",
+                        message:
+                            "/eidnara-memory-mark was answered, but its text could not be shown in a terminal. To check Eidnara's plugin, run:\neidnara doctor",
+                        variant: "info",
+                    },
+                },
+            ],
+        ]);
+        onRead = (id) =>
+            hook.event({ event: { type: "session.deleted", properties: { info: { id } } } });
+        await expect(list("ses-goes")).rejects.toMatchObject({ status: 204 });
+        expect(reads).toEqual(["ses-stays", "ses-stays", "ses-goes"]);
+
+        // An answer that waits for a terminal to name its session goes with the session.
+        onRead = async () => undefined;
+        registerNotificationSink({ protocol: 2, send: () => undefined });
+        __setAnswerWaitForTests(20);
+        await expect(list("ses-waits")).rejects.toMatchObject({ status: 400 });
+        await hook.event({
+            event: { type: "session.deleted", properties: { info: { id: "ses-waits" } } },
+        });
+        await Bun.sleep(60);
+        expect(showToast).toHaveBeenCalledTimes(1);
+        for (const send of [client.session.prompt, client.session.promptAsync])
+            expect(send).not.toHaveBeenCalled();
+        __resetNotificationStateForTests();
     });
 
     it("routes rust cleanup from the deleted event directory without an SDK read", async () => {

@@ -32,8 +32,8 @@ Daemon side:
 
 Host wire and application:
 
-- `ROUTE_LANES` (`packages/opencode-plugin/src/shared/kernel-client/wire.ts:484`)
-  names `exact`, `lexical`, `dense`. `RouteEntry` (`:501`) carries
+- `ROUTE_LANES` (`packages/opencode-plugin/src/shared/kernel-client/wire.ts:488`)
+  names `exact`, `lexical`, `dense`. `RouteEntry` (`:505`) carries
   `occurrence_id`, `position`, the contributing `lanes` (`:506`), and a
   `canonical` reference whose `causality` names the claim's causal class. The
   fused payload carries one `LaneStatus` per lane (`:515`, `:521`).
