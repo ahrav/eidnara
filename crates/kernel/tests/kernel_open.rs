@@ -619,8 +619,8 @@ fn a_family_created_under_the_previous_baseline_is_refused_untouched() {
     assert_refusal_left_only_open_scaffolding(dir.path());
 }
 
-/// A power cut can leave the lease file a name with no bytes: its epoch is written and never synced, and the
-/// syncs of the root's other entries make the name durable. The durable fence is the floor the open already
+/// A power cut can leave a lease file that an earlier build made a name with no bytes: that build never synced it,
+/// and the syncs of the root's other entries make the name durable. The durable fence is the floor the open already
 /// re-acquires above where a lease's epoch does not exceed it, as behind a lease directory that was lost. An
 /// open that reads the file's epoch before it has read that fence refuses this root at every open from then on.
 #[test]

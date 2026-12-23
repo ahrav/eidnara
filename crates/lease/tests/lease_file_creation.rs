@@ -29,18 +29,34 @@ fn a_process_acquires_a_fresh_lease() {
     assert_eq!(lease.epoch(), 1);
 }
 
-/// The child role under `strace` with `options`.
-fn traced(leases: &Path, options: &[&str]) -> ExitStatus {
-    Command::new("strace")
-        .args(["-f", "-qq", "-e", "signal=none"])
+/// The child role under `strace` with `options`, and the record of its calls on each file.
+fn traced(leases: &Path, options: &[&str]) -> (ExitStatus, String) {
+    let calls = leases.with_extension("strace");
+    let status = Command::new("strace")
+        .args(["-f", "-y", "-qq", "-e", "signal=none"])
+        .args(["-e", "trace=write,fsync,fdatasync,/^rename"])
         .args(options)
+        .arg("-o")
+        .arg(&calls)
         .arg(std::env::current_exe().expect("this binary"))
         .args(["--ignored", "--exact", CHILD_ROLE])
         .env(LEASES_ENV, leases)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
-        .expect("the test needs `strace` on the PATH")
+        .expect("the test needs `strace` on the PATH");
+    let record = std::fs::read_to_string(&calls).unwrap_or_default();
+    assert!(
+        record.contains("write("),
+        "the child under `strace`: {status:?}; `strace` needs leave to trace a child of its own"
+    );
+    (status, record)
+}
+
+/// A lease directory that no process has made yet, at its resolved path, as `strace -y` prints it.
+fn leases_in(scratch: &tempfile::TempDir) -> PathBuf {
+    let scratch = std::fs::canonicalize(scratch.path()).expect("the scratch path resolves");
+    scratch.join("leases")
 }
 
 /// The holder of the lease file may remove the temporary file of a creation that lost its race, and the rename of
@@ -49,26 +65,59 @@ fn traced(leases: &Path, options: &[&str]) -> ExitStatus {
 fn a_creation_whose_temporary_file_is_gone_tries_again() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let once = "inject=/^rename:error=ENOENT:when=1";
-    let status = traced(
-        &scratch.path().join("leases"),
-        &["-o", "/dev/null", "-e", "trace=/^rename", "-e", once],
+    let (status, record) = traced(&leases_in(&scratch), &["-e", once]);
+    let renames: Vec<_> = (record.lines())
+        .filter(|call| call.contains("rename"))
+        .collect();
+    assert!(
+        renames.len() == 2 && renames[0].contains("ENOENT") && renames[1].ends_with(" = 0"),
+        "the first rename is not the one refused:\n{record}"
     );
-    assert!(status.success(), "the child under `strace`: {status:?}");
+    assert!(status.success(), "the child: {status:?}\n{record}");
+}
+
+/// A creation whose file cannot be synced publishes no name.
+#[test]
+fn a_failed_sync_of_the_temporary_file_leaves_no_lease_file() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let leases = leases_in(&scratch);
+    let (status, record) = traced(&leases, &["-e", "inject=fsync:error=EIO:when=1"]);
+    assert!(!status.success(), "the child acquired a lease:\n{record}");
+    let failed = record.lines().find(|call| call.contains("EIO"));
+    assert!(
+        failed.is_some_and(|call| call.contains(".lease.")),
+        "{record}"
+    );
+    let left = std::fs::read_dir(&leases).expect("the lease directory");
+    assert_eq!(left.count(), 0, "{record}");
+}
+
+/// A creation whose directory cannot be synced says so, and the file that stands by then serves the next one.
+#[test]
+fn a_failed_sync_of_the_directory_fails_the_acquisition_and_leaves_the_file_to_the_next() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let leases = leases_in(&scratch);
+    let (status, record) = traced(&leases, &["-e", "inject=fsync:error=EIO:when=2"]);
+    assert!(!status.success(), "the child acquired a lease:\n{record}");
+    let failed = record.lines().find(|call| call.contains("EIO"));
+    assert!(
+        failed.is_some_and(|call| call.contains(&format!("<{}>", leases.display()))),
+        "{record}"
+    );
+    let store = FileLeaseStore::new(&leases).expect("an absolute root");
+    let lease = std::fs::read(store.lease_path(&key())).expect("the published file");
+    assert_eq!(lease, b"00000000000000000000");
+    let next = store.acquire(&key()).expect("the next acquisition");
+    assert_eq!(next.epoch(), 1);
 }
 
 #[test]
 fn a_fresh_lease_file_is_synced_before_its_rename_and_its_directory_after_it() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
-    // `strace -y` prints a descriptor's resolved path.
-    let scratch = std::fs::canonicalize(scratch.path()).expect("the scratch path resolves");
-    let leases = scratch.join("leases");
-    let calls = scratch.join("calls.strace");
-    let record = calls.to_str().expect("UTF-8");
-    let trace = "trace=write,fsync,fdatasync,/^rename";
-    let status = traced(&leases, &["-y", "-e", trace, "-o", record]);
-    assert!(status.success(), "the child under `strace`: {status:?}");
+    let leases = leases_in(&scratch);
+    let (status, record) = traced(&leases, &[]);
+    assert!(status.success(), "the child: {status:?}\n{record}");
 
-    let record = std::fs::read_to_string(&calls).expect("the record of the child's calls");
     let lines: Vec<&str> = record.lines().collect();
     let published = FileLeaseStore::new(&leases)
         .expect("an absolute root")
@@ -76,25 +125,28 @@ fn a_fresh_lease_file_is_synced_before_its_rename_and_its_directory_after_it() {
     let renamed = lines
         .iter()
         .position(|line| {
-            line.contains("rename") && line.contains(&format!("\"{}\"", published.display()))
+            line.contains("rename")
+                && line.contains(&format!("\"{}\"", published.display()))
+                && line.ends_with(" = 0")
         })
         .unwrap_or_else(|| panic!("no rename names the lease file:\n{record}"));
     let temporary = lines[renamed].split('"').nth(1).expect("the renamed path");
-    let calls_on = |path: &str, call: &str| -> Vec<usize> {
+    let calls_on = |path: &str, call: &str, result: &str| -> Vec<usize> {
         (lines.iter().enumerate())
             .filter(|(_, line)| line.contains(call) && line.contains(&format!("<{path}>")))
+            .filter(|(_, line)| line.ends_with(result))
             .map(|(at, _)| at)
             .collect()
     };
 
-    let written = calls_on(temporary, "write(");
-    let synced = calls_on(temporary, "sync(");
+    let written = calls_on(temporary, "write(", "");
+    let synced = calls_on(temporary, "sync(", " = 0");
     assert!(
         written.last() < synced.last() && synced.last() < Some(&renamed),
         "the epoch is not synced under its temporary name ahead of the rename:\n{record}"
     );
     assert!(!written.is_empty(), "the record holds no write:\n{record}");
-    let directory = calls_on(leases.to_str().expect("UTF-8"), "sync(");
+    let directory = calls_on(leases.to_str().expect("UTF-8"), "sync(", " = 0");
     assert!(
         directory.last() > Some(&renamed),
         "no sync of the lease directory follows the rename:\n{record}"

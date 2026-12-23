@@ -5,7 +5,7 @@
 //!
 //! The test needs `strace` on the `PATH` and leave to trace a child of its own; it fails and says so without them.
 
-#![cfg(target_os = "linux")]
+#![cfg(all(target_os = "linux", feature = "sqlite"))]
 #![forbid(unsafe_code)]
 
 use std::os::unix::process::ExitStatusExt as _;
@@ -57,7 +57,11 @@ fn interrupt_the_first_open(database: &Path) -> PathBuf {
         .stderr(Stdio::null())
         .status()
         .expect("the test needs `strace` on the PATH");
-    assert_eq!(status.signal(), Some(9), "the child: {status:?}");
+    assert_eq!(
+        status.signal(),
+        Some(9),
+        "the child: {status:?}; `strace` needs leave to trace a child of its own"
+    );
     let mut left = entries();
     left.retain(|path| !before.contains(path));
     assert_eq!(left.len(), 1, "a kill at the rename leaves: {left:?}");
@@ -72,8 +76,8 @@ fn interrupt_the_first_open(database: &Path) -> PathBuf {
 
 #[test]
 fn a_removal_takes_the_temporary_lease_file_its_own_first_open_left_and_no_other() {
-    let root = std::env::temp_dir().join(format!("storage-interrupted-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let root = scratch.path().join("store");
     let database = root.join("store.db");
     let own = interrupt_the_first_open(&database);
     let other = interrupt_the_first_open(&root.join("other.db"));
@@ -83,5 +87,4 @@ fn a_removal_takes_the_temporary_lease_file_its_own_first_open_left_and_no_other
     std::fs::remove_file(&other).expect("the other database's file is cleared");
     let removed = verify_sqlite_family_removed(&descriptor(&database));
     assert!(removed.is_ok(), "{removed:?}; {} was left", own.display());
-    let _ = std::fs::remove_dir_all(&root);
 }

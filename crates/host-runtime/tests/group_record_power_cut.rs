@@ -31,12 +31,14 @@
 #![forbid(unsafe_code)]
 
 use std::os::unix::process::CommandExt as _;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::os::unix::process::ExitStatusExt as _;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
 
 use host_runtime::model_execution::subprocess::group_registry::{
     GroupRecord, StateRoot, new_group_nonce, sweep_orphaned_groups,
 };
+use rustix::process::{Pid, Signal, kill_process};
 
 const DATA_DIR_ENV: &str = "EIDNARA_TEST_GROUP_RECORD_DATA_DIR";
 const LEADER_ENV: &str = "EIDNARA_TEST_GROUP_RECORD_LEADER";
@@ -57,42 +59,49 @@ fn a_host_publishes_a_group_record_and_ends() {
     std::process::exit(0);
 }
 
+/// A process that leads a group of its own, as a run's child does.
+fn leader() -> Child {
+    Command::new("/bin/sleep")
+        .arg("30")
+        .process_group(0)
+        .spawn()
+        .expect("a leader of its own group")
+}
+
+/// The child role under `strace` with `options`: its status and the record of its writes and syncs.
+fn traced(data_dir: &Path, leader: &Child, options: &[&str]) -> (ExitStatus, String) {
+    let calls = data_dir.with_extension("strace");
+    let status = Command::new("strace")
+        .args(["-f", "-y", "-qq", "-e", "trace=write,fsync,fdatasync"])
+        .args(["-e", "signal=none"])
+        .args(options)
+        .arg("-o")
+        .arg(&calls)
+        .arg(std::env::current_exe().expect("this binary"))
+        .args(["--ignored", "--exact", CHILD_ROLE])
+        .env(DATA_DIR_ENV, data_dir)
+        .env(LEADER_ENV, leader.id().to_string())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .expect("the test needs `strace` on the PATH");
+    let record = std::fs::read_to_string(&calls).unwrap_or_default();
+    assert!(
+        record.contains("write("),
+        "the child role under `strace`: {status:?}; `strace` needs leave to trace a child of its own"
+    );
+    (status, record)
+}
+
 /// A host publishes one record and ends; then, where `cut`, the record's bytes are taken unless a sync call of
 /// that host named the record; then the sweep of a host that starts behind it.
 fn the_sweep_behind_a_host_that_ended(cut: bool) {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let data_dir = scratch.path().join("data");
     std::fs::create_dir(&data_dir).expect("the data directory");
-    let mut leader = Command::new("/bin/sleep")
-        .arg("30")
-        .process_group(0)
-        .spawn()
-        .expect("a leader of its own group");
-
-    let strace = std::env::var_os("PATH")
-        .and_then(|path| {
-            std::env::split_paths(&path)
-                .map(|directory| directory.join("strace"))
-                .find(|candidate| candidate.is_file())
-        })
-        .expect("the test needs `strace` on the PATH");
-    let calls = scratch.path().join("calls.strace");
-    let status = Command::new(strace)
-        .args(["-f", "-y", "-qq", "-e", "trace=write,fsync,fdatasync"])
-        .args(["-e", "signal=none", "-o"])
-        .arg(&calls)
-        .arg(std::env::current_exe().expect("this binary"))
-        .args(["--ignored", "--exact", CHILD_ROLE])
-        .env(DATA_DIR_ENV, &data_dir)
-        .env(LEADER_ENV, leader.id().to_string())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .expect("strace starts");
-    assert!(
-        status.success(),
-        "the child role under `strace`: {status:?}; `strace` needs leave to trace a child of its own"
-    );
+    let mut leader = leader();
+    let (status, calls) = traced(&data_dir, &leader, &[]);
+    assert!(status.success(), "the child role: {status:?}\n{calls}");
     // A cut ends every process, the recorded group among them.
     leader.kill().expect("the leader is ended");
     leader.wait().expect("the leader is reaped");
@@ -105,10 +114,8 @@ fn the_sweep_behind_a_host_that_ended(cut: bool) {
         .expect("the published record");
     let name = (record.file_name().and_then(|name| name.to_str())).expect("the record's name");
     let (published, unpublished) = (format!("/{name}>"), format!("/.{name}.tmp>"));
-    let synced = std::fs::read_to_string(&calls)
-        .expect("the record of the host's sync calls")
-        .lines()
-        .filter(|call| call.contains("sync("))
+    let is_sync = |call: &&str| call.contains("sync(") && call.ends_with(" = 0");
+    let synced = (calls.lines().filter(is_sync))
         .any(|call| call.contains(&published) || call.contains(&unpublished));
     if cut && !synced {
         std::fs::write(&record, b"").expect("the record is left with no bytes");
@@ -117,15 +124,9 @@ fn the_sweep_behind_a_host_that_ended(cut: bool) {
     let swept = sweep_orphaned_groups(&root);
     let bytes = if synced { "synced" } else { "never synced" };
     // The sweep's rule for a record of no bytes passes the assertions behind this one with no sync at all.
-    let last_call = std::fs::read_to_string(&calls)
-        .expect("the record of the host's calls")
-        .lines()
-        .rfind(|call| call.contains(&unpublished))
-        .map(str::to_owned);
+    let last_call = calls.lines().rfind(|call| call.contains(&unpublished));
     assert!(
-        !cut || last_call
-            .as_ref()
-            .is_some_and(|call| call.contains("sync(")),
+        !cut || last_call.as_ref().is_some_and(is_sync),
         "the last call on the record under its temporary name is no sync: {last_call:?}; the sweep: {swept:?}"
     );
     assert!(
@@ -150,16 +151,49 @@ fn the_sweep_retires_a_record_whose_bytes_a_power_cut_took() {
     the_sweep_behind_a_host_that_ended(true);
 }
 
+/// A record that could not be synced is not published, and the registrar then withholds the run's exec.
+#[test]
+fn a_record_whose_sync_fails_is_not_published() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let data_dir = scratch.path().join("data");
+    std::fs::create_dir(&data_dir).expect("the data directory");
+    // The registry stands ahead of the host, whose first sync is then the record's.
+    let root = StateRoot::resolve(Some(&data_dir)).expect("the state root resolves");
+    let mut leader = leader();
+    let fails = "inject=fsync:error=EIO:when=1";
+    let (status, calls) = traced(&data_dir, &leader, &["-e", fails]);
+    leader.kill().expect("the leader is ended");
+    leader.wait().expect("the leader is reaped");
+
+    let failed = calls.lines().find(|call| call.contains("EIO"));
+    assert!(
+        failed.is_some_and(|call| call.contains(".tmp>")),
+        "the failed sync is not the record's:\n{calls}"
+    );
+    assert!(!status.success(), "the host published its record:\n{calls}");
+    let left = (std::fs::read_dir(root.path()).expect("the registry"))
+        .map(|entry| entry.expect("a registry entry").path())
+        .find(|path| path.is_file());
+    assert_eq!(left, None);
+}
+
 /// What a cut left of a record that an earlier build renamed with no sync: a published name with no bytes. It
-/// names no group, and the sweep retires it; a sweep that retains it fails every later start of the daemon.
+/// names no group, and the sweep retires it; a sweep that retains it fails every later start of the daemon. The
+/// process id in its name may be another group's by now, so the sweep sends that group no signal.
 #[test]
 fn the_sweep_retires_a_record_of_no_bytes_that_an_earlier_build_left() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let root = StateRoot::resolve(Some(scratch.path())).expect("the state root resolves");
-    let record = root.path().join("41999-00c0ffee00c0ffee");
+    let mut other = leader();
+    let record = root.path().join(format!("{}-00c0ffee00c0ffee", other.id()));
     std::fs::write(&record, b"").expect("a record of no bytes");
 
     let swept = sweep_orphaned_groups(&root);
+    // The group ends by this signal alone where the sweep sent it none.
+    let pid = i32::try_from(other.id()).ok().and_then(Pid::from_raw);
+    kill_process(pid.expect("a process id"), Signal::TERM).expect("the group's end");
+    let ended = other.wait().expect("the group is reaped");
+    assert_eq!(ended.signal(), Some(15), "the sweep signaled the group");
     assert!(matches!(swept, Ok(0)), "the sweep: {swept:?}");
     assert!(
         !record.exists(),
@@ -176,9 +210,11 @@ fn the_sweep_keeps_a_damaged_record_beside_the_one_of_no_bytes_it_retires() {
     let empty = root.path().join("41999-00c0ffee00c0ffee");
     let damaged = root.path().join("42000-00c0ffee00c0ffee");
     std::fs::write(&empty, b"").expect("a record of no bytes");
-    std::fs::write(&damaged, b"v4\nno record\n").expect("a damaged record");
+    let bytes = b"v4\nno record\n";
+    std::fs::write(&damaged, bytes).expect("a damaged record");
 
     let swept = sweep_orphaned_groups(&root);
     assert!(swept.is_err(), "the sweep: {swept:?}");
-    assert!(damaged.exists() && !empty.exists());
+    assert_eq!(std::fs::read(&damaged).expect("the kept record"), bytes);
+    assert!(!empty.exists(), "the sweep left the record of no bytes");
 }

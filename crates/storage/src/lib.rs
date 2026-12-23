@@ -7532,8 +7532,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// A power cut can leave the sidecar a name with no bytes: its epoch is written and never synced, and the
-    /// syncs of the database beside it make the name durable. The fence row is the floor from which
+    /// A power cut can leave a sidecar that an earlier build made a name with no bytes: that build never synced it,
+    /// and the syncs of the database beside it make the name durable. The fence row is the floor from which
     /// `acquire_above` recovers an empty sidecar. An open that reads the sidecar's epoch before it has that
     /// floor, as the inspection's shared lease did, refuses this store at every open from then on.
     #[test]
