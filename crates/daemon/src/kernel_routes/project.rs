@@ -55,12 +55,6 @@ impl ProjectBinding {
         &self.digest
     }
 
-    /// A request's `project_root` is compared after the same canonicalization
-    /// the binding went through, so a symlinked spelling of the bound root passes.
-    pub(crate) fn accepts(&self, requested: &Path) -> bool {
-        canonical_root(requested) == self.root
-    }
-
     /// The bound root after canonicalization.
     pub(crate) fn root(&self) -> &Path {
         &self.root
