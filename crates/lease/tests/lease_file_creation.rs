@@ -3,13 +3,13 @@
 //! rename publishes it, and the sync of the lease directory follows. A sync behind the rename alone, or none, leaves
 //! a moment at which a cut keeps the published name with no bytes.
 //!
-//! The test needs `strace` on the `PATH` and leave to trace a child of its own; it fails and says so without them.
+//! The tests need `strace` on the `PATH` and leave to trace a child of their own; they fail and say so without them.
 
 #![cfg(target_os = "linux")]
 #![forbid(unsafe_code)]
 
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitStatus, Stdio};
 
 use lease::{FileLeaseStore, LeaseKey};
 
@@ -29,6 +29,33 @@ fn a_process_acquires_a_fresh_lease() {
     assert_eq!(lease.epoch(), 1);
 }
 
+/// The child role under `strace` with `options`.
+fn traced(leases: &Path, options: &[&str]) -> ExitStatus {
+    Command::new("strace")
+        .args(["-f", "-qq", "-e", "signal=none"])
+        .args(options)
+        .arg(std::env::current_exe().expect("this binary"))
+        .args(["--ignored", "--exact", CHILD_ROLE])
+        .env(LEASES_ENV, leases)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .expect("the test needs `strace` on the PATH")
+}
+
+/// The holder of the lease file may remove the temporary file of a creation that lost its race, and the rename of
+/// that creation then finds no file. An acquisition that takes this for an error fails a first open once.
+#[test]
+fn a_creation_whose_temporary_file_is_gone_tries_again() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let once = "inject=/^rename:error=ENOENT:when=1";
+    let status = traced(
+        &scratch.path().join("leases"),
+        &["-o", "/dev/null", "-e", "trace=/^rename", "-e", once],
+    );
+    assert!(status.success(), "the child under `strace`: {status:?}");
+}
+
 #[test]
 fn a_fresh_lease_file_is_synced_before_its_rename_and_its_directory_after_it() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
@@ -36,17 +63,9 @@ fn a_fresh_lease_file_is_synced_before_its_rename_and_its_directory_after_it() {
     let scratch = std::fs::canonicalize(scratch.path()).expect("the scratch path resolves");
     let leases = scratch.join("leases");
     let calls = scratch.join("calls.strace");
-    let status = Command::new("strace")
-        .args(["-f", "-y", "-qq", "-e", "signal=none"])
-        .args(["-e", "trace=write,fsync,fdatasync,/^rename", "-o"])
-        .arg(&calls)
-        .arg(std::env::current_exe().expect("this binary"))
-        .args(["--ignored", "--exact", CHILD_ROLE])
-        .env(LEASES_ENV, &leases)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .expect("the test needs `strace` on the PATH");
+    let record = calls.to_str().expect("UTF-8");
+    let trace = "trace=write,fsync,fdatasync,/^rename";
+    let status = traced(&leases, &["-y", "-e", trace, "-o", record]);
     assert!(status.success(), "the child under `strace`: {status:?}");
 
     let record = std::fs::read_to_string(&calls).expect("the record of the child's calls");

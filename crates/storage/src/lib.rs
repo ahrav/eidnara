@@ -2323,7 +2323,7 @@ mod sqlite_backend {
     ///
     /// # Errors
     ///
-    /// Returns [`StoreError::UnsupportedBackend`] for non-SQLite descriptors, [`StoreError::Lease`] when a live holder has the lease or the lease sidecar cannot be used, [`StoreError::Io`] for a relative path, an unreadable parent, or a removal that failed for a reason other than the file being absent, and [`StoreError::DurabilityUnknown`] when the files were removed and the removal of an interrupted lease creation or the directory sync after them failed.
+    /// Returns [`StoreError::UnsupportedBackend`] for non-SQLite descriptors, [`StoreError::Lease`] when a live holder has the lease or the lease sidecar cannot be used, [`StoreError::Io`] for a relative path, an unreadable parent, or a removal that failed for a reason other than the file being absent, and [`StoreError::DurabilityUnknown`] when the files were removed and the directory sync after them failed.
     pub fn delete_sqlite_family(descriptor: &StorageDescriptor) -> Result<(), StoreError> {
         let path = match &descriptor.backend {
             StorageBackend::Sqlite { path } => Path::new(path),
@@ -2370,8 +2370,8 @@ mod sqlite_backend {
         if let Some(file_name) = path.file_name() {
             remove_stale_inspection_copies(parent, file_name)?;
         }
-        (leases.remove_interrupted_creations(&lease))
-            .and_then(|()| std::fs::File::open(parent)?.sync_all())
+        (leases.remove_interrupted_creations(&lease)).map_err(StoreError::Io)?;
+        (std::fs::File::open(parent).and_then(|directory| directory.sync_all()))
             .map_err(StoreError::DurabilityUnknown)
     }
 
@@ -7535,7 +7535,7 @@ mod tests {
     /// A power cut can leave the sidecar a name with no bytes: its epoch is written and never synced, and the
     /// syncs of the database beside it make the name durable. The fence row is the floor from which
     /// `acquire_above` recovers an empty sidecar. An open that reads the sidecar's epoch before it has that
-    /// floor, as the inspection's shared lease does, refuses this store at every open from then on.
+    /// floor, as the inspection's shared lease did, refuses this store at every open from then on.
     #[test]
     fn database_epoch_survives_a_lease_sidecar_left_empty() {
         let (root, d) = tmp();

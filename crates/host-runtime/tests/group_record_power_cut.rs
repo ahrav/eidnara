@@ -2,18 +2,18 @@
 //! cut that falls just after a run's record was published.
 //!
 //! `GroupRecord::record` writes a record under a dot-prefixed name and renames it to its published name, so that
-//! a host that crashes leaves no half-written record. Without a sync of the bytes ahead of that rename, a process
-//! crash keeps the page cache, and the published record is whole. A power cut takes the bytes that were never
-//! synced, while the rename stands once any later sync on the volume has committed it: the record is then a
-//! published name with no bytes. Its boot line is gone with its bytes, so the sweep of the next boot cannot tell
+//! a host that crashes leaves no half-written record. A process crash keeps the page cache, and the published
+//! record is whole. Where no sync of the bytes comes ahead of that rename, a power cut takes them, while the
+//! rename stands once any later sync on the volume has committed it: the record is then a published name with no
+//! bytes. Its boot line is gone with its bytes, so the sweep of the next boot cannot tell
 //! that the record names no process of this boot, reads it as a same-boot record it cannot interpret, and
 //! retains it; the retained record fails `ModelExecutionComponent::initialize`, and the daemon does not start,
 //! at that start and at every later one.
 //!
 //! This host gives no way to cut power or to change the boot id, so the test builds the state from the
 //! publishing host's own record: a child role of this binary publishes one record under `strace`, which writes
-//! each of its write and sync calls; the recorded group's leader is ended, as a cut ends every process; and where no sync
-//! call names the record under either of its names, the record is left with no bytes. The sweep must then
+//! each of its write and sync calls; the recorded group's leader is ended, as a cut ends every process; and where
+//! no sync call names the record under either of its names, the record is left with no bytes. The sweep must then
 //! complete and retire the record. The control is the same steps with no byte taken, which is a host that was
 //! killed. At the commit that added this file the test failed with "a same-boot registry record could not be
 //! interpreted; it is retained".

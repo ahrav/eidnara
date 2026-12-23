@@ -162,10 +162,20 @@ impl Build {
             "source_kind": "user", "lineage": name});
         let statement =
             json!({"workspace": WORKSPACE, "write": {"put": {"name": name, "memory": memory}}});
-        let output = (self.host(&["gateway", "--seed", &statement.to_string()]))
-            .stdin(Stdio::null())
-            .output()
-            .expect("the seeding mode runs");
+        // The start answers ahead of the stores' open, and a put is answered `store_starting` until then. The
+        // same statement sent again replays the first.
+        let began = Instant::now();
+        let output = loop {
+            let output = (self.host(&["gateway", "--seed", &statement.to_string()]))
+                .stdin(Stdio::null())
+                .output()
+                .expect("the seeding mode runs");
+            let said = String::from_utf8_lossy(&output.stderr);
+            if !said.contains("store_starting") || began.elapsed() >= STORES {
+                break output;
+            }
+            thread::sleep(Duration::from_millis(250));
+        };
         assert!(output.status.success(), "the seeding mode: {output:?}");
         serde_json::from_slice(&output.stdout).expect("the head the seeding mode printed")
     }

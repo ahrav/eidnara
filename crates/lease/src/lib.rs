@@ -561,10 +561,7 @@ fn open_lease_file(path: &std::path::Path) -> std::io::Result<File> {
         }
 
         let mut temp = tempfile::Builder::new()
-            .prefix(&format!(
-                ".{}.",
-                path.file_name().unwrap_or_default().display()
-            ))
+            .prefix(&creation_prefix(path))
             .tempfile_in(parent)?;
         persist_epoch(temp.as_file_mut(), 0)?;
         // Synced before the rename, so a power cut never leaves the published name with no bytes.
@@ -603,6 +600,11 @@ fn open_lease_file(path: &std::path::Path) -> std::io::Result<File> {
             path.display()
         ),
     ))
+}
+
+/// The start of each temporary name under which the lease file at `path` is created.
+fn creation_prefix(path: &std::path::Path) -> String {
+    format!(".{}.", path.file_name().unwrap_or_default().display())
 }
 
 /// Shared lease roots require namespaced keys.
@@ -796,14 +798,18 @@ impl FileLeaseStore {
         })
     }
 
-    /// Removes the temporary files that interrupted creations of `held`'s lease file left. `held` is exclusive: its lease file stands, so a creation that still runs has lost its race.
+    /// Removes the temporary files that interrupted creations of `held`'s lease file left. `held` is exclusive: its lease file stands, so a creation that still runs has lost its race. A directory that cannot be listed keeps them.
     ///
     /// # Errors
     ///
     /// Returns the I/O error from listing the lease directory or from a removal that failed for a reason other than the file being absent.
     pub fn remove_interrupted_creations(&self, held: &HeldFileLease) -> std::io::Result<()> {
-        let prefix = format!(".{}.lease.", fnv1a_hex(&held.key.identity()));
-        for entry in std::fs::read_dir(&self.base_dir)? {
+        let prefix = creation_prefix(&self.lease_path(&held.key));
+        let entries = match std::fs::read_dir(&self.base_dir) {
+            Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => return Ok(()),
+            entries => entries?,
+        };
+        for entry in entries {
             let entry = entry?;
             if entry
                 .file_name()
