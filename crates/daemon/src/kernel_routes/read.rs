@@ -152,7 +152,7 @@ pub(crate) struct ReadResponse {
     pub(crate) known_as_of: i64,
     pub(crate) tip: i64,
     pub(crate) rows: Vec<VisibleRow>,
-    /// Whether the read left out rows the selection admits: rows beyond the caller's row cap, or rows from the first whose cumulative payload passes the caller's payload-byte cap (from the second row on, where the read keeps its first row). The route serializer applies a further byte budget to the encoded rows, so the response's flag can be `true` while `truncated` here is `false`.
+    /// Whether the read left out rows the selection admits: rows beyond the caller's row cap, or rows from the first whose cumulative payload passes the caller's payload-byte cap (from the second row on, where the read keeps its first row), or, on a matching page, rows from one behind its first whose stored text passes the frame. The route serializer applies a further byte budget to the encoded rows, so the response's flag can be `true` while `truncated` here is `false`.
     pub(crate) truncated: bool,
     /// Decision rows keyed by `object_id`, looked up at `known_as_of`. Total
     /// over the visible decision-kind rows in `rows`: a missing entry fails
@@ -167,15 +167,22 @@ pub(crate) enum RowSelection<'a> {
     Objects(&'a [String]),
     /// Applied in the kernel query as well; `keeps` re-checks each returned row.
     DomainDecisions(&'a str),
-    /// The named objects, applied in the kernel query, of which the decision objects of the domain are kept.
-    DomainObjects(&'a [String], &'a str),
+    /// The named objects, applied in the kernel query, of which the decision objects of the domain are kept, with
+    /// the walk's measure of each: a row whose payload and other stored texts pass the frame is not read. It
+    /// fails the read where it would be the page's first row, as a plain page's first row does, and ends the
+    /// page behind another row.
+    DomainObjects(
+        &'a [String],
+        &'a str,
+        &'a HashMap<&'a str, &'a kernel::MatchingCandidate>,
+    ),
 }
 
 impl RowSelection<'_> {
     fn keeps(self, row: &VisibleRow) -> bool {
         match self {
             Self::Objects(_) => true,
-            Self::DomainDecisions(domain_id) | Self::DomainObjects(_, domain_id) => {
+            Self::DomainDecisions(domain_id) | Self::DomainObjects(_, domain_id, _) => {
                 row.object.object_kind == "decision" && row.object.domain_id == domain_id
             }
         }
@@ -548,7 +555,7 @@ impl Matching {
 /// each row served passes every check a plain page's row passes, at the page's snapshot; a candidate of another
 /// domain is left out there. The reads by id count the candidates' stored payload sizes as one read of them all
 /// would, so the page ends where one such read would: at `max_rows` served rows, where the payload sizes pass the
-/// budget with the page's first row kept, behind the walk's last commit where its bound ended it, or at the end of
+/// budget with the page's first row kept, ahead of a row behind its first whose stored text passes the frame, behind the walk's last commit where its bound ended it, or at the end of
 /// the rows. The rows' ends are decided by served rows alone, so a candidate the surface does not serve shapes no
 /// such end; the walk's cut counts each decision it tested, served or not.
 /// The next position is the page's last row where a served row stands behind it, and the newest commit that holds
@@ -628,7 +635,7 @@ fn matching_page(
             project,
             surface,
             Some(requested),
-            RowSelection::DomainObjects(&batch, &matching.domain_id),
+            RowSelection::DomainObjects(&batch, &matching.domain_id, &listed),
             before.as_ref(),
             (room, usize::try_from(budget_left).unwrap_or(usize::MAX)),
             rows.is_empty(),
@@ -758,15 +765,15 @@ pub(crate) fn read_visible_page(
         None => stored(scope_id),
     };
     let visible = match (selection, budget) {
-        (RowSelection::Objects(ids) | RowSelection::DomainObjects(ids, _), Some(budget)) => store
+        (RowSelection::Objects(ids) | RowSelection::DomainObjects(ids, ..), Some(budget)) => store
             .visible_as_of_in_scope_within_budget(
-            surface,
-            requested,
-            Some(ids),
-            Some(scope),
-            budget,
-        )?,
-        (RowSelection::Objects(ids) | RowSelection::DomainObjects(ids, _), None) => {
+                surface,
+                requested,
+                Some(ids),
+                Some(scope),
+                budget,
+            )?,
+        (RowSelection::Objects(ids) | RowSelection::DomainObjects(ids, ..), None) => {
             store.visible_as_of_in_scope(surface, requested, Some(ids), Some(scope))?
         }
         (RowSelection::DomainDecisions(domain_id), Some(budget)) => store
@@ -821,17 +828,31 @@ pub(crate) fn read_visible_page(
     let mut cutoff = rows.len();
     for (index, row) in rows.iter().enumerate() {
         // A first row kept whatever it weighs is refused where its payload passes the frame, which no commit writes,
-        // before the payload is read; every row behind a kept heavy first row is cut, whatever its kind.
+        // before the payload is read; every row behind a kept heavy first row is cut, whatever its kind. A matching
+        // page's row is held to the frame by its payload and its other stored texts together, and is cut behind
+        // another row as a row past the payload budget is.
         let size = match row.object.object_kind.as_str() {
             "decision" => *payload_sizes.get(&row.object.object_id).unwrap_or(&0),
             _ => 0,
         };
+        let texts = match selection {
+            RowSelection::DomainObjects(.., measured) => {
+                let candidate = measured.get(row.object.object_id.as_str());
+                candidate
+                    .ok_or(KernelError::CorruptCanonicalRow)?
+                    .text_bytes
+            }
+            _ => 0,
+        };
+        let past_frame = size.saturating_add(texts) > crate::dispatch::MAX_WIRE_BODY_BYTES as u64;
         cumulative_payload_bytes = cumulative_payload_bytes.saturating_add(size);
-        if cumulative_payload_bytes > max_row_bytes as u64 && (index > 0 || !keeps_first_row) {
+        if (cumulative_payload_bytes > max_row_bytes as u64 || past_frame)
+            && (index > 0 || !keeps_first_row)
+        {
             cutoff = index;
             break;
         }
-        if size > crate::dispatch::MAX_WIRE_BODY_BYTES as u64 {
+        if past_frame {
             return Err(KernelError::CorruptCanonicalRow);
         }
     }
@@ -1756,13 +1777,25 @@ mod tests {
         }
     }
 
+    /// The stored text of a decision's row, summed from what a test wrote: its payload's JSON, its kind, its scope,
+    /// and its registry row's id, kind (`decision`), domain, source kind and lineage.
+    fn stored_text(spec: &kernel::DecisionSpec) -> usize {
+        serde_json::to_vec(&spec.payload).unwrap().len()
+            + spec.decision_kind.len()
+            + spec.scope_id.as_ref().unwrap().len()
+            + spec.object_id.len()
+            + "decision".len()
+            + spec.domain_id.len()
+            + spec.source_kind.len()
+            + spec.source_id.len()
+    }
+
     /// A page reads no further candidate once the text of its rows has passed its byte budget, and reads on where
     /// that text meets the budget exactly. Eighteen memories in commits of their own: the sixteen newest have a kind
     /// of 500,000 bytes, so the first read by id takes them and no seventeenth; the seventeenth's kind is cut so that
     /// the seventeen rows' texts are the budget exactly, or one byte more; and the oldest, with 400,000 bytes of
-    /// payload beside its kind, is too long for the read that takes the seventeenth. A row's text is summed here
-    /// from what the test wrote: its payload's JSON, its kind, its scope, and its registry row's id, kind
-    /// (`decision`), domain, source kind and lineage. At the budget exactly the page reads the eighteenth; one byte
+    /// payload beside its kind, is too long for the read that takes the seventeenth. A row's text is summed by
+    /// [`stored_text`] from what the test wrote. At the budget exactly the page reads the eighteenth; one byte
     /// past it the page ends at the seventeenth and answers its position.
     #[test]
     fn a_matching_page_reads_on_at_its_text_budget_and_ends_one_byte_past_it() {
@@ -1770,18 +1803,7 @@ mod tests {
             MEMORY_DOMAIN, admission, ensure_domain, ensure_route_scope, intent,
             memory_decision_spec,
         };
-        use kernel::{DecisionSpec, EventKind, SourceClass, TaintClass};
-
-        fn text(spec: &DecisionSpec) -> usize {
-            serde_json::to_vec(&spec.payload).unwrap().len()
-                + spec.decision_kind.len()
-                + spec.scope_id.as_ref().unwrap().len()
-                + spec.object_id.len()
-                + "decision".len()
-                + spec.domain_id.len()
-                + spec.source_kind.len()
-                + spec.source_id.len()
-        }
+        use kernel::{EventKind, SourceClass, TaintClass};
 
         let long_kind = "k".repeat(500_000);
         for past in [0, 1] {
@@ -1799,9 +1821,10 @@ mod tests {
                     let spec = match number {
                         18 => of(&long_kind, &format!("needle {}", "z".repeat(400_000))),
                         17 => {
-                            let sixteen = 16 * text(&of(&long_kind, "needle"));
-                            let rest =
-                                MAX_READ_ROW_BYTES + past - sixteen - text(&of("", "needle"));
+                            let sixteen = 16 * stored_text(&of(&long_kind, "needle"));
+                            let rest = MAX_READ_ROW_BYTES + past
+                                - sixteen
+                                - stored_text(&of("", "needle"));
                             assert!(0 < rest && rest < 500_000, "{rest}");
                             of(&"k".repeat(rest), "needle")
                         }
@@ -2053,6 +2076,92 @@ mod tests {
                 Ok((1, true))
             ]
         );
+    }
+
+    /// A matching page holds a row to the frame by its stored text, as a plain page holds its first row. One admitted
+    /// memory whose stored kind brings its text one byte past the frame, which no commit writes, stands behind a
+    /// newer memory the surface serves. From the tip, the matching page and the plain page each serve the newer
+    /// memory and say that rows follow; behind it, each fails. A matching page that holds the payload alone to the
+    /// frame reads the kind and serves the row for the publisher to refuse, and one that refuses the row wherever it
+    /// stands fails the page from the tip. With the text at the frame exactly, both pages behind the newer memory
+    /// hold the row. Beside it stands a memory with no admission, which the surface hides, whose kind alone passes
+    /// the frame and which holds the needle: it fails neither page, where a page that judged each candidate of its
+    /// walk would fail on it. That the refused row's decision is not read is held by the order of the read's
+    /// statements and by no assertion here.
+    #[test]
+    fn a_row_whose_kind_brings_its_text_past_the_frame_fails_the_matching_page_it_leads() {
+        use crate::kernel_route_fixtures::{
+            MEMORY_DOMAIN, admission, ensure_domain, ensure_route_scope, intent,
+            memory_decision_spec,
+        };
+        use kernel::{EventKind, SourceClass, TaintClass};
+
+        let frame = crate::dispatch::MAX_WIRE_BODY_BYTES;
+        for past in [0, 1] {
+            let directory = tempfile::tempdir().unwrap();
+            let store = KernelStore::open(directory.path()).unwrap();
+            let project = ProjectBinding::new(directory.path());
+            let mut beside_kind = 0;
+            let written = store.commit(intent("memory"), |envelope| {
+                ensure_domain(envelope, MEMORY_DOMAIN)?;
+                let (_, scope_id) = ensure_route_scope(envelope, directory.path())?;
+                let of = |id: &str, kind: &str| memory_decision_spec(id, &scope_id, kind, "needle");
+                beside_kind = stored_text(&of("memory", ""));
+                envelope.insert_decision(of("hidden", "PROJECT_RULES"))?;
+                envelope.insert_decision(of("memory", "PROJECT_RULES"))?;
+                envelope.record_admission(admission(
+                    "memory",
+                    EventKind::Other,
+                    None,
+                    (SourceClass::ExplicitUser, TaintClass::UserExplicit),
+                ))?;
+                Ok(String::new())
+            });
+            written.unwrap();
+            commit_memories(
+                &store,
+                directory.path(),
+                &[("newer", "PROJECT_RULES", "needle")],
+            );
+            let newer = || {
+                Some(ReadCursor {
+                    created_commit_seq: store.tip().unwrap(),
+                    object_id: "newer".to_owned(),
+                })
+            };
+            let db = rusqlite::Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+            let longer = "UPDATE decisions SET decision_kind=?1 WHERE object_id=?2";
+            for (object_id, kind_bytes) in [
+                ("hidden", frame + 1),
+                ("memory", frame + past - beside_kind),
+            ] {
+                let kind = "k".repeat(kind_bytes);
+                assert_eq!(db.execute(longer, [kind.as_str(), object_id]).unwrap(), 1);
+            }
+            let matching = Matching {
+                terms: portable_contract::TermMatcher::new("needle"),
+                domain_id: MEMORY_DOMAIN.to_owned(),
+                max_rows: MAX_READ_ROWS,
+            };
+            let surface = Surface::ExplicitSearch;
+            let budget = EvalBudget::unbounded();
+            // The rows of each page, and whether it says that rows follow.
+            let plain = |before| {
+                newest_page(&store, &project, surface, None, before, &budget)
+                    .map(|page| (page.rows.len(), page.truncated))
+            };
+            let found = |before| {
+                matching_page(&store, &project, surface, None, before, &matching, &budget)
+                    .map(|(page, next)| (page.rows.len(), next.is_some()))
+            };
+            let behind = [plain(newer()), found(newer())];
+            if past == 0 {
+                assert_eq!(behind, [Ok((1, false)); 2]);
+            } else {
+                assert_eq!(behind, [Err(KernelError::CorruptCanonicalRow); 2]);
+                assert_eq!([plain(None), found(None)], [Ok((1, true)); 2]);
+            }
+        }
     }
 
     /// A project whose decisions carry their weight in the kind, a text the store takes at 512 KiB as it takes a
