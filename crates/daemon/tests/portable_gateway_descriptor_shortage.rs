@@ -18,12 +18,13 @@
 mod support;
 
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use rustix::process::{Pid, Resource, Rlimit, getrlimit, prlimit};
 use serde_json::Value;
+use sha2::{Digest as _, Sha256};
 use support::gateway_process::{gateway_command, put};
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -36,7 +37,7 @@ const PUBLISHED_WITHIN: Duration = Duration::from_secs(30);
 
 /// A shipped host with a daemon started on a data root of its own.
 struct Host {
-    scratch: tempfile::TempDir,
+    _scratch: tempfile::TempDir,
     data: PathBuf,
 }
 
@@ -51,8 +52,10 @@ impl Host {
         std::fs::write(payload.join("notices.txt"), b"dev notices").expect("the payload's notices");
         std::fs::create_dir(scratch.path().join("data")).expect("the data root");
         let data = std::fs::canonicalize(scratch.path().join("data")).expect("the data root");
-        let host = Self { scratch, data };
-        let payload = host.scratch.path().join("payload");
+        let host = Self {
+            _scratch: scratch,
+            data,
+        };
         let payload = payload.to_str().expect("a UTF-8 path");
         let started = host.run(&["start", "--payload-dir", payload]);
         assert_eq!(started["state"], "running", "start answered {started}");
@@ -97,12 +100,23 @@ impl Host {
         assert!(output.status.success(), "{summary}: {output:?}");
     }
 
-    /// Whether the artifact store holds an object of `text`; a memory's summary is stored as one object.
+    /// The test counts `text` as published when a live `canonical_claims` source descriptor cites evidence whose artifact
+    /// digest matches the SHA-256 digest of `text`.
     fn published(&self, text: &str) -> bool {
-        let entries = |path: &Path| std::fs::read_dir(path).into_iter().flatten().flatten();
-        entries(&self.data.join("eidnara/context/kernel/artifacts/objects"))
-            .flat_map(|shard| entries(&shard.path()))
-            .any(|object| std::fs::read(object.path()).is_ok_and(|bytes| bytes == text.as_bytes()))
+        let kernel = rusqlite::Connection::open_with_flags(
+            self.data.join("eidnara/context/kernel/kernel.sqlite"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .expect("the kernel's database opens");
+        let query = "SELECT EXISTS(SELECT 1 FROM observations o
+            JOIN object_registry r ON r.object_id=o.object_id
+            JOIN evidence_meta e ON e.evidence_id=o.evidence_id
+            WHERE o.observation_kind='source_descriptor' AND r.source_kind='canonical_claims'
+                AND o.invalidated_commit_seq IS NULL AND e.artifact_digest=?1)";
+        let digest = format!("{:x}", Sha256::digest(text));
+        kernel
+            .query_row(query, [digest], |row| row.get(0))
+            .expect("the source descriptors are read")
     }
 
     /// The daemon's log lines about the publication of sources.
@@ -173,19 +187,27 @@ fn sources_committed_around_a_descriptor_shortage_are_published_without_a_restar
     );
 
     // A slice may publish the memory between its commit and the shortage; such an attempt shows nothing.
-    let ahead = (1..=5).map(|attempt| format!("right ahead of shortage {attempt}"));
-    let ahead = ahead.into_iter().find(|summary| {
-        host.commit(summary);
-        // The daemon closes the descriptors of the commit's connection behind the exit of its process; a limit set
-        // above them would leave them free.
-        std::thread::sleep(Duration::from_millis(100));
-        let shortage = Shortage::of(daemon);
-        std::thread::sleep(SHORTAGE);
-        let missed = host.published(summary);
-        drop(shortage);
-        !missed
-    });
-    let ahead = ahead.expect("no shortage began ahead of the slice that publishes the memory");
+    let ahead = (1..=5)
+        .map(|attempt| format!("right ahead of shortage {attempt}"))
+        .find(|summary| {
+            let before = host.said().len();
+            host.commit(summary);
+            // The daemon closes the descriptors of the commit's connection behind the exit of its process; a limit set
+            // above them would leave them free.
+            std::thread::sleep(Duration::from_millis(100));
+            let shortage = Shortage::of(daemon);
+            std::thread::sleep(SHORTAGE);
+            let refused = |line: &String| line.contains("IngestionFailClosed");
+            let missed = host.said()[before..].iter().any(refused) && !host.published(summary);
+            drop(shortage);
+            assert!(
+                missed || within(PUBLISHED_WITHIN, || host.published(summary)),
+                "{summary}: neither refused inside its shortage nor published behind it; the daemon said {:?}",
+                host.said()
+            );
+            missed
+        })
+        .expect("no slice was refused inside a shortage that began ahead of its publication");
 
     let ended = Instant::now();
     host.commit("behind the shortage");
@@ -202,10 +224,4 @@ fn sources_committed_around_a_descriptor_shortage_are_published_without_a_restar
         host.said()
     );
     assert_eq!(host.daemon(), daemon, "the daemon was started again");
-    let refused = |line: &String| line.contains("IngestionFailClosed");
-    assert!(
-        host.said().iter().any(refused),
-        "no publication was refused inside the shortage: {:?}",
-        host.said()
-    );
 }
