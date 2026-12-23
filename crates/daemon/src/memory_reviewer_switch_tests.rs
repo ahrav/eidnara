@@ -1829,12 +1829,15 @@ async fn a_callers_row_that_reads_as_a_typed_lines_statement_is_no_users_word() 
     assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
 }
 
-/// Records the disposition `event` on the memory `object_id` through the memory route, as a caller that is not capture.
+/// Records the disposition `event` on the memory `object_id` through the memory route, as the user's own command sends it: the route refuses a model's disposition on a statement the user made.
 async fn dispose(rig: &Rig, object_id: &str, event: &str) {
     let operations = vec![json!({ "op": "disposition", "object_id": object_id, "event": event })];
     let key = format!("{event} {object_id}");
-    let request =
+    let mut request =
         kernel_route_fixtures::commit_request(&rig.project, "s3", &key, operations, Vec::new());
+    request["source_kind"] = json!("user");
+    request["intent"]["actor"] = json!("user:opencode");
+    request["intent"]["cause"] = json!("/eidnara-memory-mark");
     let committed = rig
         .handler
         .dispatch_value_for_test(test_route(THIRD), request)
@@ -1843,7 +1846,7 @@ async fn dispose(rig: &Rig, object_id: &str, event: &str) {
     assert_eq!(committed["state"]["kind"], "available", "{committed}");
 }
 
-/// A typed line's statement that a caller marked stale is no later word of the user's. The Kernel keeps the approval the statement's admission recorded and serves the statement labeled, so the record alone does not say the statement still stands: marked before the selection, it brings the earlier statement to no review; marked between the selection and the run, the queued review makes no request and changes nothing.
+/// A typed line's statement that the user marked stale is no later word of the user's. The Kernel keeps the approval the statement's admission recorded and serves the statement labeled, so the record alone does not say the statement still stands: marked before the selection, it brings the earlier statement to no review; marked between the selection and the run, the queued review makes no request and changes nothing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_typed_lines_statement_marked_stale_is_no_later_word_of_the_users() {
     for queued in [false, true] {
@@ -1927,7 +1930,7 @@ async fn a_typed_line_whose_arguments_a_template_gives_back_is_the_users_later_w
     assert_eq!(later["time"], Value::Null);
 }
 
-/// A review queued on a typed line's claim and on a later message of the user's runs on the message where the claim is gone before the run: gone evidence is passed reference by reference, and the review is shown the message alone. The claim is gone where its statement is retired, with its descriptor retired too or still published, where a caller marked the statement stale, and where its command was edited. With the claim standing, the same review is shown both.
+/// A review queued on a typed line's claim and on a later message of the user's runs on the message where the claim is gone before the run: gone evidence is passed reference by reference, and the review is shown the message alone. The claim is gone where its statement is retired, with its descriptor retired too or still published, where the user marked the statement stale, and where its command was edited. With the claim standing, the same review is shown both.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_claim_that_is_gone_leaves_the_review_its_other_later_reference() {
     for gone in ["standing", "retired", "revoked", "stale", "edited"] {
