@@ -4,7 +4,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { builtinModules, createRequire } from "node:module";
-import { isAbsolute, join, posix, relative, resolve } from "node:path";
+import { isAbsolute, join, posix, resolve } from "node:path";
 
 interface Node {
     path: string;
@@ -48,6 +48,9 @@ const PACKAGE_SPECIFIER = /^(?<name>(?:@[A-Za-z0-9][\w.~-]*\/)?[A-Za-z0-9][\w.~-
  * non-builtin. A specifier counts as a builtin only when this set holds the whole specifier. */
 export const NODE_BUILTINS: ReadonlySet<string> =
     new Set(builtinModules.filter((name: string) => !/^(bun($|:)|undici$|ws$)/.test(name)));
+/** Node 24 registers these builtins only under the `node:` prefix, and Bun's `builtinModules` omits them. */
+export const NODE_PREFIX_ONLY_BUILTINS: ReadonlySet<string> =
+    new Set(["node:sea", "node:sqlite", "node:test", "node:test/reporters"]);
 
 /** `closurePath` mirrors `validate_relative_path` in `crates/host-runtime/src/harness_closure.rs` so pinned paths
  * satisfy the closure store's path rules. */
@@ -155,14 +158,21 @@ export type SpecifierClass =
     | { kind: "builtin" }
     | { kind: "package"; name: string };
 
-/** Node resolves a `./` or `../` specifier from the importing module's directory, loads a `node:` specifier or a
- * name in `NODE_BUILTINS` as a builtin, and uses package lookup for bare package specifiers outside
- * `NODE_BUILTINS`. */
+/** Node resolves a `./` or `../` specifier from the importing module's directory, loads a `node:` specifier whose
+ * name it registers and a name in `NODE_BUILTINS` as a builtin, and uses package lookup for bare package specifiers
+ * outside `NODE_BUILTINS`. `classifySpecifier` throws `Unknown Node builtin: ${specifier}` for an unknown `node:`
+ * specifier. */
 export function classifySpecifier(specifier: string): SpecifierClass {
     if (specifier.startsWith("./") || specifier.startsWith("../") || specifier === "." || specifier === "..") {
         return { kind: "relative" };
     }
-    if (specifier.startsWith("node:") || NODE_BUILTINS.has(specifier)) return { kind: "builtin" };
+    if (specifier.startsWith("node:")) {
+        if (NODE_BUILTINS.has(specifier.slice("node:".length)) || NODE_PREFIX_ONLY_BUILTINS.has(specifier)) {
+            return { kind: "builtin" };
+        }
+        throw new Error(`Unknown Node builtin: ${specifier}`);
+    }
+    if (NODE_BUILTINS.has(specifier)) return { kind: "builtin" };
     const name = PACKAGE_SPECIFIER.exec(specifier)?.groups?.name;
     if (name === undefined) throw new Error(`Unrecognized import specifier: ${JSON.stringify(specifier)}`);
     return { kind: "package", name };
@@ -298,11 +308,15 @@ export function completeRuntimeClosure(input: unknown, sourceRoots: Record<strin
         throw new Error(`${manifest.package} declares malformed dependencies`);
     }
     const pins = (declared ?? {}) as Record<string, unknown>;
-    // Node searches each ancestor's node_modules from the importing module upward. This loop refuses a node_modules
-    // entry between the bundle and the package root, so a bundle module's lookup reaches the package root's first.
+    // An intervening node_modules would take lookup precedence over the package root's node_modules, and an
+    // intervening package.json would introduce a closer package scope.
     for (let directory = posix.dirname(bundleRoot); directory !== packageRoot; directory = posix.dirname(directory)) {
-        if (readdirSync(join(realRoot, directory)).some((name: string) => name.toLowerCase() === "node_modules")) {
+        const names: string[] = readdirSync(join(realRoot, directory));
+        if (names.some((name) => name.toLowerCase() === "node_modules")) {
             throw new Error(`node_modules directory between the bundle and the package root: ${directory}`);
+        }
+        if (names.includes("package.json")) {
+            throw new Error(`package.json between the bundle and the package root: ${directory}`);
         }
     }
 
@@ -310,6 +324,14 @@ export function completeRuntimeClosure(input: unknown, sourceRoots: Record<strin
     pinTree(bundleRoot, (path, source) => {
         for (const specifier of scanSpecifiers(source, path)) {
             const found = classifySpecifier(specifier);
+            if (found.kind === "relative") {
+                // A scanned relative target must stay under the bundle directory, which the walk pins whole.
+                const target = posix.join(posix.dirname(path), specifier);
+                if (target !== bundleRoot && !target.startsWith(`${bundleRoot}/`)) {
+                    throw new Error(`${path} imports ${specifier}, which leaves the bundle directory`);
+                }
+                continue;
+            }
             if (found.kind !== "package") continue;
             if (!specifiers.has(found.name)) specifiers.set(found.name, new Set());
             specifiers.get(found.name)?.add(specifier);
@@ -321,14 +343,25 @@ export function completeRuntimeClosure(input: unknown, sourceRoots: Record<strin
         try { return fromRoot.resolve(specifier); }
         catch { return undefined; }
     };
+    /** `lookupDirectory` returns the first `node_modules/<name>` entry on Node's lookup path from the package root,
+     * even when that entry is a dangling symlink. */
+    const lookupDirectory = (name: string): string | undefined => {
+        for (let directory = packageRoot; ; directory = posix.dirname(directory)) {
+            if (posix.basename(directory) !== "node_modules") {
+                const candidate = directory === "." ? `node_modules/${name}` : `${directory}/node_modules/${name}`;
+                if (lstatSync(join(realRoot, candidate), { throwIfNoEntry: false }) !== undefined) return candidate;
+            }
+            if (directory === ".") return undefined;
+        }
+    };
     for (const name of scanned) {
         if (!externals.has(name) && !exclude.has(name)) {
-            throw new Error(`The bundle imports ${name}, which is neither a pinned external nor excluded`);
+            throw new Error(`The import scan found ${name}, which is neither a pinned external nor excluded`);
         }
     }
     for (const name of [...exclude].sort()) {
         const named = specifiers.get(name);
-        if (named === undefined) throw new Error(`Excluded ${name} is not imported by the bundle`);
+        if (named === undefined) throw new Error(`The import scan did not find excluded ${name}`);
         for (const specifier of named) {
             const target = resolved(specifier);
             if (target !== undefined) throw new Error(`Excluded ${specifier} resolves to ${target}`);
@@ -340,24 +373,16 @@ export function completeRuntimeClosure(input: unknown, sourceRoots: Record<strin
         if (typeof pin !== "string" || !EXACT_VERSION.test(pin)) {
             throw new Error(`External ${name} is not an exact version in the package's dependencies`);
         }
-        const directories = new Set<string>();
+        const directory = lookupDirectory(name);
+        if (directory === undefined) throw new Error(`External ${name} does not resolve from ${packageRoot}`);
+        assertRealDirectory(directory);
+        const inside = `${join(realRoot, directory)}/`;
         for (const specifier of new Set([name, ...specifiers.get(name) ?? []])) {
             const target = resolved(specifier);
             if (target === undefined) throw new Error(`External ${specifier} does not resolve from ${packageRoot}`);
-            const path = relative(realRoot, target).split("/").join(posix.sep);
-            const marker = `node_modules/${name}/`;
-            const at = path.lastIndexOf(marker);
-            const lookup = at < 0 ? "" : path.slice(0, at).replace(/\/$/, "");
-            if (at < 0 || (at > 0 && path[at - 1] !== "/") || path.startsWith("..") || isAbsolute(path)
-                || !(lookup === "" || packageRoot === lookup || packageRoot.startsWith(`${lookup}/`))) {
-                throw new Error(`External ${specifier} resolves outside the package root's node_modules lookup: `
-                    + target);
+            if (!target.startsWith(inside)) {
+                throw new Error(`External ${specifier} resolves outside ${directory}: ${target}`);
             }
-            directories.add(path.slice(0, at + marker.length - 1));
-        }
-        const [directory, ...others] = [...directories];
-        if (directory === undefined || others.length > 0) {
-            throw new Error(`External ${name} resolves to more than one directory`);
         }
         const installed = readPackage(directory);
         if (installed.name !== name || installed.version !== pin) {

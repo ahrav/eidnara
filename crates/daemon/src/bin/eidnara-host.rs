@@ -1609,6 +1609,18 @@ fn generation_identity_matches(
     if manifest.release_contract_sha256 != release_contract::release_contract_sha256() {
         return Err(("stopped", "native_payload_invalid"));
     }
+    // A generation records the production inputs lock its payload was built against, and that lock fixes the
+    // harness closures and the Pi child's runtime switches the payload's executable applies. This launcher starts
+    // only a generation of its own lock; a debug launcher also starts a payload staged without a manifest, which
+    // records the unqualified marker. A launcher built before this check starts what its own rules admit.
+    let unqualified_debug = cfg!(debug_assertions)
+        && manifest.inputs_lock_sha256 == host_runtime::generation::UNQUALIFIED_INPUTS_LOCK_SHA256
+        && manifest.source_payload_manifest_sha256.as_deref() == Some("unqualified-dev-manifest");
+    if !unqualified_debug
+        && manifest.inputs_lock_sha256 != daemon::production_inputs::production_inputs_lock_sha256()
+    {
+        return Err(("stopped", "native_payload_invalid"));
+    }
     Ok(())
 }
 
@@ -2668,6 +2680,48 @@ fn main() {
 mod tests {
     use super::*;
     use sha2::Digest;
+
+    /// A generation's recorded inputs lock must be the launcher's own; a debug launcher also admits the marker of a
+    /// payload staged without a manifest, and only with that payload's source marker.
+    #[test]
+    fn a_generation_of_another_inputs_lock_is_not_this_launchers() {
+        let manifest =
+            |inputs_lock: &str, source: &str| host_runtime::generation::GenerationManifest {
+                schema: 1,
+                target: "linux-x64-gnu".to_owned(),
+                release_contract_sha256: release_contract::release_contract_sha256().to_owned(),
+                inputs_lock_sha256: inputs_lock.to_owned(),
+                source_payload_manifest_sha256: Some(source.to_owned()),
+                files: Vec::new(),
+            };
+        let refused = Err(("stopped", "native_payload_invalid"));
+        let lock = daemon::production_inputs::production_inputs_lock_sha256();
+        let source = "c".repeat(64);
+        assert_eq!(
+            generation_identity_matches(&manifest(lock, &source), "linux-x64-gnu"),
+            Ok(())
+        );
+        assert_eq!(
+            generation_identity_matches(&manifest(&"b".repeat(64), &source), "linux-x64-gnu"),
+            refused
+        );
+        let unqualified = host_runtime::generation::UNQUALIFIED_INPUTS_LOCK_SHA256;
+        assert_eq!(
+            generation_identity_matches(&manifest(unqualified, &source), "linux-x64-gnu"),
+            refused
+        );
+        assert_eq!(
+            generation_identity_matches(
+                &manifest(unqualified, "unqualified-dev-manifest"),
+                "linux-x64-gnu"
+            ),
+            if cfg!(debug_assertions) {
+                Ok(())
+            } else {
+                refused
+            }
+        );
+    }
 
     /// A demand against a running generation reads only the generation's `manifest.json`. It refuses a manifest
     /// whose bytes do not hash to the generation's digest, one that records another source digest or none, and one

@@ -149,6 +149,12 @@ pi install "$PWD/node_modules/@eidnara/pi"
 eidnara doctor --harness pi --force
 ```
 
+The daemon's own Pi model calls run from a verified copy of Pi 1.10.0 installed with
+`npm install -g @earendil-works/pi-coding-agent@1.10.0` and run by Node.js 24.24.0; a Pi session from another
+install reaches the daemon without that copy, and the plugin log names the reason. Gemini (`google/...`) models do
+not run through the daemon on Pi in this release, so give Eidnara's own model calls on Pi another provider;
+`eidnara doctor --harness pi` says the same.
+
 For OpenCode, install the pinned release with npm (`npm install -g opencode-ai@1.19.6`): the daemon runs model calls
 with that package's `bin/opencode.exe`, whose SHA-256 the harness closure pins. `eidnara setup --harness opencode`
 registers the plugin by the `file://` URL of the `@eidnara/opencode` package installed beside the CLI, writes the
@@ -171,7 +177,9 @@ The gateway of the [portable contract](docs/portable-contract.md), `eidnara-host
 runs and never starts one. On a machine where a harness runs the product, let the harness make the first start. A
 daemon started by hand with no harness, as `eidnara daemon start` starts one, leaves a later harness session on the
 managed connection, the connection file under `$XDG_DATA_HOME/eidnara`, with the product off until that daemon is
-stopped; this is how the current release behaves.
+stopped; this is how the current release behaves. A running daemon keeps the harness closures it started with: a
+session of the other harness, with the same credentials and AWS source, joins it with the product on, and that
+harness's daemon-side model calls stay off until the daemon is stopped and a session of that harness starts it.
 
 What a fresh install does:
 

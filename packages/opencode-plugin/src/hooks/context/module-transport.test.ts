@@ -1430,49 +1430,91 @@ describe("managed startup envelope harness closures", () => {
                 writePackage(directory, version);
             return { root, writePackage };
         };
-        const envelope = (root: string) =>
-            buildManagedStartupEnvelope(
+        const envelope = (
+            root: string,
+            interpreterVersion = productionInputs.harness_runtimes.node,
+        ) => {
+            const reasons: string[] = [];
+            const built = buildManagedStartupEnvelope(
                 "@eidnara/pi",
                 {},
                 `/opt/node/bin/${runtime.source_path}`,
                 `${root}/${install.source_path}`,
                 (path) => path,
+                interpreterVersion,
+                (harness, reason) => reasons.push(`${harness}: ${reason}`),
             );
+            return { built, reasons };
+        };
+        const withheld = (root: string, reason: string, interpreterVersion?: string) => {
+            const result = envelope(root, interpreterVersion);
+            expect(result.built, reason).toEqual({ schema: 2 });
+            expect(result.reasons).toEqual([`pi: ${reason}`]);
+        };
         const roots: string[] = [];
         try {
             const fit = fitting();
             roots.push(fit.root);
             expect(envelope(fit.root)).toEqual({
-                schema: 2,
-                pi: {
-                    manifest_sha256: productionInputs.harnesses.pi.closure.sha256,
-                    source_roots: { "pi-install": fit.root, runtime: "/opt/node/bin" },
+                built: {
+                    schema: 2,
+                    pi: {
+                        manifest_sha256: productionInputs.harnesses.pi.closure.sha256,
+                        source_roots: { "pi-install": fit.root, runtime: "/opt/node/bin" },
+                    },
                 },
+                reasons: [],
             });
+            withheld(
+                fit.root,
+                `Node 24.20.0 is not the pinned Node ${productionInputs.harness_runtimes.node}`,
+                "24.20.0",
+            );
             fit.writePackage(piPackage, "1.11.0");
-            expect(envelope(fit.root), "an off-pin Pi").toEqual({ schema: 2 });
+            withheld(fit.root, `${piPackage} holds another version`);
 
             const hoisted = fitting();
             roots.push(hoisted.root);
             rmSync(join(hoisted.root, jiti), { recursive: true });
             hoisted.writePackage("node_modules/jiti", jitiVersion);
-            expect(envelope(hoisted.root), "a hoisted install").toEqual({ schema: 2 });
+            withheld(hoisted.root, `${jiti} is missing or linked`);
+
+            const otherExternal = fitting();
+            roots.push(otherExternal.root);
+            otherExternal.writePackage(jiti, "2.6.0");
+            withheld(otherExternal.root, `${jiti} holds another version`);
+
+            const renamed = fitting();
+            roots.push(renamed.root);
+            writeFileSync(
+                join(renamed.root, jiti, "package.json"),
+                JSON.stringify({ name: "jiti-fork", version: jitiVersion }),
+            );
+            withheld(renamed.root, `${jiti} holds another package`);
 
             const linkedDirectory = fitting();
             roots.push(linkedDirectory.root);
             const elsewhere = join(linkedDirectory.root, "jiti-real");
             renameSync(join(linkedDirectory.root, jiti), elsewhere);
             symlinkSync(elsewhere, join(linkedDirectory.root, jiti));
-            expect(envelope(linkedDirectory.root), "a linked package directory").toEqual({
-                schema: 2,
-            });
+            withheld(linkedDirectory.root, `${jiti} is missing or linked`);
+
+            const linkedParent = fitting();
+            roots.push(linkedParent.root);
+            const scope = join(linkedParent.root, `${piPackage}/node_modules`);
+            renameSync(scope, join(linkedParent.root, "node_modules-real"));
+            symlinkSync(join(linkedParent.root, "node_modules-real"), scope);
+            withheld(
+                linkedParent.root,
+                `${piPackage}/node_modules/@silvia-odwyer/photon-node is missing or linked`,
+            );
 
             const linkedManifest = fitting();
             roots.push(linkedManifest.root);
             const manifestCopy = join(linkedManifest.root, "jiti-package.json");
             renameSync(join(linkedManifest.root, jiti, "package.json"), manifestCopy);
             symlinkSync(manifestCopy, join(linkedManifest.root, jiti, "package.json"));
-            expect(envelope(linkedManifest.root), "a linked package.json").toEqual({ schema: 2 });
+            withheld(linkedManifest.root, `${jiti} has no readable package.json`);
         } finally {
             for (const root of roots) rmSync(root, { recursive: true, force: true });
         }

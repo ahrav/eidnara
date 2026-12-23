@@ -252,6 +252,9 @@ impl LauncherEnvelope {
     ///
     /// Running mode rejects stale selections, unavailable supplied descriptors,
     /// forbidden selection changes, and loss of existing credential identities.
+    /// A start that joins a running daemon withholds each supplied candidate for a
+    /// harness its committed selection does not hold, so the join copies nothing
+    /// for that harness and leaves the selection as it stands.
     /// Closure validation is memoized by digest during this call.
     pub fn prepare(
         self,
@@ -266,6 +269,8 @@ impl LauncherEnvelope {
         // Each `validate` re-hashes the entire closure tree.
         let mut validator = ClosureValidator::new(Some(&store));
         let running = matches!(mode, SelectionMode::Running { .. });
+        // `committed` is true when the running daemon's selection file was read and validated.
+        let mut committed = false;
         let (previous, mut credential_identities, require_previous_credentials) = match mode {
             SelectionMode::Fresh => {
                 read_selection_file(&closure_root)?;
@@ -276,7 +281,10 @@ impl LauncherEnvelope {
                 require_previous_credentials,
             } => (
                 match read_selection(&closure_root, &mut validator)? {
-                    SelectionState::Active(previous) => previous,
+                    SelectionState::Active(previous) => {
+                        committed = true;
+                        previous
+                    }
                     SelectionState::Absent => HarnessSelection::default(),
                     // The validator rejects a committed selection whose closure this binary cannot qualify or validate.
                     // A committed selection cannot be merged when this binary cannot qualify or validate its closure.
@@ -303,13 +311,22 @@ impl LauncherEnvelope {
             credential_identities = previous.credential_identities.clone();
             aws_source = previous.aws_source.clone();
         }
-        let supplied_opencode = self.opencode.is_some();
-        let supplied_pi = self.pi.is_some();
         let candidate_digests: BTreeSet<String> = [self.opencode.as_ref(), self.pi.as_ref()]
             .into_iter()
             .flatten()
             .map(|candidate| candidate.manifest_sha256.clone())
             .collect();
+        // A start that joins a running daemon keeps the harnesses of its committed selection: a candidate for a
+        // harness that selection does not hold is withheld here, before any copy, so that harness's daemon-side
+        // model calls read `descriptor_absent` until a fresh start. The withheld digest stays in
+        // `candidate_digests`, which keeps a retained copy of it out of the prune below.
+        let joining = running && !require_previous_credentials && committed;
+        let opencode_source = self
+            .opencode
+            .filter(|_| !(joining && previous.opencode.is_none()));
+        let pi_source = self.pi.filter(|_| !(joining && previous.pi.is_none()));
+        let supplied_opencode = opencode_source.is_some();
+        let supplied_pi = pi_source.is_some();
         // Trees the committed selection still cites may back a running backend, so the
         // store refuses to repair them in place instead of unlinking them.
         let protected: BTreeSet<String> = [previous.opencode.as_deref(), previous.pi.as_deref()]
@@ -318,8 +335,8 @@ impl LauncherEnvelope {
             .map(str::to_owned)
             .collect();
         let opencode_candidate =
-            materialize_snapshot("opencode", self.opencode, &mut validator, &protected);
-        let pi_candidate = materialize_snapshot("pi", self.pi, &mut validator, &protected);
+            materialize_snapshot("opencode", opencode_source, &mut validator, &protected);
+        let pi_candidate = materialize_snapshot("pi", pi_source, &mut validator, &protected);
         if running
             && ((supplied_opencode
                 && matches!(
@@ -2276,6 +2293,102 @@ mod tests {
         assert_eq!(
             envelope().prepare(data_dir, mode(true)).err(),
             Some("aws profile source is not admissible")
+        );
+    }
+
+    /// A join withholds each candidate for a harness the committed selection lacks, before any copy, and keeps that
+    /// selection; it still refuses a changed credential set. A restart, and a join that finds no committed
+    /// selection, refuse the same candidates when they cannot be copied.
+    #[test]
+    fn a_join_withholds_candidates_for_harnesses_the_committed_selection_lacks() {
+        let root = tempfile::tempdir().expect("data root");
+        let data_dir = root.path().to_path_buf();
+        let closure_root = closure_root(&data_dir);
+        std::fs::create_dir_all(&closure_root).expect("closure root");
+        std::fs::set_permissions(&closure_root, std::fs::Permissions::from_mode(0o700))
+            .expect("closure root mode");
+        let key = [21; 32];
+        let credentials =
+            BTreeMap::from([("OPENAI_API_KEY".to_owned(), "owner-secret".to_owned())]);
+        let running = HarnessSelection {
+            credential_identities: credential_identities(&credentials, &key),
+            ..HarnessSelection::default()
+        };
+        write_selection(&closure_root, &running).expect("running selection");
+        // The qualified digests over sources that hold none of the pinned bytes, as a fitting Pi package run by
+        // another Node binary presents them.
+        let sources = root.path().join("sources");
+        std::fs::create_dir_all(&sources).expect("sources");
+        let candidate = |harness: &str| {
+            let (_, digest, bytes) = daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES
+                .iter()
+                .find(|(name, _, _)| *name == harness)
+                .expect("qualified closure");
+            let manifest: ClosureManifest = serde_json::from_str(bytes).expect("manifest");
+            HarnessCandidate {
+                manifest_sha256: (*digest).to_owned(),
+                source_roots: manifest
+                    .source_roots
+                    .iter()
+                    .map(|name| (name.clone(), sources.clone()))
+                    .collect(),
+            }
+        };
+        let envelope = |credentials: &BTreeMap<String, String>| LauncherEnvelope {
+            schema: LAUNCHER_ENVELOPE_SCHEMA,
+            opencode: Some(candidate("opencode")),
+            pi: Some(candidate("pi")),
+            credentials: credentials.clone(),
+            aws_source: None,
+        };
+        let mode = |require_previous_credentials| SelectionMode::Running {
+            credential_identity_key: &key,
+            require_previous_credentials,
+        };
+        let closure_trees = || -> Vec<String> {
+            std::fs::read_dir(&closure_root)
+                .expect("closure root")
+                .map(|entry| {
+                    entry
+                        .expect("closure root entry")
+                        .file_name()
+                        .into_string()
+                        .expect("UTF-8 name")
+                })
+                .filter(|name| host_runtime::is_canonical_payload_digest(name))
+                .collect()
+        };
+
+        let joined = envelope(&credentials)
+            .prepare(data_dir.clone(), mode(false))
+            .expect("a join withholds both harnesses");
+        assert!(!joined.changed);
+        assert_eq!(joined.selection, running);
+        assert!(joined.opencode.is_none() && joined.pi.is_none());
+        assert!(
+            closure_trees().is_empty(),
+            "a withheld candidate is copied nowhere"
+        );
+        let other = BTreeMap::from([("OPENAI_API_KEY".to_owned(), "other-secret".to_owned())]);
+        assert!(
+            envelope(&other)
+                .prepare(data_dir.clone(), mode(false))
+                .is_err(),
+            "a join still refuses a changed credential set"
+        );
+        assert_eq!(
+            envelope(&credentials)
+                .prepare(data_dir.clone(), mode(true))
+                .err(),
+            Some("new owner supplied an unavailable harness descriptor"),
+            "a restart still refuses an added descriptor it cannot copy"
+        );
+        std::fs::remove_file(closure_root.join(ACTIVE_HARNESS_SELECTION))
+            .expect("remove selection");
+        assert_eq!(
+            envelope(&credentials).prepare(data_dir, mode(false)).err(),
+            Some("new owner supplied an unavailable harness descriptor"),
+            "a join that finds no committed selection does not read it as one that lacks the harness"
         );
     }
 

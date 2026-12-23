@@ -2,19 +2,20 @@ import { afterEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
-    copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync,
+    copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
-    NODE_BUILTINS, canonicalManifest, classifySpecifier, completeRuntimeClosure, scanSpecifiers,
+    NODE_BUILTINS, NODE_PREFIX_ONLY_BUILTINS, canonicalManifest, classifySpecifier, completeRuntimeClosure,
+    scanSpecifiers,
 } from "./complete-harness-runtime";
 
 const temporary: string[] = [];
 afterEach(() => { for (const root of temporary.splice(0)) rmSync(root, { recursive:true, force:true }); });
 
 function scratch(prefix: string): string {
-    const root = mkdtempSync(join(tmpdir(), prefix));
+    const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
     temporary.push(root);
     return root;
 }
@@ -181,10 +182,13 @@ test("refuses a package whose name or version is not the manifest's, or whose ha
         return () => f.complete();
     };
     expect(bin("dist/cli.cjs")).toThrow("Entrypoint is not the sample bin of @sample/cli");
+    expect(bin("./dist/bundle/cli.cjs")).toThrow("Entrypoint is not the sample bin of @sample/cli");
+    expect(f.complete({ ...f.manifest, harness:"cli" }).externals).toEqual(["helper@1.2.3"]);
     expect(bin({ sample:"dist/cli.cjs", other:"./dist/bundle/cli.cjs" })).toThrow("Entrypoint is not the sample bin");
     expect(bin({ other:"./dist/bundle/cli.cjs" })).toThrow("Entrypoint is not the sample bin");
     expect(bin({ sample:"../cli/dist/bundle/cli.cjs" })).toThrow("Entrypoint is not the sample bin");
     expect(bin(["./dist/bundle/cli.cjs"])).toThrow("Entrypoint is not the sample bin");
+    expect(() => f.complete({ ...f.manifest, harness:"0" })).toThrow("Entrypoint is not the 0 bin of @sample/cli");
     expect(bin({ sample:"dist/bundle/./cli.cjs" })().externals).toEqual(["helper@1.2.3"]);
     f.writeJson(`${PACKAGE}/package.json`, { name:"@sample/cli", version:"1.0.0",
         bin:{ sample:"./dist/bundle/cli.cjs" }, dependencies:["helper"] });
@@ -220,13 +224,13 @@ test("refuses a scanned package unless it is a named external or an exclusion No
     f.write(`${PACKAGE}/dist/bundle/chunks/optional.cjs`,
         "try { require('bufferutil'); } catch {}\nconst load = () => import('kerberos');\n");
     expect(() => f.complete())
-        .toThrow("The bundle imports bufferutil, which is neither a pinned external nor excluded");
+        .toThrow("The import scan found bufferutil, which is neither a pinned external nor excluded");
     expect(f.complete(f.manifest, { exclude:["bufferutil", "kerberos"] }).excluded)
         .toEqual(["bufferutil", "kerberos"]);
     expect(() => f.complete(f.manifest, { externals:[], exclude:["bufferutil", "kerberos"] }))
-        .toThrow("The bundle imports helper");
+        .toThrow("The import scan found helper");
     expect(() => f.complete(f.manifest, { exclude:["bufferutil", "kerberos", "absent"] }))
-        .toThrow("Excluded absent is not imported by the bundle");
+        .toThrow("The import scan did not find excluded absent");
     expect(() => f.complete(f.manifest, { exclude:["bufferutil", "kerberos", "helper"] }))
         .toThrow("Each --external and --exclude name must be given once");
     expect(() => f.complete(f.manifest, { externals:["helper", "helper"], exclude:["bufferutil", "kerberos"] }))
@@ -252,12 +256,15 @@ test("reads import specifiers from parsed syntax and classifies them as Node loa
     const missed = ["const require2 = createRequire(import.meta.url); require2('aliased');",
         "require.resolve('resolved/sub'); fs.require('member'); const name = 'computed'; import(name);"].join("\n");
     expect(scanSpecifiers(missed)).toEqual([]);
-    const classes = Object.fromEntries(["fs/promises", "node:test", "test", "punycode", "punycode/",
-        "events/events.js", "ws", "undici", "bun", "./x.js", "@scope/pkg/sub"]
+    const classes = Object.fromEntries(["fs/promises", "node:fs/promises", "node:path", "node:test", "node:sqlite",
+        "test", "punycode", "punycode/", "events/events.js", "ws", "undici", "bun", "./x.js", "@scope/pkg/sub"]
         .map((specifier) => [specifier, classifySpecifier(specifier)]));
     expect(classes).toEqual({
         "fs/promises": { kind:"builtin" },
+        "node:fs/promises": { kind:"builtin" },
+        "node:path": { kind:"builtin" },
         "node:test": { kind:"builtin" },
+        "node:sqlite": { kind:"builtin" },
         test: { kind:"package", name:"test" },
         punycode: { kind:"builtin" },
         "punycode/": { kind:"package", name:"punycode" },
@@ -271,14 +278,21 @@ test("reads import specifiers from parsed syntax and classifies them as Node loa
     for (const specifier of ["/abs/file.js", "file:///x.js", "#internal", "data:text/javascript,0"]) {
         expect(() => classifySpecifier(specifier)).toThrow("Unrecognized import specifier");
     }
+    for (const specifier of ["node:files", "node:ws", "node:bun"]) {
+        expect(() => classifySpecifier(specifier)).toThrow(`Unknown Node builtin: ${specifier}`);
+    }
     expect(() => scanSpecifiers("import (", "broken.js")).toThrow("Cannot parse broken.js");
+    const unknown = bundleFixture();
+    unknown.write(`${PACKAGE}/dist/bundle/chunks/newer.cjs`, "require('node:files');\n");
+    expect(() => unknown.complete()).toThrow("Unknown Node builtin: node:files");
 });
 
-test("the builtin set is Node's own builtin list", () => {
+test("the builtin sets are Node's own builtin list", () => {
     const node = spawnSync("node",["-p","JSON.stringify(require('node:module').builtinModules)"],{ encoding:"utf8" });
     expect(node.status).toBe(0);
-    const unprefixed = (JSON.parse(node.stdout) as string[]).filter((name) => !name.startsWith("node:"));
-    expect([...NODE_BUILTINS].sort()).toEqual(unprefixed.sort());
+    const names = JSON.parse(node.stdout) as string[];
+    expect([...NODE_BUILTINS].sort()).toEqual(names.filter((name) => !name.startsWith("node:")).sort());
+    expect([...NODE_PREFIX_ONLY_BUILTINS].sort()).toEqual(names.filter((name) => name.startsWith("node:")).sort());
 });
 
 test("refuses links, non-regular members, nested node_modules and paths the closure store refuses", () => {
@@ -301,7 +315,7 @@ test("refuses links, non-regular members, nested node_modules and paths the clos
         return () => f.complete();
     };
     expect(link(bundleFixture(), `${PACKAGE}/node_modules/helper`))
-        .toThrow("External helper resolves outside the package root's node_modules lookup");
+        .toThrow(`Runtime directory is not a real in-tree directory: ${PACKAGE}/node_modules/helper`);
     expect(link(bundleFixture(), `${PACKAGE}/dist/bundle`)).toThrow("is not a real in-tree directory");
     expect(link(bundleFixture(), `${PACKAGE}/dist/bundle/chunks`))
         .toThrow("Runtime member is not a regular file or directory");
@@ -339,9 +353,55 @@ test("refuses a bundle directory that is unsafe or does not hold the entrypoint,
         .toThrow("entrypoint inside the bundle directory");
     const escaping = structuredClone(f.manifest);
     const entry = escaping.nodes.find((node) => node.path === f.entry);
-    if (entry) entry.source_path = "../outside.js";
+    if (entry) entry.source_path = `${PACKAGE}/dist/bundle/other.cjs`;
     expect(() => f.complete(escaping)).toThrow("unchanged relative entrypoint path");
+    const outside = `${PACKAGE}/dist/bundle/../../../outside.cjs`;
+    const climbing = structuredClone(f.manifest);
+    const climbingEntry = climbing.nodes.find((node) => node.path === f.entry);
+    if (climbingEntry) Object.assign(climbingEntry, { path:outside, source_path:outside });
+    expect(() => f.complete({ ...climbing, entrypoint:outside })).toThrow("unchanged relative entrypoint path");
     expect(() => f.complete({ ...f.manifest, entrypoint:"cli.cjs" })).toThrow("unchanged relative entrypoint path");
+});
+
+test("refuses a relative import that leaves the bundle and a package.json between the bundle and the package", () => {
+    const relative = bundleFixture();
+    relative.write(relative.entry, "console.log(require('helper') + require('../unbundled.cjs') + 1);\n");
+    expect(run(relative.root, relative.entry).stdout.trim()).toBe("42");
+    expect(() => relative.complete(relative.skeleton()))
+        .toThrow(`${relative.entry} imports ../unbundled.cjs, which leaves the bundle directory`);
+    const inside = bundleFixture();
+    inside.write(`${PACKAGE}/dist/bundle/chunks/up.cjs`, "module.exports = require('../leaf.cjs');\n");
+    inside.write(`${PACKAGE}/dist/bundle/leaf.cjs`, "module.exports = 0;\n");
+    expect(inside.complete().added).toContain(`${PACKAGE}/dist/bundle/leaf.cjs`);
+
+    const scoped = bundleFixture();
+    scoped.writeJson(`${PACKAGE}/package.json`, { name:"@sample/cli", version:"1.0.0", type:"module",
+        bin:{ sample:"dist/bundle/cli.js" }, dependencies:{ helper:"1.2.3" } });
+    const entry = `${PACKAGE}/dist/bundle/cli.js`;
+    scoped.write(entry, "console.log(require('helper') + 1);\n");
+    scoped.writeJson(`${PACKAGE}/dist/package.json`, { type:"commonjs" });
+    expect(run(scoped.root, entry).stdout.trim()).toBe("42");
+    const skeleton = { ...scoped.skeleton(), entrypoint:entry };
+    const bytes = readFileSync(join(scoped.root,entry));
+    skeleton.nodes = [...skeleton.nodes.filter((node) => node.kind === "interpreter"), { path:entry,
+        source_path:entry, source_root:"install", kind:"module", mode:0o600, size_bytes:bytes.length,
+        sha256:createHash("sha256").update(bytes).digest("hex"), dependencies:[] }];
+    expect(() => scoped.complete(skeleton))
+        .toThrow(`package.json between the bundle and the package root: ${PACKAGE}/dist`);
+});
+
+test("refuses an external whose lookup entry is a link, and accepts the same hoisted install without it", () => {
+    const hoisted = () => {
+        const f = bundleFixture();
+        renameSync(join(f.root,`${PACKAGE}/node_modules/helper`), join(f.root,"node_modules/helper"));
+        return f;
+    };
+    expect(hoisted().complete().added).toContain("node_modules/helper/index.js");
+    const linked = hoisted();
+    symlinkSync(join(linked.root,"node_modules/helper"), join(linked.root,`${PACKAGE}/node_modules/helper`));
+    expect(run(linked.root, linked.entry).stdout.trim()).toBe("42");
+    expect(() => linked.complete())
+        .toThrow(`Runtime directory is not a real in-tree directory: ${PACKAGE}/node_modules/helper`);
 });
 
 test("refuses an existing pin that is gone, moved, re-rooted, re-kinded or changed", () => {
@@ -393,11 +453,12 @@ test("the command line requires one --bundle and passes each --external and --ex
     const twice = command("--bundle=dist/bundle","--bundle=dist","--external=helper","--write");
     expect(twice.status).not.toBe(0);
     expect(twice.stderr).toContain("Expected one --bundle");
-    const unknown = command("--bundle=dist/bundle","--externals=helper","--write");
+    const unknown = command("--bundle=dist/bundle","--external=helper","--externals=helper","--write");
     expect(unknown.status).not.toBe(0);
+    expect(unknown.stderr).toContain("Expected distinct source-root=absolute-path arguments");
     const unnamed = command("--bundle=dist/bundle","--write");
     expect(unnamed.status).not.toBe(0);
-    expect(unnamed.stderr).toContain("The bundle imports helper");
+    expect(unnamed.stderr).toContain("The import scan found helper");
     expect(readFileSync(file)).toEqual(before);
     f.write(`${PACKAGE}/dist/bundle/chunks/optional.cjs`, "try { require('bufferutil'); } catch {}\n");
     const written = command("--bundle=dist/bundle","--external=helper","--exclude=bufferutil","--write");

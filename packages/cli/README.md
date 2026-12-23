@@ -135,7 +135,12 @@ a machine where a harness runs the product, let the harness make the first
 start. A daemon started by hand with no harness, as `eidnara daemon start`
 starts one, leaves a later harness session on the managed connection, the
 connection file under `$XDG_DATA_HOME/eidnara`, with the product off until that
-daemon is stopped; this is how the current release behaves.
+daemon is stopped; this is how the current release behaves. A running daemon
+keeps the harness closures it started with: a `start` from a session of the
+other harness, with the same credentials and AWS source, answers
+`already_running` and copies nothing, and that harness's daemon-side model
+calls stay off until the daemon is stopped and a session of that harness
+starts it.
 
 `start` waits for another lifecycle transaction to finish within its existing
 60-second startup budget. Waiting does not reset that budget. The wait stops

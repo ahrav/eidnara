@@ -898,7 +898,7 @@ fn production_closures_from_environment_materialize() {
         .collect();
     assert_eq!(
         pinned, expected,
-        "the Pi closure pins the package manifest, the bundle and the three packages it loads"
+        "the Pi closure pins the package manifest, the bundle and the three packages pinned beside it"
     );
     for worker in ["codemode-worker.js", "image-resize-worker.js"] {
         assert!(
@@ -1171,7 +1171,9 @@ fn production_closures_from_environment_materialize() {
 
 /// Packages planted in a `node_modules` directory above the closure store, each of which records its own load:
 /// the three packages the Pi closure pins, the optional natives and the proxy-authentication package its bundle
-/// names, and the two installed Pi dependencies the daemon's run leaves unreached.
+/// names, and the two installed Pi dependencies the daemon's run leaves unreached. The bundled `ws` requires
+/// `utf-8-validate` only on a Node without `buffer.isUtf8`, so on Node 24.24.0 its marker stays unwritten with or
+/// without a switch.
 const PLANTED_PACKAGES: [&str; 8] = [
     "@silvia-odwyer/photon-node",
     "bufferutil",

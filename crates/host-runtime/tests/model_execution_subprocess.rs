@@ -1969,13 +1969,12 @@ fn pi_project_pi_resources_ignored() {
         setup.env().get(EIDNARA_PI_SUBAGENT_ENV).map(String::as_str),
         Some("1")
     );
-    // Every Pi child turns off jiti's transpile cache, Node's compile cache and the bundled `ws` lookups of its
-    // optional natives; the literal pairs here are the oracle for the production constant.
+    // Every Pi child turns off jiti's transpile cache, Node's compile cache and the bundled `ws` lookup of the
+    // optional native `bufferutil`; the literal pairs here are the oracle for the production constant.
     let switches = [
         ("JITI_FS_CACHE", "false"),
         ("NODE_DISABLE_COMPILE_CACHE", "1"),
         ("WS_NO_BUFFER_UTIL", "1"),
-        ("WS_NO_UTF_8_VALIDATE", "1"),
     ];
     assert_eq!(PI_CHILD_RUNTIME_ENV, switches);
     for (name, value) in switches {

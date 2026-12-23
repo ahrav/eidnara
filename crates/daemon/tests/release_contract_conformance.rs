@@ -377,8 +377,9 @@ fn npm_package_directory(path: &str) -> Option<String> {
 }
 
 /// The lock states the Pi closure's Pi and Node releases twice: as `harnesses.pi.version` and
-/// `harness_runtimes.node`, and in the manifest's file name. No reader takes `harness_runtimes.node`,
-/// so a move that changed one copy alone would pass every other check. The interpreter's bytes are
+/// `harness_runtimes.node`, and in the manifest's file name. The Pi plugin withholds a Pi candidate
+/// from a Node release other than `harness_runtimes.node`, and no other check ties that field to the
+/// manifest, so a move that changed one copy alone would pass the rest. The interpreter's bytes are
 /// held to the manifest by the closure's own hash check when it is materialized, which this test
 /// does not repeat.
 #[test]

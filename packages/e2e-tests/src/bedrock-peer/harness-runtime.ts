@@ -4,12 +4,14 @@ import {
     existsSync,
     lstatSync,
     mkdirSync,
+    mkdtempSync,
     readFileSync,
     realpathSync,
+    renameSync,
     rmSync,
     writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import lock from "../../../../release/production-inputs.lock.json";
 import type { BedrockCredentials } from "./sigv4";
@@ -116,18 +118,22 @@ export function pinnedNodeOnPath(): { ok: true; root: string } | { ok: false; re
     return { ok: true, root: dirname(nodePath) };
 }
 
-/**
- * `ensurePiInstall` reuses the install across runs when every file the Pi closure pins from `pi-install` is a
- * regular file of its pinned size and SHA-256. The returned `lib` directory is the closure's `pi-install` source
- * root.
- */
-export function ensurePiInstall(): string {
-    const pi = readManifest(PI_MANIFEST);
-    const prefix = join(tmpdir(), `eidnara-e2e-pi-install-${pi.version}`);
-    const root = join(prefix, "lib");
-    if (piInstallIntact(pi, root)) return root;
-    rmSync(prefix, { recursive: true, force: true });
-    mkdirSync(prefix, { recursive: true, mode: 0o700 });
+export interface PiInstallOptions {
+    cacheRoot?: string;
+    manifest?: ClosureManifest;
+    install?: (prefix: string, manifest: ClosureManifest) => void;
+}
+
+function defaultPiInstallCache(): string {
+    const cache = process.env.XDG_CACHE_HOME;
+    return join(
+        cache !== undefined && cache.startsWith("/") ? cache : join(homedir(), ".cache"),
+        "eidnara",
+        "e2e",
+    );
+}
+
+function npmGlobalInstall(prefix: string, manifest: ClosureManifest): void {
     const installed = spawnSync(
         "npm",
         [
@@ -139,28 +145,107 @@ export function ensurePiInstall(): string {
             "--omit=dev",
             "--prefix",
             prefix,
-            `${pi.package}@${pi.version}`,
+            `${manifest.package}@${manifest.version}`,
         ],
         { encoding: "utf8", timeout: 300_000 },
     );
-    if (installed.status !== 0 || !piInstallIntact(pi, root)) {
-        throw new Error(`npm install of ${pi.package}@${pi.version} failed: ${installed.stderr}`);
+    if (installed.status !== 0) {
+        throw new Error(
+            `npm install of ${manifest.package}@${manifest.version} failed: ${installed.stderr}`,
+        );
     }
-    return root;
 }
 
-function piInstallIntact(pi: ClosureManifest, root: string): boolean {
-    return pi.nodes
-        .filter((node) => node.source_root === "pi-install")
-        .every((node) => {
-            const path = join(root, node.source_path);
-            const stat = lstatSync(path, { throwIfNoEntry: false });
-            return (
-                stat?.isFile() === true &&
-                stat.size === node.size_bytes &&
-                sha256File(path) === node.sha256
-            );
-        });
+function ownerPrivateDirectory(path: string): boolean {
+    const stat = lstatSync(path, { throwIfNoEntry: false });
+    return (
+        stat?.isDirectory() === true && stat.uid === process.getuid?.() && (stat.mode & 0o022) === 0
+    );
+}
+
+/**
+ * `options.cacheRoot` overrides the default cache location. The default uses `eidnara/e2e` under an absolute
+ * `XDG_CACHE_HOME` or, otherwise, under `~/.cache`. The install is keyed by the closure digest. The cache and install
+ * prefix must be directories owned by the current user, with group and other write bits clear. A cached install is
+ * reused when its prefix meets that rule and every file the closure pins from `pi-install` matches its pin; those
+ * pins define the scope of file verification. A miss installs into a fresh sibling directory, checks it there, and
+ * renames it into place. The returned `lib` directory is the closure's `pi-install` source root.
+ */
+export function ensurePiInstall(options: PiInstallOptions = {}): string {
+    const pi = options.manifest ?? readManifest(PI_MANIFEST);
+    const cache = options.cacheRoot ?? defaultPiInstallCache();
+    mkdirSync(cache, { recursive: true, mode: 0o700 });
+    if (!ownerPrivateDirectory(cache)) {
+        throw new Error(
+            `Pi install cache ${cache} must be a directory this user owns that no other user can write`,
+        );
+    }
+    const prefix = join(cache, `pi-${lock.harnesses.pi.closure.sha256}`);
+    const root = join(prefix, "lib");
+    const reusable = () =>
+        ownerPrivateDirectory(prefix) && piInstallMismatch(pi, root) === undefined;
+    if (reusable()) return root;
+    const stage = mkdtempSync(`${prefix}.stage-`);
+    try {
+        (options.install ?? npmGlobalInstall)(stage, pi);
+        const mismatch = piInstallMismatch(pi, join(stage, "lib"));
+        if (mismatch !== undefined) {
+            throw new Error(`${pi.package}@${pi.version} installed with ${mismatch}`);
+        }
+        try {
+            renameSync(stage, prefix);
+        } catch {
+            if (reusable()) return root;
+            const retired = `${stage}.retired`;
+            renameSync(prefix, retired);
+            renameSync(stage, prefix);
+            rmSync(retired, { recursive: true, force: true });
+        }
+        return root;
+    } finally {
+        rmSync(stage, { recursive: true, force: true });
+    }
+}
+
+export function piClosureEntrypoint(
+    root: string,
+    manifest: ClosureManifest = readManifest(PI_MANIFEST),
+): string {
+    return join(root, pinnedNode(manifest, manifest.entrypoint as string).source_path);
+}
+
+/**
+ * The first way the install at `root` differs from the closure's `pi-install` pins: `root` and every directory
+ * below it on a pinned path must be a real directory, and each pinned file a regular file of its pinned size and
+ * SHA-256. `undefined` when every pin matches.
+ */
+function piInstallMismatch(pi: ClosureManifest, root: string): string | undefined {
+    const checked = new Set<string>();
+    const realDirectory = (path: string): boolean => {
+        if (checked.has(path)) return true;
+        const real = lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
+        if (real) checked.add(path);
+        return real;
+    };
+    if (!realDirectory(root)) return "no real install directory";
+    for (const node of pi.nodes.filter((candidate) => candidate.source_root === "pi-install")) {
+        let directory = root;
+        for (const part of node.source_path.split("/").slice(0, -1)) {
+            directory = join(directory, part);
+            if (!realDirectory(directory))
+                return `${node.source_path} below a missing or linked directory`;
+        }
+        const path = join(root, node.source_path);
+        const stat = lstatSync(path, { throwIfNoEntry: false });
+        if (
+            stat?.isFile() !== true ||
+            stat.size !== node.size_bytes ||
+            sha256File(path) !== node.sha256
+        ) {
+            return `${node.source_path} unlike its pin`;
+        }
+    }
+    return undefined;
 }
 
 /**

@@ -181,13 +181,18 @@ The Bedrock-only files also need the pinned OpenCode (`opencode` on `PATH`
 resolving to the `opencode.exe` the OpenCode release closure pins), `node`
 on `PATH` matching the Pi closure's interpreter pin, and `npm` with registry
 access: the first run installs `@earendil-works/pi-coding-agent` at the
-pinned version with `npm install --global` under the system temp directory.
-The release closure pins the package's `package.json`, its `dist/bundle/`, and
-the three packages the bundle loads by bare specifier (`jiti`, `typebox`,
+pinned version with `npm install --global` into `eidnara/e2e` under
+`$XDG_CACHE_HOME` (or `~/.cache`), a directory the invoking user owns that no
+other user can write. The release closure pins the package's `package.json`,
+its `dist/bundle/`, and three packages beside the bundle (`jiti`, `typebox`,
 `@silvia-odwyer/photon-node`), each an exact version in the package's
 `dependencies`, at the paths a global install gives them under the package's
-own `node_modules`. A later run reuses the install while every file the
-closure pins from it matches its pin. A different binary skips both files,
+own `node_modules`. The bundle also names `quickjs-wasi`, `kerberos`,
+`bufferutil`, `utf-8-validate` and `@earendil-works/pi-tui`; the closure omits
+them, and the daemon's `--print --no-tools` run reaches none of them. A later
+run reuses the install while its prefix is private and every file the closure
+pins from it matches its pin; a miss installs into a fresh directory and
+renames it into place. A different binary skips both files,
 and `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure.
 
 ## Commands
@@ -362,8 +367,9 @@ and tokens per caller, and memory.
   with the caller's AWS credentials. A scripted turn spends no model time, so
   its wall time is harness and plugin overhead.
 - Arms (`src/ab-eval/arms.ts`): `pi-off`, `pi-on`, `pi-onraw`, `oc-off`,
-  `oc-on`. The three Pi arms launch Pi 1.10.0 from the install the release closure copies,
-  the release the pi-plugin package pins. The `on` arms strip the temperature from every Eidnara model call
+  `oc-on`. The three Pi arms launch the closure's pinned `dist/bundle/cli.js` of that Pi 1.10.0 install,
+  the release the pi-plugin package pins, with Node's compile cache and jiti's transpile cache off as the
+  daemon's Pi child runs. The `on` arms strip the temperature from every Eidnara model call
   at the gateway, since Opus 5.5 on Bedrock refuses the parameter; `pi-onraw`
   forwards those calls with the temperature the plugin set. On every arm the
   gateway removes the harness's `thinking` request field from each forwarded

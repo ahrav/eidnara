@@ -43,6 +43,7 @@ import {
     WaiterDetachedError,
 } from "../../shared/host-lifecycle";
 import { defaultConnectionFilePath } from "../../shared/host-lifecycle/paths";
+import { log } from "../../shared/logger";
 import { isRecord } from "../../shared/record-type-guard";
 import type { ModuleMethod } from "./module-wire";
 import type { RustModeModuleClient } from "./transform-session-client";
@@ -209,38 +210,61 @@ function closureCandidate(
     executable: string,
     entrypoint: string | undefined,
     resolvePath: (path: string) => string,
-): { manifest_sha256: string; source_roots: Record<string, string> } | undefined {
+    interpreterVersion: string,
+):
+    | { candidate: { manifest_sha256: string; source_roots: Record<string, string> } }
+    | { withheld: string } {
     const platform =
         process.platform === "linux" && process.arch === "x64" ? "linux-x64-gnu" : undefined;
     if (platform === undefined || !closure.platforms.includes(platform)) {
-        return undefined;
+        return { withheld: `the closure is qualified for ${closure.platforms.join(", ")} only` };
     }
     const sourceRoots: Record<string, string> = {};
     for (const root of closure.source_roots) {
         const anchor = closure.anchors[root];
-        if (anchor === undefined) return undefined;
+        if (anchor === undefined) return { withheld: `the lock names no anchor for ${root}` };
+        if (
+            anchor.from === "interpreter" &&
+            interpreterVersion !== productionInputs.harness_runtimes.node
+        ) {
+            return {
+                withheld: `Node ${interpreterVersion} is not the pinned Node ${productionInputs.harness_runtimes.node}`,
+            };
+        }
         const unresolved = anchor.from === "entrypoint" ? entrypoint : executable;
         if (unresolved === undefined || !unresolved.startsWith("/")) {
-            return undefined;
+            return { withheld: `the ${anchor.from} path is not absolute` };
         }
         let actual: string;
         try {
             actual = resolvePath(unresolved);
         } catch {
-            return undefined;
+            return { withheld: `the ${anchor.from} path does not resolve` };
         }
         const suffix = `/${anchor.source_path}`;
-        if (!actual.endsWith(suffix)) return undefined;
+        if (!actual.endsWith(suffix)) {
+            return { withheld: `the ${anchor.from} is not the pinned ${anchor.source_path}` };
+        }
         const sourceRoot = actual.slice(0, -suffix.length) || "/";
-        if (anchor.packages !== undefined && !installFitsClosure(sourceRoot, anchor.packages)) {
-            return undefined;
+        if (anchor.packages !== undefined) {
+            const fit = installFitsClosure(sourceRoot, anchor.packages);
+            if (!fit.fits) return { withheld: `${fit.directory} ${fit.reason}` };
         }
         sourceRoots[root] = sourceRoot;
     }
     return {
-        manifest_sha256: closure.manifest_sha256,
-        source_roots: sourceRoots,
+        candidate: { manifest_sha256: closure.manifest_sha256, source_roots: sourceRoots },
     };
+}
+
+const reportedWithholds = new Set<string>();
+
+/** Each harness logs a given withholding reason once per process. */
+function logWithheldCandidate(harness: ClosureHarness, reason: string): void {
+    const key = `${harness}\u0000${reason}`;
+    if (reportedWithholds.has(key)) return;
+    reportedWithholds.add(key);
+    log(`[managed-start] ${harness} sends the daemon no closure candidate: ${reason}`);
 }
 
 export function buildManagedStartupEnvelope(
@@ -249,6 +273,8 @@ export function buildManagedStartupEnvelope(
     executable: string = process.execPath,
     entrypoint: string | undefined = process.argv[1],
     resolvePath: (path: string) => string = realpathSync.native,
+    interpreterVersion: string = process.versions.node,
+    reportWithheld: (harness: ClosureHarness, reason: string) => void = logWithheldCandidate,
 ): NativeStartupEnvelope {
     const collected: Record<string, string> = {};
     for (const name of MODEL_EXECUTION_CREDENTIAL_NAMES) {
@@ -267,10 +293,18 @@ export function buildManagedStartupEnvelope(
         }
     }
     const harness = harnessForParentPackage(parentPackageName);
-    const candidate =
-        harness === null
-            ? undefined
-            : closureCandidate(lockedHarnessClosure(harness), executable, entrypoint, resolvePath);
+    let candidate: { manifest_sha256: string; source_roots: Record<string, string> } | undefined;
+    if (harness !== null) {
+        const result = closureCandidate(
+            lockedHarnessClosure(harness),
+            executable,
+            entrypoint,
+            resolvePath,
+            interpreterVersion,
+        );
+        if ("candidate" in result) candidate = result.candidate;
+        else reportWithheld(harness, result.withheld);
+    }
     const opencode = harness === "opencode" ? candidate : undefined;
     const pi = harness === "pi" ? candidate : undefined;
     return {

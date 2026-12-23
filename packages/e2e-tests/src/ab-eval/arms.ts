@@ -17,6 +17,7 @@ import {
 import {
     detectHarnessRuntimeSources,
     ensurePiInstall,
+    piClosureEntrypoint,
     writeHarnessRuntime,
 } from "../bedrock-peer/harness-runtime";
 import { type SpawnedOpencode, spawnOpencode } from "../opencode-runner/spawn";
@@ -375,7 +376,7 @@ export class PiArm extends Arm {
 
     async openSession(_index: number): Promise<void> {
         this.writeConfigs();
-        const cli = join(ensurePiCli(), "node_modules/@earendil-works/pi-coding-agent/dist/cli.js");
+        const cli = piClosureEntrypoint(ensurePiInstall());
         const args = [
             cli,
             "--mode",
@@ -397,6 +398,8 @@ export class PiArm extends Arm {
             EIDNARA_LOG_PATH: join(this.ctx.root, "eidnara.log"),
             PI_OFFLINE: "1",
             PI_SKIP_VERSION_CHECK: "1",
+            NODE_DISABLE_COMPILE_CACHE: "1",
+            JITI_FS_CACHE: "false",
         });
         env.PATH = sandboxPath(this.spec);
         const node = join(nodeRoot(), "bin/node");
@@ -510,10 +513,6 @@ export class PiArm extends Arm {
     stderrTail(): string {
         return (this.rpc?.getStderr() ?? "").slice(-4000);
     }
-}
-
-function ensurePiCli(): string {
-    return ensurePiInstall();
 }
 
 interface OpencodePromptResponse {
