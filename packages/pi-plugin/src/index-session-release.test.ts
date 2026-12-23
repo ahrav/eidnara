@@ -1665,9 +1665,12 @@ describe("Pi daemon transport across runtime teardown", () => {
             ],
             offers: { go: "Go.", a: null, ...ownLines(1, 64), b: null },
         },
+        // The offer of `line-1` is a limit held for later, not the rule's aim: a clock that steps
+        // back between an input and its message, past the floor, leaves the entry out of the
+        // read, and a template's entry in its place is offered its body.
         {
             row: "hidden",
-            order: "the clock steps back behind a template's entry and ahead of a line's, read behind the bound's drops past a cursor a switch left off the branch",
+            order: "the clock steps back behind a template's entry and ahead of a steered line's message, read behind the bound's drops past a cursor a switch left off the branch",
             steps: [
                 ...SWITCHED,
                 typedAt(10, "/zero"),
@@ -1675,7 +1678,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 stored("zero", body("/zero"), 11, 12),
                 ...steers(LINES.slice(1), 21),
                 { queued: true },
-                stored("line-1", "Line 1.", 21, 5),
+                stored("line-1", "Line 1.", 4, 5),
                 ...lineEntries(2, 65),
                 { queued: false },
                 CHECKPOINT,
@@ -2165,12 +2168,12 @@ describe("Pi daemon transport across runtime teardown", () => {
         },
         {
             row: "fresh",
-            order: "the clock steps back ahead of the entry of a template the bound dropped, the first entry of a session that began with none",
+            order: "the clock steps back ahead of the message of a template typed behind one the bound dropped, the first entry of a session that began with none",
             steps: [
                 typedAt(10, "/zero"),
                 typedAt(20, "/one"),
                 ...steers(LINES.slice(1), 21),
-                stored("one", body("/one"), 20, 5),
+                stored("one", body("/one"), 4, 5),
                 CHECKPOINT,
                 SETTLE,
             ],
@@ -2763,6 +2766,31 @@ describe("Pi daemon transport across runtime teardown", () => {
                 SETTLE,
             ],
             offers: { go: "Go.", a: null, c: "/c" },
+        },
+        {
+            row: "below",
+            order: "entries read under the loss mark past a cursor a switch left off the branch: an older branch's recorded template and a template typed behind the dropped one, each timed below the floor and stamped at it, an entry stamped below the floor and timed at it, and an entry with no stamp timed below it",
+            steps: [
+                ...SWITCHED,
+                typedAt(20, "/zero"),
+                typedAt(20, "/one"),
+                ...steers(LINES.slice(1), 21),
+                stored("b", body("/b"), 20, 4),
+                { record: "b", text: "/b" },
+                stored("one", body("/one"), 20, 5),
+                stored("late", "Appended with no input.", 5, 20),
+                stored("bare", "Typed in an earlier runtime.", Number.NaN, 5),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: {
+                begin: "Begin.",
+                b: "/b",
+                one: null,
+                late: null,
+                bare: "Typed in an earlier runtime.",
+            },
+            unpaired: ["b", "bare"],
         },
     ];
 

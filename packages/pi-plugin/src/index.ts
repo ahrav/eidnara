@@ -1024,8 +1024,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /**
      * The entries of the branch after `leaf`, read from the end through the session's branch
      * index; where `leaf` is not on the branch, the read stops at the first entry older than
-     * `notBefore`, or with `past` leaves each such entry out and reads on: a clock that stepped
-     * back times a later entry below an earlier one.
+     * `notBefore` by its own time and by its message's stamp, or with `past` leaves each such
+     * entry out and reads on: a clock that stepped back times a later entry below an earlier one,
+     * and one that stepped back behind a message's stamp times the entry below the stamp.
      */
     function entriesAfter(
         sessionId: string,
@@ -1042,7 +1043,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const entry = reader.getEntry(branch.idAt(index) as string);
             if (!entry) break;
             const time = typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : NaN;
-            if (stop < 0 && time < notBefore) {
+            const stamp = entry.type === "message" ? Number(entry.message.timestamp) : NaN;
+            if (stop < 0 && time < notBefore && !(stamp >= notBefore)) {
                 if (past) continue;
                 break;
             }
