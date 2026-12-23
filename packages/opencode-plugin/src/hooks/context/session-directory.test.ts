@@ -304,6 +304,43 @@ describe("resolveSessionDirectory", () => {
         expect(get).toHaveBeenCalledTimes(2);
     });
 
+    it("reads twice at the most where no answer names the session", async () => {
+        __sessionDirectoryTest.setRetryDelayMs(0);
+        const get = mock(async () => ({ data: { directory: "/from/sdk" } }));
+        const live = createLiveSessionState();
+        const deps = { ...live, client: { session: { get } } as never, directory: "/launch" };
+
+        for (let call = 0; call < 4; call++)
+            expect(await resolveSessionDirectory(deps, "ses-nameless")).toBe("/from/sdk");
+        expect(get).toHaveBeenCalledTimes(2);
+        expect(live.sessionOrigins.has("ses-nameless")).toBe(false);
+    });
+
+    it.each<[string, (read: PromiseWithResolvers<unknown>) => void]>([
+        ["answers", (read) => read.resolve({ data: { directory: "/old", parentID: "parent" } })],
+        ["fails", (read) => read.reject(new Error("gone"))],
+    ])("gives the caller of an overtaken read that %s the directory of a newer one", async (_, settle) => {
+        const first = Promise.withResolvers<unknown>();
+        const reads = [first.promise, Promise.resolve({ data: { directory: "/new" } })];
+        const live = createLiveSessionState();
+        const deps = {
+            ...live,
+            client: { session: { get: () => reads.shift() } } as never,
+            directory: "/launch",
+        };
+        const overtaken = resolveSessionDirectory(deps, "ses-again");
+        // The hook drops the state of a deleted session, and by the next read the deletion is forgotten.
+        live.sessionMetadataReadStateBySession.delete("ses-again");
+        expect(await resolveSessionDirectory(deps, "ses-again")).toBe("/new");
+        const state = live.sessionMetadataReadStateBySession.get("ses-again");
+
+        settle(first);
+        expect(await overtaken).toBe("/new");
+        expect(live.sessionDirectoryBySession.get("ses-again")).toBe("/new");
+        expect(live.sessionMetadataReadStateBySession.get("ses-again")).toBe(state);
+        expect(live.subagentSessions.size).toBe(0);
+    });
+
     it("reads and installs nothing for a session whose deletion is remembered", async () => {
         const get = mock(async () => ({
             data: { directory: "/from/sdk", parentID: "ses-parent" },

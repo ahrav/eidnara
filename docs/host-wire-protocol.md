@@ -960,13 +960,24 @@ that is a nonempty string names a subagent's session, which offers nothing, for 
 Any other record names nothing, and an event that names one session and carries
 the record of another names neither. Neither does the answer to a read that a deletion of
 the session overtook, nor an event behind a deletion the plugin still remembers, one
-of the last 1,000. Until a session is named, its messages wait in OpenCode's store,
-and so do the prompts behind them. The first checkpoint after the naming, at the end
-of a turn or at a compaction, offers them in order, under their own ids, as far as
-they are at most 48 hours old when it reads them. A message that is older than the
-session's own `time.created` is not offered: a fork holds such copies, and a copy of an
-agent's prompt bears no mark. The line of a subtask command, above, does not wait,
-since an agent submits no command.
+of the last 1,000.
+
+A prompt of a session that is not named waits in the plugin for the name, ten seconds
+from its submit at most, and each offer of a session waits behind the one before it.
+Once the session is named as the user's own, what waits is offered in the order it was
+typed; once a parent is named, it is dropped. One instance of the plugin holds 1 MiB
+of prompts that wait for a name, with a prompt counted as 16 KiB at least. A prompt
+that does not fit, or has waited its time, stays in OpenCode's store alone. A
+checkpoint, at the end of a turn or at a compaction, waits in the same line and as
+long, and offers nothing without a name. The first one of the named session offers
+what the store holds, in order, under its own ids, as far as it is at most 48 hours
+old when the checkpoint reads it. A checkpoint stops ahead of a message that still
+waits in the plugin, whose own offer follows. A prompt that stayed in the store alone,
+also by a restart, can so be offered behind a later one. A message that is older than
+the session's own `time.created` is not offered from the store: a fork holds such
+copies, and a copy of an agent's prompt bears no mark. The line of a subtask command,
+above, asks for no name, since an agent submits no command; it waits only for what was
+typed ahead of it.
 
 `accepted` with `jobs` acknowledges source text that is queued, redacted and durable, or was before, not
 a saved memory. Exact replay is idempotent. `disabled` writes nothing.

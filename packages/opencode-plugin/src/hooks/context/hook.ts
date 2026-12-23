@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { isCompactionEnabled, isContextResearcherRunnable } from "../../config/agent-disable";
 import type { ContextResearcherConfig, HistorySummarizerConfig } from "../../config/schema/eidnara";
 import {
@@ -66,6 +67,16 @@ import { readOwnDataProperty } from "./transform-capture";
 import type { RustModeModuleClient } from "./transform-session-client";
 
 export type { CommandExecuteInput, CommandExecuteOutput } from "./command-handler";
+
+/** How long a prompt or a checkpoint waits for OpenCode to name its session, and how often it looks.
+ * The two reads of a session end within five seconds, and its record comes behind every prompt. */
+const nameWait = { forMs: 10_000, stepMs: 100 };
+/** Tests shorten the wait. */
+export const __nameWaitForTest = nameWait;
+/** What waits in hand for a name at most, over all sessions of an instance: 1 MiB, with a prompt
+ * charged 16 KiB at least, so 64 prompts. One beyond it is let go at once. */
+const MAX_WAITING_BYTES = 1024 * 1024;
+const MIN_WAITING_CHARGE = 16 * 1024;
 
 export interface EidnaraDeps {
     client: PluginContext["client"];
@@ -337,17 +348,29 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         internalChildSessions.has(sessionId) ||
         typeof sessionOrigins.peek(sessionId) === "string";
     /** When the session was created, once OpenCode has named it as the user's own. One that is not
-     * named yet may be a subagent's, whose prompts are an agent's words, so its messages wait in the
-     * transcript. */
+     * named yet may be a subagent's, whose prompts are an agent's words. */
     const ownSessionCreatedAt = (sessionId: string): number | undefined => {
         const origin = sessionOrigins.get(sessionId);
         return typeof origin === "number" ? origin : undefined;
     };
-    /** Per session, the newest prompt that its submit held back, for want of a name or behind such a
-     * one. Until a checkpoint has offered that prompt from the transcript, every later prompt waits
-     * there too, or it would reach the daemon ahead of what it corrects. A restart and a session
-     * that this bounded map drops end the wait early. */
-    const heldPrompts = new BoundedSessionMap<string>(MAX_TRACKED_SESSIONS);
+    /** `ownSessionCreatedAt`, once OpenCode has named the session, `stop` answers true or `until` has
+     * passed. An event can name it meanwhile, and so can the second read of `sessionDirectoryFor`,
+     * which is not awaited: while it hangs, the wait still ends in time. */
+    const namedOwnSession = async (
+        sessionId: string,
+        until: number,
+        stop: () => boolean,
+    ): Promise<number | undefined> => {
+        for (;;) {
+            const createdAt = ownSessionCreatedAt(sessionId);
+            if (createdAt !== undefined || stop() || Date.now() >= until) return createdAt;
+            void sessionDirectoryFor(sessionId);
+            await delay(nameWait.stepMs);
+        }
+    };
+    /** The offers in hand, each until it ends. Its charge is 0 where the session had a name at the
+     * submit. */
+    const inHand = new Set<{ sessionId: string; messages: CaptureMessage[]; charge: number }>();
     const unnamedSessionsLogged = new Set<string>();
     /** A checkpoint already sending batches stops at the next one once its session is gone or
      * capture has closed; a batch started after either would re-enqueue fenced text. The mark is
@@ -374,32 +397,53 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const markCheckpointsDeleted = (sessionId: string): void => {
         for (const mark of checkpointMarks.get(sessionId) ?? []) mark.deleted = true;
     };
-    /** Offers `messages` detached, behind the session's earlier ones, and answers the outcome:
-     * `"held"` where they wait in the transcript. A command's line, whose caller passes `offer`, is
-     * not there and an agent posts none, so it is never held. */
+    /** Runs `work` behind the session's earlier offers. */
+    const inOrder = <T>(sessionId: string, work: () => Promise<T>): Promise<T> => {
+        // Offers of one session run in order, so the newest promise covers every earlier one.
+        const previous = pendingUserCaptures.get(sessionId);
+        const pending = (async () => {
+            await previous?.catch(() => undefined);
+            return work();
+        })();
+        pendingUserCaptures.set(sessionId, pending);
+        void pending
+            .finally(() => {
+                if (pendingUserCaptures.get(sessionId) === pending)
+                    pendingUserCaptures.delete(sessionId);
+            })
+            .catch(() => undefined);
+        return pending;
+    };
+    /** Offers `messages` detached, behind the session's earlier offers, and answers the outcome. They
+     * wait in hand for the session's name. `"unnamed"` says that they were let go without one: a
+     * checkpoint of the named session reads them from the transcript. A command's line, whose caller
+     * passes `offer`, is not there, and an agent posts none, so it asks for no name and waits only
+     * for what was typed ahead of it. */
     const offerUserMessages = (
         sessionId: string,
         messages: CaptureMessage[],
         offer?: CaptureOffer,
-    ): Promise<"accepted" | "disabled" | "deleted" | "closed" | "excluded" | "held"> => {
-        // Checkpoints for one session run in order, so the newest promise covers every earlier one.
-        const previous = pendingUserCaptures.get(sessionId);
-        const pending = (async () => {
-            // The guard stands before the wait, so a deletion during it stops the offer.
-            const guard = guardCheckpoint(sessionId);
+    ): Promise<"accepted" | "disabled" | "deleted" | "closed" | "excluded" | "unnamed"> => {
+        const until = Date.now() + nameWait.forMs;
+        let charge = 0;
+        if (!offer && ownSessionCreatedAt(sessionId) === undefined) {
+            for (const { text } of messages)
+                charge += Math.max(MIN_WAITING_CHARGE, Buffer.byteLength(text));
+        }
+        let waiting = charge;
+        for (const other of inHand) waiting += other.charge;
+        if (waiting > MAX_WAITING_BYTES) return Promise.resolve("unnamed");
+        const entry = { sessionId, messages, charge };
+        inHand.add(entry);
+        // The guard stands before the wait, so a deletion during it stops the offer.
+        const guard = guardCheckpoint(sessionId);
+        return inOrder(sessionId, async () => {
             try {
-                await previous?.catch(() => undefined);
                 if (guard.stop()) return guard.stoppedBy();
                 const projectRoot = await sessionDirectoryFor(sessionId);
+                const createdAt = offer ? 0 : await namedOwnSession(sessionId, until, guard.stop);
                 if (guard.stop()) return guard.stoppedBy();
-                if (
-                    !offer &&
-                    (heldPrompts.has(sessionId) || ownSessionCreatedAt(sessionId) === undefined)
-                ) {
-                    const newest = messages.at(-1);
-                    if (newest) heldPrompts.set(sessionId, newest.id);
-                    return "held";
-                }
+                if (createdAt === undefined) return "unnamed";
                 const model = liveModelBySession.get(sessionId);
                 const outcome = await captureCheckpoint({
                     sessionId,
@@ -413,16 +457,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 return outcome === "stopped" ? guard.stoppedBy() : outcome;
             } finally {
                 guard.release();
+                inHand.delete(entry);
             }
-        })();
-        pendingUserCaptures.set(sessionId, pending);
-        void pending
-            .finally(() => {
-                if (pendingUserCaptures.get(sessionId) === pending)
-                    pendingUserCaptures.delete(sessionId);
-            })
-            .catch(() => undefined);
-        return pending;
+        });
     };
     /** Names a failure for the log by its kind, code, or class. Its message can quote the text that
      * was sent, and so can a code that the daemon's error carries. */
@@ -511,12 +548,24 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     };
     const checkpointMemory = async (sessionId: string): Promise<void> => {
         if (captureClosed || captureDisabled() || excludedFromCapture(sessionId)) return;
-        let scope: MemoryCaptureScope | undefined;
+        const until = Date.now() + nameWait.forMs;
         const guard = guardCheckpoint(sessionId);
+        const checkpoint = () => checkpointTranscript(sessionId, until, guard);
+        // While the session has no name, the checkpoint waits in line, or a prompt typed behind it
+        // would go ahead of the answer that it is to read.
+        if (ownSessionCreatedAt(sessionId) === undefined) return inOrder(sessionId, checkpoint);
+        // The user's message is acknowledged first, so the transcript read does not resend it.
+        await pendingUserCaptures.get(sessionId)?.catch(() => undefined);
+        return checkpoint();
+    };
+    const checkpointTranscript = async (
+        sessionId: string,
+        until: number,
+        guard: ReturnType<typeof guardCheckpoint>,
+    ): Promise<void> => {
+        let scope: MemoryCaptureScope | undefined;
         try {
             const model = liveModelKey(sessionId);
-            // The user's message is acknowledged first, so the transcript read below does not resend it.
-            await pendingUserCaptures.get(sessionId)?.catch(() => undefined);
             if (guard.stop()) return;
             const projectRoot = await sessionDirectoryFor(sessionId);
             // That read can say that this session is a subagent's; such a one never checkpoints or drains.
@@ -525,8 +574,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // source, so the drain runs whatever happens to the naming, the transcript read or this
             // checkpoint.
             scope = { sessionId, projectRoot, model };
-            // The watermark stays, so the first checkpoint behind the naming offers what waits.
-            const createdAt = ownSessionCreatedAt(sessionId);
+            // The watermark stays, so the first checkpoint behind the naming offers what was let go.
+            const createdAt = await namedOwnSession(sessionId, until, guard.stop);
+            if (guard.stop()) return;
             if (createdAt === undefined) {
                 if (!unnamedSessionsLogged.has(sessionId))
                     sessionLog.warn(
@@ -555,7 +605,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // tail past the last final message this process already offered.
             const watermark = captureWatermark.get(sessionId);
             const since = watermark?.since;
-            const sourceMessages =
+            const stored =
                 since === undefined
                     ? await readTranscript()
                     : (openCodeMessagesSince(
@@ -563,6 +613,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                           since,
                           CAPTURE_TAIL_MESSAGES,
                       ) ?? (await readTranscript()));
+            // An offer in hand brings the whole text of its message, while the store can hold that
+            // without all of its parts, or not yet. So what is in hand and what follows it are left to
+            // their own offers and to the next read.
+            const stillInHand = new Set<unknown>();
+            for (const offer of inHand) {
+                if (offer.sessionId !== sessionId) continue;
+                for (const { id } of offer.messages) stillInHand.add(id);
+            }
+            const next = stored.findIndex((message) => stillInHand.has(storedId(message)));
+            const sourceMessages = next < 0 ? stored : stored.slice(0, next);
             // A listing that fails leaves the commands this instance ran; the next checkpoint asks again.
             const listed = await listCommands(projectRoot).then(
                 () => true,
@@ -589,6 +649,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // A disabled daemon wrote nothing and a stopped checkpoint left batches unsent; those
             // messages stay ahead of the watermark.
             if (accepted !== "accepted") return;
+            // The daemon can still refuse what is in hand, and a message that the store did not hold yet
+            // can come to stand ahead of others that it did. So the next read begins where this one did.
+            if (stillInHand.size > 0) return;
             // An accepted checkpoint read every message, so `unknownCommand` is the first one.
             // Behind a failed listing the watermark stays at the last final message ahead of it,
             // so the next checkpoint reads that command again.
@@ -605,10 +668,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     since: final ?? since,
                     waits: held >= 0 ? waits + 1 : waits,
                 });
-            // A prompt that was held back as the read ran may be missing from it; then the wait goes on.
-            const heldPrompt = heldPrompts.peek(sessionId);
-            if (held < 0 && sourceMessages.some((message) => storedId(message) === heldPrompt))
-                heldPrompts.delete(sessionId);
         } catch (error) {
             // A held checkpoint whose read or batch failed is charged a wait as well, so the hold
             // ends behind two checkpoints of either kind.
@@ -807,7 +866,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         onSessionDeleted: (sessionId: string, directory?: string) => {
             addBoundedSession(deletedSessions, sessionId);
             markCheckpointsDeleted(sessionId);
-            heldPrompts.delete(sessionId);
             if (directory && !sessionDirectoryBySession.has(sessionId)) {
                 sessionDirectoryBySession.set(sessionId, directory);
             }

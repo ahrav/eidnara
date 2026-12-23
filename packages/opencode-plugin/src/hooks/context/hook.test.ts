@@ -1,6 +1,6 @@
 /// <reference types="bun-types" />
 
-import { afterEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,14 +16,18 @@ import { createMessagesTransformHandler } from "../../plugin/messages-transform"
 import { HostCallError } from "../../shared/host-client/errors";
 import { KERNEL_UNSUPPORTED_NOTICE } from "../../shared/host-lifecycle/start-notice";
 import * as logger from "../../shared/logger";
-import { type CaptureMessage, MEMORY_EXTRACTION_WAITS_NOTICE } from "../../shared/memory-capture";
+import {
+    CAPTURE_MAX_AGE_MS,
+    type CaptureMessage,
+    MEMORY_EXTRACTION_WAITS_NOTICE,
+} from "../../shared/memory-capture";
 import { TimeoutError } from "../../shared/with-timeout";
 import * as permissionAvailability from "./eidnara-reduce-availability";
 import {
     clearToolPermissionDenied,
     peekToolPermissionDeniedForTest,
 } from "./eidnara-reduce-availability";
-import { createEidnaraHook, type EidnaraDeps } from "./hook";
+import { __nameWaitForTest, createEidnaraHook, type EidnaraDeps } from "./hook";
 import {
     createKernelClient,
     resetKernelClientsForTest,
@@ -97,7 +101,14 @@ function installOneRawMessage(sessionId: string): MessageLike[] {
     ];
 }
 
+// A prompt of a session with no name is let go at once, but where a test says otherwise.
+const NAME_WAIT = { ...__nameWaitForTest };
+beforeEach(() => {
+    __nameWaitForTest.forMs = 0;
+});
+
 afterEach(() => {
+    Object.assign(__nameWaitForTest, NAME_WAIT);
     __sessionDirectoryTest.reset();
     expect(defaultTransformCaptureAdmission.activePasses).toBe(0);
     expect(defaultTransformCaptureAdmission.chargedBytes).toBe(0);
@@ -1015,6 +1026,12 @@ describe("eidnara hook", () => {
                 transcript.push({ info: { id, role: "user", sessionID: SESSION, time }, parts });
                 for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
             };
+            /** A message that is in the store, with no hook ahead of it. */
+            const stored = (id: string, created: number, role = "user") => {
+                const time = { created, completed: created };
+                const parts = [{ type: "text", text: "Always return JSON." }];
+                transcript.push({ info: { id, role, sessionID: SESSION, time }, parts });
+            };
             const event = (type: string, properties: Record<string, unknown>) =>
                 hook.event({ event: { type, properties } });
             /** What OpenCode sends behind the prompt. */
@@ -1030,23 +1047,24 @@ describe("eidnara hook", () => {
                 await event("session.idle", { sessionID: SESSION });
                 await hook.memoryCaptureDrain.settle();
             };
-            const offered = () =>
+            const sent = () =>
                 fake.calls
                     .filter((call) => call.method === "memory.capture")
-                    .flatMap((call) => (call.body as { messages: CaptureMessage[] }).messages)
-                    .map(({ id }) => id);
+                    .flatMap((call) => (call.body as { messages: CaptureMessage[] }).messages);
+            const offered = () => sent().map(({ id }) => id);
             return {
                 hook,
                 live,
                 client,
                 calls: fake.calls,
-                transcript,
+                stored,
                 prompt,
                 event,
                 updated,
                 deleted,
                 forgotten,
                 idle,
+                sent,
                 offered,
             };
         }
@@ -1065,7 +1083,209 @@ describe("eidnara hook", () => {
             expect(offered()).toEqual([]);
         });
 
-        it("offers the user's words once, at the first end of a turn behind the naming", async () => {
+        /** Lets a prompt wait for a name for `forMs`, and looks for one each millisecond. */
+        const waitFor = (forMs: number) => Object.assign(__nameWaitForTest, { forMs, stepMs: 1 });
+        const LONG = 60_000;
+
+        it.each([
+            "session.created",
+            "session.updated",
+        ])("offers what waits in hand in the order it was typed, once %s names the session", async (type) => {
+            waitFor(LONG);
+            const { client, prompt, event, offered } = unnamedHook();
+            await prompt("native-one", "Indent with tabs.");
+            await prompt("native-two", "No, indent with spaces.");
+            expect(offered()).toEqual([]);
+            await event(type, { sessionID: SESSION, info: own() });
+            await Bun.sleep(20);
+            expect(offered()).toEqual(["native-one", "native-two"]);
+            await prompt("native-three");
+            expect(offered()).toEqual(["native-one", "native-two", "native-three"]);
+            expect(client.session.messages).not.toHaveBeenCalled();
+        });
+
+        it("offers what waits in hand once a second read names the session", async () => {
+            waitFor(LONG);
+            let reads = 0;
+            const { prompt, offered } = unnamedHook(() => (++reads === 1 ? {} : own()));
+            await prompt("native-one");
+            await Bun.sleep(20);
+            expect([reads, offered()]).toEqual([2, ["native-one"]]);
+        });
+
+        it("does not wait for a read that hangs once an event names the session", async () => {
+            waitFor(LONG);
+            const hangs = Promise.withResolvers<unknown>();
+            let reads = 0;
+            const { prompt, updated, offered } = unnamedHook(() =>
+                ++reads === 1 ? {} : hangs.promise,
+            );
+            await prompt("native-one");
+            await updated(own());
+            await Bun.sleep(20);
+            expect([reads, offered()]).toEqual([2, ["native-one"]]);
+            hangs.resolve({});
+        });
+
+        it.each([
+            "names a parent",
+            "is deleted",
+        ])("drops what waits in hand where the session %s", async (how) => {
+            waitFor(LONG);
+            const { prompt, updated, deleted, forgotten, offered } = unnamedHook();
+            await prompt("native-agent");
+            await (how === "is deleted" ? deleted() : updated(child()));
+            await Bun.sleep(20);
+            await forgotten();
+            await updated(own());
+            await Bun.sleep(20);
+            expect(offered()).toEqual([]);
+        });
+
+        it("ends every wait at a close", async () => {
+            waitFor(LONG);
+            const { hook, prompt, updated, idle, offered } = unnamedHook();
+            await prompt("native-one");
+            const idling = idle();
+            // The checkpoint is in line a few turns behind its event.
+            for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
+            await hook.closeMemoryCapture();
+            await idling;
+            await updated(own());
+            expect(offered()).toEqual([]);
+        });
+
+        it("lets a checkpoint without a name wait in line, ahead of what is typed behind it", async () => {
+            waitFor(LONG);
+            // The second read of the session names it, at a moment of its own.
+            const second = Promise.withResolvers<unknown>();
+            let reads = 0;
+            const { client, stored, prompt, idle, sent } = unnamedHook(() =>
+                ++reads === 1 ? {} : second.promise,
+            );
+            // The store answers late enough for the correction to overtake a checkpoint out of line, and
+            // holds the first of its parts alone.
+            const read = client.session.messages;
+            client.session.messages = mock(async () => {
+                await Bun.sleep(20);
+                const { data } = (await read()) as { data: { info: { id: string } }[] };
+                const parts = [{ type: "text", text: "No, indent" }];
+                const cut = (id: string) => (id === "native-correction" ? { parts } : {});
+                return { data: data.map((message) => ({ ...message, ...cut(message.info.id) })) };
+            }) as never;
+            stored("native-answer", Date.now(), "assistant");
+            const idling = idle();
+            // The checkpoint is in line a few turns behind its event.
+            for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
+            await prompt("native-correction", "No, indent with spaces.");
+            second.resolve(own());
+            await idling;
+            await Bun.sleep(20);
+            client.session.messages = read;
+            await idle();
+            expect(sent()).toEqual([
+                { id: "native-answer", role: "assistant", text: "Always return JSON." },
+                { id: "native-correction", role: "user", text: "No, indent with spaces." },
+            ]);
+        });
+
+        it.each<[string, string[], string[]]>([
+            ["holds", ["native-answer"], ["native-slow", "native-later"]],
+            ["does not hold yet", ["native-answer", "native-later"], ["native-slow"]],
+        ])("reads again a refused prompt that stood behind a checkpoint and that the store %s", async (when, first, second) => {
+            waitFor(LONG);
+            let offers = 0;
+            const refuse = () => ({ state: ++offers === 2 ? "queue_full" : "accepted" });
+            const { client, stored, prompt, updated, idle, offered } = unnamedHook(
+                undefined,
+                refuse,
+            );
+            const read = client.session.messages;
+            const missing = when === "holds" ? "" : "native-slow";
+            client.session.messages = mock(async () => {
+                const { data } = (await read()) as { data: { info: { id: string } }[] };
+                return { data: data.filter(({ info }) => info.id !== missing) };
+            }) as never;
+            stored("native-answer", Date.now(), "assistant");
+            const idling = idle();
+            for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
+            await prompt("native-slow");
+            // Another client's prompt, whose text is in the store alone.
+            stored("native-later", Date.now());
+            await updated(own());
+            await idling;
+            await Bun.sleep(20);
+            expect(offered()).toEqual([...first, "native-slow"]);
+            client.session.messages = read;
+            await idle();
+            expect(offered()).toEqual([...first, "native-slow", ...second]);
+        });
+
+        it("keeps its place in the transcript while another session has a prompt in hand", async () => {
+            waitFor(LONG);
+            const { hook, client, stored, updated, idle } = unnamedHook();
+            const parts = [{ type: "text", text: "Always return JSON." }];
+            await hook["chat.message"](
+                { sessionID: "another" },
+                { message: { id: "native-other", role: "user" }, parts },
+            );
+            await updated(own());
+            stored("native-answer", Date.now(), "assistant");
+            await idle();
+            await idle();
+            const reads = client.session.messages.mock.calls as unknown[][];
+            expect(reads.map(([request]) => request)).toMatchObject([
+                { query: { limit: undefined } },
+                { query: { limit: 32 } },
+            ]);
+            await hook.closeMemoryCapture();
+        });
+
+        it("lets a prompt go when its wait is over, and reads it at the next checkpoint", async () => {
+            waitFor(10);
+            const { prompt, updated, idle, offered } = unnamedHook();
+            await prompt("native-one");
+            await Bun.sleep(30);
+            await updated(own());
+            await Bun.sleep(20);
+            expect(offered()).toEqual([]);
+            await idle();
+            expect(offered()).toEqual(["native-one"]);
+        });
+
+        it("holds 64 prompts in hand, or 1 MiB, and lets a further one go at once", async () => {
+            const { prompt, updated, idle, offered } = unnamedHook();
+            // This one is let go, and leaves its room to those behind it.
+            await prompt("native-gone");
+            waitFor(LONG);
+            await prompt("native-large", "x".repeat(1024 * 1024 + 1));
+            const small = Array.from({ length: 65 }, (_, index) => `native-${index}`);
+            for (const id of small) await prompt(id);
+            await updated(own());
+            await Bun.sleep(100);
+            expect(offered()).toEqual(small.slice(0, 64));
+            await idle();
+            expect(offered().filter((id) => small.includes(id))).toEqual(small);
+            // The large one goes in fragments, under ids of their own.
+            expect(offered().length).toBeGreaterThan(66);
+        });
+
+        it("reads the store at a compaction too, and takes a message's age as it is then", async () => {
+            const { hook, stored, event, updated, offered } = unnamedHook();
+            const now = Date.now();
+            const clock = spyOn(Date, "now").mockReturnValue(now);
+            // At the naming both are young enough, the first by nothing.
+            stored("native-expired", now - CAPTURE_MAX_AGE_MS);
+            stored("native-in-time", now + 1 - CAPTURE_MAX_AGE_MS);
+            await updated(own());
+            expect(offered()).toEqual([]);
+            clock.mockReturnValue(now + 1);
+            await event("session.compacted", { sessionID: SESSION });
+            await hook.memoryCaptureDrain.settle();
+            expect(offered()).toEqual(["native-in-time"]);
+        });
+
+        it("offers what was let go once, at the first end of a turn behind the naming", async () => {
             const warn = spyOn(logger.sessionLog, "warn");
             const { prompt, updated, idle, offered } = unnamedHook();
             await prompt("native-one");
@@ -1086,55 +1306,11 @@ describe("eidnara hook", () => {
             expect(offered()).toEqual(["native-one", "native-two", "native-three"]);
         });
 
-        it("holds a later prompt behind those that wait, until a checkpoint has offered them all", async () => {
-            const { client, transcript, prompt, updated, idle, offered } = unnamedHook();
-            await prompt("native-one", "Indent with tabs.");
-            await updated(own());
-            await prompt("native-two", "No, indent with spaces.");
-            expect(offered()).toEqual([]);
-            // The transcript that this checkpoint reads was listed ahead of the third prompt.
-            const listing = Promise.withResolvers<unknown>();
-            const listed = { data: [...transcript] };
-            const list = client.session.messages;
-            client.session.messages = mock(() => listing.promise) as never;
-            const idling = idle();
-            for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
-            await prompt("native-three", "In Python alone.");
-            listing.resolve(listed);
-            await idling;
-            client.session.messages = list;
-            const inOrder = ["native-one", "native-two"];
-            expect(offered()).toEqual(inOrder);
-            await prompt("native-four");
-            expect(offered()).toEqual(inOrder);
-            await idle();
-            inOrder.push("native-three", "native-four");
-            expect(offered()).toEqual(inOrder);
-            await prompt("native-five");
-            expect(offered()).toEqual([...inOrder, "native-five"]);
-        });
-
-        it("holds a later prompt behind a checkpoint that the daemon did not accept", async () => {
-            let state = "disabled";
-            const { prompt, updated, idle, offered } = unnamedHook(undefined, () => ({ state }));
-            await prompt("native-one");
-            await updated(own());
-            await idle();
-            state = "accepted";
-            await prompt("native-two");
-            expect(offered()).toEqual(["native-one"]);
-            await idle();
-            expect(offered()).toEqual(["native-one", "native-one", "native-two"]);
-        });
-
         it("offers nothing that is older than the session, as a fork's copies of an agent's prompts are", async () => {
-            const { transcript, updated, idle, offered } = unnamedHook();
+            const { stored, updated, idle, offered } = unnamedHook();
             const created = Date.now() - 1000;
-            const stored = (id: string, at: number) => ({
-                info: { id, role: "user", sessionID: SESSION, time: { created: at } },
-                parts: [{ type: "text", text: "Always return JSON." }],
-            });
-            transcript.push(stored("native-copied", created - 1), stored("native-typed", created));
+            stored("native-copied", created - 1);
+            stored("native-typed", created);
             await updated({ ...own(), time: { created, updated: created } });
             await idle();
             expect(offered()).toEqual(["native-typed"]);
@@ -1178,6 +1354,12 @@ describe("eidnara hook", () => {
             ["without its folder", () => without("directory")],
             ["without its title", () => without("title")],
             ["without its times", () => without("time")],
+            ["without the time of its last change", () => ({ ...own(), time: { created: 1 } })],
+            ["created at no number", () => ({ ...own(), time: { created: NaN, updated: 1 } })],
+            ["created at infinity", () => ({ ...own(), time: { created: 1 / 0, updated: 1 } })],
+            ["without its id", () => without("id")],
+            ["with an empty project", () => ({ ...own(), projectID: "" })],
+            ["with an empty folder", () => ({ ...own(), directory: "" })],
             ["with an empty parent", () => ({ ...own(), parentID: "" })],
             ["with a parent that is no string", () => ({ ...own(), parentID: null })],
         ];

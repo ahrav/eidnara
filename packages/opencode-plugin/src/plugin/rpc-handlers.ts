@@ -854,6 +854,8 @@ export function registerRpcHandlers(
           }
         | undefined
     > => {
+        // A call would open a daemon route for the session that no later deletion closes.
+        if (liveSessionState.deletedSessions.has(sessionId)) return undefined;
         try {
             const [moduleStatus, memory] = await Promise.all([
                 loadRustSessionStatus(rustModeModuleClient, sessionId, dir),

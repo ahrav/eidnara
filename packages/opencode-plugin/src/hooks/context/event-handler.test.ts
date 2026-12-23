@@ -26,6 +26,7 @@ import {
     isOlderThanNewestResponse,
 } from "./event-handler";
 import { DEFAULT_CONTEXT_LIMIT, resolveContextLimit } from "./event-resolvers";
+import { createLiveSessionState, MAX_TRACKED_SESSIONS, recordSession } from "./live-session-state";
 import { closeReadOnlySessionDb } from "./read-session-db";
 import type { RawMessage } from "./read-session-raw";
 import { buildTrueRawTokenIndex } from "./read-session-true-raw-tokens";
@@ -235,6 +236,37 @@ describe("createEventHandler — a session's record", () => {
         deps.deletedSessions?.delete(info.id);
         await handle(type, { sessionID: info.id, info });
         expect(recorded()).toEqual(["parent-1", true, true]);
+    });
+
+    it.each([
+        ["Review the change", "eidnara-review", false],
+        ["eidnara-review", "Review the change", true],
+    ])("lets the first title, %s, say what the child is, and not %s behind it", async (first, later, internal) => {
+        const { deps, handle } = buildHarness();
+        const titled = (title: string) => ({
+            sessionID: "child-1",
+            info: { id: "child-1", parentID: "parent-1", title },
+        });
+        await handle("session.created", titled(first));
+        await handle("session.updated", titled(later));
+        expect(deps.internalChildSessions?.has("child-1")).toBe(internal);
+        expect(deps.subagentSessions?.has("child-1")).toBe(true);
+    });
+
+    it("forgets the child that was seen longest ago, in every store", async () => {
+        const live = createLiveSessionState();
+        const see = (id: string) =>
+            recordSession(live, id, { id, parentID: "parent-1", title: "eidnara-review" });
+        const known = (id: string) => [
+            live.sessionOrigins.peek(id),
+            live.subagentSessions.has(id),
+            live.internalChildSessions.has(id),
+        ];
+        for (let index = 0; index < MAX_TRACKED_SESSIONS; index++) see(`child-${index}`);
+        see("child-0");
+        see("one-more");
+        expect(known("child-0")).toEqual(["parent-1", true, true]);
+        expect(known("child-1")).toEqual([undefined, false, false]);
     });
 });
 

@@ -32,15 +32,16 @@ export interface LiveSessionState {
      */
     internalChildSessions: Set<string>;
     /**
-     * `subagentSessions` holds the ids of sessions created with a non-empty `parentID`,
-     * so hooks can skip main-session-only work without a persisted session record.
+     * `subagentSessions` holds the ids of sessions that a record of OpenCode's, from a read or an
+     * event, named with a non-empty `parentID`, so hooks can skip main-session-only work without a
+     * persisted session record.
      */
     subagentSessions: Set<string>;
     /**
      * `sessionOrigins` holds what OpenCode has said of a session: the id of its parent for a subagent's
      * session, and for the user's own, which has none, its creation time in epoch milliseconds. A
-     * session that is absent is not named yet, and memory capture, the map's one reader, offers none
-     * of its messages.
+     * session that is absent is not named yet: memory capture offers none of its stored messages, and
+     * `resolveSessionDirectory` takes its read for incomplete, which allows one more.
      */
     sessionOrigins: BoundedSessionMap<string | number>;
     /** The last 1,000 sessions deleted in this process; what comes in behind a deletion must not
@@ -60,6 +61,7 @@ function wholeSessionCreatedAt(session: Record<string, unknown>): number | undef
         session.directory !== "" &&
         typeof session.title === "string" &&
         typeof time?.created === "number" &&
+        Number.isFinite(time.created) &&
         typeof time.updated === "number"
         ? time.created
         : undefined;
@@ -67,10 +69,10 @@ function wholeSessionCreatedAt(session: Record<string, unknown>): number | undef
 
 /**
  * Records what OpenCode's record of a session, from a read or an event, says of it. One with a parent
- * is a subagent's and stays one, and one whose title carries the internal prefix is a hidden Eidnara
- * child as well. A missing `parentID` names the user's own session only in a whole record of this
- * very session. Any other record names nothing, and one of a session in `deletedSessions` says
- * nothing at all.
+ * is a subagent's and stays one. The record that first names the parent also says, by the prefix of
+ * its title, whether this is a hidden Eidnara child; a title that is changed later makes none and ends
+ * none. A missing `parentID` names the user's own session only in a whole record of this very session.
+ * Any other record names nothing, and one of a session in `deletedSessions` says nothing at all.
  */
 export function recordSession(
     state: Partial<
@@ -92,10 +94,12 @@ export function recordSession(
             sessionOrigins?.set(sessionId, createdAt);
         return { internalChild: false };
     }
+    const known = typeof sessionOrigins?.peek(sessionId) === "string";
     if (named) sessionOrigins?.set(sessionId, parentID);
     if (subagentSessions) addBoundedSession(subagentSessions, sessionId);
-    const internalChild =
-        typeof title === "string" && title.startsWith(INTERNAL_CHILD_TITLE_PREFIX);
+    const internalChild = known
+        ? internalChildSessions?.has(sessionId) === true
+        : typeof title === "string" && title.startsWith(INTERNAL_CHILD_TITLE_PREFIX);
     if (internalChild && internalChildSessions) addBoundedSession(internalChildSessions, sessionId);
     return { internalChild };
 }
@@ -103,9 +107,10 @@ export function recordSession(
 /** Bounds retained session IDs when deletion events are absent; matches the plugin's other per-session caps. */
 export const MAX_TRACKED_SESSIONS = 1000;
 
-/** Adds `sessionId` and drops the oldest entry once the set is full; `Set` iterates in insertion order. */
+/** Adds `sessionId`, or moves it to the end, and drops the first entry once the set is full. `Set`
+ * iterates in insertion order, so this one forgets as `BoundedSessionMap` does. */
 export function addBoundedSession(sessions: Set<string>, sessionId: string): void {
-    if (!sessions.has(sessionId) && sessions.size >= MAX_TRACKED_SESSIONS) {
+    if (!sessions.delete(sessionId) && sessions.size >= MAX_TRACKED_SESSIONS) {
         const oldest = sessions.values().next().value;
         if (oldest !== undefined) sessions.delete(oldest);
     }

@@ -66,7 +66,7 @@ export interface EventHandlerDeps {
      * `internalChildSessions` tracks `eidnara-` child sessions so transform and system-prompt hooks exempt them from the Eidnara pipeline.
      */
     internalChildSessions?: Set<string>;
-    /** `subagentSessions` records every session created with a non-empty `parentID`, in memory only. */
+    /** `subagentSessions` records every session that a record names with a non-empty `parentID`, in memory only. */
     subagentSessions?: Set<string>;
     /** What the session events say of each session; see `recordSession`. */
     sessionOrigins?: LiveSessionState["sessionOrigins"];
