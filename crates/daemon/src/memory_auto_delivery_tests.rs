@@ -18592,3 +18592,66 @@ async fn a_plan_the_kernel_committed_counts_for_the_sources_behind_it() {
         "the Kernel replaced the release day: {block}"
     );
 }
+
+/// A publication that can have moved no row is followed by no read of the
+/// Kernel, so a later source of the batch is frozen while the Kernel's
+/// readers are busy. One batch of a message that holds no memory and a
+/// statement; every Kernel reader is held once the batch is leased. The
+/// first source's empty plan commits through the writer, and the statement
+/// is frozen while the readers are still held: the submission returns ahead
+/// of their release.
+#[tokio::test]
+async fn a_later_source_is_frozen_while_the_kernels_readers_are_held() {
+    let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
+    waits(&handler, Duration::from_secs(1), Duration::from_millis(200));
+    let messages = [("m1", "user", "Thanks, that works."), ("m2", "user", HUGO)];
+    let jobs = enqueue(&handler, FIRST, "s1", &messages).await;
+    let (work, prompt) = issue(&handler, FIRST, "s1").await;
+    let decisions: Vec<Value> = prompt["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|message| {
+            let statement = json!({
+                "category": "PROJECT_RULES",
+                "content": "A project fact.",
+                "quote": message["text"],
+                "speaker": "user",
+            });
+            let memories = if message["text"] == HUGO {
+                vec![statement]
+            } else {
+                Vec::new()
+            };
+            json!({"message_id": message["id"], "memories": memories})
+        })
+        .collect();
+    let submission = json!({
+        "method": "memory.capture.submit",
+        "session_id": "s1",
+        "lease": work["lease"],
+        "model": work["model"],
+        "output": json!({"version": 1, "decisions": decisions}).to_string(),
+    });
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let held = Arc::new(std::sync::Barrier::new(2));
+    let holder = {
+        let (held, kernel) = (Arc::clone(&held), Arc::clone(&kernel));
+        std::thread::spawn(move || kernel.hold_readers_for_test(&held, Duration::from_secs(8)))
+    };
+    held.wait();
+    let started = Instant::now();
+    let answer = body(
+        handler
+            .handle_native_capture_submit(test_route(FIRST), &submission)
+            .await,
+    );
+    let elapsed = started.elapsed();
+    assert_eq!(answer["state"], "processed", "{answer}");
+    assert!(job_outcome(&store, &jobs[0]).0, "the empty plan commits");
+    assert!(
+        queue_row(&store, &jobs[1]).5.is_some() && elapsed < Duration::from_secs(5),
+        "the statement is frozen ahead of the readers' release: {elapsed:?}"
+    );
+    holder.join().unwrap();
+}

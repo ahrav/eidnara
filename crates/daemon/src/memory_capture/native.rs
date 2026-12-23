@@ -1858,10 +1858,17 @@ impl CaptureWork {
                         contested.extend(held.iter().flat_map(|memory| memory.contests.clone()));
                         // The offered rows the commit moved, its links' and others';
                         // where the states cannot be read, the rows its links and
-                        // contests name.
+                        // contests name. The read waits for a Kernel reader with no
+                        // deadline, so it is made only where a source is left to
+                        // freeze and the plan names a row its commit can have moved.
                         let offered = (plan.existing.iter()).chain(&plan.withheld);
                         let ids: Vec<String> = offered.map(|known| known.id.clone()).collect();
-                        let states = (self.kernel.kernel_store().ok())
+                        let names = |memory: &CapturedMemory| {
+                            memory.duplicate_of.is_some() || !memory.contests.is_empty()
+                        };
+                        let read = !waiting.is_empty()
+                            && (rows.clone().next().is_some() || held.iter().any(names));
+                        let states = (read.then(|| self.kernel.kernel_store().ok()).flatten())
                             .and_then(|kernel| kernel.object_states(&ids).ok());
                         let gone: Vec<String> = match states {
                             Some((_, states)) => (ids.into_iter().zip(states))
