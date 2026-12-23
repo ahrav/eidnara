@@ -461,22 +461,41 @@ async fn a_settled_direct_response_holds_its_decode_charges_until_it_publishes()
     host.stop().await;
 }
 
+const PANIC_CHILD_END: &str = "the last report of the child that panics";
+
 #[tokio::test(flavor = "current_thread")]
 async fn transform_panic_is_redacted_and_maps_to_wire_internal_error() {
     let child_name = format!(
         "{}::transform_panic_child",
         module_path!().split_once("::").unwrap().1,
     );
-    let child = tokio::process::Command::new(std::env::current_exe().unwrap())
+    let mut child = tokio::process::Command::new(std::env::current_exe().unwrap())
         .args(["--ignored", "--exact", &child_name, "--nocapture"])
         .env(PANIC_CHILD_ENV, "1")
         .kill_on_drop(true)
+        .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
         .unwrap();
+    // The diagnostic is a report of the log's writer, and a process that ends drops a report that is still queued.
+    // The child stays until its last report is read here, and the writer's queue keeps the diagnostic ahead of it.
+    let mut log = tokio::io::BufReader::new(child.stderr.take().unwrap());
+    let mut stderr = String::new();
+    watchdog(async {
+        while !stderr.ends_with(&format!("{PANIC_CHILD_END}\n")) {
+            if tokio::io::AsyncBufReadExt::read_line(&mut log, &mut stderr)
+                .await
+                .unwrap()
+                == 0
+            {
+                break;
+            }
+        }
+    })
+    .await;
+    // `wait_with_output` closes the child's standard input first.
     let output = watchdog(child.wait_with_output()).await.unwrap();
-    let stderr = String::from_utf8_lossy(&output.stderr);
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "child failed:\n{stdout}\n{stderr}");
     assert!(stdout.contains("1 passed"), "the exact child test must run");
@@ -526,6 +545,9 @@ async fn transform_panic_child() {
     assert_eq!(ingress_available(), ingress_baseline);
     assert!(host.core.bindings.lock().unwrap().by_route.is_empty());
     host.stop().await;
+    // The process stays until its parent has read this report: an exit drops what the writer has still queued.
+    reportln!("{PANIC_CHILD_END}");
+    let _ = std::io::stdin().read_line(&mut String::new());
 }
 
 /// The transport's own `handle` starts source capture after it settles the response: a capture-enabled native pass publishes its user text, and the slot and charge return.

@@ -1178,3 +1178,65 @@ fn a_start_whose_cleanup_stop_gets_no_answer_reports_the_daemon_it_started_as_ru
         "{stopped}"
     );
 }
+
+/// A data root that turns insecure behind a command's first look at it is refused by the command's later check of its
+/// namespace in the root's own words. A gate holds `start` and `restart` ahead of that check, under a running daemon,
+/// while the root gets a group's write bit: each answers `unavailable` with `data_dir_insecure` and
+/// `secure_data_directory`, names the root in one line of standard error and commits nothing, and the daemon still
+/// stands. A check that drops its error answers `wedged` with nothing on standard error. With the group's write bit
+/// on the managed directory beneath the root instead, each keeps `wedged` and names that directory: a check that lets
+/// the root's refusal alone through answers `already_running` there, or goes on to its stop.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_root_that_turns_insecure_ahead_of_the_namespace_check_is_refused_in_its_own_words() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mut host = TestHost::start("healthy").await;
+    let root = host.root.path().to_path_buf();
+    let gate = gate_in(&root);
+    let gated = [
+        ("EIDNARA_NAMESPACE_CHECK_GATE", gate.to_str().expect("gate")),
+        DevPayload::ENV,
+    ];
+    let payload = DevPayload::new();
+    let set_mode = |directory: &Path, mode| {
+        let mode = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(directory, mode).expect("its mode");
+    };
+    let managed = root.join("eidnara");
+    let refused = ["unavailable", "data_dir_insecure", "secure_data_directory"];
+    let wedged = ["wedged", "wedged", "inspect_daemon_process"];
+    for (directory, words, args) in [
+        (&root, refused, &["start"][..]),
+        (&root, refused, &payload.restart()),
+        (&managed, wedged, &["start"][..]),
+        (&managed, wedged, &payload.restart()),
+    ] {
+        let mut command = host_command(&root, args, &gated)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("the command starts");
+        let held = hold_at(&gate, &mut command);
+        set_mode(directory, 0o775);
+        drop(held);
+        let output = command.wait_with_output().expect("the command ends");
+        set_mode(directory, 0o700);
+        let result: Value = serde_json::from_slice(&output.stdout).expect("one JSON line");
+        let answered = ["state", "reason", "remediation"].map(|word| result[word].as_str());
+        assert_eq!(
+            (output.status.code(), answered),
+            (Some(1), words.map(Some)),
+            "{args:?}: {result}"
+        );
+        if args[0] == "restart" {
+            assert_no_effects(&result);
+        }
+        let told = String::from_utf8(output.stderr).expect("standard error is UTF-8");
+        assert!(
+            told.contains(&format!(" at {}: ", directory.display())) && told.lines().count() == 1,
+            "{args:?}: {told:?}"
+        );
+    }
+    assert_resumed_and_running(&mut host);
+}
