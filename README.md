@@ -47,6 +47,11 @@ sessions, and a long session keeps working inside its context window.
   drops spent tool output with `eidnara_reduce`. Setting `compaction.enabled` to `false` stops Eidnara's folding and
   leaves the memory layer on; the harness's own compaction then runs as its settings stand, and
   [Turning Eidnara off](#turning-eidnara-off) lists the settings Eidnara changes.
+  While Eidnara folds a Pi session, `/compact` removes the turns that are already folded or is cancelled, and
+  instructions typed after it are not used. A warning then says so where Pi has an interface; its print and JSON
+  modes show none. No warning comes where Pi refuses the command ("Nothing to compact", "Already compacted"),
+  where it is interrupted, or where Pi compacts by itself and uses the instructions, as it can after a request
+  Eidnara could not fold.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
   Text is redacted for secrets before it is stored. Eidnara's model calls go through the harness's own provider and
   credentials.
@@ -157,6 +162,10 @@ What a fresh install does:
   it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its
   `eidnara_search`, `eidnara_memory`, and `eidnara_note` tools refuse to run. When Eidnara compaction is on, its
   passes still reach the daemon. While memory is on, Pi with a UI shows a warning about it once per process.
+- An OpenCode session has no project under the same rule when its directory is the home directory or lies in a Git
+  repository that starts there. Eidnara is then off for that directory: it keeps no memory, manages no context, and
+  its tools refuse to run. At the first message the OpenCode TUI shows a warning that names the setting and its
+  file, once per process; a host with no TUI has the warning in the plugin log alone, and a memory command typed there is answered the same way. A headless run of one of those commands prints why it did not run and exits 1.
 - Memory extraction reads captured turns with the summarizer model alone. Until one is configured, captured turns
   wait in the queue, where a later turn can drop one that waited over seven days; the status names `eidnara setup`.
 - Context management starts once a summarizer model is configured (`history_summarizer.model`, which
@@ -234,6 +243,15 @@ a long file can cost more input than the whole memory budget. A user config `"pr
 the block out. An existing session gets the frame line at its next composition of the session-start message: the start
 of a new session or a session's next HARD fold. The daemon reads `project_docs.files` when a session's route binds, so
 an edited or emptied list reaches an open session after its harness process restarts, at its next composition.
+
+A session starts without the `<project-memory>` block when the memory store opens but this build cannot use the Kernel
+store (one of another baseline, or a foreign or corrupt one); context management keeps running. The first request that
+goes without the block for it brings a notice naming `kernel_unavailable: store_unsupported`: in the OpenCode TUI at
+once, one for each plugin instance, and in Pi with a UI at the end of the turn, one per process. The plugin log has it
+too, and a headless run has it there alone; with `memory.auto_inject.enabled` off there is no notice. The daemon log,
+`$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, has the cause in its `kernel store open failed` line. Section 5 of
+[`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) describes backup, restore, and how to begin
+again with an empty store.
 
 ## Model calls Eidnara adds
 

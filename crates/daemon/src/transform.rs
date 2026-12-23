@@ -657,6 +657,20 @@ fn freeze_project_memory(meta: &mut ModuleMeta, ctx: &ProducerContext<'_>) -> bo
     true
 }
 
+/// Follows the pass's own read while no block is composed. A withheld read renders nothing and has
+/// no revision, so a change of its verdict asks for no fold: without this a session whose first pass
+/// met a store still opening would report it as opening until its next fold.
+fn follow_withheld_read(meta: &mut ModuleMeta, ctx: &ProducerContext<'_>) {
+    let read = ctx.project_memory_composition();
+    if matches!(
+        meta.project_memory,
+        Some(ProjectMemoryComposition::Withheld { .. })
+    ) && matches!(read, Some(ProjectMemoryComposition::Withheld { .. }))
+    {
+        meta.project_memory = read;
+    }
+}
+
 /// A history segment end anchor: the bare mid of the segment's end block and its `sequence`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct BoundaryAnchor {
@@ -1542,7 +1556,8 @@ pub struct TransformResponse {
         deserialize_with = "crate::deserialize_nullable"
     )]
     pub boundary: Option<Option<BoundaryAnchor>>,
-    /// The project-memory composition the served m0 was frozen with; absent until the first HARD and when memory is disabled.
+    /// The project-memory composition the served m0 was frozen with; while that read is withheld,
+    /// the verdict of the latest pass. Absent until the first HARD and when memory is disabled.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub project_memory: Option<ProjectMemoryComposition>,
     /// The module omits `descent_edge_id` on ordinary, subagent, defer-only protocol-error, and pending-build-skew responses.
@@ -3118,6 +3133,7 @@ fn apply_additive_only(
         meta.last_serializer_profile = req.serializer_profile.clone();
     }
     apply_scheduler_meta(&mut meta, &scheduler_outcome);
+    follow_withheld_read(&mut meta, ctx);
 
     let compose_started_at = Instant::now();
     let mut commit_history_segment_max_seq = None;
@@ -4416,6 +4432,7 @@ fn apply_once(
         meta.last_serializer_profile = req.serializer_profile.clone();
     }
     apply_scheduler_meta(&mut meta, &scheduler_outcome);
+    follow_withheld_read(&mut meta, ctx);
 
     let revert_unreconciled = matches!(
         coverage.resolved.resolution,
@@ -14210,6 +14227,50 @@ pub(crate) mod tests {
             assert_eq!(
                 store.load("withheld-memory").unwrap().meta.project_memory,
                 withheld.project_memory
+            );
+        }
+    }
+
+    /// A withheld read asks for no fold, so a store that was still opening at the first pass is
+    /// reported as what it became only when the record follows the later passes. Both engines
+    /// serve the same messages meanwhile. The plugins read this JSON.
+    #[test]
+    fn a_withheld_verdict_follows_the_latest_pass_while_no_block_is_composed() {
+        use crate::kernel_routes::{KernelOutcome, UnavailableReason};
+        let withheld = |reason| {
+            Some(CanonicalMemoryRead::Withheld(KernelOutcome::unavailable(
+                reason,
+            )))
+        };
+        let request = req(
+            "withheld-verdict",
+            "cfg",
+            vec![item("u1", 1, "live prompt")],
+        );
+        for eidnara_folds in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+            ctx.fold_authority.eidnara_folds = eidnara_folds;
+            ctx.project_memory = withheld(UnavailableReason::StoreStarting);
+            let opening = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(opening.action, "HARD");
+            assert_eq!(
+                serde_json::to_value(&opening.project_memory).unwrap(),
+                json!({ "kind": "withheld", "state": "unavailable:store_starting" })
+            );
+
+            ctx.project_memory = withheld(UnavailableReason::StoreUnsupported);
+            let refused = transform(&store, &request, &ctx).unwrap();
+            assert_ne!(refused.action, "HARD");
+            assert_eq!(served_bytes(&refused), served_bytes(&opening));
+            assert_eq!(
+                serde_json::to_value(&refused.project_memory).unwrap(),
+                json!({ "kind": "withheld", "state": "unavailable:store_unsupported" })
+            );
+            assert_eq!(
+                store.load("withheld-verdict").unwrap().meta.project_memory,
+                refused.project_memory
             );
         }
     }

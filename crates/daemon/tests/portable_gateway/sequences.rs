@@ -33,7 +33,7 @@ use std::fmt;
 use portable_conformance::{
     BindCall, BindExpect, CloseCall, CorrectStatement, FindCall, FindExpect, KeyRef, Memory,
     NO_BINDING, Provider, ProviderError, PutStatement, ReadCall, ReadExpect, RetireStatement, Sent,
-    Statement, Step, StoreState, Stored, UNWRITTEN_KEY, WorkspaceStatement,
+    Statement, Step, StoreState, Stored, UNWRITTEN_KEY, WorkspaceStatement, ahead_revision,
 };
 use portable_contract::{
     BindBody, BindRequest, Coverage, DEADLINE_MS, FindBody, FindRequest, HANDLE_BYTES, KEY_BYTES,
@@ -763,8 +763,11 @@ impl Side<'_> {
             }
             KeyRef::Ahead(memory) => {
                 let Stored { key, revision } = latest(memory);
-                let ahead = (revision.checked_add(1)).filter(|&next| next <= MAX_REVISION);
-                (key, ahead.unwrap_or(MAX_REVISION - 1))
+                let held: Vec<u64> = self.pairs[memory]
+                    .iter()
+                    .map(|pair| pair.revision)
+                    .collect();
+                (key, ahead_revision(revision, &held))
             }
         };
         let request_id = self.request_id();

@@ -4,6 +4,8 @@ import { isAbsolute, relative, sep } from "node:path";
 import type { EidnaraConfig } from "@eidnara/opencode/config/schema/eidnara";
 import { DEFAULT_PROTECTED_TAGS } from "@eidnara/opencode/features/context/defaults";
 import {
+    DEFAULT_CACHE_TTL_MS,
+    parseCacheTtlMs,
     resolveCacheTtl,
     resolveExecuteThreshold,
 } from "@eidnara/opencode/hooks/context/event-resolvers";
@@ -15,6 +17,8 @@ import {
 } from "@eidnara/opencode/hooks/context/transform-pass-fields";
 import type { promptSurfaceWireFields } from "@eidnara/opencode/shared/prompt-surface-runtime";
 import type { WindowGeometryResult } from "@eidnara/opencode/shared/window-geometry";
+
+import type { PiBranchReader } from "./pi-branch";
 
 type Json = Record<string, unknown>;
 
@@ -32,6 +36,8 @@ export interface PiPassFieldsArgs {
     /** When the response at `index` in `messages` finished streaming, or `undefined` when unknown. */
     completedAtMs(index: number): number | undefined;
     now: number;
+    /** When Pi last refreshed the prompt cache behind the latest answer: {@link cacheWarmedAt}. */
+    cacheWarmedAtMs?: number;
     /** The session's working directory beneath the project root, from {@link projectRelativeDirectory}. */
     workingDirectory?: string;
 }
@@ -53,6 +59,54 @@ export function projectRelativeDirectory(projectRoot: string, cwd: string): stri
     }
     if (isAbsolute(beneath) || beneath.split(sep).includes("..")) return undefined;
     return beneath.split(sep).join("/");
+}
+
+/** The entries {@link cacheWarmedAt} reads at most. */
+const MAX_REFRESH_WALK = 256;
+
+/**
+ * When Pi last sent the latest request again to keep its prompt cache alive (Pi's `cacheWarming`):
+ * the time of the newest `cache_warm` usage entry behind the branch's latest answer. `undefined`
+ * where there is none, where an entry behind it changed what Pi sends (a compaction, a context
+ * edit, a branch summary, another model or thinking level), and past {@link MAX_REFRESH_WALK}
+ * entries.
+ */
+export function cacheWarmedAt(reader: PiBranchReader): number | undefined {
+    let id = reader.getLeafId();
+    for (let read = 0; id && read < MAX_REFRESH_WALK; read += 1) {
+        const entry = reader.getEntry(id);
+        if (!entry) return undefined;
+        switch (entry.type) {
+            case "usage":
+                if (entry.kind === "cache_warm") return Date.parse(entry.timestamp);
+                break;
+            case "message":
+                if (entry.message.role === "assistant") return undefined;
+                break;
+            case "custom":
+            case "custom_message":
+            case "label":
+            case "session_info":
+                break;
+            default:
+                return undefined;
+        }
+        id = entry.parentId;
+    }
+    return undefined;
+}
+
+/**
+ * The cache lifetime a pass sends. The daemon counts it from its own last pass and rebuilds the
+ * front of the request once it is over, since a cache that has expired is lost anyway. A refresh by
+ * Pi within that lifetime suggests that the cache is still there, so this one pass sends `never`.
+ */
+function passCacheTtl(args: PiPassFieldsArgs): string {
+    const configured = resolveCacheTtl(args.config.cache_ttl, args.modelKey ?? undefined);
+    if (args.cacheWarmedAtMs === undefined) return configured;
+    const age = args.now - args.cacheWarmedAtMs;
+    const lifetime = parseCacheTtlMs(configured) ?? DEFAULT_CACHE_TTL_MS;
+    return age >= 0 && age <= lifetime ? "never" : configured;
 }
 
 function count(value: unknown): number {
@@ -127,7 +181,7 @@ export function piPassFields(args: PiPassFieldsArgs): Record<string, unknown> {
             clear_reasoning_age: config.clear_reasoning_age ?? 50,
             terse_text_compression_enabled: config.terse_text_compression?.enabled === true,
             terse_text_compression_min_chars: config.terse_text_compression?.min_chars ?? 500,
-            cache_ttl: resolveCacheTtl(config.cache_ttl, modelKey ?? undefined),
+            cache_ttl: passCacheTtl(args),
             is_subagent: false,
             working_directory: args.workingDirectory,
             tool_present: args.reduceRegistered,
