@@ -72,7 +72,9 @@ for the other harnesses only.
 project configuration, configuration conflicts, the log file, history_summarizer
 dumps, and the `readiness.storage` check of the managed daemon for the CLI's
 data directory. That line appears only when the daemon answers its readiness
-probe, so a missing line means storage was not checked. A failing check makes
+probe. For a daemon that runs and gives no report in five seconds a warning
+stands in its place, `readiness.transport` with `host_status_unobserved`; with
+neither line, storage was not checked. A failing check makes
 doctor exit 1, and a harness configured with `host.connection_file` reports the
 check as not run. One `doctor` run observes the daemon once for every harness.
 It writes nothing. `doctor --force` repairs
@@ -91,9 +93,9 @@ configuration only, and what it repairs depends on the harness:
   folds still runs. With `enabled: false`, doctor runs no conflict detection
   and `--force` changes none of these settings.
 - Pi: adds the missing `npm:@eidnara/pi` package entry and writes a missing
-  default `eidnara.jsonc`.
+  `eidnara.jsonc`, which names no setting.
 - OMP: enables the plugin when OMP has it installed but disabled, writes a
-  missing default `eidnara.jsonc`, and turns off `compaction.enabled` while
+  missing `eidnara.jsonc` in the same way, and turns off `compaction.enabled` while
   Eidnara compaction is on and `memory.backend` while Eidnara memory is on.
   `--force` leaves both as found on an OMP without a version or older than
   17.1.7, under the same `PI_CONFIG_FILES` and `.omp/config.yml` check setup
@@ -147,6 +149,31 @@ policy.
 Exit code `0` means the v1 result has `ok: true`. Exit code `1` means an
 operational lifecycle failure. Exit code `2` means invalid CLI arguments and
 does not invoke lifecycle policy.
+
+While the daemon runs, `status` and `doctor` ask it for its own report. When none
+comes in five seconds they print `running (no report)` and the warning
+`host_status_unobserved`, and the exit code stays `0`: the daemon holds its
+locks, and nothing more is known. With `--json` the object keeps `ok: true` and
+`reason: "healthy"`, which then rest on the locks and the lifecycle record alone.
+A script that needs the daemon's own report looks in `checks` for
+`readiness.transport` with status `warn` and reason `host_status_unobserved`.
+
+A daemon that works can miss the question too, when it is busy or when its
+clients hold all five of its connections. Run the command again, and check
+whether your sessions still get answers from Eidnara. If they do, close one
+harness and try once more.
+
+If no session gets an answer, quit the harnesses and run `eidnara daemon stop`.
+It asks the daemon itself, so with one that hangs it can fail with
+`shutdown_timeout`, and Eidnara has no other command that ends it. To end the
+process by hand, find the process that holds the lock on
+`.eidnara-coordination/lifetime.lock` under the data directory. On Linux,
+`lslocks --notruncate --output PID,TYPE,MODE,PATH` lists it as the `FLOCK` row
+with mode `WRITE` and that path. Confirm that its command line is
+`eidnara-host serve`. A daemon of another data directory has the same command
+line, and neither that line nor its environment names the directory. Do not go by
+the `pid` in `eidnara/run/host-lifecycle.json` alone: the daemon wrote it
+earlier, and the number can belong to another process by now.
 
 ## Review inspection
 

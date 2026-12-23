@@ -622,12 +622,12 @@ describe("parseDaemonResult", () => {
     });
 
     test("unavailable admits the reasons the binary pairs with an unresolved data root", () => {
-        const withReason = (reason: string, remediation: string | null) =>
+        const withReason = (reason: string, remediation: string | null, state = "unavailable") =>
             JSON.stringify(
                 validResult({
                     command: "start",
                     ok: false,
-                    state: "unavailable",
+                    state,
                     reason,
                     remediation,
                     readiness: null,
@@ -636,6 +636,8 @@ describe("parseDaemonResult", () => {
             );
         for (const [reason, remediation] of [
             ["no_data_dir", "set_data_directory"],
+            ["data_dir_too_long", "set_data_directory"],
+            ["data_dir_insecure", "secure_data_directory"],
             ["harness_unavailable", "restart_with_supported_harness"],
             ["harness_unavailable", null],
             ["internal_error", "report_bug"],
@@ -643,10 +645,23 @@ describe("parseDaemonResult", () => {
             const parsed = parseDaemonResult(withReason(reason, remediation));
             expect(parsed.state).toBe("unavailable");
             expect(parsed.reason).toBe(reason);
+            expect(parsed.remediation).toBe(remediation);
+        }
+        for (const [reason, remediation] of [
+            ["data_dir_too_long", "set_data_directory"],
+            ["data_dir_insecure", "secure_data_directory"],
+        ] as const) {
+            expect(() => parseDaemonResult(withReason(reason, remediation, "stopped"))).toThrow(
+                /state contradicts the selected reason/,
+            );
         }
         expect(() => parseDaemonResult(withReason("not_running", "run_daemon_start"))).toThrow(
             ContractViolation,
         );
+        // This reason pins no state of its own, so the list of `unavailable` alone refuses it.
+        expect(() =>
+            parseDaemonResult(withReason("native_payload_missing", "install_native_payload")),
+        ).toThrow(/unavailable is legal only with/);
     });
 
     test("a successful verdict must be one its command can produce", () => {

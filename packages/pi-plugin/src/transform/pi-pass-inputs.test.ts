@@ -2,11 +2,17 @@ import { describe, expect, it } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
 import { promptSurfaceWireFields } from "@eidnara/opencode/shared/prompt-surface-runtime";
 
 import { resolvePiWindowGeometry } from "../pi-context-limit";
-import { piPassFields, projectRelativeDirectory } from "./pi-pass-inputs";
+import {
+    cacheWarmedAt,
+    type PiPassFieldsArgs,
+    piPassFields,
+    projectRelativeDirectory,
+} from "./pi-pass-inputs";
 
 type Json = Record<string, unknown>;
 
@@ -23,6 +29,7 @@ function assistant(stopReason: string, usage: Json, timestamp: number): Json {
 function fields(
     messages: Json[],
     completedAtMs: (index: number) => number | undefined = () => undefined,
+    more: Partial<PiPassFieldsArgs> = {},
 ) {
     return piPassFields({
         config,
@@ -36,6 +43,7 @@ function fields(
         messages,
         completedAtMs,
         now: 2_000,
+        ...more,
     });
 }
 
@@ -191,5 +199,69 @@ describe("Pi pass capability fields", () => {
         });
         expect(sent.tool_present).toBe(reduce);
         expect(sent.todo_tool_present).toBe(todo);
+    });
+});
+
+describe("Pi pass cache lifetime", () => {
+    const MINUTE = 60_000;
+    const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
+    const usage = { ...zero, cost };
+
+    it.each([
+        ["5m", undefined, "5m"],
+        ["5m", 5 * MINUTE, "never"],
+        ["5m", 5 * MINUTE + 1, "5m"],
+        ["5m", -1, "5m"],
+        ["1h", 59 * MINUTE, "never"],
+        // The daemon takes five minutes for a lifetime it cannot parse.
+        ["soon", 5 * MINUTE, "never"],
+        ["soon", 5 * MINUTE + 1, "soon"],
+    ] as const)("sends %p, with a refresh %p ms ago, as %p", (cache_ttl, ago, sent) => {
+        const now = 100 * MINUTE;
+        const cacheWarmedAtMs = ago === undefined ? undefined : now - ago;
+        const more = { config: { ...config, cache_ttl }, now, cacheWarmedAtMs };
+        expect(fields([], undefined, more).cache_ttl).toBe(sent);
+    });
+
+    it("takes the newest refresh behind the latest answer", () => {
+        const manager = SessionManager.inMemory("/project");
+        const append = (message: Json) => manager.appendMessage(message as never);
+        const spend = (kind: string) => manager.appendUsage(kind, "faux", "faux-model", usage);
+        expect(cacheWarmedAt(manager)).toBeUndefined();
+        append({ role: "user", content: "run the tests", timestamp: 1 });
+        append(assistant("toolUse", usage, 2));
+        spend("other");
+        expect(cacheWarmedAt(manager)).toBeUndefined();
+        spend("cache_warm");
+        const newest = spend("cache_warm");
+        newest.timestamp = "2026-12-22T19:00:00.000Z";
+        append({ role: "toolResult", toolCallId: "c", toolName: "t", content: [], timestamp: 3 });
+        manager.appendCustomEntry("note", {});
+        expect(cacheWarmedAt(manager)).toBe(Date.parse("2026-12-22T19:00:00.000Z"));
+        append(assistant("stop", usage, 4));
+        append({ role: "user", content: "and now", timestamp: 5 });
+        expect(cacheWarmedAt(manager)).toBeUndefined();
+    });
+
+    it.each([
+        ["a compaction", (m: SessionManager, kept: string) => m.appendCompaction("s", kept, 1)],
+        ["a context edit", (m: SessionManager, kept: string) => m.appendContextEdit(kept, null)],
+        ["a branch summary", (m: SessionManager) => m.branchWithSummary(m.getLeafId(), "s")],
+        ["another model", (m: SessionManager) => m.appendModelChange("faux", "other")],
+        ["another thinking level", (m: SessionManager) => m.appendThinkingLevelChange("high")],
+        [
+            "more entries than it reads",
+            (m: SessionManager) => {
+                for (let n = 0; n < 256; n += 1) m.appendCustomEntry("note", {});
+            },
+        ],
+    ] as const)("takes no refresh from before %s", (_, append) => {
+        const manager = SessionManager.inMemory("/project");
+        const answer = manager.appendMessage(assistant("stop", usage, 1) as never);
+        const warmed = manager.appendUsage("cache_warm", "faux", "faux-model", usage);
+        expect(cacheWarmedAt(manager)).toBe(Date.parse(warmed.timestamp));
+        append(manager, answer);
+        manager.appendMessage({ role: "user", content: "on", timestamp: 2 } as never);
+        expect(cacheWarmedAt(manager)).toBeUndefined();
     });
 });

@@ -134,7 +134,7 @@ pub async fn run(
                             interval = IDLE_INTERVAL;
                         }
                     }
-                    Err(error) => eprintln!("daemon: verifier pass failed: {error}"),
+                    Err(error) => reportln!("daemon: verifier pass failed: {error}"),
                 },
             }
         }

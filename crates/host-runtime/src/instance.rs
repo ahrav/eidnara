@@ -43,12 +43,16 @@ impl ConnectionKey {
 pub enum InstanceError {
     UnsupportedPlatform,
     NoDataDir,
+    /// `XDG_DATA_HOME` is set to this value, which is not an absolute path.
+    DataHomeNotAbsolute(std::ffi::OsString),
+    /// The setup socket's path under this data root does not fit a Unix socket address.
+    DataDirTooLong(PathBuf),
     Io {
         op: &'static str,
         path: PathBuf,
         source: io::Error,
     },
-    /// The runtime directory, lock, or publication failed a security check.
+    /// A directory, lock, or publication failed a security check; `path` is the refused entry itself.
     Insecure {
         what: &'static str,
         path: PathBuf,
@@ -73,7 +77,15 @@ impl fmt::Display for InstanceError {
             ),
             Self::NoDataDir => write!(
                 f,
-                "no data directory: set XDG_DATA_HOME, HOME, or an explicit override"
+                "no data directory: set XDG_DATA_HOME or HOME to an absolute path"
+            ),
+            Self::DataHomeNotAbsolute(value) => {
+                write!(f, "XDG_DATA_HOME={value:?} is not an absolute path")
+            }
+            Self::DataDirTooLong(path) => write!(
+                f,
+                "data directory {path:?} is {} bytes long; the daemon's setup socket allows at most {MAX_DATA_DIR_LEN} bytes",
+                path.as_os_str().len()
             ),
             Self::Io { op, path, source } => {
                 write!(f, "instance {op} failed for {}: {source}", path.display())
@@ -117,9 +129,10 @@ pub(crate) fn io_err(op: &'static str, path: &Path, source: rustix::io::Errno) -
 }
 
 /// Resolves the data root: an absolute override, else the default root the environment
-/// implies. A relative override is refused because the setup socket path derives from it.
+/// implies. A relative override is refused because the setup socket path derives from it,
+/// and so is a root under which that path does not fit a socket address.
 pub fn data_dir_path(data_dir_override: Option<&Path>) -> Result<PathBuf, InstanceError> {
-    match data_dir_override {
+    let root = match data_dir_override {
         // The setup socket path uses this directory; `ConnectionInfo::validate` rejects relative `setup_socket` paths.
         Some(dir) if !dir.is_absolute() => Err(InstanceError::Insecure {
             what: "data directory override is not absolute",
@@ -130,7 +143,12 @@ pub fn data_dir_path(data_dir_override: Option<&Path>) -> Result<PathBuf, Instan
             xdg_data_home: std::env::var_os("XDG_DATA_HOME"),
             home: std::env::var_os("HOME"),
         }),
+    }?;
+    // Joining the empty path ends the root in one separator, as the setup socket's path does.
+    if root.join("").as_os_str().len() > MAX_DATA_DIR_LEN + 1 {
+        return Err(InstanceError::DataDirTooLong(root));
     }
+    Ok(root)
 }
 
 /// The two environment values the default data root is derived from, named so a caller
@@ -140,20 +158,15 @@ struct DataRootEnv {
     home: Option<std::ffi::OsString>,
 }
 
-/// The data root implied by the environment: an absolute `XDG_DATA_HOME` wins, then
-/// `$HOME/.local/share` for an absolute `HOME`. A relative or empty value is ignored rather
-/// than joined to the working directory.
+/// The data root implied by the environment: `XDG_DATA_HOME` where it is set, else
+/// `$HOME/.local/share` for an absolute `HOME`. A set value that is not an absolute path is
+/// refused, the empty one included: a fallback would act on the installed product's root.
 fn default_data_root(env: DataRootEnv) -> Result<PathBuf, InstanceError> {
-    fn absolute(value: std::ffi::OsString) -> Option<PathBuf> {
-        let path = PathBuf::from(value);
-        path.is_absolute().then_some(path)
-    }
-    match env.xdg_data_home.and_then(absolute) {
-        Some(dir) => Ok(dir),
-        None => match env.home.and_then(absolute) {
-            Some(home) => Ok(home.join(".local").join("share")),
-            None => Err(InstanceError::NoDataDir),
-        },
+    match (env.xdg_data_home, env.home.map(PathBuf::from)) {
+        (Some(value), _) if Path::new(&value).is_absolute() => Ok(value.into()),
+        (Some(value), _) => Err(InstanceError::DataHomeNotAbsolute(value)),
+        (None, Some(home)) if home.is_absolute() => Ok(home.join(".local").join("share")),
+        (None, _) => Err(InstanceError::NoDataDir),
     }
 }
 
@@ -163,6 +176,15 @@ pub const MANAGED_DIR_NAME: &str = "eidnara";
 /// The runtime-directory segment under the managed subtree, holding the
 /// publication and lock files.
 pub const RUNTIME_DIR_NAME: &str = "run";
+
+/// The daemon's setup socket inside the runtime directory.
+pub(crate) const SETUP_SOCKET_NAME: &str = "setup.sock";
+
+/// The longest data root, in bytes and without a trailing separator, whose setup socket path fits a Unix socket
+/// address with its closing NUL: 84 bytes on Linux.
+const MAX_DATA_DIR_LEN: usize = size_of::<libc::sockaddr_un>()
+    - std::mem::offset_of!(libc::sockaddr_un, sun_path)
+    - (MANAGED_DIR_NAME.len() + RUNTIME_DIR_NAME.len() + SETUP_SOCKET_NAME.len() + "///\0".len());
 
 /// Resolves `${dataDir}/eidnara`: the replaceable managed subtree that
 /// holds the runtime directory, the lifecycle root, and module storage.
@@ -474,7 +496,8 @@ pub(crate) fn open_secure_dir_existing(dir_path: &Path) -> Result<Option<OwnedFd
         .map_err(|e| io_err("open_anchor", dir_path, e))?
         .ok_or_else(|| InstanceError::Insecure {
             what: "managed directory ancestor",
-            path: dir_path.to_path_buf(),
+            // The refused anchor itself: the file system's root.
+            path: dir_path.components().take(1).collect(),
         })?;
     let mut walked = if dir_path.is_absolute() {
         PathBuf::from("/")
@@ -535,7 +558,7 @@ pub(crate) fn secure_runtime_dir(dir_path: &Path) -> Result<OwnedFd, InstanceErr
         .map_err(|e| io_err("open_anchor", dir_path, e))?
         .ok_or_else(|| InstanceError::Insecure {
             what: "runtime directory ancestor",
-            path: dir_path.to_path_buf(),
+            path: dir_path.components().take(1).collect(),
         })?;
     let mut walked = if dir_path.is_absolute() {
         PathBuf::from("/")
@@ -1045,6 +1068,26 @@ mod tests {
         assert_eq!(dir, root.path().join("eidnara").join("run"));
     }
 
+    /// The standard library's own address of a socket path is the oracle: the longest accepted root fits it, and one
+    /// byte more does not: a root of as many characters as the bound has bytes, and the longest behind two separators.
+    #[test]
+    fn the_longest_data_root_is_the_longest_whose_setup_socket_has_an_address() {
+        use std::os::unix::net::SocketAddr;
+
+        let socket = |root: &Path| root.join("eidnara/run/setup.sock");
+        let longest = PathBuf::from(format!("/{}", "x".repeat(MAX_DATA_DIR_LEN - 1)));
+        for root in [longest.clone(), longest.join("")] {
+            assert_eq!(data_dir_path(Some(&root)).expect("an accepted root"), root);
+            assert!(SocketAddr::from_pathname(socket(&root)).is_ok());
+        }
+        let longer = PathBuf::from(format!("/{}é", "x".repeat(MAX_DATA_DIR_LEN - 2)));
+        for root in [longer, PathBuf::from(format!("{}//", longest.display()))] {
+            assert!(SocketAddr::from_pathname(socket(&root)).is_err());
+            let refused = data_dir_path(Some(&root)).expect_err("a root with no address");
+            assert!(matches!(refused, InstanceError::DataDirTooLong(path) if path == root));
+        }
+    }
+
     #[test]
     fn default_root_follows_xdg_then_home() {
         let os = |value: &str| Some(std::ffi::OsString::from(value));
@@ -1057,18 +1100,24 @@ mod tests {
             .map(|root| root.join(MANAGED_DIR_NAME).join(RUNTIME_DIR_NAME))
         };
 
-        assert_eq!(
-            resolve(os("/xdg-root"), os("/home-root")).expect("xdg"),
-            PathBuf::from("/xdg-root/eidnara/run")
-        );
-
-        // A relative or empty XDG_DATA_HOME must never be joined to cwd.
-        for ignored in ["relative/xdg", "./xdg", ""] {
+        for home in [os("/home-root"), os("relative-home"), os(""), None] {
             assert_eq!(
-                resolve(os(ignored), os("/home-root")).expect("relative xdg falls back to home"),
-                PathBuf::from("/home-root/.local/share/eidnara/run"),
-                "XDG_DATA_HOME={ignored:?}"
+                resolve(os("/xdg-root"), home).expect("xdg"),
+                PathBuf::from("/xdg-root/eidnara/run")
             );
+        }
+
+        // A set value that is no absolute path is neither joined to cwd, expanded, trimmed, nor replaced by the home root.
+        for refused in ["relative/xdg", "./xdg", "", "~/xdg", " /xdg"] {
+            for home in [os("/home-root"), os("relative-home"), os(""), None] {
+                assert!(
+                    matches!(
+                        resolve(os(refused), home),
+                        Err(InstanceError::DataHomeNotAbsolute(value)) if value == refused
+                    ),
+                    "XDG_DATA_HOME={refused:?}"
+                );
+            }
         }
 
         assert_eq!(
@@ -1076,13 +1125,10 @@ mod tests {
             PathBuf::from("/home-root/.local/share/eidnara/run")
         );
 
-        // A relative `HOME` is ignored; without an absolute root, the result is exactly `NoDataDir`.
-        assert!(matches!(
-            resolve(None, os("relative-home")),
-            Err(InstanceError::NoDataDir)
-        ));
-
-        assert!(matches!(resolve(None, None), Err(InstanceError::NoDataDir)));
+        // A relative or empty `HOME` is ignored; without an absolute root, the result is exactly `NoDataDir`.
+        for home in [os("relative-home"), os(""), None] {
+            assert!(matches!(resolve(None, home), Err(InstanceError::NoDataDir)));
+        }
     }
 
     #[test]
@@ -1766,5 +1812,23 @@ mod tests {
         let rendered = format!("{err}");
         assert!(rendered.contains("holds the lock"), "{rendered}");
         assert!(!rendered.contains("key"), "{rendered}");
+    }
+
+    /// The contract's Deployment section states the bound that the resolution holds, and the home directory's, which
+    /// the default root's `/.local/share` puts 13 bytes below it. A document that states another figure fails here.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_contract_states_the_bound_the_resolution_holds() {
+        let document = include_str!("../../../docs/portable-contract.md");
+        let document = document.split_whitespace().collect::<Vec<_>>().join(" ");
+        let home = MAX_DATA_DIR_LEN - "/.local/share".len();
+        for sentence in [
+            format!(
+                "the data root's path holds at most {MAX_DATA_DIR_LEN} bytes without a trailing separator"
+            ),
+            format!("serves a home directory of at most {home} bytes"),
+        ] {
+            assert!(document.contains(&sentence), "{sentence}");
+        }
     }
 }

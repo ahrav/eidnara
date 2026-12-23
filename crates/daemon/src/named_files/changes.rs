@@ -323,7 +323,7 @@ impl History {
             .name("named-file-history".to_owned())
             .spawn(move || read_jobs(&queued));
         if let Err(error) = started {
-            eprintln!("daemon: named file history reader did not start: {error}");
+            reportln!("daemon: named file history reader did not start: {error}");
         }
         Self { jobs }
     }

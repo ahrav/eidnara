@@ -14,6 +14,7 @@ import {
 } from "../../features/context/project-identity";
 import { createMessagesTransformHandler } from "../../plugin/messages-transform";
 import { HostCallError } from "../../shared/host-client/errors";
+import { KERNEL_UNSUPPORTED_NOTICE } from "../../shared/host-lifecycle/start-notice";
 import * as logger from "../../shared/logger";
 import { type CaptureMessage, MEMORY_EXTRACTION_WAITS_NOTICE } from "../../shared/memory-capture";
 import { TimeoutError } from "../../shared/with-timeout";
@@ -3177,6 +3178,53 @@ describe("eidnara hook", () => {
 
         expect(client.session.get).not.toHaveBeenCalled();
         expect(fake.calls.filter((call) => call.method === "transform")).toHaveLength(0);
+    });
+
+    it("shows one toast when a pass is answered without memory for a refused Kernel store", async () => {
+        useTempDataHome("hook-kernel-refused-");
+        const sessionId = "ses-kernel-refused";
+        let state = "unavailable:store_starting";
+        let recipe: Record<string, unknown> = {};
+        const fake = createFakeModuleClient(({ body }) => ({
+            ...recipeResponse(body, (body as { native_messages: unknown[] }).native_messages, {
+                project_memory: { kind: "withheld", state },
+            }),
+            ...recipe,
+        }));
+        const client = createClientMock();
+        const answers = [
+            () => Promise.reject(new Error("no client listens")),
+            () => ({ error: "no TUI" }),
+            () => ({ data: true }),
+        ];
+        client.tui.showToast = mock(async () => answers.shift()?.()) as never;
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+        );
+        const pass = async (): Promise<number> => {
+            const messages = installOneRawMessage(sessionId);
+            await hook["experimental.chat.messages.transform"]({}, { messages });
+            await Bun.sleep(0);
+            return (client.tui.showToast as unknown as ReturnType<typeof mock>).mock.calls.length;
+        };
+        expect(await pass()).toBe(0);
+        state = "unavailable:store_unsupported";
+        // An answer whose recipe is not applied says nothing about what the session was given.
+        recipe = { base_revision: "another-array" };
+        expect(await pass()).toBe(0);
+        recipe = {};
+        // The host refuses the toast twice, so it is sent again at the next pass, and then no more.
+        expect([await pass(), await pass(), await pass(), await pass()]).toEqual([1, 2, 3, 3]);
+        expect(client.tui.showToast).toHaveBeenLastCalledWith({
+            body: {
+                title: "Eidnara memory",
+                message: KERNEL_UNSUPPORTED_NOTICE,
+                variant: "warning",
+                duration: 20_000,
+            },
+        });
+        // Nothing is asked of the daemon for it.
+        expect(fake.calls.map((call) => call.method)).toEqual(Array(6).fill("transform"));
     });
 
     it("clears the transform session and prompt state on session.deleted", async () => {
