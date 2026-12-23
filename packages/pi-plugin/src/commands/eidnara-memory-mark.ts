@@ -117,7 +117,7 @@ export function registerEidnaraMemoryMarkCommand(
             }
             const parsed = parseMemoryMarkArgs(args ?? "");
             if (!parsed.ok) {
-                const text = `## Eidnara Memory — Invalid Arguments\n\n${parsed.message}`;
+                const text = `## Eidnara Memory: Invalid Arguments\n\n${parsed.message}`;
                 answerCommand(host, ctx, { title, text, level: "error" }, "invalid arguments");
                 return;
             }

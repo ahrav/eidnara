@@ -809,9 +809,9 @@ describe("createEidnaraCommandHandler", () => {
             const { answer, sendNotification, showToast, scopes } = marked();
             for (const [args, title] of [
                 ["list", "Eidnara Memory"],
-                [`quarantine ${RULE}`, "Eidnara Memory — Confirmation Needed"],
-                [`mark_stale ${RULE} --yes`, "Eidnara Memory — Applied"],
-                ["stale", "Eidnara Memory — Invalid Arguments"],
+                [`quarantine ${RULE}`, "Eidnara Memory: Confirmation Needed"],
+                [`mark_stale ${RULE} --yes`, "Eidnara Memory: Applied"],
+                ["stale", "Eidnara Memory: Invalid Arguments"],
             ] as const) {
                 const [heading, ...message] = (await answer(args)).split("\n\n");
                 expect(heading).toBe(title);
@@ -898,8 +898,8 @@ describe("createEidnaraCommandHandler", () => {
             );
             for (const [args, title, message] of [
                 ["list", "Eidnara Memory", page],
-                [`explicit_reject ${RULE}`, "Eidnara Memory — Confirmation Needed", asked],
-                [`explicit_reject ${RULE} --yes`, "Eidnara Memory — Applied", back],
+                [`explicit_reject ${RULE}`, "Eidnara Memory: Confirmation Needed", asked],
+                [`explicit_reject ${RULE} --yes`, "Eidnara Memory: Applied", back],
             ] as const) {
                 const text = await answer(args);
                 expect(text).toStartWith(`${title}\n\n`);

@@ -463,7 +463,7 @@ async function executeMemoryMark(
     signal: AbortSignal,
 ): Promise<string> {
     const parsed = parseMemoryMarkArgs(rawArguments);
-    if (!parsed.ok) return `## Eidnara Memory — Invalid Arguments\n\n${parsed.message}`;
+    if (!parsed.ok) return `## Eidnara Memory: Invalid Arguments\n\n${parsed.message}`;
     if (!deps.kernelClient) {
         return formatMemoryMarkOutcome(
             { kind: "refused", step: "preview", state: { kind: "disabled" } },

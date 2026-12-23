@@ -447,7 +447,7 @@ describe("runMemoryMarkCommand", () => {
                 expect(reply).toContain("refused when this memory has no valid approval.");
                 expect(reply).toContain("\nReceipt #12.");
                 expect(reply.split("\n")[0]).toBe(
-                    `## Eidnara Memory — ${replayed ? "Recorded Before" : "Applied"}`,
+                    `## Eidnara Memory: ${replayed ? "Recorded Before" : "Applied"}`,
                 );
                 expect(reply.includes("the memory may have changed since")).toBe(replayed);
             }
@@ -600,7 +600,7 @@ describe("runMemoryMarkCommand", () => {
         expect(again).toEqual(replayOf(first));
         expect(h.kernel.receipts.size).toBe(1);
         expect(formatMemoryMarkOutcome(again, args("mark_disputed", "mem_labeled"))).toContain(
-            "## Eidnara Memory — Recorded Before\n",
+            "## Eidnara Memory: Recorded Before\n",
         );
     });
 
@@ -668,9 +668,9 @@ describe("runMemoryMarkCommand", () => {
             { kind: "applied", replayed: true },
         ]);
         expect(outcomes.map((outcome) => formatMemoryMarkOutcome(outcome, stale))).toEqual([
-            expect.stringMatching(/^## Eidnara Memory — Applied\n[\s\S]*Receipt #3\.$/),
+            expect.stringMatching(/^## Eidnara Memory: Applied\n[\s\S]*Receipt #3\.$/),
             expect.stringMatching(
-                /^## Eidnara Memory — Recorded Before\n[\s\S]*Receipt #3\. It was/,
+                /^## Eidnara Memory: Recorded Before\n[\s\S]*Receipt #3\. It was/,
             ),
         ]);
         expect(h.kernel.receipts.size).toBe(1);
@@ -752,7 +752,7 @@ describe("runMemoryMarkCommand", () => {
             const lost = await wish(h, stale);
             expect(lost).toMatchObject({ kind: "refused", step: "commit" });
             const reply = formatMemoryMarkOutcome(lost, stale);
-            expect(reply).toStartWith("## Eidnara Memory — Outcome Unknown\n");
+            expect(reply).toStartWith("## Eidnara Memory: Outcome Unknown\n");
             expect(commandsIn(reply)).toEqual(["mark_stale mem_labeled"]);
             expect(rule.disposition).toBe("stale");
             // Another lost answer leaves it as unknown as before.
@@ -764,7 +764,7 @@ describe("runMemoryMarkCommand", () => {
             const settled = await wish(h, stale);
             expect(settled).toMatchObject({ kind: "applied", replayed: true });
             expect(formatMemoryMarkOutcome(settled, stale)).toStartWith(
-                "## Eidnara Memory — Recorded Before\n",
+                "## Eidnara Memory: Recorded Before\n",
             );
             expect(h.kernel.receipts.size).toBe(receipts);
             expect(rule.disposition).toBe("quarantined");
@@ -794,7 +794,7 @@ describe("runMemoryMarkCommand", () => {
             },
         });
         expect(formatMemoryMarkOutcome(refused, stale)).toStartWith(
-            "## Eidnara Memory — Commit Refused\n",
+            "## Eidnara Memory: Commit Refused\n",
         );
         const before = h.transport.calls.length;
         expect(await wish(h, stale)).toMatchObject({ kind: "applied", replayed: false });

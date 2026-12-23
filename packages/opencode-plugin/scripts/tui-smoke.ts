@@ -12,7 +12,7 @@ export function check(name: string, cond: boolean, detail?: string): void {
         console.log(`  ok  ${name}`);
     } else {
         failures++;
-        console.log(`FAIL  ${name}${detail ? ` — ${detail}` : ""}`);
+        console.log(`FAIL  ${name}${detail ? `: ${detail}` : ""}`);
     }
 }
 

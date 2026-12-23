@@ -455,7 +455,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
     switch (outcome.kind) {
         case "needs_confirmation":
             return [
-                `${title} — Confirmation Needed`,
+                `${title}: Confirmation Needed`,
                 "",
                 "Nothing was written. To apply it, run:",
                 `${commandLine(args)} ${MEMORY_MARK_CONFIRM_FLAG}`,
@@ -463,11 +463,11 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
                 formatMemoryMarkConfirmation(outcome.preview),
             ].join("\n");
         case "declined":
-            return `${title} — Not Applied\n\n${args.event} on ${named} was declined; nothing was written.`;
+            return `${title}: Not Applied\n\n${args.event} on ${named} was declined; nothing was written.`;
         case "unchanged": {
             const { disposition } = outcome.result;
             return [
-                `${title} — Unchanged`,
+                `${title}: Unchanged`,
                 "",
                 `${named} is ${disposition} already, so ${args.event} changes nothing. Nothing was written.`,
                 ...(disposition === "rejected" ? takeBack(args.objectId) : []),
@@ -475,7 +475,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
         }
         case "denied":
             return [
-                `${title} — Denied`,
+                `${title}: Denied`,
                 "",
                 `${args.event} on ${named} moves toward a less restrictive disposition and needs a valid approval; the disposition stays ${outcome.result.disposition}.`,
             ].join("\n");
@@ -486,7 +486,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
                 ? " It was recorded before this answer, so the memory may have changed since."
                 : "";
             return [
-                `${title} — ${outcome.replayed ? "Recorded Before" : "Applied"}`,
+                `${title}: ${outcome.replayed ? "Recorded Before" : "Applied"}`,
                 "",
                 `Outcome ${outcome.result.outcome}, disposition ${before} -> ${disposition}, by ${event} on ${named}`,
                 ...(disposition === "rejected" ? takeBack(args.objectId) : []),
@@ -496,7 +496,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
         case "refused":
             if (outcome.step === "commit" && outcomeUnknown(outcome.state)) {
                 return [
-                    `${title} — Outcome Unknown`,
+                    `${title}: Outcome Unknown`,
                     "",
                     "The mark was sent, and no answer came back that says what it did. It may have been applied. To settle it, run the same command again:",
                     commandLine(args),
@@ -504,7 +504,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
                 ].join("\n");
             }
             return [
-                `${title} — ${outcome.step === "preview" ? "Preview" : "Commit"} Refused`,
+                `${title}: ${outcome.step === "preview" ? "Preview" : "Commit"} Refused`,
                 "",
                 `${renderToolStateText(outcome.state)} (${stateKey(outcome.state)})`,
             ].join("\n");
