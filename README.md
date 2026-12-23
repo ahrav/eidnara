@@ -135,7 +135,7 @@ export PATH="$PWD/node_modules/.bin:$PATH"
 ```
 
 For Pi, register the installed package by its path and let `doctor` write the user configuration. The file it writes
-names no setting:
+names no setting. To upgrade into another directory, run `pi remove` with the old path first, or the old release runs:
 
 ```bash
 pi install "$PWD/node_modules/@eidnara/pi"

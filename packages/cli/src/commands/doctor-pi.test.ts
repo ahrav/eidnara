@@ -1503,7 +1503,10 @@ describe("Pi doctor", () => {
         }
 
         expect(code).toBe(1);
-        expect(stderr.join("\n")).toContain("Multiple Eidnara entries in Pi packages[]");
+        expect(stderr.join("\n")).toContain(
+            `Multiple Eidnara entries in Pi packages[]: ${checkout}, ${join(agentDir, INSTALLED_ENTRY)}. Pi runs the first of them`,
+        );
+        expect(stderr.join("\n")).toContain("pi remove <path>");
     });
 
     it("exits non-zero when --force cannot write the default user config", async () => {

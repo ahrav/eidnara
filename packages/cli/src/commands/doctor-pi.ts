@@ -344,15 +344,16 @@ async function runHealthChecks(options: {
         );
     }
 
-    // Two directories that both hold the package load the plugin twice.
-    const piEntries = packages
-        .filter((entry) => asEidnaraEntry(entry)?.state === "loads")
-        .map(describePackageEntry);
-    if (piEntries.length > 1) {
+    // Pi loads the entries in their order, and the first Eidnara of a process is the only one that registers.
+    const loading = packages.flatMap((entry) => {
+        const eidnara = asEidnaraEntry(entry);
+        return eidnara?.state === "loads" ? [eidnara.where] : [];
+    });
+    if (loading.length > 1) {
         add(
             results,
             "fail",
-            `Multiple Eidnara entries in Pi packages[] — this loads the plugin twice: ${piEntries.join(", ")}`,
+            `Multiple Eidnara entries in Pi packages[]: ${loading.join(", ")}. Pi runs the first of them; take out each one you do not want with \`pi remove <path>\``,
         );
     } else {
         add(results, "pass", "No conflicting Eidnara entries in Pi packages[]");
