@@ -426,9 +426,9 @@ impl Coordinator {
                 resuming,
             });
         }
-        // A subject or linked reference the run cannot resolve for a remote model settles the run on that refusal; nothing is sent. A memory review passes a linked reference the store has retired, as evidence that is gone: its decider reads what stands, and keeps the memory without a request where no later reference is left.
+        // A subject or linked reference the run cannot resolve for a remote model settles the run on that refusal; nothing is sent. A memory review passes a linked reference the store has retired, as evidence that is gone, behind a reference that stands: its decider reads what stands, and keeps the memory without a request where no later reference is left. The selection puts the memory's own source first, so a memory whose source is gone keeps the refusal.
         let passes_gone = context.question == QuestionTemplate::MemoryStatement;
-        let gone = |code| passes_gone && Unread::of(code) == Unread::Gone;
+        let gone = |code, kept: usize| passes_gone && kept > 0 && Unread::of(code) == Unread::Gone;
         let mut protected = Vec::new();
         let mut starting = Vec::with_capacity(context.input.starting_references.len());
         let subject = match resolve_subject(&self.store, &context.input.subject, context.binding)
@@ -436,9 +436,10 @@ impl Coordinator {
                 protected.extend(evidence);
                 // Starting references are descriptor object ids the producer linked; each becomes an alias the model may read, never rendered unasked.
                 for object_id in &context.input.starting_references {
+                    let kept = starting.len();
                     let (expectation, evidence) =
                         match resolve_descriptor(&self.store, object_id, None) {
-                            Err(InvestigationError::Refused(code)) if gone(code) => continue,
+                            Err(InvestigationError::Refused(code)) if gone(code, kept) => continue,
                             resolved => resolved?,
                         };
                     // A linked claim that stands no more as the user's later word is gone as well.

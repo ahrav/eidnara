@@ -2054,6 +2054,31 @@ async fn a_claim_that_falls_while_its_review_runs_changes_nothing() {
     assert!(changed.is_empty(), "{changed:#?}");
 }
 
+/// A review queued while its memory's own source stood is not opened once that source is gone, whatever later reference it still carries: the pass for a reference that is gone is for a later reference, behind a source that stands, and the selection puts the memory's source first. The user's message is edited between the selection and the run; a selection made now dates the statement by its recording and takes the other message for no later word, so the queued review makes no request and the statement stays.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_queued_review_whose_memory_lost_its_own_source_makes_no_request() {
+    let rig = Rig::open(ReviewApply::Apply).await;
+    let said = opencode_user("s2", "x-1", SAID_AT_MS, THURSDAY, None);
+    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![said])
+        .await;
+    capture_line(&rig, "x-1", THURSDAY, THURSDAY, "block").await;
+    rig.user_says_later("later-1", SAID_AT_MS + 60_000, TUESDAY)
+        .await;
+    assert_eq!(
+        select_apart(&rig).await,
+        1,
+        "the later message queued one review"
+    );
+    let edited = opencode_user("s2", "x-1", SAID_AT_MS + 9_000, "Edited.", None);
+    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![edited])
+        .await;
+    rig.settle_capture().await;
+    rig.flagged(&[RETIRE_CITING_LATER]);
+    assert_eq!(rig.drain().await, 1);
+    assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+    assert!(rig.block().await.contains(&stated(THURSDAY)));
+}
+
 /// Limit, pinned: a change that cites two contradictions, one of them a claim that fell while the models answered, is applied on the one that stands, and the proposal on record still names both. The worker leaves the fallen claim out of what it decides on; automatic acceptance reads the proposal as it was sealed. The fallen claim stands second among the two citations and then first.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_retire_citing_a_fallen_claim_beside_a_standing_message_keeps_both_on_record() {
