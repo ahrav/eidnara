@@ -332,7 +332,7 @@ describe("Pi doctor", () => {
         expect(output).toContain(`PASS Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
     });
 
-    it("writes a user config that both plugins resolve like one with every default, but for a project value that Pi refuses", async () => {
+    it("writes a user config that both plugins resolve like the defaults the schema writes out, and that keeps a project opt-out in Pi", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         const agentDir = setEnv(root, cwd);

@@ -1,4 +1,5 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { linkSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import {
     isCommentJsonObjectRoot,
@@ -231,13 +232,20 @@ export function readJsoncConfigForUpdate(path: string): Record<string, unknown> 
  * Creates the user configuration of a user who has none: the schema line and no setting. It throws
  * where anything stands at `path`, a dangling link included, and leaves that as it is: a file that
  * another process saved since the caller looked is the user's. It does not look for the `.json` file
- * that the loaders read when there is no `.jsonc`.
+ * that the loaders read when there is no `.jsonc`. The name appears with the whole text or not at all:
+ * the text goes to a sibling, which is then linked to `path`, and a link replaces and follows nothing.
  */
 export function writeEmptyUserConfig(path: string): void {
     const $schema =
         "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json";
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, `${JSON.stringify({ $schema }, null, 2)}\n`, { flag: "wx" });
+    const staged = `${path}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+    try {
+        writeFileSync(staged, `${JSON.stringify({ $schema }, null, 2)}\n`, { flag: "wx" });
+        linkSync(staged, path);
+    } finally {
+        rmSync(staged, { force: true });
+    }
 }
 
 export function assertJsoncConfigsParseable(paths: readonly string[]): void {

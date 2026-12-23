@@ -166,6 +166,10 @@ async function runHealthChecks(options: {
         writeUserConfig: false,
         hostSupported: true,
     };
+    // Looked for ahead of the read below: where a file appears in between or later, the plan still says
+    // that there is none, and the repair stops at the write.
+    const userConfigBase = eidnaraUserConfigBasePath();
+    const userConfig = userConfigBase === undefined ? null : detectConfigFile(userConfigBase);
     const eidnara = readEidnaraModes(getSharedUserConfigPath());
     // The project parse check below reports an `unreadable` project config as a failure.
     if (
@@ -291,9 +295,8 @@ async function runHealthChecks(options: {
 
     // Both `.jsonc` and `.json` are loadable config files, and `.jsonc` wins
     // when both exist, so a default `.jsonc` must not be written next to a `.json`.
-    const userConfigBase = eidnaraUserConfigBasePath();
     const projectConfig = detectConfigFile(eidnaraProjectConfigBasePath(options.cwd));
-    if (userConfigBase === undefined) {
+    if (userConfig === null) {
         // No absolute `HOME` or `XDG_CONFIG_HOME`: there is no user tier to check or create.
         add(
             results,
@@ -302,9 +305,7 @@ async function runHealthChecks(options: {
         );
     }
     for (const [label, detected, required] of [
-        ...(userConfigBase === undefined
-            ? []
-            : [["user", detectConfigFile(userConfigBase), true] as const]),
+        ...(userConfig === null ? [] : [["user", userConfig, true] as const]),
         ["project", projectConfig, false] as const,
     ]) {
         if (detected.format === "none") {
@@ -420,16 +421,20 @@ async function repair(
     let failed = 0;
     const userConfigBase = eidnaraUserConfigBasePath();
     const userConfig = userConfigBase === undefined ? null : detectConfigFile(userConfigBase);
-    if (plan.writeUserConfig && userConfig !== null && userConfig.format === "none") {
+    if (plan.writeUserConfig && userConfig !== null) {
         try {
+            if (userConfig.format !== "none") throw new Error("a file has appeared there");
             writeEmptyUserConfig(userConfig.path);
             prompts.log.success(`Wrote default Eidnara config to ${userConfig.path}`);
             fixed += 1;
         } catch (error) {
             failed += 1;
             prompts.log.error(
-                `Could not write default Eidnara config to ${userConfig.path}: ${error instanceof Error ? error.message : String(error)}`,
+                `Could not write default Eidnara config to ${userConfig.path}: ${error instanceof Error ? error.message : String(error)}. OMP's own settings stay as they are; run doctor again.`,
             );
+            // The plan was made for a user without a configuration. The file that stands there now can
+            // turn Eidnara's memory off, and OMP's own must then stay on.
+            return { fixed, failed };
         }
     }
     const omp = deps.detectOmpBinary();

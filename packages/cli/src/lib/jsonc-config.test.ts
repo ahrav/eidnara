@@ -4,6 +4,7 @@ import {
     existsSync,
     mkdirSync,
     mkdtempSync,
+    readdirSync,
     readFileSync,
     readlinkSync,
     rmSync,
@@ -41,6 +42,34 @@ describe("writeEmptyUserConfig", () => {
             expect(() => writeEmptyUserConfig(link)).toThrow(link);
             expect(readlinkSync(link)).toBe(target);
             expect(existsSync(target)).toBe(false);
+        } finally {
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
+    it("leaves nothing behind where the text cannot be written, and creates the file on the next call", () => {
+        const directory = mkdtempSync(join(tmpdir(), "eidnara-cli-jsonc-create-"));
+        const path = join(directory, "eidnara.jsonc");
+        const script = `
+            import { writeEmptyUserConfig } from ${JSON.stringify(join(import.meta.dir, "jsonc-config.ts"))};
+            try {
+                writeEmptyUserConfig(${JSON.stringify(path)});
+            } catch (error) {
+                console.log(error.code);
+            }`;
+
+        try {
+            // A process that may open a file and may write no byte to it, as on a full disk.
+            const printed = execFileSync(
+                "sh",
+                ["-c", 'trap "" XFSZ; ulimit -f 0; exec "$0" -e "$1"', process.execPath, script],
+                { encoding: "utf-8" },
+            );
+            expect(printed.trim()).toBe("EFBIG");
+            expect(readdirSync(directory)).toEqual([]);
+            writeEmptyUserConfig(path);
+            expect(readdirSync(directory)).toEqual(["eidnara.jsonc"]);
+            expect(Object.keys(JSON.parse(readFileSync(path, "utf-8")))).toEqual(["$schema"]);
         } finally {
             rmSync(directory, { recursive: true, force: true });
         }

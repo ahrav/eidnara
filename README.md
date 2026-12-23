@@ -236,9 +236,10 @@ resolves from its environment, so run it with the harness's `HOME` and `XDG_DATA
 
 The user configuration is `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc`; its schema is
 [`assets/eidnara.schema.json`](assets/eidnara.schema.json). The defaults are the measured configuration. A setting that
-the file does not name follows the default of each release, unless the project's own configuration sets it. A file
-that `eidnara doctor --force` of an earlier release wrote for Pi or OMP names most settings and holds them at that
-release's defaults: delete the keys you did not choose. The keys a user is most likely to change:
+the file does not name follows the default of each release, unless the project's own configuration sets it; a project
+may set some keys alone, and a few of them in one direction. A file that `eidnara doctor --force` of an earlier release
+wrote for Pi or OMP sets most keys to that release's defaults: delete the keys you did not choose. The keys a user is
+most likely to change:
 
 | Key | Default | Effect |
 |---|---|---|
@@ -246,7 +247,7 @@ release's defaults: delete the keys you did not choose. The keys a user is most 
 | `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain |
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session |
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
-| `memory.auto_search.enabled` | `true` | while Eidnara manages the context window, a search hint beside a user message that matches this session's own folded history; there is none before the first fold |
+| `memory.auto_search.enabled` | `true` | while Eidnara manages the context window, a search hint that can stand beside an eligible user message that matches this session's own folded history; there is none before the first fold |
 | `compaction.enabled` | `true` | Eidnara's management of the context window |
 | `history_summarizer.module_model` | unset | the model the daemon summarizes history with |
 
