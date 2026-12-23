@@ -53,7 +53,7 @@ fact: the daemon's method match dispatches `"kernel.commit"` to
 (`crates/daemon/src/lib.rs:14686`), and the route parses the evidence
 fields on every disposition operation (`commit.rs:155-172`). The command
 that sends them is registered in both harnesses
-(`packages/opencode-plugin/src/hooks/context/command-handler.ts:624-638`,
+(`packages/opencode-plugin/src/hooks/context/command-handler.ts:631-645`,
 `packages/pi-plugin/src/index.ts:776`). Each record restates its own
 evidence.
 
@@ -511,15 +511,16 @@ approval runs under the subject's stored one (`admission.rs:1632-1643`),
 so a model dispute could otherwise relax a quarantined or contradicted
 memory a human approved. `runMemoryMarkCommand` answers `denied` for an
 `assistant` mark whose preview moves to a less restrictive disposition,
-and sends no commit (`memory-mark-command.ts:366-378`). The runner test
-`an assistant-sourced dispute is denied a relaxation the stored approval
-would admit` (`memory-mark-command.test.ts:1042`) and the tool test `never
-relaxes a disposition through the memory's stored approval`
+and sends no commit (`memory-mark-command.ts:366-378`). Since #1519 the daemon
+refuses the mark ahead of that. The runner test
+`an assistant-sourced dispute is refused on a memory that rests on an
+approval` (`memory-mark-command.test.ts:1042`) and the tool test `is
+refused on a memory that rests on a stored approval`
 (`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1491`)
 seed a quarantined memory whose stored decision names a live approval and
-assert `denied`, the disposition kept, and no commit call; the runner
+assert the refusal, the disposition kept, and no commit call; the runner
 test also asserts exactly one preview call. `a user command relaxes
-through the stored approval` (`memory-mark-command.test.ts:1069`) keeps
+through the stored approval` (`memory-mark-command.test.ts:1064`) keeps
 the command's relaxation. The check judges the preview and runs in the
 plugin, so an object that moves between the preview and the commit
 lands the commit's verdict (see the open question below).
@@ -624,7 +625,7 @@ in one session; an identical repeat; the same key with other bytes.
 Confidence: high - [evidence](evidence/dispute-identity-includes-evidence-key.md).
 Read `memoryMarkOperationId`, `evidenceFlags`, `parseMemoryMarkArgs`, and
 the two tests.
-Existing check: `memory-mark-command.test.ts:226`; `kernel_routes.rs:6082`.
+Existing check: `memory-mark-command.test.ts:226`; `kernel_routes.rs:6118`.
 Status unaudited.
 Impact: a second piece of evidence would be refused with a message about
 a reused key and the record would keep only the first.
@@ -632,7 +633,7 @@ Open questions:
 - `--evidence A --path p@o` and `--path p@o --evidence A` produce one
   identity because `evidenceFlags` orders the flags
   (`memory-mark-command.ts:185-195`); `both flag orders parse to one args
-  value and one identity` (`memory-mark-command.test.ts:1115`) parses both
+  value and one identity` (`memory-mark-command.test.ts:1110`) parses both
   orders and asserts equal `args` and equal `memoryMarkOperationId`
   results. Exercised.
 
@@ -677,7 +678,7 @@ a preview and its commit that changes the verdict.
 Confidence: high - [evidence](evidence/dispute-preview-writes-nothing.md).
 Read the handler, `preview` (`commit.rs:893-913`), and the helper.
 Existing check: `kernel_routes.rs:5705`, `:5803`, `:5882`, `:5973`,
-`:6424`; `memory-mark-command.test.ts:298`. Status unaudited.
+`:6469`; `memory-mark-command.test.ts:298`. Status unaudited.
 Impact: a writing preview would record disputes the user declined; a
 disagreeing one would ask the wrong question.
 Open questions:

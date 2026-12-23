@@ -144,7 +144,7 @@ assertions pass.
 
 ## Cheapest valid oracle first
 
-[permission-campaign]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L173-L250
+[permission-campaign]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L178-L255
 [session-db-evidence]: evidence/mid-turn-read-is-invariant-under-query-collapse-and-statement-caching.md#q-what-do-the-local-differential-and-native-cache-checks-establish
 [page-admission-probe]: evidence/paged-body-measure-equals-declared-frame-length-and-fits-host-caps.md#q-what-does-the-real-host-admission-probe-establish
 [carrier-campaign]: evidence/paged-body-measure-equals-declared-frame-length-and-fits-host-caps.md#q-what-do-the-unpaged-correction-and-registered-cargo-test-prove

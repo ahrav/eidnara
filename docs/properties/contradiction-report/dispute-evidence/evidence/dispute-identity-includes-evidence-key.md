@@ -71,7 +71,7 @@ All constructed except the reply drop:
 
 - Sources examined: `evidenceFlags`; the parser test at
   `memory-mark-command.test.ts:120`; `both flag orders parse to one args
-  value and one identity` (`memory-mark-command.test.ts:1115`).
+  value and one identity` (`memory-mark-command.test.ts:1110`).
 - Findings: by construction yes, and the second test parses
   `--path p@o --evidence ev` and `--evidence ev --path p@o`, asserts the
   two `args` values are equal, and asserts `memoryMarkOperationId` yields

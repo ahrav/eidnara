@@ -112,10 +112,10 @@ receipt without `dispositions`.
 | `memory-mark-command.test.ts:199` | the evidence rides the preview and the commit byte for byte under the user source kind | command (both bodies, `source_kind`) | unaudited |
 | `memory-mark-command.test.ts:226` | two disputes with different evidence in one session are two commits; the same evidence replays | replay | unaudited |
 | `memory-mark-command.test.ts:1010` | the caller's signal reaches the preview and the commit | command (signal propagation to both requests) | unaudited |
-| `memory-mark-command.test.ts:1042` | an assistant-sourced dispute is denied a relaxation the stored approval would admit | authority-bearer cascade, command (assistant source kind, preview guard) | unaudited |
-| `memory-mark-command.test.ts:1069` | a user command relaxes through the stored approval | command (user source kind, stored approval) | unaudited |
-| `memory-mark-command.test.ts:1081` | the preview and the commit carry one digest of the operation and the source kind | replay (request digest), caller-asserted fields | unaudited |
-| `memory-mark-command.test.ts:1115` | both flag orders parse to one args value and one identity | replay (operation identity), command | unaudited |
+| `memory-mark-command.test.ts:1042` | an assistant-sourced dispute is refused on a memory that rests on an approval | authority-bearer cascade, command (assistant source kind, preview guard) | unaudited |
+| `memory-mark-command.test.ts:1064` | a user command relaxes through the stored approval | command (user source kind, stored approval) | unaudited |
+| `memory-mark-command.test.ts:1076` | the preview and the commit carry one digest of the operation and the source kind | replay (request digest), caller-asserted fields | unaudited |
+| `memory-mark-command.test.ts:1110` | both flag orders parse to one args value and one identity | replay (operation identity), command | unaudited |
 
 ## None found
 

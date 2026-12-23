@@ -99,7 +99,7 @@ its contract test is
 | `tools.test.ts:1376` | sends the evidence under the tool identity, actor, cause, and assistant source kind | preview and commit bodies carry the operation, `source_kind: "assistant"`, no asserted class, `agent:opencode`, and the tool-call cause | reporter, identity, form | unaudited |
 | `tools.test.ts:1454` | an aborted tool call sends nothing | a pre-aborted signal refuses at the preview with no send | preview | unaudited |
 | `tools.test.ts:1464` | an abort while the commit is unbound stops the rebind and the resend | one commit attempt, no rebind, object unchanged | preview, identity | unaudited |
-| `tools.test.ts:1491` | never relaxes a disposition through the memory's stored approval | `denied`, disposition kept, no commit call | reporter | unaudited |
+| `tools.test.ts:1491` | is refused on a memory that rests on a stored approval | refused (`admission_policy`), disposition kept, no commit call | reporter | unaudited |
 | `tools.test.ts:1514` | a retry with the same tool-call id replays; a new tool-call id is a second write | same id replays without `visibilityChanged`; a new id adds one receipt | identity | unaudited |
 | `tools.test.ts:1534` | refuses missing evidence and unsupported events before sending; renders denials and refusals | five invalid shapes refuse with no send; denied and refused results render | requirement, form | unaudited |
 | `packages/pi-plugin/src/tools/eidnara-memory.test.ts:422` | is absent from the default schema and refused by the default allowlist | the default allowlist omits `dispute` | requirement | unaudited |
@@ -109,7 +109,7 @@ its contract test is
 | `eidnara-memory.test.ts:509` | refuses a dispute without evidence before sending anything | the same five invalid shapes refuse with no send | requirement | unaudited |
 
 The shared-runner tests this PR adds (`memory-mark-command.test.ts:1010`,
-`:1042`, `:1069`, `:1081`, `:1115`) are listed in
+`:1042`, `:1064`, `:1076`, `:1110`) are listed in
 `../disposition-path/existing-checks.md` under "PR A checks".
 
 ## None found

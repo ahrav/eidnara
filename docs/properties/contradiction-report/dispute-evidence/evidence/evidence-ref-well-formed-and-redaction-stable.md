@@ -110,7 +110,7 @@ All constructed:
 
 - Sources examined: `parseMemoryMarkArgs`
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts:126-129`),
-  the usage text (`memory-mark-command.ts:54`), `kernel_routes.rs:5882`.
+  the usage text (`memory-mark-command.ts:54`), `kernel_routes.rs:5918`.
 - Findings: no. The parser splits its arguments on `/\s+/`, so a path
   with a space becomes two words. The route accepts such paths. At
   `511cd6d73` the usage names the limit ("a relative repository path

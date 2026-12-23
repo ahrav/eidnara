@@ -274,6 +274,12 @@ most likely to change:
 
 Keys marked user-only in the schema are read from the user file alone.
 
+With `memory.auto_capture` on, whoever posts a message or a command to your OpenCode server speaks as you, since
+OpenCode does not say who posted. A script that uses `opencode run --attach` or the SDK, and another plugin that sends
+a prompt, can state a rule; `opencode run` on its own cannot. What you type behind the name of a command that runs in
+a subagent, as in `/review main`, is offered to memory once, as you submit it. If the daemon refuses it or cannot be
+reached, or you quit first, it can be missing from memory. Eidnara's log says so, unless OpenCode was killed.
+
 The session-start message carries a `<project-docs>` block, counted outside the memory budget, with the files that
 `project_docs.files` names (default `ARCHITECTURE.md` and `STRUCTURE.md`). The block holds each readable regular UTF-8
 file in list order, after a line that names the files as reference material read from the project directory whose

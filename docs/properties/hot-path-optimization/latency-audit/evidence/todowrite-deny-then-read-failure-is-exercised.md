@@ -46,7 +46,7 @@ preconditions, not the outcome.
   one.
 - The only invalidation between passes is
   [`clearToolPermissionDenied`][clearperm] on `session.deleted`
-  ([hook.ts:368][hookclear]) and LRU eviction from the 2000-entry
+  ([hook.ts:375][hookclear]) and LRU eviction from the 2000-entry
   [map][permmap].
 
 ## Failure scenario

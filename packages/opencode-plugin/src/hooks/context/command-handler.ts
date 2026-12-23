@@ -524,6 +524,8 @@ export function createEidnaraCommandHandler(deps: {
     onFlush?: (sessionId: string) => void;
     /** OpenCode's own toast, which reaches a terminal that has no TUI plugin of Eidnara's. */
     showToast?: (toast: TuiToast) => void;
+    /** Takes the typed line of a command that runs in a subagent, whose message cannot carry it. */
+    offerCommandLine?: (sessionId: string, line: string) => void;
     sendNotification: (
         sessionId: string,
         text: string,
@@ -599,7 +601,12 @@ export function createEidnaraCommandHandler(deps: {
             if (!isStatus && !isFlush && !isRecomp && !isWrapup && !isAug && !isMemoryMark) {
                 // The parts hold the command's body, which the user did not type; capture reads
                 // the mark as the message's text.
-                markOpenCodeCommandParts(input.command, input.arguments, output.parts ?? []);
+                const line = markOpenCodeCommandParts(
+                    input.command,
+                    input.arguments,
+                    output.parts ?? [],
+                );
+                if (line !== undefined) deps.offerCommandLine?.(input.sessionID, line);
                 return;
             }
 

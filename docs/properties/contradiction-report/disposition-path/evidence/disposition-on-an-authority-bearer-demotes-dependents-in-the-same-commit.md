@@ -149,8 +149,8 @@ read `kernel.read`.
 ### Q: Does the preview show the cascade a dispute on an approval causes (G2)?
 
 - Sources examined: `PreviewRun::disposition`
-  (`crates/daemon/src/kernel_routes/commit.rs:843-882`), `changes_to`
-  (`:543-548`), the route module header (`commit.rs:60-63`), the command
+  (`crates/daemon/src/kernel_routes/commit.rs:1007-1046`), `changes_to`
+  (`commit.rs:544-549`), the route module header (`commit.rs:60-63`), the command
   usage (`packages/opencode-plugin/src/shared/memory-mark-command.ts:56`)
   and its test (`memory-mark-command.test.ts:181`), and PR A's
   `a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents`

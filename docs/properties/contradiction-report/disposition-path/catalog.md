@@ -107,7 +107,7 @@ Every record is labelled individually. The shared evidence for
 `handle_kernel_commit` with no `#[cfg]` attribute, in a default build with
 no configuration. The TypeScript command is registered in both harnesses:
 `packages/pi-plugin/src/index.ts:776` and
-`packages/opencode-plugin/src/hooks/context/command-handler.ts:564,624`.
+`packages/opencode-plugin/src/hooks/context/command-handler.ts:566,631`.
 Records on Kernel internals name the production writer that reaches them.
 
 ## Index
@@ -554,7 +554,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - `preview: true` is a request field
-(`commit.rs:126`); the TypeScript command always previews first
+(`commit.rs:127`); the TypeScript command always previews first
 (`memory-mark-command.ts:341`).
 Status: active
 Exercised: partial - route tests cover write-nothing, per-surface
@@ -598,14 +598,14 @@ under a recorded identity is judged anew under a fresh one
 (`memory-mark-command.ts:342-353`), so replay serves the client's reissue, the
 model's tool, and a user's line whose first commit has an unknown outcome.
 Status: active
-Exercised: partial - `kernel_routes.rs:5004` covers replay, reused key,
+Exercised: partial - `kernel_routes.rs:5031` covers replay, reused key,
 and token abort; TypeScript tests cover replay through the runner without
 `repeats`, as the model's tool runs it (`memory-mark-command.test.ts:596`, `:607`).
 A user's repeat is `memory-mark-command.test.ts:630` and `:687`, and a line whose
 outcome was unknown `:740`. PR A adds a route test of
 two dispute identities, replay, and reuse
 (`dispute_identities_land_replay_and_refuse_reuse_like_every_envelope`,
-`kernel_routes.rs:6102`) and a command test of two evidence keys in one
+`kernel_routes.rs:6138`) and a command test of two evidence keys in one
 session (`memory-mark-command.test.ts:226`). No test replays after the
 subject moved and asserts the replayed `dispositions` still equal the
 original while the stored disposition differs.
@@ -631,7 +631,7 @@ response.
 Confidence: high - [evidence](evidence/disposition-envelope-identity-replays-without-a-second-write.md).
 Existing check: `kernel_routes.rs:5031`
 (`disposition_operations_share_the_envelope_replay_and_token_rules`),
-`kernel_routes.rs:938`, `:6102`, `memory-mark-command.test.ts:596`,
+`kernel_routes.rs:938`, `:6138`, `memory-mark-command.test.ts:596`,
 `:607`, `:226`. Status unaudited.
 Impact: a second write under one identity would double-record a dispute
 and break the one-row-per-report assumption P3's join by `commit_seq`
@@ -640,7 +640,7 @@ Open questions:
 - Answered for the user's command, which is judged anew. The runner without
   `repeats` still reports `applied` after the object moved, with the
   original verdict while the stored disposition differs
-  (`memory-mark-command.test.ts:599`; `commit.rs:1224-1240`). Safe for the
+  (`memory-mark-command.test.ts:599`; `commit.rs:1410-1426`). Safe for the
   store; is the replayed verdict the right thing to show the user? (needs
   human input; portfolio refinement R5)
 
@@ -648,7 +648,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - command registered in both plugins
-(`pi-plugin/src/index.ts:776`; `command-handler.ts:624`).
+(`pi-plugin/src/index.ts:776`; `command-handler.ts:631`).
 Status: active
 Exercised: partial - `memory-mark-command.test.ts:357-1007` covers
 confirmation, decline, denial, replay, cancellation, separator refusal,
