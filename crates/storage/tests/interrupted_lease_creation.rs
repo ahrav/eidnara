@@ -10,7 +10,7 @@
 
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 
 use storage::{
     Isolation, StorageBackend, StorageDescriptor, delete_sqlite_family, open_sqlite,
@@ -18,7 +18,8 @@ use storage::{
 };
 
 const DATABASE_ENV: &str = "EIDNARA_TEST_INTERRUPTED_LEASE_DATABASE";
-const CHILD_ROLE: &str = "a_process_opens_a_fresh_store";
+const OPENS: &str = "a_process_opens_a_fresh_store";
+const REMOVES: &str = "a_process_removes_a_family";
 
 fn descriptor(database: &Path) -> StorageDescriptor {
     StorageDescriptor {
@@ -38,6 +39,27 @@ fn a_process_opens_a_fresh_store() {
     drop(open_sqlite(&descriptor(&database), "").expect("the first open"));
 }
 
+#[test]
+#[ignore = "child role; the parent test launches it"]
+fn a_process_removes_a_family() {
+    let database = PathBuf::from(std::env::var_os(DATABASE_ENV).expect("the database"));
+    delete_sqlite_family(&descriptor(&database)).expect("the removal");
+}
+
+/// The child role `role` over `database` under `strace` with `options`.
+fn traced(role: &str, database: &Path, options: &[&str]) -> ExitStatus {
+    Command::new("strace")
+        .args(["-f", "-qq", "-o", "/dev/null", "-e", "signal=none"])
+        .args(options)
+        .arg(std::env::current_exe().expect("this binary"))
+        .args(["--ignored", "--exact", role])
+        .env(DATABASE_ENV, database)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .expect("the test needs `strace` on the PATH")
+}
+
 /// Kills a first open of `database` at its first rename, which is the lease file's, and returns the file it left.
 fn interrupt_the_first_open(database: &Path) -> PathBuf {
     let root = database.parent().expect("the store's directory");
@@ -47,16 +69,8 @@ fn interrupt_the_first_open(database: &Path) -> PathBuf {
             .collect()
     };
     let before = entries();
-    let status = Command::new("strace")
-        .args(["-f", "-qq", "-o", "/dev/null", "-e", "signal=none"])
-        .args(["-e", "trace=/^rename", "-e", "inject=/^rename:signal=KILL"])
-        .arg(std::env::current_exe().expect("this binary"))
-        .args(["--ignored", "--exact", CHILD_ROLE])
-        .env(DATABASE_ENV, database)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .expect("the test needs `strace` on the PATH");
+    let kill = ["-e", "trace=/^rename", "-e", "inject=/^rename:signal=KILL"];
+    let status = traced(OPENS, database, &kill);
     assert_eq!(
         status.signal(),
         Some(9),
@@ -72,6 +86,24 @@ fn interrupt_the_first_open(database: &Path) -> PathBuf {
     );
     assert!(left.extension().is_none_or(|end| end != "lease"));
     left
+}
+
+/// A cleanup that fails ends the removal. Behind the family's unlink it would leave the unlink with no sync.
+#[test]
+fn a_removal_whose_cleanup_fails_leaves_the_family_whole() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let database = scratch.path().join("store.db");
+    let left = interrupt_the_first_open(&database);
+    drop(open_sqlite(&descriptor(&database), "").expect("the next open"));
+    let before = std::fs::read(&database).expect("the database");
+
+    // `-P` holds the fault to calls that name this file.
+    let file = left.to_str().expect("UTF-8");
+    let refused = ["-P", file, "-e", "inject=/^unlink:error=EIO"];
+    let status = traced(REMOVES, &database, &refused);
+    assert_eq!(status.code(), Some(101), "the removal went on: {status:?}");
+    assert!(left.exists(), "the fault reached another file");
+    assert_eq!(std::fs::read(&database).expect("the database"), before);
 }
 
 /// A database may hold any name, that of a temporary lease file among them. A removal that goes by the start of the

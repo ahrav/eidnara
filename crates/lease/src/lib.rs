@@ -497,7 +497,7 @@ fn require_path_still_names(file: &File, path: &std::path::Path) -> std::io::Res
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
             format!(
-                "lease path {} was replaced while the lease was being acquired",
+                "lease path {} was replaced: it names another file than the locked one",
                 path.display()
             ),
         ));
@@ -801,13 +801,14 @@ impl FileLeaseStore {
         })
     }
 
-    /// Removes the temporary files that interrupted creations of `held`'s lease file left. `held` is exclusive: its lease file stands, so a creation that still runs has lost its race. A directory that cannot be listed keeps them.
+    /// Removes the temporary files that interrupted creations of `held`'s lease file left. The file `held` locks must be the one that stands at this store's path for its key: a creation that still runs has then lost its race. A directory that cannot be listed keeps them, and the answer is `Ok`.
     ///
     /// # Errors
     ///
-    /// Returns the I/O error from a listing that failed for a reason other than a denied permission, or from a removal that failed for a reason other than the file being absent.
+    /// Returns an I/O error for a guard of another lease file, from a listing that failed for a reason other than a denied permission, or from a removal that failed for a reason other than the file being absent.
     pub fn remove_interrupted_creations(&self, held: &HeldFileLease) -> std::io::Result<()> {
         let path = self.lease_path(&held.key);
+        require_path_still_names(&held.file, &path)?;
         let prefix = creation_prefix(&path);
         let entries = match std::fs::read_dir(&self.base_dir) {
             Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => return Ok(()),
@@ -1207,6 +1208,27 @@ mod tests {
             }
             assert_eq!(std::fs::read(&path).expect("read epoch"), state);
         }
+    }
+
+    /// A guard proves that a creation has lost its race only where its own file is the one that stands. A guard of
+    /// the same key in another directory proves nothing of this one.
+    #[test]
+    fn a_guard_of_another_directory_removes_no_temporary_file() {
+        let (store, dir) = tmp_store();
+        let (other, _other_dir) = tmp_store();
+        let k = key("two-roots");
+        let name = format!("{}Ab3xY9", creation_prefix(&store.lease_path(&k)));
+        let running = dir.path().join(name);
+        std::fs::write(&running, b"").expect("a creation that still runs");
+
+        let foreign = other.acquire(&k).expect("the other directory's lease");
+        assert!(store.remove_interrupted_creations(&foreign).is_err());
+        assert!(running.exists());
+        let own = store.acquire(&k).expect("this directory's lease");
+        store
+            .remove_interrupted_creations(&own)
+            .expect("the removal");
+        assert!(!running.exists());
     }
 
     #[test]

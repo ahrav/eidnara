@@ -2357,8 +2357,9 @@ mod sqlite_backend {
         let lease = leases
             .acquire_above(&lease_key(descriptor, &db_file_name)?, 0)
             .map_err(StoreError::Lease)?;
-        // An unfit member refuses the whole family before any member is removed, so a failure never leaves a partial removal behind.
+        // An unfit member refuses the whole family before any member is removed, so a failure never leaves a partial removal behind. The cleanup comes first for the same reason; a parent that cannot be listed keeps its files, and the sync at the end fails on it.
         refuse_unfit_store_files(path)?;
+        (leases.remove_interrupted_creations(&lease)).map_err(StoreError::Io)?;
         for suffix in SQLITE_FAMILY_SUFFIXES {
             let member = PathBuf::from(format!("{}{suffix}", path.display()));
             match std::fs::remove_file(&member) {
@@ -2370,7 +2371,6 @@ mod sqlite_backend {
         if let Some(file_name) = path.file_name() {
             remove_stale_inspection_copies(parent, file_name)?;
         }
-        (leases.remove_interrupted_creations(&lease)).map_err(StoreError::Io)?;
         (std::fs::File::open(parent).and_then(|directory| directory.sync_all()))
             .map_err(StoreError::DurabilityUnknown)
     }
