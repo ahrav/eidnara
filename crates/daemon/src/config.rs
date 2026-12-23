@@ -6242,6 +6242,42 @@ mod interleaved_loads {
         assert!(config.model_chain.is_empty());
     }
 
+    /// The order of two documents with every stamp fixed, since a file system's clock decides whether two writes tie. The entry was read by load 2 and admitted while load 3 was the last begun.
+    #[test]
+    fn an_admitted_document_gives_way_by_begin_then_change_time_then_load() {
+        let tier = |ctime: Option<i64>| TierConfig {
+            stamp: ctime.map(|seconds| FileStamp {
+                dev: 1,
+                ino: 1,
+                len: 1,
+                mtime: (0, 0),
+                ctime: (seconds, 0),
+            }),
+            ..TierConfig::default()
+        };
+        for (held, load, read, gives_way) in [
+            (Some(5), 4, Some(1), true),
+            (Some(5), 4, None, true),
+            (Some(5), 1, Some(6), true),
+            (Some(5), 3, Some(4), false),
+            (Some(5), 3, Some(5), true),
+            (Some(5), 1, Some(5), false),
+            (Some(5), 3, None, false),
+            (None, 1, Some(1), true),
+        ] {
+            let admitted = Admitted {
+                load: 2,
+                at: 3,
+                tier: Arc::new(tier(held)),
+            };
+            assert_eq!(
+                admitted.gives_way_to(load, &tier(read)),
+                gives_way,
+                "held {held:?}, load {load} read {read:?}"
+            );
+        }
+    }
+
     /// A root holds no project file, and a load of it leaves a memo of that state. A second load begins; the file is written for the first time and the second load reads it; the file is removed again; a third load finds no file and is served the memo of that state. The second load merges last. The reads were made in the order the loads began, and the last of them found no file. When a file that does not parse then stands at the path, the root should recover to no document. The cache answers 80: between loads in flight together a file wins over a missing one, also where the third load merges in full or a memo hit renews the admission's numbers.
     #[test]
     #[ignore = "a stated limit: a missing file has no change time, so a file removed beside loads in flight cannot be ordered behind its first writing, and the first writing wins"]
