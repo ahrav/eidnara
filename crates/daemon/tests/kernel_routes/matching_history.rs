@@ -1,0 +1,1083 @@
+//! Matching pages against plain pages over stores with history: corrections, merges, folds, retirements,
+//! cautions, hiding marks and more than one scope that names the project, read at the snapshot of each commit,
+//! once while that commit is the tip and once more behind every later write.
+//!
+//! Section 7.13 of `docs/host-wire-protocol.md` states the equality these tests hold the route to: read at one
+//! snapshot from the first page to the one that says `truncated: false`, the matching pages hold exactly the
+//! plain pages' rows of that snapshot that are decision objects of the domain and whose summary, a line feed and
+//! rationale hold a term of the query, as the same JSON values in the same order.
+
+use super::*;
+
+/// The ways the pages of a small store are asked for, beside [`ASKINGS`]: one row a page, two rows doubling, and
+/// five rows, so a page's end falls inside a commit, at a hidden row and at a row another scope holds.
+const SMALL_ASKINGS: [Asking; 4] = [
+    Asking {
+        first: Some(1),
+        doubling: false,
+    },
+    Asking {
+        first: Some(2),
+        doubling: true,
+    },
+    Asking {
+        first: Some(5),
+        doubling: false,
+    },
+    Asking {
+        first: None,
+        doubling: false,
+    },
+];
+
+/// A live decision the history can correct, merge, fold, retire or mark.
+#[derive(Debug, Clone)]
+struct Live {
+    object_id: String,
+    /// Its lineage, which a successor and a fold's survivor share with it.
+    lineage: String,
+    revision: i64,
+    /// The scope it stands under; `None` for the route's own scope.
+    scope: Option<String>,
+}
+
+/// How many writes of each kind the store took.
+#[derive(Debug, Default)]
+struct Taken {
+    inserts: usize,
+    store_inserts: usize,
+    corrections: usize,
+    merges: usize,
+    folds: usize,
+    retirements: usize,
+    cautions: usize,
+    hides: usize,
+    store_corrections: usize,
+    store_retirements: usize,
+    store_cautions: usize,
+    refused: usize,
+}
+
+/// A store whose history a generator writes, with the plain rows of each snapshot as they were read while the
+/// snapshot's commit was the tip.
+struct History {
+    daemon: Daemon,
+    rng: Lcg,
+    /// The digest that names the project in a scope term.
+    digest: String,
+    /// The id of the route's own scope.
+    own: String,
+    /// The scopes that name the project beside the route's own: an exact term, a set term and a range term.
+    naming: Vec<String>,
+    /// Scopes the project's filter refuses: another project's, and one with no project term.
+    foreign: Vec<String>,
+    other: (RouteHandle, PathBuf),
+    live: Vec<Live>,
+    next: usize,
+    taken: Taken,
+    at_tip: Vec<(i64, Vec<Value>)>,
+}
+
+/// A text of up to three of [`WORDS`] behind `lead`.
+fn words(rng: &mut Lcg, lead: &str) -> String {
+    let mut text = lead.to_owned();
+    for _ in 0..rng.below(4) {
+        text.push(' ');
+        text.push_str(WORDS[rng.below(WORDS.len() as u64) as usize]);
+    }
+    text
+}
+
+/// A scope `scope_id` of the fixture domain with `terms`.
+fn scope(scope_id: &str, terms: Vec<ScopeTermSpec>) -> ScopeSpec {
+    ScopeSpec {
+        terms,
+        ..project_scope_spec(scope_id, "")
+    }
+}
+
+/// A term of `dimension` with the exact value `value`.
+fn exact(dimension: &str, value: &str) -> ScopeTermSpec {
+    ScopeTermSpec {
+        dimension: dimension.to_owned(),
+        operator: "exact".to_owned(),
+        exact_value: Some(value.to_owned()),
+        ..ScopeTermSpec::default()
+    }
+}
+
+impl History {
+    /// A store with the project's own scope, three more scopes that name the project (by an exact term, by a set
+    /// and by a range), a scope of another project, a scope whose project term names the project beside a branch
+    /// term no route judges, a scope with no project term, another domain and another workspace's route. A
+    /// `lone` store holds the project's own scope as the one scope whose project term can match the project, so
+    /// its matching pages are walked through that scope's index.
+    async fn start(seed: u64, lone: bool) -> Self {
+        let (daemon, digest, own) = project_store().await;
+        let store = daemon.store();
+        let elsewhere = sha256_hex(b"another-project");
+        store
+            .commit(intent("history-scopes"), |envelope| {
+                envelope.insert_domain(kernel::DomainSpec {
+                    domain_id: "other-domain".to_owned(),
+                    object_id: "other-domain-object".to_owned(),
+                    name: "other".to_owned(),
+                    source_kind: "fixture".to_owned(),
+                    source_id: "other-domain".to_owned(),
+                    source_revision: 1,
+                    sensitivity: Sensitivity::Normal,
+                })?;
+                envelope
+                    .insert_scope(scope("scope-elsewhere", vec![exact("project", &elsewhere)]))?;
+                envelope.insert_scope(scope("scope-no-project", vec![exact("branch", "main")]))?;
+                if lone {
+                    return Ok(String::new());
+                }
+                envelope.insert_scope(scope("scope-alias", vec![exact("project", &digest)]))?;
+                envelope.insert_scope(scope(
+                    "scope-set",
+                    vec![ScopeTermSpec {
+                        dimension: "project".to_owned(),
+                        operator: "set".to_owned(),
+                        set_values: Some(vec![elsewhere.clone(), digest.clone()]),
+                        ..ScopeTermSpec::default()
+                    }],
+                ))?;
+                envelope.insert_scope(scope(
+                    "scope-range",
+                    vec![ScopeTermSpec {
+                        dimension: "project".to_owned(),
+                        operator: "range".to_owned(),
+                        range_start: Some("0".to_owned()),
+                        range_end: Some("g".to_owned()),
+                        ..ScopeTermSpec::default()
+                    }],
+                ))?;
+                envelope.insert_scope(scope(
+                    "scope-branch",
+                    vec![exact("project", &digest), exact("branch", "main")],
+                ))?;
+                Ok(String::new())
+            })
+            .unwrap();
+        let other = daemon.bind_project("other-workspace").await;
+        let mut history = Self {
+            daemon,
+            rng: Lcg(seed),
+            naming: if lone {
+                vec![own.clone()]
+            } else {
+                ["scope-alias", "scope-set", "scope-range"]
+                    .map(str::to_owned)
+                    .to_vec()
+            },
+            foreign: if lone {
+                vec!["scope-elsewhere".to_owned(), "scope-no-project".to_owned()]
+            } else {
+                ["scope-elsewhere", "scope-branch", "scope-no-project"]
+                    .map(str::to_owned)
+                    .to_vec()
+            },
+            own,
+            digest,
+            other,
+            live: vec![Live {
+                object_id: "memory-first".to_owned(),
+                lineage: "lineage-memory-first".to_owned(),
+                revision: 1,
+                scope: None,
+            }],
+            next: 0,
+            taken: Taken::default(),
+            at_tip: Vec::new(),
+        };
+        history.record().await;
+        history
+    }
+
+    /// Keeps the plain rows of the tip's snapshot as they read while it is the tip.
+    async fn record(&mut self) {
+        let tip = self.daemon.tip();
+        if self.at_tip.last().is_some_and(|(seq, _)| *seq == tip) {
+            return;
+        }
+        let (rows, read_tip) = plain_rows(&self.daemon, tip).await;
+        assert_eq!(read_tip, tip);
+        self.at_tip.push((tip, rows));
+    }
+
+    /// A fresh object id; its lead varies, so the ids of one commit stand in another order than they were written.
+    fn fresh(&mut self) -> String {
+        const LEADS: [&str; 6] = ["m-", "M-", "a.", "z_", "0", "m"];
+        let lead = LEADS[self.rng.below(LEADS.len() as u64) as usize];
+        self.next += 1;
+        format!("{lead}{:05}", self.next)
+    }
+}
+
+/// The lineages the generated decisions share, so that a merge and a fold find rows of one lineage.
+const LINEAGES: [&str; 3] = ["lineage-a", "lineage-b", "lineage-c"];
+
+impl History {
+    /// A route write's spec for `id` of `lineage` at `revision`, its texts of [`WORDS`].
+    fn route_spec(&mut self, id: &str, lineage: &str, revision: i64) -> Value {
+        let summary = words(&mut self.rng, &format!("memory {id}"));
+        let rationale = words(&mut self.rng, "because");
+        json!({
+            "decision_id": format!("decision-{id}"),
+            "object_id": id,
+            "domain_id": DOMAIN,
+            "decision_kind": "memory",
+            "payload": {"summary": summary, "rationale": rationale},
+            "source_id": lineage,
+            "source_revision": revision,
+        })
+    }
+
+    /// A store decision `id` of `domain_id` and `lineage` at `revision` under `scope_id`, its texts of [`WORDS`].
+    fn store_spec(
+        &mut self,
+        id: &str,
+        domain_id: &str,
+        scope_id: Option<&str>,
+        lineage: &str,
+        revision: i64,
+    ) -> DecisionSpec {
+        let summary = words(&mut self.rng, &format!("memory {id}"));
+        let rationale = words(&mut self.rng, "because");
+        let mut spec = decision(id, domain_id, scope_id.unwrap_or(""), &summary, &rationale);
+        spec.scope_id = scope_id.map(str::to_owned);
+        spec.source_id = lineage.to_owned();
+        spec.source_revision = revision;
+        spec
+    }
+
+    /// The next revision: one counter for every lineage, so a later row of a lineage is a later revision.
+    fn revision(&mut self) -> i64 {
+        self.next += 1;
+        self.next as i64
+    }
+
+    /// Sends `operations` as one route commit, and answers whether the store took it.
+    async fn route_commit(&mut self, operations: Vec<Value>) -> bool {
+        self.next += 1;
+        let key = format!("history-{}", self.next);
+        let answer = self.daemon.commit(&key, operations, vec![]).await;
+        let taken = state_of(&answer).0 == "available";
+        if !taken {
+            self.taken.refused += 1;
+        }
+        taken
+    }
+
+    /// A live row of the route's own scope, or of any scope where `any`, taken out of the live rows.
+    fn take_live(&mut self, any: bool) -> Option<Live> {
+        let fits: Vec<usize> = (0..self.live.len())
+            .filter(|&index| any || self.live[index].scope.is_none())
+            .collect();
+        if fits.is_empty() {
+            return None;
+        }
+        let index = fits[self.rng.below(fits.len() as u64) as usize];
+        Some(self.live.swap_remove(index))
+    }
+
+    /// Inserts one to six decisions through the route, under its own scope.
+    async fn insert(&mut self) {
+        let mut rows = Vec::new();
+        let mut operations = Vec::new();
+        for _ in 0..1 + self.rng.below(6) {
+            let id = self.fresh();
+            let lineage = LINEAGES[self.rng.below(3) as usize];
+            let revision = self.revision();
+            let mut spec = self.route_spec(&id, lineage, revision);
+            if self.rng.below(8) == 0 {
+                spec["sensitivity"] = json!("sensitive");
+            }
+            operations.push(json!({"op": "insert_decision", "spec": spec}));
+            rows.push(Live {
+                object_id: id,
+                lineage: lineage.to_owned(),
+                revision,
+                scope: None,
+            });
+        }
+        if self.route_commit(operations).await {
+            self.taken.inserts += 1;
+            self.live.extend(rows);
+        }
+    }
+}
+
+impl History {
+    /// Corrects a live row of the route's own scope through the route: a successor of a new id takes its place.
+    async fn correct(&mut self) {
+        let Some(old) = self.take_live(false) else {
+            return;
+        };
+        let id = self.fresh();
+        let revision = self.revision();
+        let spec = self.route_spec(&id, &old.lineage, revision);
+        let operation =
+            json!({"op": "supersede_decision", "replaced_object_id": old.object_id, "spec": spec});
+        if self.route_commit(vec![operation]).await {
+            self.taken.corrections += 1;
+            self.live.push(Live {
+                object_id: id,
+                revision,
+                ..old
+            });
+        } else {
+            self.live.push(old);
+        }
+    }
+
+    /// Merges two or three live rows of one lineage of the route's own scope into one new survivor, in one commit.
+    async fn merge(&mut self) {
+        let Some(first) = self.take_live(false) else {
+            return;
+        };
+        let mut merged = vec![first];
+        while merged.len() < 3 {
+            let found = (0..self.live.len()).find(|&index| {
+                self.live[index].scope.is_none() && self.live[index].lineage == merged[0].lineage
+            });
+            match found {
+                Some(index) => merged.push(self.live.swap_remove(index)),
+                None => break,
+            }
+        }
+        if merged.len() < 2 {
+            self.live.extend(merged);
+            return;
+        }
+        let id = self.fresh();
+        let revision = self.revision();
+        let spec = self.route_spec(&id, &merged[0].lineage, revision);
+        let operations = merged
+            .iter()
+            .map(|old| json!({"op": "supersede_decision", "replaced_object_id": old.object_id, "spec": spec}))
+            .collect();
+        if self.route_commit(operations).await {
+            self.taken.merges += 1;
+            self.live.push(Live {
+                object_id: id,
+                revision,
+                ..merged.swap_remove(0)
+            });
+        } else {
+            self.live.extend(merged);
+        }
+    }
+
+    /// Folds a live row of the route's own scope into a live row of its lineage that an earlier commit wrote at a
+    /// later revision: the survivor keeps its stored row, and no row is written.
+    async fn fold(&mut self) {
+        let Some(old) = self.take_live(false) else {
+            return;
+        };
+        let survivor = self.live.iter().find(|row| {
+            row.scope.is_none() && row.lineage == old.lineage && row.revision > old.revision
+        });
+        let Some(survivor) = survivor.cloned() else {
+            self.live.push(old);
+            return;
+        };
+        let spec = self.route_spec(&survivor.object_id, &survivor.lineage, survivor.revision);
+        let operation =
+            json!({"op": "supersede_decision", "replaced_object_id": old.object_id, "spec": spec});
+        if self.route_commit(vec![operation]).await {
+            self.taken.folds += 1;
+        } else {
+            self.live.push(old);
+        }
+    }
+
+    /// Retires a live row of any scope that names the project, through the route.
+    async fn retire(&mut self) {
+        let Some(old) = self.take_live(true) else {
+            return;
+        };
+        let operation = json!({"op": "retire_decision", "object_id": old.object_id});
+        if self.route_commit(vec![operation]).await {
+            self.taken.retirements += 1;
+        } else {
+            self.live.push(old);
+        }
+    }
+
+    /// Files a disposition on a live row of any scope that names the project, through the route: a caution, which
+    /// keeps the row served with its label, or a hiding mark. The row stays live in the store either way.
+    async fn mark(&mut self) {
+        const EVENTS: [&str; 5] = [
+            "mark_stale",
+            "mark_disputed",
+            "explicit_reject",
+            "contradict",
+            "quarantine",
+        ];
+        if self.live.is_empty() {
+            return;
+        }
+        let row = self.live[self.rng.below(self.live.len() as u64) as usize].clone();
+        let event = self.rng.below(EVENTS.len() as u64) as usize;
+        if self
+            .route_commit(vec![disposition(&row.object_id, EVENTS[event])])
+            .await
+        {
+            if event < 2 {
+                self.taken.cautions += 1;
+            } else {
+                self.taken.hides += 1;
+            }
+        }
+    }
+}
+
+/// The classes a store write is admitted under: an assistant's inference, or the user's explicit word.
+fn classes(roll: u64) -> (SourceClass, TaintClass) {
+    if roll % 2 == 0 {
+        (SourceClass::ModelInference, TaintClass::AssistantInference)
+    } else {
+        (SourceClass::ExplicitUser, TaintClass::UserExplicit)
+    }
+}
+
+impl History {
+    /// A scope for a store write: mostly one that names the project, the route's own among them, else one the
+    /// project's filter refuses, or none.
+    fn store_scope(&mut self) -> Option<String> {
+        match self.rng.below(12) {
+            0..=5 => Some(self.naming[self.rng.below(self.naming.len() as u64) as usize].clone()),
+            6 | 7 => Some(self.own.clone()),
+            8..=10 => {
+                Some(self.foreign[self.rng.below(self.foreign.len() as u64) as usize].clone())
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether the project's filter serves the rows of `scope`.
+    fn names_project(&self, scope: Option<&String>) -> bool {
+        scope.is_some_and(|scope| *scope == self.own || self.naming.contains(scope))
+    }
+
+    /// Inserts `least` to `most` decisions straight into the store in one commit, each under a scope of its own choice,
+    /// of the domain or of another, of the class `normal` or `secret`, admitted or with no admission at all.
+    fn store_insert(&mut self, least: u64, most: u64) {
+        let mut specs = Vec::new();
+        let mut rows = Vec::new();
+        for _ in 0..least + self.rng.below(most + 1 - least) {
+            let id = self.fresh();
+            let scope = self.store_scope();
+            let domain_id = if self.rng.below(5) == 0 {
+                "other-domain"
+            } else {
+                DOMAIN
+            };
+            let lineage = format!("store-{domain_id}-{}", self.rng.below(2));
+            let revision = self.revision();
+            let mut spec = self.store_spec(&id, domain_id, scope.as_deref(), &lineage, revision);
+            if self.rng.below(10) == 0 {
+                spec.sensitivity = Sensitivity::Secret;
+            }
+            let admitted = self.rng.below(8) != 0;
+            specs.push((spec, admitted, self.rng.below(2)));
+            if self.names_project(scope.as_ref()) {
+                rows.push(Live {
+                    object_id: id,
+                    lineage,
+                    revision,
+                    scope,
+                });
+            }
+        }
+        self.next += 1;
+        let written =
+            self.daemon
+                .store()
+                .commit(intent(&format!("history-{}", self.next)), |envelope| {
+                    for (spec, admitted, roll) in specs {
+                        let object_id = spec.object_id.clone();
+                        envelope.insert_decision(spec)?;
+                        if admitted {
+                            envelope.record_admission(admission(
+                                &object_id,
+                                EventKind::Other,
+                                None,
+                                classes(roll),
+                            ))?;
+                        }
+                    }
+                    Ok(String::new())
+                });
+        match written {
+            Ok(_) => {
+                self.taken.store_inserts += 1;
+                self.live.extend(rows);
+            }
+            Err(_) => self.taken.refused += 1,
+        }
+    }
+
+    /// A live row a store write made, taken out of the live rows.
+    fn take_store_row(&mut self) -> Option<Live> {
+        let fits: Vec<usize> = (0..self.live.len())
+            .filter(|&index| self.live[index].scope.is_some())
+            .collect();
+        if fits.is_empty() {
+            return None;
+        }
+        let index = fits[self.rng.below(fits.len() as u64) as usize];
+        Some(self.live.swap_remove(index))
+    }
+
+    /// Corrects a store row straight in the store: its successor stands under a scope of its own choice, so a
+    /// correction can move a memory to another scope that names the project, or out of the project.
+    fn store_correct(&mut self) {
+        let Some(old) = self.take_store_row() else {
+            return;
+        };
+        let id = self.fresh();
+        let scope = self.store_scope();
+        let domain_id = if old.lineage.starts_with("store-other-domain") {
+            "other-domain"
+        } else {
+            DOMAIN
+        };
+        let revision = self.revision();
+        let spec = self.store_spec(&id, domain_id, scope.as_deref(), &old.lineage, revision);
+        let roll = self.rng.below(2);
+        self.next += 1;
+        let written =
+            self.daemon
+                .store()
+                .commit(intent(&format!("history-{}", self.next)), |envelope| {
+                    envelope.supersede_decision(&old.object_id, spec)?;
+                    envelope.record_admission(admission(
+                        &id,
+                        EventKind::Other,
+                        None,
+                        classes(roll),
+                    ))?;
+                    Ok(String::new())
+                });
+        match written {
+            Ok(_) => {
+                self.taken.store_corrections += 1;
+                if self.names_project(scope.as_ref()) {
+                    self.live.push(Live {
+                        object_id: id,
+                        revision,
+                        scope,
+                        ..old
+                    });
+                }
+            }
+            Err(_) => {
+                self.taken.refused += 1;
+                self.live.push(old);
+            }
+        }
+    }
+}
+
+impl History {
+    /// Retires a store row straight in the store.
+    fn store_retire(&mut self) {
+        let Some(old) = self.take_store_row() else {
+            return;
+        };
+        self.next += 1;
+        let written =
+            self.daemon
+                .store()
+                .commit(intent(&format!("history-{}", self.next)), |envelope| {
+                    envelope.retire_decision(&old.object_id)?;
+                    Ok(String::new())
+                });
+        match written {
+            Ok(_) => self.taken.store_retirements += 1,
+            Err(_) => {
+                self.taken.refused += 1;
+                self.live.push(old);
+            }
+        }
+    }
+
+    /// Records an admission event on a live row straight in the store: a caution or a hiding mark.
+    fn store_mark(&mut self) {
+        const EVENTS: [EventKind; 3] = [
+            EventKind::MarkStale,
+            EventKind::ExplicitReject,
+            EventKind::Quarantine,
+        ];
+        if self.live.is_empty() {
+            return;
+        }
+        let row = self.live[self.rng.below(self.live.len() as u64) as usize].clone();
+        let event = EVENTS[self.rng.below(EVENTS.len() as u64) as usize];
+        let roll = self.rng.below(2);
+        self.next += 1;
+        let written =
+            self.daemon
+                .store()
+                .commit(intent(&format!("history-{}", self.next)), |envelope| {
+                    envelope.record_admission(admission(
+                        &row.object_id,
+                        event,
+                        None,
+                        classes(roll),
+                    ))?;
+                    Ok(String::new())
+                });
+        match written {
+            Ok(_) => self.taken.store_cautions += 1,
+            Err(_) => self.taken.refused += 1,
+        }
+    }
+
+    /// Another workspace's write between the project's commits, and an observation under a scope that names the
+    /// project, each holding every word.
+    async fn beside(&mut self) {
+        let id = self.fresh();
+        let text = every_word();
+        if self.rng.below(2) == 0 {
+            let key = format!("beside-{id}");
+            let request = commit_request(
+                &self.other.1,
+                "session-b",
+                &key,
+                vec![write(&id, &text, &text)],
+                vec![],
+            );
+            assert_state(
+                &self.daemon.call(self.other.0, request).await,
+                "available",
+                None,
+            );
+        } else {
+            let scope = self.naming[self.rng.below(self.naming.len() as u64) as usize].clone();
+            let index = self.revision();
+            self.daemon
+                .store()
+                .commit(intent(&format!("beside-{id}")), |envelope| {
+                    let mut observation = code_observation(index, &format!("observed-{id}"));
+                    observation.scope_id = Some(scope);
+                    observation.payload.summary = text;
+                    envelope.insert_observation(observation)?;
+                    Ok(String::new())
+                })
+                .unwrap();
+        }
+    }
+
+    /// One write of the history, of a kind the generator chooses.
+    async fn step(&mut self) {
+        match self.rng.below(20) {
+            0..=3 => self.insert().await,
+            4..=6 => self.store_insert(1, 5),
+            7 | 8 => self.correct().await,
+            9 => self.merge().await,
+            10 => self.fold().await,
+            11 | 12 => self.retire().await,
+            13 | 14 => self.mark().await,
+            15 => self.store_correct(),
+            16 => self.store_retire(),
+            17 => self.store_mark(),
+            _ => self.beside().await,
+        }
+    }
+}
+
+/// A row's place in serving order and what the surface says of it, for a difference's report.
+fn brief(row: &Value) -> String {
+    format!(
+        "{}@{}({},inv={},by={})",
+        row["object"]["object_id"].as_str().unwrap_or("?"),
+        row["object"]["created_commit_seq"],
+        row["visibility"].as_str().unwrap_or("?"),
+        row["object"]["invalidated_commit_seq"],
+        row["object"]["superseded_by"],
+    )
+}
+
+/// The rows of the matching pages of `query` at `as_of`, asked as `asking` says, each page sending the `next` of
+/// the page before it as `before`; or what stopped the read: a page that is not `available`, one whose
+/// `known_as_of`, `tip` or `next` is not what Section 7.13 gives, or pages that never end.
+async fn matching_rows(
+    daemon: &Daemon,
+    query: &str,
+    as_of: i64,
+    tip: i64,
+    asking: Asking,
+) -> Result<Vec<Value>, String> {
+    let mut rows: Vec<Value> = Vec::new();
+    let mut before: Option<Value> = None;
+    let mut most = asking.first;
+    for _ in 0..20_000 {
+        let request = matching_request(&daemon.project, query, as_of, before.as_ref(), most);
+        let page = daemon.call(daemon.route, request).await;
+        if state_of(&page).0 != "available" {
+            return Err(format!(
+                "the page behind {before:?} answers {}",
+                page["state"]
+            ));
+        }
+        if page["known_as_of"] != json!(as_of) || page["tip"] != json!(tip) {
+            return Err(format!(
+                "the page behind {before:?} answers known_as_of {} and tip {}, not {as_of} and {tip}",
+                page["known_as_of"], page["tip"]
+            ));
+        }
+        let served = page["rows"].as_array().unwrap();
+        if most.is_some_and(|most| served.len() > most) {
+            return Err(format!(
+                "a page of {} rows, asked for {most:?}",
+                served.len()
+            ));
+        }
+        rows.extend(served.iter().cloned());
+        let truncated = page["truncated"].as_bool().unwrap();
+        match (truncated, page.get("next")) {
+            (false, None) => return Ok(rows),
+            (true, Some(next)) => {
+                let place = (
+                    next["created_commit_seq"].as_i64().unwrap(),
+                    next["object_id"].as_str().unwrap().to_owned(),
+                );
+                let stands = rows.last().map(position).is_none_or(|last| {
+                    if place.1.is_empty() {
+                        behind(&place, &last)
+                    } else {
+                        place == last
+                    }
+                });
+                let moved = before.as_ref().is_none_or(|before| {
+                    let before = (
+                        before["created_commit_seq"].as_i64().unwrap(),
+                        before["object_id"].as_str().unwrap().to_owned(),
+                    );
+                    behind(&place, &before)
+                });
+                if !stands || !moved {
+                    return Err(format!(
+                        "the page behind {before:?} answers the next {next}"
+                    ));
+                }
+                before = Some(next.clone());
+            }
+            (truncated, next) => {
+                return Err(format!(
+                    "a page with truncated {truncated} and the next {next:?}"
+                ));
+            }
+        }
+        if asking.doubling {
+            most = most.map(|most| (most * 2).min(8_192));
+        }
+    }
+    Err("the pages never end".to_owned())
+}
+
+/// Where `got` differs from `expected`: the first place, with the rows around it on both sides.
+fn difference(expected: &[Value], got: &[Value]) -> Option<String> {
+    if expected == got {
+        return None;
+    }
+    let at = (0..expected.len().max(got.len()))
+        .find(|&index| expected.get(index) != got.get(index))
+        .unwrap();
+    let around = |rows: &[Value]| -> Vec<String> {
+        rows.iter()
+            .skip(at.saturating_sub(1))
+            .take(3)
+            .map(brief)
+            .collect()
+    };
+    let same_place = expected.get(at).map(position) == got.get(at).map(position);
+    let detail = if same_place {
+        format!("\n    plain    {}\n    matching {}", expected[at], got[at])
+    } else {
+        String::new()
+    };
+    Some(format!(
+        "{} rows against {}, first at {at}: the plain pages hold {:?}, the matching pages {:?}{detail}",
+        expected.len(),
+        got.len(),
+        around(expected),
+        around(got),
+    ))
+}
+
+impl History {
+    /// Holds the snapshot `as_of` to Section 7.13 and adds each difference to `differences`: the matching pages
+    /// of each query, asked one way of `askings`, against the plain pages' rows that hold a term; and, with
+    /// `recorded`, the plain pages against the plain pages read while the snapshot's commit was the tip.
+    async fn check(
+        &self,
+        as_of: i64,
+        recorded: Option<&[Value]>,
+        askings: &[Asking],
+        differences: &mut Vec<String>,
+    ) {
+        let (plain, tip) = plain_rows(&self.daemon, as_of).await;
+        if let Some(found) = recorded.and_then(|recorded| difference(recorded, &plain)) {
+            differences.push(format!(
+                "snapshot {as_of} at tip {tip}: the plain pages against those read while it was the tip: {found}"
+            ));
+        }
+        for (index, query) in QUERIES.iter().enumerate() {
+            let asking = askings[(as_of as usize + index) % askings.len()];
+            let expected = holding_a_term(&plain, query);
+            let found = match matching_rows(&self.daemon, query, as_of, tip, asking).await {
+                Ok(rows) => difference(&expected, &rows),
+                Err(stopped) => Some(stopped),
+            };
+            if let Some(found) = found {
+                differences.push(format!(
+                    "snapshot {as_of} at tip {tip}, {query:?} asked {asking:?}: {found}"
+                ));
+            }
+        }
+    }
+}
+
+/// Over four generated histories of 160 writes each, the matching pages of each query equal the plain pages' rows
+/// that hold a term at the snapshot of every commit: read while that commit is the tip, and read again behind
+/// every later write, where the plain pages also equal the plain pages read at the tip. A snapshot ahead of the
+/// tip answers a matching read as it answers a plain one.
+#[tokio::test]
+async fn matching_pages_equal_the_plain_pages_at_each_snapshot_of_a_history() {
+    let mut differences = Vec::new();
+    for seed in [86, 1_483, 7, 2_026] {
+        let mut history = History::start(seed, seed % 2 == 1).await;
+        for _ in 0..160 {
+            history.step().await;
+            history.record().await;
+            let tip = history.daemon.tip();
+            history
+                .check(tip, None, &SMALL_ASKINGS, &mut differences)
+                .await;
+        }
+        assert_eq!(history.walks_by_scope(), seed % 2 == 1, "seed {seed}");
+        let taken = &history.taken;
+        eprintln!("seed {seed}: {taken:?}, {} snapshots", history.at_tip.len());
+        for reached in [
+            taken.inserts,
+            taken.store_inserts,
+            taken.corrections,
+            taken.merges,
+            taken.folds,
+            taken.retirements,
+            taken.cautions,
+            taken.hides,
+            taken.store_corrections,
+            taken.store_retirements,
+            taken.store_cautions,
+        ] {
+            assert!(reached > 0, "seed {seed}: {taken:?}");
+        }
+        let tip = history.daemon.tip();
+        for as_of in 1..history.at_tip[0].0 {
+            history
+                .check(as_of, None, &SMALL_ASKINGS, &mut differences)
+                .await;
+        }
+        for (as_of, recorded) in &history.at_tip {
+            history
+                .check(*as_of, Some(recorded), &SMALL_ASKINGS, &mut differences)
+                .await;
+        }
+        let ahead = history.daemon.read("explicit_search", Some(tip + 1)).await;
+        let request = matching_request(&history.daemon.project, QUERIES[0], tip + 1, None, None);
+        let matching = history.daemon.call(history.daemon.route, request).await;
+        if ahead["state"] != matching["state"] {
+            differences.push(format!(
+                "a snapshot ahead of the tip answers a plain read {} and a matching read {}",
+                ahead["state"], matching["state"]
+            ));
+        }
+        history.daemon.handler.shutdown().await.unwrap();
+    }
+    assert!(
+        differences.is_empty(),
+        "{} differences, the first of them:\n{}",
+        differences.len(),
+        differences[..differences.len().min(12)].join("\n")
+    );
+}
+
+impl History {
+    /// Whether the store's matching walk at the tip reads one scope's decisions through the scope index, the form
+    /// the kernel takes where exactly one scope's project term can match the project.
+    fn walks_by_scope(&self) -> bool {
+        let store = self.daemon.store();
+        let found = store
+            .matching_decisions_within_budget(
+                store.tip().unwrap(),
+                None,
+                kernel::ScopeTermFilter {
+                    dimension: kernel::Dimension::Project,
+                    value: &self.digest,
+                },
+                &kernel::ProjectScope::new(&self.digest).unwrap(),
+                Some(&self.own),
+                kernel::WalkBounds {
+                    decisions: usize::MAX,
+                    payload_bytes: u64::MAX,
+                    largest_payload: u64::MAX,
+                },
+                &mut |_| false,
+                &kernel::applicability::EvalBudget::unbounded(),
+            )
+            .unwrap();
+        found.by_scope
+    }
+}
+
+/// Object ids of shapes a caller can send: characters JSON escapes, control characters, a NUL, text that reads as
+/// a JSON number, word or container, white space at an end, and characters outside ASCII.
+const ODD_IDS: [&str; 26] = [
+    "nul\u{0}tail",
+    "nul\u{0}other",
+    "tab\tid",
+    "line\nfeed",
+    "quote\"id",
+    "back\\slash",
+    "\u{e9}-accent",
+    "e\u{301}-combining",
+    "\u{1f980}",
+    " lead-space",
+    "trail-space ",
+    "a/b",
+    "%",
+    "_",
+    "'",
+    "\u{feff}bom",
+    "\u{200b}zwsp",
+    "\u{7f}del",
+    "\u{1}soh",
+    "UPPER",
+    "upper",
+    "1e3",
+    "0x10",
+    "true",
+    "null",
+    "[1]",
+];
+
+/// A store whose rows have ids of [`ODD_IDS`], written through the route and straight into the store, serves on
+/// its matching pages each row its plain pages serve.
+#[tokio::test]
+async fn rows_of_odd_ids_are_on_the_matching_pages_where_they_are_on_the_plain_pages() {
+    let (daemon, _, own) = project_store().await;
+    let mut written = Vec::new();
+    for (index, id) in ODD_IDS.iter().enumerate() {
+        let answer = daemon
+            .commit(
+                &format!("odd-{index}"),
+                vec![write(id, "an odd id \u{e9}t\u{e9}", "because")],
+                vec![],
+            )
+            .await;
+        if state_of(&answer).0 == "available" {
+            written.push((*id).to_owned());
+        } else {
+            eprintln!("the route refuses the id {id:?}: {}", answer["state"]);
+        }
+        let id = format!("s{id}");
+        let stored = daemon
+            .store()
+            .commit(intent(&format!("odd-store-{index}")), |envelope| {
+                envelope.insert_decision(decision(
+                    &id,
+                    DOMAIN,
+                    &own,
+                    "an odd id \u{e9}t\u{e9}",
+                    "",
+                ))?;
+                envelope.record_admission(admission(
+                    &id,
+                    EventKind::Other,
+                    None,
+                    (SourceClass::ExplicitUser, TaintClass::UserExplicit),
+                ))?;
+                Ok(String::new())
+            });
+        match stored {
+            Ok(_) => written.push(id),
+            Err(error) => eprintln!("the store refuses the id {id:?}: {error:?}"),
+        }
+    }
+    let as_of = daemon.tip();
+    let (plain, tip) = plain_rows(&daemon, as_of).await;
+    let expected = holding_a_term(&plain, QUERIES[0]);
+    let served: Vec<&str> = expected
+        .iter()
+        .map(|row| row["object"]["object_id"].as_str().unwrap())
+        .collect();
+    for id in &written {
+        assert!(
+            served.contains(&id.as_str()),
+            "the plain pages hold no row {id:?}"
+        );
+    }
+    let mut differences = Vec::new();
+    for asking in SMALL_ASKINGS {
+        let found = match matching_rows(&daemon, QUERIES[0], as_of, tip, asking).await {
+            Ok(rows) => difference(&expected, &rows),
+            Err(stopped) => Some(stopped),
+        };
+        differences.extend(found.map(|found| format!("asked {asking:?}: {found}")));
+    }
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// Over two generated histories of more decisions under the project's scopes than one walk tests, the matching
+/// pages of each query, asked the three ways a pager of large pages asks, equal the plain pages' rows that hold a
+/// term, at snapshots spread over the history and read behind every later write. Each round is one commit of 30
+/// to 90 new decisions and six writes of the history beside it, so a walk's bound and a page's end fall among
+/// corrections, merges, folds, retirements, cautions, hiding marks, rows of another domain and rows of scopes the
+/// project's filter refuses. One store holds the project's own scope alone, which the walk reads by its index.
+#[tokio::test]
+async fn matching_pages_equal_the_plain_pages_past_a_walks_bound_over_a_history() {
+    let mut differences = Vec::new();
+    for (seed, lone) in [(11, false), (12, true)] {
+        let mut history = History::start(seed, lone).await;
+        for round in 0..600 {
+            history.store_insert(30, 90);
+            for _ in 0..6 {
+                history.step().await;
+            }
+            if round % 40 == 39 || round > 596 {
+                history.record().await;
+            }
+        }
+        assert_eq!(history.walks_by_scope(), lone, "seed {seed}");
+        let (_, plain) = &history.at_tip[history.at_tip.len() - 1];
+        let tested = plain
+            .iter()
+            .filter(|row| row["object"]["object_kind"] == "decision")
+            .count();
+        eprintln!(
+            "seed {seed}: {:?}, {} snapshots, {tested} served decisions at the tip",
+            history.taken,
+            history.at_tip.len()
+        );
+        assert!(tested > 2 * 8_192, "seed {seed}: {tested}");
+        for (as_of, recorded) in &history.at_tip {
+            history
+                .check(*as_of, Some(recorded), &ASKINGS, &mut differences)
+                .await;
+        }
+        history.daemon.handler.shutdown().await.unwrap();
+    }
+    assert!(
+        differences.is_empty(),
+        "{} differences, the first of them:\n{}",
+        differences.len(),
+        differences[..differences.len().min(12)].join("\n")
+    );
+}

@@ -1510,3 +1510,6 @@ async fn a_matching_page_serves_the_rows_of_the_surface_it_is_asked_on() {
     }
     daemon.handler.shutdown().await.unwrap();
 }
+
+#[path = "matching_history.rs"]
+mod history;
