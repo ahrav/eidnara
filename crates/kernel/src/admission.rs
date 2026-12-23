@@ -3590,9 +3590,9 @@ impl KernelStore {
     /// `own_scope` names the caller's own scope, which the walk checks first, in its own read transaction, as
     /// [`Self::visible_chunk_as_of_in_scope`] checks it.
     ///
-    /// `keeps` runs while the walk holds a pooled reader and its transaction: it does bounded work in memory and
-    /// calls back into no store. `budget` stops the walk's statements between steps and cannot interrupt `keeps`;
-    /// the walk asks it before each payload it reads, so a budget that ends hands `keeps` no further payload.
+    /// `keeps` runs while the walk holds a pooled reader and its transaction: it does bounded work in memory and calls back into no
+    /// store. `budget` stops the walk's statements between steps and cannot interrupt `keeps`. The walk asks it before each payload
+    /// it reads: once it sees the budget's end it hands `keeps` no further payload; a payload already past that look can still reach `keeps`.
     #[allow(clippy::too_many_arguments)] // The walk's position, bound and scopes travel with its test and budget.
     pub fn matching_decisions_within_budget(
         &self,
