@@ -5474,18 +5474,20 @@ mod interleaved_loads {
         assert_eq!(config.model_chain, ["model-b"]);
     }
 
-    /// When a nested load memoizes the merged config from before an edit, the outer load answers from its own read of the edited user or project tier: `MEMORY_OFF` disables memory, and `BROKEN` yields an unresolved config.
+    /// When a nested load memoizes the merged config from before an edit, the outer load answers from its own read of the edited user or project tier: `MEMORY_OFF` disables memory, and `BROKEN` and `REJECTED` yield an unresolved config. The user's `MEMORY_OFF` is admitted and drops the memo; the other two leave it in place. The cache holds both tiers, so the tier with the edit alone keeps the load from the memo.
     #[test]
     fn a_load_answers_the_edit_it_read_beside_a_memo_from_before_the_edit() {
         let cases = [
             (true, MEMORY_OFF),
             (true, BROKEN),
+            (true, REJECTED),
             (false, MEMORY_OFF),
             (false, BROKEN),
         ]
         .map(|case| (Fixture::new(), case));
         settle();
         for (fixture, (user_tier, text)) in cases {
+            fixture.load(&fixture.root);
             let nested = fixture.clone();
             let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
                 drop(
@@ -5502,14 +5504,15 @@ mod interleaved_loads {
                     assert!(nested.load(&nested.root).memory_enabled);
                     assert!(nested.cache.lock().unwrap().merged.is_some());
                     std::fs::write(&identity.path, text).unwrap();
+                    return Some(read_source(identity, &Arc::default()));
                 }
                 Some(read_source(identity, held))
             };
             let outer = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
-            if text == BROKEN {
-                assert_unresolved(&outer);
-            } else {
+            if text == MEMORY_OFF {
                 assert!(!outer.memory_enabled, "user tier: {user_tier}");
+            } else {
+                assert_unresolved(&outer);
             }
         }
     }
@@ -5521,6 +5524,7 @@ mod interleaved_loads {
             .map(|case| (Fixture::new(), case));
         settle();
         for (fixture, (user_tier, settled)) in cases {
+            fixture.load(&fixture.root);
             let nested = fixture.clone();
             let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
                 let (identity, mut tier) = match project_root {
@@ -5590,7 +5594,7 @@ mod interleaved_loads {
 
     /// The first load waits for its project tier while the second admits the old document, and then reads the edit. The first load admits the edit, whose file changed later. A cache that held the edit out and left a memo of it would serve it to every later load without admitting it, and a broken file would bring the old document back.
     #[test]
-    fn a_document_read_late_by_an_earlier_load_is_admitted_by_the_next_load() {
+    fn a_document_read_late_by_an_earlier_load_is_admitted_and_stands_behind_a_memo_hit() {
         let fixture = Fixture::new();
         settle();
         let first = fixture.load_around(
@@ -5603,6 +5607,7 @@ mod interleaved_loads {
             |_| {},
         );
         assert!(!first.memory_enabled);
+        assert!(fixture.cache.lock().unwrap().merged.is_some());
         assert!(!fixture.load(&fixture.root).memory_enabled);
 
         write_project(&fixture.root, BROKEN);
@@ -5611,7 +5616,7 @@ mod interleaved_loads {
         assert!(!config.memory_enabled);
     }
 
-    /// A tier read within `RECENT_CHANGE_MARGIN` stays ineligible for memoization even if the merge occurs later: two writes in one clock tick can share a stamp. The test captures ctime before the reads and checks its age after both. An age below the margin confirms that the read occurred within it; otherwise the test retries, up to ten attempts.
+    /// A tier read within `RECENT_CHANGE_MARGIN` stays ineligible for memoization even if the merge occurs later: two writes in one clock tick can share a stamp. The test captures ctime before the reads and checks its age after both, and again ahead of the merge. An age below the margin, and then one above it, confirms that the read occurred within it and the merge behind it; otherwise the test retries, up to ten attempts.
     #[test]
     fn a_tier_read_within_the_margin_is_not_memoized_by_a_late_merge() {
         use std::os::unix::fs::MetadataExt;
@@ -5635,9 +5640,14 @@ mod interleaved_loads {
                     &fixture.root,
                     |_| {},
                     move |_| {
-                        let age = changed.elapsed().unwrap_or_default();
-                        seen.store(age < RECENT_CHANGE_MARGIN, Ordering::SeqCst);
+                        let fresh = changed
+                            .elapsed()
+                            .is_ok_and(|age| age < RECENT_CHANGE_MARGIN);
                         settle();
+                        let settled = changed
+                            .elapsed()
+                            .is_ok_and(|age| age > RECENT_CHANGE_MARGIN);
+                        seen.store(fresh && settled, Ordering::SeqCst);
                     },
                 );
                 within.load(Ordering::SeqCst)
@@ -5779,7 +5789,11 @@ mod interleaved_loads {
             |fixture| {
                 std::fs::write(&fixture.user, BROKEN).unwrap();
                 write_project(&fixture.root, BROKEN);
-                assert_unresolved(&fixture.load(&fixture.root));
+                let rejected = fixture.load(&fixture.root);
+                assert_unresolved(&rejected);
+                assert_eq!(rejected.model_chain, ["model-a"]);
+                // A limit and no guarantee: the first load has read the opt-out and not admitted it yet.
+                assert!(rejected.memory_enabled);
             },
         );
         let config = fixture.load(&fixture.root);
@@ -6127,6 +6141,12 @@ mod interleaved_loads {
                 }
             },
         );
+        {
+            let cache = fixture.cache.lock().unwrap();
+            let mut admitted = cache.admitted_projects.iter();
+            assert!(admitted.all(|(root, _)| *root != fixture.root));
+            assert!(cache.merged.is_none());
+        }
         assert!(!fixture.load(&fixture.root).memory_enabled);
 
         write_project(&fixture.root, BROKEN);
@@ -6165,26 +6185,61 @@ mod interleaved_loads {
         assert!(!fixture.load(&fixture.root).memory_enabled, "the ninth");
     }
 
-    /// The first load reads the user's edit. A second load then finds the user's file rejected, answers with the document admitted before the edit, and leaves a memo of that answer. The first load admits its edit and waits for its project tier. A load of the unchanged rejected file now answers with the edit and not with the memo.
+    /// The first load reads the user's edit. A second load then finds the user's file rejected, answers with the document admitted before the edit, and leaves a memo of that answer. The first load admits its edit and waits for its project tier. A load of the unchanged rejected file now answers with the edit and not with the memo. The edit carries the stamp of the document before it, as two edits in one clock tick can, so the documents and not the stamps must tell them apart. On a cold cache no document was admitted before the edit, and the memo answers no model.
     #[test]
     fn a_user_document_admitted_behind_a_memo_of_its_rejected_file_takes_effect_at_the_next_load() {
-        let fixture = Fixture::new();
-        fixture.load(&fixture.root);
-        let nested = fixture.clone();
-        let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
-            if project_root.is_some() {
-                assert_eq!(nested.load(&nested.root).model_chain, ["model-b"]);
-                return read_tier(project_root, held);
+        for warm in [true, false] {
+            let fixture = Fixture::new();
+            if warm {
+                fixture.load(&fixture.root);
             }
-            nested.write_user("model-b");
-            let read = read_source(SourceIdentity::of(&nested.user), held);
-            std::fs::write(&nested.user, REJECTED).unwrap();
-            settle();
-            assert_eq!(nested.load(&nested.root).model_chain, ["model-a"]);
-            assert!(nested.cache.lock().unwrap().merged.is_some());
-            Some(read)
-        };
-        ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
+            let memoized: &[&str] = if warm { &["model-a"] } else { &[] };
+            let nested = fixture.clone();
+            let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+                if project_root.is_some() {
+                    let next = nested.load(&nested.root);
+                    assert_eq!(next.model_chain, ["model-b"], "warm: {warm}");
+                    return read_tier(project_root, held);
+                }
+                nested.write_user("model-b");
+                let (identity, mut tier) =
+                    read_source(SourceIdentity::of(&nested.user), &Arc::default());
+                if warm {
+                    assert_ne!(tier.value, held.value);
+                    Arc::make_mut(&mut tier).stamp.clone_from(&held.stamp);
+                }
+                std::fs::write(&nested.user, REJECTED).unwrap();
+                settle();
+                assert_eq!(nested.load(&nested.root).model_chain, memoized);
+                assert!(nested.cache.lock().unwrap().merged.is_some());
+                Some((identity, tier))
+            };
+            ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
+        }
+    }
+
+    /// The user's file is removed behind the first load's admission of it, and a second load of another root admits the absence. The first load's merge offers its document no second time, so a file that breaks next recovers to none.
+    #[test]
+    fn a_late_merge_puts_back_no_removed_user_document() {
+        let fixture = Fixture::new();
+        let first = fixture.load_around(
+            &fixture.root,
+            |fixture| {
+                std::fs::remove_file(&fixture.user).unwrap();
+                assert!(fixture.load(&fixture.other_root).model_chain.is_empty());
+            },
+            |_| {},
+        );
+        assert_eq!(
+            first.model_chain,
+            ["model-a"],
+            "a load answers what it read"
+        );
+
+        std::fs::write(&fixture.user, BROKEN).unwrap();
+        let config = fixture.load(&fixture.root);
+        assert_unresolved(&config);
+        assert!(config.model_chain.is_empty());
     }
 
     /// A root holds no project file, and a load of it leaves a memo of that state. A second load begins; the file is written for the first time and the second load reads it; the file is removed again; a third load finds no file and is served the memo of that state. The second load merges last. The reads were made in the order the loads began, and the last of them found no file. When a file that does not parse then stands at the path, the root should recover to no document. The cache answers 80: between loads in flight together a file wins over a missing one, also where the third load merges in full or a memo hit renews the admission's numbers.
