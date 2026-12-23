@@ -2709,6 +2709,61 @@ describe("Pi daemon transport across runtime teardown", () => {
             ],
             offers: { b: "Prompt a.", a: null, d: null },
         },
+        {
+            row: "stamped",
+            order: "the clock steps back between a template's input and its message's stamp, behind an entry no input preceded, then between a second template's stamp and its entry, then between a plain prompt's input and its stamp, ahead of an entry of the prompt's text that no input preceded",
+            steps: [
+                typedAt(20, "/release"),
+                { start: 19 },
+                stored("ahead", "Appended with no input.", 16, 17),
+                stored("t", body("/release"), 18, 21),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(40, "/deploy"),
+                { start: 41 },
+                stored("u", body("/deploy"), 41, 25),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(60, "Fix the build."),
+                { start: 59 },
+                stored("p", "Fix the build.", 58, 61),
+                CHECKPOINT,
+                stored("again", "Fix the build.", 62, 63),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: {
+                ahead: "Appended with no input.",
+                t: null,
+                u: null,
+                p: "Fix the build.",
+                again: null,
+            },
+            unpaired: ["ahead"],
+        },
+        {
+            row: "inside",
+            // The offer of `a` is a cost held for later, not the rule's aim: its own event went at
+            // the settle, and the adapter cannot tell the event of the template typed between its
+            // message's stamp and its entry from its own behind a step of the clock.
+            order: "a plain prompt whose handlers outlast a later prompt's whole run, its message stamped ahead of a template typed before its entry",
+            steps: [
+                typedAt(10, "Prompt a."),
+                typedAt(12, "Go."),
+                { start: 14 },
+                stored("go", "Go.", 13, 15),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                { start: 32 },
+                stored("a", "Prompt a.", 29, 33),
+                CHECKPOINT,
+                stored("c", body("/c"), 34, 35),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { go: "Go.", a: null, c: "/c" },
+        },
     ];
 
     for (const row of [...PAIRING_ROWS, ...CLAUSE_ROWS])

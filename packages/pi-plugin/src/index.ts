@@ -687,8 +687,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          */
         silenced: number;
         /**
-         * The events an entry took by its text beside another candidate or under the loss mark,
-         * whose dropped event counts as one: the taker may hold the event of a later entry that
+         * The events an entry took by its text beside another candidate, under the loss mark,
+         * whose dropped event counts as one, or with no candidate of its own, inside the later of
+         * its two times: the taker may hold the event of a later entry that
          * stores the same text. A settle drops them as it drops the waiting. An event taken by age
          * is kept with them, with no `takenSeq`: the taker may be an entry no input preceded, and
          * the event that of a later entry. `MAX_WAITING_INPUTS` of each of the two kinds are kept,
@@ -934,8 +935,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // A settle with no start known, or with a message in Pi's queue, drops and clears nothing.
         // A prompt whose handlers outlast a whole run of a later prompt loses its event here and
         // is offered its stored text, or the line of a lone event that waits when its entry is
-        // read, whose own entry is then offered nothing: the stated limit of #1477, since a mark
-        // at every drop would silence each run behind an input another handler consumed.
+        // read, whose own entry is then offered nothing, or nothing while an input typed between
+        // its message's stamp and its entry waits: the stated limit of #1477, since
+        // a mark at every drop would silence each run behind an input another handler consumed.
         if (started === undefined || ctx.hasPendingMessages()) return;
         dropWaiting(typing, (input) => input.seq < started);
         typing.spent = typing.spent.filter((input) => input.seq >= started);
@@ -1109,8 +1111,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * waiting events not later than the earlier of its message's stamp, which Pi sets when it
      * creates or queues the message, and the entry's own time, which alone bounds a message with
      * no stamp; an entry whose time does not parse has none. Each entry first takes its newest
-     * candidate whose text it stores. An entry left over takes its candidate by age only where it
-     * has exactly one, that event is not marked, and no loss mark stands. An entry that takes an
+     * candidate whose text it stores; one with no candidate takes the newest waiting event of its
+     * text that is not later than the later of those two times, since a clock that stepped back
+     * between a typed line's input and its entry times the entry below its own event. An entry
+     * left over takes its candidate by age only where it has exactly one, that event is not
+     * marked, and no loss mark stands. An entry that takes an
      * event is offered the event's text where the event counts as typing, and nothing otherwise.
      * An entry left over with no candidate, where no loss mark stands, is left unpaired: a later
      * read offers what the latest record on the branch that names it holds, where that is not its
@@ -1118,11 +1123,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * unpaired where it stores the text of an event, not later than it, that another entry took
      * beside a second candidate or a loss mark: it may be its own. Nor is an entry with no
      * candidate left unpaired behind an event, not later than it, that another entry took by age
-     * or that the count let go in this read: that event may be its own. On a read whose cursor
-     * the branch no longer holds, an entry with no candidate that the branch holds a record for
-     * is left unpaired all the same, also under a loss mark: an earlier read paired it, and the
-     * record stands. An entry left over that takes no event and is not left unpaired is one that
-     * no rule could pair, and is offered
+     * or that the count let go in this read: that event may be its own. Nor while an event waits
+     * that is not later than the later of the entry's two times: it may be the entry's own behind
+     * such a step of the clock, or an input typed between the message's stamp and the entry. On
+     * a read whose cursor the branch no longer holds, an entry with no candidate that the branch
+     * holds a record for is left unpaired all the same, also under a loss mark: an earlier read
+     * paired it, and the record stands. An entry left over that takes no event and is not left
+     * unpaired is one that no rule could pair, and is offered
      * nothing: Pi makes no entry for some events and appends entries out of their events' order,
      * so no rule can tell which of its candidates is its own, and under a loss mark an entry that
      * takes no event by its text may be one whose event the bound dropped, its stored text a
@@ -1163,13 +1170,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 entry.message.role === "user" &&
                 !typing.paired.has(entry.id),
         );
-        const candidates = (entry: SessionMessageEntry, among = typing.waiting): TypingEvent[] => {
+        const candidates = (entry: SessionMessageEntry, among = typing.waiting, by = Math.min) => {
             const appended =
                 typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : Number.NaN;
             const stamp = (entry.message as { timestamp?: unknown }).timestamp;
             const bound =
                 typeof stamp === "number" && Number.isFinite(stamp)
-                    ? Math.min(stamp, appended)
+                    ? by(stamp, appended)
                     : appended;
             return among.filter((input) => input.at <= bound);
         };
@@ -1191,12 +1198,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         };
         for (const entry of users) {
             const text = storedText(entry);
-            const found = candidates(entry);
+            // An entry with no candidate looks for its text among the waiting events not later
+            // than the later of its two times: a clock that stepped back between a typed line's
+            // input and its entry times the entry below its own event.
+            const early = candidates(entry);
+            const found = early.length > 0 ? early : candidates(entry, typing.waiting, Math.max);
             const same = found.filter((input) => input.text === text).at(-1);
             if (!same) continue;
             take(entry, same);
             same.takenSeq = Math.max(...found.map((input) => input.seq)) + 1;
-            if (found.length > 1 || lost !== undefined) keep(same);
+            if (found.length > 1 || found !== early || lost !== undefined) keep(same);
         }
         // The marked events go once the count of entries that no rule could pair reaches their
         // number: behind the takes by text, which leave fewer marked, and behind the entry that
@@ -1224,7 +1235,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const takes = kept.flatMap((input) =>
                 input.takenSeq !== undefined && input.text === text ? [input.takenSeq] : [],
             );
-            const shadowed = aged || takes.length > 0 || candidates(entry, gone).length > 0;
+            // A clock that steps back between an input and its entry times the entry below its
+            // own event, and an input can be typed between a message's stamp and its entry: an
+            // entry with no candidate is not left unpaired either while an event waits that is
+            // not later than the later of the entry's two times.
+            const shadowed =
+                aged ||
+                takes.length > 0 ||
+                candidates(entry, gone).length > 0 ||
+                candidates(entry, typing.waiting, Math.max).length > 0;
             // A read whose cursor the branch no longer holds meets entries that an earlier read
             // paired: one with no candidate that the branch holds a record for is left unpaired
             // whatever shadows it, also under a loss mark, and that record stands.
