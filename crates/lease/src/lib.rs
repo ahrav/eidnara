@@ -562,12 +562,16 @@ fn open_lease_file(path: &std::path::Path) -> std::io::Result<File> {
 
         let mut temp = tempfile::NamedTempFile::new_in(parent)?;
         persist_epoch(temp.as_file_mut(), 0)?;
+        // Synced before the rename, so a power cut never leaves the published name with no bytes.
+        temp.as_file().sync_all()?;
         match temp.persist_noclobber(path) {
             // The handle `persist` returns was opened by `tempfile` under its own sharing
             // and flags, so the published file is reopened through `lease_open_options`
             // at once; a file removed in between is retried like a lost race.
             Ok(created) => {
                 drop(created);
+                #[cfg(unix)]
+                File::open(parent)?.sync_all()?;
                 match lease_open_options().open(path) {
                     Ok(file) => {
                         protect_open_file(&file, path)?;
@@ -746,7 +750,8 @@ impl FileLeaseStore {
     ///
     /// Shared holders coexist and block exclusive acquisition. Use this to protect a
     /// shared resource from exclusive mutation without serializing readers. Its epoch
-    /// is the last persisted writer epoch at acquisition, not a write fence.
+    /// is the last persisted writer epoch at acquisition, not a write fence. An empty
+    /// sidecar holds no epoch and reads as 0; [`FileLeaseStore::acquire_above`] recovers it.
     ///
     /// # Errors
     ///
@@ -769,7 +774,7 @@ impl FileLeaseStore {
             LeaseError::Io(error)
         })?;
 
-        let epoch = read_epoch(&mut file).map_err(|error| {
+        let epoch = read_epoch_or(&mut file, Some(0)).map_err(|error| {
             let _ = file.unlock();
             LeaseError::Io(epoch_path_error(&path, "read", error))
         })?;
@@ -877,15 +882,18 @@ fn read_epoch(file: &mut (impl Read + Seek)) -> std::io::Result<u64> {
         .ok_or_else(|| invalid_epoch("lease epoch is outside the u64 range"))
 }
 
+/// The persisted epoch, or `empty_epoch` for a file of no bytes. `None` refuses such a file.
+fn read_epoch_or(file: &mut File, empty_epoch: Option<u64>) -> std::io::Result<u64> {
+    match empty_epoch {
+        Some(epoch) if file.metadata()?.len() == 0 => Ok(epoch),
+        _ => read_epoch(file),
+    }
+}
+
 /// Caller holds the exclusive lock; recovery derives the epoch from persisted state or `recovery_floor`.
 fn bump_epoch_above(file: &mut File, recovery_floor: Option<u64>) -> std::io::Result<u64> {
-    let epoch_floor = recovery_floor.unwrap_or(0);
-    let prev = match recovery_floor {
-        Some(floor) if file.metadata()?.len() == 0 => floor,
-        _ => read_epoch(file)?,
-    };
-    let next = prev
-        .max(epoch_floor)
+    let next = read_epoch_or(file, recovery_floor)?
+        .max(recovery_floor.unwrap_or(0))
         .checked_add(1)
         .ok_or_else(|| invalid_epoch("lease epoch is exhausted"))?;
     persist_epoch(file, next)?;
@@ -1140,8 +1148,11 @@ mod tests {
             let path = seed_epoch(&store, &k, &state);
 
             assert_invalid_data(store.acquire(&k), name, "exclusive", &path);
-            assert_invalid_data(store.acquire_shared(&k), name, "shared", &path);
-            if !state.is_empty() {
+            if state.is_empty() {
+                let shared = store.acquire_shared(&k).expect("share an empty sidecar");
+                assert_eq!(shared.epoch(), 0);
+            } else {
+                assert_invalid_data(store.acquire_shared(&k), name, "shared", &path);
                 assert_invalid_data(store.acquire_above(&k, 100), name, "floor", &path);
             }
             assert_eq!(std::fs::read(&path).expect("read epoch"), state);
