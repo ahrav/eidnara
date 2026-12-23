@@ -620,14 +620,14 @@ impl KernelStore {
         if let Some(shard) = shards.get(name) {
             return Ok(Some(Arc::clone(shard)));
         }
-        let opened = match open_secure_directory(&self.objects_directory, name) {
+        let shard = match open_secure_directory(&self.objects_directory, name) {
             Err(StorageError::Other(source)) if source.kind() == std::io::ErrorKind::NotFound => {
                 return Ok(None);
             }
-            other => other?,
+            other => Self::hold_shard(&mut shards, name, other?)?,
         };
         self.object_tree_unsynced.store(true, Ordering::Relaxed);
-        Ok(Some(Self::hold_shard(&mut shards, name, opened)?))
+        Ok(Some(shard))
     }
 
     /// The shard directories of `digests` in order. Every missing shard is created, with the new shards' syncs issued together. The objects directory is synced once, behind the creation or behind the opens of shards this handle did not create, so a reference may commit through each shard returned.
@@ -650,8 +650,8 @@ impl KernelStore {
         for name in missing {
             match open_secure_directory(&self.objects_directory, name) {
                 Ok(directory) => {
-                    self.object_tree_unsynced.store(true, Ordering::Relaxed);
                     Self::hold_shard(&mut shards, name, directory)?;
+                    self.object_tree_unsynced.store(true, Ordering::Relaxed);
                 }
                 Err(StorageError::Other(source))
                     if source.kind() == std::io::ErrorKind::NotFound =>

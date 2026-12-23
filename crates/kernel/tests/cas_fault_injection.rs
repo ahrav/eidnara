@@ -1617,6 +1617,37 @@ fn no_reference_commits_through_a_shard_whose_entry_no_sync_covers() {
             "{reach:?}: the same request committed with the object tree's sync unmade"
         );
         assert_eq!(referenced(), 0, "{reach:?}");
+#[test]
+fn a_scan_of_a_shard_held_under_another_name_owes_no_sync_of_the_object_tree() {
+    let (root, store) = seeded_store();
+    let objects = root.path().join("artifacts/objects");
+    let (first, second, shard) = two_payloads_of_one_shard();
+    let moved = store
+        .ingest_artifact(ingest_request("moved", b"in another shard"))
+        .unwrap();
+    assert_ne!(moved.digest[..2], shard);
+    store
+        .ingest_artifact(ingest_request("first", &first))
+        .unwrap();
+    let free = (0..=u8::MAX)
+        .map(|number| format!("{number:02x}"))
+        .find(|name| !objects.join(name).exists())
+        .unwrap();
+    fs::rename(objects.join(&moved.digest[..2]), objects.join(free)).unwrap();
+
+    let syncs = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::clone(&syncs);
+    store.on_storage_step_for_test(ArtifactStorageStep::ObjectTreeSync, move || {
+        seen.fetch_add(1, Ordering::SeqCst);
+        None
+    });
+    store.run_staging_maintenance(0).unwrap();
+    store
+        .ingest_artifact(ingest_request("second", &second))
+        .unwrap();
+    assert_eq!(syncs.load(Ordering::SeqCst), 0);
+}
+
         assert!(!store.artifact_ingestion_fail_closed(), "{reach:?}");
 
         refuse_tree_sync(None);
