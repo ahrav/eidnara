@@ -1239,7 +1239,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             offers.set(entry, null);
             // An entry that stores a kept event's text leaves its candidates as they are where
             // each came behind the candidates of every taker of such an event: none is the event
-            // a taker left behind, and one may be that of a template still in its handlers.
+            // a taker left behind, and one may be that of a template still in its handlers. One
+            // may also be an input that another handler consumed, which Pi tells no handler: it
+            // then waits until a settle drops it, beside the event of a later entry.
             if (takes.length > 0 && found.every((input) => input.seq >= Math.max(...takes)))
                 continue;
             for (const input of found) input.marked = true;

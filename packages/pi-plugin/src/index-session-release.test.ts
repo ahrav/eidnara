@@ -2678,6 +2678,33 @@ describe("Pi daemon transport across runtime teardown", () => {
             ],
             offers: { start: "Start.", x: null, b: "Prompt b.", a: "/c", c: null },
         },
+        {
+            row: "consumed",
+            // The offer of `d` is a limit held for later, not the rule's aim: Pi 1.10.0 tells no
+            // handler that another consumed an input, so the event of `/c` waits as that of a
+            // template still in its handlers does (row newer), and the steered template's entry
+            // has two candidates.
+            order: "row newer with the later input consumed by another handler, then a template steered into the run",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Prompt a."),
+                stored("b", "Prompt a.", 13, 14),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                { start: 31 },
+                stored("a", "Prompt a.", 32, 33),
+                CHECKPOINT,
+                typedAt(36, "/d"),
+                { queued: true },
+                stored("d", body("/d"), 37, 38),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: "Prompt a.", a: null, d: null },
+        },
     ];
 
     for (const row of [...PAIRING_ROWS, ...CLAUSE_ROWS])
