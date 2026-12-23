@@ -892,6 +892,42 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
+    it.each([
+        ["with status 429", '429: {"error":{"message":"Token limit exceeded"}}'],
+        ["with its code", "insufficient_quota: Token limit exceeded"],
+    ])("keeps the block past the estimate after a quota error %s that Pi takes for a length", async (_, errorMessage) => {
+        writeUserConfig({});
+        const block = `${M0}${"m".repeat(40_000)}`;
+        const long = `${"word ".repeat(110_000)}end`;
+        let failing = true;
+        const { call } = daemon((body) =>
+            failing ? daemonError("queue_full")() : additive(body, null, block),
+        );
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                // The whole session is within what Pi keeps out of a compaction.
+                settings: { compaction: { enabled: true, keepRecentTokens: 150_000 } },
+                contextWindow: 200_000,
+            });
+            const provider = limitedProvider(harness, () =>
+                fauxAssistantMessage("", { stopReason: "error", errorMessage }),
+            );
+            for (const turn of ["first", long]) await harness.session.prompt(turn);
+            provider.limit = provider.largest + 20_000;
+            failing = false;
+            await harness.session.prompt("read it, please");
+            expect([provider.refused, compactions(harness).length]).toEqual([1, 0]);
+
+            provider.limit = Number.POSITIVE_INFINITY;
+            await harness.session.prompt("once more");
+            expect(served(harness.requests.at(-1))[0]).toBe(block);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("sends a very large message as Pi has it, and the block again with the next one", async () => {
         writeUserConfig({});
         const { call } = daemon((body) => additive(body));

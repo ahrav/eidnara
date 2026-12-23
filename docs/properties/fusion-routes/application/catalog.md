@@ -422,7 +422,7 @@ Guarantee: The daemon binds append allowance and replacement capacity before
 preparation; every reachable host adapter charges the whole assembled surface
 under its harness-owned heuristic profile and declines a growing publication
 whose charge exceeds the trusted limit, except the OpenCode and Pi transforms'
-`small_growth` (its terms are in the compression-fidelity delivery catalog); a payload that fits alone but not in
+`small_growth` (its terms are in the compression-fidelity delivery catalog); any other payload that fits alone but not in
 the invocation is never applied; a candidate no larger than the incoming
 surface is not refused for the window's own size, and an unreported host limit
 gates nothing; OpenCode charges every candidate entry by canonical UTF-8 length;

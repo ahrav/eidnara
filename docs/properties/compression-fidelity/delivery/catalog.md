@@ -354,9 +354,10 @@ with a known limit, an over-limit candidate that grows declines unless it is
 `small_growth`: the bytes it adds on balance to what a decline would serve,
 charged with the same headroom, are at most a quarter of the limit, the limit is
 48,000 tokens or more, the user's latest message holds at most 20,000 tokens of
-text, the request is not the harness's own summary call, and no hold stands. A
-refusal of a request admitted as `small_growth` sets the hold; it ends with a
-request admitted as `fits` behind a compaction committed since. `fits`,
+text, the request is not the harness's own summary call, and no hold stands. An
+error of a request admitted as `small_growth` that can be read as a refusal for
+length sets the hold; it ends with a request admitted as `fits` behind a
+compaction committed since, or behind another fold than the refused one. `fits`,
 `shrinks`, and `limit_unknown` accept as before. Preserve query gates/limits, cache
 reuse, and admission. Measure each surface independently, without adding Rust
 and TypeScript token counts or treating the 105% retry trigger as an allowance.

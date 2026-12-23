@@ -262,7 +262,15 @@ const REJECTED_REQUEST = new Set([400, 413, 422]);
 
 /** A limit on use or money, in words that can also hold those of a length limit. */
 const USAGE_LIMIT =
-    /rate.?limit|too many requests|throttl|quota|billing|credit|per (?:second|minute|hour|day)/i;
+    /rate.?limit|too many requests|throttl|quota|billing|credit|per (?:second|minute|hour|day)|\b(?:hourly|daily|weekly|monthly)\b/i;
+
+/** Whether `error`, with the HTTP `status` it came with, is about use or money, whatever its words. */
+export function limitsUsage(error: unknown, status?: number): boolean {
+    return (
+        status === 429 ||
+        collectErrorTexts(error).some((text) => USAGE_LIMIT.test(text.slice(0, MAX_SCAN_CHARS)))
+    );
+}
 
 /**
  * Whether `error`, with the HTTP `status` it came with, can be a refusal for length. It is asked
@@ -272,11 +280,7 @@ const USAGE_LIMIT =
  * until the next compaction.
  */
 export function mayRefuseLength(error: unknown, status?: number, retried = false): boolean {
-    if (
-        status === 429 ||
-        collectErrorTexts(error).some((text) => USAGE_LIMIT.test(text.slice(0, MAX_SCAN_CHARS)))
-    )
-        return false;
+    if (limitsUsage(error, status)) return false;
     return (
         (!retried && status !== undefined && REJECTED_REQUEST.has(status)) ||
         detectOverflow(error).isOverflow

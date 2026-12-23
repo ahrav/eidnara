@@ -30,7 +30,10 @@ import {
     shownFilePath,
     UnknownConfigKeyError,
 } from "@eidnara/opencode/config/schema/eidnara";
-import { mayRefuseLength } from "@eidnara/opencode/features/context/overflow-detection";
+import {
+    limitsUsage,
+    mayRefuseLength,
+} from "@eidnara/opencode/features/context/overflow-detection";
 import {
     resolveProjectIdentityForSession,
     resolveProjectRootDirectory,
@@ -305,6 +308,8 @@ function notifyUnusedCompactInstructions(ctx: Pick<ExtensionContext, "ui" | "has
 
 /** A rejected request as Pi's text gives it: a status ahead of the body, or Bedrock's name for 400. */
 const REJECTED_REQUEST_TEXT = /^[^{]{0,80}?\b(?:400|413|422)\b|^Validation error:/i;
+/** Status 429 ahead of the body, and not the end of a count such as 213,429. */
+const USAGE_LIMIT_TEXT = /^[^{\d]{0,80}429\b/;
 
 /**
  * Whether an answer can be the provider's refusal of its request for length. Beside an error, that
@@ -323,6 +328,8 @@ function refusesLength(
     }
     if (message.stopReason !== "error") return false;
     const text = message.errorMessage ?? "";
+    // Pi's own detector takes a quota's "token limit exceeded" for a length, so use is ruled out first.
+    if (limitsUsage(text, USAGE_LIMIT_TEXT.test(text) ? 429 : undefined)) return false;
     const status = REJECTED_REQUEST_TEXT.test(text) ? 400 : undefined;
     return isContextOverflow(message) || mayRefuseLength(text, status);
 }

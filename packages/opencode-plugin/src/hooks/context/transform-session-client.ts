@@ -274,15 +274,24 @@ export interface TransformSessionState {
     pinnedHead?: string;
     /** `true` when the latest transformed response reported native fold authority. */
     nativeAuthority?: boolean;
-    /** The session's latest request: `grew` once it went out only because its growth is small. */
-    request?: { grew: boolean };
+    /**
+     * The session's latest request: `grew` once it went out only because its growth is small, and
+     * the fold `boundary` it went out behind.
+     */
+    request?: { grew: boolean; boundary?: TransformBoundary | null };
     /**
      * Set while the provider's refusal of such a request holds back another one. `compacted` turns
-     * `true` with a compaction committed since `refusedAt`, in milliseconds. The first request
-     * after that which fits the limit ends the hold, so an input that the compaction left in place
-     * is not refused twice.
+     * `true` with a compaction committed since `refusedAt`, in milliseconds, or with a request behind
+     * another boundary than the refused one. The first request from there on which fits the limit
+     * ends the hold, so an input that the compaction left in place is not refused twice.
      */
-    growthHold?: { readonly refusedAt: number; compacted: boolean } | undefined;
+    growthHold?:
+        | {
+              readonly refusedAt: number;
+              readonly boundary: TransformBoundary | null;
+              compacted: boolean;
+          }
+        | undefined;
     failureCount: number;
     routeRoot: string | null;
 }
@@ -1225,15 +1234,22 @@ export function createTransformSessionClient(
             return invocation;
         };
         /**
-         * Records what has just gone out. A refusal counts only where that request grew, and one
-         * that fits behind a compaction ends the hold. A candidate that was not published does
-         * neither, and neither does a summary call.
+         * Records what has just gone out, behind the boundary `rendered` where the daemon gave one
+         * for this window. A refusal counts only where that request grew, and one that fits behind
+         * a compaction or a new fold ends the hold. A candidate that was not published does
+         * neither, and neither does a summary call, whose compaction can still fail.
          */
-        const noteServed = (invocation: InvocationValidation): void => {
+        const noteServed = (
+            invocation: InvocationValidation,
+            rendered?: TransformBoundary | null,
+        ): void => {
             if (!invocation.ok || source.summarizes) return;
             request.grew = invocation.reason === "small_growth";
-            if (state.growthHold?.compacted && invocation.reason === "fits")
-                state.growthHold = undefined;
+            request.boundary = rendered ?? state.boundary ?? null;
+            const hold = state.growthHold;
+            if (!hold) return;
+            if (rendered && !sameBoundary(rendered, hold.boundary)) hold.compacted = true;
+            if (hold.compacted && invocation.reason === "fits") state.growthHold = undefined;
         };
         let failOpenSource:
             | {
@@ -1829,16 +1845,12 @@ export function createTransformSessionClient(
                 const failure = source.publish(candidate, messages, boundaryIndex);
                 if (failure)
                     throw new PassDeclined(sessionId, "publication_failed", failure.detail, "warn");
-                // A rendered boundary that the declared window did not start at shows a fold. While
-                // the daemon has yet to reconcile a window, it names one that it rendered before.
-                if (
-                    state.growthHold &&
-                    nextBoundary &&
-                    !sameBoundary(nextBoundary, boundary) &&
-                    response.reconcile_pending !== true
-                )
-                    state.growthHold.compacted = true;
-                noteServed(invocation);
+                // While the daemon has yet to reconcile a window, it names a boundary that it
+                // rendered before, which shows no new fold.
+                noteServed(
+                    invocation,
+                    response.reconcile_pending === true ? undefined : nextBoundary,
+                );
                 const record: RetainedOutput = {
                     basis: boundary,
                     rawCount: messages.length,
@@ -1942,7 +1954,11 @@ export function createTransformSessionClient(
             const state = states.get(sessionId);
             if (!state?.request?.grew) return;
             state.request.grew = false;
-            state.growthHold = { refusedAt: Date.now(), compacted: false };
+            state.growthHold = {
+                refusedAt: Date.now(),
+                boundary: state.request.boundary ?? null,
+                compacted: false,
+            };
         },
         compacted(sessionId, committedAt = Number.POSITIVE_INFINITY) {
             const hold = states.get(sessionId)?.growthHold;

@@ -1803,6 +1803,45 @@ describe("cold import by fold authority", () => {
         });
     }
 
+    for (const folded of [true, false]) {
+        it(`${folded ? "ends a refusal's hold behind a fold that a summary call was the first to meet" : "takes the boundary of a summary call alone for no fold"}`, async () => {
+            const sessionId = `growth-summary-${folded}-${Date.now()}`;
+            const model = { providerID: "eidnara-test", modelID: "folding-window" };
+            const host = hostArray(sessionId, 6).map((member, index) => ({
+                info: { ...member.info, model } as MessageLike["info"],
+                parts: [{ type: "text", text: "x".repeat(index === 0 ? 1_000 : 40_000) }],
+            }));
+            const boundary = { mid: host[1]?.info.id as string, sequence: 1 };
+            const front = "m".repeat(10_000);
+            const { client } = fakeDaemon({
+                transform: (body, index) => ({
+                    ...additive(sessionId, body, front),
+                    ...(index === 1 || (folded && index > 1) ? { boundary } : {}),
+                }),
+            });
+            const limitSpy = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(
+                50_000,
+            );
+            try {
+                const transform = createRustModeTransform(deps(false), { moduleClient: client });
+                const heads: unknown[] = [];
+                const short = host.slice(0, 2);
+                for (const messages of [host, short, short, host]) {
+                    // The second is OpenCode's own summary call, and no compaction follows it.
+                    if (heads.length === 1) transform.compacting(sessionId);
+                    const output = { messages: [...messages] as unknown[] };
+                    await transform.run(sessionId, output);
+                    heads.push(output.messages[0]);
+                    if (heads.length === 1) transform.refusedForLength(sessionId);
+                }
+                const served = synthetic(sessionId, front);
+                expect(heads).toEqual([served, served, served, folded ? served : host[0]]);
+            } finally {
+                limitSpy.mockRestore();
+            }
+        });
+    }
+
     it("lets a small addition past the limit again once a fold of the daemon has made room", async () => {
         const sessionId = `growth-after-fold-${Date.now()}`;
         const model = { providerID: "eidnara-test", modelID: "folding-window" };

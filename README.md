@@ -259,8 +259,9 @@ memory block with it, and a notice says so once in the session: document files n
 window of 200,000 tokens. It is also left out at that point with fewer than 48,000 usable tokens, and in a turn that you
 begin with more than about 20,000 tokens of text, such as a long pasted log; images do not count.
 
-A provider can refuse a request that this addition made too long. Requests over the estimate then go out without it,
-until a compaction has made room and a later request is under the estimate. In a session whose images keep it over the
+A provider can refuse a request that this addition made too long. Where the error can be read as such a refusal,
+requests over the estimate then go out without it, until a compaction has made room and a later request is under the
+estimate. In a session whose images keep it over the
 estimate the block stays out. This limits what Eidnara adds, not how many calls fail: the summary that a compaction asks
 for can be refused as well. Pi compacts and asks again, and so does OpenCode where its own compaction is on. Where
 Eidnara folds for OpenCode, or Pi has nothing to compact, the turn ends in the provider's error. Your message is still

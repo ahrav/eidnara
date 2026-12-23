@@ -2094,6 +2094,11 @@ describe("eidnara hook", () => {
             false,
         ],
         ["status 429", { message: "exceeds the limit of 5", statusCode: 429 }, false],
+        [
+            "a limit for the month",
+            { message: "Monthly usage exceeds the limit of 1000000 tokens", statusCode: 400 },
+            false,
+        ],
         ["an overloaded provider", { message: "Overloaded", statusCode: 529 }, false],
     ] as const) {
         it(`${holds ? "holds the block back" : "keeps serving the block"} past the limit after an error with ${name}`, async () => {
