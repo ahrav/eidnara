@@ -1149,7 +1149,7 @@ that froze as a memory of its own, names under `duplicate_of` the served
 row of its delivery class that holds its text word for word (below), looked
 for among the reference memories and then among the withheld rows. When
 that row is one a memory of the same source, or the frozen plan of an
-earlier source of the batch, replaces or retires, or one that the plan of a later message, committed in the pass ahead of this source, moved (below), the
+earlier source of the batch, replaces or retires, or one that the plan of a later message, committed in the pass ahead of this source, moved or contests (below), the
 statement adds nothing and no memory takes its judgement: its words repeat a
 row the batch supersedes, as a proposal that only duplicates a
 replaced row does (below). A row an earlier plan only contests or names
@@ -2716,7 +2716,7 @@ row its commit replaces, retires or supersedes, whether the plan names the
 row or not, such as a note retired with the statement it restates, and where
 the rows' states cannot be read after the commit, each row its links and
 contests name; a memory of an earlier source that freezes after that commit
-drops its contest of such a row, and its `duplicate_of` of such a row adds
+drops its contest of such a row, and its `duplicate_of` of such a row, or of an approved statement that plan contests and leaves as it stood, adds
 nothing where the memory contests nothing else and keeps its link where it
 does, except that a user's own words that repeat such a row that is no
 approved statement are written without the link. A source that gave way

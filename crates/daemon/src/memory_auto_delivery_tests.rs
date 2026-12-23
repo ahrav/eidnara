@@ -14950,21 +14950,24 @@ async fn a_contest_of_a_note_an_earlier_commit_retired_outside_its_links_is_drop
     );
 }
 
-/// A declared contest that leaves its row where it stood moves nothing. The
-/// release day stands contested by a doubt; one batch of a question about
-/// the package manager that reaffirms the release day word for word, and a
-/// later correction of the package manager that repeats the same doubt
-/// against the release day. The question freezes after the correction,
-/// whose repeated doubt leaves the row as it was, so the reaffirmation is
-/// kept and settles the contest, and both commit in the pass.
+/// A repeat adds nothing behind a later message's contest of its row, also
+/// where that contest left the row as it stood. The release day stands
+/// contested by a doubt; one batch of a question about the package manager
+/// that says the release day again word for word, and a later correction of
+/// the package manager that repeats the same doubt against the release day.
+/// In message order the earlier repeat settles the old doubt and the later
+/// message's doubt then stands. The question gave way and freezes after the
+/// correction, whose repeated doubt the statement already names and so
+/// moves no row: the earlier repeat is left out, as behind a contest that
+/// moved the row, both commit in the pass, and the doubt stands.
 #[tokio::test]
-async fn a_contest_that_moved_no_row_leaves_an_earlier_reaffirmation_its_effect() {
+async fn a_repeat_adds_nothing_behind_a_later_contest_that_left_its_row() {
     let (asked, yarn) = (
         "Do we still use pnpm for installs?",
         "Use yarn for installs in this repository.",
     );
     let doubt = "Did we stop cutting release branches on Thursday?";
-    let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
     let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
     capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
     capture(
@@ -14985,6 +14988,12 @@ async fn a_contest_that_moved_no_row_leaves_an_earlier_reaffirmation_its_effect(
         ("m2", "user", first.as_str()),
         ("m3", "user", second.as_str()),
     ];
+    let day = memory_id(&handler, &project, &stated(THURSDAY));
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        line_of(&block, &stated(THURSDAY)).contains("; contested "),
+        "the doubt stands before the batch: {block}"
+    );
     let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
     drain(&handler, SECOND, "s2", &messages, |text, existing| {
         let id = |s: &str| ids_of(existing, &[&stated(s)]);
@@ -15008,10 +15017,19 @@ async fn a_contest_that_moved_no_row_leaves_an_earlier_reaffirmation_its_effect(
     })
     .await;
     let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
-    assert_eq!(outcomes, vec![(true, 1, 0, None); 2]);
     let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
     let line = line_of(&block, &stated(THURSDAY));
-    assert!(!line.contains("; contested "), "{block}");
+    let doubted = line.ends_with(&format!(": \"{}\")", stated(doubt)));
+    assert_eq!(
+        (outcomes, doubted),
+        (vec![(true, 1, 0, None); 2], true),
+        "both commit and the later message's doubt stands: {block}"
+    );
+    assert_eq!(
+        memory_id(&handler, &project, &stated(THURSDAY)),
+        day,
+        "the later contest left the statement's row as it stood"
+    );
 }
 
 /// The source that freezes first in a cycle keeps no contest of a statement
@@ -15951,6 +15969,47 @@ async fn a_read_statement_of_a_row_its_source_replaces_adds_no_wait() {
         line.ends_with(&format!(": \"{}\")", stated(DOUBTED_THURSDAY))),
         "the question keeps its contest of the release day: {block}"
     );
+}
+
+/// A read statement is left out behind a later message's contest of its
+/// row, also where that contest left the row as it stood. The release day
+/// stands contested by a doubt. A question about the package manager whose
+/// message says the release day again, which the reading names; and a later
+/// correction of the package manager that says the same doubt again. The
+/// question freezes after the correction; its read statement repeats a row
+/// the later plan contests and adds nothing, both commit, and the doubt
+/// stands, as in message order.
+#[tokio::test]
+async fn a_read_statement_is_left_out_behind_a_later_contest_that_left_its_row() {
+    let yarn = "Use yarn for installs in this repository.";
+    let (first, second) = (
+        format!("{ASKED_PNPM} {THURSDAY}"),
+        format!("{yarn} {DOUBTED_THURSDAY}"),
+    );
+    let extract = |text: &str, existing: &[Value]| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        if text == second {
+            let again = Extracted {
+                contests: id(THURSDAY),
+                duplicate_of: id(DOUBTED_THURSDAY).into_iter().next(),
+                ..fact(DOUBTED_THURSDAY)
+            };
+            return vec![replacing(yarn, &id(PNPM)[0]), again];
+        }
+        vec![Extracted {
+            contests: id(PNPM),
+            ..fact(ASKED_PNPM)
+        }]
+    };
+    let (outcomes, block, copies) =
+        restated_day_batch([&first, &second], 0, (true, None), extract).await;
+    assert_eq!(outcomes, vec![(true, 1, 0, None); 2], "{block}");
+    let line = line_of(&block, &stated(THURSDAY));
+    assert!(
+        line.ends_with(&format!(": \"{}\")", stated(DOUBTED_THURSDAY))),
+        "the later message's doubt stands: {block}"
+    );
+    assert_eq!(copies, 1, "the release day is stored once: {block}");
 }
 
 /// Work in progress whose plan is frozen contesting a served statement is an

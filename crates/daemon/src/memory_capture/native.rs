@@ -1602,7 +1602,7 @@ impl CaptureWork {
         let mut waiting: Vec<usize> = (0..sources.len()).collect();
         let [mut committed, mut contested, mut kept]: [Vec<String>; 3] = Default::default();
         // Each row a completed plan's commit moved (replaced, retired or
-        // rewrote), beside the index of its source.
+        // rewrote) or contests, beside the index of its source.
         let mut moved: Vec<(usize, String)> = Vec::new();
         // The first error a publication returned. Its source is read as held;
         // the sources behind it are still frozen, with no publication, and the
@@ -1876,7 +1876,12 @@ impl CaptureWork {
                                 .chain(held.iter().flat_map(|memory| memory.contests.clone()))
                                 .collect(),
                         };
-                        moved.extend(gone.iter().map(|row| (at, row.clone())));
+                        // A contest of an approved statement counts with the moves, also
+                        // where it left the row as it stood: an earlier source's repeat of
+                        // the row adds nothing.
+                        let doubted = held.iter().flat_map(|memory| &memory.contests);
+                        let doubted = doubted.filter(|row| approved(row));
+                        moved.extend(gone.iter().chain(doubted).map(|row| (at, row.clone())));
                         committed.extend(rows.chain(gone));
                     }
                     super::Published::Held => kept.extend(rows),
