@@ -908,7 +908,27 @@ impl ConfigCache {
             && user.iter().all(|(identity, tier)| identity.describes(tier))
             && project_identity.describes(&project_tier)
         {
-            return (Arc::clone(&merged.effective), merged.warnings.clone());
+            let served = (Arc::clone(&merged.effective), merged.warnings.clone());
+            // The memo's documents are the admitted ones, and this load read them again: its read takes their place in the order, so a document read ahead of it and merged behind it does not replace them.
+            let at = self.loads;
+            let reads = [
+                (
+                    self.admitted_user.as_mut().map(|(held, _)| held),
+                    user_tier.as_deref().and_then(changed),
+                ),
+                (
+                    (self.admitted_projects.iter_mut())
+                        .find(|(root, _)| root == project_root)
+                        .map(|(_, (held, _))| held),
+                    changed(&project_tier),
+                ),
+            ];
+            for (held, changed) in reads {
+                if let Some(held) = held.filter(|held| held.gives_way_to(load, changed)) {
+                    *held = Admitted { load, at, changed };
+                }
+            }
+            return served;
         }
         self.merged = None;
         self.user = user_tier.unwrap_or(Arc::clone(&self.user));
