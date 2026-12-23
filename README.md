@@ -257,8 +257,8 @@ In a long session a whole request can be estimated over the model's usable input
 memory block with the project documents, may then take up to a quarter of that input. A larger addition is left out, the
 memory block with it, and a notice says so once while the session is open: document files near the 128 KiB cap can be
 too large. The addition is also left out at that point with fewer than 48,000 usable tokens, in a turn that you begin
-with more than about 20,000 tokens of text, such as a long pasted log (images do not count), and from one request that
-delivers a note.
+with more than about 20,000 tokens of text, such as a long pasted log (images do not count), in a run that goes on
+behind a compaction with no message of yours left in it, and from one request that delivers a note.
 
 When such a request gets no complete answer, whatever the error says and unless you stopped it, requests over the
 estimate go out without the addition until one is under the estimate behind a later compaction or fold. A rate limit or

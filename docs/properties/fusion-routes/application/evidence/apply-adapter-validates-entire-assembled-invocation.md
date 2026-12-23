@@ -28,7 +28,7 @@ again 2026-12-23 for the shared session client and Pi's transform.
 - `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts:718-919`
   drives fitting, over-limit, shrinking, small-growth, and untrusted-limit
   outcomes through the OpenCode publication path.
-- `packages/pi-plugin/src/transform/pi-delivery.test.ts:749-1121` drives fitting,
+- `packages/pi-plugin/src/transform/pi-delivery.test.ts:749-1123` drives fitting,
   over-limit, and small-growth outcomes through a real Pi session.
 - `crates/daemon/tests/edit_receipts.rs:827` checks append allowance and
   replacement capacity before preparation. This is daemon boundary evidence,

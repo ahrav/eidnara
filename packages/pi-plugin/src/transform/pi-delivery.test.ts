@@ -1051,7 +1051,9 @@ describe("Pi context handler in compaction-off mode", () => {
             h.session.setSteeringMode("all");
             for (const turn of LONG_SESSION) await h.session.prompt(turn);
             // Neither message holds 20,000 tokens of text. Both come before the next request.
-            const steered = ["word ".repeat(8_000), "word ".repeat(7_000)].map((part) => `${part}.`);
+            const steered = ["word ".repeat(8_000), "word ".repeat(7_000)].map(
+                (part) => `${part}.`,
+            );
             h.respond([
                 async () => {
                     for (const message of steered) await h.session.steer(message);
