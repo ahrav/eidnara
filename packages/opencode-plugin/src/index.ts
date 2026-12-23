@@ -340,7 +340,7 @@ const server: Plugin = async (ctx) => {
             } catch {
                 // best-effort
             }
-            log("[eidnara] instance disposed — stopped RPC server; stopping capture");
+            log("[eidnara] instance disposed: RPC server stopped; stopping capture");
             // A capture drain still running would redial that transport on its next daemon call
             // and prepare fresh private projects nobody disposes, and a user checkpoint still
             // resolving its directory would do the same, so capture stops first. The disposal
@@ -353,7 +353,7 @@ const server: Plugin = async (ctx) => {
             // Another directory's instance can have a request open on the shared connection and a
             // capture running in a shared private project.
             if (liveInstances === 0) {
-                log("[eidnara] last instance disposed — disconnecting the daemon transport");
+                log("[eidnara] last instance disposed: disconnecting the daemon transport");
                 try {
                     // The last instance may hold no connection where an earlier one dialed it. Left
                     // open, its socket, channel poller, route handles, and ring mappings would stay
