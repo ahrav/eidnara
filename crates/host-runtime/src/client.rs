@@ -512,6 +512,7 @@ impl Client {
         let client = Self {
             inner: Arc::clone(&inner),
         };
+        // The task is the `WriterTask` itself, which retires also where it is never polled.
         let writer = tokio::spawn(writer_loop(
             Arc::clone(&inner),
             ring_tx,
@@ -1497,10 +1498,9 @@ impl Inner {
                 ));
             }
             Err(mpsc::error::TrySendError::Closed(())) => {
-                // The queues close behind a recorded close, which the check above reads: the loop returns
-                // behind one, and a dropped `WriterTask` retires first. A panicking writer alone closes
-                // them ahead of one; the call then retires the generation, with the guards released
-                // first as on exhausted correlations.
+                // The queues close only behind a recorded close, which the check above reads under the
+                // same lock (see `WriterTask`), so no writer's end reaches this arm. It answers as one
+                // would, with the guards released ahead of `retire` as on exhausted correlations.
                 drop(frame);
                 drop(correlations);
                 drop(pending);
@@ -2904,12 +2904,22 @@ struct InFlight {
     completed: oneshot::Receiver<Result<Publication, SendFailure>>,
 }
 
-/// The writer's future, whose end retires the generation. Dropped before it completes, a panic aside,
-/// it retires ahead of its fields' drops: both queues are still open while it waits out an admission
-/// between its reserve and its send, and the retirement settles that call too. Spawn it directly: built
-/// inside an `async` block, or as a guard inside the loop, it would exist only from the first poll.
+/// Retires the generation when it drops.
+struct RetireAtEnd(Arc<Inner>);
+
+impl Drop for RetireAtEnd {
+    fn drop(&mut self) {
+        self.0.retire("connection_retired");
+    }
+}
+
+/// The writer's future, which retires the generation at its end while both queues are open. The retirement waits
+/// out an admission between its reserve and its send, so it finds that call among the pending ones.
+/// Spawn it directly: built inside an `async` block, it would exist only from the first poll, and a writer
+/// dropped ahead of that would retire nothing.
 struct WriterTask {
-    inner: Arc<Inner>,
+    // Declared, and so dropped, ahead of `frames`, which owns the queues' receivers.
+    _retire: RetireAtEnd,
     frames: Pin<Box<dyn Future<Output = ()> + Send>>,
 }
 
@@ -2921,12 +2931,7 @@ impl Future for WriterTask {
     }
 }
 
-impl Drop for WriterTask {
-    fn drop(&mut self) {
-        self.inner.retire("connection_retired");
-    }
-}
-
+/// Builds the writer's task around `write_frames`, the loop.
 fn writer_loop(
     inner: Arc<Inner>,
     write: RingWriteSender,
@@ -2934,7 +2939,7 @@ fn writer_loop(
     control_rx: mpsc::Receiver<QueuedFrame>,
 ) -> WriterTask {
     WriterTask {
-        inner: Arc::clone(&inner),
+        _retire: RetireAtEnd(Arc::clone(&inner)),
         frames: Box::pin(write_frames(inner, write, data_rx, control_rx)),
     }
 }
@@ -3034,6 +3039,8 @@ async fn write_frames(
     // wait here, in order, for a data slot; they never consume the liveness reservation.
     // Bounded by the control channel's capacity, since each entry came out of it.
     let mut held: VecDeque<QueuedFrame> = VecDeque::new();
+    // The last local, so it drops first: a panic that unwinds the loop retires ahead of the queues' close too.
+    let _retire = RetireAtEnd(Arc::clone(&inner));
     loop {
         let in_flight = data_window.len() + control_window.len();
         // One window slot is reserved for `Pong` so liveness is never stuck behind a full
@@ -4198,26 +4205,66 @@ mod tests {
         assert_eq!(inner.queue_budget.used(), 0);
     }
 
-    /// The writer task's end by the drop of its future, before its first poll too, retires the generation and
-    /// settles the calls pending at it.
+    /// Woken where a pending call settles, it records whether both queues are open there.
+    struct QueuesAtSettlement {
+        inner: Arc<Inner>,
+        open: AtomicBool,
+    }
+
+    impl std::task::Wake for QueuesAtSettlement {
+        fn wake(self: Arc<Self>) {
+            let closed = self.inner.data_tx.is_closed() || self.inner.control_tx.is_closed();
+            self.open.store(!closed, Ordering::Release);
+        }
+    }
+
+    fn watch_settlement(
+        inner: &Arc<Inner>,
+        rx: &mut oneshot::Receiver<UnaryTerminal>,
+    ) -> Arc<QueuesAtSettlement> {
+        let watch = Arc::new(QueuesAtSettlement {
+            inner: Arc::clone(inner),
+            open: AtomicBool::new(false),
+        });
+        let waker = std::task::Waker::from(Arc::clone(&watch));
+        assert!(
+            Pin::new(rx)
+                .poll(&mut Context::from_waker(&waker))
+                .is_pending(),
+            "the call is pending"
+        );
+        watch
+    }
+
+    /// The writer task's end by the drop of its future, before its first poll too, retires the generation while
+    /// its queues are open and settles the pending call with its own send outcome.
     #[test]
     fn the_writers_end_retires_the_generation_and_settles_the_pending_calls() {
-        for (polled, claimed) in [(true, HANDED), (false, QUEUED)] {
+        for (polled, state, outcome) in [
+            (true, HANDED, SendOutcome::NotSent),
+            (true, WRITING, SendOutcome::OutcomeUnknown),
+            (false, QUEUED, SendOutcome::NotSent),
+        ] {
             let (inner, data_rx, control_rx) = test_inner(CLIENT_QUEUED_BYTES);
             let deadline = Instant::now() + Duration::from_secs(30);
             let (kind, mut rx) = unary_sender();
             let (_, publish) = inner
                 .admit(route(1), Vec::new(), false, kind, deadline)
                 .expect("the call is queued");
+            let settlement = watch_settlement(&inner, &mut rx);
+            // `_writes` keeps the write uncompleted, so the writer's drop settles the call and no failed write does.
             let (write, _writes, _control_writes) = fake_ring_writer();
             let runtime = writer_runtime();
             runtime.spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
             if polled {
                 runtime.block_on(tokio::task::yield_now());
             }
+            if state == WRITING {
+                assert!(claim_for_publish(&publish), "the bridge starts the write");
+            }
             assert_eq!(
                 publish.load(Ordering::Acquire),
-                claimed,
+                state,
                 "polled={polled}: a polled writer has taken the call's frame"
             );
             drop(runtime);
@@ -4225,14 +4272,42 @@ mod tests {
                 inner.retired.load(Ordering::Acquire),
                 "polled={polled}: the writer's end retires the generation"
             );
+            assert!(
+                settlement.open.load(Ordering::Acquire),
+                "polled={polled}: the queues stand open at the retirement"
+            );
             let settled = rx
                 .try_recv()
                 .expect("the pending call is settled at once")
                 .expect_err("with an error");
             assert_eq!(settled.code(), "connection_retired");
-            assert_eq!(settled.outcome(), SendOutcome::NotSent);
+            assert_eq!(settled.outcome(), outcome);
             assert_eq!(inner.queue_budget.used(), 0);
         }
+    }
+
+    /// Starts `end`, which ends the writer, on a thread of its own behind the next call's reserve.
+    /// The thread waits for the admission the hook runs in, so the hook gives it up to 250 ms and does not join it:
+    /// time for a writer that wrongly closes its queue without that wait to show it. A thread that starts later ends the
+    /// writer behind the send, and no right writer depends on which it is.
+    /// Yields the thread, and whether the queue stood open when the hook ended.
+    fn end_the_writer_behind_the_next_reserve<T: Send + 'static>(
+        inner: &Inner,
+        end: impl FnOnce() -> T + Send + 'static,
+    ) -> std::sync::mpsc::Receiver<(std::thread::JoinHandle<T>, bool)> {
+        let queue = inner.data_tx.clone();
+        let (ending_tx, ending) = std::sync::mpsc::channel();
+        *lock_unpoisoned(&inner.after_reserve) = Some(Box::new(move || {
+            let thread = std::thread::spawn(end);
+            let waited = StdInstant::now();
+            while !queue.is_closed() && waited.elapsed() < Duration::from_millis(250) {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            ending_tx
+                .send((thread, !queue.is_closed()))
+                .expect("the test waits");
+        }));
+        ending
     }
 
     /// A call holds its reserved slot when the writer ends; the writer's end waits for the call's send and then
@@ -4243,36 +4318,65 @@ mod tests {
         let (write, _writes, _control_writes) = fake_ring_writer();
         let runtime = writer_runtime();
         runtime.spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
-        let queue = inner.data_tx.clone();
-        let (ending_tx, ending) = std::sync::mpsc::channel();
-        *lock_unpoisoned(&inner.after_reserve) = Some(Box::new(move || {
-            // The drop needs a thread of its own: the retirement waits for the admission this hook runs in.
-            let thread = std::thread::spawn(move || drop(runtime));
-            // A writer that wrongly closes its queue without that wait gets the time to, and the last assertion
-            // then finds the call's bytes held. No assertion on a right writer rests on this wait.
-            let waited = StdInstant::now();
-            while !queue.is_closed() && waited.elapsed() < Duration::from_millis(250) {
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            ending_tx.send(thread).expect("the test waits");
-        }));
+        let ending = end_the_writer_behind_the_next_reserve(&inner, move || drop(runtime));
         let (kind, mut rx) = unary_sender();
         let deadline = Instant::now() + Duration::from_secs(30);
         inner
             .admit(route(1), Vec::new(), false, kind, deadline)
             .expect("the call holds its slot");
-        ending
-            .try_recv()
-            .expect("the hook ran")
-            .join()
-            .expect("the writer's runtime is dropped");
+        let (thread, open) = ending.try_recv().expect("the hook ran");
+        thread.join().expect("the writer's runtime is dropped");
         assert!(inner.retired.load(Ordering::Acquire));
+        assert!(open, "the queue stands open while the call holds its slot");
         let settled = rx
             .try_recv()
             .expect("the call is settled at once")
             .expect_err("with an error");
         assert_eq!(settled.code(), "connection_retired");
         assert_eq!(settled.outcome(), SendOutcome::NotSent);
+        assert_eq!(inner.queue_budget.used(), 0);
+    }
+
+    /// A panic inside the writer's loop retires as every other end does: ahead of the queues' close, and behind the
+    /// send of a call that holds its slot.
+    #[test]
+    fn a_writer_that_panics_retires_ahead_of_its_queues_close() {
+        let (inner, data_rx, control_rx) = test_inner(CLIENT_QUEUED_BYTES);
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let (kind, mut pending) = unary_sender();
+        inner
+            .admit(route(1), Vec::new(), false, kind, deadline)
+            .expect("the first call is queued");
+        let settlement = watch_settlement(&inner, &mut pending);
+        let (write, _writes, _control_writes) = fake_ring_writer();
+        // This runtime has no timers, so the writer panics when it waits for the first call's write under a deadline.
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("writer runtime");
+        let writer = runtime.spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
+        let ending =
+            end_the_writer_behind_the_next_reserve(&inner, move || runtime.block_on(writer));
+        let (kind, mut reserved) = unary_sender();
+        inner
+            .admit(route(1), Vec::new(), false, kind, deadline)
+            .expect("the second call holds its slot");
+        let (thread, open) = ending.try_recv().expect("the hook ran");
+        let ended = thread.join().expect("the writer's runtime ran");
+        assert!(ended.expect_err("the writer panicked").is_panic());
+        assert!(inner.retired.load(Ordering::Acquire));
+        assert!(open, "the queue stands open while the call holds its slot");
+        assert!(
+            settlement.open.load(Ordering::Acquire),
+            "the queues stand open at the retirement"
+        );
+        for rx in [&mut pending, &mut reserved] {
+            let settled = rx
+                .try_recv()
+                .expect("the call is settled at once")
+                .expect_err("with an error");
+            assert_eq!(settled.code(), "connection_retired");
+            assert_eq!(settled.outcome(), SendOutcome::NotSent);
+        }
         assert_eq!(inner.queue_budget.used(), 0);
     }
 
