@@ -7,7 +7,8 @@
 //!
 //! The fault is made by `strace`, which must be installed and allowed to trace: it refuses the calls that write to
 //! the named files with `ENOSPC`. The host's `start` runs under `strace -f`, which follows the daemon that `start`
-//! spawns. Ending `strace` lifts the fault, which is the volume with space freed.
+//! spawns; the ignored test attaches to a running daemon instead. Ending `strace` lifts the fault, which is the volume
+//! with space freed.
 //!
 //! Limits. The fault refuses every write to a named file, also one in place, which a full volume of a block file
 //! system still takes. It names files that exist when it is set, so a file made under a new name later is not
@@ -27,7 +28,7 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use support::direct_host::request_json;
 use support::gateway_process::{GatewayProcess, bind, find as find_line, gateway_command, put};
 
@@ -160,27 +161,49 @@ impl Host {
 
     /// Commits one memory through the seeding mode.
     fn seed(&self, name: &str, text: &str) {
+        self.try_seed(name, text).expect("a seeded memory");
+    }
+
+    /// One statement through the seeding mode: the key it was given, or what the mode's standard error said.
+    fn try_seed(&self, name: &str, text: &str) -> Result<String, String> {
         let marker = self.data.join("eidnara/portable-seeding.marker");
         std::fs::write(marker, b"").expect("the seeding marker");
         let output = gateway_command(&self.data, &["--seed", &put(WORKSPACE, name, text)])
             .stdin(Stdio::null())
             .output()
             .expect("the seeding mode runs");
-        assert!(output.status.success(), "{output:?}");
+        if !output.status.success() {
+            return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+        }
+        let head: Value = serde_json::from_slice(&output.stdout).expect("a head");
+        Ok(head["object_id"].as_str().expect("a key").to_owned())
     }
 
     /// A gateway process's Bind of the workspace and its Find of `query`: the report's outcome word, or Bind's
     /// refusal, and the count of results.
     fn found(&self, query: &str) -> String {
+        let (outcome, keys) = self.find(query);
+        format!("{outcome}, {} results", keys.len())
+    }
+
+    /// [`Host::found`] with the results' keys in place of their count.
+    fn find(&self, query: &str) -> (String, Vec<String>) {
         let mut gateway = GatewayProcess::start(&self.data, &[]);
         let bound = gateway.exchange(&bind("b", WORKSPACE));
         let Some(handle) = bound["handle"].as_str() else {
-            return format!("Bind refused: {}", bound["refusal"]);
+            return (format!("Bind refused: {}", bound["refusal"]), Vec::new());
         };
         let answer = gateway.exchange(&find_line("f", handle, query));
         let outcome = answer["sources"][0]["outcome"].as_str();
-        let results = answer["results"].as_array().map_or(0, Vec::len);
-        format!("{}, {results} results", outcome.unwrap_or("no outcome"))
+        let results = answer["results"].as_array().into_iter().flatten();
+        let keys = results.map(|result| result["key"].as_str().expect("a key").to_owned());
+        (outcome.unwrap_or("no outcome").to_owned(), keys.collect())
+    }
+
+    fn connection_file(&self) -> PathBuf {
+        host_runtime::runtime_dir_path(Some(&self.data))
+            .expect("runtime directory")
+            .join(host_runtime::CONNECTION_FILE_NAME)
     }
 
     /// The state kinds of a gated `kernel.read` of `explicit_search` and of `auto_inject` at the workspace and the
@@ -191,10 +214,7 @@ impl Host {
         let runtime = tokio::runtime::Runtime::new().expect("a runtime");
         runtime.block_on(async {
             let root = portable_gateway::unmapped_root(WORKSPACE);
-            let connection_file = host_runtime::runtime_dir_path(Some(&self.data))
-                .expect("runtime directory")
-                .join(host_runtime::CONNECTION_FILE_NAME);
-            let client = host_runtime::Client::connect(connection_file)
+            let client = host_runtime::Client::connect(self.connection_file())
                 .await
                 .expect("a client connects");
             let target = host_runtime::RouteTarget {
@@ -231,17 +251,16 @@ fn strace() -> PathBuf {
         .expect("strace is installed")
 }
 
-/// A `strace` that refuses calls with `ENOSPC`, or only records them. It writes one file for each thread, so no
-/// line is split.
+/// A `strace` that refuses calls, or only records them. It writes one file for each thread, so no line is split.
 struct Trace {
     child: Option<Child>,
     directory: PathBuf,
 }
 
 impl Trace {
-    /// Runs the host's `start` under a trace of [`WRITES`] on `paths`, and refuses each of them where `refuse` says so.
-    /// The trace follows the daemon that `start` spawns; this waits until `status` reads a running daemon.
-    fn start(host: &mut Host, paths: &[PathBuf], refuse: bool) -> Self {
+    /// A `strace` of [`WRITES`] on `paths` that refuses each call as `fault` says, in the words of its `inject`
+    /// expression behind the calls' names, and the directory it writes to.
+    fn command(host: &Host, paths: &[PathBuf], fault: Option<&str>) -> (Command, PathBuf) {
         let directory = host.scratch.path().join("trace");
         std::fs::create_dir(&directory).expect("the trace's directory");
         let mut command = Command::new(strace());
@@ -249,21 +268,24 @@ impl Trace {
         command.args(["-I", "2", "-f", "-ff", "-qq", "-s", "400", "-o"]);
         command.arg(directory.join("thread"));
         command.args(["-e", &format!("trace={WRITES}")]);
-        if refuse {
-            command.args(["-e", &format!("inject={WRITES}:error=ENOSPC")]);
+        if let Some(fault) = fault {
+            command.args(["-e", &format!("inject={WRITES}:{fault}")]);
         }
         for path in paths {
             command.arg("-P").arg(path);
         }
+        command.stdin(Stdio::null()).stdout(Stdio::null());
+        (command, directory)
+    }
+
+    /// Runs the host's `start` under a trace of `paths`, and refuses each call with `ENOSPC` where `refuse` says so.
+    /// The trace follows the daemon that `start` spawns; this waits until `status` reads a running daemon.
+    fn start(host: &mut Host, paths: &[PathBuf], refuse: bool) -> Self {
+        let (mut command, directory) = Self::command(host, paths, refuse.then_some("error=ENOSPC"));
         command.arg(BIN).args(host.start_args());
         host.environment(&mut command);
-        let child = command
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .spawn()
-            .expect("strace starts");
         let mut trace = Self {
-            child: Some(child),
+            child: Some(command.spawn().expect("strace starts")),
             directory,
         };
         host.running = true;
@@ -273,6 +295,37 @@ impl Trace {
             assert!(matches!(ended, Some(Ok(None))), "strace ended: {ended:?}");
             assert!(Instant::now() < deadline, "the traced start gave no daemon");
             std::thread::sleep(Duration::from_millis(250));
+        }
+        trace
+    }
+
+    /// Attaches to the host's running daemon with `fault`, and waits until each of its threads is traced.
+    fn attach(host: &Host, paths: &[PathBuf], fault: &str) -> Self {
+        let (mut command, directory) = Self::command(host, paths, Some(fault));
+        let daemon = host.pid();
+        let child = command
+            .args(["-p", &daemon.to_string()])
+            .spawn()
+            .expect("strace starts");
+        let tracer = format!("TracerPid:\t{}\n", child.id());
+        let mut trace = Self {
+            child: Some(child),
+            directory,
+        };
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let traced = || {
+            let mut threads = std::fs::read_dir(format!("/proc/{daemon}/task")).expect("threads");
+            // A thread that ended between the listing and the read is none of the daemon's any more.
+            threads.all(|thread| {
+                std::fs::read_to_string(thread.expect("a thread").path().join("status"))
+                    .map_or(true, |status| status.contains(&tracer))
+            })
+        };
+        while !traced() {
+            let ended = trace.child.as_mut().map(Child::try_wait);
+            assert!(matches!(ended, Some(Ok(None))), "strace ended: {ended:?}");
+            assert!(Instant::now() < deadline, "strace did not attach");
+            std::thread::sleep(Duration::from_millis(50));
         }
         trace
     }
@@ -510,4 +563,193 @@ fn a_daemon_started_while_its_log_refused_writes_serves_a_plugins_reads_once_spa
         ],
         &STARTING,
     );
+}
+
+impl Host {
+    /// The daemon's process id, from the host's lifecycle record.
+    fn pid(&self) -> i32 {
+        let path = self.data.join("eidnara/run/host-lifecycle.json");
+        let record = std::fs::read(path).expect("the lifecycle record");
+        let record: Value = serde_json::from_slice(&record).expect("a record");
+        i32::try_from(record["pid"].as_i64().expect("a process id")).expect("a process id")
+    }
+
+    /// Ends the daemon by `SIGKILL`, so that it does no work at its end, and waits until its process is gone.
+    fn kill(&self) {
+        let pid = self.pid();
+        let process = rustix::process::Pid::from_raw(pid).expect("a process id");
+        rustix::process::kill_process(process, rustix::process::Signal::KILL).expect("the kill");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while std::path::Path::new(&format!("/proc/{pid}")).exists() {
+            assert!(Instant::now() < deadline, "the daemon outlived its kill");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// Waits until the kernel block of `host.status` carries `refused` as `commit_refused_for_storage`, for at most one
+    /// health poll of the host and a margin for the traced daemon, and holds the block's cause to `cause`.
+    fn reads_refused(&self, refused: bool, cause: &Value) {
+        let runtime = tokio::runtime::Runtime::new().expect("a runtime");
+        let deadline = Instant::now() + HEALTH_POLL + Duration::from_secs(15);
+        loop {
+            let status = runtime.block_on(async {
+                let client = host_runtime::Client::connect(self.connection_file())
+                    .await
+                    .expect("a client connects");
+                let status = client.host_status().await.expect("host.status answers");
+                client.close().await.expect("the client closes");
+                status
+            });
+            let kernel = &status.metrics["components"]["context"]["metrics"]["kernel"];
+            if kernel["commit_refused_for_storage"] == refused {
+                assert_eq!(&kernel["commit_refusal_cause"], cause, "{kernel}");
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "commit_refused_for_storage never read {refused}: {kernel}"
+            );
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    }
+
+    /// Holds `status` to a running, healthy result with exit 0, and its check `readiness.kernel` to `kernel`.
+    fn status_reads(&self, kernel: &Value) {
+        let (code, record) = self.run(&["status"]);
+        let words = [&record["state"], &record["ok"], &record["reason"]];
+        assert_eq!(words, [&json!("running"), &json!(true), &json!("healthy")]);
+        let checks = record["checks"].as_array().expect("the checks");
+        let check = checks
+            .iter()
+            .find(|check| check["id"] == "readiness.kernel");
+        assert_eq!((code, check.unwrap_or(&Value::Null)), (0, kernel));
+    }
+
+    /// The log's lines of the kernel store's refused commits, once the log holds `count` of them or five seconds
+    /// have passed.
+    fn refusal_lines(&self, count: usize) -> Vec<String> {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let log = std::fs::read(self.log()).expect("the log");
+            let log = String::from_utf8_lossy(&log);
+            let ours = |line: &&str| {
+                [REFUSED, LANDED]
+                    .iter()
+                    .any(|start| line.starts_with(start))
+            };
+            let lines: Vec<String> = log.lines().filter(ours).map(str::to_owned).collect();
+            if lines.len() >= count || Instant::now() >= deadline {
+                return lines;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+}
+
+/// How often the host asks the daemon for its health, which `host.status` answers from.
+const HEALTH_POLL: Duration = Duration::from_secs(30);
+
+/// What the lines of the first refused commit and of the first commit behind it start with.
+const REFUSED: &str = "daemon: kernel store refused a commit for storage (";
+const LANDED: &str = "daemon: kernel store takes commits again, ";
+
+/// A commit that meets a full volume on a running daemon. Its caller is told that its outcome is unknown, and nothing
+/// acknowledged is lost: behind a `SIGKILL` and a start the store serves each acknowledged memory and no other. The
+/// daemon commits again once the fault is lifted, with no restart.
+///
+/// Three arms refuse the writes of the kernel store's and the memory store's files and of the artifact store's
+/// directories: with `ENOSPC` from each thread's first such call; with `ENOSPC` from its fortieth, half way through the
+/// frames of the one commit; and with `EIO` from its first. In the first and the third `host.status` says within one
+/// health poll that the store refused a commit, and why, and `status` warns beside a healthy verdict; behind the first
+/// commit that lands both read healthy. The log is refused too in the first two arms, and keeps both lines in the third.
+#[test]
+#[ignore = "attaches strace to a running daemon, which needs a ptrace scope of 0, and no run has shown the hosted \
+            image's; by hand: cargo test --locked -p daemon --test portable_gateway_full_volume_log -- --ignored \
+            --test-threads 1"]
+fn a_commit_met_by_a_full_volume_is_reported_and_nothing_acknowledged_is_lost() {
+    for (fault, cause) in [
+        ("error=ENOSPC:when=1+", Some("no_space")),
+        ("error=ENOSPC:when=40+", None),
+        ("error=EIO:when=1+", Some("io_error")),
+    ] {
+        println!("{fault}");
+        let mut host = Host::new();
+        host.start();
+        let opened = host.search_status_within("open", Duration::from_secs(20));
+        assert_eq!(opened, "open");
+        let mut acknowledged = vec![host.try_seed("first", "alpha first memory").expect("a key")];
+        let kernel = host.kernel();
+        let mut paths = vec![
+            kernel.join("kernel.sqlite-wal"),
+            kernel.join("kernel.sqlite"),
+            kernel.join("artifacts/tmp"),
+            kernel.join("artifacts/objects"),
+            host.data.join("eidnara/context/store.db"),
+            host.data.join("eidnara/context/store.db-wal"),
+        ];
+        let log_kept = cause == Some("io_error");
+        if !log_kept {
+            paths.push(host.log());
+        }
+        let mut trace = Trace::attach(&host, &paths, fault);
+        let during = host.try_seed("second", "alpha second memory");
+        let said = during.expect_err("the commit met the fault");
+        assert!(said.contains("outcome unknown"), "{said}");
+        assert_eq!(host.found("alpha"), "complete, 1 results");
+        if let Some(cause) = cause {
+            host.reads_refused(true, &json!(cause));
+            host.status_reads(&json!({
+                "id": "readiness.kernel",
+                "status": "warn",
+                "reason": "kernel_commit_refused_for_storage",
+                "remediation": "inspect_storage",
+            }));
+        }
+        trace.lift();
+        let refused = trace.lines();
+        let injected = |line: &&String| line.ends_with("(INJECTED)");
+        assert!(refused.iter().any(|line| injected(&line)));
+        if !log_kept {
+            let mut dropped = refused.iter().filter(injected);
+            assert!(
+                dropped.any(|line| writes(line, REFUSED)),
+                "the log refused no line"
+            );
+        }
+
+        for (name, text) in [
+            ("second", "alpha second memory"),
+            ("third", "alpha third memory"),
+        ] {
+            acknowledged.push(host.try_seed(name, text).expect("a key"));
+        }
+        assert_eq!(host.found("alpha"), "complete, 3 results");
+        if let Some(cause) = cause {
+            host.reads_refused(false, &Value::Null);
+            host.status_reads(&Value::Null);
+            let lines = host.refusal_lines(2);
+            println!("{lines:#?}");
+            if log_kept {
+                let first =
+                    format!("{REFUSED}{cause}); inspect the data volume, no restart is needed");
+                assert_eq!(lines.len(), 2, "{lines:?}");
+                assert_eq!(lines[0], first);
+                assert!(lines[1].starts_with(LANDED), "{lines:?}");
+            }
+        }
+
+        host.kill();
+        host.start();
+        let opened = host.search_status_within("open", Duration::from_secs(20));
+        assert_eq!(opened, "open");
+        let (outcome, mut served) = host.find("alpha");
+        host.stop();
+        assert_eq!(outcome, "complete");
+        served.sort();
+        acknowledged.sort();
+        assert_eq!(
+            served, acknowledged,
+            "what is served is what was acknowledged"
+        );
+    }
 }
