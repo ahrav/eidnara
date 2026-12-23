@@ -1199,6 +1199,28 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
     let pi_install = root_of("EIDNARA_PI_CLOSURE_INSTALL_ROOT");
     let pi_runtime = root_of("EIDNARA_PI_CLOSURE_RUNTIME_ROOT");
     let opencode_runtime = root_of("EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT");
+    // A join leaves out a harness that it cannot copy and answers as any join, so a root that lacks a file is named here.
+    let require_sources = |harness: &str, root_name: &str, root: &Path| {
+        let (_, _, bytes) = daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES
+            .iter()
+            .find(|(name, _, _)| *name == harness)
+            .expect("qualified closure");
+        let manifest: Value = serde_json::from_str(bytes).expect("closure manifest");
+        for node in manifest["nodes"].as_array().expect("closure nodes") {
+            if node["source_root"] == root_name {
+                let source = root.join(node["source_path"].as_str().expect("source path"));
+                assert!(
+                    source.is_file() && file_sha256(&source) == node["sha256"],
+                    "{harness}'s root {root_name} does not hold the pinned {}",
+                    source.display()
+                );
+            }
+        }
+    };
+    // The layout of `npm install --global --prefix P`, whose root is `P/lib`: Pi's packages lie below Pi's own directory.
+    require_sources("pi", "pi-install", &pi_install);
+    require_sources("pi", "runtime", &pi_runtime);
+    require_sources("opencode", "runtime", &opencode_runtime);
     let pi_digest = locked_closure_digest("pi");
     let opencode_digest = locked_closure_digest("opencode");
     let with_pi = serde_json::json!({
