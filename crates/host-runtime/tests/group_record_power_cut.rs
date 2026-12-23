@@ -5,10 +5,9 @@
 //! a host that crashes leaves no half-written record. A process crash keeps the page cache, and the published
 //! record is whole. Where no sync of the bytes comes ahead of that rename, a power cut takes them, while the
 //! rename stands once any later sync on the volume has committed it: the record is then a published name with no
-//! bytes. Its boot line is gone with its bytes, so the sweep of the next boot cannot tell
-//! that the record names no process of this boot, reads it as a same-boot record it cannot interpret, and
-//! retains it; the retained record fails `ModelExecutionComponent::initialize`, and the daemon does not start,
-//! at that start and at every later one.
+//! bytes. Its boot line is gone with its bytes, so the sweep of the next boot could not tell that the record names
+//! no process of this boot, read it as a same-boot record it cannot interpret, and retained it; the retained record
+//! failed `ModelExecutionComponent::initialize`, and the daemon did not start, at that start and at every later one.
 //!
 //! This host gives no way to cut power or to change the boot id, so the test builds the state from the
 //! publishing host's own record: a child role of this binary publishes one record under `strace`, which writes

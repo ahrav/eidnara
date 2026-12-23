@@ -802,7 +802,7 @@ impl FileLeaseStore {
     ///
     /// # Errors
     ///
-    /// Returns the I/O error from listing the lease directory or from a removal that failed for a reason other than the file being absent.
+    /// Returns the I/O error from a listing that failed for a reason other than a denied permission, or from a removal that failed for a reason other than the file being absent.
     pub fn remove_interrupted_creations(&self, held: &HeldFileLease) -> std::io::Result<()> {
         let prefix = creation_prefix(&self.lease_path(&held.key));
         let entries = match std::fs::read_dir(&self.base_dir) {
