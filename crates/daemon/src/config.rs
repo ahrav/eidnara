@@ -482,7 +482,7 @@ pub struct ConfigCache {
     /// The last admitted document of the user tier and of each project, each with what orders it against a later merge ([`Admitted`]). Every load offers its user document, also one the memo serves. A load whose valid project document is held out leaves no memo, so no memo keeps a document it serves from being admitted.
     admitted_user: Option<Admitted>,
     admitted_projects: std::collections::VecDeque<(PathBuf, Admitted)>,
-    /// The highest load number among evicted projects. An older load of a root without an entry admits nothing: the root's newer document may be among the evicted.
+    /// The highest [`Admitted::at`] among evicted documents. A load of no higher number, of a root without an entry, may have read ahead of an evicted document of its root, so it admits nothing.
     evicted: u64,
     merged: Option<MergedConfig>,
 }
@@ -932,7 +932,7 @@ impl ConfigCache {
         let (project, admitted_project) = if project_rejections.is_empty() {
             let (at, tier) = (self.loads, Arc::clone(&self.project));
             admits = (retained.as_ref())
-                .map_or(self.evicted <= load, |held| held.gives_way_to(load, &tier));
+                .map_or(self.evicted < load, |held| held.gives_way_to(load, &tier));
             let own = admits.then_some(Admitted { load, at, tier });
             (project, own.or(retained))
         } else if let Some(retained) = retained {
@@ -944,7 +944,7 @@ impl ConfigCache {
             if self.admitted_projects.len() == ADMITTED_PROJECT_CAPACITY
                 && let Some((_, evicted)) = self.admitted_projects.pop_front()
             {
-                self.evicted = self.evicted.max(evicted.load);
+                self.evicted = self.evicted.max(evicted.at);
             }
             self.admitted_projects
                 .push_back((project_root.to_path_buf(), admitted_project));
