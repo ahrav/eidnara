@@ -6,8 +6,8 @@ payload generation, not the connection generation of `connection.rs`.
 
 ## Discovery trigger
 
-`remediation_for` (`crates/daemon/src/bin/eidnara-host.rs:155-194`) is pinned to
-the release contract by a test, so every declared id has a remediation. Reading
+`remediation_for` (`crates/daemon/src/bin/eidnara-host.rs:155-195`) is pinned by
+a test to the release contract, so every declared id has a remediation. Reading
 the table for what emits each id, rather than what maps it, separates the two
 questions.
 
@@ -136,7 +136,7 @@ whether any id can be emitted.
 ### Q: None recorded in the catalog. Verified here instead: does every declared id have a producer, and what do the conditions for `unsupported_filesystem` actually map to?
 
 - Sources examined: `release/host-release.json:94` onward, all 31 entries;
-  a per-id grep of `crates/` for each; `eidnara-host.rs:155-194`, `:865-894`,
+  a per-id grep of `crates/`; `eidnara-host.rs:155-195`, `:865-894`,
   `:2921-3022`; `store_fs.rs:112-120`, `:53-79`; `generation.rs:111-116`, `:1307-1374`,
   `:1897-1900`;
   `packages/plugin/src/shared/host-lifecycle/paths.ts:178-196`, `:355-438`;

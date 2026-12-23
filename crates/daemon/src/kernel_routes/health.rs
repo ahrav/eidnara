@@ -288,12 +288,15 @@ impl KernelOpenCoordinator {
     pub(crate) fn answer_json(&self, block: &KernelHealthBlock) -> Value {
         let mut answer = block.to_json();
         if let Ok(store) = self.kernel_store() {
-            let refused = store.refused_commits();
-            if refused.is_some() || block.facts.is_some() {
-                answer["commit_refused_for_storage"] = refused.is_some().into();
-            }
-            if let Some(refused) = refused {
-                answer["commit_refusal_cause"] = refused.cause.as_str().into();
+            match store.refused_commits() {
+                Some(refused) => {
+                    answer["commit_refused_for_storage"] = true.into();
+                    answer["commit_refusal_cause"] = refused.cause.as_str().into();
+                }
+                None if block.facts.is_some() => {
+                    answer["commit_refused_for_storage"] = false.into();
+                }
+                None => {}
             }
         }
         answer
@@ -302,7 +305,8 @@ impl KernelOpenCoordinator {
 
 /// `store` with the daemon as its observer: the log gets a line at the first intent commit refused for storage and one
 /// at the first that lands behind it. The writer behind [`host_runtime::reportln`] never waits and drops a line that
-/// the log refuses, so no line can hold or end a commit.
+/// the log refuses, so no line can hold or end a commit. A latch that the same call sets behind the commit's end, at the
+/// cleanup of a refused ingest, comes too late for the first line.
 pub(super) fn observed(store: KernelStore) -> KernelStore {
     store.observe_refused_commits(|store, transition| {
         let restart = if store.artifact_ingestion_fail_closed() {

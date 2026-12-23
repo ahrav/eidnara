@@ -912,6 +912,15 @@ describe("kernel readiness from host.status metrics", () => {
                 kernelReadiness(metricsWith({ ...refused, commit_refused_for_storage: member })),
             ).toEqual({ state: "ready", reason: "healthy" });
         }
+        // A failed or a stale sample's block carries the member too, and its state's own reason stands.
+        const unavailable = {
+            ...kernelHealthBlocks.kernel_unavailable,
+            commit_refused_for_storage: true,
+        };
+        expect(kernelReadiness(metricsWith(unavailable))).toEqual({
+            state: "unavailable",
+            reason: "kernel_unavailable",
+        });
     });
 });
 

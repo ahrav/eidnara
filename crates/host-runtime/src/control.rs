@@ -594,12 +594,20 @@ fn sanitize_kernel_block(raw: &serde_json::Value) -> Option<serde_json::Value> {
         "artifact_warn",
         "artifact_ingestion_fail_closed",
         "lag_threshold_tripped",
+        "commit_refused_for_storage",
     ] {
         if let Some(value) = raw.get(name).and_then(serde_json::Value::as_bool) {
             block.insert(name.to_owned(), serde_json::Value::Bool(value));
         }
     }
-    Some(serde_json::Value::Object(with_commit_refusal(raw, block)))
+    if block.get("commit_refused_for_storage") == Some(&serde_json::Value::Bool(true))
+        && let Some(cause @ ("no_space" | "io_error")) = raw
+            .get("commit_refusal_cause")
+            .and_then(serde_json::Value::as_str)
+    {
+        block.insert("commit_refusal_cause".to_owned(), cause.into());
+    }
+    Some(serde_json::Value::Object(block))
 }
 
 pub(crate) const MEMORY_REVIEWER_KEY: &str = "memory_reviewer";
@@ -1086,23 +1094,6 @@ pub(crate) mod strict_json {
             Ok(Value::Object(object))
         }
     }
-}
-
-/// The kernel block `block` with what `raw` says of refused commits: the member as a boolean alone, and beside
-/// `true` alone the closed word of its cause.
-fn with_commit_refusal(
-    raw: &serde_json::Map<String, serde_json::Value>,
-    mut block: serde_json::Map<String, serde_json::Value>,
-) -> serde_json::Map<String, serde_json::Value> {
-    if let Some(refused @ serde_json::Value::Bool(held)) = raw.get("commit_refused_for_storage") {
-        block.insert("commit_refused_for_storage".to_owned(), refused.clone());
-        if let Some(cause) = raw.get("commit_refusal_cause").filter(|_| *held)
-            && matches!(cause.as_str(), Some("no_space" | "io_error"))
-        {
-            block.insert("commit_refusal_cause".to_owned(), cause.clone());
-        }
-    }
-    block
 }
 
 #[cfg(test)]

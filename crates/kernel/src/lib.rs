@@ -242,7 +242,8 @@ pub(crate) fn map_sqlite(error: rusqlite::Error) -> KernelError {
 }
 
 /// Notes an engine error of the corrupt class, and no other, for the calling thread, so that the pooled connection it
-/// met is replaced before a later use. A site that answers an engine error in a type of its own calls this first.
+/// met is replaced before a later use. A site that answers an engine error in a type of its own calls this first, and
+/// [`commit_refusal::note`] too where an intent commit runs it.
 pub(crate) fn note_corrupt(error: &rusqlite::Error) {
     use rusqlite::ffi::ErrorCode;
     if let Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) = error.sqlite_error_code() {

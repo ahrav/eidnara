@@ -47,8 +47,8 @@ const HOST_ARGS: [&str; 4] = [
 const LAUNCHER_ROLE: &str = "launcher-of-another-child";
 const OTHER_CHILD_PID: &str = "other-child-pid";
 
-/// The recorded block keyed `key`; `healthy-before-the-member` is the healthy block with the latch's member removed, as
-/// a daemon of an earlier version reports it, the host that holds its status reports the healthy block, and the host
+/// The recorded block keyed `key`; `healthy-before-the-member` is the healthy block with the members of the latch and
+/// of a refused commit removed, as a daemon of an earlier version reports it, the host that holds its status reports the healthy block, and the host
 /// of an unsupported version the latched one.
 fn fixture_block(key: &str) -> Value {
     // A key that is a JSON object is the block itself, as a test's own daemon reported it.
@@ -63,11 +63,13 @@ fn fixture_block(key: &str) -> Value {
     }
     if key == "healthy-before-the-member" {
         let mut block = fixture_block("healthy");
-        block
-            .as_object_mut()
-            .expect("an object")
-            .remove("artifact_ingestion_fail_closed")
-            .expect("the healthy block carries the member");
+        for member in [
+            "artifact_ingestion_fail_closed",
+            "commit_refused_for_storage",
+        ] {
+            let removed = block.as_object_mut().expect("an object").remove(member);
+            assert!(removed.is_some(), "the healthy block carries {member}");
+        }
         return block;
     }
     let fixture: Value = serde_json::from_str(include_str!(concat!(

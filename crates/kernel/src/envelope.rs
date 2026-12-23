@@ -2785,6 +2785,8 @@ fn settle_refusal(
     move |error| {
         let error = map_sqlite(error);
         if matches!(error, KernelError::Io) {
+            // A COMMIT that failed for another reason, such as memory, stays no storage refusal where the settling
+            // write then meets a full device.
             let _ = super::commit_refusal::unnoted(|| rewrite_user_version(writer, lease_epoch));
         }
         error

@@ -10,7 +10,7 @@
 //! writes nothing, as a full device does. The layer keeps every frame written
 //! before a failed sync for recovery on reopen: it models a powered device whose cache keeps
 //! each page across a failed sync. Only connections opened after the install pass through the
-//! layer, and the layer calls the default sync for a log outside every armed directory.
+//! layer, and the layer calls the default methods for a log outside every armed directory.
 #![cfg(all(feature = "sqlite", feature = "test-support", unix))]
 
 use std::ffi::{CStr, OsStr, c_char, c_int, c_void};

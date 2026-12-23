@@ -613,21 +613,22 @@ impl Host {
         }
     }
 
-    /// Holds `status` to a running, healthy result with exit 0, and its check `readiness.kernel` to `kernel`.
+    /// Holds `status` to a running, healthy result with exit 0 whose query was answered, and its check
+    /// `readiness.kernel` to `kernel`.
     fn status_reads(&self, kernel: &Value) {
         let (code, record) = self.run(&["status"]);
         let words = [&record["state"], &record["ok"], &record["reason"]];
         assert_eq!(words, [&json!("running"), &json!(true), &json!("healthy")]);
         let checks = record["checks"].as_array().expect("the checks");
-        let check = checks
-            .iter()
-            .find(|check| check["id"] == "readiness.kernel");
+        let of = |id: &str| checks.iter().find(|check| check["id"] == id);
+        let check = of("readiness.kernel");
+        assert_eq!(of("readiness.transport"), None, "the query had no answer");
         assert_eq!((code, check.unwrap_or(&Value::Null)), (0, kernel));
     }
 
-    /// The log's lines of the kernel store's refused commits, once the log holds `count` of them or five seconds
+    /// The log's lines of the kernel store's refused commits, once the log holds two of them or five seconds
     /// have passed.
-    fn refusal_lines(&self, count: usize) -> Vec<String> {
+    fn refusal_lines(&self) -> Vec<String> {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             let log = std::fs::read(self.log()).expect("the log");
@@ -638,7 +639,7 @@ impl Host {
                     .any(|start| line.starts_with(start))
             };
             let lines: Vec<String> = log.lines().filter(ours).map(str::to_owned).collect();
-            if lines.len() >= count || Instant::now() >= deadline {
+            if lines.len() >= 2 || Instant::now() >= deadline {
                 return lines;
             }
             std::thread::sleep(Duration::from_millis(100));
@@ -692,6 +693,7 @@ fn a_commit_met_by_a_full_volume_is_reported_and_nothing_acknowledged_is_lost() 
             paths.push(host.log());
         }
         let mut trace = Trace::attach(&host, &paths, fault);
+        let attached = SystemTime::now();
         let during = host.try_seed("second", "alpha second memory");
         let said = during.expect_err("the commit met the fault");
         assert!(said.contains("outcome unknown"), "{said}");
@@ -706,10 +708,11 @@ fn a_commit_met_by_a_full_volume_is_reported_and_nothing_acknowledged_is_lost() 
             }));
         }
         trace.lift();
+        let lifted = SystemTime::now();
         let refused = trace.lines();
         let injected = |line: &&String| line.ends_with("(INJECTED)");
         assert!(refused.iter().any(|line| injected(&line)));
-        if !log_kept {
+        if cause == Some("no_space") {
             let mut dropped = refused.iter().filter(injected);
             assert!(
                 dropped.any(|line| writes(line, REFUSED)),
@@ -727,14 +730,25 @@ fn a_commit_met_by_a_full_volume_is_reported_and_nothing_acknowledged_is_lost() 
         if let Some(cause) = cause {
             host.reads_refused(false, &Value::Null);
             host.status_reads(&Value::Null);
-            let lines = host.refusal_lines(2);
-            println!("{lines:#?}");
             if log_kept {
+                let lines = host.refusal_lines();
+                println!("{lines:#?}");
                 let first =
                     format!("{REFUSED}{cause}); inspect the data volume, no restart is needed");
                 assert_eq!(lines.len(), 2, "{lines:?}");
                 assert_eq!(lines[0], first);
-                assert!(lines[1].starts_with(LANDED), "{lines:?}");
+                // The daemon's own commits can be refused beside the test's, so the count is at least one.
+                let second = lines[1].strip_prefix(LANDED).expect("the second line");
+                let (count, rest) = second
+                    .split_once(" refused for storage since ")
+                    .expect("a count");
+                assert!(count.parse::<u64>().expect("a count") >= 1, "{lines:?}");
+                let first_at = rest
+                    .strip_suffix("; no restart is needed")
+                    .expect("the tail");
+                let first_at = chrono::DateTime::parse_from_rfc3339(first_at).expect("a time");
+                let first_at = SystemTime::from(first_at) + Duration::from_millis(1);
+                assert!((attached..lifted).contains(&first_at), "{lines:?}");
             }
         }
 

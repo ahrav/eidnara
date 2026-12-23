@@ -10,7 +10,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use kernel::commit_refusal::{CommitTransition, RefusedCommits, StorageRefusal};
-use kernel::{CommitIntent, CommitReceipt, DomainSpec, KernelError, KernelStore, Sensitivity};
+use kernel::{
+    ArtifactHandle, CommitIntent, CommitReceipt, DomainSpec, Envelope, KernelError, KernelStore,
+    Sensitivity,
+};
 use rusqlite::{Connection, OpenFlags};
 use storage::log_sync_fault::{
     LogSyncFault, fail_log_syncs, fail_log_writes, install_log_sync_faults,
@@ -227,7 +230,7 @@ fn observed(store: &KernelStore) -> Arc<Mutex<Vec<CommitTransition>>> {
 /// CS1 and the observer's half of CS3. A commit refused at the log's sync reads `IoError` and one refused at the log's
 /// write `NoSpace`, each as the last cause of one run of refusals, with the run's count and its first time. Within
 /// the run a read, a replayed receipt, a commit refused as a conflict and an outbox write, refused or landed, leave
-/// the state as it is; the first commit that lands clears it. The observer is told once at each end of the run. A
+/// the state as it is, as the second refusal's settling write does, which lands; the first commit that lands clears it. The observer is told once at each end of the run. A
 /// state set by a refused outbox write, cleared by a replay or left standing behind a landed commit fails here.
 #[test]
 fn a_run_of_commits_refused_for_storage_stands_from_the_first_until_one_lands() {
@@ -278,8 +281,11 @@ fn a_run_of_commits_refused_for_storage_stands_from_the_first_until_one_lands() 
         publish(1).expect("the outbox writes again");
         assert_eq!(store.refused_commits(), Some(run));
 
-        let fault = fail_second(root, usize::MAX);
-        let refused = insert_domain(&store, C.0, C.1);
+        // One failure: the settling write lands. An empty batch is one intent commit through the other entry, which
+        // artifact ingest, deletion, captures and acceptance take.
+        let fault = fail_second(root, 1);
+        let batch = |_: &mut Envelope<'_>, _: &[ArtifactHandle]| Ok(String::new());
+        let refused = store.ingest_exact_artifacts_with(intent("batch"), Vec::new(), None, batch);
         assert_eq!(refused.map(|_| ()), Err(KernelError::Io));
         drop(fault);
         let run = RefusedCommits {

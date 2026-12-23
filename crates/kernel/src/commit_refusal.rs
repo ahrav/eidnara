@@ -5,7 +5,9 @@
 //! `KernelStore::watch_commit` runs one intent commit, reads the note behind the transaction's end and keeps the
 //! state. Every other write of the store runs outside it and changes nothing. The state lives in the process alone.
 //!
-//! A statement of a caller's closure whose error passes neither mapping notes nothing.
+//! A statement of a commit's closure whose error passes neither mapping notes nothing; some statements of the crate's own
+//! artifact ingest, artifact deletion and scope lookup are such. The note is the thread's: a storage error that a closure
+//! meets on another connection, and that refuses the commit, is noted as well.
 
 use std::cell::Cell;
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -124,14 +126,15 @@ impl KernelStore {
                     standing.take().map(CommitTransition::Landed)
                 }
                 (Err(_), Some(cause)) => {
-                    let refused = RefusedCommits {
+                    let first = standing.is_none();
+                    let refused = standing.get_or_insert_with(|| RefusedCommits {
                         cause,
-                        count: standing.map_or(0, |before| before.count).saturating_add(1),
-                        first_at_ms: standing
-                            .map_or_else(current_time_ms, |before| before.first_at_ms),
-                    };
-                    let first = standing.replace(refused).is_none();
-                    first.then_some(CommitTransition::Refused(refused))
+                        count: 0,
+                        first_at_ms: current_time_ms(),
+                    });
+                    refused.cause = cause;
+                    refused.count += 1;
+                    first.then_some(CommitTransition::Refused(*refused))
                 }
                 _ => None,
             }
@@ -156,7 +159,7 @@ mod tests {
     }
 
     /// Both mappings keep the class of a storage error and of no other, the first error of a commit gives its cause,
-    /// and an error of the settling write gives none.
+    /// and an error met under `unnoted` gives none.
     #[test]
     fn a_commits_cause_is_its_first_storage_error() {
         let root = tempfile::tempdir().unwrap();

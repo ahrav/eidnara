@@ -9822,8 +9822,12 @@ async fn each_health_answer_carries_a_refused_commit_over_the_last_sample() {
     store.mark_outbox_published_through(2, 1).unwrap();
     store.acknowledge_outbox("projector", acked, 1).unwrap();
     let root = kernel_root(&daemon.descriptor);
-    let refuse = || {
-        let fault = storage::log_sync_fault::fail_log_writes(&root, usize::MAX);
+    let refuse = |cause: &str| {
+        let fail = match cause {
+            "no_space" => storage::log_sync_fault::fail_log_writes,
+            _ => storage::log_sync_fault::fail_log_syncs,
+        };
+        let fault = fail(&root, usize::MAX);
         let refused = store.commit(intent("refused"), |_| Ok(String::new()));
         assert_eq!(refused.map(|_| ()), Err(kernel::KernelError::Io));
         drop(fault);
@@ -9832,11 +9836,10 @@ async fn each_health_answer_carries_a_refused_commit_over_the_last_sample() {
     let members = |block: &serde_json::Value| {
         ["commit_refused_for_storage", "commit_refusal_cause"].map(|name| block.get(name).cloned())
     };
-    let refused = [Some(json!(true)), Some(json!("no_space"))];
 
     daemon.handler.sample_kernel_health_for_test(now_ms()).await;
     let healthy = daemon.handler.health().await;
-    refuse();
+    refuse("no_space");
     let answer = daemon.handler.health().await;
     assert_eq!(answer.status, healthy.status);
     let block = sanitized_kernel_block(&answer);
@@ -9844,33 +9847,43 @@ async fn each_health_answer_carries_a_refused_commit_over_the_last_sample() {
     assert_matches_fixture(&block, &fixture[name], name);
     let sampled_at = sanitized_kernel_block(&healthy)["sampled_at_ms"].clone();
     assert_eq!(block["sampled_at_ms"], sampled_at, "no new sample");
+    let request = json!({"method": "status", "session_id": "session-a"});
+    let status = daemon.call(daemon.route, request).await;
+    assert_eq!(
+        members(&status["kernel"]),
+        members(&block),
+        "the routed status"
+    );
     land("lands");
     let block = sanitized_kernel_block(&daemon.handler.health().await);
     assert_matches_fixture(&block, &fixture["healthy"], "healthy");
 
     let shard = root.join("artifacts/objects/zz");
     fs::create_dir(&shard).unwrap();
-    for failed in [false, true] {
+    for (failed, cause) in [(false, "io_error"), (true, "no_space")] {
+        let sampled_at = if failed { json!(7) } else { sampled_at.clone() };
         if failed {
             fs::set_permissions(&shard, fs::Permissions::from_mode(0o000)).unwrap();
             store.forget_artifact_usage_for_test();
-            daemon.handler.sample_kernel_health_for_test(now_ms()).await;
+            daemon.handler.sample_kernel_health_for_test(7).await;
         } else {
             daemon.handler.expire_kernel_health_for_test();
         }
-        for (step, expected) in [(true, refused.clone()), (false, [None, None])] {
+        let refused = [Some(json!(true)), Some(json!(cause))];
+        for (step, expected) in [(true, refused), (false, [None, None])] {
             if step {
-                refuse();
+                refuse(cause);
             } else {
                 land(&format!("lands-{failed}"));
             }
             let block = sanitized_kernel_block(&daemon.handler.health().await);
             assert_eq!(block["kernel_state"], "unavailable", "{block}");
+            assert_eq!(block["sampled_at_ms"], sampled_at, "{block}");
             assert_eq!(members(&block), expected, "failed sample {failed}: {block}");
         }
     }
     fs::set_permissions(&shard, fs::Permissions::from_mode(0o700)).unwrap();
-    refuse();
+    refuse("no_space");
     daemon.handler.shutdown().await.unwrap();
     let block = sanitized_kernel_block(&daemon.handler.health().await);
     assert_eq!(members(&block), [None, None], "a closed store: {block}");
