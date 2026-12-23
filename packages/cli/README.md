@@ -129,15 +129,18 @@ not signal a publication PID.
 The gateway of the [portable contract](../../docs/portable-contract.md),
 `eidnara-host gateway`, connects to a daemon that runs and never starts one. On
 a machine where a harness runs the product, let the harness make the first
-start. A running daemon keeps the harness closures it started with, and a
-daemon started by hand, as `eidnara daemon start` starts one, holds none. A
-`start` from a later session of a harness the daemon does not hold, with the
-same API keys and AWS profile, answers `already_running` and copies nothing;
-the session runs with the product on, and that harness's daemon-side model
-calls stay off until the daemon is stopped and a session of that harness
-starts it. A `start` with other API keys or another AWS profile answers
-`harness_unavailable`, and that session runs with the product off until the
-daemon is stopped.
+start. A daemon started by hand, as `eidnara daemon start` starts one, holds no
+harness and makes no model calls. A `start` from a later session of a harness
+the running daemon does not hold copies and verifies that harness, adds it to
+the daemon's selection, and answers `already_running`; the daemon takes the
+harness in at the next model call for it. The start has to carry the daemon's
+API keys and AWS profile, or no credentials at all. Static AWS keys are not
+compared here; a Bedrock model call needs the ones the daemon started with. A
+harness that cannot be copied is left out: the answer is the same, and the
+session runs with the product on and without those calls. A `start` that names
+another release of a harness the daemon holds, other API keys, or another AWS
+profile answers `harness_unavailable`, and that session runs with the product
+off until the daemon is stopped.
 
 `start` waits for another lifecycle transaction to finish within its existing
 60-second startup budget. Waiting does not reset that budget. The wait stops

@@ -185,15 +185,16 @@ setup writes for each harness, and the daemon lifecycle.
 The plugin starts the daemon when a session first needs it, and `eidnara daemon status` shows its state. The daemon
 stays up after the last session has ended, with the embedding model in memory once that is loaded;
 `eidnara daemon stop` ends it. It keeps about 1 GB under `$XDG_DATA_HOME/eidnara`: its own binary, the embedding
-model, and a verified copy of the harness it runs model calls with.
+model, and a verified copy of each harness it runs model calls with.
 
 The gateway of the [portable contract](docs/portable-contract.md), `eidnara-host gateway`, connects to a daemon that
 runs and never starts one. On a machine where a harness runs the product, let the harness make the first start. A
-running daemon keeps the harness closures it started with, and a daemon started by hand, as `eidnara daemon start`
-starts one, holds none. A later session of a harness the daemon does not hold, with the same API keys and AWS
-profile, joins it with the product on, and that harness's daemon-side model calls stay off until the daemon is
-stopped and a session of that harness starts it. A session with other API keys or another AWS profile is refused
-with `harness_unavailable` and runs with the product off until the daemon is stopped.
+daemon started by hand, as `eidnara daemon start` starts one, holds no harness and makes no model calls. A later
+session of a harness the running daemon does not hold, with the daemon's API keys and AWS profile or with no
+credentials at all, joins it and brings the harness: the start copies and verifies it, and the daemon makes that
+harness's model calls from then on. A harness that cannot be copied is left out; the session runs with the product on
+and without those calls. A session with other API keys or another AWS profile is refused with `harness_unavailable`
+and runs with the product off until the daemon is stopped.
 
 What a fresh install does:
 

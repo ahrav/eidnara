@@ -748,3 +748,62 @@ async fn pi_pure_packing_yields_one_outcome_set_whatever_the_consumer_advertises
         ]
     );
 }
+
+/// A daemon that started without OpenCode and is given it later.
+struct Late {
+    reads: std::sync::atomic::AtomicUsize,
+    taken_in: std::sync::atomic::AtomicBool,
+}
+
+impl LlmExecutionBackend for Late {
+    fn execute(
+        &self,
+        _request: host_runtime::model_execution::backend::BackendRequest,
+        _events: host_runtime::model_execution::backend::EventSink,
+        _cancel: tokio_util::sync::CancellationToken,
+    ) -> host_runtime::model_execution::backend::BackendFuture {
+        Box::pin(async { unreachable!("the capability test never runs a model") })
+    }
+
+    fn unavailable_reason(&self, _harness: Harness) -> Option<&'static str> {
+        self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Some("descriptor_absent")
+    }
+
+    fn context_capabilities(&self, harness: Harness) -> ContextCapabilities {
+        if harness == Harness::OpenCode && self.taken_in.load(std::sync::atomic::Ordering::SeqCst) {
+            OPENCODE_CONTEXT_CAPABILITIES
+        } else {
+            ContextCapabilities::NONE
+        }
+    }
+}
+
+#[test]
+fn a_harness_taken_in_after_construction_declares_at_the_next_bind() {
+    let backend = Arc::new(Late {
+        reads: std::sync::atomic::AtomicUsize::new(0),
+        taken_in: std::sync::atomic::AtomicBool::new(false),
+    });
+    let erased: Arc<dyn LlmExecutionBackend> = backend.clone();
+    let source = Arc::new(BackendDeclarations::new(&erased)) as Arc<dyn CapabilitySource>;
+    let after_construction = backend.reads.load(std::sync::atomic::Ordering::SeqCst);
+    let bind = |harness| LatchedCapabilities::read(Some(&source), harness);
+    let absent = LatchedCapabilities::Unreadable("descriptor_absent");
+    let before = bind("opencode");
+    assert_eq!(before, absent);
+    backend
+        .taken_in
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(before, absent, "a bound route keeps its answer");
+    assert_eq!(
+        bind("opencode"),
+        LatchedCapabilities::Declared(OPENCODE_CONTEXT_CAPABILITIES)
+    );
+    assert_eq!(bind("pi"), absent, "the other harness stays absent");
+    assert_eq!(
+        backend.reads.load(std::sync::atomic::Ordering::SeqCst),
+        after_construction,
+        "a bind asks for the classes and never revalidates a closure"
+    );
+}

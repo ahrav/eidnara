@@ -61,8 +61,9 @@ pub enum CapabilityDenial {
     },
 }
 
-/// The production source: each harness's availability and declaration, read from the host's backend once at construction. The backend's availability read revalidates the installed closure, so a bind is a table lookup.
+/// The production source: each harness's availability and declaration, read from the host's backend once at construction. The backend's availability read revalidates the installed closure, so a bind is a table lookup. A harness that was unavailable at construction can be taken in later, so its bind asks the backend for the classes alone, which reads no file; a backend that still has none keeps the recorded reason.
 pub struct BackendDeclarations {
+    backend: Arc<dyn LlmExecutionBackend>,
     entries: [(Harness, Result<ContextCapabilities, &'static str>); 2],
 }
 
@@ -70,6 +71,7 @@ impl BackendDeclarations {
     pub fn new(backend: &Arc<dyn LlmExecutionBackend>) -> Self {
         let read = |harness: Harness| (harness, backend.declare(harness.as_str()));
         Self {
+            backend: Arc::clone(backend),
             entries: [read(Harness::OpenCode), read(Harness::Pi)],
         }
     }
@@ -83,6 +85,10 @@ impl CapabilitySource for BackendDeclarations {
             .find(|(known, _)| *known == harness)
             .map(|(_, declared)| *declared)
             .unwrap_or(Err("unknown_harness"))
+            .or_else(|reason| match self.backend.context_capabilities(harness) {
+                ContextCapabilities::NONE => Err(reason),
+                taken_in => Ok(taken_in),
+            })
     }
 }
 

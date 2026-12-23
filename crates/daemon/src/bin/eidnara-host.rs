@@ -2184,6 +2184,7 @@ fn cmd_start(
             if let Some((state, reason)) = unverified(&anchor) {
                 return DaemonResult::new(command, false, state, reason);
             }
+            prepared.commit_joined_harness();
             let mut result = DaemonResult::new(command, true, "running", "already_running");
             result.versions.daemon = Some(daemon_ver);
             result.versions.proof = Some("current");

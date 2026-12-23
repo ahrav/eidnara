@@ -437,18 +437,19 @@ impl CompositeComponent for ModelExecutionComponent {
         // A harness whose descriptor resolves but whose snapshot holds no usable credential rejects every send at `CredentialVerifier::verify`, so it cannot run either.
         // The descriptor probes open, hash, and stat closure nodes, so they run on the blocking pool; a probe that cannot complete reads as unavailable.
         // The probe is bounded well under the host's lifecycle callback deadline so a stalled closure store degrades ModelExecution instead of making the health callback host-fatal.
-        let supervisor = Arc::clone(&self.supervisor);
-        let descriptor_unavailable = tokio::time::timeout(
-            config::AVAILABILITY_PROBE_BUDGET,
-            subprocess::off_runtime(move || {
-                [Harness::OpenCode, Harness::Pi]
-                    .map(|harness| supervisor.harness_unavailable_reason(harness).is_some())
-            }),
-        )
-        .await
-        .ok()
-        .and_then(Result::ok)
-        .unwrap_or([true, true]);
+        // Each harness has a job and a budget of its own: one whose closure is still opening does not hide one that runs.
+        let probe = |harness| {
+            let supervisor = Arc::clone(&self.supervisor);
+            tokio::time::timeout(
+                config::AVAILABILITY_PROBE_BUDGET,
+                subprocess::off_runtime(move || {
+                    supervisor.harness_unavailable_reason(harness).is_some()
+                }),
+            )
+        };
+        let (opencode, pi) = tokio::join!(probe(Harness::OpenCode), probe(Harness::Pi));
+        let descriptor_unavailable =
+            [opencode, pi].map(|answer| answer.ok().and_then(Result::ok).unwrap_or(true));
         let source = self.source_health.get();
         let owner_runnable = self.aws_owner.is_some() && source.state != SourceState::Invalid;
         let unavailable = [Harness::OpenCode, Harness::Pi]
