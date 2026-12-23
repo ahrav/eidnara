@@ -927,9 +927,10 @@ without control characters. A checkpoint never invokes a model, with or
 without this hint.
 
 An OpenCode command that runs in a subagent is stored as one `subtask` part,
-which has no place for the typed line. Where the user typed arguments, the
-OpenCode plugin offers that line, `/<name> <arguments>`, once, as the command is
-submitted, as an entry of role `user`. The hook that sees the submission is
+which has no place for the typed line. Where the user typed arguments, and no
+text part that another plugin added carries the line as that of a stored message,
+the OpenCode plugin offers the line, `/<name> <arguments>`, once, as the command
+is submitted, as an entry of role `user`. The hook that sees the submission is
 given no message id, so the plugin makes one for each call of the hook,
 `opencode-command-<UUID>`. That is the entry's `id` where the line is at most
 16 KiB; a longer line goes as fragments under the ids that a stored message's
@@ -937,21 +938,26 @@ fragments get. No stored message has either id: a reader that joins a capture
 row's message id to the harness's store finds none, an undo of the message does
 not name the row, and its decisions cite no message and wait for no source
 publish. For the statement rules below, `opencode-command-<UUID>` counts as the
-entry's own message id. The plugin keeps no copy for a second try: this line is
-the exception to the rule that unacknowledged input stays available for retry.
-It is lost where the daemon refuses it whole or answers `disabled`, and where
-its session is deleted, or the plugin closes or its process ends, before it is
-sent. Where no answer comes, or a refusal names a fragment in `accepted`, the
-daemon can hold all or part of the line.
+entry's own message id. The plugin keeps no copy for a second try: a line
+offered so is the exception to the rule that unacknowledged input stays available
+for retry. A line above 65,536 bytes takes more than one request, and each answer
+speaks of its own request alone. A request adds nothing where the daemon answers
+`disabled`, or `queue_full` or `project_mismatch` with an empty `accepted`, and
+where the session is deleted, or the plugin closes or its process ends, before it
+is sent. The line is lost where that holds for each of its requests. Where no
+answer comes, on `store_failed`, where a refusal names a fragment in `accepted`,
+and where the daemon accepted an earlier request of the line, the daemon can hold
+all or part of it.
 
 `accepted` with `jobs` acknowledges source text that is queued, redacted and durable, or was before, not
 a saved memory. Exact replay is idempotent. `disabled` writes nothing.
 `queue_full`, `project_mismatch`, and `store_failed` include `accepted`, the
-identities queued before refusal. A conversation previously captured under a
+identities queued before refusal; on `store_failed` an empty `accepted` does not
+prove that nothing was queued. A conversation previously captured under a
 different project cannot be copied into this project while any of its capture
 identities is retained: pending sources until they finish or expire, completed ones for 30 days after their
 first enqueue, abandoned ones for 30 days after their abandonment. Unacknowledged input
-must remain available for retry, but for the line of an OpenCode command that runs in a subagent (above). Limits are 1,024 pending sources per project
+must remain available for retry, but for a command's line that the OpenCode plugin offers under an id of its own making (above). Limits are 1,024 pending sources per project
 and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue: its text is released, and it stays as an abandoned source with the error `source_expired`. An enqueue does this at most once an hour, before it counts the queue, for up to 256 sources, oldest first. It reads the clock of the host. So it expires nothing at the first enqueue after the store opens, nor when that clock stands behind its reading at the last such enqueue or more than two hours ahead of it; the next one, an hour later, can. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. The first such enqueue after the 30 days deletes the identity, and the message is queued anew when it is offered after that.
 
 A connected harness requests work with the common envelope and

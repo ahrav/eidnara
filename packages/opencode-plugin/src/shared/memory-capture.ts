@@ -683,15 +683,21 @@ export interface CaptureOffer {
     maybeStored: boolean;
 }
 
-/** Whether a refusal says that the daemon queued none of the batch. */
-function refusedWhole(response: unknown): boolean {
+/** Whether a refusal proves that the daemon queued none of the batch. `store_failed` does not: the
+ * daemon answers it with an empty list as well where it cannot say what it had queued. */
+function refusedWhole(state: string | undefined, response: unknown): boolean {
     const accepted = (response as { accepted?: unknown } | null)?.accepted;
-    return Array.isArray(accepted) && accepted.length === 0;
+    return (
+        (state === "queue_full" || state === "project_mismatch") &&
+        Array.isArray(accepted) &&
+        accepted.length === 0
+    );
 }
 
 /** The cache saves repeat uploads only. Daemon receipts, not this cache, own
  * durability and replay. Failures leave entries unacknowledged for next time.
- * `"disabled"` means the daemon wrote nothing; callers must not treat the input as offered.
+ * `"disabled"` means the daemon wrote nothing of the batch it answers, whatever it took of an earlier
+ * one; callers must not treat the input as offered.
  * `"stopped"` means `stop()` answered true before a batch: the session was deleted or capture
  * closed mid-checkpoint, and the remaining batches were never sent. */
 export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient, "call">) {
@@ -758,12 +764,16 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                 bytes = 0;
                 return;
             }
-            if (offer && (state === "accepted" || !refusedWhole(response)))
-                offer.maybeStored = true;
+            if (offer && !refusedWhole(state, response)) offer.maybeStored = true;
             if (state !== "accepted") {
-                throw new Error(
-                    `Memory capture checkpoint not accepted (${state === "queue_full" || state === "store_failed" || state === "project_mismatch" ? state : "invalid_response"})`,
-                );
+                const code =
+                    state === "queue_full" ||
+                    state === "store_failed" ||
+                    state === "project_mismatch"
+                        ? state
+                        : "invalid_response";
+                const refusal = new Error(`Memory capture checkpoint not accepted (${code})`);
+                throw Object.assign(refusal, { code });
             }
             for (const [key, digest] of batchKeys) {
                 acknowledged.set(key, digest);

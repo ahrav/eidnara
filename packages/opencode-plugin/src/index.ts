@@ -46,6 +46,7 @@ import {
 } from "./shared/conflict-detector";
 import { getEidnaraStorageDir } from "./shared/data-path";
 import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-status";
+import { closeProcessHostClients } from "./shared/host-client/owner";
 import {
     createStartRefusalAnnouncer,
     START_NOTICE_REMEDY,
@@ -71,6 +72,14 @@ const managedDemandStart: ManagedDemandStart = async (request) => {
     if (result.ok && result.storage !== "unavailable") managedStartsOk += 1;
     return result;
 };
+
+/**
+ * How many instances OpenCode runs in this process, one a directory. They share the daemon
+ * connection and the private capture projects, which the last one to end closes. An instance counts
+ * from the return of its hooks until its capture has closed. Where OpenCode disposes none, both
+ * last as long as the process.
+ */
+let liveInstances = 0;
 
 const MAX_SHOWN_START_NOTICE_CHARS = 512;
 
@@ -288,10 +297,7 @@ const server: Plugin = async (ctx) => {
             } catch {
                 // best-effort
             }
-            log(
-                "[eidnara] instance disposed — stopped RPC server; stopping capture and disconnecting the daemon transport",
-            );
-            // Every reload builds a new client, so the old one is torn down here; otherwise its socket, channel poller, route handles, and ring mappings stay cached for the process lifetime.
+            log("[eidnara] instance disposed — stopped RPC server; stopping capture");
             // A capture drain still running would redial that transport on its next daemon call
             // and prepare fresh private projects nobody disposes, and a user checkpoint still
             // resolving its directory would do the same, so capture stops first. The disposal
@@ -300,12 +306,22 @@ const server: Plugin = async (ctx) => {
             await (eidnara?.closeMemoryCapture() ?? Promise.resolve()).catch((error) => {
                 log(`[eidnara] native capture drain stop failed: ${error}`);
             });
-            try {
-                moduleClient.disconnect();
-                // The private projects are process-global; a reloaded instance prepares fresh ones on demand.
-                await disposeNativeCaptureProjects(ctx.client);
-            } catch (error) {
-                log(`[eidnara] native capture project cleanup failed: ${error}`);
+            liveInstances -= 1;
+            // Another directory's instance can have a request open on the shared connection and a
+            // capture running in a shared private project.
+            if (liveInstances === 0) {
+                log("[eidnara] last instance disposed — disconnecting the daemon transport");
+                try {
+                    // The last instance may hold no connection where an earlier one dialed it. Left
+                    // open, its socket, channel poller, route handles, and ring mappings would stay
+                    // for the process lifetime.
+                    moduleClient.disconnect();
+                    closeProcessHostClients();
+                    // A reloaded instance prepares fresh private projects on demand.
+                    await disposeNativeCaptureProjects(ctx.client);
+                } catch (error) {
+                    log(`[eidnara] native capture project cleanup failed: ${error}`);
+                }
             }
             // OpenCode can end the process as soon as this settles, ahead of the log's own timer.
             flushLogger();
@@ -313,6 +329,7 @@ const server: Plugin = async (ctx) => {
         return disposal;
     };
 
+    liveInstances += 1;
     return {
         tool: tools,
         dispose,

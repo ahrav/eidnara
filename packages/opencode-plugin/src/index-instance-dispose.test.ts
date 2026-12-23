@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ConnectionTurnoverHarness } from "./hooks/context/__tests__/connection-turnover-harness";
+import * as nativeCapture from "./hooks/context/memory-capture-native";
 import { HostModuleTransport } from "./hooks/context/module-transport";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
@@ -126,5 +128,110 @@ describe("daemon transport teardown on instance disposal", () => {
             logSpy.mockRestore();
             flushSpy.mockRestore();
         }
+    });
+
+    describe("beside another directory's instance", () => {
+        let harness: ConnectionTurnoverHarness;
+        let projectsSpy: ReturnType<typeof spyOn>;
+        let logSpy: ReturnType<typeof spyOn>;
+
+        beforeEach(async () => {
+            harness = await ConnectionTurnoverHarness.start();
+            mkdirSync(join(configHome, "eidnara"));
+            writeFileSync(
+                join(configHome, "eidnara", "eidnara.jsonc"),
+                JSON.stringify({ host: { connection_file: harness.connectionFile } }),
+            );
+            projectsSpy = spyOn(nativeCapture, "disposeNativeCaptureProjects");
+            logSpy = spyOn(logger, "log");
+        });
+
+        afterEach(async () => {
+            logSpy.mockRestore();
+            projectsSpy.mockRestore();
+            await harness.stop();
+        });
+
+        /** Both directories' instances of one server; `offer` makes one daemon request. */
+        async function twoInstances() {
+            const server = await freshPluginServer();
+            const start = async (root: string) => {
+                const client = fakeClient();
+                const hooks = await server({
+                    directory: root,
+                    client: {
+                        ...client,
+                        session: {
+                            ...client.session,
+                            get: async () => ({ data: { directory: root } }),
+                        },
+                    },
+                });
+                const submit = hooks["command.execute.before"] as (
+                    input: unknown,
+                    output: unknown,
+                ) => Promise<void>;
+                return {
+                    dispose: hooks.dispose as () => Promise<void>,
+                    offer: () =>
+                        submit(
+                            { command: "review", sessionID: root, arguments: "always run clippy" },
+                            { parts: [{ type: "subtask", command: "review" }] },
+                        ),
+                };
+            };
+            return { ending: await start(directory), staying: await start(otherDirectory) };
+        }
+
+        /** Opens the route of the next offer and returns its request, unanswered. */
+        async function offered() {
+            await harness.acceptRoute();
+            const request = await harness.nextRequest();
+            expect(request.json.method).toBe("memory.capture");
+            return request;
+        }
+        const accept = async (request: Awaited<ReturnType<typeof offered>>) => {
+            harness.daemon.respond(request.header, { state: "accepted", jobs: [] });
+            await Bun.sleep(10);
+        };
+        const closed = () => harness.clients.map((client) => client.isClosed);
+
+        test("the end of one leaves the request that the other has open its answer", async () => {
+            const { ending, staying } = await twoInstances();
+            await ending.offer();
+            await accept(await offered());
+            await staying.offer();
+            const open = await offered();
+
+            await ending.dispose();
+            await Bun.sleep(10);
+            expect(closed()).toEqual([false]);
+            expect(projectsSpy).not.toHaveBeenCalled();
+
+            await accept(open);
+            await staying.dispose();
+            await Bun.sleep(10);
+            // A request that was cut, or still open at the second disposal, logs its line.
+            expect(
+                logSpy.mock.calls.filter(([message]) => String(message).includes("command's line")),
+            ).toEqual([]);
+            expect(closed()).toEqual([true]);
+            expect(projectsSpy).toHaveBeenCalledTimes(1);
+        });
+
+        test("the last one closes the connection that only an earlier one dialed", async () => {
+            const { ending, staying } = await twoInstances();
+            await ending.offer();
+            await accept(await offered());
+
+            await ending.dispose();
+            await Bun.sleep(10);
+            expect(closed()).toEqual([false]);
+
+            await staying.dispose();
+            await Bun.sleep(10);
+            expect(closed()).toEqual([true]);
+            expect(projectsSpy).toHaveBeenCalledTimes(1);
+        });
     });
 });

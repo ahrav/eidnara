@@ -28,7 +28,11 @@ import {
     resetKernelClientsForTest,
     sharedStateForTest,
 } from "./kernel-transport";
-import { createLiveSessionState, MAX_LIVE_USAGE_SESSIONS } from "./live-session-state";
+import {
+    CHILD_SESSION_CAPACITY,
+    createLiveSessionState,
+    MAX_LIVE_USAGE_SESSIONS,
+} from "./live-session-state";
 import { HostModuleTransport, isModuleCallBodyValid } from "./module-transport";
 import { setRawMessageProvider } from "./read-session-chunk";
 import { closeReadOnlySessionDb } from "./read-session-db";
@@ -716,7 +720,8 @@ describe("eidnara hook", () => {
                 hook.event({ event: { type: "session.deleted", properties: { info: { id } } } });
             await deleted(SESSION);
             // Enough later deletions to push this session out of the bounded tombstone set.
-            for (let index = 0; index < 1001; index++) await deleted(`other-${index}`);
+            for (let index = 0; index < CHILD_SESSION_CAPACITY; index++)
+                await deleted(`other-${index}`);
             first.resolve({ state: "accepted" });
             for (let turn = 0; turn < 5; turn++) await Bun.sleep(0);
             expect(offered()).toHaveLength(1);
@@ -731,7 +736,6 @@ describe("eidnara hook", () => {
             () => {
                 throw new HostCallError(...error);
             };
-        const REFUSED = "Memory capture checkpoint not accepted (queue_full)";
         it.each<[string, () => unknown, string, number]>([
             [
                 "a daemon whose capture is off",
@@ -739,18 +743,43 @@ describe("eidnara hook", () => {
                 `${LOST}capture is off in the daemon`,
                 0,
             ],
-            ["a refusal that queued nothing", answer("queue_full", []), `${LOST}${REFUSED}`, 1],
+            ["a refusal that queued nothing", answer("queue_full", []), `${LOST}queue_full`, 1],
             [
                 "a refusal behind a fragment it queued",
                 answer("queue_full", ["fragment"]),
-                `${UNCONFIRMED}${REFUSED}`,
+                `${UNCONFIRMED}queue_full`,
                 1,
             ],
-            ["a call that was never sent", fails("not_sent", "no daemon"), `${LOST}no daemon`, 1],
+            [
+                "a store that failed, whatever list it names",
+                answer("store_failed", []),
+                `${UNCONFIRMED}store_failed`,
+                1,
+            ],
+            [
+                "a call that was never sent",
+                fails("not_sent", `no daemon for ${LINE}`),
+                `${LOST}daemon call not_sent`,
+                1,
+            ],
             [
                 "an answer that did not come",
-                fails("outcome_unknown", "no answer"),
-                `${UNCONFIRMED}no answer`,
+                fails("outcome_unknown", `no answer to ${LINE}`),
+                `${UNCONFIRMED}daemon call outcome_unknown`,
+                1,
+            ],
+            [
+                "an error of the daemon that quotes it",
+                fails("terminal", `cannot take ${LINE}`, LINE),
+                `${UNCONFIRMED}daemon call terminal`,
+                1,
+            ],
+            [
+                "an error with no kind and no code",
+                () => {
+                    throw new TypeError(`cannot send ${LINE}`);
+                },
+                `${UNCONFIRMED}TypeError`,
                 1,
             ],
         ])("says what became of its line behind %s, without its words", async (_, respond, said, warnings) => {
@@ -765,7 +794,7 @@ describe("eidnara hook", () => {
             expect(JSON.stringify(logSpy.mock.calls)).not.toContain("clippy");
         });
 
-        it("says at the start of a close which line it loses, and waits for the one that is sent", async () => {
+        it("says at the start of a close which line it loses, and joins the offer that has not settled", async () => {
             useTempDataHome("capture-subtask-closing-");
             const logSpy = spyOn(logger, "log");
             const first = Promise.withResolvers<unknown>();
@@ -785,6 +814,27 @@ describe("eidnara hook", () => {
             await closing;
             expect(offered()).toHaveLength(1);
             expect(aboutLines(logSpy)).toEqual(said);
+        });
+
+        it("calls a line that was written not confirmed when a close ends the wait, and warns of nothing", async () => {
+            useTempDataHome("capture-subtask-written-");
+            const logSpy = spyOn(logger, "log");
+            // The transport rejects a written request with this kind once its signal aborts.
+            const { client, hook, run, offered } = subtaskHook({}, ({ signal }) => {
+                const { promise, reject } = Promise.withResolvers<unknown>();
+                signal?.addEventListener("abort", () =>
+                    reject(new HostCallError("outcome_unknown", "aborted behind the write")),
+                );
+                return promise;
+            });
+            await run(ARGUMENTS, [subtask()]);
+            await Bun.sleep(0);
+            expect(offered()).toHaveLength(1);
+            await hook.closeMemoryCapture();
+            for (let turn = 0; turn < 5; turn++) await Bun.sleep(0);
+            expect(offered()).toHaveLength(1);
+            expect(aboutLines(logSpy)).toEqual([`${UNCONFIRMED}daemon call outcome_unknown`]);
+            expect(client.tui.showToast).toHaveBeenCalledTimes(0);
         });
 
         /** A real transport whose lane for the session another request holds until `release`. */
@@ -865,13 +915,23 @@ describe("eidnara hook", () => {
             expect(client.tui.showToast).toHaveBeenCalledTimes(0);
         });
 
-        it("reads no session for a command submitted after the close", async () => {
+        it("logs a line submitted after the close as lost, and reads no session for it", async () => {
             useTempDataHome("capture-subtask-closed-");
+            const logSpy = spyOn(logger, "log");
             const { client, hook, run, offered } = subtaskHook();
             await hook.closeMemoryCapture();
             await run(ARGUMENTS, [subtask()]);
             await Bun.sleep(0);
+            const said = [`${LOST}capture closed before it was sent`];
+            expect(aboutLines(logSpy)).toEqual(said);
             expect(client.session.get).not.toHaveBeenCalled();
+            expect(client.tui.showToast).toHaveBeenCalledTimes(0);
+            // A session that capture leaves out stays unsaid.
+            await hook.event({
+                event: { type: "session.deleted", properties: { info: { id: SESSION } } },
+            });
+            await run(ARGUMENTS, [subtask()]);
+            expect(aboutLines(logSpy)).toEqual(said);
             expect(offered()).toEqual([]);
         });
 
@@ -1677,7 +1737,7 @@ describe("eidnara hook", () => {
                 event: { type: "session.deleted", properties: { info: { id: SESSION } } },
             });
             // Enough later deletions to push this session out of the bounded tombstone set.
-            for (let index = 0; index < 1001; index++)
+            for (let index = 0; index < CHILD_SESSION_CAPACITY; index++)
                 await hook.event({
                     event: {
                         type: "session.deleted",

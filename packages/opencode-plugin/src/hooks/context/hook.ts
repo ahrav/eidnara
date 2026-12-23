@@ -14,6 +14,7 @@ import type { PluginContext } from "../../plugin/types";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { projectConfigDisabled } from "../../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../../shared/fold-authority-status";
+import { isHostCallError } from "../../shared/host-client/errors";
 import { flushLogger, log, sessionLog } from "../../shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
@@ -399,17 +400,24 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             .catch(() => undefined);
         return pending;
     };
+    /** Names a failure for the log by its kind, code, or class. Its message can quote the text that
+     * was sent, and so can a code that the daemon's error carries. */
+    const failureName = (error: unknown): string => {
+        if (isHostCallError(error)) return `daemon call ${error.kind}`;
+        const code = (error as { code?: unknown } | null)?.code;
+        if (typeof code === "string") return code;
+        return error instanceof Error ? error.name : "unknown error";
+    };
     /** What each command's line that nothing was sent of yet says at a close. */
     const waitingLines = new Set<() => void>();
     /**
      * Offers the typed line of a command that runs in a subagent, as the user submits it. OpenCode
-     * has given the message no id yet, so the line gets one of its own, new for each submission.
+     * gives the hook no message id, so the line gets one of its own, new for each submission.
      * It is offered once, with no copy for a second try. The log says when that offer ends without
-     * the daemon's yes: as lost where nothing was sent, as unconfirmed where the daemon may hold it.
+     * the daemon's yes: as lost where the daemon cannot hold it, as unconfirmed where it may.
      */
     const offerCommandLine = (sessionId: string, line: string): void => {
-        if (captureClosed || captureDisabled() || untypedRun || excludedFromCapture(sessionId))
-            return;
+        if (captureDisabled() || untypedRun || excludedFromCapture(sessionId)) return;
         const offer: CaptureOffer = { handed: false, maybeStored: false };
         let told = false;
         const tell = (reason: string): void => {
@@ -424,6 +432,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const stopped = (reason: string): void =>
             tell(offer.maybeStored ? reason : `${reason} before it was sent`);
         const closed = (): void => stopped("capture closed");
+        if (captureClosed) {
+            closed();
+            return;
+        }
         const waiting = (): void => {
             if (!offer.handed) closed();
         };
@@ -438,7 +450,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 },
                 (error) => {
                     if (captureClosed && !offer.handed) return closed();
-                    tell(error instanceof Error ? error.message : "unknown error");
+                    tell(failureName(error));
                     if (captureClosed) return;
                     warnCaptureIncomplete(
                         sessionDirectoryBySession.get(sessionId) ?? deps.directory,
@@ -575,8 +587,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         }
     };
     /** Stops capture for this hook before its transport is torn down: later checkpoints write
-     * nothing, no call that still waits is sent, pending user checkpoints settle, and the drain
-     * cancels its batch in flight. */
+     * nothing, no text that still waits to be offered is sent, pending user checkpoints settle, and
+     * the drain cancels its batch in flight. A call of the drain that waits in the transport is not
+     * stopped: it is sent in its turn. */
     const closeMemoryCapture = async (): Promise<void> => {
         captureClosed = true;
         // OpenCode's terminal ends the process five seconds into a quit, which the waits below can
