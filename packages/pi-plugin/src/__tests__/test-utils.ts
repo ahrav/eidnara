@@ -153,6 +153,7 @@ export function createCountingPi() {
     const tools: string[] = [];
     const flags: string[] = [];
     const commands: string[] = [];
+    const commandHandlers = new Map<string, (args: string, ctx: unknown) => Promise<void>>();
     const entryRenderers: string[] = [];
     const handlers = new Map<string, (...args: never[]) => unknown>();
     const allHandlers = new Map<string, Array<(...args: never[]) => unknown>>();
@@ -168,8 +169,12 @@ export function createCountingPi() {
         registerFlag: (name: string) => {
             flags.push(name);
         },
-        registerCommand: (name: string) => {
+        registerCommand: (
+            name: string,
+            command: { handler: (args: string, ctx: unknown) => Promise<void> },
+        ) => {
             commands.push(name);
+            commandHandlers.set(name, command.handler);
         },
         registerEntryRenderer: (customType: string) => {
             entryRenderers.push(customType);
@@ -178,7 +183,17 @@ export function createCountingPi() {
         sendMessage: () => undefined,
         sendUserMessage: () => undefined,
     } as unknown as ExtensionAPI;
-    return { pi, events, tools, flags, commands, entryRenderers, handlers, allHandlers };
+    return {
+        pi,
+        events,
+        tools,
+        flags,
+        commands,
+        commandHandlers,
+        entryRenderers,
+        handlers,
+        allHandlers,
+    };
 }
 
 /** A kernel client resolver over an in-memory fake; `transport.calls` records every round trip. */
