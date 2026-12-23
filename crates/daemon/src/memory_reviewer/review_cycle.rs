@@ -1821,7 +1821,15 @@ pub fn apply_proposal(
         }
         settled
     };
-    let cited = actionable(proposal.uncertainty, &proposal.contradictions, later);
+    // A contradiction that cites a later statement's claim counts while the claim stands, asked again at the write: the statement or its command can change while the models answer.
+    let mut cited = Vec::new();
+    for contradiction in actionable(proposal.uncertainty, &proposal.contradictions, later) {
+        match claim_stands(kernel, &contradiction.evidence_id) {
+            Ok(true) => cited.push(contradiction),
+            Ok(false) => {}
+            Err(error) => return Applied::Refused(error.to_string()),
+        }
+    }
     let Some(first) = cited.first() else {
         // The proposal is outside the action rule, so no reader is asked to settle it: its hold ends and the memory stays.
         return release(Applied::Dropped);

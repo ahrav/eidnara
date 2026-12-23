@@ -1944,6 +1944,56 @@ async fn a_claim_that_is_gone_leaves_the_review_its_other_later_reference() {
     }
 }
 
+/// A claim that stands when a run opens its review and falls while the models answer changes nothing: the proposal that cites it is asked again at the write whether the claim stands, and is dropped. The statement is marked stale, or its command edited, while the review's first request is with the model; the scripted `revise` marks nothing contested and the scripted `retire` retires nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_claim_that_falls_while_its_review_runs_changes_nothing() {
+    let mut changed = Vec::new();
+    for (fall, revise) in ["stale", "edited"]
+        .into_iter()
+        .flat_map(|fall| [(fall, true), (fall, false)])
+    {
+        let rig =
+            a_later_statement_of(COMMAND_BODY, Some(COMMAND_LINE), COMMAND_LINE, "first").await;
+        let later = memory_id(&rig, &stated(TYPED_LINE)).await;
+        rig.flagged(&[if revise {
+            REVISE_CITING_LATER
+        } else {
+            RETIRE_CITING_LATER
+        }]);
+        rig.state.block_output.store(true, Ordering::SeqCst);
+        let drain = {
+            let worker = Arc::clone(&rig.worker);
+            tokio::spawn(async move { worker.drain(&CancellationToken::new()).await })
+        };
+        for _ in 0..1_000 {
+            if rig.attempts().len() == 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(rig.attempts().len(), 1, "the review is open: {fall}");
+        if fall == "stale" {
+            dispose(&rig, &later, "mark_stale").await;
+        } else {
+            let at_ms = SAID_AT_MS + 9_000;
+            let edited = opencode_user("s2", "cmd-1", at_ms, "Edited.", Some(COMMAND_LINE));
+            rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![edited])
+                .await;
+            rig.settle_capture().await;
+        }
+        rig.state.block_output.store(false, Ordering::SeqCst);
+        rig.state.notify.notify_one();
+        assert_eq!(drain.await.unwrap(), 1, "{fall}");
+        assert_eq!(rig.attempts().len(), 2, "both models answered: {fall}");
+        let block = rig.block().await;
+        let line = block.lines().find(|line| line.contains(THURSDAY));
+        if !line.is_some_and(|line| !line.contains("; contested ")) {
+            changed.push(format!("{fall}, revise: {revise}: {line:?}"));
+        }
+    }
+    assert!(changed.is_empty(), "{changed:#?}");
+}
+
 /// A statement is as old as the message its rationale names, whichever rule cited it. Two messages of equal text share one evidence row, which a reader dates by the first of their descriptors in object id order: the user states a rule, then types a command's line about it, then repeats the rule word for word, and the repeat's descriptor stands first. The statement captured from the first message is still older than the typed line, which brings it to review.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_statement_cited_by_block_is_as_old_as_its_own_message_beside_a_later_repeat() {
