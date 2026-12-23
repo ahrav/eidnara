@@ -841,3 +841,19 @@ fn a_budgeted_preview_stops_the_walks_cached_reads_within_the_handlers_interval(
         }
     }
 }
+
+/// A bounded read finds a reader while four others are out: the pool holds one for each of the five connections the
+/// host admits by default, so five clients with one read each in flight wait for none of each other's. With fewer
+/// readers than connections the callers past the pool's size poll until their deadline, which is what a quiet
+/// workspace's Find met behind its neighbors' scans.
+#[test]
+fn a_fifth_caller_finds_a_reader_while_four_are_out() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    let soon = || AcquireLimit::until(Instant::now() + std::time::Duration::from_millis(250));
+    let out: Vec<_> = (0..4)
+        .map(|_| store.lock_reader_within(&soon()).unwrap())
+        .collect();
+    assert!(store.lock_reader_within(&soon()).is_ok());
+    drop(out);
+}

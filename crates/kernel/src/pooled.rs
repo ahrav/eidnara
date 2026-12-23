@@ -198,8 +198,9 @@ mod tests {
             super::note_corrupt_class();
         };
         mark(&store.lock_writer().unwrap());
-        mark(&store.lock_reader().unwrap());
-        mark(&store.lock_reader().unwrap());
+        for _ in 0..store.readers.len() {
+            mark(&store.lock_reader().unwrap());
+        }
         let limit = || AcquireLimit::new(None, Some(Arc::clone(&stop)));
         let stopped = Err(KernelError::Deadline);
         assert_eq!(store.lock_writer_within(&limit()).map(drop), stopped);
@@ -228,14 +229,20 @@ mod tests {
             capture_pin_expires_at: None,
         };
         let backup = store.backup(request).unwrap();
+        // Every reader of the pool is marked and taken again, so each is replaced once.
+        let pool = store.readers.len();
         let mark = || {
             let _writer = store.lock_writer().unwrap();
-            let _readers = [store.lock_reader().unwrap(), store.lock_reader().unwrap()];
+            let _readers: Vec<_> = (0..pool).map(|_| store.lock_reader().unwrap()).collect();
             super::note_corrupt_class();
         };
         let replaced = || {
             drop(store.lock_writer().unwrap());
-            drop([store.lock_reader().unwrap(), store.lock_reader().unwrap()]);
+            drop(
+                (0..pool)
+                    .map(|_| store.lock_reader().unwrap())
+                    .collect::<Vec<_>>(),
+            );
             let readers = store.reader_replacements_for_test();
             [store.writer_replacements_for_test(), readers]
         };
@@ -243,7 +250,7 @@ mod tests {
         store.restore(&backup.destination_path).unwrap();
         assert_eq!(replaced(), [(0, 0), (0, 0)]);
         mark();
-        assert_eq!(replaced(), [(1, 1), (2, 2)]);
+        assert_eq!(replaced(), [(1, 1), (pool, pool)]);
     }
 
     /// A guard taken inside another guard's use, behind the error that use met, leaves the outer guard's note in

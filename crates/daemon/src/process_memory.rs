@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use serde_json::{Value, json};
 
 /// One glibc malloc arena for each SQLite connection the default route holds open: the memory
-/// store's, the kernel store's writer, and its two readers.
-pub const C_HEAP_ARENAS: usize = 4;
+/// store's, the kernel store's writer, and its five readers.
+pub const C_HEAP_ARENAS: usize = 7;
 /// The size of one glibc arena heap.
 pub const C_HEAP_RELEASE_THRESHOLD_BYTES: u64 = 64 * 1024 * 1024;
 /// The host probes health every 50 ms while a component starts and every 30 s afterwards.

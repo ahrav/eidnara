@@ -22,7 +22,9 @@ use crate::{CachedSql, current_time_ms, map_sqlite, map_sqlite_to_io};
 
 const BUSY_TIMEOUT_MS: i64 = 5_000;
 const PREPARED_STATEMENT_CACHE_CAPACITY: usize = 128;
-const READ_POOL_SIZE: usize = 2;
+/// One pooled reader for each connection the host admits by default (`HostLimits::default().max_connections`, five): a
+/// client that has one read in flight at a time, as a portable gateway has, waits for no other client's read.
+const READ_POOL_SIZE: usize = 5;
 /// The bytes of the database file each pooled reader may memory-map (`PRAGMA mmap_size`), so eligibility judgments read the
 /// pages they visit from the shared page cache without one `pread` per page. SQLite caps the value at the library's
 /// compile-time limit, which `.cargo/config.toml` sets to the same 16 GiB.
