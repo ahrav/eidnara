@@ -574,15 +574,17 @@ describe("Pi daemon transport across runtime teardown", () => {
 
     /**
      * Loads the extension for the capture tests of typed input: `appendEntry` appends a custom
-     * entry to `branch` as Pi 1.10.0 does, and each registered command is kept by its name.
+     * entry to `branch` as Pi 1.10.0 does, under an id no earlier one had, and each registered
+     * command is kept by its name.
      */
     async function typingExtension(branch: unknown[], userConfig?: unknown) {
         const { registrations } = await registeredHandlers(userConfig);
         const pi = registrations.pi as unknown as Record<string, unknown>;
+        let written = 0;
         pi.appendEntry = (customType: string, data: unknown) =>
             branch.push({
                 type: "custom",
-                id: `custom-${branch.length}`,
+                id: `custom-${written++}`,
                 timestamp: new Date().toISOString(),
                 customType,
                 data,
@@ -650,8 +652,9 @@ describe("Pi daemon transport across runtime teardown", () => {
      * A step of an order of Pi 1.10.0's events, at a time in milliseconds after the row's start:
      * an `input` event, a run's `agent_start`, a change of Pi's queue, a user entry (its
      * message's stamp, `NaN` for a message with none, and the entry's own time, `NaN` for a time
-     * that does not parse), a checkpoint (a model call's `context`) or a run's settle (its
-     * `agent_end`, then `agent_settled`).
+     * that does not parse), a checkpoint (a model call's `context`), a run's settle (its
+     * `agent_end`, then `agent_settled`) or the user's move to the session's root, which leaves
+     * the branch with no entry.
      */
     type PairingStep =
         | { input: string; at: number; source?: string }
@@ -659,7 +662,8 @@ describe("Pi daemon transport across runtime teardown", () => {
         | { queued: boolean }
         | { entry: string; text: string; stamp: number; at: number }
         | { checkpoint: true }
-        | { settle: true };
+        | { settle: true }
+        | { root: true };
     const typedAt = (at: number, input: string, source?: string): PairingStep => ({
         input,
         at,
@@ -673,6 +677,7 @@ describe("Pi daemon transport across runtime teardown", () => {
     });
     const CHECKPOINT: PairingStep = { checkpoint: true };
     const SETTLE: PairingStep = { settle: true };
+    const ROOT: PairingStep = { root: true };
     /** A template's stored body: no typed line is a part of it. */
     const body = (template: string) => `The body the template ${template} expands to.`;
     /** The run a plain prompt `Start.` begins at 10 and checkpoints, its entry stamped at 11. */
@@ -682,11 +687,24 @@ describe("Pi daemon transport across runtime teardown", () => {
         stored("start", "Start.", 11, 13),
         CHECKPOINT,
     ];
+    /**
+     * A plain prompt's run, read and settled, then the user's move to the session's root: the
+     * pairing's cursor names an entry the branch no longer holds.
+     */
+    const SWITCHED: PairingStep[] = [
+        typedAt(1, "Begin."),
+        { start: 2 },
+        stored("begin", "Begin.", 1, 3),
+        CHECKPOINT,
+        SETTLE,
+        ROOT,
+    ];
 
     /**
      * Drives `steps` through the extension's handlers, then ends the run once more so that a row
      * with no settle reaches capture, and returns what each user entry was offered under the
-     * role `user` (`null` for nothing) and the data of every record written. Every offer of one
+     * role `user` (`null` for nothing) and the data of every record written, those of a branch
+     * the user left among them. Every offer of one
      * entry must be the same text: the early offer and the run's end send one. `checkpoints`
      * holds, for each checkpoint in turn, the records on the branch as its handler returned, and
      * what it then offered under the role `user`: a run that stops there sends and writes no more.
@@ -709,8 +727,9 @@ describe("Pi daemon transport across runtime teardown", () => {
                     clock.mockRestore();
                 }
             };
+            const left: unknown[] = [];
             const records = () =>
-                branch.flatMap((entry) => {
+                [...left, ...branch].flatMap((entry) => {
                     const { type, customType, data } = entry as {
                         type: string;
                         customType?: unknown;
@@ -763,6 +782,8 @@ describe("Pi daemon transport across runtime teardown", () => {
                         offered: Object.fromEntries(early.map(({ id, text }) => [id, text])),
                         records: written,
                     });
+                } else if ("root" in step) {
+                    left.push(...branch.splice(0));
                 } else {
                     await handlerOf(registrations, "agent_end")({}, ctx);
                     await handlerOf(registrations, "agent_settled")({}, ctx);
@@ -1532,8 +1553,9 @@ describe("Pi daemon transport across runtime teardown", () => {
         },
         {
             row: "stepped",
-            order: "the clock steps back between two drops, behind an entry read for the first time",
+            order: "the clock steps back between two drops, behind an entry read past a cursor a switch left off the branch",
             steps: [
+                ...SWITCHED,
                 typedAt(20, "/zero"),
                 typedAt(10, "/one"),
                 stored("one", body("/one"), 11, 12),
@@ -1544,12 +1566,13 @@ describe("Pi daemon transport across runtime teardown", () => {
                 CHECKPOINT,
                 SETTLE,
             ],
-            offers: { one: null, ...ownLines(1, 65) },
+            offers: { begin: "Begin.", one: null, ...ownLines(1, 65) },
         },
         {
             row: "floor",
-            order: "an entry appended before the bound's drops, read for the first time behind them",
+            order: "an entry appended before the bound's drops, read behind them past a cursor a switch left off the branch",
             steps: [
+                ...SWITCHED,
                 typedAt(10, "/zero"),
                 typedAt(20, "/one"),
                 stored("zero", body("/zero"), 11, 12),
@@ -1560,7 +1583,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 CHECKPOINT,
                 SETTLE,
             ],
-            offers: { zero: null, ...ownLines(1, 65) },
+            offers: { begin: "Begin.", zero: null, ...ownLines(1, 65) },
         },
         {
             row: "clock",
@@ -1623,8 +1646,9 @@ describe("Pi daemon transport across runtime teardown", () => {
         },
         {
             row: "hidden",
-            order: "the clock steps back behind a template's entry and ahead of a line's, read for the first time behind the bound's drops",
+            order: "the clock steps back behind a template's entry and ahead of a line's, read behind the bound's drops past a cursor a switch left off the branch",
             steps: [
+                ...SWITCHED,
                 typedAt(10, "/zero"),
                 typedAt(20, "/one"),
                 stored("zero", body("/zero"), 11, 12),
@@ -1636,7 +1660,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 CHECKPOINT,
                 SETTLE,
             ],
-            offers: { zero: null, ...ownLines(1, 65) },
+            offers: { begin: "Begin.", zero: null, ...ownLines(1, 65) },
             unpaired: ["line-1"],
         },
         {
@@ -1989,6 +2013,568 @@ describe("Pi daemon transport across runtime teardown", () => {
                 SETTLE,
             ],
             offers: { start: "Start.", ...ownLines(1, 65), zero: null, tag: "Tag it." },
+        },
+        {
+            row: "delayed",
+            order: "an extension's message entered behind the settle that drops the event of the template whose entry took its event",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Summarize the open issues.", "extension"),
+                stored("b", "Summarize the open issues.", 13, 14),
+                CHECKPOINT,
+                SETTLE,
+                { start: 20 },
+                stored("sent", "Summarize the open issues.", 12, 21),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: null, sent: null },
+        },
+        {
+            row: "followed",
+            order: "row delayed with a steer typed behind the extension's entry, ahead of its run's first model call",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Summarize the open issues.", "extension"),
+                stored("b", "Summarize the open issues.", 13, 14),
+                CHECKPOINT,
+                SETTLE,
+                { start: 20 },
+                stored("sent", "Summarize the open issues.", 12, 21),
+                typedAt(22, "Tag it."),
+                { queued: true },
+                CHECKPOINT,
+                stored("tag", "Tag it.", 22, 30),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: null, sent: null, tag: "Tag it." },
+        },
+        {
+            row: "sole",
+            order: "an extension's message entered behind the settle that clears the loss mark, its event taken under the mark by the entry of a template the bound dropped",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/summary"),
+                ...steers(LINES.slice(1), 21),
+                { queued: true },
+                ...lineEntries(1, 65),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                { start: 300 },
+                typedAt(301, "Summarize the open issues.", "extension"),
+                stored("t", "Summarize the open issues.", 302, 303),
+                CHECKPOINT,
+                SETTLE,
+                { start: 310 },
+                stored("sent", "Summarize the open issues.", 301, 311),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", ...ownLines(1, 65), t: null, sent: null },
+        },
+        {
+            row: "between",
+            order: "a template steered into a run behind a plain prompt whose entry takes its marked event by its text at the same model call",
+            steps: [
+                typedAt(10, "/a"),
+                typedAt(12, "Prompt b."),
+                { start: 15 },
+                stored("a", body("/a"), 14, 16),
+                CHECKPOINT,
+                { queued: true },
+                stored("b", "Prompt b.", 18, 20),
+                typedAt(21, "/tag"),
+                stored("tag", body("/tag"), 22, 23),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { a: null, b: "Prompt b.", tag: "/tag" },
+        },
+        {
+            row: "excess",
+            order: "two entries count among three marked events under the loss mark, two of the three are taken by their text behind its settle, ahead of two templates prepared at once",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/z"),
+                ...steers(LINES.slice(1), 21),
+                { queued: true },
+                ...lineEntries(1, 65),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                typedAt(300, "Go."),
+                { start: 302 },
+                stored("go", "Go.", 301, 303),
+                CHECKPOINT,
+                typedAt(310, "/x"),
+                typedAt(311, "Prompt a."),
+                typedAt(312, "Prompt b."),
+                stored("x", body("/x"), 313, 314),
+                stored("z", body("/z"), 315, 316),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(400, "/c"),
+                typedAt(401, "/d"),
+                { start: 402 },
+                stored("a", "Prompt a.", 403, 404),
+                stored("b", "Prompt b.", 405, 406),
+                stored("c", body("/c"), 407, 408),
+                CHECKPOINT,
+                stored("d", body("/d"), 410, 411),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: {
+                start: "Start.",
+                ...ownLines(1, 65),
+                go: "Go.",
+                x: null,
+                z: null,
+                a: "Prompt a.",
+                b: "Prompt b.",
+                c: null,
+                d: null,
+            },
+        },
+        {
+            row: "fresh",
+            order: "the clock steps back ahead of the entry of a template the bound dropped, the first entry of a session that began with none",
+            steps: [
+                typedAt(10, "/zero"),
+                typedAt(20, "/one"),
+                ...steers(LINES.slice(1), 21),
+                stored("one", body("/one"), 20, 5),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { one: null },
+        },
+        {
+            row: "first",
+            order: "the clock steps back between two templates' inputs, ahead of the second's entry, the first of a session that began with none",
+            steps: [
+                typedAt(20, "/zero"),
+                typedAt(10, "/one"),
+                stored("one", body("/one"), 11, 12),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { one: "/one" },
+        },
+        {
+            row: "switch",
+            order: "row first behind a switch that leaves the cursor off the branch",
+            steps: [
+                ...SWITCHED,
+                typedAt(20, "/zero"),
+                typedAt(10, "/one"),
+                stored("one", body("/one"), 11, 12),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { begin: "Begin.", one: "/one" },
+        },
+        {
+            row: "left",
+            order: "row delayed with a switch that leaves the cursor off the branch, ahead of the extension's entry",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Summarize the open issues.", "extension"),
+                stored("b", "Summarize the open issues.", 13, 14),
+                CHECKPOINT,
+                SETTLE,
+                ROOT,
+                { start: 20 },
+                stored("sent", "Summarize the open issues.", 12, 21),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: null, sent: null },
+        },
+        {
+            row: "newer",
+            order: "a plain prompt entered behind the settle that drops the event of the template whose entry took its event, while a template typed behind that settle is in its handlers",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Prompt a."),
+                stored("b", "Prompt a.", 13, 14),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                { start: 31 },
+                stored("a", "Prompt a.", 32, 33),
+                CHECKPOINT,
+                stored("c", body("/c"), 34, 35),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: "Prompt a.", a: null, c: "/c" },
+        },
+        {
+            row: "older",
+            order: "row mirror, then a template steered into its run",
+            steps: [
+                typedAt(10, "/b"),
+                typedAt(12, "Prompt a."),
+                { start: 15 },
+                stored("a", "Prompt a.", 14, 16),
+                CHECKPOINT,
+                { queued: true },
+                stored("b", "Prompt a.", 18, 20),
+                { queued: false },
+                CHECKPOINT,
+                typedAt(22, "/tag"),
+                { queued: true },
+                stored("tag", body("/tag"), 23, 25),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { a: "Prompt a.", b: null, tag: "/tag" },
+        },
+        {
+            row: "shaded",
+            order: "row newer with two templates behind the settle, the first's entry read ahead of the plain prompt's, whose one candidate that entry marked",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Prompt a."),
+                stored("b", "Prompt a.", 13, 14),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                typedAt(36, "/d"),
+                { start: 37 },
+                stored("c", body("/c"), 38, 39),
+                CHECKPOINT,
+                stored("a", "Prompt a.", 32, 40),
+                CHECKPOINT,
+                stored("d", body("/d"), 41, 42),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: "Prompt a.", c: null, a: null, d: null },
+        },
+        {
+            row: "counted",
+            order: "row marked, then a template steered into its run",
+            steps: [
+                typedAt(10, "/a"),
+                typedAt(14, "/b"),
+                { start: 16 },
+                stored("b", body("/b"), 15, 17),
+                CHECKPOINT,
+                stored("unprompted", "Appended with no input.", 12, 20),
+                CHECKPOINT,
+                typedAt(22, "/tag"),
+                { queued: true },
+                stored("tag", body("/tag"), 23, 25),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: null, unprompted: null, tag: "/tag" },
+        },
+        {
+            row: "rewound",
+            order: "the order of row spent with the clock stepped back in the run, ahead of its two inputs",
+            steps: [
+                ...STARTED,
+                typedAt(5, "Prompt a."),
+                typedAt(6, "/b"),
+                { queued: true },
+                stored("b", "Prompt a.", 7, 8),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                { start: 42 },
+                stored("a", "Prompt a.", 41, 43),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", b: "Prompt a.", a: null },
+        },
+        {
+            row: "lone",
+            // The offer of `unprompted` is a limit held for later, not the rule's aim: it takes
+            // the lone event of the template's entry behind it, since the adapter cannot tell it
+            // from a template's own entry with its one event (row 2).
+            order: "an entry no input preceded, entered ahead of the entry of a template steered into the run",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/b"),
+                { queued: true },
+                stored("unprompted", "Appended with no input.", 21, 22),
+                stored("b", body("/b"), 23, 24),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", unprompted: "/b", b: null },
+        },
+        {
+            row: "outlasted",
+            // The offer of `a` is a limit held for later, not the rule's aim: its own event went
+            // at the settle, and it takes the lone event of the template typed behind that settle.
+            order: "a plain prompt whose handlers outlast a later prompt's whole run, entered behind a template typed after that run",
+            steps: [
+                typedAt(10, "Prompt a."),
+                typedAt(12, "Go."),
+                { start: 14 },
+                stored("go", "Go.", 13, 15),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                { start: 32 },
+                stored("a", "Prompt a.", 31, 33),
+                CHECKPOINT,
+                stored("c", body("/c"), 34, 35),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { go: "Go.", a: "/c", c: null },
+        },
+        {
+            row: "again",
+            order: "a template steered into a run that expands to the line the run's entry took by age",
+            steps: [
+                typedAt(10, "Fix the build."),
+                { start: 12 },
+                stored("p", "Fix the build, and list each failing test.", 11, 13),
+                CHECKPOINT,
+                typedAt(20, "/again"),
+                { queued: true },
+                stored("t", "Fix the build.", 21, 30),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { p: "Fix the build.", t: "/again" },
+        },
+        {
+            row: "earlier",
+            order: "an entry no input preceded, stamped ahead of the event that the template's entry before it took by age",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/b"),
+                { queued: true },
+                stored("b", body("/b"), 21, 22),
+                { queued: false },
+                CHECKPOINT,
+                stored("unprompted", "Appended with no input.", 15, 30),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", b: "/b", unprompted: "Appended with no input." },
+            unpaired: ["unprompted"],
+        },
+        {
+            row: "stranded",
+            order: "a template's entry read with the plain prompt's whose take by text lets the template's marked event go",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/a"),
+                typedAt(22, "Prompt b."),
+                { queued: true },
+                stored("x", "Appended with no input.", 24, 26),
+                CHECKPOINT,
+                stored("b", "Prompt b.", 28, 30),
+                stored("a", body("/a"), 29, 31),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", x: null, b: "Prompt b.", a: null },
+        },
+        {
+            row: "swept",
+            order: "a template's entry read behind the entry of a second template, which brings the count to the marked events",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/a"),
+                typedAt(22, "/c"),
+                { queued: true },
+                stored("x", "Appended with no input.", 24, 26),
+                CHECKPOINT,
+                stored("c", body("/c"), 28, 30),
+                stored("a", body("/a"), 29, 31),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", x: null, c: null, a: null },
+        },
+        {
+            row: "window",
+            order: "row newer with the later template typed behind the taker's entry and ahead of the model call that reads it",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Prompt a."),
+                stored("b", "Prompt a.", 13, 14),
+                typedAt(15, "/c"),
+                CHECKPOINT,
+                SETTLE,
+                { start: 31 },
+                stored("a", "Prompt a.", 32, 33),
+                CHECKPOINT,
+                stored("c", body("/c"), 34, 35),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: "Prompt a.", a: null, c: "/c" },
+        },
+        {
+            row: "both",
+            order: "row shaded with the plain prompt's message created behind both templates' inputs",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Prompt a."),
+                stored("b", "Prompt a.", 13, 14),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                typedAt(36, "/d"),
+                { start: 37 },
+                stored("c", body("/c"), 38, 39),
+                CHECKPOINT,
+                stored("a", "Prompt a.", 37, 40),
+                CHECKPOINT,
+                stored("d", body("/d"), 41, 42),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: "Prompt a.", c: null, a: null, d: null },
+        },
+        {
+            row: "interval",
+            order: "row equal, then a template steered into its run",
+            steps: [
+                typedAt(10, "Prompt a."),
+                typedAt(12, "/b"),
+                { start: 15 },
+                stored("b", "Prompt a.", 14, 16),
+                CHECKPOINT,
+                { queued: true },
+                stored("a", "Prompt a.", 18, 20),
+                { queued: false },
+                CHECKPOINT,
+                typedAt(22, "/tag"),
+                { queued: true },
+                stored("tag", body("/tag"), 23, 25),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: "Prompt a.", a: null, tag: "/tag" },
+        },
+        {
+            row: "twice",
+            order: "a plain prompt's text taken twice beside a template's command, the second command typed between the two takes, then a template steered into the run",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Prompt a."),
+                stored("b", "Prompt a.", 13, 14),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                typedAt(32, "Prompt a."),
+                { start: 35 },
+                stored("c", "Prompt a.", 34, 36),
+                CHECKPOINT,
+                { queued: true },
+                stored("a", "Prompt a.", 38, 40),
+                { queued: false },
+                CHECKPOINT,
+                typedAt(42, "/tag"),
+                { queued: true },
+                stored("tag", body("/tag"), 43, 45),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: "Prompt a.", c: "Prompt a.", a: null, tag: "/tag" },
+        },
+        {
+            row: "mixed",
+            order: "row mirror with a second template typed behind the take, its entry read behind the first's, then a template steered into the run",
+            steps: [
+                typedAt(10, "/b"),
+                typedAt(12, "Prompt a."),
+                { start: 15 },
+                stored("a", "Prompt a.", 14, 16),
+                CHECKPOINT,
+                typedAt(17, "/c"),
+                { queued: true },
+                stored("b", "Prompt a.", 18, 20),
+                CHECKPOINT,
+                stored("c", body("/c"), 21, 22),
+                { queued: false },
+                CHECKPOINT,
+                typedAt(24, "/tag"),
+                { queued: true },
+                stored("tag", body("/tag"), 25, 27),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { a: "Prompt a.", b: null, c: null, tag: "/tag" },
+        },
+        {
+            row: "held",
+            order: "row sole with a template typed behind the take under the loss mark, its entry read behind the settle that clears the mark",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/summary"),
+                ...steers(LINES.slice(1), 21),
+                { queued: true },
+                ...lineEntries(1, 65),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                { start: 300 },
+                typedAt(301, "Summarize the open issues.", "extension"),
+                stored("t", "Summarize the open issues.", 302, 303),
+                CHECKPOINT,
+                typedAt(304, "/c"),
+                stored("sent", "Summarize the open issues.", 305, 306),
+                CHECKPOINT,
+                SETTLE,
+                { start: 310 },
+                stored("c", body("/c"), 311, 312),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", ...ownLines(1, 65), t: null, sent: null, c: "/c" },
+        },
+        {
+            row: "prior",
+            order: "row swept with an entry no input preceded, stamped ahead of both templates' inputs, in the template's place",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/a"),
+                typedAt(22, "/c"),
+                { queued: true },
+                stored("x", "Appended with no input.", 24, 26),
+                CHECKPOINT,
+                stored("c", body("/c"), 28, 30),
+                stored("before", "Stamped before the two inputs.", 15, 31),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", x: null, c: null, before: "Stamped before the two inputs." },
+            unpaired: ["before"],
         },
     ];
 
@@ -2374,11 +2960,18 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(offered.filter(({ id }) => id === "expanded")).toEqual([
                 { id: "expanded", role: "user", text: "/release v2" },
             ]);
-            // Before queuing `/deploy`, the input handler advances the pairing cursor to the leaf.
-            branch.push({
-                ...userEntry("skewed-again", "A second entry stamped ahead of the clock."),
-                timestamp: new Date(Date.now() + 60_000).toISOString(),
-            });
+            // The event `/release v2`, taken by age, is kept until a run settles: while it is, an
+            // entry with no event of its own is offered nothing, since the adapter cannot tell it
+            // from that event's entry behind one no input preceded. Behind the settle no event
+            // waits or is kept, and before queuing `/deploy` the input handler advances the
+            // pairing cursor to the leaf. The entry's message is stamped ahead as its entry is,
+            // so the input's event is a candidate of it wherever a read reaches it.
+            Object.assign(ctx, { hasPendingMessages: () => false });
+            await handlerOf(registrations, "agent_start")({}, ctx);
+            await handlerOf(registrations, "agent_settled")({}, ctx);
+            const second = userEntry("skewed-again", "A second entry stamped ahead of the clock.");
+            second.message.timestamp += 60_000;
+            branch.push({ ...second, timestamp: new Date(Date.now() + 60_000).toISOString() });
             await input({ type: "input", text: "/deploy", source: "interactive" }, ctx);
             branch.push(userEntry("deployed", "Deploy from main every Friday."));
             await handlerOf(registrations, "agent_end")({}, ctx);
@@ -2532,7 +3125,9 @@ describe("Pi daemon transport across runtime teardown", () => {
             await input({ type: "input", text: "/release", source: "interactive" }, ctx);
             branch.push(userEntry("released", "The release template's body."));
             await agentEnd({}, ctx);
-            // An event later than an entry does not pair with it.
+            // An event later than an entry does not pair with it. The entry stands behind the
+            // event `/release`, which the entry before it took by age, so it is offered nothing:
+            // the adapter cannot tell it from that event's own entry behind one no input preceded.
             branch.push(userEntry("unprompted", "Appended with no input before it."));
             await Bun.sleep(2);
             await input({ type: "input", text: "/late", source: "interactive" }, ctx);
@@ -2547,7 +3142,6 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(offered.filter(({ role }) => role === "user")).toEqual([
                 { id: "queued", role: "user", text: "/queued" },
                 { id: "released", role: "user", text: "/release" },
-                { id: "unprompted", role: "user", text: "Appended with no input before it." },
             ]);
         } finally {
             call.mockRestore();
