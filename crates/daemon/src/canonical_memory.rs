@@ -649,7 +649,7 @@ pub(crate) fn inventory_served(
         Ok(withdrawn) if withdrawn.is_empty() => InventoryCheck::Served,
         Ok(withdrawn) => InventoryCheck::Withdrawn(withdrawn),
         Err(error) => {
-            eprintln!(
+            reportln!(
                 "daemon: project memory inventory read at {} failed: {error}",
                 reads.read
             );
