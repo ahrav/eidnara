@@ -763,6 +763,7 @@ impl Provider for Stub {
                     None if self.is(Fault::InventsChange) => ReadOutcome::Changed {
                         key: format!("{}-moved", request.key),
                         revision: request.revision + 1,
+                        head: None,
                     },
                     None => ReadOutcome::Missing,
                     Some(row)
@@ -776,6 +777,7 @@ impl Provider for Stub {
                     Some(_) if self.is(Fault::ChangedSentPair) => ReadOutcome::Changed {
                         key: request.key.clone(),
                         revision: request.revision,
+                        head: None,
                     },
                     Some(row) => self.content(request.revision, row),
                 }
@@ -831,7 +833,11 @@ impl Stub {
             row.key.clone()
         };
         let revision = row.revision + u64::from(self.is(Fault::ChangedAhead));
-        ReadOutcome::Changed { key, revision }
+        ReadOutcome::Changed {
+            key,
+            revision,
+            head: None,
+        }
     }
 
     fn content(&self, revision: u64, row: &Row) -> ReadOutcome {

@@ -650,21 +650,31 @@ fn a_read_at_a_revision_the_provider_never_gave_answers_changed() {
     let mut provider = opened();
     let stored = put(&mut provider, "a", "kilo");
     let handle = handle(&mut provider);
-    let changed = ReadOutcome::Changed {
-        key: stored.key.clone(),
-        revision: stored.revision,
+    // The pair a `changed` answer names and the rationale of the head it carries, which the test's own put and
+    // correction gave: a provider that carries the text of the revision asked for, or of the first, fails here.
+    let changed = |answer: ReadAnswer| match answer.body {
+        ReadBody::Answered(ReadOutcome::Changed {
+            key,
+            revision,
+            head: Some(head),
+        }) => (key, revision, head.content.rationale),
+        body => panic!("{body:?} is no changed answer that carries its head"),
     };
     let answer = read(&mut provider, &handle, &stored.key, stored.revision + 1);
-    assert_eq!(answer.body, ReadBody::Answered(changed));
+    let put = "a memory the test puts".to_owned();
+    assert_eq!(changed(answer), (stored.key.clone(), stored.revision, put));
     // The provider's revisions start above 1 and skip numbers, where a real build's may count from 1 by 1.
     let corrected = seed(&mut provider, correct(&stored, OWN_CORRECTION));
     assert!(stored.revision > 1 && corrected.revision > stored.revision + 1);
-    let changed = ReadOutcome::Changed {
-        key: stored.key.clone(),
-        revision: corrected.revision,
-    };
     let answer = read(&mut provider, &handle, &stored.key, stored.revision + 1);
-    assert_eq!(answer.body, ReadBody::Answered(changed));
+    assert_eq!(
+        changed(answer),
+        (
+            stored.key.clone(),
+            corrected.revision,
+            OWN_CORRECTION.to_owned()
+        )
+    );
 }
 
 #[test]
@@ -1526,7 +1536,11 @@ impl Provider for Broken {
             }
         {
             let key = request.key.clone();
-            let body = ReadBody::Answered(ReadOutcome::Changed { key, revision });
+            let body = ReadBody::Answered(ReadOutcome::Changed {
+                key,
+                revision,
+                head: None,
+            });
             let request_id = Some(request.request_id.clone());
             return Ok(ReadAnswer { request_id, body });
         }
@@ -1538,7 +1552,7 @@ impl Provider for Broken {
                     provenance.label = None;
                 }
             }
-            ReadBody::Answered(ReadOutcome::Changed { key, revision })
+            ReadBody::Answered(ReadOutcome::Changed { key, revision, .. })
                 if self.rule == Rule::ChangedBetween =>
             {
                 if let Some([.., between, _]) = self.revisions.get(key.as_str()).map(Vec::as_slice)

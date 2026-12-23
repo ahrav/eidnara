@@ -34,7 +34,7 @@ mod request;
 
 pub use answer::{
     Answer, BindAnswer, BindBody, BindingScope, Capability, Coverage, FindAnswer, FindBody,
-    FindResult, Freshness, Gap, Label, MemoryContent, Provenance, ReadAnswer, ReadBody,
+    FindResult, Freshness, Gap, Head, Label, MemoryContent, Provenance, ReadAnswer, ReadBody,
     ReadOutcome, Refusal, Scope, SourceReport, decode_answer,
 };
 pub use client::{BindReply, Canceller, Client, Reply};

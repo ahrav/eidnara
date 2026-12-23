@@ -410,11 +410,15 @@ impl Provider for Planted {
                 let held = &self.revisions[key];
                 if held.len() >= 3 && held[0] == asked.revision {
                     let (key, revision) = (key.clone(), held[1]);
-                    answer.body = ReadBody::Answered(ReadOutcome::Changed { key, revision });
+                    answer.body = ReadBody::Answered(ReadOutcome::Changed {
+                        key,
+                        revision,
+                        head: None,
+                    });
                 }
             }
             (
-                ReadBody::Answered(ReadOutcome::Changed { key, revision }),
+                ReadBody::Answered(ReadOutcome::Changed { key, revision, .. }),
                 Defect::ChangedNamesAnother,
             ) => {
                 let another = (self.revisions.iter())
@@ -423,12 +427,17 @@ impl Provider for Planted {
                     .min();
                 if let Some(key) = another {
                     let revision = *revision;
-                    answer.body = ReadBody::Answered(ReadOutcome::Changed { key, revision });
+                    answer.body = ReadBody::Answered(ReadOutcome::Changed {
+                        key,
+                        revision,
+                        head: None,
+                    });
                 }
             }
-            (ReadBody::Answered(ReadOutcome::Changed { key, revision }), Defect::StaleContent)
-                if *key == asked.key =>
-            {
+            (
+                ReadBody::Answered(ReadOutcome::Changed { key, revision, .. }),
+                Defect::StaleContent,
+            ) if *key == asked.key => {
                 let mut again = sent.clone();
                 again.request.revision = *revision;
                 answer.body = self.inner.read(&served_by, &again)?.body;

@@ -1266,14 +1266,15 @@ fn read_rows() -> Vec<Row> {
             case(joined(&latest, retire("kept"))),
             Refused(LATER),
         ),
-        // Rejects a loader that refuses a caution between any two Reads of the memory's key.
+        // Rejects a loader that takes a caution for no write of a `changed` answer: the head such an answer may
+        // carry holds the label, so a provider that carries it and one that does not differ on the join.
         (
-            "F7: Reads of a revision ahead of the memory's join across a caution, which `changed` does not carry",
+            "F7: Reads of a revision ahead of the memory's join across a caution, which a carried head holds",
             case(joined(
                 &json!({"ahead": "kept"}),
                 caution("kept", "outdated"),
             )),
-            Loads,
+            Refused(LATER),
         ),
         (
             "1342 L10: missing for a live memory the binding reaches and sees",

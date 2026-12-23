@@ -224,7 +224,11 @@ impl CaseClient for Faulty {
                     ReadOutcome::Missing
                 }
                 (Fault::ReadNamesTheAskedPairInChanged, ReadOutcome::Changed { .. }) => {
-                    ReadOutcome::Changed { key, revision }
+                    ReadOutcome::Changed {
+                        key,
+                        revision,
+                        head: None,
+                    }
                 }
                 (Fault::ReadReadsMissingAsDenied, ReadOutcome::Missing) => ReadOutcome::Denied,
                 (Fault::ReadReadsDeniedAsMissing, ReadOutcome::Denied) => ReadOutcome::Missing,

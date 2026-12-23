@@ -803,7 +803,9 @@ impl Side<'_> {
                 let version = self.version(&sent.request.key, at);
                 json!({"outcome": "content", "version": version, "text": content, "provenance": provenance})
             }
-            ReadOutcome::Changed { key, revision: at } => {
+            ReadOutcome::Changed {
+                key, revision: at, ..
+            } => {
                 json!({"outcome": "changed", "memory": self.memory(&key), "version": self.version(&key, at)})
             }
             ReadOutcome::Unavailable if self.store_lost => {

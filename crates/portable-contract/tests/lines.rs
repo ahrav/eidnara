@@ -256,6 +256,7 @@ fn a_text_reads_alike_at_every_length() {
             Some(ReadBody::Answered(ReadOutcome::Changed {
                 key,
                 revision: 1,
+                head: None,
             }))
         };
         assert_eq!(last(&format!("{plain}\u{1f}")), None, "{length}");
@@ -277,6 +278,7 @@ fn a_text_reads_alike_at_every_length() {
         let changed = ReadOutcome::Changed {
             key: "k".to_owned(),
             revision: 1,
+            head: None,
         };
         assert_eq!(answer, Some(ReadBody::Answered(changed)), "{length}");
     }

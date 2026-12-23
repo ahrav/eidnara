@@ -13,14 +13,14 @@ use portable_contract::{
     BindBody, BindRequest, BindingScope, CONTRACT_VERSION, Capability, Coverage, FindBody,
     FindRequest, FindResult, HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES,
     MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, MemoryContent,
-    NAME_BYTES, Operation, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, choose_version,
-    decode_request,
+    NAME_BYTES, Operation, Provenance, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope,
+    choose_version, decode_request,
 };
 use serde::Serialize;
 
 use crate::case::{
-    BindCall, BindExpect, Case, CaseError, FindCall, FindExpect, KeyRef, MEMORY_SOURCE, Needed,
-    ReadCall, ReadWord, Step, load_cases, one_report, source_name,
+    BindCall, BindExpect, Case, CaseError, FindCall, FindExpect, KeyRef, LabelWord, MEMORY_SOURCE,
+    Needed, ReadCall, ReadWord, Step, load_cases, one_report, source_name,
 };
 use crate::provider::{
     Caution, MAX_ROOT_BYTES, Memory, Provider, ProviderError, Sent, Statement, Stored,
@@ -1144,7 +1144,7 @@ fn read_met(
         ReadOutcome::Content { revision, .. } if *revision != request.revision => {
             return Err("the content's revision is not the one the Read sent".into());
         }
-        ReadOutcome::Changed { key, revision }
+        ReadOutcome::Changed { key, revision, .. }
             if *key == request.key && *revision == request.revision =>
         {
             return Err("the changed answer names the pair the Read sent".into());
@@ -1187,6 +1187,18 @@ fn read_met(
         }
         _ => {}
     }
+    // The head that a changed answer carries for a memory's own key is held to the memory's text and provenance, as
+    // the content of the pair it names is.
+    if let (
+        ReadOutcome::Changed {
+            head: Some(head), ..
+        },
+        Some(remembered),
+    ) = (outcome, own)
+    {
+        as_served(&head.content, &head.provenance, remembered, None)
+            .map_err(|error| format!("of the head a changed answer carries, {error}"))?;
+    }
     // The content of a memory's own key is held to its text and provenance, whatever the case states of it.
     let held = own.filter(|_| matches!(outcome, ReadOutcome::Content { .. }));
     let Some(word) = expect.outcome.or(held.map(|_| ReadWord::Content)) else {
@@ -1206,28 +1218,7 @@ fn read_met(
             },
             ReadWord::Content,
             Some(remembered),
-        ) => {
-            let memory = &remembered.memory;
-            // A stated label, and the memory's stated caution, each hold the provenance's label.
-            let stated = expect
-                .label
-                .is_some_and(|word| provenance.label != word.label());
-            let cautioned = (remembered.caution)
-                .is_some_and(|caution| provenance.label != Some(caution.label()));
-            if *content != memory.content {
-                Err("the content is not the memory's text".into())
-            } else if stated || cautioned {
-                Err("the provenance's label is not the one the memory is served with".into())
-            } else if provenance.source_kind != memory.writer {
-                Err("the provenance's source kind is not the memory's writer".into())
-            } else if provenance.lineage != memory.lineage {
-                Err("the provenance's lineage is not the memory's".into())
-            } else if provenance.scope != Scope::Workspace {
-                Err("the provenance's scope is not workspace".into())
-            } else {
-                Ok(())
-            }
-        }
+        ) => as_served(content, provenance, remembered, expect.label),
         (ReadOutcome::Changed { .. }, ReadWord::Changed, Some(_))
         | (ReadOutcome::Missing, ReadWord::Missing, None)
         | (ReadOutcome::Denied, ReadWord::Denied, None)
@@ -1236,6 +1227,33 @@ fn read_met(
             "the Read answers {}, not {word:?}",
             outcome_word(outcome)
         )),
+    }
+}
+
+/// Holds a content and a provenance to the memory the suite remembers: its text, its writer, its lineage, the
+/// workspace scope, and for the label a stated word and the memory's stated caution.
+fn as_served(
+    content: &MemoryContent,
+    provenance: &Provenance,
+    remembered: &Remembered,
+    stated: Option<LabelWord>,
+) -> Result<(), String> {
+    let memory = &remembered.memory;
+    let stated = stated.is_some_and(|word| provenance.label != word.label());
+    let cautioned =
+        (remembered.caution).is_some_and(|caution| provenance.label != Some(caution.label()));
+    if *content != memory.content {
+        Err("the content is not the memory's text".into())
+    } else if stated || cautioned {
+        Err("the provenance's label is not the one the memory is served with".into())
+    } else if provenance.source_kind != memory.writer {
+        Err("the provenance's source kind is not the memory's writer".into())
+    } else if provenance.lineage != memory.lineage {
+        Err("the provenance's lineage is not the memory's".into())
+    } else if provenance.scope != Scope::Workspace {
+        Err("the provenance's scope is not workspace".into())
+    } else {
+        Ok(())
     }
 }
 
@@ -1249,7 +1267,17 @@ fn outcome_in_range(outcome: &ReadOutcome) -> bool {
             *revision <= MAX_REVISION
                 && within_bounds(content, &provenance.source_kind, &provenance.lineage)
         }
-        ReadOutcome::Changed { key, revision } => pair_bounds(key, *revision).is_ok(),
+        ReadOutcome::Changed {
+            key,
+            revision,
+            head,
+        } => {
+            let carried = head.as_ref().is_none_or(|head| {
+                let provenance = &head.provenance;
+                within_bounds(&head.content, &provenance.source_kind, &provenance.lineage)
+            });
+            pair_bounds(key, *revision).is_ok() && carried
+        }
         _ => true,
     }
 }

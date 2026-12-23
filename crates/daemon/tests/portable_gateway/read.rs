@@ -46,8 +46,18 @@ async fn read<D: Seam>(gateway: &Gateway<D>, request: &ReadRequest) -> Value {
     read_received(gateway, request, Instant::now()).await
 }
 
-/// The answer of a Read received at `at` on the gateway's clock, as a JSON value.
+/// The answer of a Read received at `at` on the gateway's clock, as a JSON value, less the head a `changed` answer
+/// carries: the tests of this file hold `changed` to the pair it names, and [`read_whole`] reads the head.
 async fn read_received<D: Seam>(gateway: &Gateway<D>, request: &ReadRequest, at: Instant) -> Value {
+    let mut answer = read_whole(gateway, request, at).await;
+    if let Some(members) = answer.as_object_mut() {
+        members.remove("head");
+    }
+    answer
+}
+
+/// The whole answer of a Read received at `at` on the gateway's clock, as a JSON value.
+async fn read_whole<D: Seam>(gateway: &Gateway<D>, request: &ReadRequest, at: Instant) -> Value {
     let answer: ReadAnswer = gateway.read(request, at).await;
     serde_json::to_value(&answer).unwrap()
 }
@@ -165,6 +175,15 @@ async fn content_is_the_stored_text_and_a_correction_answers_changed() {
     for revision in [0, 2] {
         let answer = read_at(&gateway, &handle, &first.object_id, revision).await;
         assert_eq!(answer, changed(&first.object_id, 1), "at {revision}");
+        // The changed answer carries its head: what the Read of the pair it names answered above.
+        let request = read_request("r-1", &handle, &first.object_id, revision);
+        let carried = read_whole(&gateway, &request, Instant::now()).await;
+        assert_eq!(
+            carried["head"]["content"], content["content"],
+            "at {revision}"
+        );
+        assert_eq!(carried["head"]["provenance"], content["provenance"]);
+        assert_eq!(carried["head"]["content"]["summary"].as_str(), Some(text));
     }
     assert_eq!(daemon.tip().await, tip, "Read writes nothing");
 
@@ -184,6 +203,8 @@ async fn content_is_the_stored_text_and_a_correction_answers_changed() {
     .await;
     let answer = read_at(&gateway, &handle, &first.object_id, 1).await;
     assert_eq!(answer, changed(&first.object_id, 2));
+    let stale = read_request("r-1", &handle, &first.object_id, 1);
+    let carried = read_whole(&gateway, &stale, Instant::now()).await;
     let row = daemon
         .row(alpha, &second.object_id)
         .await
@@ -191,6 +212,11 @@ async fn content_is_the_stored_text_and_a_correction_answers_changed() {
     let content = read_at(&gateway, &handle, &first.object_id, 2).await;
     assert_eq!(content, content_of(&row, 2));
     assert_eq!(content["content"]["summary"], "spaces, after all");
+    // The head a changed answer carries behind the correction is the corrected text, not the text of the pair
+    // asked for: a gateway that carried the row of the asked revision would answer the first summary here.
+    assert_eq!(carried["head"]["content"]["summary"], "spaces, after all");
+    assert_eq!(carried["head"]["content"], content["content"]);
+    assert_eq!(carried["head"]["provenance"], content["provenance"]);
     let alias = read_at(&gateway, &handle, &second.object_id, 2).await;
     assert_eq!(alias, changed(&first.object_id, 2), "the head's own id");
     gateway.close().await;

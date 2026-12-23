@@ -1651,23 +1651,18 @@ impl Case {
                         write.marks() && class.expect.memory.as_ref() == Some(memory)
                     })
                 };
-                // A write of the memory a Read's key names, which the binding reaches, changes its answer: a caution
-                // only where the answer is content, at its latest pair. Behind the loss the Read answers `unavailable`,
-                // and the rule of the loss judges the class.
+                // A write of the memory a Read's key names, which the binding reaches, changes its answer, a caution
+                // among them: content holds the label, and so does the head that a `changed` answer may carry, so a
+                // provider that carries it and one that does not differ on two such answers across a caution. Behind
+                // the loss the Read answers `unavailable`, and the rule of the loss judges the class.
                 let grant = declared.grant(&read.gateway, read.handle_of.as_ref());
                 let allowed = grant
                     .is_some_and(|grant| grant.allows(MEMORY_SOURCE, Operation::Read))
                     && !declared.unavailable;
                 let keyed =
                     (read.keyed()).filter(|m| allowed && declared.reaches(grant, m).is_ok());
-                let labelled = match &read.key {
-                    KeyRef::First(memory) => declared.corrections(memory) == 0,
-                    key => matches!(key, KeyRef::Latest(_)),
-                };
                 let moved = |step| {
-                    (declared.writes_after(step)).any(|(_, memory, write)| {
-                        keyed == Some(memory) && (*write != Write::Caution || labelled)
-                    })
+                    (declared.writes_after(step)).any(|(_, memory, _)| keyed == Some(memory))
                 };
                 for member in &class.calls {
                     let (call, then) = (&member.call, member.then());

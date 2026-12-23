@@ -2649,9 +2649,14 @@ fn changed(key: &str, revision: u64) -> Value {
 }
 
 impl Fixture {
+    /// The Read's answer less the head a `changed` answer carries, which `read.rs` holds on the fixture daemon.
     async fn read(&self, request: &ReadRequest) -> Value {
         let answer: ReadAnswer = self.gateway.read(request, self.double.clock.now()).await;
-        serde_json::to_value(&answer).unwrap()
+        let mut answer = serde_json::to_value(&answer).unwrap();
+        if let Some(members) = answer.as_object_mut() {
+            members.remove("head");
+        }
+        answer
     }
 }
 

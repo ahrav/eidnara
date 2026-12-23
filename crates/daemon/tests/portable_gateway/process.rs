@@ -528,11 +528,19 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
         json!({"workspace": workspace, "principal": "p-reader"})
     );
     let key = first["object_id"].as_str().unwrap();
+    let mut changed = process.exchange(&read("r-1", &handle, key, 1));
+    let head = changed
+        .as_object_mut()
+        .and_then(|answer| answer.remove("head"));
     assert_eq!(
-        process.exchange(&read("r-1", &handle, key, 1)),
+        changed,
         json!({"request_id": "r-1", "outcome": "changed", "key": key, "revision": 2})
     );
     let content = process.exchange(&read("r-2", &handle, key, 2));
+    // The changed answer carried its head: the content and provenance of the pair it named.
+    let carried = head.expect("the changed answer carries its head");
+    assert_eq!(carried["content"], content["content"]);
+    assert_eq!(carried["provenance"], content["provenance"]);
     assert_eq!(
         content["content"],
         json!({"category": "FACT", "summary": "amber kettle notes, mended", "rationale": ""}),

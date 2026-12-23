@@ -103,6 +103,15 @@ no client can pair it:
 {"refusal":"malformed_request"}
 ```
 
+A refusal with `malformed_request` may carry `fault`, an object that names where the line failed: `step`, one of
+`line`, for a line refused unread, `shape` and `ranges`; `what`, one of `unread`, `not_json`, `no_operation`,
+`unknown_member`, `missing_member`, `repeated_member`, `wrong_type`, `out_of_range` and `not_served`, the last for
+a member that a capability gates on a build that does not list the capability; and `member`, the name of the
+member of the request's table that failed, where one did. Each is a word of this document: a fault holds no byte
+of the line's own text, and a member the tables do not list is counted and never named. A provider may leave
+`fault` out, and a client reads the refusal from `request_id`, `refusal` and `versions` alone, as the section on
+evolution gives; a word of `step` or `what` that a client does not know names no fault.
+
 A request id is 1 to 128 bytes and is never reused by a client within one gateway process; a client that reuses
 one is at fault, and the provider answers that request as any other. The answer carries the decoded id byte for
 byte, though its escaping on the line may differ. It pairs answers and nothing else: it is no idempotency key,
@@ -528,7 +537,7 @@ provider compares, and answers `content` or `changed`:
 | `outcome` | Further fields | When |
 | --- | --- | --- |
 | `content` | `revision`, `content`, `provenance` | the key is the head's current key and the revisions are equal |
-| `changed` | `key`, `revision` | the head is current under another key or another revision |
+| `changed` | `key`, `revision`, and `head` where the provider carries it | the head is current under another key or another revision |
 | `missing` | none | the key was never written, lies outside the memory the binding reaches, was retired, is not served, or leads to a head that answers `missing` above; also when the read of its record returns no row and the look-up once more finds the same record |
 | `denied` | none | the source or Read is outside the binding, the handle is unknown, or no Bind came first |
 | `unavailable` | none | the provider could not answer: the daemon is lost or no longer accepts the binding's project, the deadline ended, the line waited past its deadline and the client's grace and the provider shed it, a record the binding may see could not be resolved, or a key of the binding's memory leads past the bound on corrections under keys and revisions, whatever the state of its head, or a record that moved at each of the Read's lookups, whatever its visibility |
@@ -543,6 +552,7 @@ The further fields, each required with its outcome:
 | `key` | string | 1 to 512 bytes: the record's current key |
 | `content` | object | the memory's three text fields, below |
 | `provenance` | object | where the memory comes from, below |
+| `head` | object | with `changed`, where the provider carries it: `content` and `provenance`, as the `content` answer of the pair that `changed` names holds them, from the head the provider read for this answer |
 
 `content` holds three strings, each required and at most 512 KiB (524,288 bytes): `category`, `summary` and
 `rationale`. `provenance` is an object:
@@ -614,7 +624,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `stale` | freshness | The source is behind its records that the binding may see: confirm with Read before relying on a result. |
 | an unknown freshness | freshness | Read it as not current, as `stale`. |
 | `content` | Read | Use the content; it is current at the revision asked for. |
-| `changed` | Read | Read again with the key and revision it names, within the client rules' bound on follows. |
+| `changed` | Read | Where the answer carries `head`, use its content as the content of the key and revision it names. Else read again with that key and revision, within the client rules' bound on follows. |
 | `missing` | Read | Drop the stored key; the record is gone, never was the binding's, or is hidden from it. |
 | `denied` | Find, Read | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. |
 | `unavailable` | Find, Read | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. After the gateway's output ends, start a new gateway and bind again. |
@@ -661,7 +671,7 @@ A client keeps these rules whatever the provider does:
   own wait.
 - It follows `changed` at most three times for one Read of the caller's, whatever keys the answers name, then
   stops and treats the key as unavailable. Each follow is a Read of its own, with its own request id and
-  deadline.
+  deadline. A `changed` that carries `head` needs no follow; a `head` that does not decode whole reads as absent.
 - It sends a field or an operation that a later build defines only where Bind's capabilities list it.
 - It takes a bound answer only where `version` is one of the versions its Bind offered. Otherwise the Bind returns
   the client's own outcome that the build chose a version it did not offer, and the client ends that gateway,

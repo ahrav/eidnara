@@ -3243,6 +3243,7 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
             steps(&[&read_x(latest, found), hide, &read_equal(latest)]),
             Some(EQUAL),
         ),
+        // A `changed` answer may carry its head, whose provenance holds the label, so a caution is a write of it.
         (
             steps(&[
                 correct,
@@ -3250,7 +3251,7 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
                 &caution("outdated"),
                 &read_equal(first),
             ]),
-            None,
+            Some("made before a write of it"),
         ),
         (
             steps(&[correct, &read_x(first, changed), hide, &read_equal(first)]),

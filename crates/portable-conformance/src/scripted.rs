@@ -16,7 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
-    FindRequest, FindResult, Freshness, Gap, Label, MAX_LINEAGE_BYTES, MAX_REVISION,
+    FindRequest, FindResult, Freshness, Gap, Head, Label, MAX_LINEAGE_BYTES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, Operation, Provenance, RankEntry,
     ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, SERVED_VERSIONS, Scope, SourceReport,
     choose_version, decode_request, expired, query_terms, rank,
@@ -574,21 +574,33 @@ impl Provider for ScriptedProvider {
             Some(binding) => {
                 let found = (self.store.rows.iter())
                     .find(|row| row.key == request.key && row.visible_to(&binding.owner));
+                let head = |row: &Row| Head {
+                    content: row.memory.content.clone(),
+                    provenance: Provenance {
+                        source_kind: row.memory.writer.clone(),
+                        lineage: row.memory.lineage.clone(),
+                        label: Some(row.label()),
+                        scope: Scope::Workspace,
+                    },
+                };
                 match found {
                     None => ReadOutcome::Missing,
-                    Some(row) if row.revision == request.revision => ReadOutcome::Content {
-                        revision: row.revision,
-                        content: row.memory.content.clone(),
-                        provenance: Provenance {
-                            source_kind: row.memory.writer.clone(),
-                            lineage: row.memory.lineage.clone(),
-                            label: Some(row.label()),
-                            scope: Scope::Workspace,
-                        },
-                    },
+                    Some(row) if row.revision == request.revision => {
+                        let Head {
+                            content,
+                            provenance,
+                        } = head(row);
+                        ReadOutcome::Content {
+                            revision: row.revision,
+                            content,
+                            provenance,
+                        }
+                    }
+                    // The row is the head: the answer carries what a Read of the pair it names answers.
                     Some(row) => ReadOutcome::Changed {
                         key: row.key.clone(),
                         revision: row.revision,
+                        head: Some(head(row)),
                     },
                 }
             }

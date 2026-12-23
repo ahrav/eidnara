@@ -1491,7 +1491,7 @@ impl Planted {
     /// refusal `unpaired` keeps, the last with no request id, as its pending request's: it goes on under each later id.
     fn takes(self, line: &[u8], unpaired: &mut String) -> Vec<u8> {
         const DEFINED: &str = "request_id refusal versions version handle capabilities scope results sources \
-            outcome revision key content provenance";
+            outcome revision key content provenance head";
         let text = String::from_utf8_lossy(line);
         let object = serde_json::from_str::<HashMap<String, &RawValue>>(&text);
         let known = |name: &String| DEFINED.split(' ').any(|known| known == name);

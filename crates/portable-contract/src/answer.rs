@@ -324,6 +324,7 @@ impl Sealed for ReadAnswer {
     fn body(line: &mut Reader) -> Option<Self> {
         let (mut request_id, mut outcome, mut revision, mut key) = (None, None, None, None);
         let (mut content, mut provenance) = ([None; 3], [None; 4]);
+        let mut head = ([None; 3], [None; 4]);
         let members = [
             "request_id",
             "outcome",
@@ -331,6 +332,7 @@ impl Sealed for ReadAnswer {
             "key",
             "content",
             "provenance",
+            "head",
             "refusal",
         ];
         line.object(&members, |line, member| {
@@ -339,8 +341,17 @@ impl Sealed for ReadAnswer {
                 1 => outcome = Some(line.string()?),
                 2 => revision = line.raw()?.parse().ok(),
                 3 => key = line.string()?,
-                4 => content = strings(line, ["category", "summary", "rationale"])?,
-                5 => provenance = strings(line, ["source_kind", "lineage", "label", "scope"])?,
+                4 => content = strings(line, CONTENT)?,
+                5 => provenance = strings(line, PROVENANCE)?,
+                6 => {
+                    line.object(&["content", "provenance"], |line, member| {
+                        match member {
+                            0 => head.0 = strings(line, CONTENT)?,
+                            _ => head.1 = strings(line, PROVENANCE)?,
+                        }
+                        Some(())
+                    })?;
+                }
                 _ => return None,
             }
             Some(())
@@ -352,37 +363,22 @@ impl Sealed for ReadAnswer {
         let mut spelled = [0; WORD_BYTES.1];
         let outcome = match outcome?.map(|outcome| outcome.word(&mut spelled)) {
             Some("content") => {
-                let [
-                    Some(Some(category)),
-                    Some(Some(summary)),
-                    Some(Some(rationale)),
-                ] = content
-                else {
-                    return None;
-                };
-                let [Some(Some(source_kind)), Some(Some(lineage)), label, scope] = provenance
-                else {
-                    return None;
-                };
-                let (revision, label, scope) = (revision?, optional(label)?, named(scope??)?);
+                let Head {
+                    content,
+                    provenance,
+                } = memory(content, provenance)?;
                 ReadOutcome::Content {
-                    revision,
-                    content: MemoryContent {
-                        category: category.into_string(),
-                        summary: summary.into_string(),
-                        rationale: rationale.into_string(),
-                    },
-                    provenance: Provenance {
-                        source_kind: source_kind.into_string(),
-                        lineage: lineage.into_string(),
-                        label,
-                        scope,
-                    },
+                    revision: revision?,
+                    content,
+                    provenance,
                 }
             }
+            // A head that does not decode whole reads as absent, as a member a later build adds does: the
+            // answer is then the plain `changed` of an earlier build, and the client follows it with a Read.
             Some("changed") => ReadOutcome::Changed {
                 revision: revision?,
                 key: key?.into_string(),
+                head: memory(head.0, head.1),
             },
             Some("missing") => ReadOutcome::Missing,
             Some("denied") => ReadOutcome::Denied,
@@ -401,6 +397,43 @@ impl Sealed for ReadAnswer {
             body: ReadBody::Refused { refusal },
         }
     }
+}
+
+/// The members of a memory's `content` and of its `provenance`, in the order [`memory`] reads them.
+const CONTENT: [&str; 3] = ["category", "summary", "rationale"];
+const PROVENANCE: [&str; 4] = ["source_kind", "lineage", "label", "scope"];
+
+/// A memory's content and provenance from the strings of their two objects; `None` where a required one is absent
+/// or no string, or a word does not decode.
+fn memory(
+    content: [Option<Option<Text>>; 3],
+    provenance: [Option<Option<Text>>; 4],
+) -> Option<Head> {
+    let [
+        Some(Some(category)),
+        Some(Some(summary)),
+        Some(Some(rationale)),
+    ] = content
+    else {
+        return None;
+    };
+    let [Some(Some(source_kind)), Some(Some(lineage)), label, scope] = provenance else {
+        return None;
+    };
+    let (label, scope) = (optional(label)?, named(scope??)?);
+    Some(Head {
+        content: MemoryContent {
+            category: category.into_string(),
+            summary: summary.into_string(),
+            rationale: rationale.into_string(),
+        },
+        provenance: Provenance {
+            source_kind: source_kind.into_string(),
+            lineage: lineage.into_string(),
+            label,
+            scope,
+        },
+    })
 }
 
 /// A refusal word. A provider sends the defined words alone.
@@ -665,6 +698,11 @@ pub enum ReadOutcome {
     Changed {
         key: String,
         revision: u64,
+        /// The content and provenance a Read of `key` at `revision` answers, from the head this answer was made
+        /// from, where the provider carries them. A provider that carries none leaves the member out, and the
+        /// client follows with a Read of the pair.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        head: Option<Head>,
     },
     Missing,
     Denied,
@@ -679,6 +717,13 @@ pub struct MemoryContent {
     pub category: String,
     pub summary: String,
     pub rationale: String,
+}
+
+/// The head a `changed` answer names, as a `content` answer would give it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Head {
+    pub content: MemoryContent,
+    pub provenance: Provenance,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -827,6 +872,7 @@ mod tests {
             ReadOutcome::Changed {
                 key: text(),
                 revision: 2,
+                head: None,
             },
             ReadOutcome::Missing,
             ReadOutcome::Denied,

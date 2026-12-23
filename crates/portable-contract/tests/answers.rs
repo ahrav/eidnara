@@ -244,7 +244,8 @@ fn read_answers_decode_and_encode_back() {
         read_outcome(round_trip(changed)),
         ReadOutcome::Changed {
             key: "k-other".to_owned(),
-            revision: 9
+            revision: 9,
+            head: None,
         }
     );
     for (word, outcome) in [
@@ -463,7 +464,8 @@ fn nested_answer_objects_are_open_and_an_unknown_refusal_reads_as_not_retryable_
         )),
         ReadOutcome::Changed {
             key: "k".to_owned(),
-            revision: 4
+            revision: 4,
+            head: None,
         }
     );
     let find: FindAnswer = decoded(r#"{"request_id":"r-1","refusal":"quota_exceeded"}"#);
@@ -1141,6 +1143,7 @@ fn an_answer_line_reads_whatever_its_white_space_and_key_order_and_no_more_than_
         ReadBody::Answered(ReadOutcome::Changed {
             key: "first\u{a}second".to_owned(),
             revision: 2,
+            head: None,
         })
     );
     let line = r#"{"request_id":"r-1","outcome":"missing"}"#;
@@ -1229,6 +1232,7 @@ fn every_member_a_provider_encodes_decodes_back() {
         body: ReadBody::Answered(ReadOutcome::Changed {
             key: "k2".to_owned(),
             revision: 5,
+            head: None,
         }),
     };
     let read_refused = ReadAnswer {
@@ -1312,7 +1316,8 @@ fn an_escape_of_an_unpaired_surrogate_is_read_only_where_the_client_reads_it() {
         read_outcome(paired),
         ReadOutcome::Changed {
             key: "\u{1f600}".to_owned(),
-            revision: 1
+            revision: 1,
+            head: None,
         }
     );
     let operation = r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[{"source":"memory","operations":["f\ud800","read"]}],"scope":{"workspace":"ws","principal":"p"}}"#;
@@ -1493,7 +1498,8 @@ fn a_version_or_a_revision_that_is_no_integer_of_its_width_is_no_value() {
             read_outcome(decoded(&changed(&revision.to_string()))),
             ReadOutcome::Changed {
                 key: "k".to_owned(),
-                revision
+                revision,
+                head: None,
             }
         );
         assert!(matches!(
@@ -1639,4 +1645,57 @@ fn a_refusal_that_names_its_fault_decodes_as_the_refusal_without_it() {
             refusal: Refusal::MalformedRequest
         }
     );
+}
+
+/// A `changed` answer may carry its head: the content and provenance of the pair it names. The head decodes to
+/// the fields of the line, written here by hand, and encodes back to the line's JSON; an answer with no head
+/// decodes as before. A head that lacks a required member reads as absent, so the answer is the plain `changed`
+/// a client follows with a Read, and a line that holds `head` twice is undecodable, as any defined member twice.
+/// A decoder that takes a head with no rationale for one with an empty rationale fails here.
+#[test]
+fn a_changed_answer_reads_the_head_it_carries_and_one_that_is_not_whole_as_absent() {
+    let pair = r#""request_id":"r-1","outcome":"changed","key":"k-2","revision":7"#;
+    let content = r#""content":{"category":"FACT","summary":"tabs","rationale":"make needs them"}"#;
+    let provenance = r#""provenance":{"source_kind":"user","lineage":"style","label":"outdated","scope":"workspace"}"#;
+    let whole = format!(r#"{{{pair},"head":{{{content},{provenance}}}}}"#);
+    let plain = ReadOutcome::Changed {
+        key: "k-2".to_owned(),
+        revision: 7,
+        head: None,
+    };
+    assert_eq!(
+        read_outcome(round_trip(&whole)),
+        ReadOutcome::Changed {
+            key: "k-2".to_owned(),
+            revision: 7,
+            head: Some(portable_contract::Head {
+                content: MemoryContent {
+                    category: "FACT".to_owned(),
+                    summary: "tabs".to_owned(),
+                    rationale: "make needs them".to_owned(),
+                },
+                provenance: Provenance {
+                    source_kind: "user".to_owned(),
+                    lineage: "style".to_owned(),
+                    label: Some(Label::Outdated),
+                    scope: Scope::Workspace,
+                },
+            }),
+        }
+    );
+    assert_eq!(read_outcome(round_trip(&format!("{{{pair}}}"))), plain);
+    let no_rationale = r#""content":{"category":"FACT","summary":"tabs"}"#;
+    for head in [
+        format!("{{{no_rationale},{provenance}}}"),
+        format!("{{{content}}}"),
+        format!("{{{provenance}}}"),
+        "{}".to_owned(),
+        "null".to_owned(),
+        r#""k-2""#.to_owned(),
+    ] {
+        let line = format!(r#"{{{pair},"head":{head}}}"#);
+        assert_eq!(read_outcome(decoded(&line)), plain, "{line}");
+    }
+    let twice = format!(r#"{{{pair},"head":{{}},"head":{{{content},{provenance}}}}}"#);
+    assert_eq!(decode_answer::<ReadAnswer>(twice.as_bytes()), None);
 }

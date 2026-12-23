@@ -3,7 +3,8 @@
 //!
 //! `reference_client <workspace> <query> <gateway program> [<gateway argument>...]` starts the gateway. The client
 //! writes each answer as one JSON line when serialization succeeds and reports serialization errors on standard
-//! error. On `changed`, the client retries Read with the pair named in the reply, up to three times. The client
+//! error. On `changed` with no head carried, the client retries Read with the pair named in the reply, up to three
+//! times; a `changed` that carries its head holds the content, and no Read follows. The client
 //! exits with 0 when Bind succeeds, Find returns a result, Read returns content, and every attempted standard output
 //! write succeeds. It exits with 2 for a usage error and 1 otherwise.
 
@@ -111,7 +112,16 @@ fn round_trip(client: &mut Client, workspace: &str, query: &str) -> bool {
         };
         match (relayed(&answer), answer.body) {
             (true, ReadBody::Answered(ReadOutcome::Content { .. })) => return true,
-            (true, ReadBody::Answered(ReadOutcome::Changed { key, revision })) => {
+            // A changed answer that carries its head holds the content of the pair it names: no Read follows.
+            (true, ReadBody::Answered(ReadOutcome::Changed { head: Some(_), .. })) => return true,
+            (
+                true,
+                ReadBody::Answered(ReadOutcome::Changed {
+                    key,
+                    revision,
+                    head: None,
+                }),
+            ) => {
                 (read.key, read.revision) = (key, revision);
             }
             _ => return false,

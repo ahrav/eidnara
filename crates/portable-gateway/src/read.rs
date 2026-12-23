@@ -174,24 +174,31 @@ fn compare(request: &ReadRequest, head: Head, row: Row) -> ReadOutcome {
     let (true, Some(revision), Some(decision)) = (row.ranks(), revision, row.decision) else {
         return ReadOutcome::Missing;
     };
+    let content = MemoryContent {
+        category: decision.decision_kind,
+        summary: decision.payload.summary,
+        rationale: decision.payload.rationale,
+    };
+    let provenance = Provenance {
+        source_kind: row.object.source_kind,
+        lineage: row.object.source_id,
+        label: caution,
+        scope: Scope::Workspace,
+    };
     if request.key != current_key || request.revision != revision {
+        // The head's row is in hand: the answer carries what a Read of the pair it names would answer from it.
         return ReadOutcome::Changed {
             key: current_key,
             revision,
+            head: Some(portable_contract::Head {
+                content,
+                provenance,
+            }),
         };
     }
     ReadOutcome::Content {
         revision,
-        content: MemoryContent {
-            category: decision.decision_kind,
-            summary: decision.payload.summary,
-            rationale: decision.payload.rationale,
-        },
-        provenance: Provenance {
-            source_kind: row.object.source_kind,
-            lineage: row.object.source_id,
-            label: caution,
-            scope: Scope::Workspace,
-        },
+        content,
+        provenance,
     }
 }
