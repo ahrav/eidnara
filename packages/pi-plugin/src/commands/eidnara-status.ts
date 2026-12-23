@@ -120,7 +120,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     { sessionId, daemonStatus },
                 );
             } catch (error) {
-                const text = (brief: string) => `## Eidnara Status — Failed\n\n${brief}`;
+                const text = (brief: string) => `## Eidnara Status: Failed\n\n${brief}`;
                 sendCtxStatusMessage(
                     pi,
                     {
