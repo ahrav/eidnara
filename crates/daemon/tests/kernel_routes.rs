@@ -9763,11 +9763,16 @@ enum Hold {
     UserTier,
 }
 
-/// The held project's own tier turns memory off, and sets a key that the user's tier alone may set, which each load of it reports as a warning.
-const HELD_PROJECT_TIER: &str =
-    r#"{ "memory": { "enabled": false }, "verifier": { "enabled": true } }"#;
-const HELD_PROJECT_WARNING: &str =
-    "daemon: config warning: ignoring /verifier/enabled from project tier";
+impl Hold {
+    /// A table whose `enabled` the user's tier alone may set. Each case sets its own in the held project's tier, so each load of that tier reports a warning that names the case.
+    fn user_only_table(self) -> &'static str {
+        match self {
+            Self::Nothing => "source_capture",
+            Self::ProjectTier => "verifier",
+            Self::UserTier => "contradiction_candidates",
+        }
+    }
+}
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_held_tier_read_of_one_open_holds_no_other_route() {
@@ -9798,13 +9803,19 @@ async fn a_held_tier_read_of_one_open_holds_no_other_route() {
             output.status.success() && stdout.contains("1 passed"),
             "{stdout}\n{stderr}"
         );
-        assert!(
-            stderr.contains(HELD_PROJECT_WARNING),
-            "a load reports its warnings: {stderr}"
-        );
+        for hold in [Hold::ProjectTier, Hold::UserTier] {
+            let table = hold.user_only_table();
+            let warning =
+                format!("daemon: config warning: ignoring /{table}/enabled from project tier");
+            assert!(
+                stderr.contains(&warning),
+                "{hold:?}: the held load reports its warnings: {stderr}"
+            );
+        }
         return;
     }
-    for hold in [Hold::Nothing, Hold::ProjectTier, Hold::UserTier] {
+    // The control runs last: a thread writes the warnings and nothing flushes it at the exit, so each held case's warning has a case's time to get out.
+    for hold in [Hold::ProjectTier, Hold::UserTier, Hold::Nothing] {
         others_are_served_beside(hold).await;
     }
 }
@@ -9849,9 +9860,12 @@ async fn others_are_served_beside(hold: Hold) {
         let root = daemon._data.path().join(name);
         fs::create_dir_all(&root).unwrap();
         let memory_off = name == "held";
+        let tier = root.join(".eidnara/eidnara.jsonc");
         if memory_off {
+            let table = hold.user_only_table();
+            let text = json!({ "memory": { "enabled": false }, table: { "enabled": true } });
             fs::create_dir(root.join(".eidnara")).unwrap();
-            fs::write(root.join(".eidnara/eidnara.jsonc"), HELD_PROJECT_TIER).unwrap();
+            fs::write(&tier, text.to_string()).unwrap();
         }
         tokio::spawn(async move {
             let route = RouteHandle { channel, epoch: 1 };
@@ -9862,14 +9876,16 @@ async fn others_are_served_beside(hold: Hold) {
             assert!(matches!(outcome, BindOutcome::Accept), "{name}");
             let request = read_request(&root, name, "explicit_search", None);
             assert_state(&daemon.call(route, request).await, "available", None);
-            // A route serves under the config its open loaded, the project's own tier included. The memory tool answers on a route of a plugin's harness alone, so the opens bind as `pi`.
+            // A route serves under the config its open loaded, the project's own tier included: the tier is gone by now, and a load at the request would find memory on. The memory tool answers on a route of a plugin's harness alone, so the opens bind as `pi`.
+            let expected = if memory_off {
+                fs::remove_file(&tier).unwrap();
+                "memory is disabled for this project"
+            } else {
+                "memory reads are served from canonical kernel state"
+            };
             let memory = json!({ "name": "eidnara_memory", "arguments": { "action": "get" } });
             let answer = daemon.call(route, memory).await.to_string();
-            assert_eq!(
-                answer.contains("memory is disabled for this project"),
-                memory_off,
-                "{name}: {answer}"
-            );
+            assert!(answer.contains(expected), "{name}: {answer}");
         })
     };
 
