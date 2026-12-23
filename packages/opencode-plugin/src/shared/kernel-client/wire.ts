@@ -239,12 +239,16 @@ function parseStrings(raw: unknown): string[] | null {
     return strings;
 }
 
+/** Half of a surrogate pair. It has no UTF-8 form, so no JSON the daemon emits carries one, and no id holds one. */
+export const LONE_SURROGATE = /\p{Surrogate}/u;
+
 function parseObjectRow(raw: unknown): ObjectRow | null {
     if (!isRecord(raw)) return null;
     const strings = ["object_id", "object_kind", "domain_id", "source_kind", "source_id"] as const;
     for (const key of strings) {
         if (typeof raw[key] !== "string") return null;
     }
+    if (LONE_SURROGATE.test(raw.object_id as string)) return null;
     if (!isNonNegativeInteger(raw.source_revision)) return null;
     if (!isNonNegativeInteger(raw.created_commit_seq)) return null;
     // The registry's CHECK constraint keeps an invalidation strictly after creation.
@@ -654,9 +658,7 @@ void CANDIDATE_ITEM_KEYS_COVER_THE_ITEM;
 /** The candidate store holds an id of 1 to 512 UTF-8 bytes with no control character, and the dispute route accepts the same shape, so an item carrying another is one no row stored. */
 const STORABLE_ID_MAX_BYTES = 512;
 const CONTROL_CHARACTER = /\p{Cc}/u;
-const LONE_SURROGATE = /\p{Surrogate}/u;
 function isStorableId(value: unknown): value is string {
-    // A lone surrogate has no UTF-8 form, so no JSON the daemon emits carries one.
     if (
         typeof value !== "string" ||
         value.length === 0 ||

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { isCompactionEnabled, isContextResearcherRunnable } from "../../config/agent-disable";
 import type { ContextResearcherConfig, HistorySummarizerConfig } from "../../config/schema/eidnara";
 import {
@@ -12,6 +13,7 @@ import {
 } from "../../plugin/rust-tool-backends";
 import type { PluginContext } from "../../plugin/types";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
+import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { projectConfigDisabled } from "../../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../../shared/fold-authority-status";
 import { isHostCallError } from "../../shared/host-client/errors";
@@ -35,6 +37,7 @@ import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
 import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
+import { dropWaitingAnswers } from "../../shared/rpc-notifications";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import { createEidnaraCommandHandler } from "./command-handler";
 import { invalidateToolPermissionDenied } from "./eidnara-reduce-availability";
@@ -52,6 +55,7 @@ import {
     addBoundedSession,
     type LiveSessionState,
     MAX_LIVE_USAGE_SESSIONS,
+    MAX_TRACKED_SESSIONS,
 } from "./live-session-state";
 import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
 import { createRustModeTransform } from "./opencode-transform-adapter";
@@ -65,6 +69,12 @@ import { readOwnDataProperty } from "./transform-capture";
 import { OVER_LIMIT_NOTICE, type RustModeModuleClient } from "./transform-session-client";
 
 export type { CommandExecuteInput, CommandExecuteOutput } from "./command-handler";
+
+/** How long a prompt or a checkpoint waits for OpenCode to name its session, and how often it looks.
+ * The two reads of a session end within five seconds, and its record comes behind every prompt. */
+const nameWait = { forMs: 10_000, stepMs: 100 };
+/** Tests shorten the wait. */
+export const __nameWaitForTest = nameWait;
 
 export interface EidnaraDeps {
     client: PluginContext["client"];
@@ -129,6 +139,11 @@ function resolveSessionId(messages: readonly MessageLike[]): string | undefined 
     return typeof sessionId === "string" && sessionId.length > 0 ? sessionId : undefined;
 }
 
+/** The id of a message as OpenCode's `session.messages` lists it. */
+function storedId(message: unknown): unknown {
+    return (message as { info?: { id?: unknown } } | null)?.info?.id;
+}
+
 export function createEidnaraHook(deps: EidnaraDeps) {
     const contextUsageMap =
         deps.liveSessionState?.contextUsageBySession ??
@@ -168,6 +183,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         deps.liveSessionState?.sessionMetadataReadStateBySession ?? new Map();
     const internalChildSessions = deps.liveSessionState?.internalChildSessions ?? new Set<string>();
     const subagentSessions = deps.liveSessionState?.subagentSessions ?? new Set<string>();
+    const sessionOrigins =
+        deps.liveSessionState?.sessionOrigins ??
+        new BoundedSessionMap<string | number>(MAX_TRACKED_SESSIONS);
+    // Sessions deleted in this process; a detached write that resolves after the deletion must not recreate daemon state for them.
+    const deletedSessions = deps.liveSessionState?.deletedSessions ?? new Set<string>();
     // One resolver serves the transform, the commands, the todo snapshots, and the ContextResearcher child, so every daemon call for a session shares one route root.
     const sessionDirectoryDeps = {
         client: deps.client,
@@ -176,16 +196,18 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         sessionMetadataReadStateBySession,
         subagentSessions,
         internalChildSessions,
+        sessionOrigins,
+        deletedSessions,
     };
     const sessionDirectoryFor: SessionDirectoryResolver = (sessionId, fallbackDirectory) =>
         resolveSessionDirectory(sessionDirectoryDeps, sessionId, fallbackDirectory);
-    // Sessions deleted in this process; a detached write that resolves after the deletion must not recreate daemon state for them.
-    const deletedSessions = new Set<string>();
+    const commandLifetimes = createCommandLifetimes();
     const clearDeletedSessionRoutingState = (sessionId: string): void => {
         sessionDirectoryBySession.delete(sessionId);
         sessionMetadataReadStateBySession.delete(sessionId);
         internalChildSessions.delete(sessionId);
         subagentSessions.delete(sessionId);
+        sessionOrigins.delete(sessionId);
     };
     // isSubagentSession waits for sessionDirectoryFor because the directory read classifies restored child sessions.
     const isSubagentSession = async (sessionId: string): Promise<boolean> => {
@@ -294,9 +316,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const model = resolveLiveModel(sessionId);
         return model ? `${model.providerID}/${model.modelID}` : undefined;
     };
-    const pendingUserCaptures = new BoundedSessionMap<Promise<unknown>>(MAX_LIVE_USAGE_SESSIONS);
-    /** Every user checkpoint still running; the per-session map above evicts, this does not. */
-    const activeUserCaptures = new Set<Promise<unknown>>();
+    /** Each session's newest offer while it runs. It waits for the one ahead of it, so it covers them
+     * all, and the map must drop none that still runs. */
+    const pendingUserCaptures = new Map<string, Promise<unknown>>();
     /** Per session, `since`: the final message later checkpoints read past, the last one an idle
      * checkpoint offered or, behind a failed listing, the last one ahead of a command it left
      * unknown; and `waits`: how many checkpoints held it so. Once `CAPTURE_WAITS` have, the
@@ -322,7 +344,32 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const excludedFromCapture = (sessionId: string): boolean =>
         deletedSessions.has(sessionId) ||
         subagentSessions.has(sessionId) ||
-        internalChildSessions.has(sessionId);
+        internalChildSessions.has(sessionId) ||
+        typeof sessionOrigins.peek(sessionId) === "string";
+    /** When the session was created, once OpenCode has named it as the user's own. One that is not
+     * named yet may be a subagent's, whose prompts are an agent's words. */
+    const ownSessionCreatedAt = (sessionId: string): number | undefined => {
+        const origin = sessionOrigins.peek(sessionId);
+        return typeof origin === "number" ? origin : undefined;
+    };
+    /** `ownSessionCreatedAt`, once OpenCode has named the session, `stop` answers true or `until` has
+     * passed. An event can name it meanwhile, and so can the second read of `sessionDirectoryFor`,
+     * which is not awaited: while it hangs, the wait still ends in time. */
+    const namedOwnSession = async (
+        sessionId: string,
+        until: number,
+        stop: () => boolean,
+    ): Promise<number | undefined> => {
+        for (;;) {
+            const createdAt = ownSessionCreatedAt(sessionId);
+            if (createdAt !== undefined || stop() || Date.now() >= until) return createdAt;
+            void sessionDirectoryFor(sessionId);
+            await delay(nameWait.stepMs);
+        }
+    };
+    /** The offers in hand, each until it ends. */
+    const inHand = new Set<{ sessionId: string; messages: CaptureMessage[] }>();
+    const unnamedSessionsLogged = new Set<string>();
     /** A checkpoint already sending batches stops at the next one once its session is gone or
      * capture has closed; a batch started after either would re-enqueue fenced text. The mark is
      * pinned per checkpoint because `deletedSessions` is bounded and can forget a deletion while
@@ -348,22 +395,45 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const markCheckpointsDeleted = (sessionId: string): void => {
         for (const mark of checkpointMarks.get(sessionId) ?? []) mark.deleted = true;
     };
-    /** Offers `messages` detached, behind the session's earlier ones, and answers the outcome. */
+    /** Runs `work` behind the session's earlier offers. */
+    const inOrder = <T>(sessionId: string, work: () => Promise<T>): Promise<T> => {
+        // Offers of one session run in order, so the newest promise covers every earlier one.
+        const previous = pendingUserCaptures.get(sessionId);
+        const pending = (async () => {
+            await previous?.catch(() => undefined);
+            return work();
+        })();
+        pendingUserCaptures.set(sessionId, pending);
+        void pending
+            .finally(() => {
+                if (pendingUserCaptures.get(sessionId) === pending)
+                    pendingUserCaptures.delete(sessionId);
+            })
+            .catch(() => undefined);
+        return pending;
+    };
+    /** Offers `messages` detached, behind the session's earlier offers, and answers the outcome. They
+     * wait in hand for the session's name. `"unnamed"` says that they were let go without one: a
+     * checkpoint of the named session reads them from the transcript. A command's line, whose caller
+     * passes `offer`, is not there, and an agent posts none, so it asks for no name and waits only
+     * for what was typed ahead of it. */
     const offerUserMessages = (
         sessionId: string,
         messages: CaptureMessage[],
         offer?: CaptureOffer,
-    ): Promise<"accepted" | "disabled" | "deleted" | "closed" | "excluded"> => {
-        // Checkpoints for one session run in order, so the newest promise covers every earlier one.
-        const previous = pendingUserCaptures.get(sessionId);
-        const pending = (async () => {
-            // The guard stands before the wait, so a deletion during it stops the offer.
-            const guard = guardCheckpoint(sessionId);
+    ): Promise<"accepted" | "disabled" | "deleted" | "closed" | "excluded" | "unnamed"> => {
+        const until = Date.now() + nameWait.forMs;
+        const entry = { sessionId, messages };
+        inHand.add(entry);
+        // The guard stands before the wait, so a deletion during it stops the offer.
+        const guard = guardCheckpoint(sessionId);
+        return inOrder(sessionId, async () => {
             try {
-                await previous?.catch(() => undefined);
                 if (guard.stop()) return guard.stoppedBy();
                 const projectRoot = await sessionDirectoryFor(sessionId);
+                const createdAt = offer ? 0 : await namedOwnSession(sessionId, until, guard.stop);
                 if (guard.stop()) return guard.stoppedBy();
+                if (createdAt === undefined) return "unnamed";
                 const model = liveModelBySession.get(sessionId);
                 const outcome = await captureCheckpoint({
                     sessionId,
@@ -377,18 +447,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 return outcome === "stopped" ? guard.stoppedBy() : outcome;
             } finally {
                 guard.release();
+                inHand.delete(entry);
             }
-        })();
-        pendingUserCaptures.set(sessionId, pending);
-        activeUserCaptures.add(pending);
-        void pending
-            .finally(() => {
-                activeUserCaptures.delete(pending);
-                if (pendingUserCaptures.get(sessionId) === pending)
-                    pendingUserCaptures.delete(sessionId);
-            })
-            .catch(() => undefined);
-        return pending;
+        });
     };
     /** Names a failure for the log by its kind, code, or class. Its message can quote the text that
      * was sent, and so can a code that the daemon's error carries. */
@@ -477,18 +538,34 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     };
     const checkpointMemory = async (sessionId: string): Promise<void> => {
         if (captureClosed || captureDisabled() || excludedFromCapture(sessionId)) return;
-        let scope: MemoryCaptureScope | undefined;
+        const until = Date.now() + nameWait.forMs;
         const guard = guardCheckpoint(sessionId);
+        let scope: MemoryCaptureScope | undefined;
         try {
             const model = liveModelKey(sessionId);
-            // The user's message is acknowledged first, so the transcript read below does not resend it.
-            await pendingUserCaptures.get(sessionId)?.catch(() => undefined);
+            if (guard.stop()) return;
             const projectRoot = await sessionDirectoryFor(sessionId);
-            // That read can classify this session as a child; a child never checkpoints or drains.
-            if (excludedFromCapture(sessionId)) return;
-            // From here the user checkpoint may have queued a source, so the drain runs whatever
-            // happens to the transcript read or this checkpoint.
+            // That read can say that this session is a subagent's; such a one never checkpoints or drains.
+            if (guard.stop()) return;
+            // A command's line, or a prompt offered while the session had its name, may have queued a
+            // source, so the drain runs whatever happens to the naming, the transcript read or this
+            // checkpoint.
             scope = { sessionId, projectRoot, model };
+            // The watermark stays, so the first checkpoint behind the naming offers what was let go.
+            const createdAt = await namedOwnSession(sessionId, until, guard.stop);
+            if (guard.stop()) return;
+            if (createdAt === undefined) {
+                if (!unnamedSessionsLogged.has(sessionId))
+                    sessionLog.warn(
+                        sessionId,
+                        "memory capture waits: OpenCode has not said whether this session has a parent",
+                    );
+                addBoundedSession(unnamedSessionsLogged, sessionId);
+                return;
+            }
+            // What was typed by now is acknowledged first, so the transcript read does not resend it.
+            await pendingUserCaptures.get(sessionId)?.catch(() => undefined);
+            if (guard.stop()) return;
             const readTranscript = async (limit?: number): Promise<unknown[]> =>
                 normalizeSDKResponse(
                     await withTimeout(
@@ -508,7 +585,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // tail past the last final message this process already offered.
             const watermark = captureWatermark.get(sessionId);
             const since = watermark?.since;
-            const sourceMessages =
+            const stored =
                 since === undefined
                     ? await readTranscript()
                     : (openCodeMessagesSince(
@@ -516,6 +593,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                           since,
                           CAPTURE_TAIL_MESSAGES,
                       ) ?? (await readTranscript()));
+            // An offer in hand brings the whole text of its message, while the store can hold that
+            // without all of its parts, or not yet. So what is in hand and what follows it are left to
+            // their own offers and to the next read.
+            const stillInHand = new Set<unknown>();
+            for (const offer of inHand) {
+                if (offer.sessionId !== sessionId) continue;
+                for (const { id } of offer.messages) stillInHand.add(id);
+            }
+            const next = stored.findIndex((message) => stillInHand.has(storedId(message)));
+            const sourceMessages = next < 0 ? stored : stored.slice(0, next);
             // A listing that fails leaves the commands this instance ran; the next checkpoint asks again.
             const listed = await listCommands(projectRoot).then(
                 () => true,
@@ -527,7 +614,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const accepted = await captureCheckpoint({
                 ...scope,
                 messages: openCodeCaptureMessages(sourceMessages, {
-                    notBefore: Date.now() - CAPTURE_MAX_AGE_MS,
+                    // A fork holds copies of the messages of the session that it came from, dated as
+                    // they were and with no parent to tell an agent's prompt by, so nothing older than
+                    // the session itself is offered.
+                    notBefore: Math.max(Date.now() - CAPTURE_MAX_AGE_MS, createdAt),
                     commands: knownCommands,
                     unknown: (id) => {
                         unknownCommand ??= id;
@@ -539,17 +629,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // A disabled daemon wrote nothing and a stopped checkpoint left batches unsent; those
             // messages stay ahead of the watermark.
             if (accepted !== "accepted") return;
+            // The daemon can still refuse what is in hand, and a message that the store did not hold yet
+            // can come to stand ahead of others that it did. So the next read begins where this one did.
+            if (stillInHand.size > 0) return;
             // An accepted checkpoint read every message, so `unknownCommand` is the first one.
             // Behind a failed listing the watermark stays at the last final message ahead of it,
             // so the next checkpoint reads that command again.
             const waits = watermark?.waits ?? 0;
             const held =
                 !listed && unknownCommand !== undefined && waits < CAPTURE_WAITS
-                    ? sourceMessages.findIndex(
-                          (message) =>
-                              (message as { info?: { id?: unknown } } | null)?.info?.id ===
-                              unknownCommand,
-                      )
+                    ? sourceMessages.findIndex((message) => storedId(message) === unknownCommand)
                     : -1;
             const final = openCodeLastFinalMessageId(
                 held >= 0 ? sourceMessages.slice(0, held) : sourceMessages,
@@ -589,7 +678,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // A call that stood in the transport has ended by the next turn, and its line has said so.
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
         flushLogger();
-        await Promise.all([...activeUserCaptures].map((pending) => pending.catch(() => undefined)));
+        await Promise.all(
+            [...pendingUserCaptures.values()].map((pending) => pending.catch(() => undefined)),
+        );
         await memoryCaptureDrain.close();
     };
 
@@ -753,6 +844,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         client: deps.client,
         internalChildSessions,
         subagentSessions,
+        sessionOrigins,
+        deletedSessions,
         onSessionCacheInvalidated: (sessionId: string) => {
             deps.onSessionCacheInvalidated?.(sessionId);
         },
@@ -771,6 +864,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             }
             rustTransform.clearSession(sessionId);
             overLimitNoticed.delete(sessionId);
+            commandLifetimes.end(sessionId);
+            dropWaitingAnswers(sessionId);
             // Memory reads from hooks, tools, and sidebar polls hold kernel routes on the shared transport; host route capacity is finite.
             closeKernelSession(deps.config, sessionId);
             systemPromptHash.clearSession(sessionId);
@@ -791,6 +886,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         memoryNotice: memoryExtractionNotice(deps.config),
         resolveProjectRoot: projectRootForCommand,
         isSessionDeleted: (sessionId) => deletedSessions.has(sessionId),
+        lifetimes: commandLifetimes,
         isSubagentSession,
         // The DB fallback gives /eidnara-status the model-specific threshold before the first hook after a restart.
         getLiveModelKey: (sessionId) => {
@@ -804,6 +900,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             systemPromptRefreshSessions.add(sessionId);
             pendingMaterializationSessions.add(sessionId);
         },
+        showToast: (toast) => showHostToast(deps.client, toast),
         offerCommandLine,
         sendNotification: async (sessionId, text, params) => {
             const notificationParams = {

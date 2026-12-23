@@ -438,11 +438,18 @@ const server: Plugin = async (ctx) => {
                 if (pluginConfig.enabled !== true) {
                     return;
                 }
-                const commandConfig = {
+                const builtins = getEidnaraBuiltinCommands(isCompactionEnabled(pluginConfig));
+                const commandConfig: NonNullable<typeof config.command> = {
                     ...(config.command ?? {}),
-                    ...getEidnaraBuiltinCommands(isCompactionEnabled(pluginConfig)),
+                    ...builtins,
                     ...(pluginConfig.command ?? {}),
                 };
+                // The user may give one of our commands another description, model or agent. Its
+                // template stays ours: OpenCode runs the shell lines of a template and of the
+                // arguments it appends to one, before the hook that answers the command sees them.
+                for (const [name, { template }] of Object.entries(builtins)) {
+                    commandConfig[name] = { ...commandConfig[name], template };
+                }
 
                 config.command = commandConfig;
                 // A refused home has no hook. Registering the commands above is the whole of

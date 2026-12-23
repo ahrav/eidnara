@@ -12,15 +12,15 @@ import {
 } from "./eidnara-reduce-availability";
 import {
     type ContextUsage,
+    getEventSession,
     getMessageRemovedInfo,
     getMessageUpdatedAssistantInfo,
     getMessageUpdatedInfo,
-    getSessionCreatedInfo,
     getSessionErrorInfo,
     getSessionProperties,
 } from "./event-payloads";
 import { resolveContextLimit, resolveSessionId } from "./event-resolvers";
-import { recordChildSession } from "./live-session-state";
+import { type LiveSessionState, recordSession } from "./live-session-state";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
 import { invalidateTrueRawTokenCache } from "./read-session-true-raw-tokens";
 
@@ -76,8 +76,11 @@ export interface EventHandlerDeps {
      * `internalChildSessions` tracks `eidnara-` child sessions so transform and system-prompt hooks exempt them from the Eidnara pipeline.
      */
     internalChildSessions?: Set<string>;
-    /** `subagentSessions` records every session created with a non-empty `parentID`, in memory only. */
+    /** `subagentSessions` records every session that a record names with a non-empty `parentID`, in memory only. */
     subagentSessions?: Set<string>;
+    /** What the session events say of each session; see `recordSession`. */
+    sessionOrigins?: LiveSessionState["sessionOrigins"];
+    deletedSessions?: LiveSessionState["deletedSessions"];
 }
 
 /** An overflow error means the host will rebuild the window, so the session's injection cache is stale. */
@@ -131,20 +134,19 @@ export function createEventHandler(deps: EventHandlerDeps) {
         if (input.event.type === "session.updated") {
             const sessionId = resolveSessionId(properties);
             if (sessionId) invalidateToolPermissionDenied(sessionId);
+            // OpenCode sends the whole session behind each prompt and command it has stored.
+            const session = getEventSession(input.event.properties);
+            if (session) recordSession(deps, session.id, session);
             return;
         }
 
         if (input.event.type === "session.created") {
-            const info = getSessionCreatedInfo(input.event.properties);
-            if (!info) {
-                return;
-            }
-
+            const session = getEventSession(input.event.properties);
             // Transform and system-prompt hooks exempt hidden `eidnara-` children; the sets are in memory only, and the session-directory read re-derives them after a restart.
-            if (recordChildSession(deps, info.id, info).internalChild) {
+            if (session && recordSession(deps, session.id, session).internalChild) {
                 sessionLog.debug(
-                    info.id,
-                    `marked internal eidnara child (title="${info.title}") — exempt from transform + injection`,
+                    session.id,
+                    `marked internal eidnara child (title="${session.title}"): exempt from transform + injection`,
                 );
             }
             return;

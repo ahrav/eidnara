@@ -21,17 +21,6 @@ export interface ContextUsage {
     cache?: { readTokens: number; writeTokens: number };
 }
 
-export interface SessionCreatedInfo {
-    id: string;
-    /** Child sessions set `parentID`; root sessions omit it. */
-    parentID?: string;
-    providerID?: string;
-    modelID?: string;
-    /**
-     */
-    title?: string;
-}
-
 export interface MessageUpdatedAssistantInfo {
     role: "assistant";
     /** Set on the message that holds the summary of a compaction. */
@@ -88,24 +77,22 @@ export function getSessionProperties(
     };
 }
 
-export function getSessionCreatedInfo(properties: unknown): SessionCreatedInfo | null {
+/** The session record that `session.created` or `session.updated` carries as its `info`. An event that
+ * names another session beside it is no record of either. */
+export function getEventSession(
+    properties: unknown,
+): (Record<string, unknown> & { id: string }) | null {
     const eventProps = getSessionProperties(properties);
     if (!eventProps || !isRecord(eventProps.info)) {
         return null;
     }
 
     const info = eventProps.info;
-    if (typeof info.id !== "string") {
+    if (typeof info.id !== "string" || (eventProps.sessionID ?? info.id) !== info.id) {
         return null;
     }
 
-    return {
-        id: info.id,
-        parentID: typeof info.parentID === "string" ? info.parentID : undefined,
-        providerID: typeof info.providerID === "string" ? info.providerID : undefined,
-        modelID: typeof info.modelID === "string" ? info.modelID : undefined,
-        title: typeof info.title === "string" ? info.title : undefined,
-    };
+    return { ...info, id: info.id };
 }
 
 export function getMessageUpdatedAssistantInfo(

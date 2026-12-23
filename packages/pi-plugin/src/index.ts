@@ -42,6 +42,7 @@ import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-vie
 import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
 import { OVER_LIMIT_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
+import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { createStartRefusalAnnouncer } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
@@ -776,7 +777,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     registerCtxWrapupCommand(pi, daemonSessionDeps);
     info("registered /eidnara-wrapup");
 
-    registerEidnaraMemoryMarkCommand(pi, { kernelClient });
+    const commandLifetimes = createCommandLifetimes();
+    registerEidnaraMemoryMarkCommand(pi, {
+        drawsEntries: statusEntryRendererAvailable,
+        kernelClient,
+        lifetimes: commandLifetimes,
+        projectRoot: (ctx) => {
+            const { projectDir: root, projectIdentity: identity } = resolveCurrentProjectDeps(ctx);
+            return identity ? root : undefined;
+        },
+        memoryNotice: (ctx) => memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config),
+    });
     info("registered /eidnara-memory-mark");
 
     // Memory capture and the transform read one branch index per session.
@@ -1610,6 +1621,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Clears one session's prompt state and closes its routes on both daemon transports; a closed route reopens on the session's next call, so no durable state is lost.
     // The kernel transport is shared per connection file, and a session that `/cd`s across projects with distinct connection files holds routes on each, so every project config this process has resolved is released.
     function releaseSessionResources(sessionId: string): void {
+        commandLifetimes.end(sessionId);
         checkpointedLeafBySession.delete(sessionId);
         branchIndexes.delete(sessionId);
         piTransform.clearSession(sessionId);
