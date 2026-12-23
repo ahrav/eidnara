@@ -79,6 +79,8 @@ struct History {
     next: usize,
     taken: Taken,
     at_tip: Vec<(i64, Vec<Value>)>,
+    /// The most rows a check found on an automatic surface.
+    automatic: std::cell::Cell<usize>,
 }
 
 /// A text of up to three of [`WORDS`] behind `lead`.
@@ -194,6 +196,7 @@ impl History {
             next: 0,
             taken: Taken::default(),
             at_tip: Vec::new(),
+            automatic: std::cell::Cell::new(0),
         };
         history.record().await;
         history
@@ -438,6 +441,9 @@ impl History {
     }
 }
 
+/// The surfaces a read names.
+const SURFACES: [&str; 3] = ["explicit_search", "auto_search", "auto_inject"];
+
 /// The classes a store write is admitted under: an assistant's inference, or the user's explicit word.
 fn classes(roll: u64) -> (SourceClass, TaintClass) {
     if roll.is_multiple_of(2) {
@@ -486,7 +492,7 @@ impl History {
                 spec.sensitivity = Sensitivity::Secret;
             }
             let admitted = self.rng.below(8) != 0;
-            specs.push((spec, admitted, self.rng.below(2)));
+            specs.push((spec, admitted, self.rng.below(3), revision));
             if self.names_project(scope.as_ref()) {
                 rows.push(Live {
                     object_id: id,
@@ -501,17 +507,28 @@ impl History {
             self.daemon
                 .store()
                 .commit(intent(&format!("history-{}", self.next)), |envelope| {
-                    for (spec, admitted, roll) in specs {
+                    for (spec, admitted, roll, revision) in specs {
                         let object_id = spec.object_id.clone();
+                        let lineage = spec.source_id.clone();
                         envelope.insert_decision(spec)?;
-                        if admitted {
-                            envelope.record_admission(admission(
-                                &object_id,
-                                EventKind::Other,
-                                None,
-                                classes(roll),
-                            ))?;
+                        if !admitted {
+                            continue;
                         }
+                        // One admission in three is of code the daemon observed, which the automatic surfaces serve.
+                        let request = if roll == 2 {
+                            let mut observation = code_observation(revision, &lineage);
+                            observation.source_revision = revision;
+                            envelope.insert_observation(observation)?;
+                            admission(
+                                &object_id,
+                                EventKind::CodeObserved,
+                                Some(&format!("observation-object-{revision}")),
+                                (SourceClass::TrustedLocalCode, TaintClass::CurrentCode),
+                            )
+                        } else {
+                            admission(&object_id, EventKind::Other, None, classes(roll))
+                        };
+                        envelope.record_admission(request)?;
                     }
                     Ok(String::new())
                 });
@@ -716,12 +733,13 @@ async fn matching_rows(
     tip: i64,
     asking: Asking,
 ) -> Result<Vec<Value>, String> {
-    matching_rows_behind(daemon, query, as_of, tip, asking, None).await
+    matching_rows_behind(daemon, "explicit_search", query, as_of, tip, asking, None).await
 }
 
-/// [`matching_rows`] of the pages behind the position `first`.
+/// [`matching_rows`] of the pages of `surface` behind the position `first`.
 async fn matching_rows_behind(
     daemon: &Daemon,
+    surface: &str,
     query: &str,
     as_of: i64,
     tip: i64,
@@ -732,7 +750,8 @@ async fn matching_rows_behind(
     let mut before: Option<Value> = first;
     let mut most = asking.first;
     for _ in 0..20_000 {
-        let request = matching_request(&daemon.project, query, as_of, before.as_ref(), most);
+        let mut request = matching_request(&daemon.project, query, as_of, before.as_ref(), most);
+        request["surface"] = json!(surface);
         let page = daemon.call(daemon.route, request).await;
         if state_of(&page).0 != "available" {
             return Err(format!(
@@ -856,6 +875,34 @@ impl History {
                 ));
             }
         }
+        // One automatic surface a snapshot, for two of the queries: it serves the rows admitted as observed code.
+        let surface = SURFACES[1 + (as_of as usize) % 2];
+        let automatic = match plain_rows_behind(&self.daemon, surface, as_of, None).await {
+            Ok(rows) => rows,
+            Err(state) => {
+                differences.push(format!(
+                    "snapshot {as_of}: a plain page of {surface} answers {state}"
+                ));
+                return;
+            }
+        };
+        self.automatic
+            .set(self.automatic.get().max(automatic.len()));
+        for query in [QUERIES[0], QUERIES[5]] {
+            let asking = askings[as_of as usize % askings.len()];
+            let expected = holding_a_term(&automatic, query);
+            let rows =
+                matching_rows_behind(&self.daemon, surface, query, as_of, tip, asking, None).await;
+            let found = match rows {
+                Ok(rows) => difference(&expected, &rows),
+                Err(stopped) => Some(stopped),
+            };
+            if let Some(found) = found {
+                differences.push(format!(
+                    "snapshot {as_of} at tip {tip}, {surface}, {query:?} asked {asking:?}: {found}"
+                ));
+            }
+        }
     }
 }
 
@@ -883,7 +930,12 @@ async fn matching_pages_equal_the_plain_pages_at_each_snapshot_of_a_history() {
         }
         assert_eq!(history.walks_by_scope(), seed % 2 == 1, "seed {seed}");
         let taken = &history.taken;
-        eprintln!("seed {seed}: {taken:?}, {} snapshots", history.at_tip.len());
+        eprintln!(
+            "seed {seed}: {taken:?}, {} snapshots, up to {} rows on an automatic surface",
+            history.at_tip.len(),
+            history.automatic.get()
+        );
+        assert!(history.automatic.get() > 0, "seed {seed}");
         for reached in [
             taken.inserts,
             taken.store_inserts,
@@ -1103,17 +1155,18 @@ async fn matching_pages_equal_the_plain_pages_past_a_walks_bound_over_a_history(
     );
 }
 
-/// The rows of the plain pages at `as_of` behind the position `first`, or the state of a page that is not
-/// `available`.
+/// The rows of the plain pages of `surface` at `as_of` behind the position `first`, or the state of a page that is
+/// not `available`.
 async fn plain_rows_behind(
     daemon: &Daemon,
+    surface: &str,
     as_of: i64,
     first: Option<Value>,
 ) -> Result<Vec<Value>, Value> {
     let mut rows: Vec<Value> = Vec::new();
     let mut before = first;
     loop {
-        let mut request = read_request(&daemon.project, SESSION, "explicit_search", Some(as_of));
+        let mut request = read_request(&daemon.project, SESSION, surface, Some(as_of));
         if let Some(before) = &before {
             request["before"] = before.clone();
         }
@@ -1187,18 +1240,23 @@ async fn a_matching_read_at_any_snapshot_and_behind_any_position_answers_as_the_
             let before = json!({"created_commit_seq": commit, "object_id": object_id});
             let query = QUERIES[round % QUERIES.len()];
             let asking = SMALL_ASKINGS[round % SMALL_ASKINGS.len()];
-            let found = match plain_rows_behind(daemon, as_of, Some(before.clone())).await {
+            let surface = SURFACES[round % SURFACES.len()];
+            let found = match plain_rows_behind(daemon, surface, as_of, Some(before.clone())).await
+            {
                 Ok(plain) => {
                     let expected = holding_a_term(&plain, query);
                     let first = Some(before.clone());
-                    match matching_rows_behind(daemon, query, as_of, tip, asking, first).await {
+                    match matching_rows_behind(daemon, surface, query, as_of, tip, asking, first)
+                        .await
+                    {
                         Ok(rows) => difference(&expected, &rows),
                         Err(stopped) => Some(stopped),
                     }
                 }
                 Err(state) => {
-                    let request =
+                    let mut request =
                         matching_request(&daemon.project, query, as_of, Some(&before), None);
+                    request["surface"] = json!(surface);
                     let matching = daemon.call(daemon.route, request).await;
                     (matching["state"] != state).then(|| {
                         format!(
