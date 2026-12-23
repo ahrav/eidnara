@@ -1,5 +1,7 @@
+import type { PluginContext } from "../../plugin/types";
 import { getErrorMessage } from "../../shared/error-message";
-import { sessionLog } from "../../shared/logger";
+import { KERNEL_UNSUPPORTED_NOTICE } from "../../shared/host-lifecycle/start-notice";
+import { log, sessionLog } from "../../shared/logger";
 import { resolvedSdkError } from "../../shared/model-suggestion-retry";
 import {
     broadcastLiveNotification,
@@ -7,7 +9,7 @@ import {
     pushNotification,
 } from "../../shared/rpc-notifications";
 import type { SafeTargetOptions } from "../../shared/safe-notification-target";
-import { TimeoutError, withTimeout } from "../../shared/with-timeout";
+import { HOST_SDK_READ_TIMEOUT_MS, TimeoutError, withTimeout } from "../../shared/with-timeout";
 import { isMidTurn } from "./read-session-db";
 
 export interface NotificationParams {
@@ -83,8 +85,41 @@ export interface TuiToast {
     title: string;
     message: string;
     variant: "info" | "warning" | "error" | "success";
-    /** The TUI treats a present `duration` as a per-call override; omitting it applies the configured `toast_duration_ms`. */
+    /** Milliseconds. Left out, Eidnara's TUI applies the configured `toast_duration_ms`, and `showHostToast` gets OpenCode's own default. */
     duration?: number;
+}
+
+/**
+ * Shows `toast` through OpenCode's own API, which also reaches the TUI of a directory that has no
+ * Eidnara RPC server. Answers `false` when the host refused it, and never rejects. A call that
+ * takes too long can still show its toast, so it counts as taken.
+ */
+export async function showHostToast(
+    client: PluginContext["client"],
+    toast: TuiToast,
+): Promise<boolean> {
+    try {
+        // `.then` turns a synchronous throw from a disposed client into a rejection.
+        const answer = await withTimeout(
+            Promise.resolve().then(() => client.tui.showToast({ body: toast })),
+            HOST_SDK_READ_TIMEOUT_MS,
+            "host toast timed out",
+        );
+        return resolvedSdkError(answer) === undefined;
+    } catch (error) {
+        return error instanceof TimeoutError;
+    }
+}
+
+/** Tells the user that this session has no project memory. The text is long, so it stays four times OpenCode's default. */
+export function showKernelRefusal(client: PluginContext["client"]): Promise<boolean> {
+    log.error(`[eidnara] ${KERNEL_UNSUPPORTED_NOTICE}`);
+    return showHostToast(client, {
+        title: "Eidnara memory",
+        message: KERNEL_UNSUPPORTED_NOTICE,
+        variant: "warning",
+        duration: 20_000,
+    });
 }
 
 /** With no `sessionId` the toast reaches only the TUIs connected at the call, through `broadcastLiveNotification`. */

@@ -1125,6 +1125,10 @@ pub fn read_launcher_envelope() -> Result<LauncherEnvelope, LauncherEnvelopeErro
     if std::io::IsTerminal::is_terminal(&std::io::stdin()) {
         return Ok(LauncherEnvelope::empty());
     }
+    // A command whose data root does not resolve refuses that root, so it waits for no envelope.
+    if host_runtime::data_dir_path(None).is_err() {
+        return Ok(LauncherEnvelope::empty());
+    }
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::Builder::new()
         .name("launcher-envelope".to_owned())
@@ -1213,6 +1217,11 @@ fn local_embeddings_from_manifest(
     })
 }
 
+/// Writes the cause of a stable error on standard error, the daemon's log.
+fn log_cause(error: &impl std::fmt::Display) {
+    let _ = writeln!(std::io::stderr(), "eidnara-host serve: {error}");
+}
+
 /// Revalidates startup state and runs the fixed host profile until shutdown.
 ///
 /// The Tokio runtime uses four worker threads. SIGTERM or SIGINT cancels the
@@ -1227,6 +1236,7 @@ pub fn run() -> Result<(), &'static str> {
     // The embedding lane loads its staged files once, in the activation that follows publication; the AWS
     // credential helper runs the running image (`aws_refresh`).
     let store = GenerationStore::open_probe(Some(&root))
+        .inspect_err(log_cause)
         .map_err(|_| "generation store probe failed")?
         .ok_or("generation store is missing")?;
     let generation = store
@@ -1359,6 +1369,7 @@ pub fn run() -> Result<(), &'static str> {
         let result = host_runtime::run(composite, config, shutdown.clone()).await;
         signal_task.abort();
         let _ = signal_task.await;
+        let result = result.inspect_err(log_cause);
         result.map_err(|_| "host runtime exited with an error")
     })
 }

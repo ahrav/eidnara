@@ -162,11 +162,11 @@ pub fn publish_claims(
             Ok(MaterializationEnd::ReachedTarget) => return true,
             Ok(MaterializationEnd::Exhausted) => return false,
             Ok(MaterializationEnd::Blocked(blocked)) => {
-                eprintln!("daemon: memory_reviewer claim catch-up is blocked: {blocked:?}");
+                reportln!("daemon: memory_reviewer claim catch-up is blocked: {blocked:?}");
                 return false;
             }
             Err(error) => {
-                eprintln!("daemon: memory_reviewer claim catch-up failed: {error}");
+                reportln!("daemon: memory_reviewer claim catch-up failed: {error}");
                 return false;
             }
         }
@@ -809,7 +809,7 @@ pub fn select_and_enqueue(
             .map(|(descriptor, _)| descriptor.object_id.clone());
     }
     if next.is_some() && memory.large.insert(scope.project_digest.to_string()) {
-        eprintln!(
+        reportln!(
             "daemon: memory_reviewer selection examines at most {} claim descriptors a pass, fewer where its statements share many terms, and the store holds more; each pass continues where the last one ended",
             walk.bound
         );
@@ -1076,7 +1076,7 @@ pub fn select_and_enqueue(
             )) => break,
             Err(MemoryReviewerJobError::Refused(MemoryReviewerJobRefusal::MetadataQuota)) => {
                 if memory.quota.insert(scope.project_digest.to_string()) {
-                    eprintln!(
+                    reportln!(
                         "daemon: memory_reviewer selection queues no new review for a project: the store's review metadata quota refused the reservation ({MAX_MEMORY_REVIEWER_METADATA_BYTES_PER_PROJECT} bytes a project, {MAX_MEMORY_REVIEWER_METADATA_BYTES_PER_HOST} a host)"
                     );
                 }
@@ -1099,7 +1099,7 @@ pub fn select_and_enqueue(
         ) {
             Ok(_) => {
                 selected.enqueued[candidate.trigger as usize] += 1;
-                eprintln!(
+                reportln!(
                     "daemon: memory_reviewer enqueued job={} trigger={} later={} source={} delivery={}",
                     &reserved.causal_identity[..16.min(reserved.causal_identity.len())],
                     candidate.trigger.as_str(),
@@ -1112,7 +1112,7 @@ pub fn select_and_enqueue(
                     },
                 );
             }
-            Err(MemoryReviewerJobError::Refused(refusal)) => eprintln!(
+            Err(MemoryReviewerJobError::Refused(refusal)) => reportln!(
                 "daemon: memory_reviewer selection left a reserved job unactivated: {refusal}"
             ),
             Err(error) => return Err(CycleError::Ledger(error.to_string())),
@@ -1323,7 +1323,7 @@ pub fn holds_left(
     if left > 0 {
         memory.held.remove(project_digest);
     } else if memory.held.insert(project_digest.to_string()) {
-        eprintln!(
+        reportln!(
             "daemon: memory_reviewer reviews of a project wait: {held} of its pending proposals and {} on the host hold every review hold left; reviews resume when one is settled or its review window ends",
             holds.len()
         );
@@ -1572,7 +1572,7 @@ pub fn apply_proposal(
                         now,
                     )
                 {
-                    eprintln!(
+                    reportln!(
                         "daemon: memory_reviewer kept the review hold of a settled proposal: {error}"
                     );
                 }
@@ -1617,7 +1617,7 @@ pub fn apply_proposal(
                     None => Ok(()),
                 });
         if let Err(error) = released {
-            eprintln!(
+            reportln!(
                 "daemon: memory_reviewer kept the review hold of a settled proposal: {error}"
             );
         }

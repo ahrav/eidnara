@@ -232,6 +232,16 @@ function reportsNativeAuthority(response: Record<string, unknown>): boolean | un
     return isRecord(diagnostics) ? diagnostics.no_fire === "native_authority" : undefined;
 }
 
+/** Whether the daemon composed no project-memory block because it cannot use its Kernel store. */
+function reportsKernelStoreRefused(response: Record<string, unknown>): boolean {
+    const memory = response.project_memory;
+    return (
+        isRecord(memory) &&
+        memory.kind === "withheld" &&
+        memory.state === "unavailable:store_unsupported"
+    );
+}
+
 /** One `transform.boundary` page, newest first and strictly below `before`; `undefined` when malformed or over the page cap. */
 function parseAnchorPage(
     reply: unknown,
@@ -760,6 +770,8 @@ export type TransformPassOutcome =
           /** The daemon's output was published, and `boundary` is the rendered boundary it acknowledged. */
           readonly kind: "applied";
           readonly boundary: TransformBoundary | null | undefined;
+          /** The published output has no project-memory block, since the daemon cannot use its Kernel store. */
+          readonly kernelStoreRefused?: boolean;
       }
     | {
           /** The pass declined or failed; `servedLastApplied` names a fail-open publication. */
@@ -1765,7 +1777,11 @@ export function createTransformSessionClient(
                 state.initialized = true;
                 state.consecutiveFailures = 0;
                 deliveries.applied = appliedDeliveryPassIds;
-                deliveries.outcome = { kind: "applied", boundary: nextBoundary };
+                deliveries.outcome = {
+                    kind: "applied",
+                    boundary: nextBoundary,
+                    ...(reportsKernelStoreRefused(response) ? { kernelStoreRefused: true } : {}),
+                };
                 applyLap();
             } catch (error) {
                 applyLap("failed=true");

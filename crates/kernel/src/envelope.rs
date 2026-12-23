@@ -16,7 +16,7 @@ use std::time::Instant;
 use super::admission::{AdmissionKey, StoredAdmission};
 use super::open::AcquireLimit;
 use super::redaction::{RedactedField, clear_owner, clear_owner_kind, identity, record, redact};
-use super::{KernelError, KernelStore, map_sqlite};
+use super::{KernelError, KernelStore, map_sqlite, map_sqlite_to_io};
 use crate::CachedSql;
 use crate::current_time_ms;
 
@@ -447,7 +447,7 @@ impl Envelope<'_> {
                 |_| Ok(()),
             )
             .optional()
-            .map_err(|_| KernelError::Io)
+            .map_err(map_sqlite_to_io)
             .map(|row| row.is_some())
     }
 
@@ -798,7 +798,7 @@ impl Envelope<'_> {
                     AND r.source_kind=?4 AND r.domain_id=?5 AND o.scope_id IS ?6
                   ORDER BY o.created_commit_seq, o.object_id",
             )
-            .map_err(|_| KernelError::Io)?;
+            .map_err(map_sqlite_to_io)?;
         statement
             .query_map(
                 params![
@@ -811,9 +811,9 @@ impl Envelope<'_> {
                 ],
                 |row| row.get::<_, String>(0),
             )
-            .map_err(|_| KernelError::Io)?
+            .map_err(map_sqlite_to_io)?
             .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(|_| KernelError::Io)
+            .map_err(map_sqlite_to_io)
     }
 
     /// The receipt `KernelStore::commit` would replay for `intent` instead of

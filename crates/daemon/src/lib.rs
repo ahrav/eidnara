@@ -1,7 +1,7 @@
 //! `Handler` owns the primary host lifecycle, transforms already-decoded wire items, and persists per-session state in the single-writer `memory-store`.
 
-// `deny(unsafe_code)` permits the scoped `allow`s in `vector_mapped`, which maps a pinned layer's int8 codes for the candidate scan, and in `process_memory`, which calls glibc `mallinfo2`, `mallopt`, and `malloc_trim`.
-#![deny(unsafe_code)]
+// `deny(unsafe_code)` permits the scoped `allow`s in `vector_mapped`, which maps a pinned layer's int8 codes for the candidate scan, and in `process_memory`, which calls glibc `mallinfo2`, `mallopt`, and `malloc_trim`. The print lints take no `allow` outside tests: a report goes through `reportln!`, since a print that the log refuses panics its task.
+#![deny(unsafe_code, clippy::print_stderr, clippy::print_stdout)]
 
 pub mod attestation_verifier;
 mod block_order;
@@ -2770,10 +2770,10 @@ impl NativeOutputStore {
         if retained_bytes > self.max_entry_retained_bytes
             || retained_bytes > self.max_retained_bytes
         {
-            eprintln!(
+            reportln! {
                 "native-output-store refused_store session={session_id} byte_charge={retained_bytes} entry_cap={} total_budget={}",
                 self.max_entry_retained_bytes, self.max_retained_bytes,
-            );
+            }
             return (
                 NativeStoreOutcome {
                     refused: 1,
@@ -2792,10 +2792,10 @@ impl NativeOutputStore {
             };
             if let Some(entry) = self.sessions.remove(&oldest) {
                 self.retained_bytes = self.retained_bytes.saturating_sub(entry.retained_bytes);
-                eprintln!(
+                reportln! {
                     "native-output-store evicted session={oldest} byte_charge={} retained_bytes={} total_budget={}",
                     entry.retained_bytes, self.retained_bytes, self.max_retained_bytes,
-                );
+                }
                 disposed.push(entry);
             }
             evicted += 1;
@@ -4494,7 +4494,7 @@ impl HandlerCore {
         claim_sources_paused: Arc<std::sync::atomic::AtomicBool>,
     ) -> Option<Arc<search_lifecycle_owner::SearchLifecycleOwner>> {
         let Some(home) = sqlite_store_data_home(sqlite_path) else {
-            eprintln!("daemon: search stays unavailable: the store path is not under a data home");
+            reportln!("daemon: search stays unavailable: the store path is not under a data home");
             return None;
         };
         let (Ok(store), Some(local_embeddings)) = (kernel.kernel_store(), local_embeddings) else {
@@ -4510,7 +4510,7 @@ impl HandlerCore {
         if let Err(refusal) = projection_admission::AdmissionInputs::read(home)
             && !matches!(refusal, projection_admission::InputRefusal::Missing(_))
         {
-            eprintln!("daemon: search admission record refused: {refusal}");
+            reportln!("daemon: search admission record refused: {refusal}");
         }
         // The owner runs the claim consumer from here on, so its lag counts toward a read's freshness.
         kernel.set_claims_feed_search();
@@ -4922,7 +4922,7 @@ impl HandlerCore {
         let line = format!(
             "transform_page_collection_discarded session={session_id} staged_pages={staged_pages} trigger={trigger}"
         );
-        eprintln!("daemon: {line}");
+        reportln!("daemon: {line}");
         #[cfg(test)]
         self.transform_page_discard_logs
             .lock()
@@ -5741,7 +5741,7 @@ impl HandlerCore {
                     }
                     .await;
                     if let Err(e) = result {
-                        eprintln!("daemon: history_summarizer reattach failed for {session_id}: {e}");
+                        reportln!("daemon: history_summarizer reattach failed for {session_id}: {e}");
                         if history_summarizer::is_chunk_failure(&e) {
                             record_history_summarizer_chunk_failure(
                                 &store,
@@ -5800,7 +5800,7 @@ impl HandlerCore {
                         Err(error) => Err(error.to_string()),
                     };
                     if let Err(e) = result {
-                        eprintln!(
+                        reportln!(
                             "daemon: history_summarizer restart recovery failed for {session_id}: {e}"
                         );
                     }
@@ -5930,7 +5930,7 @@ impl HandlerCore {
         ) {
             Ok(Some(archived)) => {
                 self.cancel_history_summarizer_work(&parsed.session_id);
-                eprintln!(
+                reportln!(
                     "daemon: history_summarizer archived session={} range={}..={} sequence={} cause={:?}",
                     parsed.session_id,
                     archived.cut.start,
@@ -5944,7 +5944,7 @@ impl HandlerCore {
                 });
             }
             Ok(None) => {}
-            Err(error) => eprintln!(
+            Err(error) => reportln!(
                 "daemon: history_summarizer archive failed session={}: {error}",
                 parsed.session_id
             ),
@@ -6000,7 +6000,7 @@ impl HandlerCore {
             Ok(ordinal) if ordinal > 0 => Some(ordinal as u64),
             Ok(_) | Err(_) if loaded.meta.ordinal_continuation_base.is_some() => {
                 let detail = "continued_ordinal_offset_missing";
-                eprintln!(
+                reportln!(
                     "daemon: aborting history_summarizer trigger for {}: {detail}",
                     parsed.session_id
                 );
@@ -6046,7 +6046,7 @@ impl HandlerCore {
             .then(|| {
                 history_summarizer_archive::persisted_mids(&store, &parsed.session_id, projection)
                     .inspect_err(|error| {
-                        eprintln!(
+                        reportln!(
                             "daemon: history_summarizer forced-cut identity read failed session={}: {error}",
                             parsed.session_id
                         );
@@ -6778,12 +6778,12 @@ impl HandlerCore {
             let result = Self::execute_history_summarizer_firing_task(factory, task).await;
             match result {
                 Ok(outcome) => {
-                    eprintln!(
+                    reportln!(
                         "daemon: history_summarizer firing finished for {session_id}: {outcome:?}"
                     )
                 }
                 Err(e) => {
-                    eprintln!("daemon: history_summarizer firing failed for {session_id}: {e}")
+                    reportln!("daemon: history_summarizer firing failed for {session_id}: {e}")
                 }
             }
         });
@@ -12511,7 +12511,7 @@ impl HandlerCore {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         if sessions.insert(session_id.to_string()) {
-            eprintln!(
+            reportln!(
                 "daemon: {tool} {action} facade mutation omitted command_id for session {session_id}; accepting for transport compatibility"
             );
         }
@@ -14101,7 +14101,7 @@ impl CompositeComponent for Handler {
                         .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
                 }
                 Err(error) => {
-                    eprintln!("daemon: search maintenance did not drain at shutdown: {error}");
+                    reportln!("daemon: search maintenance did not drain at shutdown: {error}");
                     unresolved = Some(error);
                 }
             }
@@ -16741,7 +16741,7 @@ fn emit_pass_timing(
         timings.response_meta_encode = response_meta_encode_ms;
         timings.response_size_account = response_size_account_ms;
         timings.response_splice = response_splice_ms;
-        eprintln!(
+        reportln!(
             "{}",
             transform::format_pass_timing_line(
                 session_id,
@@ -18965,7 +18965,7 @@ fn record_history_summarizer_chunk_failure(
         let (loaded, stored) = match loaded {
             Ok(loaded) => loaded,
             Err(error) => {
-                eprintln!(
+                reportln!(
                     "daemon: history_summarizer chunk failure count not recorded for {session_id}: {error}"
                 );
                 return;
@@ -18990,7 +18990,7 @@ fn record_history_summarizer_chunk_failure(
             Ok(_) => return,
             Err(MemoryStoreError::CasConflict { .. }) if attempt == 0 => continue,
             Err(error) => {
-                eprintln!(
+                reportln!(
                     "daemon: history_summarizer chunk failure count not recorded for {session_id}: {error}"
                 );
                 return;
@@ -26805,9 +26805,7 @@ mod tests {
             "quote":"Use port 4321 for staging.","speaker":"user",
         }]})
         .to_string();
-        store
-            .prepare_memory_capture(&key, &job.job_id, &legacy)
-            .unwrap();
+        store.prepare_memory_capture(job.row(), &legacy).unwrap();
         let next = json!({"method":"memory.capture.next","session_id":"ses","model":"custom-native/model"});
         assert_eq!(
             tool_body(
@@ -27217,8 +27215,7 @@ mod tests {
         let frozen = jobs.iter().find(|job| job.message_id == "frozen").unwrap();
         store
             .prepare_memory_capture(
-                project_key,
-                &frozen.job_id,
+                frozen.row(),
                 &json!({"version":3,"model":"custom-native/model","existing":[],"memories":[]})
                     .to_string(),
             )
@@ -27372,8 +27369,7 @@ mod tests {
         let frozen = jobs.iter().find(|job| job.message_id == "frozen").unwrap();
         store
             .prepare_memory_capture(
-                project_key,
-                &frozen.job_id,
+                frozen.row(),
                 &json!({"version":3,"model":"custom-native/model","existing":[],"memories":[]})
                     .to_string(),
             )
@@ -27560,8 +27556,7 @@ mod tests {
             .unwrap();
         store
             .prepare_memory_capture(
-                project_key,
-                &frozen.job_id,
+                frozen.row(),
                 &json!({"version":3,"model":"custom-native/model","existing":[],"memories":[]})
                     .to_string(),
             )
@@ -27854,7 +27849,7 @@ mod tests {
         for _ in 0..6 {
             assert!(
                 store
-                    .begin_memory_capture_attempt(project_key, &veteran.job_id, now_ms())
+                    .begin_memory_capture_attempt(veteran.row(), now_ms())
                     .unwrap()
             );
         }
@@ -28268,14 +28263,7 @@ mod tests {
             .unwrap();
         for _ in 0..2 {
             store
-                .fail_memory_capture(
-                    project_key,
-                    &failed.job_id,
-                    "model_failed",
-                    now_ms(),
-                    true,
-                    now_ms(),
-                )
+                .fail_memory_capture(failed.row(), "model_failed", now_ms(), true, now_ms())
                 .unwrap();
         }
         let next = json!({"method":"memory.capture.next","session_id":"ses"});
@@ -28325,8 +28313,7 @@ mod tests {
             .unwrap();
         store
             .prepare_memory_capture(
-                project_key,
-                &frozen.job_id,
+                frozen.row(),
                 &json!({"version":3,"model":"custom-native/model","existing":[],"memories":[]})
                     .to_string(),
             )
@@ -47122,11 +47109,11 @@ mod release_contract_tests {
     fn rust_embedding_decodes_to_the_canonical_contract_and_digest() {
         assert_eq!(
             release_contract::release_contract_sha256(),
-            "4b7e3ca844164f6fd9a933a2b533eecd6d4b6d0e33a9f899c77f2dae45a3aab1"
+            "f5ac7a0600783fedd0196bd6495e4f4723c6b38348af9ba5600ec7a0efb56744"
         );
         assert_eq!(
             production_inputs::production_inputs_lock_sha256(),
-            "6be38b8250c5e149d37addd9181085e155863b68d0192b4b57e46bf6ddc910c7"
+            "4c28c8a8e133ef9b3c45b31e9f39720d5768cc1f71b254323f350b760b30ce2b"
         );
         let contract = contract();
         assert_eq!(contract["schema"], json!("eidnara.host-release/v1"));
@@ -47417,3 +47404,7 @@ mod release_contract_tests {
         ));
     }
 }
+
+// Brings `reportln!` into scope in every module of the crate.
+#[macro_use(reportln)]
+extern crate host_runtime;

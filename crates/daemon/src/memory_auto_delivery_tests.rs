@@ -2011,21 +2011,20 @@ async fn the_host_memory_tool_cannot_retire_a_user_statement() {
         refused["state"]["reason"], "admission_policy",
         "the statement record is explicit user text: {refused}"
     );
+    let supersede = json!({"op": "supersede_decision", "replaced_object_id": user, "spec": {
+        "decision_id": "dec-revised",
+        "object_id": "mem-revised",
+        "domain_id": "memory",
+        "decision_kind": "PROJECT_RULES",
+        "payload": {"summary": "Use npm for installs.", "rationale": ""},
+        "source_id": "memory_capture",
+        "source_revision": 2,
+    }});
     let revise = kernel_route_fixtures::commit_request(
         &project,
         "s1",
         "revise-user",
-        vec![
-            json!({"op": "supersede_decision", "replaced_object_id": user, "spec": {
-                "decision_id": "dec-revised",
-                "object_id": "mem-revised",
-                "domain_id": "memory",
-                "decision_kind": "PROJECT_RULES",
-                "payload": {"summary": "Use npm for installs.", "rationale": ""},
-                "source_id": "memory_capture",
-                "source_revision": 2,
-            }}),
-        ],
+        vec![supersede.clone()],
         Vec::new(),
     );
     let refused = body(
@@ -2034,6 +2033,25 @@ async fn the_host_memory_tool_cannot_retire_a_user_statement() {
             .await,
     );
     assert_eq!(refused["state"]["reason"], "admission_policy", "{refused}");
+    // The route answers the same under `user`, the source kind of the user's command.
+    for (key, operation) in [
+        (
+            "retire-as-user",
+            json!({"op": "retire_decision", "object_id": user}),
+        ),
+        ("revise-as-user", supersede),
+        (
+            "retire-approval-as-user",
+            json!({"op": "retire_decision", "object_id": approval}),
+        ),
+    ] {
+        let refused = commit_as(&handler, &project, ("user", None), key, operation, false).await;
+        assert_eq!(
+            refused["state"],
+            json!({"kind": "invalid", "reason": "admission_policy"}),
+            "{key}: {refused}"
+        );
+    }
     let allowed = body(
         handler
             .dispatch_value_for_test(test_route(FIRST), retire("retire-assistant", &assistant))
@@ -2063,16 +2081,308 @@ async fn the_host_memory_tool_cannot_retire_a_user_statement() {
             )
             .await,
     );
-    assert_eq!(rejected["state"]["kind"], "available", "{rejected}");
-    let refused = body(
-        handler
-            .dispatch_value_for_test(test_route(FIRST), retire("retire-rejected", &user))
-            .await,
-    );
     assert_eq!(
-        refused["state"]["reason"], "admission_policy",
-        "a disposition that drops the approval leaves the statement protected: {refused}"
+        rejected["state"],
+        json!({"kind": "invalid", "reason": "admission_policy"}),
+        "{rejected}"
     );
+}
+
+/// The route's five disposition events, each with the disposition it leaves.
+const DISPOSITIONS: [(&str, &str); 5] = [
+    ("mark_stale", "stale"),
+    ("mark_disputed", "disputed"),
+    ("explicit_reject", "rejected"),
+    ("contradict", "contradicted"),
+    ("quarantine", "quarantined"),
+];
+
+/// Captures [`PNPM`] in `s1` as the user's own statement and returns the
+/// memory's object id.
+async fn state_pnpm(handler: &Handler, project: &Path) -> String {
+    capture(handler, FIRST, "s1", &[("m1", "user", PNPM)], |_, _| {
+        vec![fact(PNPM)]
+    })
+    .await;
+    memory_id(handler, project, &stated(PNPM))
+}
+
+/// `event` on `object_id`, with a repository reference where the event takes
+/// evidence.
+fn disposition_of(object_id: &str, event: &str) -> Value {
+    let mut operation = json!({"op": "disposition", "object_id": object_id, "event": event});
+    if matches!(event, "mark_disputed" | "contradict") {
+        operation["evidence_ref"] = json!({"path": "a", "git_object_id": "0".repeat(40)});
+    }
+    operation
+}
+
+/// The answer to `operation`, sent under a source kind and the taint class it
+/// asserts, as a preview or as a commit.
+async fn commit_as(
+    handler: &Handler,
+    project: &Path,
+    (source_kind, asserted_taint): (&str, Option<&str>),
+    key: &str,
+    operation: Value,
+    preview: bool,
+) -> Value {
+    let mut request =
+        kernel_route_fixtures::commit_request(project, "s1", key, vec![operation], Vec::new());
+    request["source_kind"] = json!(source_kind);
+    request["asserted_taint_class"] = json!(asserted_taint);
+    request["preview"] = json!(preview);
+    body(
+        handler
+            .dispatch_value_for_test(test_route(FIRST), request)
+            .await,
+    )
+}
+
+/// A disposition whose reporter's taint is not the user's is refused on the
+/// user's statement and on the record that approves it: each event, under each
+/// source kind of a model and under `user` with a lower class asserted, as a
+/// preview, as a commit and as that commit sent again, and also where it cites
+/// live evidence the caller wrote or an unknown evidence id, or stands behind a
+/// disposition on an agent's note in one request. The Kernel's rows, the next
+/// session's block and explicit search stay as they were.
+#[tokio::test]
+async fn a_models_disposition_is_refused_on_a_user_statement_and_on_the_record_that_approves_it() {
+    const ASSISTANT: (&str, Option<&str>) = ("assistant", None);
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let statement = state_pnpm(&handler, &project).await;
+    let approval = statement.replacen("mem_", "stm_", 1);
+    assert_eq!(live_statement_records(&handler, &project), [stated(PNPM)]);
+
+    let text = b"The repository installs with npm.";
+    let mut begin = kernel_route_fixtures::ingest_begin_request(&project, "s1", "model-1", text, 1);
+    begin["request"]["source_kind"] = json!("assistant");
+    begin["request"]["domain_id"] = json!("memory");
+    begin["request"]["provenance"] = Value::Null;
+    for request in [
+        begin,
+        kernel_route_fixtures::ingest_page_request(&project, "s1", "model-1", 0, text),
+        kernel_route_fixtures::ingest_finish_request(&project, "s1", "model-1"),
+    ] {
+        let answer = body(
+            handler
+                .dispatch_value_for_test(test_route(FIRST), request)
+                .await,
+        );
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    }
+    let note = json!({"op": "insert_decision", "spec": {
+        "decision_id": "dec-note",
+        "object_id": "mem-note",
+        "domain_id": "memory",
+        "decision_kind": "PROJECT_RULES",
+        "evidence_id": "evidence-model-1",
+        "payload": {"summary": "The repository installs with npm.", "rationale": ""},
+        "source_id": "eidnara_memory",
+        "source_revision": 1,
+    }});
+    let noted = commit_as(&handler, &project, ASSISTANT, "note", note, false).await;
+    assert_eq!(noted["state"]["kind"], "available", "{noted}");
+    let citing = |object_id: &str, evidence_id: &str| json!({"op": "disposition", "object_id": object_id, "event": "contradict", "evidence_id": evidence_id});
+    let usable = commit_as(
+        &handler,
+        &project,
+        ASSISTANT,
+        "usable",
+        citing("mem-note", "evidence-model-1"),
+        true,
+    )
+    .await;
+    assert_eq!(
+        usable["state"]["kind"], "available",
+        "a dispute may cite the evidence: {usable}"
+    );
+
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let written = || -> (Vec<Vec<rusqlite::types::Value>>, i64, i64) {
+        let connection = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+        let mut select = connection
+            .prepare(
+                "SELECT * FROM admission_decisions
+                  WHERE subject_object_id IN (?1, ?2) ORDER BY commit_seq, admission_decision_id",
+            )
+            .unwrap();
+        let columns = select.column_count();
+        let rows = select
+            .query_map([&statement, &approval], |row| {
+                (0..columns).map(|column| row.get(column)).collect()
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let count = |table: &str| {
+            connection
+                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+                    row.get(0)
+                })
+                .unwrap()
+        };
+        (rows, count("commit_log"), count("operation_receipts"))
+    };
+    let served = async || {
+        (
+            project_memory_block(&serve(&handler, THIRD, "s3").await),
+            explicit_search(&handler, (THIRD, "s3"), &project).await,
+        )
+    };
+    let served_before = served().await;
+    assert!(
+        served_before
+            .0
+            .as_ref()
+            .is_some_and(|block| block.contains(&stated(PNPM))),
+        "{served_before:?}"
+    );
+    let visible = (stated(PNPM), "visible".to_string());
+    assert!(served_before.1.contains(&visible), "{served_before:?}");
+    let written_before = written();
+    assert_eq!(written_before.0.len(), 2, "{written_before:?}");
+
+    for reporter in [
+        ASSISTANT,
+        ("model", None),
+        ("memory_classifier", None),
+        ("user", Some("assistant_inference")),
+        ("user", Some("memory_classifier_inference")),
+        ("user", Some("personal")),
+        ("user", Some("unclassifiable")),
+    ] {
+        for subject in [&statement, &approval] {
+            let operations = DISPOSITIONS
+                .iter()
+                .map(|(event, _)| disposition_of(subject, event))
+                .chain(["evidence-model-1", "evidence-unknown"].map(|id| citing(subject, id)));
+            for (index, operation) in operations.enumerate() {
+                let key = format!("{}-{subject}-{index}", reporter.0);
+                for preview in [true, false, false] {
+                    let refused = commit_as(
+                        &handler,
+                        &project,
+                        reporter,
+                        &key,
+                        operation.clone(),
+                        preview,
+                    )
+                    .await;
+                    assert_eq!(
+                        refused["state"],
+                        json!({"kind": "invalid", "reason": "admission_policy"}),
+                        "{reporter:?} {operation} preview={preview}: {refused}"
+                    );
+                }
+            }
+        }
+    }
+    // Alone, the first operation is the preview `usable` holds available; the statement behind it is refused. The fixture sends under `assistant`.
+    for preview in [true, false] {
+        let operations = vec![
+            citing("mem-note", "evidence-model-1"),
+            disposition_of(&statement, "mark_stale"),
+        ];
+        let mut request = kernel_route_fixtures::commit_request(
+            &project,
+            "s1",
+            "behind-the-note",
+            operations,
+            Vec::new(),
+        );
+        request["preview"] = json!(preview);
+        let behind = body(
+            handler
+                .dispatch_value_for_test(test_route(FIRST), request)
+                .await,
+        );
+        assert_eq!(
+            behind["state"],
+            json!({"kind": "invalid", "reason": "admission_policy"}),
+            "behind the note, preview={preview}: {behind}"
+        );
+    }
+    assert_eq!(written(), written_before);
+    assert_eq!(served().await, served_before);
+}
+
+/// Each event is applied under `user`, the source kind the user's command
+/// sends, on the user's statement, on the record that approves it under `user`
+/// asserting `user_inferred`, the class that kind derives, and on an
+/// agent's note under `assistant`, under `memory_classifier` and under `user`
+/// asserting `personal`; the stored row is read, and a recorded identity is
+/// answered from its receipt ahead of the refusal. Behind the user's own event
+/// the statement and the record that approves it still take no dispute and no
+/// retirement from a model.
+#[tokio::test]
+async fn a_disposition_is_applied_for_the_user_and_for_a_model_on_an_agents_note() {
+    const ASSISTANT: (&str, Option<&str>) = ("assistant", None);
+    for (event, disposition) in DISPOSITIONS {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        let statement = state_pnpm(&handler, &project).await;
+        let approval = statement.replacen("mem_", "stm_", 1);
+        let notes = ["mem-agent", "mem-classifier", "mem-personal"]
+            .map(|id| (id, "The repository installs with npm."));
+        write_agent_notes(&handler, &project, notes).await;
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let database = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+        for (reporter, subject) in [
+            (("user", None), statement.as_str()),
+            (("user", Some("user_inferred")), approval.as_str()),
+            (ASSISTANT, "mem-agent"),
+            (("memory_classifier", None), "mem-classifier"),
+            (("user", Some("personal")), "mem-personal"),
+        ] {
+            for (preview, results) in [(true, "previews"), (false, "dispositions")] {
+                let operation = disposition_of(subject, event);
+                let applied =
+                    commit_as(&handler, &project, reporter, subject, operation, preview).await;
+                assert_eq!(applied["state"]["kind"], "available", "{applied}");
+                let result = &applied[results][0];
+                assert_eq!(result["disposition"], disposition, "{applied}");
+                assert_eq!(result["denied"], false, "{applied}");
+            }
+            let stored: (String, String) = database
+                .query_row(
+                    "SELECT event_kind, disposition FROM admission_decisions
+                      WHERE subject_object_id = ?1
+                      ORDER BY commit_seq DESC, admission_decision_id DESC LIMIT 1",
+                    [subject],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!(stored, (event.to_string(), disposition.to_string()));
+        }
+        for preview in [true, false] {
+            let operation = disposition_of(&statement, event);
+            let replayed = commit_as(
+                &handler, &project, ASSISTANT, &statement, operation, preview,
+            )
+            .await;
+            assert_eq!(
+                replayed["receipt"]["replayed"], true,
+                "a recorded identity is answered ahead of the refusal: {replayed}"
+            );
+        }
+        for subject in [&statement, &approval] {
+            for (key, operation) in [
+                ("dispute", disposition_of(subject, "mark_disputed")),
+                (
+                    "retire",
+                    json!({"op": "retire_decision", "object_id": subject}),
+                ),
+            ] {
+                let key = format!("{key}-{subject}");
+                let refused =
+                    commit_as(&handler, &project, ASSISTANT, &key, operation, false).await;
+                assert_eq!(
+                    refused["state"]["reason"], "admission_policy",
+                    "{key} behind the user's {event}: {refused}"
+                );
+            }
+        }
+    }
 }
 
 #[tokio::test]
@@ -2653,13 +2963,10 @@ async fn a_later_source_is_issued_in_the_next_drain_while_refused_plans_wait() {
             .map(|(id, text)| (id.as_str(), "user", text.as_str()))
             .collect();
         for job in enqueue(&handler, FIRST, "s1", &messages).await {
-            assert!(
-                store
-                    .begin_memory_capture_attempt(&digest, &job, 0)
-                    .unwrap()
-            );
+            let row = store.capture_row_for_test(&digest, &job);
+            assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
             let frozen = store
-                .prepare_memory_capture(&digest, &job, r#"{"version":0}"#)
+                .prepare_memory_capture(row, r#"{"version":0}"#)
                 .unwrap();
             assert!(frozen.is_some(), "the plan is frozen");
             plans.push(job);
@@ -3006,9 +3313,10 @@ async fn a_source_extracted_without_stored_rows_names_an_approved_copy_and_adds_
     )
     .await;
     for job in &jobs {
+        let row = store.capture_row_for_test(&digest, job);
         for _ in 0..2 {
             store
-                .fail_memory_capture(&digest, job, "model_failed", 0, true, now_ms())
+                .fail_memory_capture(row, "model_failed", 0, true, now_ms())
                 .unwrap();
         }
     }
@@ -3078,9 +3386,10 @@ async fn report_extracted_without_stored_rows(failure: &str) -> (Vec<(String, St
 
     let report = format!("{STAGING}:\n```log\n{failure}\n```");
     let jobs = enqueue(&handler, SECOND, "s2", &[("m2", "assistant", &report)]).await;
+    let row = store.capture_row_for_test(&digest, &jobs[0]);
     for _ in 0..2 {
         store
-            .fail_memory_capture(&digest, &jobs[0], "model_failed", 0, true, now_ms())
+            .fail_memory_capture(row, "model_failed", 0, true, now_ms())
             .unwrap();
     }
     let (bare, prompt) = issue(&handler, SECOND, "s2").await;
@@ -3224,14 +3533,10 @@ async fn a_held_kernel_writer_costs_one_allowance_and_the_drain_still_issues_sou
     let jobs = enqueue(&handler, FIRST, "s1", &messages).await;
     let mut plans = Vec::new();
     for (job, (_, text)) in jobs.iter().zip(&statements) {
-        assert!(store.begin_memory_capture_attempt(&digest, job, 0).unwrap());
+        let row = store.capture_row_for_test(&digest, job);
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
         let plan = statement_plan(text);
-        assert!(
-            store
-                .prepare_memory_capture(&digest, job, &plan)
-                .unwrap()
-                .is_some()
-        );
+        assert!(store.prepare_memory_capture(row, &plan).unwrap().is_some());
         plans.push(plan);
     }
     enqueue(
@@ -3300,14 +3605,10 @@ async fn a_held_capture_gate_leaves_the_plan_as_it_was_and_the_drain_still_issue
         .to_owned();
     let jobs = enqueue(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
     let job = jobs[0].as_str();
-    assert!(store.begin_memory_capture_attempt(&digest, job, 0).unwrap());
+    let row = store.capture_row_for_test(&digest, job);
+    assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
     let plan = statement_plan(THURSDAY);
-    assert!(
-        store
-            .prepare_memory_capture(&digest, job, &plan)
-            .unwrap()
-            .is_some()
-    );
+    assert!(store.prepare_memory_capture(row, &plan).unwrap().is_some());
     enqueue(
         &handler,
         SECOND,
@@ -4684,9 +4985,10 @@ async fn enqueue_after_failures(
         .digest()
         .to_owned();
     let jobs = enqueue(handler, channel, session, &[message]).await;
+    let row = store.capture_row_for_test(&digest, &jobs[0]);
     for _ in 0..failures {
         store
-            .fail_memory_capture(&digest, &jobs[0], "model_failed", 0, true, now_ms())
+            .fail_memory_capture(row, "model_failed", 0, true, now_ms())
             .unwrap();
     }
     jobs.into_iter().next().unwrap()
@@ -11010,10 +11312,11 @@ async fn a_plan_of_another_version_is_refused_unless_its_commit_is_already_made(
         .to_string()
     };
     for (job, text) in jobs.iter().zip([instruction, committed]) {
-        assert!(store.begin_memory_capture_attempt(&digest, job, 0).unwrap());
+        let row = store.capture_row_for_test(&digest, job);
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
         assert!(
             store
-                .prepare_memory_capture(&digest, job, &plan(text))
+                .prepare_memory_capture(row, &plan(text))
                 .unwrap()
                 .is_some()
         );
@@ -11117,7 +11420,8 @@ async fn a_plan_the_kernel_refuses_spends_a_dispatch_per_commit_and_is_abandoned
         .to_owned();
     let jobs = enqueue(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
     let job = jobs[0].as_str();
-    assert!(store.begin_memory_capture_attempt(&digest, job, 0).unwrap());
+    let row = store.capture_row_for_test(&digest, job);
+    assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
     let plan = json!({"version": 3, "model": "test/model", "memories": [{
         "category": "PROJECT_RULES",
         "content": stated(THURSDAY),
@@ -11126,12 +11430,7 @@ async fn a_plan_the_kernel_refuses_spends_a_dispatch_per_commit_and_is_abandoned
         "replaces": "mem_never_offered",
     }]})
     .to_string();
-    assert!(
-        store
-            .prepare_memory_capture(&digest, job, &plan)
-            .unwrap()
-            .is_some()
-    );
+    assert!(store.prepare_memory_capture(row, &plan).unwrap().is_some());
     let next = json!({"method": "memory.capture.next", "session_id": "s1", "model": "custom-native/model"});
     let drain_once = || async {
         body(
@@ -14981,4 +15280,237 @@ async fn a_sentence_that_opens_with_the_relayed_labels_words_keeps_its_contest()
         "{:?}",
         rule.3
     );
+}
+
+/// Queues a user message as a run of the daemon took it `ago_ms` ago.
+fn enqueue_ago(
+    store: &MemoryStore,
+    project: &Path,
+    (harness, session_id, message_id): (&str, &str, &str),
+    text: &str,
+    ago_ms: i64,
+) {
+    let binding = kernel_routes::ProjectBinding::new(project);
+    let source = memory_store::memory_capture::CaptureSource {
+        project: binding.digest(),
+        harness,
+        session_id,
+        message_id,
+        role: "user",
+        text,
+    };
+    let queued = store
+        .enqueue_memory_capture(source, now_ms() - ago_ms)
+        .unwrap();
+    assert!(
+        matches!(
+            queued,
+            memory_store::memory_capture::CaptureEnqueue::Accepted { .. }
+        ),
+        "{queued:?}"
+    );
+}
+
+async fn delete_session(handler: &Handler, channel: u16, session: &str) {
+    let request = json!({"method": "session.delete", "session_id": session});
+    let deleted = handler
+        .core
+        .handle_session_delete_value(test_route(channel), &request)
+        .await;
+    assert_eq!(body(deleted)["ok"], true);
+}
+
+/// Submits the answer to a leased extraction: each message is quoted whole, and
+/// contests the stored memories whose text holds `contested`.
+async fn submit_extraction(
+    handler: &Handler,
+    channel: u16,
+    session: &str,
+    work: &Value,
+    contested: &str,
+) -> Value {
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let contests = ids_containing(prompt["existing_memories"].as_array().unwrap(), contested);
+    let decisions: Vec<Value> = prompt["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|message| {
+            let mut memory = json!({
+                "category": "PROJECT_RULES",
+                "content": "A project fact.",
+                "quote": message["text"],
+                "speaker": "user",
+            });
+            if !contests.is_empty() {
+                memory["contests"] = json!(contests);
+            }
+            json!({"message_id": message["id"], "memories": [memory]})
+        })
+        .collect();
+    let submission = json!({
+        "method": "memory.capture.submit",
+        "session_id": session,
+        "lease": work["lease"],
+        "model": work["model"],
+        "output": json!({"version": 1, "decisions": decisions}).to_string(),
+    });
+    body(
+        handler
+            .handle_native_capture_submit(test_route(channel), &submission)
+            .await,
+    )
+}
+
+/// [`submit_extraction`] for an answer the daemon processes.
+async fn answer_extraction(
+    handler: &Handler,
+    channel: u16,
+    session: &str,
+    work: &Value,
+    contested: &str,
+) {
+    let settled = submit_extraction(handler, channel, session, work, contested).await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+}
+
+/// Another session has leased a source when the source's session is deleted and
+/// its message offered again. The answer is about the deleted row: it stores
+/// nothing and leaves the new row queued, and that row's own extraction stores
+/// the message once.
+#[tokio::test]
+async fn an_answer_for_a_deleted_source_leaves_the_row_its_message_got_again() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let message = [("m1", "user", THURSDAY)];
+    let first = enqueue(&handler, FIRST, "s1", &message).await;
+    let (work, _) = issue(&handler, SECOND, "s2").await;
+    delete_session(&handler, FIRST, "s1").await;
+    let second = enqueue(&handler, FIRST, "s1", &message).await;
+    assert_eq!(second, first, "one message has one job id");
+
+    answer_extraction(&handler, SECOND, "s2", &work, "no stored memory").await;
+    let rows = memory_rows(&handler, &project);
+    assert!(rows.is_empty(), "{rows:?}");
+    let digest = kernel_routes::ProjectBinding::new(&project)
+        .digest()
+        .to_owned();
+    assert_eq!(store.memory_capture_status(&digest).unwrap().pending, 1);
+
+    let (work, _) = issue(&handler, SECOND, "s2").await;
+    answer_extraction(&handler, SECOND, "s2", &work, "no stored memory").await;
+    assert_eq!(
+        live_statement_records(&handler, &project),
+        [stated(THURSDAY)]
+    );
+}
+
+/// The row of a read source leaves the queue with no word to the held readings,
+/// as when it expires and its identity is pruned. Its message offered again has
+/// the old job id and is read again. The reading of a source that waited beside
+/// it is kept.
+#[tokio::test]
+async fn a_message_queued_again_is_read_again() {
+    let config = DaemonConfig {
+        statement_reading: crate::config::StatementReadingConfig {
+            enabled: true,
+            ..Default::default()
+        },
+        ..capture_config()
+    };
+    let (handler, store, _dir, _project) = delivery_handler(config).await;
+    let messages = [("m1", "user", THURSDAY), ("m2", "user", PNPM)];
+    enqueue(&handler, FIRST, "s1", &messages).await;
+    // Answers the next work, a reading, and returns the message it reads.
+    let read = async || -> String {
+        let (work, prompt) = issue(&handler, FIRST, "s1").await;
+        assert_eq!(
+            work["system"],
+            crate::memory_capture::STATEMENT_READING_SYSTEM_PROMPT
+        );
+        let submission = json!({
+            "method": "memory.capture.submit",
+            "session_id": "s1",
+            "lease": work["lease"],
+            "model": work["model"],
+            "output": json!({"statements": []}).to_string(),
+        });
+        let settled = body(
+            handler
+                .handle_native_capture_submit(test_route(FIRST), &submission)
+                .await,
+        );
+        assert_eq!(settled["state"], "processed", "{settled}");
+        prompt["message"].as_str().unwrap().to_owned()
+    };
+    assert_eq!([read().await, read().await], [THURSDAY, PNPM]);
+
+    store
+        .execute_tag_sql_for_test("DELETE FROM memory_capture_jobs WHERE message_id='m2'")
+        .unwrap();
+    enqueue(&handler, FIRST, "s1", &messages[1..]).await;
+    assert_eq!(read().await, PNPM);
+    let (work, prompt) = issue(&handler, FIRST, "s1").await;
+    assert_eq!(work["system"], crate::memory_capture::CAPTURE_SYSTEM_PROMPT);
+    assert_eq!(prompt_texts(&prompt), [THURSDAY, PNPM]);
+}
+
+const DAY_MS: i64 = 86_400_000;
+const FIRST_QUESTION: &str = "Did we move the release cut from Thursday to Tuesday?";
+const SECOND_QUESTION: &str = "Is the release cut still on Thursday?";
+
+/// Leases two questions of the sessions `s2` and `s3` to `s3` in one batch, the
+/// first queued eight days ago. Both contest a stored statement, and a contest
+/// goes to the first source that names it.
+async fn leased_contest() -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf, Value) {
+    let (handler, store, dir, project) = delivery_handler(capture_config()).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", THURSDAY)],
+        |_, _| vec![fact(THURSDAY)],
+    )
+    .await;
+    let first = ("pi", "s2", "m2");
+    enqueue_ago(&store, &project, first, FIRST_QUESTION, 8 * DAY_MS);
+    enqueue(&handler, THIRD, "s3", &[("m3", "user", SECOND_QUESTION)]).await;
+    let (work, prompt) = issue(&handler, THIRD, "s3").await;
+    assert_eq!(prompt_texts(&prompt), [FIRST_QUESTION, SECOND_QUESTION]);
+    // This enqueue prunes, and one an hour or two later expires what is over age.
+    let due = ("opencode", "s4", "m4");
+    enqueue_ago(&store, &project, due, PNPM, 90 * 60_000);
+    (handler, store, dir, project, work)
+}
+
+/// The text of the memory whose contest the stored statement holds, and whether
+/// the first question is stored.
+fn contest_holder(handler: &Handler, project: &Path) -> (Option<String>, bool) {
+    let rows = memory_rows(handler, project);
+    let row = |text: &str| rows.iter().find(|row| row.1 == stated(text));
+    let contest = &row(THURSDAY).unwrap().3["contested_by"]["memory"];
+    let holder = rows.iter().find(|row| *contest == row.0);
+    (
+        holder.map(|row| row.1.clone()),
+        row(FIRST_QUESTION).is_some(),
+    )
+}
+
+/// The first source leaves the queue while the batch is out, by the deletion of
+/// its session or by its age. The second then holds the contest.
+#[tokio::test]
+async fn a_source_that_left_the_queue_takes_no_contest_from_its_batch() {
+    for expires in [false, true] {
+        let (handler, store, _dir, project, work) = leased_contest().await;
+        if expires {
+            enqueue_ago(&store, &project, ("opencode", "s4", "m5"), PNPM, 0);
+        } else {
+            delete_session(&handler, SECOND, "s2").await;
+        }
+        answer_extraction(&handler, THIRD, "s3", &work, "Thursday").await;
+        assert_eq!(
+            contest_holder(&handler, &project),
+            (Some(stated(SECOND_QUESTION)), false),
+            "expires: {expires}"
+        );
+    }
 }

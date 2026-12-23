@@ -65,7 +65,8 @@ pub use provider::{
 };
 pub use scripted::{DERIVED_SOURCE, ScriptedProvider};
 pub use suite::{
-    CaseReport, CaseResult, NO_BINDING, NotServed, Report, UNWRITTEN_KEY, run, run_dir,
+    CaseReport, CaseResult, NO_BINDING, NotServed, Report, UNWRITTEN_KEY, ahead_revision, run,
+    run_dir,
 };
 pub use through_client::{
     Answers, CaseClient, Requests, Route, Routed, Routes, ThroughClient, Variation, comparison,

@@ -854,7 +854,7 @@ impl ConfigCache {
         project_root: &Path,
     ) -> (Arc<DaemonConfig>, Vec<String>) {
         let (load, user, project) = self.begin_load();
-        let user = user_identity.map(|identity| read_source(identity, &user));
+        let user = user_identity.map(|identity| read_source(None, identity, &user));
         self.admit_user(load, user.as_ref());
         let project = read_tier(Some(project_root), &project).expect("a project has a tier");
         self.merge_load(load, user, project, project_root)
@@ -1120,16 +1120,27 @@ pub fn read_tier(project_root: Option<&Path>, held: &Arc<TierConfig>) -> Option<
             std::env::var("HOME").ok().as_deref(),
         )?,
     };
-    Some(read_source(discover_tier(base), held))
+    Some(read_source(project_root, discover_tier(base), held))
 }
 
-/// Serves `held` for status calls alone when it holds the settled file at `identity`.
-fn read_source(identity: SourceIdentity, held: &Arc<TierConfig>) -> TierRead {
+/// Serves `held` for status calls alone when it holds the settled file at `identity`. The file is a project's where `project_root` is given, and the user's for `None`.
+fn read_source(
+    project_root: Option<&Path>,
+    identity: SourceIdentity,
+    held: &Arc<TierConfig>,
+) -> TierRead {
     if held.path == identity.path && held.settled && identity.describes(held) {
         return (identity, Arc::clone(held));
     }
     let mut tier = TierConfig::default();
-    read_tier_cached(&mut tier, identity.path.clone());
+    let path = &identity.path;
+    if project_root.is_some() {
+        let file = path.file_name().unwrap_or_default();
+        let shown = format_args!(".eidnara/{} of the bound project", file.display());
+        read_tier_cached(&mut tier, path, shown);
+    } else {
+        read_tier_cached(&mut tier, path, path.display());
+    }
     // An attribute change of a file, or a rename over it, moves its change time and not its document. So where the opened file differs from what the path showed ahead of the open in the change time alone, the time the path showed orders the document.
     if let (Some(shown), Some(read)) = (&identity.stamp, &mut tier.stamp)
         && (shown.dev, shown.ino, shown.len, shown.mtime)
@@ -1140,15 +1151,19 @@ fn read_source(identity: SourceIdentity, held: &Arc<TierConfig>) -> TierRead {
     (identity, Arc::new(tier))
 }
 
-fn read_tier_cached(cache: &mut TierConfig, path: PathBuf) -> Option<Value> {
-    let identity = SourceIdentity::of(&path);
+/// `shown` names the file in a warning. The daemon's log keeps a warning past the binding, so a project's file is shown without the directory, which the client sent.
+fn read_tier_cached(
+    cache: &mut TierConfig,
+    path: &Path,
+    shown: impl std::fmt::Display,
+) -> Option<Value> {
+    let identity = SourceIdentity::of(path);
     let settled = SystemTime::now() - RECENT_CHANGE_MARGIN;
     if cache.path == path && cache.settled && identity.describes(cache) {
         return cache.value.clone();
     }
-    cache.path = path.clone();
-    let shown = path.display();
-    (cache.value, cache.stamp, cache.warning) = match read_bounded_config(&path) {
+    cache.path = path.to_path_buf();
+    (cache.value, cache.stamp, cache.warning) = match read_bounded_config(path) {
         Ok((raw, stamp)) => match parse_tier(&strip_jsonc(&raw)) {
             Ok(value) => (Some(value), Some(stamp), None),
             Err(error) => (
@@ -1159,7 +1174,7 @@ fn read_tier_cached(cache: &mut TierConfig, path: PathBuf) -> Option<Value> {
                 )),
             ),
         },
-        Err(error) if reads_as_missing(&error, &path) => (None, None, None),
+        Err(error) if reads_as_missing(&error, path) => (None, None, None),
         Err(error) => (
             None,
             None,
@@ -2302,7 +2317,7 @@ mod tests {
         body.push_str("\"}");
         std::fs::write(&path, body).unwrap();
         let mut cache = TierConfig::default();
-        assert_eq!(read_tier_cached(&mut cache, path.clone()), None);
+        assert_eq!(read_tier_cached(&mut cache, &path, path.display()), None);
         assert!(
             cache
                 .warning
@@ -2315,7 +2330,7 @@ mod tests {
         std::fs::write(&path, "{\"ok\":true}").unwrap();
         let mut cache = TierConfig::default();
         assert_eq!(
-            read_tier_cached(&mut cache, path),
+            read_tier_cached(&mut cache, &path, path.display()),
             Some(serde_json::json!({"ok": true}))
         );
 
@@ -2330,7 +2345,7 @@ mod tests {
             )
             .unwrap();
             let mut cache = TierConfig::default();
-            assert_eq!(read_tier_cached(&mut cache, fifo), None);
+            assert_eq!(read_tier_cached(&mut cache, &fifo, fifo.display()), None);
             assert!(
                 cache
                     .warning
@@ -4272,10 +4287,9 @@ mod tests {
             matches!(edited.admission, ConfigAdmission::Unresolved { .. }),
             "{warnings:?}"
         );
+        let refusal = format!("config file {} could not be read (", user.display());
         assert!(
-            warnings
-                .iter()
-                .any(|warning| warning.contains("could not be read")),
+            warnings.iter().any(|warning| warning.starts_with(&refusal)),
             "{warnings:?}"
         );
     }
@@ -4376,16 +4390,27 @@ mod tests {
         ));
         assert_eq!(warnings.len(), 3, "{warnings:?}");
         assert!(
-            warnings[0].contains(&user.display().to_string())
-                && warnings[0].contains("not valid JSONC"),
-            "{}",
+            warnings[0].starts_with(&format!(
+                "config file {} is not valid JSONC (",
+                user.display()
+            )),
+            "the user tier's file is named by its path: {}",
             warnings[0]
         );
         assert!(
-            warnings[1].contains(&project_file.display().to_string())
-                && warnings[1].contains("could not be read"),
+            warnings[1].starts_with(
+                "config file .eidnara/eidnara.jsonc of the bound project could not be read ("
+            ),
             "a directory at the project config path is unreadable, not missing: {}",
             warnings[1]
+        );
+        assert!(
+            warnings[2].starts_with(&format!(
+                "configuration unresolved ({}; {});",
+                warnings[0], warnings[1]
+            )),
+            "{}",
+            warnings[2]
         );
 
         // The cached read keeps reporting the failure until the file changes.
@@ -4416,6 +4441,40 @@ mod tests {
         std::fs::remove_file(&user).unwrap();
         let (_, silent) = cache.effective_with_warnings(Some(&user), &project);
         assert!(silent.is_empty(), "{silent:?}");
+    }
+
+    /// Both warnings identify the refused config file by its project-relative path because the daemon log outlives the project binding.
+    #[test]
+    fn a_refused_project_file_is_named_without_the_projects_directory() {
+        for name in ["eidnara.jsonc", "eidnara.json"] {
+            let project = tempfile::tempdir().unwrap();
+            let file = project.path().join(".eidnara").join(name);
+            std::fs::create_dir(file.parent().unwrap()).unwrap();
+            let mut cache = ConfigCache::default();
+            let mut refused_with = |fault: &str| {
+                let refusal = format!(
+                    "config file .eidnara/{name} of the bound project {fault}; ignoring it"
+                );
+                let unresolved = format!(
+                    "configuration unresolved ({refusal}); the last admitted tier documents stay in effect and the host's native compaction owns folding"
+                );
+                let (_, warnings) = cache.effective_with_warnings(None, project.path());
+                assert_eq!(warnings, [refusal, unresolved]);
+            };
+            std::fs::write(&file, "{\n  memory: 1 }").unwrap();
+            refused_with("is not valid JSONC (key must be a string at line 2 column 3)");
+            std::fs::write(&file, b"\xff").unwrap();
+            refused_with("could not be read (invalid utf-8 sequence of 1 bytes from index 0)");
+            std::fs::write(&file, vec![b' '; (1 << 20) + 1]).unwrap();
+            refused_with("could not be read (config file exceeds 1048576 bytes)");
+            std::fs::remove_file(&file).unwrap();
+            std::os::unix::fs::symlink(".", &file).unwrap();
+            let link_refused = io::Error::from_raw_os_error(libc::ELOOP);
+            refused_with(&format!("could not be read ({link_refused})"));
+            std::fs::remove_file(&file).unwrap();
+            std::fs::create_dir(&file).unwrap();
+            refused_with("could not be read (not a regular file)");
+        }
     }
 
     #[test]
@@ -4461,6 +4520,30 @@ mod tests {
             missing.is_empty(),
             "ConfigKey pointers absent from the plugin schema: {missing:?}"
         );
+    }
+
+    /// `eidnara doctor --force` writes a user tier that names no setting. It resolves like one that
+    /// holds the default of each top-level key of the plugin schema that has one. A leaf whose
+    /// default stands in no such default object is not compared.
+    #[test]
+    fn a_user_tier_that_names_no_setting_resolves_like_one_that_names_every_default() {
+        let schema: Value = serde_json::from_str(PLUGIN_CONFIG_SCHEMA)
+            .expect("the plugin config schema asset parses");
+        let every_default: serde_json::Map<String, Value> = schema["properties"]
+            .as_object()
+            .expect("the schema declares its top-level keys")
+            .iter()
+            .filter_map(|(key, leaf)| Some((key.clone(), leaf.get("default")?.clone())))
+            .collect();
+        assert!(every_default.contains_key("memory"), "{every_default:?}");
+        for user in [
+            serde_json::json!({ "$schema": schema["$id"] }),
+            Value::Object(every_default),
+        ] {
+            let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
+            assert_eq!(cfg, DaemonConfig::default(), "{user}");
+            assert!(warnings.is_empty(), "{user}: {warnings:?}");
+        }
     }
 
     /// A user tier that sets one of the six keys absent from the plugin schema leaves every
@@ -5191,20 +5274,20 @@ mod tier_cache_consent {
                 u32::try_from(metadata.ctime_nsec()).unwrap(),
             );
         let mut tier = TierConfig::default();
-        assert!(read_tier_cached(&mut tier, path.clone()).is_some());
+        assert!(read_tier_cached(&mut tier, &path, path.display()).is_some());
         if changed.elapsed().unwrap_or_default() < RECENT_CHANGE_MARGIN {
             assert!(!tier.settled);
             tier.value = None;
-            assert!(read_tier_cached(&mut tier, path.clone()).is_some());
+            assert!(read_tier_cached(&mut tier, &path, path.display()).is_some());
         }
         settle();
         if !tier.settled {
             tier.value = None;
         }
-        assert!(read_tier_cached(&mut tier, path.clone()).is_some());
+        assert!(read_tier_cached(&mut tier, &path, path.display()).is_some());
         assert!(tier.settled);
         tier.value = None;
-        assert!(read_tier_cached(&mut tier, path.clone()).is_none());
+        assert!(read_tier_cached(&mut tier, &path, path.display()).is_none());
     }
 
     /// A final link that names itself fails the `NOFOLLOW` open and the `stat` of its target with
@@ -5215,7 +5298,7 @@ mod tier_cache_consent {
         let path = dir.path().join("eidnara.jsonc");
         std::os::unix::fs::symlink("eidnara.jsonc", &path).unwrap();
         let mut tier = TierConfig::default();
-        assert!(read_tier_cached(&mut tier, path.clone()).is_none());
+        assert!(read_tier_cached(&mut tier, &path, path.display()).is_none());
         assert!(tier.warning.is_some());
     }
 
@@ -5231,7 +5314,7 @@ mod tier_cache_consent {
         std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o600)).unwrap();
         let refused = std::fs::symlink_metadata(&path).is_err();
         let mut tier = TierConfig::default();
-        let value = read_tier_cached(&mut tier, path.clone());
+        let value = read_tier_cached(&mut tier, &path, path.display());
         std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
         if refused {
             assert!(value.is_none());
@@ -5368,7 +5451,7 @@ mod interleaved_loads {
                         .expect("a tier is read with no lock"),
                 );
                 if project_root.is_none() {
-                    return Some(read_source(SourceIdentity::of(&fixture.user), held));
+                    return Some(read_source(None, SourceIdentity::of(&fixture.user), held));
                 }
                 before(&fixture);
                 let read = read_tier(project_root, held);
@@ -5456,7 +5539,7 @@ mod interleaved_loads {
             if project_root.is_some() {
                 return read_tier(project_root, held);
             }
-            let read = read_source(SourceIdentity::of(&nested.user), held);
+            let read = read_source(None, SourceIdentity::of(&nested.user), held);
             nested.write_user("model-b");
             assert_eq!(nested.load(&nested.root).model_chain, ["model-b"]);
             Some(read)
@@ -5504,9 +5587,9 @@ mod interleaved_loads {
                     assert!(nested.load(&nested.root).memory_enabled);
                     assert!(nested.cache.lock().unwrap().merged.is_some());
                     std::fs::write(&identity.path, text).unwrap();
-                    return Some(read_source(identity, &Arc::default()));
+                    return Some(read_source(project_root, identity, &Arc::default()));
                 }
-                Some(read_source(identity, held))
+                Some(read_source(project_root, identity, held))
             };
             let outer = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
             if text == MEMORY_OFF {
@@ -5529,7 +5612,7 @@ mod interleaved_loads {
             let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
                 let (identity, mut tier) = match project_root {
                     Some(_) => read_tier(project_root, held).unwrap(),
-                    None => read_source(SourceIdentity::of(&nested.user), held),
+                    None => read_source(None, SourceIdentity::of(&nested.user), held),
                 };
                 if project_root.is_none() == user_tier {
                     assert!(nested.load(&nested.root).memory_enabled);
@@ -5813,7 +5896,7 @@ mod interleaved_loads {
             let user = fixture.user.clone();
             let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
                 if project_root.is_none() {
-                    return Some(read_source(SourceIdentity::of(&user), held));
+                    return Some(read_source(None, SourceIdentity::of(&user), held));
                 }
                 read_tier(project_root, held)
             };
@@ -5860,7 +5943,7 @@ mod interleaved_loads {
             let second = load_beside(&nested, &nested.root);
             assert!(second.memory_enabled, "a load answers what it read");
             edit(&nested.user, MEMORY_OFF);
-            Some(read_source(SourceIdentity::of(&nested.user), held))
+            Some(read_source(None, SourceIdentity::of(&nested.user), held))
         };
         let first = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
         assert!(!first.memory_enabled, "a load answers what it read");
@@ -5920,7 +6003,7 @@ mod interleaved_loads {
                 let user = fixture.user.clone();
                 let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
                     if project_root.is_none() {
-                        return Some(read_source(SourceIdentity::of(&user), held));
+                        return Some(read_source(None, SourceIdentity::of(&user), held));
                     }
                     let read = read_tier(project_root, held);
                     second_read.send(()).unwrap();
@@ -5936,7 +6019,7 @@ mod interleaved_loads {
             move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
                 if project_root.is_none() {
                     first_began.send(()).unwrap();
-                    return Some(read_source(SourceIdentity::of(&fixture.user), held));
+                    return Some(read_source(None, SourceIdentity::of(&fixture.user), held));
                 }
                 let ahead = first_may_read.lock().unwrap().recv_timeout(BESIDE);
                 ahead.expect("the second load reads ahead of the edit");
@@ -6079,7 +6162,7 @@ mod interleaved_loads {
                 if project_root.is_none() != user_tier {
                     return match project_root {
                         Some(_) => read_tier(project_root, held),
-                        None => Some(read_source(SourceIdentity::of(&nested.user), held)),
+                        None => Some(read_source(None, SourceIdentity::of(&nested.user), held)),
                     };
                 }
                 let shown = SourceIdentity::of(&backup);
@@ -6092,7 +6175,7 @@ mod interleaved_loads {
                     let mode = std::fs::Permissions::from_mode(0o600);
                     std::fs::set_permissions(&backup, mode).unwrap();
                 }
-                Some(read_source(shown, held))
+                Some(read_source(project_root, shown, held))
             };
             let first = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
             assert!(first.memory_enabled, "a load answers what it read");
@@ -6108,7 +6191,7 @@ mod interleaved_loads {
     #[test]
     fn a_user_load_that_began_later_and_read_earlier_puts_back_no_replaced_document() {
         let fixture = Fixture::new();
-        let read = || read_source(SourceIdentity::of(&fixture.user), &Arc::default());
+        let read = || read_source(None, SourceIdentity::of(&fixture.user), &Arc::default());
         let mut cache = fixture.cache.lock().unwrap();
         let (first, ..) = cache.begin_load();
         let (second, ..) = cache.begin_load();
@@ -6203,7 +6286,7 @@ mod interleaved_loads {
                 }
                 nested.write_user("model-b");
                 let (identity, mut tier) =
-                    read_source(SourceIdentity::of(&nested.user), &Arc::default());
+                    read_source(None, SourceIdentity::of(&nested.user), &Arc::default());
                 if warm {
                     assert_ne!(tier.value, held.value);
                     Arc::make_mut(&mut tier).stamp.clone_from(&held.stamp);

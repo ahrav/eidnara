@@ -459,7 +459,7 @@ describe("shared-path connection identity", () => {
 
     afterEach(() => {
         resetKernelClientsForTest();
-        rmSync(dirname(connectionFile), { recursive: true, force: true });
+        if (connectionFile) rmSync(dirname(connectionFile), { recursive: true, force: true });
     });
 
     test("a daemon turnover discovered inside a call is refused, and the client's retry is built under the new generation", async () => {
@@ -669,7 +669,7 @@ describe("shared-path project root canonicalization", () => {
 
     afterEach(() => {
         resetKernelClientsForTest();
-        rmSync(dir, { recursive: true, force: true });
+        if (dir) rmSync(dir, { recursive: true, force: true });
     });
 
     test("a symlinked spelling resolves to the same token bucket as the resolved spelling", () => {

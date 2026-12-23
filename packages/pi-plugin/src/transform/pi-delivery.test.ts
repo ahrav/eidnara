@@ -8,10 +8,11 @@ import { __setProjectIdentityTestHooks } from "@eidnara/opencode/features/contex
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import { defaultTransformCaptureAdmission } from "@eidnara/opencode/hooks/context/transform-capture";
 import { HALF_CAP_BLOCKS } from "@eidnara/opencode/hooks/context/window-cap";
+import { KERNEL_UNSUPPORTED_NOTICE } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 
 import { createTestAgentSession, type TestAgentSession } from "../__tests__/agent-session";
 import { createCountingPi, textOf, userMessage } from "../__tests__/test-utils";
-import eidnaraPiExtension, { __test } from "../index";
+import eidnaraPiExtension, { __test, showPendingStartNotices } from "../index";
 import { EIDNARA_PI_SUBAGENT_ENV } from "../subagent-runner";
 
 type Json = Record<string, unknown>;
@@ -604,6 +605,51 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
+    it("queues one notice once a pass is served without memory for a refused Kernel store", async () => {
+        writeUserConfig(CHAIN);
+        let state = "unavailable:store_starting";
+        let recipe: Json = {};
+        const { call } = daemon((body) => ({
+            ...keepWindow(body),
+            project_memory: { kind: "withheld", state },
+            ...recipe,
+        }));
+        const shown = (): string[] => {
+            const notices: string[] = [];
+            const ui = { notify: (notice: string) => notices.push(notice) };
+            showPendingStartNotices({ hasUI: true, ui } as never);
+            return notices.filter((notice) => notice === KERNEL_UNSUPPORTED_NOTICE);
+        };
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+            });
+            await harness.session.prompt("the store is still opening");
+            expect(shown()).toEqual([]);
+
+            state = "unavailable:store_unsupported";
+            recipe = { base_revision: "another-array" };
+            await harness.session.prompt("an answer that is not applied");
+            expect(shown()).toEqual([]);
+
+            recipe = {};
+            await harness.session.prompt("the store is refused");
+            await harness.session.prompt("and stays so");
+            const replaced = {
+                notify: () => {
+                    throw new Error("this context was replaced");
+                },
+            };
+            // A screen that fails keeps the notice for the next one and stops no hook.
+            showPendingStartNotices({ hasUI: true, ui: replaced } as never);
+            expect(shown()).toEqual([KERNEL_UNSUPPORTED_NOTICE]);
+            expect(shown()).toEqual([]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("submits passes when the boot project's configuration is unresolved", async () => {
         writeUserConfig(CHAIN);
         const unresolved = unresolvedProject();
@@ -856,6 +902,107 @@ describe("Pi tag strips at the edges of a message", () => {
                 expect(message.content[0]?.text).toBe(TAGGED);
                 expect(update.delta).toBe(TAGGED);
             }
+        }
+    });
+});
+
+describe("Pi's tool list and the pass", () => {
+    it.each([
+        ["both", ["read", "eidnara_reduce", "todowrite"], [true, true]],
+        ["neither", ["read", "eidnara_search"], [false, false]],
+        ["the task list alone", ["read", "todowrite"], [false, true]],
+    ])("reports the tools a tool list of Pi's keeps: %s", async (_, tools, kept) => {
+        writeUserConfig(CHAIN);
+        const { call, transforms } = daemon(keepWindow);
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                tools,
+                extensionFactories: [eidnaraPiExtension],
+            });
+            await harness.session.prompt("question");
+            // A plan mode leaves the reading tools active for a while; the pass goes on as before.
+            harness.session.setActiveToolsByName(["read"]);
+            await harness.session.prompt("plan");
+            const sent = transforms.map((body) => [body.tool_present, body.todo_tool_present]);
+            expect(sent).toEqual([kept, kept]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it.each([
+        ["without its marks beside eidnara_reduce", ["read", "eidnara_reduce"], SHOWN],
+        ["as written where the list leaves eidnara_reduce out", ["read"], STREAMED],
+    ])("streams and saves a folding session's answer %s", async (_, tools, shown) => {
+        writeUserConfig(CHAIN);
+        const { call } = daemon((body) =>
+            additive(body, { mid: rowsOf(body).at(-1)?.id, sequence: 1 }),
+        );
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                tools,
+                extensionFactories: [eidnaraPiExtension],
+                settings: PI_SETTINGS,
+            });
+            let streamed = "";
+            harness.session.subscribe((event) => {
+                if (event.type !== "message_update") return;
+                const update = event.assistantMessageEvent;
+                if (update.type === "text_delta") streamed += update.delta;
+            });
+            harness.respond([fauxAssistantMessage(STREAMED)]);
+            await harness.session.prompt(`turn ${"x".repeat(400)}`);
+            expect(streamed).toBe(shown);
+            expect(assistantTexts(harness)).toEqual([shown]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("asks the registry for each attempt of a pass and goes by the last one sent", async () => {
+        writeUserConfig(CHAIN);
+        let connect = () => {};
+        // Under a list of MCP tools alone the registry is empty until their server connects.
+        const server = (pi: { registerTool: (tool: unknown) => void }) => {
+            connect = () =>
+                pi.registerTool({
+                    name: "mcp__docs__search",
+                    label: "search",
+                    description: "search",
+                    parameters: { type: "object", properties: {} },
+                    execute: async () => ({ content: [], details: {} }),
+                });
+        };
+        let attempts = 0;
+        const { call, transforms } = daemon((body) => {
+            attempts += 1;
+            if (attempts > 1) return additive(body, { mid: rowsOf(body).at(-1)?.id, sequence: 1 });
+            connect();
+            return { status: "boundary_unknown" };
+        });
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                tools: ["mcp__docs__search"],
+                extensionFactories: [eidnaraPiExtension, server as never],
+                settings: PI_SETTINGS,
+            });
+            let streamed = "";
+            harness.session.subscribe((event) => {
+                if (event.type !== "message_update") return;
+                const update = event.assistantMessageEvent;
+                if (update.type === "text_delta") streamed += update.delta;
+            });
+            harness.respond([fauxAssistantMessage(STREAMED)]);
+            await harness.session.prompt(`turn ${"x".repeat(400)}`);
+            expect(transforms.map((body) => body.tool_present)).toEqual([true, false]);
+            expect(served(harness.requests[0]).slice(0, 2)).toEqual([M0, M1]);
+            expect(streamed).toBe(STREAMED);
+            expect(assistantTexts(harness)).toEqual([STREAMED]);
+        } finally {
+            call.mockRestore();
         }
     });
 });

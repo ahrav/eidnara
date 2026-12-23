@@ -11,7 +11,7 @@
 //! ONLY when durable state actually changed (a pure SoftPlus replay mutates
 //! nothing and writes nothing), so the no-write-on-defer guarantee holds.
 
-#![forbid(unsafe_code)]
+#![forbid(unsafe_code, clippy::print_stderr, clippy::print_stdout)]
 
 pub mod contradiction_candidates;
 pub mod memory_capture;
@@ -491,15 +491,15 @@ fn log_transform_root_prune(prune: TransformRootPrune) {
     match prune {
         TransformRootPrune::Pruned(0) => {}
         TransformRootPrune::Pruned(rows) => {
-            eprintln!("memory-store: pruned {rows} idle transform session roots at open");
+            reportln!("memory-store: pruned {rows} idle transform session roots at open");
         }
         TransformRootPrune::ClockUnreadable => {
-            eprintln!(
+            reportln!(
                 "memory-store: kept every transform session root at open: the clock read is unusable"
             );
         }
         TransformRootPrune::ClockDisagrees { now_ms, newest_ms } => {
-            eprintln!(
+            reportln!(
                 "memory-store: kept every transform session root at open: the clock reads {now_ms} ms and the newest recorded write {newest_ms} ms"
             );
         }
@@ -5539,7 +5539,7 @@ fn claims_from_cell(cell: Option<&str>) -> Vec<Claim> {
         Some(Err(error)) => error.to_string(),
         None => "not a text cell".to_string(),
     };
-    eprintln!("memory-store: history_segment claims unreadable, read as none: {reason}");
+    reportln!("memory-store: history_segment claims unreadable, read as none: {reason}");
     Vec::new()
 }
 
@@ -7845,9 +7845,11 @@ pub struct MemoryStore {
     facade_mutation_lock: Mutex<()>,
     /// See [`RowMemo`].
     row_memo: Mutex<RowMemo>,
-    /// Caller-clock instant at or after which the next capture enqueue prunes expired
-    /// terminal identities; starts at zero so the first enqueue after open prunes.
-    pub(crate) memory_capture_prune_due_ms: std::sync::atomic::AtomicI64,
+    /// The caller's clock at the last capture prune; `None` until the first enqueue after open.
+    pub(crate) memory_capture_last_prune_ms: Mutex<Option<i64>>,
+    /// The highest rowid a capture job has had since the store opened. A deletion lowers the
+    /// table's own highest and not this one, so no rowid names two rows.
+    pub(crate) memory_capture_highest_rowid: std::sync::atomic::AtomicI64,
     transform_root_prune: TransformRootPrune,
     #[cfg(any(test, feature = "test-support"))]
     abandon_history_summarizer_hook: AbandonHistorySummarizerHook,
@@ -7949,7 +7951,7 @@ fn materialize_drop_seed_units(
             false,
         ) else {
             skipped = skipped.saturating_add(1);
-            eprintln!(
+            reportln!(
                 "memory-store: skipped invalid drop seed for session {session_id}: {}",
                 seed.block_id
             );
@@ -7963,7 +7965,7 @@ fn materialize_drop_seed_units(
                 if primary_order < existing_order {
                     candidates.insert(primary_key.clone(), primary);
                 }
-                eprintln!(
+                reportln!(
                     "memory-store: resolved conflicting drop seed deterministically for session {session_id}: {}",
                     primary_key
                 );
@@ -7977,14 +7979,14 @@ fn materialize_drop_seed_units(
         for block_id in related {
             let Some(unit) = seeded_drop_unit(&block_id, "full", None, true) else {
                 skipped = skipped.saturating_add(1);
-                eprintln!(
+                reportln!(
                     "memory-store: skipped invalid related drop seed for session {session_id}: {block_id}"
                 );
                 continue;
             };
             if let Some(existing) = candidates.get(&unit.key) {
                 if existing != &unit {
-                    eprintln!(
+                    reportln!(
                         "memory-store: ignored conflicting related drop seed for session {session_id}: {}",
                         unit.key
                     );
@@ -8002,7 +8004,7 @@ fn materialize_drop_seed_units(
             .find(|existing| existing.key == key)
         {
             if existing != &unit {
-                eprintln!(
+                reportln!(
                     "memory-store: retained existing frozen drop unit for session {session_id}: {key}"
                 );
             }
@@ -8037,10 +8039,10 @@ fn materialize_strip_seed_units(
             || !valid_strip_seed_kind(&seed.strip_kind)
         {
             skipped = skipped.saturating_add(1);
-            eprintln!(
+            reportln! {
                 "memory-store: skipped invalid strip seed for session {session_id}: {}:{}",
                 seed.strip_kind, seed.message_id
-            );
+            }
             continue;
         }
         let key = format!("strip:{}:{}", seed.strip_kind, seed.message_id);
@@ -8059,7 +8061,7 @@ fn materialize_strip_seed_units(
             .find(|existing| existing.key == key)
         {
             if existing != &unit {
-                eprintln!(
+                reportln!(
                     "memory-store: retained existing frozen strip unit for session {session_id}: {key}"
                 );
             }
@@ -8331,7 +8333,8 @@ impl MemoryStore {
             facade_authority_scope,
             facade_mutation_lock: Mutex::new(()),
             row_memo: Mutex::new(RowMemo::default()),
-            memory_capture_prune_due_ms: std::sync::atomic::AtomicI64::new(0),
+            memory_capture_last_prune_ms: Mutex::new(None),
+            memory_capture_highest_rowid: std::sync::atomic::AtomicI64::new(0),
             transform_root_prune: TransformRootPrune::Pruned(0),
             #[cfg(any(test, feature = "test-support"))]
             abandon_history_summarizer_hook: std::sync::Arc::new(std::sync::Mutex::new(None)),
@@ -12331,7 +12334,7 @@ impl MemoryStore {
                     // durable. Re-adopting a lagging TypeScript mirror would move only the trim
                     // cursor while retaining the module's newer m0/m1 bytes, so the next defer
                     // would silently re-emit the already-folded interval as raw tail messages.
-                    eprintln!(
+                    reportln!(
                         "memory-store: retained materialized boundary {:?} over state-sync seed {:?} for session {}",
                         core.boundary_id, adoption.boundary_id, request.session_id
                     );
@@ -12393,7 +12396,7 @@ impl MemoryStore {
             for seed in &pending_agent_drops {
                 if !valid_drop_seed_block_id(&seed.block_id) {
                     pending_agent_drops_skipped = pending_agent_drops_skipped.saturating_add(1);
-                    eprintln!(
+                    reportln!(
                         "memory-store: skipped invalid pending drop seed for session {}: {}",
                         request.session_id, seed.block_id
                     );
@@ -12502,7 +12505,7 @@ impl MemoryStore {
                 write_seed_history_segment_tx(tx, request.session_id, history_segment)?;
             }
             if history_segment_overwrites_skipped > 0 {
-                eprintln!(
+                reportln!(
                     "memory-store: skipped {} state-sync history_segment overwrite(s) while retaining folded sequence {} for session {}",
                     history_segment_overwrites_skipped,
                     meta.folded_history_segment_seq,
@@ -37697,3 +37700,6 @@ mod lineage_descent_tests {
         );
     }
 }
+
+mod report;
+use report::reportln;

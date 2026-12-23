@@ -118,10 +118,10 @@ pub(super) struct Citation {
 }
 
 /// The settlement key of the source publish a job's citation reads, or
-/// `None` for a harness source capture never serves or a hashed source id,
-/// neither of which a publish can make citable.
+/// `None` for a harness source capture never serves or a source id that
+/// names no stored message, neither of which a publish can make citable.
 pub(super) fn settlement_key(job: &CaptureJob) -> Option<SessionIdentity> {
-    if is_hashed_source_id(&job.message_id) {
+    if names_no_stored_message(job) {
         return None;
     }
     Some(SessionIdentity {
@@ -328,7 +328,7 @@ impl Citation {
                 .collect())
         })?;
         if blocks.is_empty() {
-            return Ok(empty(if is_hashed_source_id(&job.message_id) {
+            return Ok(empty(if names_no_stored_message(job) {
                 CitationReason::SourceIdUnjoinable
             } else if settlement == SettlementOutcome::BudgetExpired {
                 CitationReason::PublishBudgetExpired
@@ -418,6 +418,21 @@ pub(super) fn anchor_spec(job: &CaptureJob, head: &FrozenHead) -> Option<AnchorS
             captures: Vec::new(),
         },
     })
+}
+
+/// What the OpenCode plugin's id for the typed line of a command that runs in
+/// a subagent opens with (`offerCommandLine`).
+const COMMAND_LINE_ID_PREFIX: &str = "opencode-command-";
+
+/// Whether the job's source id names no message its harness stores, so that no
+/// publish and no descriptor can hold it: a fragment's hashed id, or the id
+/// made for a command's typed line. Only citations ask this. To the statement
+/// rules such a line is a whole message, which a fragment
+/// ([`is_hashed_source_id`]) is not.
+fn names_no_stored_message(job: &CaptureJob) -> bool {
+    is_hashed_source_id(&job.message_id)
+        || (job.message_id.starts_with(COMMAND_LINE_ID_PREFIX)
+            && Harness::parse(&job.harness) == Some(Harness::OpenCode))
 }
 
 #[cfg(test)]
@@ -556,6 +571,7 @@ mod tests {
             prepared: None,
             attempts: 0,
             failures: 0,
+            rowid: 1,
         };
         assert_eq!(
             settlement_key(&job("pi", "pi-1")),
@@ -574,6 +590,9 @@ mod tests {
             settlement_key(&job("pi", &format!("{}:0", "a".repeat(64)))),
             None
         );
+        let line = "opencode-command-5a0c7b1e-7d8f-4a51-9c3e-0b1d2e3f4a5b";
+        assert_eq!(settlement_key(&job("opencode", line)), None);
+        assert!(settlement_key(&job("pi", line)).is_some());
     }
 
     /// An identity the source-identity encoder refuses can hold no
@@ -592,6 +611,7 @@ mod tests {
             prepared: None,
             attempts: 0,
             failures: 0,
+            rowid: 1,
         };
         assert!(message_lineages(&job, 0..MAX_CITATION_BLOCKS).is_empty());
         let dir = tempfile::tempdir().unwrap();
@@ -741,6 +761,7 @@ mod tests {
             prepared: None,
             attempts: 0,
             failures: 0,
+            rowid: 1,
         };
         let dir = tempfile::tempdir().unwrap();
         let kernel = kernel::KernelStore::open(dir.path()).unwrap();

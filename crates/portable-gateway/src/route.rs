@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use host_runtime::{
-    Client, ClientRoute, RequestOptions, RouteIdentity, RouteTarget, SendOutcome, TargetKind,
+    Client, ClientRoute, ConnectionInfo, RequestOptions, RouteIdentity, RouteTarget, SendOutcome,
+    TargetKind,
 };
 use portable_contract::Refusal;
 use serde_json::{Value, json};
@@ -54,6 +55,20 @@ pub const BUSY_WINDOW: Duration = Duration::from_millis(60);
 
 /// The pause between two connects of one route's open.
 const PAUSE: Duration = Duration::from_millis(5);
+
+/// The file name of the setup socket a daemon binds in its runtime directory.
+const SETUP_SOCKET: &str = "setup.sock";
+
+/// The rule by which both modes of the gateway take the publication read at `connection_file`: it names the setup
+/// socket of that file's own directory, compared as paths. A copy of a data root made while its daemon runs holds a
+/// publication that leads to that daemon, and this rule refuses it. A publication names its socket by an absolute
+/// path, so `connection_file` is made absolute here, ahead of the connect that reads it: a working directory that
+/// moves behind this call changes no judgment. An empty path, which a gateway with no data root holds, takes no
+/// publication.
+pub(crate) fn own_publication(connection_file: &Path) -> impl Fn(&ConnectionInfo) -> bool {
+    let own = std::path::absolute(connection_file).map(|file| file.with_file_name(SETUP_SOCKET));
+    move |publication| own.as_deref().ok() == Some(Path::new(&publication.setup_socket))
+}
 
 /// The failure of a connect whose internal client answered `code`.
 fn connect_failed(code: &str) -> Unreachable {
@@ -208,7 +223,8 @@ impl Daemon for Wire {
     type Route = Route;
 
     async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
-        let client = Client::connect(&self.connection_file)
+        let own = own_publication(&self.connection_file);
+        let client = Client::connect_accepting(&self.connection_file, own)
             .await
             .map_err(|error| connect_failed(error.code()))?;
         Route::opened(client, root, session).await
@@ -433,8 +449,8 @@ mod tests {
     use tokio::time::Instant;
 
     use super::{
-        BUSY_WINDOW, CallFailed, Daemon, Failure, PAUSE, Rows, SendOutcome, Unreachable,
-        connect_failed, failure_of, open,
+        BUSY_WINDOW, CallFailed, ConnectionInfo, Daemon, Failure, PAUSE, Rows, SendOutcome,
+        Unreachable, connect_failed, failure_of, open, own_publication,
     };
     use crate::GatewayConfig;
     use crate::identity::Identity;
@@ -449,6 +465,7 @@ mod tests {
             ("discovery_failed", Unreachable::Down),
             ("discovery_replaced", Unreachable::Down),
             ("discovery_insecure", Unreachable::Down),
+            ("discovery_rejected", Unreachable::Down),
             ("dial_failed", Unreachable::Down),
             ("authentication_failed", Unreachable::Down),
             ("connection_retired", Unreachable::Down),
@@ -456,6 +473,44 @@ mod tests {
         ];
         for (code, failure) in cases {
             assert_eq!(connect_failed(code), failure, "{code}");
+        }
+    }
+
+    #[test]
+    fn a_publication_is_taken_only_where_it_names_the_socket_beside_its_connection_file() {
+        let here = std::env::current_dir().unwrap();
+        // The crate's source directory exists, and `climbing` spells it through `..`.
+        assert!(here.join("src").is_dir(), "{here:?} holds no src");
+        let (working, climbing) = (here.join("setup.sock"), here.join("src/../src/setup.sock"));
+        let (working, climbing) = (working.to_str().unwrap(), climbing.to_str().unwrap());
+        // The socket beside the working directory itself, which an empty path joined to that directory would name.
+        let beside = here.with_file_name("setup.sock");
+        let beside = beside.to_str().unwrap();
+        let cases = [
+            ("/a/run/connection.json", "/a/run/setup.sock", true),
+            ("/a/run/connection.json", "/a//run/./setup.sock", true),
+            ("/a/run/connection.json", "/b/run/setup.sock", false),
+            ("/a/run/connection.json", "/a/run/other.sock", false),
+            ("/a/run/connection.json", "/a/run/b/setup.sock", false),
+            ("/a/run/connection.json", "/a/x/../run/setup.sock", false),
+            ("src/connection.json", climbing, false),
+            ("connection.json", working, true),
+            ("", working, false),
+            ("", beside, false),
+        ];
+        for (connection_file, setup_socket, taken) in cases {
+            let publication = ConnectionInfo {
+                setup_socket: setup_socket.to_owned(),
+                key: Vec::new(),
+                daemon_id: Default::default(),
+                pid: 0,
+                daemon_ver: String::new(),
+            };
+            assert_eq!(
+                own_publication(Path::new(connection_file))(&publication),
+                taken,
+                "{connection_file:?} {setup_socket}"
+            );
         }
     }
 

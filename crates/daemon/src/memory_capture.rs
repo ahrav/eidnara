@@ -596,8 +596,8 @@ Before responding, check every message again for missed facts and corrections. O
 {"version":1,"decisions":[{"message_id":"source-id","memories":[{"category":"CONFIG_VALUES","content":"A self-contained project fact.","quote":"Exact source text.","speaker":"user"}]}]}
 "#;
 
-/// Rejects oversize batches instead of silently omitting their tail. Callers
-/// must split input before dispatch and retain refused work for retry.
+/// Rejects oversize batches instead of silently omitting their tail. Callers split input before
+/// dispatch and retain refused work for retry, but for the exception in section 7.9 of the protocol.
 pub fn validate_capture_messages(messages: &[CaptureMessage]) -> Result<(), &'static str> {
     if messages.is_empty() || messages.len() > MAX_CAPTURE_MESSAGES {
         return Err("capture requires 1..=32 messages");
@@ -711,7 +711,7 @@ fn parse_capture_batch(
         let before = rows.len();
         rows.retain(|row| named(row).is_none_or(|id| messages.iter().any(|m| m.id == id)));
         if rows.len() < before {
-            eprintln!(
+            reportln!(
                 "daemon: native memory capture left out {} decisions for no source of the batch",
                 before - rows.len()
             );
@@ -828,7 +828,7 @@ fn parse_capture_batch(
                     let (exact, dropped): (Vec<_>, Vec<_>) =
                         decision.memories.drain(..).partition(|memory| exact(memory));
                     decision.memories = exact;
-                    eprintln!(
+                    reportln!(
                         "daemon: native memory capture dropped {} memories that misquote their source",
                         dropped.len()
                     );
@@ -962,7 +962,7 @@ fn parse_capture_batch(
             // checks.
             unify_run_categories(&mut decision.memories, &runs);
             if released > 0 {
-                eprintln!(
+                reportln!(
                     "daemon: native memory capture released {released} target links that failed their checks"
                 );
             }
@@ -2028,7 +2028,7 @@ impl CaptureCheckpoint {
                 ) {
                     Ok(CaptureEnqueue::Accepted { .. }) => accepted.push(fragment.digest),
                     _ => {
-                        eprintln!("daemon: memory capture source checkpoint refused");
+                        reportln!("daemon: memory capture source checkpoint refused");
                         // Earlier sources remain durable; a native harness drains them when connected.
                         break;
                     }
@@ -2140,7 +2140,7 @@ impl HandlerCore {
                 }
             }
             if refused {
-                eprintln!("daemon: memory capture checkpoint deferred: resident_pool_short");
+                reportln!("daemon: memory capture checkpoint deferred: resident_pool_short");
                 return None;
             }
             if fragments.is_empty() {
@@ -2463,8 +2463,7 @@ impl CaptureWork {
         for job in jobs {
             self.store
                 .fail_memory_capture(
-                    &job.project,
-                    &job.job_id,
+                    job.row(),
                     code,
                     now.saturating_add(capture_retry_delay_ms(job.attempts)),
                     model_failure,
@@ -2506,7 +2505,7 @@ impl CaptureWork {
         // caller read the job stays released.
         let Some((plan, attempts)) = self
             .store
-            .frozen_memory_capture(&job.project, &job.job_id)
+            .frozen_memory_capture(job.row())
             .map_err(|_| unread())?
         else {
             return Ok(());
@@ -2551,7 +2550,7 @@ impl CaptureWork {
         }
         if self
             .store
-            .complete_memory_capture(&job.project, &job.job_id, receipt.commit_seq)
+            .complete_memory_capture(job.row(), receipt.commit_seq)
             .is_err()
         {
             return Err((Unpublished::Retained, Some(frozen)));
@@ -2561,7 +2560,7 @@ impl CaptureWork {
         self.native
             .lock()
             .expect("native capture leases mutex")
-            .forget_reading(&job.job_id);
+            .forget_reading(job.rowid);
         Ok(())
     }
 
@@ -2590,8 +2589,7 @@ impl CaptureWork {
             return self
                 .store
                 .fail_memory_capture(
-                    &job.project,
-                    &job.job_id,
+                    job.row(),
                     "kernel_write_failed",
                     now.saturating_add(capture_retry_delay_ms(job.attempts)),
                     false,
@@ -2603,30 +2601,18 @@ impl CaptureWork {
         let freeze = (frozen.plan.as_str(), frozen.attempts);
         let (outcome, code) = match recovery {
             Unpublished::Replan => (
-                self.store.retry_memory_capture_reconciliation(
-                    &job.project,
-                    &job.job_id,
-                    freeze,
-                    retry_at,
-                    now,
-                ),
+                self.store
+                    .retry_memory_capture_reconciliation(job.row(), freeze, retry_at, now),
                 "reconciliation_conflict",
             ),
             Unpublished::Refused(code) => (
-                self.store.refuse_memory_capture_commit(
-                    &job.project,
-                    &job.job_id,
-                    freeze,
-                    code,
-                    retry_at,
-                    now,
-                ),
+                self.store
+                    .refuse_memory_capture_commit(job.row(), freeze, code, retry_at, now),
                 code,
             ),
             Unpublished::Retained => (
                 self.store.retain_memory_capture_plan(
-                    &job.project,
-                    &job.job_id,
+                    job.row(),
                     freeze,
                     "kernel_write_failed",
                     retry_at,
@@ -2635,7 +2621,7 @@ impl CaptureWork {
             ),
         };
         if outcome.map_err(|_| "store_failed")? == CaptureRefusal::Abandoned {
-            eprintln!("daemon: memory capture source abandoned: {code}");
+            reportln!("daemon: memory capture source abandoned: {code}");
         }
         Ok(())
     }
@@ -6004,7 +5990,7 @@ fn publish_captured_memories(
     let outcome = match commit(Approval::Record, reasons) {
         Err(kernel::KernelError::AdmissionPolicy) if approval_refused.get() => {
             let receipt = commit(Approval::Refused, reasons)?;
-            eprintln!(
+            reportln!(
                 "daemon: memory capture statement approval refused; its memories are stored for explicit search"
             );
             Ok(receipt)
@@ -6013,7 +5999,7 @@ fn publish_captured_memories(
     };
     if outcome.as_ref().is_ok_and(|receipt| !receipt.replayed) {
         for note in notes.borrow().iter() {
-            eprintln!("daemon: memory capture {note}");
+            reportln!("daemon: memory capture {note}");
             #[cfg(test)]
             LOGGED_NOTES.with(|logged| logged.borrow_mut().push(note.clone()));
         }
@@ -6608,6 +6594,7 @@ mod tests {
             prepared: None,
             attempts: 0,
             failures: 0,
+            rowid: 1,
         };
         let (first, second) = ("a".repeat(64), "b".repeat(64));
         assert_eq!(
@@ -13270,6 +13257,7 @@ mod tests {
             prepared: None,
             attempts: 1,
             failures: 0,
+            rowid: 1,
         }
     }
 
@@ -18075,7 +18063,13 @@ mod tests {
     #[test]
     fn a_decision_left_out_of_a_reply_reaches_no_check_and_no_log_but_its_count() {
         const CHILD: &str = "EIDNARA_CAPTURE_LEFT_OUT_TEST_CHILD";
+        const END: &str = "end of the child's reports";
         if std::env::var_os(CHILD).is_some() {
+            // The child's own bound: its parent reads until the last report below or the child's end.
+            std::thread::spawn(|| {
+                std::thread::sleep(std::time::Duration::from_secs(20));
+                std::process::exit(1);
+            });
             // Ids near the batch's own, one of them twice. No member of
             // these rows passes the checks a batch row's members meet.
             let further = [
@@ -18092,13 +18086,17 @@ mod tests {
                 assert_eq!(kept[0].as_ref().unwrap().memories.len(), 1);
                 assert!(kept[1].as_ref().unwrap().memories.is_empty());
             }
+            // The writer's queue keeps order, so every line stands ahead of this one. The process
+            // stays until the parent has read it: an exit drops what is still queued.
+            reportln!("{END}");
+            std::io::stdin().read_line(&mut String::new()).unwrap();
             return;
         }
         // libtest names tests without the crate segment that `module_path!` includes.
         let module = module_path!()
             .split_once("::")
             .map_or(module_path!(), |(_, rest)| rest);
-        let child = std::process::Command::new(std::env::current_exe().unwrap())
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
             .arg("--exact")
             .arg(format!(
                 "{module}::{}",
@@ -18108,10 +18106,21 @@ mod tests {
             ))
             .arg("--nocapture")
             .env(CHILD, "1")
-            .output()
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
             .unwrap();
+        let mut log = std::io::BufReader::new(child.stderr.take().unwrap());
+        let mut logged = String::new();
+        while !logged.ends_with(&format!("{END}\n")) {
+            if std::io::BufRead::read_line(&mut log, &mut logged).unwrap() == 0 {
+                break;
+            }
+        }
+        // `wait_with_output` closes the child's standard input first.
+        let child = child.wait_with_output().unwrap();
         let stdout = String::from_utf8_lossy(&child.stdout);
-        let logged = String::from_utf8_lossy(&child.stderr);
         assert!(child.status.success(), "{stdout}\n{logged}");
         assert!(
             stdout.contains("1 passed"),

@@ -1,7 +1,8 @@
 /**
  *
  *
- * Lifecycle paths must not use `getDataDir()` because it can resolve a different root than the daemon.
+ * Lifecycle paths must not use `getDataDir()`: it can resolve a different root than `resolveLifecycleDataRoot`, whose root the launcher hands the daemon.
+ * That root differs from `eidnara-host` on purpose: an `XDG_DATA_HOME` that is set and not absolute is ignored here, and the host refuses it.
  */
 
 import { execFileSync } from "node:child_process";

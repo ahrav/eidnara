@@ -29,6 +29,7 @@ const NOT_PORTED = /\/(memory|memory_classifier|storage[^/]*|search[^/]*|embeddi
 
 const EXPECTED_HOOKS = [
     "tool",
+    "dispose",
     "event",
     "experimental.chat.messages.transform",
     "experimental.chat.system.transform",
