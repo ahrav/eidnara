@@ -220,10 +220,8 @@ impl Drop for LogSyncFault {
     }
 }
 
-/// Takes one failure of `call` from the first armed directory that holds the log of `slot`, if any has one left.
-fn take_failure(call: Call, slot: &LogSlot) -> bool {
-    // SAFETY: the name is the path of a log that is open, valid until the log closes.
-    let name = unsafe { CStr::from_ptr(slot.name) };
+/// Takes one failure of `call` from the first armed directory that holds the log `name`, if any has one left.
+fn take_failure(call: Call, name: &CStr) -> bool {
     let path = Path::new(OsStr::from_bytes(name.to_bytes()));
     let mut armed = armed();
     let Some(entry) = armed.iter_mut().find(|entry| {
@@ -292,7 +290,8 @@ unsafe extern "C" fn sync(file: *mut ffi::sqlite3_file, flags: c_int) -> c_int {
     // SAFETY: SQLite calls this sync only for a log the layer opened, whose slot it wrote, and
     // only before the log closes.
     let slot = unsafe { &*log_slot(file) };
-    if take_failure(Call::Sync, slot) {
+    // SAFETY: as above, the name is the log's path, valid until the log closes.
+    if take_failure(Call::Sync, unsafe { CStr::from_ptr(slot.name) }) {
         return ffi::SQLITE_IOERR_FSYNC;
     }
     // SAFETY: the default table syncs the file the default VFS opened into this buffer.
@@ -308,7 +307,8 @@ unsafe extern "C" fn write(
     // SAFETY: SQLite calls this write only for a log the layer opened, whose slot it wrote, and
     // only before the log closes.
     let slot = unsafe { &*log_slot(file) };
-    if take_failure(Call::Write, slot) {
+    // SAFETY: as above, the name is the log's path, valid until the log closes.
+    if take_failure(Call::Write, unsafe { CStr::from_ptr(slot.name) }) {
         return ffi::SQLITE_FULL;
     }
     // SAFETY: the default table writes the caller's `amount` bytes to the file the default VFS

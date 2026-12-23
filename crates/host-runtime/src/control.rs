@@ -534,10 +534,10 @@ pub(crate) fn components(
 
 /// Retains only kernel health fields with declared types and ranges.
 ///
-/// An invalid field is dropped independently while the rest of the block survives.
+/// An invalid field is dropped independently, a cause with the flag it stands beside, while the rest of the block survives.
 /// A block without a recognized `kernel_state` is dropped whole so a consumer renders the kernel as unknown rather than reading a half-valid block.
 /// An invalid numeric or boolean field is dropped to absent rather than replaced by `null` so a consumer's numeric test never sees a `null` in its place.
-/// `unavailable_reason` is permitted only when `kernel_state` is `unavailable`.
+/// `unavailable_reason` is permitted only when `kernel_state` is `unavailable`, and `commit_refusal_cause` only beside `commit_refused_for_storage` `true` and as `no_space` or `io_error`; a wrong cause drops the cause alone.
 fn sanitize_kernel_block(raw: &serde_json::Value) -> Option<serde_json::Value> {
     // 2^53 is the largest N such that every integer in [0, N] is exactly representable as an IEEE 754 double.
     let raw = raw.as_object()?;

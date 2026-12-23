@@ -2,16 +2,16 @@
 //!
 //! The daemon's standard output and standard error are one file on the data volume itself,
 //! `<data root>/.eidnara-coordination/eidnara.log`. A report drops a line that the log refuses, and the task that
-//! reports goes on to its next step. Each test starts the host once with the log taking its writes and once with the
-//! log refusing them, and holds the second arm to what the first answers.
+//! reports goes on to its next step. Each test but the ignored one starts the host once with the log taking its writes
+//! and once with the log refusing them, and holds the second arm to what the first answers.
 //!
 //! The fault is made by `strace`, which must be installed and allowed to trace: it refuses the calls that write to
 //! the named files with `ENOSPC`. The host's `start` runs under `strace -f`, which follows the daemon that `start`
-//! spawns; the ignored test attaches to a running daemon instead. Ending `strace` lifts the fault, which is the volume
-//! with space freed.
+//! spawns. Ending `strace` lifts the fault, which is the volume with space freed. The ignored test attaches to a running
+//! daemon instead, names the stores' files with or without the log, and in one of its three arms gives `EIO`.
 //!
-//! Limits. The fault refuses every write to a named file, also one in place, which a full volume of a block file
-//! system still takes. It names files that exist when it is set, so a file made under a new name later is not
+//! Limits. The fault refuses every write to a named file (in one arm of the ignored test, each from a thread's fortieth
+//! of one name on), also one in place, which a full volume of a block file system still takes. It names files that exist when it is set, so a file made under a new name later is not
 //! refused. The dev host has no runtime manifest, so its search lifecycle stands at `admission closed` in every arm.
 //!
 //! ```text
@@ -195,8 +195,12 @@ impl Host {
         };
         let answer = gateway.exchange(&find_line("f", handle, query));
         let outcome = answer["sources"][0]["outcome"].as_str();
-        let results = answer["results"].as_array().into_iter().flatten();
-        let keys = results.map(|result| result["key"].as_str().expect("a key").to_owned());
+        let results = answer["results"].as_array();
+        let results =
+            results.unwrap_or_else(|| panic!("a Find's answer holds its results: {answer}"));
+        let keys = results
+            .iter()
+            .map(|result| result["key"].as_str().expect("a key").to_owned());
         (outcome.unwrap_or("no outcome").to_owned(), keys.collect())
     }
 
@@ -231,9 +235,11 @@ impl Host {
                 request["gated"] = Value::Bool(true);
                 request["now_ms"] = now_ms.into();
                 let answer = request_json(&client, route, request).await;
-                let rows = answer["rows"].as_array().into_iter().flatten();
-                let memories = rows.filter(|row| row["decision"].is_object()).count();
                 let kind = answer["state"]["kind"].as_str().unwrap_or("no state");
+                let rows = answer["rows"].as_array();
+                assert!(rows.is_some() || kind != "available", "no rows: {answer}");
+                let rows = rows.into_iter().flatten();
+                let memories = rows.filter(|row| row["decision"].is_object()).count();
                 kinds.push(format!("{surface}: {kind}, {memories} memories"));
             }
             client.close().await.expect("the client closes");
@@ -566,21 +572,25 @@ fn a_daemon_started_while_its_log_refused_writes_serves_a_plugins_reads_once_spa
 }
 
 impl Host {
-    /// The daemon's process id, from the host's lifecycle record.
-    fn pid(&self) -> i32 {
-        let path = self.data.join("eidnara/run/host-lifecycle.json");
-        let record = std::fs::read(path).expect("the lifecycle record");
-        let record: Value = serde_json::from_slice(&record).expect("a record");
-        i32::try_from(record["pid"].as_i64().expect("a process id")).expect("a process id")
+    /// The host's own probe of its data root.
+    fn probe(&self) -> host_runtime::LifecycleProbe {
+        let freshness = host_runtime::ProbeFreshness::default();
+        host_runtime::probe_lifecycle(Some(&self.data), &freshness).expect("a probe")
     }
 
-    /// Ends the daemon by `SIGKILL`, so that it does no work at its end, and waits until its process is gone.
+    /// The daemon's process id, from the lifecycle record that the probe accepts.
+    fn pid(&self) -> i32 {
+        let record = self.probe().record.expect("the lifecycle record");
+        i32::try_from(record.pid).expect("a process id")
+    }
+
+    /// Ends the daemon by `SIGKILL`, so that it does no work at its end, and waits until nobody holds its data root:
+    /// a killed process that nobody has reaped holds none.
     fn kill(&self) {
-        let pid = self.pid();
-        let process = rustix::process::Pid::from_raw(pid).expect("a process id");
+        let process = rustix::process::Pid::from_raw(self.pid()).expect("a process id");
         rustix::process::kill_process(process, rustix::process::Signal::KILL).expect("the kill");
         let deadline = Instant::now() + Duration::from_secs(10);
-        while std::path::Path::new(&format!("/proc/{pid}")).exists() {
+        while self.probe().state != host_runtime::LifecycleState::Stopped {
             assert!(Instant::now() < deadline, "the daemon outlived its kill");
             std::thread::sleep(Duration::from_millis(50));
         }
@@ -656,23 +666,26 @@ const LANDED: &str = "daemon: kernel store takes commits again, ";
 
 /// A commit that meets a full volume on a running daemon. Its caller is told that its outcome is unknown, and nothing
 /// acknowledged is lost: behind a `SIGKILL` and a start the store serves each acknowledged memory and no other. The
-/// daemon commits again once the fault is lifted, with no restart.
+/// refused statement was sent again and acknowledged by then, so this does not show it absent behind a restart, which
+/// `crates/kernel/tests/kernel_refused_commit.rs` holds. The daemon commits again once the fault is lifted, with no
+/// restart.
 ///
-/// Three arms refuse the writes of the kernel store's and the memory store's files and of the artifact store's
-/// directories: with `ENOSPC` from each thread's first such call; with `ENOSPC` from its fortieth, half way through the
-/// frames of the one commit; and with `EIO` from its first. In the first and the third `host.status` says within one
-/// health poll that the store refused a commit, and why, and `status` warns beside a healthy verdict; behind the first
-/// commit that lands both read healthy. The first arm refuses the log's first line too; the third leaves the log out of
-/// the fault, and the log keeps both lines.
+/// Three arms refuse writes of the kernel store's and the memory store's files; the artifact store's files are made under
+/// new names, which `strace` cannot name ahead, and stand outside the fault. The first gives `ENOSPC` from each
+/// thread's first call of a name, the second from its fortieth, wherever in the commit that falls, and the third `EIO`
+/// from the first. In the first and the third `host.status` says within one health poll that the store refused a commit,
+/// and why, and `status` warns beside a healthy verdict; behind the first resend both read healthy. The first arm
+/// refuses the log's first line too, which ends no task; the third leaves the log out of the fault, and the log keeps
+/// both lines.
 #[test]
 #[ignore = "attaches strace to a running daemon, which needs a ptrace scope of 0, and no run has shown the hosted \
             image's; by hand: cargo test --locked -p daemon --test portable_gateway_full_volume_log -- --ignored \
             --test-threads 1"]
 fn a_commit_met_by_a_full_volume_is_reported_and_nothing_acknowledged_is_lost() {
-    for (fault, cause) in [
-        ("error=ENOSPC:when=1+", Some("no_space")),
-        ("error=ENOSPC:when=40+", None),
-        ("error=EIO:when=1+", Some("io_error")),
+    for (fault, cause, log_refused) in [
+        ("error=ENOSPC:when=1+", Some("no_space"), true),
+        ("error=ENOSPC:when=40+", None, true),
+        ("error=EIO:when=1+", Some("io_error"), false),
     ] {
         println!("{fault}");
         let mut host = Host::new();
@@ -684,13 +697,10 @@ fn a_commit_met_by_a_full_volume_is_reported_and_nothing_acknowledged_is_lost() 
         let mut paths = vec![
             kernel.join("kernel.sqlite-wal"),
             kernel.join("kernel.sqlite"),
-            kernel.join("artifacts/tmp"),
-            kernel.join("artifacts/objects"),
             host.data.join("eidnara/context/store.db"),
             host.data.join("eidnara/context/store.db-wal"),
         ];
-        let log_kept = cause == Some("io_error");
-        if !log_kept {
+        if log_refused {
             paths.push(host.log());
         }
         // The fault holds for each thread from its own attach, ahead of the last one's.
@@ -709,49 +719,55 @@ fn a_commit_met_by_a_full_volume_is_reported_and_nothing_acknowledged_is_lost() 
                 "remediation": "inspect_storage",
             }));
         }
+        if log_refused && cause.is_some() {
+            trace.meets(&[REFUSED]);
+        }
         trace.lift();
         let lifted = SystemTime::now();
         let refused = trace.lines();
         let injected = |line: &&String| line.ends_with("(INJECTED)");
         assert!(refused.iter().any(|line| injected(&line)));
-        if cause == Some("no_space") {
+        assert_eq!(refused.iter().find(|line| line.contains("panicked")), None);
+        if log_refused && cause.is_some() {
             let mut dropped = refused.iter().filter(injected);
             assert!(
                 dropped.any(|line| writes(line, REFUSED)),
-                "the log refused no line"
+                "the log took the line"
             );
         }
 
-        for (name, text) in [
-            ("second", "alpha second memory"),
-            ("third", "alpha third memory"),
-        ] {
-            acknowledged.push(host.try_seed(name, text).expect("a key"));
-        }
-        assert_eq!(host.found("alpha"), "complete, 3 results");
-        if let Some(cause) = cause {
+        let mut resend = |name, text| acknowledged.push(host.try_seed(name, text).expect("a key"));
+        resend("second", "alpha second memory");
+        if cause.is_some() {
             host.reads_refused(false, &Value::Null);
             host.status_reads(&Value::Null);
-            if log_kept {
-                let lines = host.refusal_lines();
-                println!("{lines:#?}");
-                let first =
-                    format!("{REFUSED}{cause}); inspect the data volume, no restart is needed");
-                assert_eq!(lines.len(), 2, "{lines:?}");
-                assert_eq!(lines[0], first);
-                // The daemon's own commits can be refused beside the test's, so the count is at least one.
-                let second = lines[1].strip_prefix(LANDED).expect("the second line");
-                let (count, rest) = second
-                    .split_once(" refused for storage since ")
-                    .expect("a count");
-                assert!(count.parse::<u64>().expect("a count") >= 1, "{lines:?}");
-                let first_at = rest
-                    .strip_suffix("; no restart is needed")
-                    .expect("the tail");
-                let first_at = chrono::DateTime::parse_from_rfc3339(first_at).expect("a time");
-                let first_at = SystemTime::from(first_at) + Duration::from_millis(1);
-                assert!((attached..lifted).contains(&first_at), "{lines:?}");
-            }
+        }
+        let lines = if log_refused {
+            Vec::new()
+        } else {
+            host.refusal_lines()
+        };
+        resend("third", "alpha third memory");
+        assert_eq!(host.found("alpha"), "complete, 3 results");
+        if !log_refused {
+            println!("{lines:#?}");
+            assert_eq!(host.refusal_lines(), lines, "one line at each end");
+            let cause = cause.expect("a cause");
+            let first = format!("{REFUSED}{cause}); inspect the data volume, no restart is needed");
+            assert_eq!(lines.len(), 2, "{lines:?}");
+            assert_eq!(lines[0], first);
+            // The daemon's own commits can be refused beside the test's, so the count is at least one.
+            let second = lines[1].strip_prefix(LANDED).expect("the second line");
+            let (count, rest) = second
+                .split_once(" refused for storage since ")
+                .expect("a count");
+            assert!(count.parse::<u64>().expect("a count") >= 1, "{lines:?}");
+            let first_at = rest
+                .strip_suffix("; no restart is needed")
+                .expect("the tail");
+            let first_at = chrono::DateTime::parse_from_rfc3339(first_at).expect("a time");
+            let first_at = SystemTime::from(first_at) + Duration::from_millis(1);
+            assert!((attached..lifted).contains(&first_at), "{lines:?}");
         }
 
         host.kill();

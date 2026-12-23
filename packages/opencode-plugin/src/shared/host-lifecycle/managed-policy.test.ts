@@ -903,6 +903,10 @@ describe("kernel readiness from host.status metrics", () => {
             required_consumer_count: 0,
         };
         expect(kernelReadiness(metricsWith(refused))).toEqual(warned);
+        // The host drops a cause it does not know and keeps the flag.
+        expect(
+            kernelReadiness(metricsWith({ ...refused, commit_refusal_cause: undefined })),
+        ).toEqual(warned);
         expect(kernelReadiness(metricsWith({ ...refused, ...others }))).toEqual(warned);
         expect(
             kernelReadiness(metricsWith({ ...refused, artifact_ingestion_fail_closed: true })),
@@ -920,6 +924,11 @@ describe("kernel readiness from host.status metrics", () => {
         expect(kernelReadiness(metricsWith(unavailable))).toEqual({
             state: "unavailable",
             reason: "kernel_unavailable",
+        });
+        const starting = { kernel_state: "starting", commit_refused_for_storage: true };
+        expect(kernelReadiness(metricsWith(starting))).toEqual({
+            state: "starting",
+            reason: "kernel_starting",
         });
     });
 });

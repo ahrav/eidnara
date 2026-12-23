@@ -1,15 +1,18 @@
-//! Whether the store's last intent commit was refused for storage, and since when.
+//! Whether an intent commit was refused for storage since the last one that landed, and since when.
 //!
 //! The kernel's two mappings of an engine error, `map_sqlite` and `map_sqlite_to_io`, fold a full device and an input
 //! or output error into one answer, so `note` keeps which of the two it was, for the calling thread, ahead of that fold.
 //! `KernelStore::watch_commit` runs one intent commit, reads the note behind the transaction's end and keeps the
-//! state. Every other write of the store runs outside it and changes nothing. The state lives in the process alone.
+//! state, in the process alone. Every other write of the store runs outside it and changes nothing, an artifact ingest's
+//! and a purge's writes ahead of their intent commit among them.
 //!
-//! A statement of a commit's closure whose error passes neither mapping notes nothing; some statements of the crate's own
-//! artifact ingest, artifact deletion and scope lookup are such. The note is the thread's: a storage error that a closure
-//! meets on another connection, and that refuses the commit, is noted as well.
+//! A statement of a commit's closure whose error passes neither mapping notes nothing; some of the crate's own artifact
+//! ingest, artifact deletion and scope lookup are such. The note is the thread's and names no store: a closure's storage
+//! error on another connection that refuses the commit counts too. A closure that handled such an error and refused for
+//! another reason, or committed to a second store, would mislead it; none here does, and the daemon opens one store.
 
 use std::cell::Cell;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use rusqlite::ffi::ErrorCode;
@@ -21,7 +24,8 @@ use crate::{CommitReceipt, KernelError, KernelStore, current_time_ms};
 pub enum StorageRefusal {
     /// The engine found the device full.
     NoSpace,
-    /// The engine met an input or output error; an exhausted quota is one.
+    /// The engine met an input or output error; an exhausted quota is one, and so is a full device that it meets at a
+    /// sync of its log or while it extends the log's index.
     IoError,
 }
 
@@ -54,7 +58,8 @@ pub enum CommitTransition {
     Landed(RefusedCommits),
 }
 
-type Observer = Box<dyn Fn(&KernelStore, CommitTransition) + Send + Sync>;
+/// Takes the transition, and whether the artifact store is latched as it is told.
+type Observer = Box<dyn Fn(CommitTransition, bool) + Send + Sync>;
 
 #[derive(Default)]
 pub(crate) struct CommitRefusals {
@@ -98,11 +103,12 @@ impl KernelStore {
     }
 
     /// Gives the store the one observer of its [`CommitTransition`]s; a later call changes nothing. The committing
-    /// thread calls it behind the transaction's end and under the store's writer lock, so it sees the transitions in
-    /// order, must not write to the store, and must not wait.
+    /// thread calls it behind the transaction's end and under the store's writer lock, with whether the artifact store
+    /// is latched then, so it sees the transitions in order, must not write to the store, wait or panic. A panic that
+    /// unwinds loses its report alone, and the commit's own answer stands; where a panic aborts, the process ends.
     pub fn observe_refused_commits(
         &self,
-        observer: impl Fn(&KernelStore, CommitTransition) + Send + Sync + 'static,
+        observer: impl Fn(CommitTransition, bool) + Send + Sync + 'static,
     ) {
         let _ = self.commit_refusals.observer.set(Box::new(observer));
     }
@@ -142,7 +148,10 @@ impl KernelStore {
         if let (Some(transition), Some(observer)) =
             (transition, self.commit_refusals.observer.get())
         {
-            observer(self, transition);
+            let latched = self.artifact_ingestion_fail_closed();
+            let told = catch_unwind(AssertUnwindSafe(|| observer(transition, latched)));
+            // A payload's own drop can panic, so it is left undropped.
+            let _ = told.map_err(std::mem::forget);
         }
         ended
     }

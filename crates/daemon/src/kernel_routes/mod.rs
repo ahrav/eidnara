@@ -3,7 +3,7 @@
 //!
 //! `KernelOpenCoordinator` holds the store slot and its phase together so a
 //! route can never observe a `Ready` phase with an empty slot, and `health()`
-//! can read the phase from one atomic without touching the store.
+//! can read the phase from one atomic; an answer reads the store's memory too.
 
 pub mod chain;
 pub(crate) mod chain_memo;
@@ -295,7 +295,7 @@ impl KernelOpenCoordinator {
         self.eligibility_cache().clear();
         self.uploads().clear();
         let mut slot = self.slot.lock().expect("kernel store slot mutex");
-        *slot = Some(Arc::new(health::observed(store)));
+        *slot = Some(Arc::new(store));
         self.phase.store(Phase::Ready as u8, Ordering::Release);
     }
 
@@ -340,7 +340,7 @@ impl KernelOpenCoordinator {
                         self.mark_unavailable(UnavailableKind::Store);
                         return;
                     }
-                    self.install(store);
+                    self.install(health::observed(store));
                     return;
                 }
                 Err(KernelError::Held) if started.elapsed() < policy.wait_window => {

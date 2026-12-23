@@ -138,6 +138,7 @@ fn refused_commits_are_absent_after_a_reopen(commits: &[(&str, i64)]) {
 
     let failed = refuse(&store, root, &files, commits, usize::MAX);
     let log = files.log_bytes();
+    assert!(store.refused_commits().is_some());
     drop(store);
     assert!(
         files.log_bytes() == log,
@@ -147,6 +148,11 @@ fn refused_commits_are_absent_after_a_reopen(commits: &[(&str, i64)]) {
     assert!(files.log_bytes() == log, "the read leaves the log whole");
 
     let store = KernelStore::open(root).unwrap();
+    assert_eq!(
+        store.refused_commits(),
+        None,
+        "the state ends with its store"
+    );
     assert_eq!(store.tip().unwrap(), tip, "each refused commit is absent");
     digest(root, Profile::SameRoot).assert_same(&before, "the store reopened after the refusal");
     assert_eq!(files.records_and_fence().0, records);
@@ -223,7 +229,10 @@ fn a_commit_refused_at_a_failed_log_sync_is_a_new_commit_when_sent_again_to_the_
 fn observed(store: &KernelStore) -> Arc<Mutex<Vec<CommitTransition>>> {
     let transitions = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::clone(&transitions);
-    store.observe_refused_commits(move |_, transition| seen.lock().unwrap().push(transition));
+    store.observe_refused_commits(move |transition, latched| {
+        assert!(!latched);
+        seen.lock().unwrap().push(transition);
+    });
     transitions
 }
 
@@ -281,6 +290,8 @@ fn a_run_of_commits_refused_for_storage_stands_from_the_first_until_one_lands() 
         publish(1).expect("the outbox writes again");
         assert_eq!(store.refused_commits(), Some(run));
 
+        // The first refusal's time is told from the second's once the millisecond has passed.
+        std::thread::sleep(std::time::Duration::from_millis(2));
         // One failure: the settling write lands. An empty batch is one intent commit through the other entry, which
         // artifact ingest, deletion, captures and acceptance take.
         let fault = fail_second(root, 1);
@@ -338,4 +349,41 @@ fn a_commit_refused_at_a_statement_ahead_of_its_commit_is_refused_for_storage() 
     assert_eq!(fault.failed(), 1);
     let run = store.refused_commits().expect("a refused commit");
     assert_eq!((run.cause, run.count), (StorageRefusal::NoSpace, 1));
+}
+
+struct PanicsAtItsDrop;
+
+impl Drop for PanicsAtItsDrop {
+    fn drop(&mut self) {
+        panic!("the payload panics at its drop");
+    }
+}
+
+/// A panic of the observer, here with a payload that panics at its own drop, loses its report alone: the refused commit
+/// answers its own error, the resend its own receipt, and the state changes as it does under an observer that returns.
+#[test]
+fn a_panic_of_the_observer_changes_no_commits_answer() {
+    install_faults();
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    let told = Arc::new(Mutex::new(0));
+    let count = Arc::clone(&told);
+    store.observe_refused_commits(move |_, _| {
+        *count.lock().unwrap() += 1;
+        std::panic::panic_any(PanicsAtItsDrop);
+    });
+    let tip = store.tip().unwrap();
+    let fault = fail_log_syncs(directory.path(), usize::MAX);
+    let refused = insert_domain(&store, B.0, B.1);
+    drop(fault);
+    assert_eq!(refused.map(|_| ()), Err(KernelError::Io));
+    assert_eq!(store.refused_commits().map(|run| run.count), Some(1));
+    assert_eq!(store.tip().unwrap(), tip);
+    for replayed in [false, true] {
+        let resent = insert_domain(&store, B.0, B.1).unwrap();
+        assert_eq!((resent.replayed, resent.commit_seq), (replayed, tip + 1));
+        assert_eq!(store.tip().unwrap(), tip + 1);
+        assert_eq!(store.refused_commits(), None);
+    }
+    assert_eq!(*told.lock().unwrap(), 2, "told at each end of the run");
 }

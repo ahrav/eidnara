@@ -3162,4 +3162,75 @@ mod tests {
             assert_eq!(after.len() > before.len(), settles, "{code}");
         }
     }
+
+    /// A COMMIT that failed for memory stays no storage refusal where the settling transaction then meets a full
+    /// device: here its fence's read, through a view that stands in front of the table. A settling write whose error is
+    /// noted fails here.
+    #[test]
+    fn a_storage_error_of_the_settling_write_alone_is_no_refusal_for_storage() {
+        use rusqlite::{ffi, functions::FunctionFlags};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static MET: AtomicBool = AtomicBool::new(false);
+        let directory = tempfile::tempdir().unwrap();
+        let store = crate::KernelStore::open(directory.path()).unwrap();
+        let mut writer = store.lock_writer().unwrap();
+        writer
+            .create_scalar_function("full_device", 0, FunctionFlags::SQLITE_UTF8, |_| {
+                MET.store(true, Ordering::SeqCst);
+                Err::<i64, _>(refusal(ffi::SQLITE_FULL))
+            })
+            .unwrap();
+        writer
+            .execute_batch(
+                "CREATE TEMP VIEW writer_fence AS SELECT 0 AS id, full_device() AS writer_epoch",
+            )
+            .unwrap();
+        let refused = store.watch_commit(|| {
+            let settle = super::settle_refusal(&mut writer, store.lease_epoch());
+            Err(settle(refusal(ffi::SQLITE_NOMEM)))
+        });
+        assert_eq!(refused.map(|_| ()), Err(crate::KernelError::Io));
+        assert!(
+            MET.load(Ordering::SeqCst),
+            "the settling write met the device"
+        );
+        assert_eq!(store.refused_commits(), None);
+    }
+
+    /// Each of the two alignment reads of an intent commit notes a storage error it meets. Views whose columns fail
+    /// stand in for the tables, so this holds the two mappings and no whole commit.
+    #[test]
+    fn a_storage_error_of_either_alignment_read_is_noted() {
+        use crate::commit_refusal::StorageRefusal;
+        use rusqlite::{Transaction, ffi, functions::FunctionFlags};
+        type Read = fn(&Transaction<'_>) -> Result<(), crate::KernelError>;
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        connection
+            .create_scalar_function("io_failure", 0, FunctionFlags::SQLITE_UTF8, |_| {
+                Err::<i64, _>(refusal(ffi::SQLITE_IOERR_READ))
+            })
+            .unwrap();
+        connection
+            .execute_batch(
+                "CREATE TEMP VIEW commit_log AS SELECT io_failure() AS commit_seq;
+                 CREATE TEMP VIEW change_event AS SELECT io_failure() AS commit_seq,
+                     io_failure() AS change_kind, io_failure() AS object_id;
+                 CREATE TABLE observations(observation_id, object_id);
+                 CREATE TABLE observation_dependencies(observation_id, dependency_kind);",
+            )
+            .unwrap();
+        let reads: [Read; 2] = [
+            |tx| super::commit_affects_alignment(tx, 1).map(|_| ()),
+            |tx| crate::slice::rebuild_alignment_tx(tx).map(|_| ()),
+        ];
+        for read in reads {
+            let directory = tempfile::tempdir().unwrap();
+            let store = crate::KernelStore::open(directory.path()).unwrap();
+            let tx = connection.unchecked_transaction().unwrap();
+            let refused = store.watch_commit(|| Err(read(&tx).unwrap_err()));
+            assert_eq!(refused.map(|_| ()), Err(crate::KernelError::Io));
+            let noted = store.refused_commits().map(|run| run.cause);
+            assert_eq!(noted, Some(StorageRefusal::IoError));
+        }
+    }
 }

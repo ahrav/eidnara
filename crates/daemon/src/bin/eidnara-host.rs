@@ -1178,7 +1178,7 @@ fn probe_verdict(observed: &LifecycleProbe) -> (bool, &'static str) {
 
 /// The latched artifact store's reason, failing: the store refuses each new ingest until a restart.
 const KERNEL_INGESTION_FAIL_CLOSED: &str = "kernel_ingestion_fail_closed";
-/// The reason of a kernel store that refused its last commit for storage; not failing: it takes commits again by itself.
+/// The reason of a kernel store that refused a commit for storage since one landed; not failing: it recovers by itself.
 const KERNEL_COMMIT_REFUSED: &str = "kernel_commit_refused_for_storage";
 /// The reason of a `host.status` query that got no usable reply inside [`STATUS_QUERY_BOUND`]; not failing.
 const HOST_STATUS_UNOBSERVED: &str = "host_status_unobserved";

@@ -3,7 +3,7 @@
 //! a call that got no outcome, and a `start` whose own child has ended answers at once where nobody holds the root.
 //!
 //! The daemon here is a test host: this binary, re-executed as a child, runs a `host-runtime` host at a private data
-//! root whose health carries one recorded kernel block of `tests/fixtures/kernel-health-blocks.json`. A host stopped
+//! root whose health carries one kernel block, as a rule one of `tests/fixtures/kernel-health-blocks.json`. A host stopped
 //! by `SIGSTOP` holds its fences and its publication and answers nothing, which is a daemon that does not answer; a
 //! host told to hold `host.status` authenticates a client and then leaves that one request unanswered.
 #![cfg(target_os = "linux")]
@@ -51,7 +51,7 @@ const OTHER_CHILD_PID: &str = "other-child-pid";
 /// of a refused commit removed, as a daemon of an earlier version reports it, the host that holds its status reports the healthy block, and the host
 /// of an unsupported version the latched one.
 fn fixture_block(key: &str) -> Value {
-    // A key that is a JSON object is the block itself, as a test's own daemon reported it.
+    // A key that is a JSON object is the block itself: one a test's own daemon reported, or a recorded one a test changed.
     if let Ok(block @ Value::Object(_)) = serde_json::from_str(key) {
         return block;
     }
@@ -1244,7 +1244,7 @@ async fn a_root_that_turns_insecure_ahead_of_the_namespace_check_is_refused_in_i
 }
 
 /// CS2: a daemon whose `host.status` carries a refused commit reads healthy with the check `readiness.kernel` as a
-/// warning, also in the block of a failed or a stale sample; beside the latch the result is the latch's, with one entry
+/// warning, also in the block of a failed or a stale sample, ahead of the first sample, and with a cause that the host dropped; beside the latch the result is the latch's, with one entry
 /// of that check. A `status` that fails on the member, or that reports both, fails here.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn status_warns_of_a_refused_commit_and_leaves_the_latchs_result() {
@@ -1254,15 +1254,19 @@ async fn status_warns_of_a_refused_commit_and_leaves_the_latchs_result() {
         (code, result)
     };
     let refused = fixture_block("kernel_commit_refused_for_storage");
+    let mut without_cause = refused.clone();
+    let members = without_cause.as_object_mut().expect("an object");
+    members.remove("commit_refusal_cause").expect("a cause");
+    let mut starting = serde_json::json!({"kernel_state": "starting", "sampled_at_ms": null});
     let mut unavailable = fixture_block("kernel_unavailable");
     let mut latched = fixture_block("kernel_ingestion_fail_closed");
     let latch_alone = status_of(&latched).await;
-    for block in [&mut unavailable, &mut latched] {
+    for block in [&mut starting, &mut unavailable, &mut latched] {
         for member in ["commit_refused_for_storage", "commit_refusal_cause"] {
             block[member] = refused[member].clone();
         }
     }
-    for block in [&refused, &unavailable] {
+    for block in [&refused, &without_cause, &starting, &unavailable] {
         let (code, result) = status_of(block).await;
         assert_eq!(code, 0, "{result}");
         let words = ["ok", "state", "reason", "remediation"].map(|word| result[word].clone());
