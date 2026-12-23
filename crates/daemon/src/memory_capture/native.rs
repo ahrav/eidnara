@@ -1629,15 +1629,19 @@ impl CaptureWork {
                 (batch, flags)
             } else {
                 let mut memories = own;
+                // A target it gave way on stays given up where a claim of it
+                // stands; a contest that never gave way is kept and meets the
+                // move of its row at publication.
+                let ceded: Vec<String> = (gave_way.iter().filter(|row| standing.contains(row)))
+                    .cloned()
+                    .collect();
                 for memory in &mut memories {
-                    memory
-                        .also_replaces
-                        .retain(|target| !(gave_way.contains(target) && standing.contains(target)));
+                    memory.also_replaces.retain(|row| !ceded.contains(row));
                 }
                 let mut flags = settle_links(&mut memories);
                 let earlier = contested.iter().chain(named[..at].iter().flatten());
                 let earlier: Vec<String> = earlier.cloned().collect();
-                settle_source_contests(&mut memories, &mut flags, &standing, &earlier);
+                settle_source_contests(&mut memories, &mut flags, &ceded, &earlier);
                 (memories, flags)
             };
             // A memory that only repeats a row a plan of a later message

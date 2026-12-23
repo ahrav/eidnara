@@ -15701,6 +15701,70 @@ async fn a_repeat_follows_an_earlier_contest_of_a_row_its_source_gave_way_on() {
     );
 }
 
+/// A source settled again from its own links keeps a contest that never
+/// gave way, also of a row an earlier message's commit moved in the pass.
+/// The release day stands contested by a doubt. One batch of a message that
+/// says the release day again word for word; a question about the release
+/// day and the package manager; and a correction of the package manager,
+/// whose derived successor id holds a row. The repeat freezes first and
+/// settles the old doubt, which moves the statement; the Kernel refuses the
+/// correction. The question gave way on the package manager alone and is
+/// settled again with that contest; its contest of the release day names
+/// the row the repeat moved, so it meets a Kernel conflict and its source
+/// waits to be extracted again with its doubt, as in message order.
+#[tokio::test]
+async fn a_source_settled_again_keeps_a_contest_that_never_gave_way() {
+    let yarn = "Use yarn for installs in this repository.";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let doubting = |quote: &str, about: &[&str], existing: &[Value]| Extracted {
+        contests: about
+            .iter()
+            .flat_map(|statement| ids_of(existing, &[&stated(statement)]))
+            .collect(),
+        ..fact(quote)
+    };
+    let old = [("m9", "user", DOUBT)];
+    capture(&handler, FIRST, "s1", &old, |_, rows| {
+        vec![doubting(DOUBT, &[THURSDAY], rows)]
+    })
+    .await;
+    let manager = memory_id(&handler, &project, &stated(PNPM));
+    let asked = format!("{DOUBTED_THURSDAY} {ASKED_PNPM}");
+    let messages = [
+        ("m2", "user", THURSDAY),
+        ("m3", "user", asked.as_str()),
+        ("m4", "user", yarn),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    occupy_derived_id(&handler, &project, &jobs[2], &manager, Occupant::Capture);
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        if text == yarn {
+            return vec![replacing(yarn, &id(PNPM)[0])];
+        }
+        if text == THURSDAY {
+            return vec![Extracted {
+                duplicate_of: id(THURSDAY).into_iter().next(),
+                ..fact(THURSDAY)
+            }];
+        }
+        vec![
+            doubting(DOUBTED_THURSDAY, &[THURSDAY], existing),
+            doubting(ASKED_PNPM, &[PNPM], existing),
+        ]
+    })
+    .await;
+    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert_eq!(
+        outcomes,
+        [(true, 1, 0, None), waits_again(), waits_again()],
+        "the repeat commits; the question meets its move and waits; the correction waits: {block}"
+    );
+}
+
 /// A limit of the rule that a repeat waits for no later source, kept as the
 /// order to repair. The release day stands contested by a doubt. One batch
 /// of a correction of the release day, whose derived successor id holds a
