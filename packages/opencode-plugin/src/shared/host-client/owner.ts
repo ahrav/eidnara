@@ -91,7 +91,8 @@ export async function evictProcessHostClient(
     if (resolved === client && clients.get(key) === entry) clients.delete(key);
 }
 
-export function resetProcessHostClientsForTest(): void {
+/** Closes every client of the process, one still dialing included, whichever holder dialed it. */
+export function closeProcessHostClients(): void {
     for (const { promise } of clients.values()) {
         void promise.then((value) => value.closeAsync()).catch(() => undefined);
     }

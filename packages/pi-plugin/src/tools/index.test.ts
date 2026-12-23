@@ -10,7 +10,7 @@ import {
     LIGHT_TOOL_DESCRIPTIONS,
 } from "@eidnara/opencode/shared/prompt-surface-runtime";
 import { fakeKernelResolver } from "../__tests__/test-utils";
-import { registerEidnaraTools } from "./index";
+import { hostKeepsTool, registerEidnaraTools } from "./index";
 
 const kernelClient = fakeKernelResolver().kernelClient;
 const baseOptions = { kernelClient, rustToolBackends: {} };
@@ -306,5 +306,19 @@ describe("registerEidnaraTools — prompt-surface registration", () => {
             expect(overridden.get(toolId)?.parameters).toEqual(baseline.get(toolId)?.parameters);
         }
         expect(warnings).toEqual([]);
+    });
+});
+
+describe("hostKeepsTool", () => {
+    it.each([
+        ["a registry that holds it", [{ name: "read" }, { name: "eidnara_reduce" }], true],
+        ["a registry without it", [{ name: "read" }, { name: "eidnara_search" }], false],
+        ["a list of names that holds it", ["read", "eidnara_reduce"], true],
+        ["a list of names without it", ["read"], false],
+        ["an empty registry", [], true],
+        ["no registry", undefined, true],
+    ])("reads %s", (_, listed, kept) => {
+        const pi = { getAllTools: listed && (() => listed) } as never;
+        expect(hostKeepsTool(pi, "eidnara_reduce")).toBe(kept);
     });
 });
