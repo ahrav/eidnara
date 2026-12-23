@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import { statSync } from "node:fs";
 
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import {
@@ -9,6 +10,7 @@ import {
     invocationSpawnOptions,
 } from "./command-invocation";
 import { findOnPath, isExecutableFile, packageManagerBinCandidates } from "./find-on-path";
+import { installedPackageDir } from "./installed-package";
 import { absoluteHomeDir, envFirstHomeDir } from "./paths";
 
 export interface PiBinaryInfo {
@@ -17,7 +19,6 @@ export interface PiBinaryInfo {
 }
 
 export const PI_PACKAGE_NAME = "@eidnara/pi";
-export const PI_PACKAGE_SOURCE = `npm:${PI_PACKAGE_NAME}`;
 
 /** The `source` string of a Pi `packages[]` entry, or `null` for an unrecognized shape. */
 export function piPackageEntrySource(entry: unknown): string | null {
@@ -46,26 +47,65 @@ function resolveLocalPackagePath(source: string, baseDir: string): string {
     return resolve(baseDir, trimmed);
 }
 
-/** Treats versioned npm specs and local checkouts of `@eidnara/pi` as the same package to prevent duplicate plugin loads. */
-export function isEidnaraPiPackageEntry(entry: unknown, baseDir: string): boolean {
+export type PiPackageEntry =
+    /** A directory that holds the package, which Pi loads. */
+    | { state: "loads"; where: string }
+    /** An npm source. The package is not published, so Pi does not load it. */
+    | { state: "unpublished"; where: string }
+    /** A directory that is not there. Pi passes over it without a word. */
+    | { state: "gone"; where: string }
+    /** An install's directory that the system refuses to look up, so nobody can say what it holds. */
+    | { state: "inaccessible"; where: string; code: string };
+
+/**
+ * What Pi makes of an entry of `packages[]` that stands for `@eidnara/pi`, or `null` for an entry of
+ * another package. `where` is the npm source or the resolved directory. A directory that is gone can
+ * no longer name its package, so it counts by the path an install gives it.
+ */
+export function eidnaraPiPackageEntry(entry: unknown, baseDir: string): PiPackageEntry | null {
     const source = piPackageEntrySource(entry);
-    if (source === null) return false;
+    if (source === null) return null;
     const trimmed = source.trim();
     if (trimmed.startsWith("npm:")) {
         const spec = trimmed.slice("npm:".length).trim();
         const name = /^(@?[^@]+(?:\/[^@]+)?)(?:@.+)?$/.exec(spec)?.[1];
-        return name === PI_PACKAGE_NAME;
+        return name === PI_PACKAGE_NAME ? { state: "unpublished", where: trimmed } : null;
     }
-    if (NON_LOCAL_SOURCE_PREFIXES.some((prefix) => trimmed.startsWith(prefix))) return false;
+    if (NON_LOCAL_SOURCE_PREFIXES.some((prefix) => trimmed.startsWith(prefix))) return null;
+    let where: string;
+    try {
+        // `resolve` drops the last slash, which a file URL and a `~/` path keep.
+        where = resolve(resolveLocalPackagePath(trimmed, baseDir));
+    } catch {
+        return null;
+    }
     try {
         // A FIFO or directory at the manifest path is rejected instead of blocking the read.
-        const manifest = JSON.parse(
-            readRegularFileSync(join(resolveLocalPackagePath(trimmed, baseDir), "package.json")),
-        ) as { name?: unknown };
-        return manifest.name === PI_PACKAGE_NAME;
+        const manifest = JSON.parse(readRegularFileSync(join(where, "package.json"))) as {
+            name?: unknown;
+        };
+        return manifest.name === PI_PACKAGE_NAME ? { state: "loads", where } : null;
     } catch {
-        return false;
+        return where.endsWith(join(sep, PI_PACKAGE_NAME)) ? unreadPackageEntry(where) : null;
     }
+}
+
+/** An install's path whose manifest cannot be read. `existsSync` answers false for a refused lookup too. */
+function unreadPackageEntry(where: string): PiPackageEntry | null {
+    try {
+        statSync(where);
+        return null;
+    } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code ?? "unknown error";
+        return code === "ENOENT" || code === "ENOTDIR"
+            ? { state: "gone", where }
+            : { state: "inaccessible", where, code };
+    }
+}
+
+/** The `@eidnara/pi` package directory installed beside this CLI, the source setup and doctor register. */
+export function installedPiPackage(moduleUrl: string = import.meta.url): string {
+    return installedPackageDir(PI_PACKAGE_NAME, ["pi", "pi-plugin"], moduleUrl);
 }
 
 const PI_BINARY_ENV = "EIDNARA_PI_BINARY";
@@ -99,13 +139,23 @@ export function detectPiBinary(): PiBinaryInfo | null {
     return candidate ? { path: candidate, source: "home" } : null;
 }
 
+/**
+ * Setup and doctor start Pi offline. A start that loads the settings, as the one for the model list
+ * does, otherwise installs each npm source there that is not installed yet, and an earlier setup left
+ * `npm:@eidnara/pi` among them.
+ */
+function offlineSpawnOptions(invocation: CommandInvocation) {
+    const options = invocationSpawnOptions(invocation);
+    return { ...options, env: { ...(options.env ?? process.env), PI_OFFLINE: "1" } };
+}
+
 export function getPiVersion(piPath: string, timeout = 10_000): string | null {
     try {
         const invocation = getPiCommandInvocation(piPath, ["--version"]);
         const result = spawnSync(invocation.command, invocation.args, {
             encoding: "utf-8",
             timeout,
-            ...invocationSpawnOptions(invocation),
+            ...offlineSpawnOptions(invocation),
         });
         // A failing executable can print a dependency's version to stderr;
         // only a clean exit's output is a Pi version.
@@ -127,7 +177,7 @@ export function runPiCommand(piPath: string, args: string[], timeout = 20_000): 
             encoding: "utf-8",
             stdio: ["ignore", "pipe", "ignore"],
             timeout,
-            ...invocationSpawnOptions(invocation),
+            ...offlineSpawnOptions(invocation),
         }).trim();
     } catch {
         return null;
