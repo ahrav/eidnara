@@ -642,8 +642,34 @@ impl Stage {
         )
     }
 
-    /// Fails the test where an answer broke a rule.
+    /// Fails the test where an answer broke a rule, or where a daemon of the stage logged a panic. `H89_LOGS`
+    /// prints each distinct line of the daemons' logs, digits left out, with its count.
     fn finish(&self) {
+        let mut lines: std::collections::BTreeMap<String, u64> = std::collections::BTreeMap::new();
+        for root in ["data", "gone", "other"] {
+            let log = self
+                .build
+                .scratch
+                .path()
+                .join(root)
+                .join(".eidnara-coordination/eidnara.log");
+            for line in String::from_utf8_lossy(&std::fs::read(log).unwrap_or_default()).lines() {
+                if line.contains("panic") {
+                    self.broke(format!("a daemon's log holds a panic: {line}"));
+                }
+                let shape: String = line
+                    .chars()
+                    .filter(|c| !c.is_ascii_digit())
+                    .take(200)
+                    .collect();
+                *lines.entry(shape).or_default() += 1;
+            }
+        }
+        if std::env::var_os("H89_LOGS").is_some() {
+            for (line, count) in &lines {
+                println!("LOG {count:>6} {line}");
+            }
+        }
         let broken = self.broken.lock().expect("broken");
         assert!(
             broken.is_empty(),
@@ -1847,7 +1873,12 @@ fn the_daemon_stopped_inside_a_bind() {
             signal(daemon, "-STOP");
         }
         for gateway in &mut gateways {
-            sent.push(gateway.send(&bind_line("sib")).expect("a send"));
+            // The Bind that the stop meets names another workspace than the one the gateway binds behind the continue.
+            sent.push(
+                gateway
+                    .send(&bind_line_in(OTHER_WORKSPACE, "sib"))
+                    .expect("a send"),
+            );
             if round > 0 {
                 // The four Binds are a few milliseconds apart, and the stop falls among them.
                 thread::sleep(Duration::from_micros(rng.below(2_500)));
@@ -1882,7 +1913,19 @@ fn the_daemon_stopped_inside_a_bind() {
         signal(daemon, "-CONT");
         let mut again = Vec::new();
         for gateway in &mut gateways {
-            if gateway.handle.is_empty() {
+            // A Bind that was bound ahead of the stop holds the other workspace, which holds no memory.
+            if !gateway.handle.is_empty() {
+                let line = gateway.find_line(5_000);
+                let found = gateway.call(&line, Duration::from_secs(20));
+                let found = found.map_or(Value::Null, |(answer, _)| answer);
+                let empty = found["results"].as_array().is_some_and(Vec::is_empty);
+                if found["sources"][0]["outcome"] != "complete" || !empty {
+                    stage.broke(format!("a gateway of the empty workspace answers {found}"));
+                }
+                again.push("held the other workspace".to_owned());
+                continue;
+            }
+            {
                 let began = Instant::now();
                 loop {
                     gateway.send(&bind_line("sib2")).expect("a send");
