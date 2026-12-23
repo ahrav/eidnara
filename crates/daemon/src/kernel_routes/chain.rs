@@ -19,8 +19,8 @@
 
 use context_core::redaction::reject_secret_text;
 use kernel::{
-    Disposition, Envelope, KernelError, Preview, SupersessionPredecessor, SupersessionPredecessors,
-    SupersessionRow, Surface, SurfaceVisibility,
+    Disposition, Envelope, KernelError, Preview, ScopeList, SupersessionPredecessor,
+    SupersessionPredecessors, SupersessionRow, Surface, SurfaceVisibility,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -300,16 +300,56 @@ struct Walks<'a, 'tx> {
     filter: &'a mut ScopeFilter,
     bounds: Bounds,
     memo: Option<&'a ProjectMemo<'a>>,
+    /// The scopes that can name the bound project, listed at the request's first id that the project's own
+    /// scope does not hold.
+    scopes: Option<ScopeList>,
 }
 
 impl Walks<'_, '_> {
+    /// Whether a row under a scope that can name the bound project holds `object_id`, asked of the store's
+    /// indexes and of no row: under the project's own scope first, which holds every row a route wrote, and
+    /// else under the listed scopes, so a row that names the project through another scope is found as
+    /// before. `true` also where the store lists no scopes, which leaves the answer to the read by the id.
+    fn held(&mut self, object_id: &str) -> Result<bool, KernelError> {
+        if self
+            .envelope
+            .scope_holds_object(self.filter.scope_id(), object_id)?
+        {
+            return Ok(true);
+        }
+        let scopes = match &self.scopes {
+            Some(scopes) => scopes,
+            None => {
+                let listed = self
+                    .envelope
+                    .scopes_that_can_match(self.filter.scope_term())?;
+                self.scopes.insert(listed)
+            }
+        };
+        Ok(self
+            .envelope
+            .listed_scopes_hold_object(scopes, object_id)?
+            .unwrap_or(true))
+    }
+
     /// The supersession columns of `object_id` when it passes the bound
     /// project's scope test, else `None`: an unwritten or foreign object, and
     /// an object of a row with no scope, answer for this id alone instead of
     /// refusing the request, as the `NotFound` of the commit route's scoped
     /// object-state test would. The test is that route's, on the scope the
     /// kernel reads for both.
+    ///
+    /// The id is first sought in the store's indexes alone, under the scope
+    /// every row a route writes for the project names and then under each
+    /// scope whose term can name the project, so an id another project holds
+    /// reads no row and takes the path of an id nobody wrote: the time of
+    /// the lookup tells the two apart no more than its answer. Where the
+    /// store lists no such scopes, more than its bound of them or a term it
+    /// cannot evaluate, the id is read as before.
     fn in_project(&mut self, object_id: &str) -> Result<Option<SupersessionRow>, KernelError> {
+        if !self.held(object_id)? {
+            return Ok(None);
+        }
         let Some(row) = self.envelope.supersession_row(object_id)? else {
             return Ok(None);
         };
@@ -632,6 +672,7 @@ pub(crate) fn chain_entries(
         filter,
         bounds,
         memo: memo.filter(|memo| memo.reads(preview)),
+        scopes: None,
     };
     let mut spent = false;
     ids.iter()

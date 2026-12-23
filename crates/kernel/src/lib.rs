@@ -47,8 +47,8 @@ pub use admission::{
     AdmissionDecision, AdmissionDomainSpec, AdmissionEvent, AdmissionRequest, ChunkDecision,
     ChunkRow, DecisionContent, Disposition, DisputeReporter, EffectiveMaturity, EgressCandidate,
     EgressSnapshot, Evaluation, EvaluationInputs, EventKind, MatchingCandidate, MatchingDecisions,
-    Maturity, Outcome, POLICY_REVISION, PriorDecision, ScopeTermFilter, ServedClass, ServedRow,
-    ServingPosition, SourceClass, Surface, SurfaceVisibility, TaintClass, VisibilityRow,
+    Maturity, Outcome, POLICY_REVISION, PriorDecision, ScopeList, ScopeTermFilter, ServedClass,
+    ServedRow, ServingPosition, SourceClass, Surface, SurfaceVisibility, TaintClass, VisibilityRow,
     VisibleAsOf, VisibleChunk, VisibleRow, evaluate_admission, served_visibility_row,
     surface_visibility,
 };
