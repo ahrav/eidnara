@@ -251,12 +251,12 @@ impl KernelOpenCoordinator {
             Ok(Ok(Some(facts))) => KernelHealthBlock::ready(now_ms, facts),
             Ok(Ok(None)) => return false,
             Ok(Err(error)) => {
-                eprintln!("daemon: kernel facts sample failed: {error:?}");
+                reportln!("daemon: kernel facts sample failed: {error:?}");
                 KernelHealthBlock::sample_failed(now_ms, latch.artifact_ingestion_fail_closed())
             }
             // A worker panic must not end the sampler; the next tick retries.
             Err(error) => {
-                eprintln!("daemon: kernel facts sampler worker failed: {error}");
+                reportln!("daemon: kernel facts sampler worker failed: {error}");
                 KernelHealthBlock::sample_failed(now_ms, latch.artifact_ingestion_fail_closed())
             }
         };

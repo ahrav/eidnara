@@ -284,7 +284,7 @@ pub fn archive_window(
     if let Some(reservation) = &published.abandoned_reservation
         && let Err(error) = settle_reservation(store, session_id, project_path, reservation, now_ms)
     {
-        eprintln!(
+        reportln!(
             "daemon: history_summarizer archive left reservation {} unsettled session={session_id}: {error}",
             reservation.causal_identity
         );

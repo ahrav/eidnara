@@ -1872,6 +1872,62 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
         }
     }, 20_000);
 
+    test.each([
+        ["data_dir_insecure", "secure_data_directory"],
+        ["data_dir_too_long", "set_data_directory"],
+        ["no_data_dir", "set_data_directory"],
+    ] as const)(
+        "a stop that a refused data root ended does not invalidate a pending probe: %s",
+        async (reason, remediation) => {
+            const root = tempDir("eidnara-policy-probe-refused-root-");
+            const invocationLog = path.join(root, "refused-root-invocations.log");
+            const binary = path.join(root, "refused-root-eidnara-host.sh");
+            const refusedStop = JSON.stringify({
+                ...JSON.parse(startResultJson("stop")),
+                ok: false,
+                state: "unavailable",
+                reason,
+                remediation,
+                readiness: null,
+            });
+            writeFileSync(
+                binary,
+                `#!/bin/sh\necho "$1" >> ${invocationLog}\n` +
+                    `if [ "$1" = "stop" ]; then echo '${refusedStop}'; exit 1; fi\n` +
+                    `echo '${startResultJson("start")}'\nexit 0\n`,
+            );
+            chmodSync(binary, 0o700);
+            let release: (() => void) | undefined;
+            try {
+                const policy = policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: { kind: "test-binary", path: binary },
+                    compatibilityProbe: () =>
+                        new Promise((resolve) => {
+                            release = () => resolve(compatibleObservation());
+                        }),
+                });
+                const demand = policy.demandStart({
+                    origin: "managed-default",
+                    capability: "context",
+                });
+                while (release === undefined)
+                    await new Promise((resolve) => setTimeout(resolve, 10));
+                const stopped = await policy.stop();
+                expect(stopped.reason).toBe(reason);
+                expect(stopped.effects).toBeNull();
+
+                release();
+                const outcome = await demand;
+                expect(outcome.result.reason).toBe("started");
+                expect(invocations(invocationLog)).toEqual(["start", "stop"]);
+            } finally {
+                rmSync(root, { recursive: true, force: true });
+            }
+        },
+        20_000,
+    );
+
     test("a fallback lookup that exhausts the budget after a found payload is a timeout", async () => {
         const root = tempDir("eidnara-policy-fallback-exhausts-");
         const invocationLog = path.join(root, "exhaust-invocations.log");

@@ -93,9 +93,9 @@ configuration only, and what it repairs depends on the harness:
   folds still runs. With `enabled: false`, doctor runs no conflict detection
   and `--force` changes none of these settings.
 - Pi: adds the missing `npm:@eidnara/pi` package entry and writes a missing
-  default `eidnara.jsonc`.
+  `eidnara.jsonc`, which names no setting.
 - OMP: enables the plugin when OMP has it installed but disabled, writes a
-  missing default `eidnara.jsonc`, and turns off `compaction.enabled` while
+  missing `eidnara.jsonc` in the same way, and turns off `compaction.enabled` while
   Eidnara compaction is on and `memory.backend` while Eidnara memory is on.
   `--force` leaves both as found on an OMP without a version or older than
   17.1.7, under the same `PI_CONFIG_FILES` and `.omp/config.yml` check setup

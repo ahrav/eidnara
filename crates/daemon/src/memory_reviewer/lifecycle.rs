@@ -402,7 +402,7 @@ pub fn sweep_and_sample(
     let (swept_jobs, swept_selections) = match store.expire_memory_reviewer_work(now_ms) {
         Ok((jobs, selections)) => (jobs as u64, selections as u64),
         Err(error) => {
-            eprintln!("daemon: memory_reviewer expiry sweep failed: {error}");
+            reportln!("daemon: memory_reviewer expiry sweep failed: {error}");
             return Some(unavailable(false));
         }
     };
@@ -414,7 +414,7 @@ pub fn sweep_and_sample(
     let retirement = store.retire_settled_memory_reviewer_jobs(now_ms);
     match &retirement {
         Ok(retired) => advanced |= *retired > 0,
-        Err(error) => eprintln!("daemon: memory_reviewer retirement sweep failed: {error}"),
+        Err(error) => reportln!("daemon: memory_reviewer retirement sweep failed: {error}"),
     }
     if let Some(kernel) = kernel {
         if cancelled() {
@@ -428,7 +428,7 @@ pub fn sweep_and_sample(
             }
             Ok(None) => return None,
             Err(error) => {
-                eprintln!("daemon: memory reviewer hold reconciliation failed: {error}");
+                reportln!("daemon: memory reviewer hold reconciliation failed: {error}");
                 false
             }
         };
@@ -436,7 +436,7 @@ pub fn sweep_and_sample(
             Ok(Some(slice_advanced)) => advanced |= slice_advanced,
             Ok(None) => return None,
             Err(error) => {
-                eprintln!("daemon: kernel staging maintenance failed: {error:?}");
+                reportln!("daemon: kernel staging maintenance failed: {error:?}");
                 return Some(unavailable(advanced));
             }
         }
@@ -465,7 +465,7 @@ pub fn sweep_and_sample(
             harness_expiry: harness_expiry.get(),
         },
         Err(error) => {
-            eprintln!("daemon: memory_reviewer facts sample failed: {error}");
+            reportln!("daemon: memory_reviewer facts sample failed: {error}");
             unavailable(advanced)
         }
     })
@@ -495,7 +495,7 @@ pub fn pass_then_sweep(
                 .run(store, kernel, enabled, &step.counts, now_ms, cancelled);
         }));
         if swept.is_err() {
-            eprintln!("daemon: contradiction candidate sweep panicked");
+            reportln!("daemon: contradiction candidate sweep panicked");
         }
     }
     Some(pass)
@@ -548,7 +548,7 @@ pub(crate) async fn run(
                 }
                 Ok((None, _)) => return,
                 Err(error) => {
-                    eprintln!("daemon: memory_reviewer sampler worker failed: {error}");
+                    reportln!("daemon: memory_reviewer sampler worker failed: {error}");
                     Pass {
                         block: MemoryReviewerHealthBlock::unavailable(last_sampled_at_ms),
                         advanced: false,

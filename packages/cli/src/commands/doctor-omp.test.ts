@@ -2,15 +2,17 @@ import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
     existsSync,
+    lstatSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
     rmSync,
     statSync,
+    symlinkSync,
     writeFileSync,
 } from "node:fs";
 import os, { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
 import { EXPLICIT_CONNECTION_STORAGE, observeDaemonStorage } from "./daemon";
 import { runDoctor } from "./doctor-omp";
@@ -383,7 +385,8 @@ describe("OMP doctor", () => {
         });
 
         expect(code).toBe(0);
-        expect(existsSync(join(root, ".config", "eidnara", "eidnara.jsonc"))).toBe(true);
+        const userConfig = join(root, ".config", "eidnara", "eidnara.jsonc");
+        expect(Object.keys(JSON.parse(readFileSync(userConfig, "utf-8")))).toEqual(["$schema"]);
         expect(prompts.messages.join("\n")).toContain("Wrote default Eidnara config");
     });
 
@@ -1207,7 +1210,105 @@ describe("OMP doctor", () => {
         );
     });
 
-    it("reports an unwritable default config instead of aborting the repair", async () => {
+    const OPT_OUT = '{ "memory": { "enabled": false } } // mine\n';
+    interface UserConfigCase {
+        before?: string;
+        /** What an editor does while doctor asks OMP: it saves this text, or removes the file. */
+        during?: string;
+        force?: boolean;
+        left: string;
+        backend: "mnemopi" | "off";
+        exit: number;
+    }
+    it.each<[string, UserConfigCase]>([
+        [
+            "turns OMP's memory backend off beside the config it writes",
+            { left: "schema", backend: "off", exit: 0 },
+        ],
+        [
+            "leaves OMP's memory backend on where a config appears while doctor looks",
+            { during: OPT_OUT, left: OPT_OUT, backend: "mnemopi", exit: 1 },
+        ],
+        [
+            "leaves OMP's memory backend on where a dangling link stands for the config",
+            { before: "link", left: "link", backend: "mnemopi", exit: 1 },
+        ],
+        [
+            "creates the config that is removed while doctor looks",
+            { before: "{}\n", during: "remove", left: "schema", backend: "off", exit: 0 },
+        ],
+        [
+            "reports the broken config that is saved while doctor looks",
+            { force: false, during: "{ no\n", left: "{ no\n", backend: "mnemopi", exit: 1 },
+        ],
+    ])("%s", async (_, { before, during, force = true, left, backend, exit }) => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-appearing-config-"));
+        roots.push(root);
+        const agentDir = join(root, ".omp", "agent");
+        const pluginDir = join(root, "plugin");
+        const userConfig = join(root, ".config", "eidnara", "eidnara.jsonc");
+        for (const dir of [agentDir, pluginDir, dirname(userConfig)])
+            mkdirSync(dir, { recursive: true });
+        writeFileSync(
+            join(pluginDir, "package.json"),
+            JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
+        );
+        process.env.HOME = root;
+        process.env.PI_CODING_AGENT_DIR = agentDir;
+        process.env.XDG_CONFIG_HOME = join(root, ".config");
+        process.env.XDG_DATA_HOME = join(root, ".local", "share");
+        const target = join(root, "dotfiles.jsonc");
+        if (before === "link") symlinkSync(target, userConfig);
+        else if (before !== undefined) writeFileSync(userConfig, before);
+        let edited = false;
+        const settings: Record<string, unknown> = {
+            "compaction.enabled": false,
+            "memory.backend": "mnemopi",
+        };
+        const prompts = new MockPrompts();
+
+        const code = await runDoctor({
+            cwd: root,
+            force,
+            prompts,
+            deps: {
+                detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
+                getOmpVersion: () => {
+                    // Doctor has looked at the user config, and an editor turns to it once now.
+                    if (during !== undefined && !edited) {
+                        edited = true;
+                        if (during === "remove") rmSync(userConfig);
+                        else writeFileSync(userConfig, during);
+                    }
+                    return "17.1.7";
+                },
+                listOmpPlugins: () => [
+                    { name: "@eidnara/pi", version: "0.35.1", enabled: true, path: pluginDir },
+                ],
+                getOmpSetting: ((_path: string, key: string) => settings[key]) as never,
+                runOmpCommand: (_path, [command, action, key, value]) => {
+                    if (command === "config" && action === "set") settings[key as string] = value;
+                    return { ok: true, stdout: agentDir, stderr: "" };
+                },
+            },
+        });
+
+        expect(code).toBe(exit);
+        expect(settings["memory.backend"]).toBe(backend);
+        if (left === "link") {
+            expect(lstatSync(userConfig).isSymbolicLink()).toBe(true);
+            expect(existsSync(target)).toBe(false);
+        } else if (left === "schema") {
+            expect(Object.keys(JSON.parse(readFileSync(userConfig, "utf-8")))).toEqual(["$schema"]);
+        } else {
+            expect(readFileSync(userConfig, "utf-8")).toBe(left);
+        }
+        const output = prompts.messages.join("\n");
+        expect(output.includes("run doctor again")).toBe(force && exit === 1);
+        expect(output.includes("Invalid Eidnara user config")).toBe(!force);
+    });
+
+    it("reports an unwritable default config and checks again", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-unwritable-config-"));
         roots.push(root);
         const agentDir = join(root, ".omp", "agent");
