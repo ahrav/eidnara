@@ -505,38 +505,15 @@ pub(crate) struct Matching {
     max_rows: usize,
 }
 
-/// The two texts of a stored decision payload, decoded as [`kernel::DecisionPayload`] decodes them and borrowed
-/// from the payload's bytes where a text holds no escape.
+/// The two texts of a stored decision payload, borrowed from the payload's bytes where a text holds no escape.
+/// The type has the members of [`kernel::DecisionPayload`], and the read module's generated test holds its
+/// decode to that type's over the payload forms it draws.
 #[derive(Deserialize)]
 struct PayloadTexts<'a> {
     #[serde(borrow)]
     summary: Cow<'a, str>,
     #[serde(borrow)]
     rationale: Cow<'a, str>,
-}
-
-/// The two texts of a stored payload in the form the kernel writes, `{"summary":"..","rationale":".."}`, where
-/// neither text holds an escape: no byte between the outer marks is a control character or a backslash, the
-/// only quotes are those of the marks between the two texts, and each text is UTF-8. Such a payload decodes to
-/// exactly these two slices, so the decoder is not run for it; any other payload answers `None`.
-fn plain_texts(payload: &[u8]) -> Option<(&str, &str)> {
-    const BETWEEN: &[u8] = b"\",\"rationale\":\"";
-    let texts = payload
-        .strip_prefix(b"{\"summary\":\"")?
-        .strip_suffix(b"\"}")?;
-    let control = texts.iter().fold(false, |seen, byte| seen | (*byte < 0x20));
-    if control || memchr::memchr(b'\\', texts).is_some() {
-        return None;
-    }
-    let (summary, rest) = texts.split_at(memchr::memchr(b'"', texts)?);
-    let rationale = rest.strip_prefix(BETWEEN)?;
-    if memchr::memchr(b'"', rationale).is_some() {
-        return None;
-    }
-    Some((
-        std::str::from_utf8(summary).ok()?,
-        std::str::from_utf8(rationale).ok()?,
-    ))
 }
 
 impl Matching {
@@ -548,9 +525,6 @@ impl Matching {
     /// feed, and lowering a text reads no character across one, so the joined text holds a term exactly where
     /// one of the two does.
     fn holds(&self, payload: &[u8]) -> bool {
-        if let Some((summary, rationale)) = plain_texts(payload) {
-            return self.terms.matches(summary) || self.terms.matches(rationale);
-        }
         let Ok(PayloadTexts { summary, rationale }) = serde_json::from_slice(payload) else {
             return true;
         };
@@ -1369,13 +1343,22 @@ mod tests {
 
     /// The term test reads the two texts apart and answers for the joined text: a term the line feed splits is
     /// not held, a capital sigma that ends the summary lowers as a final one and one that begins the rationale
-    /// does not, a term in either text is held behind an absent first term, and a payload the kernel's type
-    /// does not decode is held whatever the query. A test that joins the texts with no line feed holds the
-    /// split term; one that reads the summary alone, or stops at the query's first term, misses the others.
+    /// does not, whatever letter ends the summary, a term in either text is held behind an absent first term,
+    /// and a payload the kernel's type does not decode is held whatever the query. Each case is asked of the
+    /// payload as the kernel's type writes it and with its members in the other order. A test that joins the
+    /// texts with no line feed holds the split term and lowers the rationale's first sigma as a final one; one
+    /// that reads the summary alone, or stops at the query's first term, misses the others.
     #[test]
     fn the_term_test_reads_the_two_texts_apart_and_answers_for_the_joined_text() {
-        let stored = |summary: &str, rationale: &str| {
-            serde_json::to_vec(&json!({"summary": summary, "rationale": rationale})).unwrap()
+        let forms = |summary: &str, rationale: &str| {
+            let (summary, rationale) = (summary.to_owned(), rationale.to_owned());
+            let other_order = json!({"rationale": rationale, "summary": summary});
+            let written = serde_json::to_vec(&DecisionPayload { summary, rationale }).unwrap();
+            let other_order = serde_json::to_vec(&other_order).unwrap();
+            assert!(
+                written.starts_with(b"{\"summary\"") && other_order.starts_with(b"{\"rationale\"")
+            );
+            [written, other_order]
         };
         for (query, summary, rationale, held) in [
             ("abcd", "ab", "cd", false),
@@ -1387,67 +1370,99 @@ mod tests {
             ("οσ", "ΟΣ", "α", false),
             ("σα", "α", "Σα", true),
             ("ςα", "α", "Σα", false),
+            ("σ1", "α", "Σ1", true),
+            ("ς1", "α", "Σ1", false),
         ] {
-            let payload = stored(summary, rationale);
-            assert_eq!(
-                held_by_the_joined_text(query, &payload),
-                held,
-                "{query:?} in {summary:?} and {rationale:?}, by the reference"
-            );
-            assert_eq!(
-                matching(query).holds(&payload),
-                held,
-                "{query:?} in {summary:?} and {rationale:?}"
-            );
-        }
-        for payload in [&b""[..], b"{}", b"{\"summary\":\"ab\"}", b"not json"] {
-            assert!(matching("zz").holds(payload));
+            for payload in forms(summary, rationale) {
+                assert_eq!(
+                    held_by_the_joined_text(query, &payload),
+                    held,
+                    "{query:?} in {summary:?} and {rationale:?}, by the reference"
+                );
+                assert_eq!(
+                    matching(query).holds(&payload),
+                    held,
+                    "{query:?} in {summary:?} and {rationale:?}"
+                );
+            }
         }
     }
 
-    /// A payload in the kernel's form whose texts hold no escape is read without the decoder, and only such a
-    /// payload: one whose text holds an escape is decoded, so the escape's letters are no part of the text; one
-    /// with a control character in a text, a quote behind the rationale's text, a member of another name in the
-    /// rationale's place, a byte that is no UTF-8 or a byte behind its end is refused by the kernel's type and
-    /// held. A reader that takes the bytes between the marks as the texts whatever they hold, or the bytes
-    /// behind the first quote as the mark between the texts, answers otherwise for each.
+    /// A payload the kernel's type refuses is held whatever the query, and one it decodes is held by its decoded
+    /// texts alone. Refused: no payload, a payload with no member, with the summary or the rationale alone, with
+    /// a member of another name in the summary's or the rationale's place, with a raw byte below 0x20 in a text
+    /// (0x01, 0x1f, a line feed), with a member twice, with a lone surrogate escape, and text that is no JSON.
+    /// Decoded: an escaped line feed, whose letter is no part of the text, and an escaped surrogate pair, which
+    /// is one character and lowers as one. A test that drops a refused payload, or one that reads the bytes
+    /// between a payload's quotes as its text, answers otherwise.
     #[test]
-    fn only_a_payload_whose_texts_hold_no_escape_is_read_without_the_decoder() {
-        let plain = b"{\"summary\":\"Ab \xc3\x89\xc3\x89\",\"rationale\":\"cd\x7f\"}";
-        assert_eq!(plain_texts(plain), Some(("Ab ÉÉ", "cd\u{7f}")));
-        assert!(matching("éé zz").holds(plain) && !matching("zz").holds(plain));
-        let escaped = b"{\"summary\":\"a\\nb\",\"rationale\":\"c\"}";
-        assert_eq!(plain_texts(escaped), None);
-        assert!(!matching("nb").holds(escaped));
+    fn a_payload_the_kernels_type_refuses_is_held_and_an_escape_is_decoded() {
         for refused in [
-            &b"{\"summary\":\"a\x01b\",\"rationale\":\"c\"}"[..],
-            b"{\"summary\":\"s\",\"rationale\":\"r\",\"rationale\":\"x\"}",
+            &b""[..],
+            b"{}",
+            b"not json",
+            b"{\"summary\":\"ab\"}",
+            b"{\"rationale\":\"ab\"}",
+            b"{\"summarX\":\"s\",\"rationale\":\"r\"}",
             b"{\"summary\":\"s\",\"rationalX\":\"r\"}",
-            b"{\"summary\":\"s\",\"rationale\":\"r\xff\"}",
-            b"{\"summary\":\"s\",\"rationale\":\"r\"}\"}",
+            b"{\"summary\":\"a\x01b\",\"rationale\":\"c\"}",
+            b"{\"summary\":\"a\x1fb\",\"rationale\":\"c\"}",
+            b"{\"summary\":\"a\",\"rationale\":\"c\nd\"}",
+            b"{\"summary\":\"s\",\"rationale\":\"r\",\"rationale\":\"x\"}",
+            b"{\"summary\":\"s\",\"rationale\":\"\\ud801\"}",
         ] {
-            assert_eq!(plain_texts(refused), None);
-            assert!(serde_json::from_slice::<DecisionPayload>(refused).is_err());
-            assert!(matching("zz").holds(refused));
+            assert!(
+                serde_json::from_slice::<DecisionPayload>(refused).is_err(),
+                "{}",
+                String::from_utf8_lossy(refused)
+            );
+            assert!(
+                matching("zz").holds(refused),
+                "{}",
+                String::from_utf8_lossy(refused)
+            );
         }
+        let escaped = b"{\"summary\":\"a\\nb\",\"rationale\":\"a b\"}";
+        assert!(
+            !matching("nb").holds(escaped)
+                && matching("zz ab").holds(b"{\"summary\":\"ab\",\"rationale\":\"\"}")
+        );
+        let pair = b"{\"summary\":\"s\",\"rationale\":\"x\\ud801\\udc00\"}";
+        let decoded: DecisionPayload = serde_json::from_slice(pair).unwrap();
+        assert_eq!(decoded.rationale, "x\u{10400}");
+        assert!(matching("x\u{10428}").holds(pair) && !matching("zz").holds(pair));
+    }
+
+    /// The decode borrows a text that holds no escape and copies one that holds one, in either member. A decode
+    /// into owned texts answers the same and fails here.
+    #[test]
+    fn the_term_tests_decode_borrows_a_text_with_no_escape() {
+        use std::borrow::Cow;
+        let texts: PayloadTexts =
+            serde_json::from_slice(b"{\"summary\":\"ab\",\"rationale\":\"c\\nd\"}").unwrap();
+        assert!(matches!(texts.summary, Cow::Borrowed("ab")));
+        assert!(matches!(&texts.rationale, Cow::Owned(text) if text == "c\nd"));
+        let texts: PayloadTexts =
+            serde_json::from_slice(b"{\"summary\":\"a\\nb\",\"rationale\":\"cd\"}").unwrap();
+        assert!(matches!(&texts.summary, Cow::Owned(text) if text == "a\nb"));
+        assert!(matches!(texts.rationale, Cow::Borrowed("cd")));
     }
 
     /// Over generated queries, texts and payload forms the term test answers what the joined text and the
     /// reference count answer. The texts hold both letter cases, characters whose lowering is not their bytes'
-    /// folding, and in every second case line feeds, tabs and characters a stored payload escapes; the queries
-    /// hold up to six terms, and every third holds 40 more, so the matcher's automaton is held to the reference
-    /// too. A payload is the stored form, or one of the forms the kernel's type decodes otherwise (every
-    /// character escaped, the members in the other order, an array, a further member, spaces between its
-    /// tokens), or a form it refuses (a member twice, a member missing, a number for a text, bytes behind the
-    /// value, a cut payload, a byte that is no UTF-8, a control character). Where a payload is read without the
-    /// decoder, the decoder gives the same two texts.
+    /// folding, line feeds and characters a stored payload escapes; the queries hold up to six terms, and every
+    /// third holds 40 more, so the matcher's automaton is held to the reference too. A payload is the stored
+    /// form, or one of the forms the kernel's type decodes otherwise (every character escaped, the members in the
+    /// other order, an array, a further member, spaces between its tokens), or a form it refuses (a member
+    /// twice, a member missing, a number for a text, bytes behind the value, a cut payload, a byte that is no
+    /// UTF-8, a raw byte 0x01). The payload's form, the query's kind and the 40 further terms are chosen apart,
+    /// so each form meets each kind of query with few terms and with many.
     #[test]
     fn generated_payloads_are_held_as_the_joined_text_and_the_reference_count_hold_them() {
-        const PLAIN: &[&str] = &[
-            "a", "b", "A", "B", "c", "ab", "n", "é", "É", "Σ", "σ", "ς", "İ", "ß", "\u{301}",
-            "\u{307}", "ο", "Ο", " ", " ", "_", "1", "-", "\u{7f}",
+        const PIECES: &[&str] = &[
+            "a", "b", "A", "B", "c", "ab", "é", "É", "Σ", "σ", "ς", "İ", "ß", "\u{301}", "\u{307}",
+            "ο", "Ο", " ", " ", "\n", "\"", "\\", "_", "1", "-",
         ];
-        const ESCAPED: &[&str] = &["\n", "\t", "\"", "\\"];
         let mut state = 0x9E37_79B9_7F4A_7C15u64;
         let mut below = move |bound: usize| {
             state ^= state << 13;
@@ -1455,39 +1470,29 @@ mod tests {
             state ^= state << 17;
             usize::try_from(state % bound as u64).unwrap()
         };
-        // A text of up to `longest` pieces, with the escaped ones among them where `escapes`.
-        let text =
-            |below: &mut dyn FnMut(usize) -> usize, longest: usize, escapes: bool| -> String {
-                let pieces = PLAIN.len() + if escapes { ESCAPED.len() } else { 0 };
-                (0..below(longest + 1))
-                    .map(|_| {
-                        let piece = below(pieces);
-                        PLAIN
-                            .get(piece)
-                            .unwrap_or_else(|| &ESCAPED[piece - PLAIN.len()])
-                    })
-                    .copied()
-                    .collect()
-            };
+        let text = |below: &mut dyn FnMut(usize) -> usize, longest: usize| -> String {
+            (0..below(longest + 1))
+                .map(|_| PIECES[below(PIECES.len())])
+                .collect()
+        };
         let escaped = |text: &str| -> String {
             let units = text.encode_utf16();
             units.map(|unit| format!("\\u{unit:04x}")).collect()
         };
         let (mut held, mut not_held, mut refused) = (0usize, 0usize, 0usize);
-        let mut undecoded = 0usize;
+        let mut held_with_an_escape = 0usize;
         for case in 0..20_000 {
-            let escapes = case % 2 == 0;
-            let mut query = text(&mut below, 8, escapes);
+            let (form, query_kind) = (case % 14, (case / 14) % 8);
+            let mut query = text(&mut below, 8);
             if case % 3 == 0 {
                 let filler: Vec<String> = (0..40).map(|number| format!("zq{number:02}")).collect();
                 query = format!("{query} {}", filler.join(" "));
             }
-            let summary = text(&mut below, 10, escapes);
-            let rationale = text(&mut below, 14, escapes);
-            // Half of the queries take a text's words, in the other letter case, so that many payloads hold a
-            // term; one in eight takes the characters on both sides of the line feed as one word, which the
-            // joined text holds only without its line feed.
-            match case % 8 {
+            let (summary, rationale) = (text(&mut below, 10), text(&mut below, 14));
+            // Of eight queries, two also take the summary in upper case and one the rationale in lower case, so
+            // that many payloads hold a term; one takes the characters on both sides of the line feed as one
+            // word, which the joined text holds only without its line feed; four take nothing more.
+            match query_kind {
                 1 | 5 => query = format!("{query} {}", summary.to_uppercase()),
                 3 => query = format!("{query} {}", rationale.to_lowercase()),
                 7 => {
@@ -1504,7 +1509,7 @@ mod tests {
             });
             let stored = stored.unwrap();
             let (summary_json, rationale_json) = (json!(summary), json!(rationale));
-            let payload: Vec<u8> = match case % 14 {
+            let payload: Vec<u8> = match form {
                 0 | 1 => stored.into_bytes(),
                 2 => format!(
                     "{{\"summary\":\"{}\",\"rationale\":\"{}\"}}",
@@ -1543,32 +1548,24 @@ mod tests {
                 "query {query:?}, payload {:?}",
                 String::from_utf8_lossy(&payload)
             );
-            let decoded = serde_json::from_slice::<DecisionPayload>(&payload);
-            if let Some(texts) = plain_texts(&payload) {
-                let decoded = decoded
-                    .as_ref()
-                    .expect("a payload read without the decoder decodes");
-                assert_eq!(
-                    texts,
-                    (decoded.summary.as_str(), decoded.rationale.as_str())
-                );
-                undecoded += 1;
-            }
-            match decoded {
-                Ok(_) if expected => held += 1,
+            match serde_json::from_slice::<DecisionPayload>(&payload) {
+                Ok(_) if expected => {
+                    held += 1;
+                    held_with_an_escape += usize::from(payload.contains(&b'\\'));
+                }
                 Ok(_) => not_held += 1,
                 Err(_) => refused += 1,
             }
         }
-        // The run is not vacuous: payloads that decode are held and not held, payloads are refused, and
-        // payloads are read without the decoder.
+        // The run is not vacuous: payloads that decode are held and not held, with an escape among those held,
+        // and payloads are refused.
         assert!(held > 2_000, "{held} payloads hold a term");
+        assert!(
+            held_with_an_escape > 1_000,
+            "{held_with_an_escape} of them hold an escape"
+        );
         assert!(not_held > 2_000, "{not_held} payloads hold no term");
         assert!(refused > 5_000, "{refused} payloads do not decode");
-        assert!(
-            undecoded > 1_000,
-            "{undecoded} payloads are read without the decoder"
-        );
     }
 
     #[test]
