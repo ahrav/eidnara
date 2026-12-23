@@ -38,6 +38,8 @@ describe.skipIf(!opencode.ok)("the TUI part of the plugin behind a proxy", () =>
                 const client = new EidnaraRpcClient(${JSON.stringify(storage)}, "${DIRECTORY}", { retryDelayMs: 0 });
                 console.log(JSON.stringify({ plain: plain.status, found: await client.isAvailable() }));`;
             const child = Bun.spawn([opencode.binary, "-e", script], {
+                // A dotenv file of the working directory could set NO_PROXY.
+                cwd: storage,
                 env: {
                     BUN_BE_BUN: "1",
                     HOME: storage,
