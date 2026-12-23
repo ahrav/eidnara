@@ -4750,3 +4750,41 @@ async fn the_kernel_reopen_yields_to_a_queued_task_that_holds_the_lease() {
         "one retry on the paused clock, waited {waited:?}"
     );
 }
+
+/// The id that the OpenCode plugin makes for the typed line of a command that
+/// runs in a subagent names no stored message, so its job arms no wait and
+/// reports `source_id_unjoinable` while the session's publish runs. A native
+/// id in the same session waits.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_command_lines_own_id_skips_the_wait_and_a_native_id_does_not() {
+    let (handler, dir, project) = settling_handler().await;
+    // The parked pass captures no memory jobs, so each later batch carries its
+    // own job alone.
+    rebind(&handler, &project, capture_config(true));
+    let (entered, go) = park_source_publish(&handler);
+    let window = [opencode_user("msg_u1", 1_700_000_000_000, SOURCE.1)];
+    pass(&handler, transform_with(&window, "base-1")).await;
+    wait_parked(entered).await;
+    rebind(&handler, &project, citing_config(true));
+
+    let line = "opencode-command-5a0c7b1e-7d8f-4a51-9c3e-0b1d2e3f4a5b";
+    let quote = "Production listens on 8080.";
+    assert_eq!(
+        capture_quotes(&handler, &[(line, quote)], &[quote]).await,
+        "processed"
+    );
+    assert_eq!(waits(&handler), 0, "the line's id arms no wait");
+    assert_eq!(
+        captured_decisions(dir.path())[line].rationale["citation"],
+        "source_id_unjoinable"
+    );
+
+    let native = ("msg_u2", OTHER.1);
+    let submission =
+        prepare_submission(&handler, test_route(7), SESSION, &[native], &[native.1]).await;
+    let submit = spawn_submit(&handler, test_route(7), submission);
+    await_waits(&handler, 1).await;
+    go.send(()).unwrap();
+    assert_eq!(submit.await.unwrap(), "processed");
+    settle(&handler).await;
+}
