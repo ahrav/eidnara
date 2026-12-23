@@ -6,7 +6,7 @@ Specification [#1130](https://github.com/ahrav/eidnara/issues/1130), existing-be
 
 ## Evidence trail
 
-`job_id` (`crates/memory-store/src/memory_capture.rs:246`) hashes a domain tag and the length-prefixed project, harness, session id, message id, role, and redacted text. `native_capture_fragments` (`crates/daemon/src/memory_capture.rs:1672`) replaces a fragment id with `{sha256}:{offset}` when the message exceeds 16 KiB or the id is empty, over 256 bytes, or holds control characters (`:1700`). The object id of each decision a job's extraction writes is `mem_` plus the first 32 hex characters of SHA-256 over `job_id:index` (`:6287`). A contested, settled, or ended statement's revision takes its id from the statement it supersedes and the contesting fact, the settling job, or the ending fact (`crates/daemon/src/memory_capture.rs:5081`).
+`job_id` (`crates/memory-store/src/memory_capture.rs:246`) hashes a domain tag and the length-prefixed project, harness, session id, message id, role, and redacted text. `native_capture_fragments` (`crates/daemon/src/memory_capture.rs:1672`) replaces a fragment id with `{sha256}:{offset}` when the message exceeds 16 KiB or the id is empty, over 256 bytes, or holds control characters (`:1700`). The object id of each decision a job's extraction writes is `mem_` plus the first 32 hex characters of SHA-256 over `job_id:index` (`:6297`). A contested, settled, or ended statement's revision takes its id from the statement it supersedes and the contesting fact, the settling job, or the ending fact (`crates/daemon/src/memory_capture.rs:5091`).
 
 ## Failure scenario
 
@@ -24,7 +24,7 @@ The same source enqueued twice; a secret-bearing source; an out-of-grammar id; a
 
 ### Q: Do the cited checks exist at the branch tip under the cited names?
 
-- Sources examined (current locations): `crates/memory-store/src/memory_capture.rs:1086`; `crates/daemon/src/memory_capture.rs:13144`, `:13193`, `:15965`, `:15943`, `:16237`; `crates/daemon/src/lib.rs:25335`, `:28019`, first read on the branch based on `3a3b916b7`; `crates/daemon/src/memory_capture.rs:14999`, the test of an ended revision's id.
+- Sources examined (current locations): `crates/memory-store/src/memory_capture.rs:1086`; `crates/daemon/src/memory_capture.rs:13154`, `:13203`, `:15975`, `:15953`, `:16247`; `crates/daemon/src/lib.rs:25335`, `:28019`, first read on the branch based on `3a3b916b7`; `crates/daemon/src/memory_capture.rs:15009`, the test of an ended revision's id.
 - Findings: Each cited line is the first line of the named test or function.
 - Missing evidence: none.
 - Conclusion: resolved with answer.
