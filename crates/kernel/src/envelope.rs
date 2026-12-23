@@ -1042,9 +1042,9 @@ impl KernelStore {
             Some(limit) => self.lock_writer_within(limit)?,
             None => self.lock_writer()?,
         };
-        commit_prepared_with_writer(
+        commit_watched(
             &mut writer,
-            self.lease_epoch(),
+            self,
             intent,
             transaction_id,
             operation,
@@ -1922,19 +1922,19 @@ fn commit_affects_alignment(tx: &Transaction<'_>, commit_seq: i64) -> Result<boo
         ],
         |row| row.get(0),
     )
-    .map_err(|_| KernelError::Io)
+    .map_err(super::map_sqlite_to_io)
 }
 
 pub(super) fn commit_with_writer(
     writer: &mut Connection,
-    lease_epoch: u64,
+    store: &KernelStore,
     intent: CommitIntent,
     operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     after_events: impl FnOnce() -> Result<(), KernelError>,
 ) -> Result<CommitReceipt, KernelError> {
     commit_intent_with_writer(
         writer,
-        lease_epoch,
+        store,
         PreparedIntent::new(intent)?,
         operation,
         after_events,
@@ -1943,15 +1943,15 @@ pub(super) fn commit_with_writer(
 
 pub(crate) fn commit_intent_with_writer(
     writer: &mut Connection,
-    lease_epoch: u64,
+    store: &KernelStore,
     intent: PreparedIntent,
     operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     after_events: impl FnOnce() -> Result<(), KernelError>,
 ) -> Result<CommitReceipt, KernelError> {
     let transaction_id = operation_identity(&intent.0);
-    commit_prepared_with_writer(
+    commit_watched(
         writer,
-        lease_epoch,
+        store,
         intent.0,
         transaction_id,
         operation,
@@ -2785,7 +2785,7 @@ fn settle_refusal(
     move |error| {
         let error = map_sqlite(error);
         if matches!(error, KernelError::Io) {
-            let _ = rewrite_user_version(writer, lease_epoch);
+            let _ = super::commit_refusal::unnoted(|| rewrite_user_version(writer, lease_epoch));
         }
         error
     }
@@ -2799,6 +2799,27 @@ fn rewrite_user_version(writer: &mut Connection, lease_epoch: u64) -> Result<(),
     tx.pragma_update(None, "user_version", user_version)
         .map_err(map_sqlite)?;
     tx.commit().map_err(map_sqlite)
+}
+
+/// [`commit_prepared_with_writer`] under the store's watch: every intent commit runs through here.
+fn commit_watched(
+    writer: &mut Connection,
+    store: &KernelStore,
+    intent: RedactedIntent,
+    transaction_id: String,
+    operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
+    after_events: impl FnOnce() -> Result<(), KernelError>,
+) -> Result<CommitReceipt, KernelError> {
+    store.watch_commit(|| {
+        commit_prepared_with_writer(
+            writer,
+            store.lease_epoch(),
+            intent,
+            transaction_id,
+            operation,
+            after_events,
+        )
+    })
 }
 
 impl KernelStore {
@@ -2843,7 +2864,7 @@ mod tests {
                     .unwrap();
             let receipt = commit_intent_with_writer(
                 &mut writer,
-                store.lease_epoch(),
+                &store,
                 PreparedIntent::new(intent("caller", key)).unwrap(),
                 |envelope| {
                     envelope.record_reserved_receipt(&reserved, &text)?;

@@ -160,6 +160,7 @@ pub struct KernelStore {
     /// `Some(Some(cause))` where the store's own mapping latched it, the cause being the place in this crate that mapped
     /// the failure and the system's words for it, which hold no path.
     pub(super) cas_latch: std::sync::OnceLock<Option<String>>,
+    pub(super) commit_refusals: crate::commit_refusal::CommitRefusals,
     /// Artifacts that reached the staging step on this store. A refusal decided before
     /// admission leaves the count unchanged, which is what a test observes to show that no
     /// temporary file was ever created for it.
@@ -173,10 +174,9 @@ pub struct KernelStore {
     pub(super) artifact_census_walks: std::sync::atomic::AtomicUsize,
     #[cfg(feature = "test-support")]
     pub(super) reconciliation_hook: Mutex<Option<crate::cas::ReconciliationHook>>,
-    /// The store root and the artifact tree's `objects` and `tmp` children,
-    /// opened `NOFOLLOW` when the store opened and held for its lifetime. Every
-    /// later directory open resolves below one of them rather than re-resolving
-    /// a pathname a same-UID process could have swapped.
+    /// The store root and the artifact tree's `objects` and `tmp` children, opened `NOFOLLOW` when the store opened
+    /// and held for its lifetime. Every later directory open resolves below one of them rather than re-resolving a
+    /// pathname a same-UID process could have swapped.
     pub(super) root_directory: File,
     pub(super) objects_directory: File,
     pub(super) tmp_directory: File,
@@ -412,11 +412,10 @@ impl KernelStore {
         let purge_intent_log =
             super::durable_fs::open_or_create_append_file(&root_directory, "purge-intent.jsonl")
                 .map_err(|_| KernelError::Io)?;
-        // A root renamed away and replaced after the lease was acquired would leave
-        // the connections above inside the replacement while the held lease still
-        // fences the original, so a second opener could take the replacement's
-        // lease and write the same database under another epoch. Refusing the open
-        // when the root no longer resolves to the held directory closes that window.
+        // A root renamed away and replaced after the lease was acquired would leave the connections above inside the
+        // replacement while the held lease still fences the original, so a second opener could take the
+        // replacement's lease and write the same database under another epoch. Refusing the open when the root no
+        // longer resolves to the held directory closes that window.
         assert_root_unchanged(&root_directory, &root)?;
 
         let store = Self {
@@ -436,6 +435,7 @@ impl KernelStore {
             next_reader: AtomicUsize::new(0),
             poisoned: AtomicBool::new(false),
             cas_latch: std::sync::OnceLock::new(),
+            commit_refusals: crate::commit_refusal::CommitRefusals::default(),
             #[cfg(feature = "test-support")]
             staged_artifacts: std::sync::atomic::AtomicUsize::new(0),
             artifact_cap,

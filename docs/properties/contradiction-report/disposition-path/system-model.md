@@ -101,7 +101,7 @@ the difference noted.
 - The admission write path has no liveness check on `evidence_id`:
   `write_admission` passes it through `identity()` only
   (`admission.rs:1757-1762`) and relies on the FK. A FK violation maps to
-  `KernelError::Conflict` (`crates/kernel/src/lib.rs:227-243`), which the
+  `KernelError::Conflict` (`crates/kernel/src/lib.rs:228-242`), which the
   route reports as `invalid/already_exists` when raised inside `apply`
   (`commit.rs:1084-1092`).
 
