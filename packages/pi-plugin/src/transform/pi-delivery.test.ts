@@ -842,11 +842,11 @@ describe("Pi context handler in compaction-off mode", () => {
     it.each([
         ["where Pi has nothing to compact", tooLong],
         [
-            "in words that Pi does not know, so that it does not compact",
+            "in words that name no length, so that Pi does not compact",
             () =>
                 fauxAssistantMessage("", {
                     stopReason: "error",
-                    errorMessage: "400 `inputs` tokens + `max_new_tokens` must be <= 4096",
+                    errorMessage: "this account is locked",
                 }),
         ],
     ])("answers the next message without the block after one refusal %s", async (_, refusal) => {
@@ -872,12 +872,6 @@ describe("Pi context handler in compaction-off mode", () => {
             await harness.session.prompt("read it, please");
             expect([provider.refused, compactions(harness).length]).toEqual([1, 0]);
 
-            // A switch to another session that is called off leaves this one as it was.
-            await harness.session.extensionRunner?.emit({
-                type: "session_before_switch",
-                reason: "new",
-            });
-
             await harness.session.prompt("once more");
             const again = served(harness.requests.at(-1));
             expect([again[0], again.at(-1)]).toEqual(["first", "once more"]);
@@ -887,42 +881,6 @@ describe("Pi context handler in compaction-off mode", () => {
             await harness.session.prompt("read it");
             expect(served(harness.requests.at(-1))).toEqual(["first", "ok", long, "ok", "read it"]);
             expect(provider.refused).toBe(1);
-        } finally {
-            call.mockRestore();
-        }
-    });
-
-    it.each([
-        ["with status 429", '429: {"error":{"message":"Token limit exceeded"}}'],
-        ["with its code", "insufficient_quota: Token limit exceeded"],
-    ])("keeps the block past the estimate after a quota error %s that Pi takes for a length", async (_, errorMessage) => {
-        writeUserConfig({});
-        const block = `${M0}${"m".repeat(40_000)}`;
-        const long = `${"word ".repeat(110_000)}end`;
-        let failing = true;
-        const { call } = daemon((body) =>
-            failing ? daemonError("queue_full")() : additive(body, null, block),
-        );
-        try {
-            harness = await createTestAgentSession({
-                cwd: root,
-                extensionFactories: [eidnaraPiExtension],
-                // The whole session is within what Pi keeps out of a compaction.
-                settings: { compaction: { enabled: true, keepRecentTokens: 150_000 } },
-                contextWindow: 200_000,
-            });
-            const provider = limitedProvider(harness, () =>
-                fauxAssistantMessage("", { stopReason: "error", errorMessage }),
-            );
-            for (const turn of ["first", long]) await harness.session.prompt(turn);
-            provider.limit = provider.largest + 20_000;
-            failing = false;
-            await harness.session.prompt("read it, please");
-            expect([provider.refused, compactions(harness).length]).toEqual([1, 0]);
-
-            provider.limit = Number.POSITIVE_INFINITY;
-            await harness.session.prompt("once more");
-            expect(served(harness.requests.at(-1))[0]).toBe(block);
         } finally {
             call.mockRestore();
         }
@@ -982,9 +940,10 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
-    /** A session past the estimate whose latest request the provider refused, block and all. */
+    /** A session past the estimate whose latest request, block and all, ended in `answer`. */
     async function refusedSession(
         args: Partial<Parameters<typeof createTestAgentSession>[0]> = {},
+        answer = tooLong(),
     ): Promise<TestAgentSession> {
         const h = await createTestAgentSession({
             cwd: root,
@@ -996,34 +955,116 @@ describe("Pi context handler in compaction-off mode", () => {
         });
         harness = h;
         for (const turn of LONG_SESSION) await h.session.prompt(turn);
-        h.respond([tooLong()]);
+        h.respond([answer]);
         await h.session.prompt("refused");
         expect(served(h.requests.at(-1))[0]).toBe(M0);
         return h;
     }
 
-    it("has the block back after a compaction that another extension wrote and Pi announced to nobody", async () => {
+    it("keeps the block past the estimate after a request that the user stopped", async () => {
         writeUserConfig({});
         const { call } = daemon((body) => additive(body));
-        let drafts = false;
+        try {
+            const stopped = fauxAssistantMessage("", { stopReason: "aborted" });
+            const h = await refusedSession({}, stopped);
+            await h.session.prompt("next");
+            expect(served(h.requests.at(-1))[0]).toBe(M0);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    /**
+     * An extension that commits a compaction at the end of the next run once `next` is set, which Pi
+     * announces to nobody. It keeps the entries from `keeps` on, or the latest one alone.
+     */
+    function drafting() {
+        const draft: { next: boolean; keeps?: string } = { next: false };
         const drafter: ExtensionFactory = (pi) => {
             pi.on("agent_before_settle", (_event, ctx) => {
-                if (!drafts) return undefined;
-                drafts = false;
-                const firstKeptEntryId = ctx.sessionManager.getLeafId();
+                if (!draft.next) return undefined;
+                draft.next = false;
+                const firstKeptEntryId = draft.keeps ?? ctx.sessionManager.getLeafId();
                 return { entries: [{ type: "compaction", summary: "drafted", firstKeptEntryId }] };
             });
         };
+        return { draft, extensionFactories: [eidnaraPiExtension, drafter] };
+    }
+
+    it("has the block back after a compaction that another extension wrote and Pi announced to nobody", async () => {
+        writeUserConfig({});
+        const { call } = daemon((body) => additive(body));
+        const { draft, extensionFactories } = drafting();
         try {
-            const h = await refusedSession({ extensionFactories: [eidnaraPiExtension, drafter] });
+            const h = await refusedSession({ extensionFactories });
             expect(compactions(h)).toHaveLength(0);
-            drafts = true;
+            draft.next = true;
             await h.session.prompt("drafts");
             expect(served(h.requests.at(-1))[0]).toBe(PART);
             expect(compactions(h)).toHaveLength(1);
 
             // The first request behind the compaction fits. The last one is past the estimate.
             for (const turn of ["short", ...LONG_SESSION]) await h.session.prompt(turn);
+            expect(served(h.requests.at(-1))[0]).toBe(M0);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("takes no compaction of another branch for room on the one a request fits on", async () => {
+        writeUserConfig({});
+        const { call } = daemon((body) => additive(body));
+        const { draft, extensionFactories } = drafting();
+        try {
+            const h = await refusedSession({ extensionFactories });
+            await h.session.prompt(PART);
+            // The compaction leaves all but the first turn in place, which is over the estimate.
+            Object.assign(draft, { next: true, keeps: messageEntryIds(h)[2] });
+            await h.session.prompt("drafts");
+            expect(compactions(h)).toHaveLength(1);
+            await h.session.prompt("behind it");
+            expect(served(h.requests.at(-1))[0]).not.toBe(M0);
+            const long = h.sessionManager.getLeafId() as string;
+
+            await h.session.navigateTree(messageEntryIds(h)[1] as string);
+            await h.session.prompt("short");
+            expect(served(h.requests.at(-1))[0]).toBe(M0);
+            await h.session.navigateTree(long);
+            await h.session.prompt("back");
+            expect(served(h.requests.at(-1))[0]).not.toBe(M0);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("counts the messages that Pi delivers together as one", async () => {
+        writeUserConfig({});
+        const { call } = daemon((body) => additive(body));
+        try {
+            const h = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                settings: PI_SETTINGS,
+                contextWindow: 200_000,
+            });
+            harness = h;
+            h.session.setSteeringMode("all");
+            for (const turn of LONG_SESSION) await h.session.prompt(turn);
+            // Neither message holds 20,000 tokens of text. Both come before the next request.
+            const steered = ["word ".repeat(8_000), "word ".repeat(7_000)].map((part) => `${part}.`);
+            h.respond([
+                async () => {
+                    for (const message of steered) await h.session.steer(message);
+                    return fauxAssistantMessage("ok");
+                },
+            ]);
+            await h.session.prompt("go");
+            expect(served(h.requests.at(-2))[0]).toBe(M0);
+            const together = served(h.requests.at(-1));
+            expect(together.slice(-2)).toEqual(steered);
+            expect(together[0]).toBe(PART);
+
+            await h.session.prompt("short");
             expect(served(h.requests.at(-1))[0]).toBe(M0);
         } finally {
             call.mockRestore();
@@ -1140,11 +1181,6 @@ describe("Pi context handler in compaction-off mode", () => {
                 ui: { notify: (message) => void notices.push(message) },
             });
             await harness.session.prompt("first");
-            // The switch is called off, and the session goes on.
-            await harness.session.extensionRunner?.emit({
-                type: "session_before_switch",
-                reason: "new",
-            });
             await harness.session.prompt("second");
 
             expect(harness.requests.map(served)).toEqual([["first"], ["first", "ok", "second"]]);

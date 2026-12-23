@@ -255,18 +255,18 @@ again with an empty store.
 
 In a long session a whole request can be estimated over the model's usable input. What Eidnara adds on balance, the
 memory block with the project documents, may then take up to a quarter of that input. A larger addition is left out, the
-memory block with it, and a notice says so once in the session: document files near the 128 KiB cap are too large for a
-window of 200,000 tokens. It is also left out at that point with fewer than 48,000 usable tokens, and in a turn that you
-begin with more than about 20,000 tokens of text, such as a long pasted log; images do not count.
+memory block with it, and a notice says so once while the session is open: document files near the 128 KiB cap can be
+too large. The addition is also left out at that point with fewer than 48,000 usable tokens, in a turn that you begin
+with more than about 20,000 tokens of text, such as a long pasted log (images do not count), and from one request that
+delivers a note.
 
-A provider can refuse a request that this addition made too long. Where the error can be read as such a refusal,
-requests over the estimate then go out without it, until a compaction has made room and a later request is under the
-estimate. In a session whose images keep it over the
-estimate the block stays out. This limits what Eidnara adds, not how many calls fail: the summary that a compaction asks
-for can be refused as well. Pi compacts and asks again, and so does OpenCode where its own compaction is on. Where
-Eidnara folds for OpenCode, or Pi has nothing to compact, the turn ends in the provider's error. Your message is still
-in the session then: refer to it in a short one, or go back before it and send a shorter one, since a second copy of a
-long text makes the next request longer. With the harness's compaction turned off and no summarizer for Eidnara, nothing
+When such a request gets no complete answer, whatever the error says and unless you stopped it, requests over the
+estimate go out without the addition until one is under the estimate behind a later compaction or fold. A rate limit or
+a lost connection has that effect too, and in a session whose images keep it over the estimate the block stays out. Pi
+compacts and asks again after a refusal for length, and so does OpenCode where its own compaction is on. Where Eidnara
+folds for OpenCode, or Pi has nothing to compact, the turn ends in the provider's error. Your message is still in the
+session then: refer to it in a short one, or go back before it and send a shorter one, since a second copy of a long
+text makes the next request longer. With the harness's compaction turned off and no summarizer for Eidnara, nothing
 makes room, and a session meets the end of the window earlier by the size of that addition.
 
 ## Model calls Eidnara adds

@@ -406,18 +406,18 @@ Open questions: None.
 ### apply-adapter-validates-entire-assembled-invocation
 
 Type: safety
-Reachability: default-production - the OpenCode transform calls
-`validateInvocation` before `replaceHostArrayContents` at
-`packages/opencode-plugin/src/hooks/context/rust-mode-transform.ts:1603-1619`.
-No Pi application adapter is reachable on current HEAD.
+Reachability: default-production - the OpenCode and Pi transforms share the
+session client, which calls `validateInvocation` before it publishes at
+`packages/opencode-plugin/src/hooks/context/transform-session-client.ts:1830-1854`.
+On Pi the check covers the message array alone, not the system prompt or the
+tool schemas.
 Status: active
-Exercised: partial - `packages/opencode-plugin/src/hooks/context/invocation-budget.test.ts:25-54`
+Exercised: partial - `packages/opencode-plugin/src/hooks/context/invocation-budget.test.ts:25-49`
 checks the byte-budget boundary and shrink rule. The publication path is checked
-by `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts:552-681`.
-The daemon capacity boundary remains checked by
-`crates/daemon/tests/edit_receipts.rs:827`. The deleted
-`packages/pi-plugin/src/context-application-pi.test.ts` was the Pi witness, so
-Pi whole-invocation validation is not exercised.
+by `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts:718-919`
+on OpenCode and by `packages/pi-plugin/src/transform/pi-delivery.test.ts:749-1121`
+on Pi. The daemon capacity boundary remains checked by
+`crates/daemon/tests/edit_receipts.rs:827`. No test charges Pi's system-prompt slot.
 Guarantee: The daemon binds append allowance and replacement capacity before
 preparation; every reachable host adapter charges the whole assembled surface
 under its harness-owned heuristic profile and declines a growing publication
@@ -439,22 +439,23 @@ rounding, and uses fixed revision `utf8-bytes-div-3.5-v1`; the transform reads
 the host array unchanged where the limit is under 48,000 tokens or the addition over
 a quarter of it, publishes a shrinking candidate under a one-token
 limit, and gates nothing for an unknown limit even when its usage percentage
-inverts to the 128k default. A future Pi adapter must perform the same
-whole-invocation check for the surface it assembles. `always` because every
+inverts to the 128k default. The Pi transform runs the same check over its
+message array under the usable input of its model; the system prompt and the
+tool schemas stay outside it. `always` because every
 application must cross the harness-owned bound.
 Fault/timing angle: None.
 Required faults and enabling state: An OpenCode trusted limit one below the
 charged total; a shrinking candidate; an unknown trusted limit. Pi additionally
-needs a reachable adapter that sees its assembled invocation.
+needs a check that sees its assembled invocation.
 Confidence: medium - [evidence](evidence/apply-adapter-validates-entire-assembled-invocation.md).
-OpenCode source and tests establish its clause. No current source establishes
-the Pi clause.
+OpenCode source and tests establish its clause, and Pi's establish it for the
+message array. No current source charges Pi's system-prompt slot.
 Existing check: None found.
 Impact: An edit that fits its own bound could overflow the invocation.
 Open questions:
 
-- Pi has no application adapter or assembled-invocation witness on current
-  HEAD. Future Pi transform and packing work must supply both. (needs human input)
+- Pi's transform has no witness for the assembled invocation: its gate does not
+  see the system prompt or the tool schemas. (needs human input)
 
 ### apply-enabled-outcomes-are-proven-on-real-harness-paths
 

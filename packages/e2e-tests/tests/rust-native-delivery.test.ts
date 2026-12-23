@@ -1,11 +1,13 @@
 import { describe, expect, it } from "bun:test";
+import { MOCK_MODEL_ID } from "../src/opencode-runner/spawn";
 import { memoryId, occurrences, textOf } from "../src/pi-runner/rust-fixture";
-import { RustTestHarness } from "../src/rust-harness";
+import { parseRustPassLine, RustTestHarness } from "../src/rust-harness";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { runScriptedToolCall } from "../src/scripted-tool-call";
 
 const prereqs = RustTestHarness.detectPrereqs();
 
+const M0 = "<session-history></session-history>";
 const PROJECT_MEMORY = "<project-memory>";
 const MEMORY = { category: "PROJECT_RULES", text: "Serve every OpenCode message after m0 and m1." };
 
@@ -67,6 +69,76 @@ describe.skipIf(!prereqs.ok)("opencode knowledge delivery under native authority
             expect(others.length).toBeLessThanOrEqual(1);
             expect(await h.host.historySummarizerLive()).toBe(false);
             expect((await h.host.backendCounters()).started).toBe(0);
+        } finally {
+            await h.dispose();
+        }
+    }, 600_000);
+
+    it("keeps a small addition over the limit out of OpenCode's own summary, and holds it back between a refused request and the compaction that follows", async () => {
+        const h = await RustTestHarness.createWithHost(
+            { modelContextLimit: 80_000, openCodeConfigExtra: { compaction: { auto: true } } },
+            async (env) =>
+                HermeticHostStack.start({
+                    dataDir: env.dataDir,
+                    fixtureBin: await buildDirectHostFixture(),
+                    daemonConfig: { memory: { auto_capture: false } },
+                }),
+        );
+        try {
+            h.mock.setDefault({
+                text: "ok",
+                usage: { input_tokens: 1_000, output_tokens: 10, cache_creation_input_tokens: 0 },
+            });
+            /** Whether each provider request so far held the block. */
+            const blocks = () =>
+                h.mock.requests().map((request) => JSON.stringify(request.body).includes(M0));
+            /** The admission of each pass and, among them, where a hold begins and ends. */
+            const log = () => {
+                const lines = h.diagnosticLog().split("\n");
+                return lines.flatMap((line) => {
+                    if (line.includes("over the limit are held back")) return "held";
+                    if (line.includes("over the limit are allowed again")) return "allowed";
+                    return parseRustPassLine(line)?.admission ?? [];
+                });
+            };
+            const logs = (...last: string[]) =>
+                h.waitFor(() => Bun.deepEquals(log().slice(-last.length), last), {
+                    label: `log ends in ${last.join(", ")}`,
+                });
+            const sessionId = await h.createSession();
+            // 300,000 bytes in five messages: the limit is reached by about 200,000.
+            const fill = async () => {
+                for (let turn = 0; turn < 5; turn += 1)
+                    await h.sendPrompt(sessionId, "word ".repeat(12_000));
+            };
+
+            await fill();
+            await logs("small_growth");
+            expect(blocks().at(-1)).toBe(true);
+            // Nothing is held here, so the compacting hook alone tells the summary's array apart.
+            const summarized = await fetch(`${h.opencode.url}/session/${sessionId}/summarize`, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ providerID: "mock-anthropic", modelID: MOCK_MODEL_ID }),
+            });
+            expect(summarized.status).toBe(200);
+            await logs("small_growth", "declined");
+            expect(blocks().at(-1)).toBe(false);
+
+            await fill();
+            await logs("small_growth");
+            const sent = blocks().length;
+            h.mock.enqueue({
+                error: {
+                    status: 400,
+                    type: "invalid_request_error",
+                    message: "prompt is too long: 80100 tokens > 80000 maximum",
+                },
+            });
+            await h.sendPrompt(sessionId, "a short question");
+            // The refused request, OpenCode's summary, and the request again behind its compaction.
+            expect(blocks().slice(sent)).toEqual([true, false, true]);
+            await logs("small_growth", "held", "declined", "allowed", "fits");
         } finally {
             await h.dispose();
         }

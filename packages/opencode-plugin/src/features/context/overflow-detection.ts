@@ -257,36 +257,6 @@ export function detectOverflow(error: unknown): OverflowDetection {
     return { isOverflow: false };
 }
 
-/** Statuses with which a provider rejects the request itself, so the same request fails again. */
-const REJECTED_REQUEST = new Set([400, 413, 422]);
-
-/** A limit on use or money, in words that can also hold those of a length limit. */
-const USAGE_LIMIT =
-    /rate.?limit|too many requests|throttl|quota|billing|credit|per (?:second|minute|hour|day)|\b(?:hourly|daily|weekly|monthly)\b/i;
-
-/** Whether `error`, with the HTTP `status` it came with, is about use or money, whatever its words. */
-export function limitsUsage(error: unknown, status?: number): boolean {
-    return (
-        status === 429 ||
-        collectErrorTexts(error).some((text) => USAGE_LIMIT.test(text.slice(0, MAX_SCAN_CHARS)))
-    );
-}
-
-/**
- * Whether `error`, with the HTTP `status` it came with, can be a refusal for length. It is asked
- * only about a request that went out over the limit because its growth is small, so a rejection of
- * such a request counts in any words, unless the harness tries it again (`retried`). A refusal
- * that is missed costs the user every later answer, and one that is counted wrongly the block
- * until the next compaction.
- */
-export function mayRefuseLength(error: unknown, status?: number, retried = false): boolean {
-    if (limitsUsage(error, status)) return false;
-    return (
-        (!retried && status !== undefined && REJECTED_REQUEST.has(status)) ||
-        detectOverflow(error).isOverflow
-    );
-}
-
 /**
  */
 export function parseReportedLimit(message: string): ReportedContextLimit | undefined {

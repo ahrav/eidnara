@@ -71,6 +71,7 @@ import {
     type TransformHostView,
     type TransformPassOutcome,
     type TransformPassSource,
+    type TransformSessionClient,
     type TransformSessionState,
 } from "./transform-session-client";
 import { openCodeSlotSizes } from "./window-cap";
@@ -95,8 +96,6 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     /** A session deleted while its directory resolved declines without dispatch. */
     isSessionDeleted?: (sessionId: string) => boolean;
     onSessionDeletedDuringPreflight?: (sessionId: string) => void;
-    /** What Eidnara adds did not fit the model's window; called for every such pass. */
-    onOverLimit?: (sessionId: string) => void;
     /** Hidden `eidnara-` children run Eidnara's own prompts and receive no transform. */
     isInternalChildSession?: (sessionId: string) => boolean;
 }
@@ -186,6 +185,30 @@ function isSyntheticUserMessage(message: MessageLike | undefined): boolean {
             (part) => isRecord(part) && (part.synthetic === true || part.ignored === true),
         )
     );
+}
+
+/**
+ * The text of one host row for `TransformPassSource.userBytesAt`. OpenCode writes user rows of its
+ * own, to carry on after a compaction or to mark one; a file the user attached is text of theirs.
+ */
+function openCodeUserBytes(row: unknown): number | null | undefined {
+    const role = readOwnDataProperty(readOwnDataProperty(row, "info"), "role");
+    if (role === "assistant") return null;
+    if (role !== "user") return undefined;
+    const parts = readOwnDataProperty(row, "parts");
+    const count = readOwnDataProperty(parts, "length");
+    let typed = false;
+    let bytes = 0;
+    for (let index = 0; typeof count === "number" && index < count; index += 1) {
+        const part = readOwnDataProperty(parts, index);
+        if (readOwnDataProperty(part, "ignored") === true) continue;
+        typed ||=
+            readOwnDataProperty(part, "synthetic") !== true &&
+            readOwnDataProperty(part, "type") !== "compaction";
+        const text = readOwnDataProperty(part, "text");
+        if (typeof text === "string") bytes += Buffer.byteLength(text);
+    }
+    return typed ? bytes : undefined;
 }
 
 function observeSyntheticTurn(state: SyntheticTurnState, messages: MessageLike[]): boolean {
@@ -337,11 +360,10 @@ export function createRustModeTransform(
         sessionId: string,
         output: { messages: unknown[] },
     ) => Promise<TransformPassOutcome | undefined>;
-    refusedForLength: (sessionId: string) => void;
-    compacted: (sessionId: string) => void;
+    settle: TransformSessionClient["settle"];
     /** OpenCode is about to summarize the session: the next array it hands over is for that call. */
     compacting: (sessionId: string) => void;
-    /** The summary was committed or has failed, so a mark that no array has taken is void. */
+    /** No compaction is under way, so a mark that no array has taken is void. */
     compactionOver: (sessionId: string) => void;
     clearSession: (sessionId: string) => void;
     getState: (sessionId: string) => Readonly<RustSessionState>;
@@ -417,14 +439,7 @@ export function createRustModeTransform(
                 target.length === end
                     ? copyWindow(target, start, end)
                     : undefined,
-            latestInputBytes(members) {
-                const parts = newestUserMessage(members as MessageLike[])?.parts;
-                let bytes = 0;
-                for (const part of Array.isArray(parts) ? parts : [])
-                    if (isRecord(part) && part.ignored !== true && typeof part.text === "string")
-                        bytes += Buffer.byteLength(part.text);
-                return bytes;
-            },
+            userBytesAt: (index) => openCodeUserBytes(readOwnDataProperty(target, index)),
             contextLimit(members) {
                 // Each attempt resolves afresh; a rediscovery rerun calls this again.
                 preflightError = undefined;
@@ -573,7 +588,6 @@ export function createRustModeTransform(
         sessionId: string,
         output: { messages: unknown[] },
     ): Promise<TransformPassOutcome | undefined> => {
-        client.begin(sessionId);
         const summarizes = summarizing.delete(sessionId);
         const admission = captureAdmission.admit(sessionId);
         if ("declined" in admission) {
@@ -595,19 +609,12 @@ export function createRustModeTransform(
             lease.release();
             return undefined;
         }
-        const outcome = await client.run(
-            sessionId,
-            lease,
-            passSource(sessionId, output, target, summarizes),
-        );
-        if (outcome.kind === "declined" && outcome.overLimit) deps.onOverLimit?.(sessionId);
-        return outcome;
+        return client.run(sessionId, lease, passSource(sessionId, output, target, summarizes));
     };
 
     return {
         run,
-        refusedForLength: client.refusedForLength,
-        compacted: client.compacted,
+        settle: client.settle,
         compacting(sessionId) {
             summarizing.add(sessionId);
         },

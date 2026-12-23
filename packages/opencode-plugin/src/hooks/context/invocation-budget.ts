@@ -24,12 +24,10 @@ export interface InvocationBudget {
     headroomPermille: number;
     profile: HarnessProfileIdentity;
     /**
-     * No share over the limit: the provider refused a request that had it and none has fitted since
-     * a compaction, or this is the harness's own summary call.
+     * UTF-8 bytes of text in what the user sent last; an image counts for nothing. Without a number
+     * the candidate gets no share over the limit.
      */
-    growthHeld?: boolean | undefined;
-    /** UTF-8 bytes of text in the user's latest message; an image counts for nothing. */
-    latestInputBytes?: (() => number) | undefined;
+    latestInputBytes?: (() => number | undefined) | undefined;
 }
 
 export interface InvocationCharge {
@@ -84,7 +82,7 @@ const GROWTH_SHARE = 0.25;
 const MIN_GROWTH_LIMIT = 48_000;
 
 /**
- * No share while the user's latest message holds more text than 20,000 tokens, Pi's default for
+ * No share while what the user sent last holds more text than 20,000 tokens, Pi's default for
  * `keepRecentTokens`. The compaction that follows a refusal takes a larger message into its
  * summary, and the user would be answered on that instead of on what they sent.
  */
@@ -94,10 +92,9 @@ const MAX_LATEST_INPUT_BYTES = 20_000 * BYTE_BUDGET_BYTES_PER_TOKEN;
  * The limit is judged by an estimate that reads a tool's metadata, an image's base64, and the JSON
  * around each message as text, so a long session passes it well before its tokens do. A decline
  * then keeps nothing under the limit, since it serves the harness's own array, over the limit by
- * the same estimate. What the plugin adds is small and its own, so it is judged by itself. Once
- * the provider refused such a request for its length, the estimate alone decides until a compaction
- * has made room: the harness's own array may fit where there is nothing left to compact.
- * The estimate alone also decides for a turn that a very large message of the user begins.
+ * the same estimate. What the plugin adds is small and its own, so it is judged by itself. The
+ * estimate alone decides for a turn that a very large message of the user begins, and wherever the
+ * caller gives no `latestInputBytes`.
  *
  * A candidate with no more bytes than a decline would serve is accepted over the limit, allowing
  * an oversized window to compact. A decline serves the incoming window and, when the window starts
@@ -121,10 +118,9 @@ export function validateInvocation(
     if (servedBefore >= needed) return { ok: true, candidate, reason: "shrinks" };
     const added = chargeInvocation([needed - servedBefore], budget).chargedTokens;
     if (
-        !budget.growthHeld &&
         budget.maxTokens >= MIN_GROWTH_LIMIT &&
         added <= budget.maxTokens * GROWTH_SHARE &&
-        (budget.latestInputBytes?.() ?? 0) <= MAX_LATEST_INPUT_BYTES
+        (budget.latestInputBytes?.() ?? Number.POSITIVE_INFINITY) <= MAX_LATEST_INPUT_BYTES
     )
         return { ok: true, candidate, reason: "small_growth" };
     return { ok: false, candidate, incoming, limit: budget.maxTokens };

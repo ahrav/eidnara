@@ -622,7 +622,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // The transform owns the directory read, so admission precedes it; these gates run once the read classifies the session.
             isSessionDeleted: (sessionId) => deletedSessions.has(sessionId),
             onSessionDeletedDuringPreflight: clearDeletedSessionRoutingState,
-            onOverLimit: noticeOverLimit,
             isInternalChildSession: (sessionId) => internalChildSessions.has(sessionId),
         },
         // No `projectRoot` option: the transform routes each session by its own resolved directory.
@@ -651,6 +650,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // The session can be deleted while the pass delivers its note receipts.
         if (deletedSessions.has(sessionId)) return;
         if (outcome?.kind === "applied" && outcome.kernelStoreRefused) noticeKernelRefusal();
+        if (outcome?.kind === "declined" && outcome.overLimit) noticeOverLimit(sessionId);
     };
 
     const eventHandler = createEventHandler({
@@ -661,8 +661,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         onSessionCacheInvalidated: (sessionId: string) => {
             deps.onSessionCacheInvalidated?.(sessionId);
         },
-        onRefusedForLength: rustTransform.refusedForLength,
-        onCompacted: rustTransform.compacted,
+        onRequestOver: rustTransform.settle,
         onCompactionOver: rustTransform.compactionOver,
         onNewestResponseRemoved: (sessionId: string, model) => {
             if (model) liveModelBySession.set(sessionId, model);
@@ -676,6 +675,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 sessionDirectoryBySession.set(sessionId, directory);
             }
             rustTransform.clearSession(sessionId);
+            overLimitNoticed.delete(sessionId);
             // Memory reads from hooks, tools, and sidebar polls hold kernel routes on the shared transport; host route capacity is finite.
             closeKernelSession(deps.config, sessionId);
             systemPromptHash.clearSession(sessionId);

@@ -40,12 +40,14 @@ details do not authorize a weaker acceptance threshold.
   checks empty-hint query reuse; the
   [SOFT/replay test](../../../../../crates/daemon/src/transform.rs#L21111-L21216)
   checks frozen m0/m1 bytes. Both are unaudited component checks.
-- [transform-session-client.ts:72,1552-1556](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L72) with the [adapter profile](../../../../../packages/opencode-plugin/src/hooks/context/opencode-transform-adapter.ts#L351)
+- [transform-session-client.ts:76,1214-1240](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L76) with the [adapter profile](../../../../../packages/opencode-plugin/src/hooks/context/opencode-transform-adapter.ts#L407)
   sets headroom to 250 permille; the
-  [final application check](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L1552-L1556)
-  passes it to [charge/validate](../../../../../packages/opencode-plugin/src/hooks/context/invocation-budget.ts#L44-L71).
+  [final application check](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L1830-L1835)
+  passes it to [charge/validate](../../../../../packages/opencode-plugin/src/hooks/context/invocation-budget.ts#L53-L127).
   The heuristic sums entry bytes, estimates once, and rounds the 25% uplift up.
-  A known-limit candidate declines only when over limit and growing in bytes.
+  A known-limit candidate declines only when it is over the limit, grows in bytes,
+  and is no `small_growth`, whose terms the
+  [catalog](../catalog.md#cf-serving-resource-boundaries) gives.
   `limit_unknown` and `shrinks` explicitly accept; this is existing policy, not
   an absolute cap over the complete provider request.
 
@@ -92,7 +94,7 @@ once and does not create a second cost model or performance threshold.
    pinned memory admission/exclusion, and cold/warm cache behavior with fixed
    inputs. Reuse the delivery situation markers rather than create a new harness.
 5. Retain the plugin's 25%-headroom charge and known-limit over-limit/growth
-   rejection, including `limit_unknown` and `shrinks` acceptance. Capture the
+   rejection, including `limit_unknown`, `shrinks`, and `small_growth` acceptance. Capture the
    measured full provider invocation and raw-fallback outcome separately;
    neither a fitting body nor an accepted array proves complete-context size.
 

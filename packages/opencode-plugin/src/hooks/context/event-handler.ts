@@ -1,4 +1,4 @@
-import { detectOverflow, mayRefuseLength } from "../../features/context/overflow-detection";
+import { detectOverflow } from "../../features/context/overflow-detection";
 import { clearWorkMetricsCarry, clearWorkMetricsCarryIfFolded } from "../../plugin/rpc-handlers";
 import { clearSidebarSnapshotCache } from "../../plugin/sidebar-snapshot-cache";
 import type { BoundedSessionMap } from "../../shared/bounded-session-map";
@@ -55,11 +55,12 @@ export function isOlderThanNewestResponse(
 export interface EventHandlerDeps {
     contextUsageMap: BoundedSessionMap<ContextUsageEntry>;
     onSessionCacheInvalidated?: (sessionId: string) => void;
-    /** The provider refused the session's latest request, as far as anyone can tell for its length. */
-    onRefusedForLength?: (sessionId: string) => void;
-    /** The host committed a compaction of the session. */
-    onCompacted?: (sessionId: string) => void;
-    /** Whatever compaction of the session was under way has been committed or has failed. */
+    /**
+     * The session's latest request is over, or OpenCode sends it again. `answered` is `true` for an
+     * assistant message that ended by itself and for one that the user stopped.
+     */
+    onRequestOver?: (sessionId: string, answered: boolean) => void;
+    /** No compaction of the session is under way. */
     onCompactionOver?: (sessionId: string) => void;
     /** Fires when a message at or after the newest usage response is removed; `model` is the newest remaining persisted response's model, or `undefined` when none remains. */
     onNewestResponseRemoved?: (
@@ -95,24 +96,31 @@ function invalidateOnOverflow(
     deps.onSessionCacheInvalidated?.(sessionId);
 }
 
-/** Whether the error that ended a turn can be a refusal of its request for length. */
-function refusesLength(error: unknown): boolean {
-    if (!isRecord(error)) return mayRefuseLength(error);
-    if (error.name === "ContextOverflowError") return true;
-    // The data alone: written out whole, the error names rate limits in its response headers.
-    const data = isRecord(error.data) ? error.data : error;
-    const status = typeof data.statusCode === "number" ? data.statusCode : undefined;
-    return mayRefuseLength(data, status, data.isRetryable === true);
+/**
+ * Whether a completed assistant message ended by itself or was stopped by the user. OpenCode
+ * completes the message of an overflow with no `finish` and no error.
+ */
+function answers(info: { finish?: string | undefined; error?: unknown }): boolean {
+    if (info.error !== undefined && info.error !== null)
+        return isRecord(info.error) && info.error.name === "MessageAbortedError";
+    return info.finish !== undefined && info.finish !== "length" && info.finish !== "error";
 }
-
-/** A compaction that is cancelled, or whose head is empty, can end with the idle session alone. */
-const ENDS_COMPACTION = new Set(["session.compacted", "session.error", "session.idle"]);
 
 export function createEventHandler(deps: EventHandlerDeps) {
     return async (input: { event: { type: string; properties?: unknown } }): Promise<void> => {
         const properties = getSessionProperties(input.event.properties);
 
-        if (ENDS_COMPACTION.has(input.event.type)) {
+        if (input.event.type === "session.status") {
+            const sessionId = resolveSessionId(properties);
+            const status = isRecord(input.event.properties) && input.event.properties.status;
+            if (sessionId && isRecord(status) && status.type === "retry")
+                deps.onRequestOver?.(sessionId, false);
+            return;
+        }
+
+        // A compaction that is called off, or that has nothing to summarize, ends with the idle
+        // session alone. An error can be about something else in the session.
+        if (input.event.type === "session.compacted" || input.event.type === "session.idle") {
             const sessionId = resolveSessionId(properties);
             if (sessionId) deps.onCompactionOver?.(sessionId);
         }
@@ -145,11 +153,7 @@ export function createEventHandler(deps: EventHandlerDeps) {
                 return;
             }
             try {
-                const { sessionID, error } = errInfo;
-                invalidateOnOverflow(deps, sessionID, error, "session.error");
-                // OpenCode publishes this event inside the turn that failed, ahead of its recovery.
-                // An update of the message can come later and be about an older request.
-                if (refusesLength(error)) deps.onRefusedForLength?.(sessionID);
+                invalidateOnOverflow(deps, errInfo.sessionID, errInfo.error, "session.error");
             } catch (error) {
                 sessionLog.warn(errInfo.sessionID, "event session.error handling failed:", error);
             }
@@ -185,6 +189,8 @@ export function createEventHandler(deps: EventHandlerDeps) {
             if (!info) {
                 return;
             }
+
+            if (info.completedAt !== undefined) deps.onRequestOver?.(info.sessionID, answers(info));
 
             // OpenCode may report overflow through `session.error` or the assistant message error; either can arrive first or be absent.
             if (info.error !== undefined && info.error !== null) {
@@ -375,7 +381,6 @@ export function createEventHandler(deps: EventHandlerDeps) {
                 sessionLog.warn(sessionId, "event session.compacted marker cleanup failed:", error);
             }
             invalidateTrueRawTokenCache({ sessionId, reason: "session.compacted" });
-            deps.onCompacted?.(sessionId);
             // Compaction replaces the context the live usage measured, so the pre-compaction count must not carry over.
             deps.contextUsageMap.delete(sessionId);
             clearSidebarSnapshotCache(sessionId);

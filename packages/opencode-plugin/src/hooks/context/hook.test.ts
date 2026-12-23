@@ -1975,22 +1975,31 @@ describe("eidnara hook", () => {
                 createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
             ),
         );
+        const declines = async (sessionId: string, toasts: number): Promise<void> => {
+            const messages = installOneRawMessage(sessionId);
+            Object.assign(messages[0]!.info!, { model });
+            const output = { messages: [...messages] };
+            await hook["experimental.chat.messages.transform"]({}, output);
+            await Bun.sleep(0);
+            expect(output.messages).toEqual(messages);
+            expect(client.tui.showToast).toHaveBeenCalledTimes(toasts);
+        };
         try {
             liveSessionState.subagentSessions.add("ses-over-limit-child");
-            for (const [sessionId, toasts] of [
-                ["ses-over-limit-child", 0],
-                ["ses-over-limit", 1],
-                ["ses-over-limit", 1],
-                ["ses-over-limit-other", 2],
-            ] as const) {
-                const messages = installOneRawMessage(sessionId);
-                Object.assign(messages[0]!.info!, { model });
-                const output = { messages: [...messages] };
-                await hook["experimental.chat.messages.transform"]({}, output);
-                await Bun.sleep(0);
-                expect(output.messages).toEqual(messages);
-                expect(client.tui.showToast).toHaveBeenCalledTimes(toasts);
+            await declines("ses-over-limit-child", 0);
+            await declines("ses-over-limit", 1);
+            await declines("ses-over-limit", 1);
+            // As many sessions as the hook remembers come, are told, and are deleted.
+            for (let index = 0; index < MAX_LIVE_USAGE_SESSIONS; index += 1) {
+                await declines(`ses-over-limit-${index}`, 2 + index);
+                await hook.event({
+                    event: {
+                        type: "session.deleted",
+                        properties: { info: { id: `ses-over-limit-${index}` } },
+                    },
+                });
             }
+            await declines("ses-over-limit", 1 + MAX_LIVE_USAGE_SESSIONS);
             expect(client.tui.showToast).toHaveBeenLastCalledWith({
                 body: { title: "Eidnara memory", message: OVER_LIMIT_NOTICE, variant: "warning" },
             });
@@ -2013,7 +2022,13 @@ describe("eidnara hook", () => {
         const hook = requireHook(
             createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
         );
+        const send = (type: string, properties: Record<string, unknown> = {}) =>
+            hook.event({
+                event: { type, properties: { sessionID: sessionId, ...properties } },
+            } as never);
+        let head: unknown[] = [];
         return {
+            send,
             toasts: client.tui.showToast,
             compacting: () => hook["experimental.session.compacting"]({ sessionID: sessionId }),
             /** Whether a request with an answer of `characters` goes out with the block. */
@@ -2024,131 +2039,139 @@ describe("eidnara hook", () => {
                     info: { id: "m-answer", role: "assistant", sessionID: sessionId },
                     parts: [{ type: "text", text: "x".repeat(characters) }],
                 };
-                const output: { messages: unknown[] } = { messages: [...messages, answer] };
+                const output = { messages: [...head, ...messages, answer] };
+                const sent = output.messages.length;
                 await hook["experimental.chat.messages.transform"]({}, output);
-                return output.messages.length === 3;
+                return output.messages.length === sent + 1;
             },
-            send: (type: string, properties: Record<string, unknown> = {}) =>
-                hook.event({
-                    event: { type, properties: { sessionID: sessionId, ...properties } },
-                } as never),
+            /** The assistant message of the latest request is complete, with these fields. */
+            completes: (fields: Record<string, unknown>) =>
+                send("message.updated", {
+                    info: {
+                        id: "m-next",
+                        role: "assistant",
+                        sessionID: sessionId,
+                        time: { created: 1, completed: 2 },
+                        ...fields,
+                    },
+                }),
+            /** OpenCode's own compaction puts a row of its own ahead of what it keeps. */
+            compacted: async () => {
+                const info = { id: "m-cut", role: "user", sessionID: sessionId };
+                head = [{ info, parts: [{ type: "compaction", auto: true }] }];
+                await send("session.compacted");
+            },
         };
     }
-    const failed = (name: string, data: Record<string, unknown>) => ({ error: { name, data } });
+    const OVERFLOW = {
+        error: { name: "ContextOverflowError", data: { message: "prompt is too long" } },
+    };
+    const ABORTED = { error: { name: "MessageAbortedError", data: { message: "Aborted" } } };
+    const FAILED = { error: { name: "APIError", data: { message: "Overloaded" } } };
+    const RETRY = { status: { type: "retry", attempt: 1, message: "Overloaded", next: 2 } };
 
-    it("serves the host's array from a refusal for length until a compaction has made room", async () => {
-        const sessionId = "ses-refused-length";
-        const { serves, send } = growingSession(sessionId);
+    it("serves the host's array from a request without an answer until a compaction has made room", async () => {
+        const { serves, completes, compacted } = growingSession("ses-unanswered");
         expect(await serves(200_000)).toBe(true);
-        // A compaction with no refusal ahead of it holds nothing back.
-        await send("session.compacted");
-        expect(await serves(200_000)).toBe(true);
-        // OpenCode's name for a refusal for length counts where no known wording does.
-        await send("session.error", failed("ContextOverflowError", { message: "Rejected" }));
+        await completes({});
         expect(await serves(200_000)).toBe(false);
         // A request that fits makes no room, and neither does a shorter one that does not.
         expect(await serves(1_000)).toBe(true);
         expect(await serves(199_995)).toBe(false);
-        await send("session.compacted");
+        await compacted();
         expect(await serves(199_995)).toBe(false);
         expect(await serves(1_000)).toBe(true);
         expect(await serves(180_000)).toBe(true);
-        // A later update of the refused message is not about the request that has just gone out.
-        const error = failed("ContextOverflowError", { message: "prompt is too long" });
-        const info = { id: "m-refused", role: "assistant", sessionID: sessionId, ...error };
-        await send("message.updated", { info });
-        expect(await serves(180_000)).toBe(true);
     });
 
-    const UNKNOWN_WORDING = "`inputs` tokens + `max_new_tokens` must be <= 4096";
-    for (const [name, data, holds] of [
-        ["known words for the length", { message: "prompt is too long" }, true],
+    type End = (session: ReturnType<typeof growingSession>) => Promise<void>;
+    const ENDS: Array<[name: string, end: End, on: boolean]> = [
+        ["an answer", ({ completes }) => completes({ finish: "stop" }), true],
+        ["a tool call", ({ completes }) => completes({ finish: "tool-calls" }), true],
+        ["a stop by the user", ({ completes }) => completes(ABORTED), true],
+        ["a stop for length", ({ completes }) => completes({ finish: "length" }), false],
+        // OpenCode tells of it in `session.error` alone.
+        ["an overflow", ({ completes }) => completes({}), false],
+        ["an error about something else", ({ completes }) => completes(FAILED), false],
         [
-            "known words beside response headers on rate limits",
-            {
-                message: "Provider returned error",
-                responseBody: "prompt is too long",
-                responseHeaders: { "x-ratelimit-limit-requests": "50" },
+            "a second attempt that was answered",
+            async ({ send, completes }) => {
+                await send("session.status", RETRY);
+                await completes({ finish: "stop" });
+            },
+            false,
+        ],
+        [
+            "a stop by the user during a second attempt",
+            async ({ send, completes }) => {
+                await send("session.status", RETRY);
+                await completes(ABORTED);
+            },
+            false,
+        ],
+        [
+            "an answer and an error that came later",
+            async ({ send, completes }) => {
+                await completes({ finish: "stop" });
+                await send("session.error", OVERFLOW);
+                await completes({});
             },
             true,
         ],
-        ["words nobody knows and status 400", { message: UNKNOWN_WORDING, statusCode: 400 }, true],
-        ["words nobody knows and status 422", { message: UNKNOWN_WORDING, statusCode: 422 }, true],
-        ["words nobody knows and no status", { message: UNKNOWN_WORDING }, false],
         [
-            "a rejection that OpenCode tries again",
-            { message: UNKNOWN_WORDING, statusCode: 400, isRetryable: true },
-            false,
-        ],
-        [
-            "a rate limit in the words of a length limit",
-            { message: "Too many requests: exceeds the limit of 5", statusCode: 400 },
-            false,
-        ],
-        [
-            "a quota that only the body names",
-            {
-                message: "Provider returned error",
-                responseBody: "insufficient_quota: exceeds the limit of 1000",
+            "no word of its end yet",
+            async ({ send, completes }) => {
+                await send("session.status", { status: { type: "busy" } });
+                await completes({ time: { created: 1 } });
             },
-            false,
+            true,
         ],
-        ["status 429", { message: "exceeds the limit of 5", statusCode: 429 }, false],
-        [
-            "a limit for the month",
-            { message: "Monthly usage exceeds the limit of 1000000 tokens", statusCode: 400 },
-            false,
-        ],
-        ["an overloaded provider", { message: "Overloaded", statusCode: 529 }, false],
-    ] as const) {
-        it(`${holds ? "holds the block back" : "keeps serving the block"} past the limit after an error with ${name}`, async () => {
-            const { serves, send } = growingSession("ses-refusal-wording");
-            expect(await serves(200_000)).toBe(true);
-            await send("session.error", failed("APIError", data));
-            expect(await serves(200_000)).toBe(!holds);
+    ];
+    for (const [name, end, on] of ENDS) {
+        it(`${on ? "keeps serving" : "holds back"} the block past the limit after ${name}`, async () => {
+            const session = growingSession("ses-request-end");
+            expect(await session.serves(200_000)).toBe(true);
+            await end(session);
+            expect(await session.serves(200_000)).toBe(on);
         });
     }
 
-    it("lays no refusal to a request that fitted", async () => {
-        const refusal = failed("ContextOverflowError", { message: "prompt is too long" });
-        const { serves, send } = growingSession("ses-refusal-of-another");
-        expect(await serves(1_000)).toBe(true);
-        await send("session.error", refusal);
-        expect(await serves(200_000)).toBe(true);
-    });
-
     it("keeps OpenCode's own summary call as it is past the limit, and out of the session's hold", async () => {
-        const refusal = failed("ContextOverflowError", { message: "prompt is too long" });
-        const { serves, send, compacting, toasts } = growingSession("ses-summary-call");
+        const session = growingSession("ses-summary-call");
+        const { serves, send, completes } = session;
         expect(await serves(200_000)).toBe(true);
-        // No refusal stands: the summary's own size decides, and no notice is about it.
-        await compacting();
+        await completes({ finish: "stop" });
+        // The summary's own size decides, and no notice is about it.
+        await session.compacting();
         expect(await serves(200_000)).toBe(false);
-        expect(toasts).not.toHaveBeenCalled();
+        expect(session.toasts).not.toHaveBeenCalled();
         // The provider refuses the summary. The request that was answered before it is not meant.
-        await send("session.error", refusal);
+        await send("session.error", OVERFLOW);
+        await completes({});
         expect(await serves(200_000)).toBe(true);
 
-        await send("session.error", refusal);
-        await compacting();
+        await completes({});
+        await session.compacting();
         expect(await serves(1_000)).toBe(true);
-        await send("session.compacted");
-        // A second summary fits behind the compaction. No request of the session has, so the hold
-        // stands.
-        await compacting();
+        await session.compacted();
+        // A second summary fits behind the compaction. No request of the session has.
+        await session.compacting();
         expect(await serves(1_000)).toBe(true);
         expect(await serves(200_000)).toBe(false);
         expect(await serves(1_000)).toBe(true);
         expect(await serves(200_000)).toBe(true);
     });
 
-    for (const end of ["session.error", "session.idle", "session.compacted"]) {
-        it(`takes no later request for a summary call that handed over nothing, once ${end} has come`, async () => {
-            const { serves, send, compacting } = growingSession("ses-summary-void");
-            expect(await serves(200_000)).toBe(true);
+    for (const [event, over] of [
+        ["session.idle", true],
+        ["session.compacted", true],
+        ["session.error", false],
+    ] as const) {
+        it(`takes the next array ${over ? "for a request's" : "still for the summary's"} once ${event} has come behind the compacting hook`, async () => {
+            const { serves, send, compacting } = growingSession("ses-summary-mark");
             await compacting();
-            await send(end, failed("MessageAbortedError", { message: "Aborted" }));
-            expect(await serves(200_000)).toBe(true);
+            await send(event, OVERFLOW);
+            expect(await serves(200_000)).toBe(over);
         });
     }
 

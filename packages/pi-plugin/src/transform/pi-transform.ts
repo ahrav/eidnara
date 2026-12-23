@@ -307,12 +307,8 @@ export function createPiTransform(options: PiTransformOptions) {
     const acknowledged = new Map<string, Acknowledged>();
 
     async function run(inputs: PiPassInputs): Promise<PiPassResult> {
-        client.begin(inputs.sessionId);
         const branch = options.branchOf(inputs.sessionId);
         const branchEntriesVisited = branch.sync(inputs.reader);
-        // Pi writes a compaction on two roads and announces one of them. The branch holds both.
-        const compaction = latestCompaction(branch, inputs.reader);
-        if (compaction) client.compacted(inputs.sessionId, Date.parse(compaction.timestamp));
         const hostLength = inputs.messages.length;
         const coldLead = inputs.messages[0]?.role === "compactionSummary" ? 1 : 0;
         // If options.typedFor throws, the pass exits before admission.admit acquires the session lease.
@@ -377,12 +373,12 @@ export function createPiTransform(options: PiTransformOptions) {
             idOf: (value) => (value as PiRow).id,
             liveWindow: (start, end) => rows(start, end, false),
             contextLimit: () => inputs.contextLimit,
-            latestInputBytes(members) {
-                for (let index = members.length - 1; index >= 0; index -= 1) {
-                    const { message } = members[index] as PiRow;
-                    if (message.role === "user") return Buffer.byteLength(piMessageText(message));
-                }
-                return 0;
+            userBytesAt(index) {
+                const message = inputs.messages[index] as Json;
+                if (message.role === "assistant") return null;
+                return message.role === "user"
+                    ? Buffer.byteLength(piMessageText(message))
+                    : undefined;
             },
             prepare: async (members) => {
                 const window = members as PiRow[];
@@ -505,19 +501,16 @@ export function createPiTransform(options: PiTransformOptions) {
         folds(sessionId: string): boolean {
             return !declined.has(sessionId);
         },
-        /** For a request that can go out without a pass, so that its refusal counts for no other. */
-        begin: client.begin,
-        refusedForLength: client.refusedForLength,
+        settle: client.settle,
         /** The fold authority the daemon last reported for the session: `true` under native authority, which serves Pi's messages untagged. */
         nativeAuthority(sessionId: string): boolean | undefined {
             return client.state(sessionId).nativeAuthority;
         },
-        /** With `keepRefusal`, for a session that may go on, what a refusal needs or left stays. */
-        clearSession(sessionId: string, keepRefusal = false): void {
+        clearSession(sessionId: string): void {
             declined.delete(sessionId);
             acknowledged.delete(sessionId);
             admission.requestCancel(sessionId, `pi session ${sessionId} cleared`);
-            client.clear(sessionId, keepRefusal);
+            client.clear(sessionId);
         },
     };
 }

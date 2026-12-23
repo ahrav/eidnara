@@ -10,11 +10,7 @@
 
 import { statSync } from "node:fs";
 import { resolve } from "node:path";
-import {
-    type AssistantMessage,
-    getCurrentSystemPrompt,
-    isContextOverflow,
-} from "@earendil-works/pi-ai";
+import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
 import type {
     BuildSystemPromptOptions,
     ExtensionAPI,
@@ -30,10 +26,6 @@ import {
     shownFilePath,
     UnknownConfigKeyError,
 } from "@eidnara/opencode/config/schema/eidnara";
-import {
-    limitsUsage,
-    mayRefuseLength,
-} from "@eidnara/opencode/features/context/overflow-detection";
 import {
     resolveProjectIdentityForSession,
     resolveProjectRootDirectory,
@@ -306,33 +298,8 @@ function notifyUnusedCompactInstructions(ctx: Pick<ExtensionContext, "ui" | "has
     }
 }
 
-/** A rejected request as Pi's text gives it: a status ahead of the body, or Bedrock's name for 400. */
-const REJECTED_REQUEST_TEXT = /^[^{]{0,80}?\b(?:400|413|422)\b|^Validation error:/i;
-/** Status 429 ahead of the body, and not the end of a count such as 213,429. */
-const USAGE_LIMIT_TEXT = /^[^{\d]{0,80}429\b/;
-
-/**
- * Whether an answer can be the provider's refusal of its request for length. Beside an error, that
- * is an answer cut off short of the model's own output limit: a full window leaves no more room,
- * and Pi compacts and asks again. An answer that ended by itself is none, whatever its usage, and
- * neither is one that used up the output limit.
- */
-function refusesLength(
-    message: AssistantMessage,
-    models: Pick<ExtensionContext["modelRegistry"], "find">,
-): boolean {
-    if (message.stopReason === "length") {
-        // The model that answered: a virtual selection has other limits.
-        const model = models.find(message.provider, message.model);
-        return model !== undefined && message.usage.output < model.maxTokens;
-    }
-    if (message.stopReason !== "error") return false;
-    const text = message.errorMessage ?? "";
-    // Pi's own detector takes a quota's "token limit exceeded" for a length, so use is ruled out first.
-    if (limitsUsage(text, USAGE_LIMIT_TEXT.test(text) ? 429 : undefined)) return false;
-    const status = REJECTED_REQUEST_TEXT.test(text) ? 400 : undefined;
-    return isContextOverflow(message) || mayRefuseLength(text, status);
-}
+/** How an answer ends by itself, and the one end that is the user's own. */
+const ANSWERS: ReadonlySet<string> = new Set(["stop", "toolUse", "aborted"]);
 
 export function canonicalPiModelKey(provider: string, model: string): string {
     return piModelRefToCanonical(`${provider}/${model}`);
@@ -841,8 +808,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     pi.on("context", async (event, ctx) => {
         const sessionId = sessionIdFromContext(ctx);
         if (!sessionId) return;
-        // Ahead of every way out below on which Pi sends its own array.
-        piTransform.begin(sessionId);
         taggedSessions.delete(sessionId);
         // The plugin sends the offer for the paired user entries after the transform runs.
         const offerTyped = prepareTypedOffer(sessionId, ctx);
@@ -1618,11 +1583,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 | undefined;
             const sessionId = sm?.getSessionId?.();
             if (typeof sessionId !== "string" || sessionId.length === 0) return;
-            if (
-                event.message.role === "assistant" &&
-                refusesLength(event.message, ctx.modelRegistry)
-            )
-                piTransform.refusedForLength(sessionId);
+            if (event.message.role === "assistant")
+                piTransform.settle(sessionId, ANSWERS.has(event.message.stopReason));
             capturePiTodowriteMessageIfCompatible({
                 sessionId,
                 message: event.message,
@@ -1646,13 +1608,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     // Clears one session's prompt state and closes its routes on both daemon transports; a closed route reopens on the session's next call, so no durable state is lost.
     // The kernel transport is shared per connection file, and a session that `/cd`s across projects with distinct connection files holds routes on each, so every project config this process has resolved is released.
-    // `ends` is `false` for a switch, which Pi or another extension can still call off: then the session goes on, with what a refusal of its request left and with the notice it has seen.
-    function releaseSessionResources(sessionId: string, ends: boolean): void {
+    function releaseSessionResources(sessionId: string): void {
         checkpointedLeafBySession.delete(sessionId);
         branchIndexes.delete(sessionId);
-        piTransform.clearSession(sessionId, !ends);
+        piTransform.clearSession(sessionId);
         taggedSessions.delete(sessionId);
-        if (ends) overLimitNoticed.delete(sessionId);
+        overLimitNoticed.delete(sessionId);
         offered.delete(sessionId);
         refusals.delete(sessionId);
         clearPiSystemPromptSession(sessionId);
@@ -1679,7 +1640,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             const sessionId = sessionIdFromContext(ctx);
             if (sessionId) {
-                releaseSessionResources(sessionId, true);
+                releaseSessionResources(sessionId);
                 // A reload re-creates the extension for the same live session, and no `fork` start event follows to isolate it again, so its fork tokens must survive. Every other reason ends this runtime's use of the session.
                 if (event.reason !== "reload") forgetPiSessionKernelTokens(sessionId);
             }
@@ -1701,7 +1662,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 // Closing the routes would refuse an early offer still in flight. The typed input
                 // stays: the run may end after the switch, and another extension may cancel it.
                 await typedOffers.get(outgoingSessionId);
-                releaseSessionResources(outgoingSessionId, false);
+                releaseSessionResources(outgoingSessionId);
             }
         } catch {
             // Releasing the outgoing session is best effort; the switch itself must proceed.
