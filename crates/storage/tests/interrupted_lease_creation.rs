@@ -74,6 +74,39 @@ fn interrupt_the_first_open(database: &Path) -> PathBuf {
     left
 }
 
+/// A database may hold any name, that of a temporary lease file among them. A removal that goes by the start of the
+/// name, or by the whole name alone, takes a database of someone else. A directory of that name is none of its
+/// files either, and must not end the removal between the family and its sync.
+#[test]
+fn a_removal_keeps_a_database_and_a_directory_named_like_its_temporary_lease_file() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let database = scratch.path().join("store.db");
+    let own = interrupt_the_first_open(&database);
+    let own_name = own.file_name().expect("a name").to_str().expect("UTF-8");
+    let prefix = &own_name[..own_name.len() - 6];
+    let others = ["Ab3xY9", "backup.db"].map(|end| scratch.path().join(format!("{prefix}{end}")));
+    for other in &others {
+        drop(open_sqlite(&descriptor(other), "").expect("another database"));
+    }
+    let directory = scratch.path().join(format!("{prefix}Dir4y7"));
+    std::fs::create_dir(&directory).expect("a directory");
+    // A closed or checkpointed store can leave an empty log, whose name may be as long as the temporary one.
+    let log = scratch.path().join(format!("{prefix}ab-wal"));
+    std::fs::write(&log, b"").expect("an empty log");
+    let link = scratch.path().join(format!("{prefix}Lnk4y7"));
+    std::os::unix::fs::symlink("elsewhere", &link).expect("a link");
+    let bytes = others
+        .each_ref()
+        .map(|other| std::fs::read(other).expect("its bytes"));
+
+    delete_sqlite_family(&descriptor(&database)).expect("the family is removed");
+    assert!(!own.exists() && directory.is_dir() && log.exists() && link.is_symlink());
+    assert_eq!(
+        others.map(|other| std::fs::read(other).expect("its bytes")),
+        bytes
+    );
+}
+
 #[test]
 fn a_removal_takes_the_temporary_lease_file_its_own_first_open_left_and_no_other() {
     let scratch = tempfile::tempdir().expect("a scratch directory");

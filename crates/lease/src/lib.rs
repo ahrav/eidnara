@@ -21,6 +21,8 @@ use std::{
 };
 
 const EPOCH_WIDTH: usize = 20;
+/// The random characters at the end of a temporary lease file's name.
+const CREATION_SUFFIX: usize = 6;
 
 /// Accepts missing sidecars and hardens existing Unix regular-file sidecars.
 ///
@@ -562,6 +564,7 @@ fn open_lease_file(path: &std::path::Path) -> std::io::Result<File> {
 
         let mut temp = tempfile::Builder::new()
             .prefix(&creation_prefix(path))
+            .rand_bytes(CREATION_SUFFIX)
             .tempfile_in(parent)?;
         persist_epoch(temp.as_file_mut(), 0)?;
         // Synced before the rename, so a power cut never leaves the published name with no bytes.
@@ -804,17 +807,23 @@ impl FileLeaseStore {
     ///
     /// Returns the I/O error from a listing that failed for a reason other than a denied permission, or from a removal that failed for a reason other than the file being absent.
     pub fn remove_interrupted_creations(&self, held: &HeldFileLease) -> std::io::Result<()> {
-        let prefix = creation_prefix(&self.lease_path(&held.key));
+        let path = self.lease_path(&held.key);
+        let prefix = creation_prefix(&path);
         let entries = match std::fs::read_dir(&self.base_dir) {
             Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => return Ok(()),
             entries => entries?,
         };
         for entry in entries {
             let entry = entry?;
-            if entry
-                .file_name()
-                .as_encoded_bytes()
-                .starts_with(prefix.as_bytes())
+            let name = entry.file_name();
+            let suffix = name.to_str().and_then(|name| name.strip_prefix(&prefix));
+            // A database may have such a name too. One that holds anything is longer than an epoch.
+            if suffix.is_some_and(|suffix| {
+                suffix.len() == CREATION_SUFFIX
+                    && suffix.bytes().all(|byte| byte.is_ascii_alphanumeric())
+            }) && entry
+                .metadata()
+                .is_ok_and(|entry| entry.is_file() && entry.len() <= EPOCH_WIDTH as u64)
             {
                 match std::fs::remove_file(entry.path()) {
                     Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
