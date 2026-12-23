@@ -5922,4 +5922,43 @@ mod interleaved_loads {
             "eight roots with no document evicted the root's admitted one"
         );
     }
+
+    /// A root holds no project file, and a load of it leaves a memo of that state. A second load begins; the file is written for the first time and the second load reads it; the file is removed again; a third load reads no file, the state the memo holds, and where it runs beside the second it is served the memo. The second load merges last. The reads were made in the order the loads began, and the last of them found no file. When a file that does not parse then stands at the path, the root recovers to no document. A cache whose memo hit leaves the admitted documents' order as it was takes the second load's document for the latest, and the removed document is back.
+    #[test]
+    fn a_load_served_by_the_memo_keeps_a_removed_document_from_coming_back() {
+        const WRITTEN: &str = r#"{ "execute_threshold_percentage": 80 }"#;
+        let fixture = Fixture::new();
+        let root = fixture.other_root.clone();
+        settle();
+        fixture.load(&root);
+        assert!(fixture.cache.lock().unwrap().merged.is_some());
+        let third: Arc<Mutex<Option<Beside>>> = Arc::default();
+        let second = fixture.load_around(
+            &root,
+            |fixture| write_project(&fixture.other_root, WRITTEN),
+            {
+                let third = Arc::clone(&third);
+                move |fixture| {
+                    let file = fixture.other_root.join(".eidnara/eidnara.jsonc");
+                    std::fs::remove_file(file).unwrap();
+                    *third.lock().unwrap() = Some(load_beside(fixture, &fixture.other_root));
+                }
+            },
+        );
+        assert_eq!(second.execute_threshold_percentage, 80.0);
+        let (third, _) = third.lock().unwrap().take().unwrap();
+        assert_eq!(
+            third.join().unwrap().execute_threshold_percentage,
+            65.0,
+            "a load answers what it read"
+        );
+
+        write_project(&root, BROKEN);
+        let config = fixture.load(&root);
+        assert_unresolved(&config);
+        assert_eq!(
+            config.execute_threshold_percentage, 65.0,
+            "the broken file recovered to the document that was removed"
+        );
+    }
 }
