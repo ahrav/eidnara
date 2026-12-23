@@ -92,7 +92,9 @@ const EVIDENCE_OID: &str = "0123456789abcdef0123456789abcdef01234567";
 /// The writes are inserts of 1 to 256 memories, corrections, merges of two or three memories into a new one,
 /// folds into a memory an earlier commit wrote, retirements, cautions, hiding marks, and another workspace's
 /// memories of every word. Both gateways rank, name keys and read heads through the one gateway library, so the
-/// test holds the scan alone: the rows a scan is served, the position it reads on from, and where it stops.
+/// test holds the scan alone: the rows a scan is served, the position it reads on from, and where it stops. Behind
+/// the same writes a third gateway asks under a scan bound of 1, 7 and 60 rows: each of its answers that says
+/// `complete` is the answer of the scan with no bound.
 #[tokio::test]
 async fn a_find_through_matching_pages_answers_as_a_scan_of_every_row_over_a_history() {
     const EVENTS: [&str; 5] = [
@@ -115,6 +117,8 @@ async fn a_find_through_matching_pages_answers_as_a_scan_of_every_row_over_a_his
     let mut written = [0usize; 7];
     // Finds asked of each gateway, scans of more than one page, and answers that hold a result.
     let mut asked = [0usize; 3];
+    // Answers under a scan bound that say `partial`, and those that say `complete`.
+    let mut vouched = [0usize; 2];
     let mut differences = Vec::new();
     for round in 0..240 {
         let name = format!("history-{round}");
@@ -235,6 +239,7 @@ async fn a_find_through_matching_pages_answers_as_a_scan_of_every_row_over_a_his
         let ended = daemon.ended_connections().await;
         let asking = Asker::bound(&daemon, false, usize::MAX).await;
         let every_row = Asker::bound(&daemon, true, usize::MAX).await;
+        let mut answers = Vec::new();
         for query in QUERIES {
             for limit in [1, 3, 10, 32] {
                 let (found, read) = asking.find(query, limit).await;
@@ -248,18 +253,38 @@ async fn a_find_through_matching_pages_answers_as_a_scan_of_every_row_over_a_his
                          {found}, through every row {expected}"
                     ));
                 }
+                answers.push((query, limit, found));
             }
         }
         drop(asking);
         drop(every_row);
         daemon.await_ended_connections(ended + 2).await;
+        // Under a scan bound, an answer that says `complete` is the answer of the scan with no bound.
+        for bound in [1, 7, 60] {
+            let bounded = Asker::bound(&daemon, false, bound).await;
+            for (query, limit, unbounded) in &answers {
+                let (found, _) = bounded.find(query, *limit).await;
+                let complete = found["sources"][0]["outcome"] == "complete";
+                vouched[usize::from(complete)] += 1;
+                if complete && found != *unbounded {
+                    differences.push(format!(
+                        "behind write {round}, {query:?} at limit {limit} under a scan bound of {bound}: \
+                         {found}, and with no bound {unbounded}"
+                    ));
+                }
+            }
+            let ended = daemon.ended_connections().await;
+            drop(bounded);
+            daemon.await_ended_connections(ended + 1).await;
+        }
     }
     eprintln!(
-        "writes taken {written:?}, {} live memories; finds {asked:?}",
+        "writes taken {written:?}, {} live memories; finds {asked:?}; under a scan bound {vouched:?}",
         live.len()
     );
     assert!(written.iter().all(|&count| count > 0), "{written:?}");
     assert!(asked[1] > 0 && asked[2] > 0, "{asked:?}");
+    assert!(vouched[0] > 0 && vouched[1] > 0, "{vouched:?}");
     assert!(
         differences.is_empty(),
         "{} differences, the first of them:\n{}",
