@@ -350,6 +350,8 @@ pub struct Gateway<D: Daemon = Wire> {
     binding: Option<Binding<D>>,
     /// Set where a Find or a Read finds the daemon lost, as [`Gateway::lost`] states.
     lost: AtomicBool,
+    /// The cause of the latest Bind's `daemon_unreachable`, as [`Gateway::unreachable_cause`] states.
+    unreachable: Option<&'static str>,
 }
 
 impl<D: Daemon> fmt::Debug for Gateway<D> {
@@ -389,6 +391,7 @@ impl<D: Daemon> Gateway<D> {
             scan_bound: DEFAULT_SCAN_BOUND,
             binding: None,
             lost: AtomicBool::new(false),
+            unreachable: None,
         }
     }
 
@@ -458,9 +461,15 @@ impl<D: Daemon> Gateway<D> {
         let Some(version) = choose_version(&request.versions, SERVED_VERSIONS) else {
             return refused(Refusal::UnsupportedVersion, Some(SERVED_VERSIONS.to_vec()));
         };
+        self.unreachable = None;
         let (route, project_root) = match route::open(&self.daemon, &self.config, &identity).await {
             Ok(opened) => opened,
-            Err(refusal) => return refused(refusal, None),
+            Err(refusal) => {
+                if refusal == Refusal::DaemonUnreachable {
+                    self.unreachable = self.daemon.unreachable_cause();
+                }
+                return refused(refusal, None);
+            }
         };
         let served = if request.sources.iter().any(|source| source == MEMORY_SOURCE) {
             SERVED_OPERATIONS
@@ -492,6 +501,14 @@ impl<D: Daemon> Gateway<D> {
                 scope,
             },
         }
+    }
+
+    /// Why the latest Bind answered `daemon_unreachable`, where the daemon's seam kept the cause: a word of the
+    /// internal client's connect codes, `connect_failed` for a code outside them, or `route_not_opened` where a
+    /// daemon answered and did not open the route. `None` behind any other answer of a Bind. It is for the
+    /// gateway's log: the contract's answer carries no cause.
+    pub fn unreachable_cause(&self) -> Option<&'static str> {
+        self.unreachable
     }
 
     /// The binding `handle` names. An unknown handle, and any handle before a Bind, answers [`Denied`]. The lookup

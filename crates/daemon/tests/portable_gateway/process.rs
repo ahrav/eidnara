@@ -759,6 +759,10 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
         let notice = "eidnara-host gateway: no data directory, so Bind answers daemon_unreachable";
         assert_eq!(stderr.contains("no data directory"), rootless, "{stderr}");
         assert_eq!(stderr.lines().next() == Some(notice), rootless, "{stderr}");
+        // The log names why no daemon answered: no publication was read. A gateway that named no cause, or the
+        // cause of a publication nobody answers behind, would leave a host to ask `status` before it starts one.
+        let cause = r#""outcome":"daemon_unreachable","cause":"discovery_failed""#;
+        assert!(stderr.contains(cause), "{stderr}");
     }
     let entries = std::fs::read_dir(root.path())
         .expect("the data root")
@@ -1160,7 +1164,7 @@ async fn no_working_directory_leads_a_statement_past_the_latch() {
 /// publication a Bind binds. The second daemon's publication then stands in its place, as a copy of a data root
 /// holds the copied root's: it names another directory's setup socket, and a Bind under the first root answers
 /// `daemon_unreachable`, though the second daemon runs and the publication would authenticate it. The same Bind tried
-/// again in that process answers the same, the process's log is that of any refused Bind, and the library's seeding
+/// again in that process answers the same, the process's log is that of a Bind refused for its publication, and the library's seeding
 /// function, which opens its route as a Bind does, is refused too. One gateway of the library, refused under the
 /// copy, binds once the root's own publication stands again.
 #[tokio::test]
@@ -1200,14 +1204,17 @@ async fn a_publication_of_another_data_root_binds_no_gateway() {
         [refused("b-1"), refused("b-2")],
         "a gateway under one data root answered through another root's daemon"
     );
-    // I3: the log holds what `serve` documents for a refused Bind, and no other line or member.
+    // I3: the log holds what `serve` documents for a refused Bind, and no other line or member: the cause is the
+    // internal client's word for a publication it rejected, which names no path and no daemon.
     for note in &mut log {
         let note = note.as_object_mut().expect("a JSON object");
         note.remove("duration_us");
         note.remove("wait_us");
     }
-    let noted =
-        |id: &str| json!({"event": "answered", "request_id": id, "outcome": "daemon_unreachable"});
+    let noted = |id: &str| {
+        json!({"event": "answered", "request_id": id, "outcome": "daemon_unreachable",
+            "cause": "discovery_rejected"})
+    };
     assert_eq!(
         log,
         [noted("b-1"), noted("b-2"), json!({"event": "input_ended"})],

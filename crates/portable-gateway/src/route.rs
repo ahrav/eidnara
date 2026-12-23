@@ -8,6 +8,7 @@
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use host_runtime::{
@@ -69,6 +70,28 @@ pub(crate) fn own_publication(connection_file: &Path) -> impl Fn(&ConnectionInfo
     let own = std::path::absolute(connection_file).map(|file| file.with_file_name(SETUP_SOCKET));
     move |publication| own.as_deref().ok() == Some(Path::new(&publication.setup_socket))
 }
+
+/// The internal client's codes of a failed connect that a gateway's log names as the cause of `daemon_unreachable`.
+const CONNECT_CAUSES: [&str; 8] = [
+    "discovery_failed",
+    "discovery_replaced",
+    "discovery_insecure",
+    "discovery_rejected",
+    "dial_failed",
+    "handshake_timeout",
+    "authentication_failed",
+    "connection_retired",
+];
+
+/// The cause the log names for a connect that failed with `code`: the code where it is one of
+/// [`CONNECT_CAUSES`], and `connect_failed` for any other, so the log holds a word of this list alone.
+fn connect_cause(code: &str) -> &'static str {
+    let known = CONNECT_CAUSES.iter().find(|cause| **cause == code);
+    known.copied().unwrap_or("connect_failed")
+}
+
+/// The cause the log names where a daemon answered the connect and did not open the route.
+const ROUTE_NOT_OPENED: &str = "route_not_opened";
 
 /// The failure of a connect whose internal client answered `code`.
 fn connect_failed(code: &str) -> Unreachable {
@@ -179,6 +202,13 @@ pub trait Daemon: Sync {
         session: &str,
     ) -> impl Future<Output = Result<Self::Route, Unreachable>> + Send;
 
+    /// Why this daemon's latest open gave no route, where it keeps the cause: a word of the internal client's
+    /// connect codes or of the gateway, never a caller's text. The gateway's log names it beside
+    /// `daemon_unreachable`, whose answer carries no cause.
+    fn unreachable_cause(&self) -> Option<&'static str> {
+        None
+    }
+
     /// The ungated `kernel.read` of the explicit-search surface for `rows`.
     fn read(
         &self,
@@ -198,16 +228,24 @@ pub trait Daemon: Sync {
 }
 
 /// The daemon at a connection file, reached through the internal client, which holds the daemon's key.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct Wire {
     connection_file: PathBuf,
+    /// The cause of the latest open that gave no route; `None` behind one that gave one.
+    cause: Mutex<Option<&'static str>>,
 }
 
 impl Wire {
     pub(crate) fn new(connection_file: &Path) -> Self {
         Self {
             connection_file: connection_file.to_path_buf(),
+            cause: Mutex::new(None),
         }
+    }
+
+    /// Keeps `cause` as the cause of the latest open.
+    fn note(&self, cause: Option<&'static str>) {
+        *self.cause.lock().unwrap_or_else(PoisonError::into_inner) = cause;
     }
 
     /// The daemon whose connection file is `connection_file`, so a test can wrap the seam; a production gateway
@@ -226,8 +264,17 @@ impl Daemon for Wire {
         let own = own_publication(&self.connection_file);
         let client = Client::connect_accepting(&self.connection_file, own)
             .await
-            .map_err(|error| connect_failed(error.code()))?;
-        Route::opened(client, root, session).await
+            .map_err(|error| {
+                self.note(Some(connect_cause(error.code())));
+                connect_failed(error.code())
+            })?;
+        let opened = Route::opened(client, root, session).await;
+        self.note(opened.is_err().then_some(ROUTE_NOT_OPENED));
+        opened
+    }
+
+    fn unreachable_cause(&self) -> Option<&'static str> {
+        *self.cause.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     async fn read(

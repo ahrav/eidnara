@@ -47,7 +47,9 @@ pub enum Served {
 /// refusal word, or the coverage word of the report for the source `memory`, for a Find, `denied` where the Find
 /// names no `memory`; and the refusal word, `content` or the outcome word for a Read. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
-/// `duration_us`, `wait_us`, and `request_id` when available. A failed write or flush of `log` is ignored; a failed
+/// `duration_us`, `wait_us`, `request_id` when available, `fault` for a line refused with `malformed_request`, as
+/// the refusal names it, and `cause` for a Bind refused with `daemon_unreachable` where
+/// [`Gateway::unreachable_cause`] holds one. A failed write or flush of `log` is ignored; a failed
 /// read of `input`, or a failed write or flush of `output`, ends `serve` with its error, with no `answered` line
 /// for that answer and no final event.
 ///
@@ -141,6 +143,7 @@ async fn respond<D: Daemon>(
             event: "answered",
             request_id: answered.request_id.as_deref(),
             outcome: Some(&answered.outcome),
+            cause: answered.cause,
             fault: answered.fault,
             duration_us: Some(micros(took)),
             wait_us: Some(micros(waited)),
@@ -364,6 +367,8 @@ struct Answered {
     outcome: String,
     /// Where a line refused with `malformed_request` failed.
     fault: Option<Fault>,
+    /// Why a Bind answered `daemon_unreachable`, for the log alone.
+    cause: Option<&'static str>,
 }
 
 impl Answered {
@@ -377,6 +382,7 @@ impl Answered {
             request_id,
             outcome,
             fault: None,
+            cause: None,
         })
     }
 }
@@ -433,7 +439,11 @@ async fn answer<D: Daemon>(
                 BindBody::Bound { .. } => "bound".to_owned(),
                 BindBody::Refused { refusal, .. } => word(refusal),
             };
-            Answered::of(&answer, answer.request_id.clone(), outcome)
+            let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
+            Ok(Answered {
+                cause: gateway.unreachable_cause(),
+                ..answered
+            })
         }
         Ok(Request::Find(request)) => {
             let answer = gateway.find(&request, start(request.deadline_ms)).await;
@@ -471,6 +481,8 @@ struct Note<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     outcome: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    cause: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     fault: Option<Fault>,
     #[serde(skip_serializing_if = "Option::is_none")]
     duration_us: Option<u64>,
@@ -484,6 +496,7 @@ impl<'a> Note<'a> {
             event,
             request_id: None,
             outcome: None,
+            cause: None,
             fault: None,
             duration_us: None,
             wait_us: None,
