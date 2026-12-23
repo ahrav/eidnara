@@ -55,6 +55,7 @@ struct Taken {
     store_corrections: usize,
     store_retirements: usize,
     store_cautions: usize,
+    combined: usize,
     refused: usize,
 }
 
@@ -706,7 +707,8 @@ impl History {
             15 => self.store_correct(),
             16 => self.store_retire(),
             17 => self.store_mark(),
-            _ => self.beside().await,
+            18 => self.beside().await,
+            _ => self.combined().await,
         }
     }
 }
@@ -948,6 +950,7 @@ async fn matching_pages_equal_the_plain_pages_at_each_snapshot_of_a_history() {
             taken.store_corrections,
             taken.store_retirements,
             taken.store_cautions,
+            taken.combined,
         ] {
             assert!(reached > 0, "seed {seed}: {taken:?}");
         }
@@ -1380,4 +1383,118 @@ async fn matching_pages_equal_the_plain_pages_where_heavy_rows_cut_the_pages_of_
         differences.len(),
         differences[..differences.len().min(12)].join("\n")
     );
+}
+
+impl History {
+    /// One commit of several kinds of write. Through the route: two inserts, a correction of a live row, a
+    /// retirement of another and a hiding mark on a third. Or straight in the store: a new decision admitted and
+    /// marked in the commit that writes it, so its two admission events share a commit, and two more events on a
+    /// live row.
+    async fn combined(&mut self) {
+        if self.rng.below(2) == 0 {
+            let mut operations = Vec::new();
+            let mut rows = Vec::new();
+            for _ in 0..2 {
+                let id = self.fresh();
+                let lineage = LINEAGES[self.rng.below(3) as usize];
+                let revision = self.revision();
+                let spec = self.route_spec(&id, lineage, revision);
+                operations.push(json!({"op": "insert_decision", "spec": spec}));
+                rows.push(Live {
+                    object_id: id,
+                    lineage: lineage.to_owned(),
+                    revision,
+                    scope: None,
+                });
+            }
+            let corrected = self.take_live(false);
+            if let Some(old) = &corrected {
+                let id = self.fresh();
+                let revision = self.revision();
+                let spec = self.route_spec(&id, &old.lineage, revision);
+                operations.push(
+                    json!({"op": "supersede_decision", "replaced_object_id": old.object_id, "spec": spec}),
+                );
+                rows.push(Live {
+                    object_id: id,
+                    revision,
+                    ..old.clone()
+                });
+            }
+            let retired = self.take_live(true);
+            if let Some(old) = &retired {
+                operations.push(json!({"op": "retire_decision", "object_id": old.object_id}));
+            }
+            if let Some(row) = self.live.first() {
+                operations.push(disposition(&row.object_id, "explicit_reject"));
+            }
+            if self.route_commit(operations).await {
+                self.taken.combined += 1;
+                self.live.extend(rows);
+            } else {
+                self.live.extend(corrected);
+                self.live.extend(retired);
+            }
+            return;
+        }
+        const EVENTS: [EventKind; 3] = [
+            EventKind::MarkStale,
+            EventKind::ExplicitReject,
+            EventKind::Quarantine,
+        ];
+        let id = self.fresh();
+        let scope = self.naming[self.rng.below(self.naming.len() as u64) as usize].clone();
+        let lineage = format!("store-{DOMAIN}-{}", self.rng.below(2));
+        let revision = self.revision();
+        let spec = self.store_spec(&id, DOMAIN, Some(&scope), &lineage, revision);
+        let first = EVENTS[self.rng.below(3) as usize];
+        let second = EVENTS[self.rng.below(3) as usize];
+        let marked = (!self.live.is_empty()).then(|| {
+            self.live[self.rng.below(self.live.len() as u64) as usize]
+                .object_id
+                .clone()
+        });
+        let roll = self.rng.below(2);
+        self.next += 1;
+        let written =
+            self.daemon
+                .store()
+                .commit(intent(&format!("history-{}", self.next)), |envelope| {
+                    envelope.insert_decision(spec)?;
+                    envelope.record_admission(admission(
+                        &id,
+                        EventKind::Other,
+                        None,
+                        classes(roll),
+                    ))?;
+                    envelope.record_admission(admission(&id, first, None, classes(roll)))?;
+                    if let Some(marked) = &marked {
+                        envelope.record_admission(admission(
+                            marked,
+                            second,
+                            None,
+                            classes(roll),
+                        ))?;
+                        envelope.record_admission(admission(
+                            marked,
+                            first,
+                            None,
+                            classes(roll + 1),
+                        ))?;
+                    }
+                    Ok(String::new())
+                });
+        match written {
+            Ok(_) => {
+                self.taken.combined += 1;
+                self.live.push(Live {
+                    object_id: id,
+                    lineage,
+                    revision,
+                    scope: Some(scope),
+                });
+            }
+            Err(_) => self.taken.refused += 1,
+        }
+    }
 }
