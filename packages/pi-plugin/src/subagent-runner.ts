@@ -1166,7 +1166,15 @@ export function buildArgs(
         // `--no-rules` preserves the exact child system prompt.
         ...(ompHost
             ? (["--no-rules"] as const)
-            : (["--no-prompt-templates", "--no-context-files"] as const)),
+            : ([
+                  "--no-prompt-templates",
+                  "--no-context-files",
+                  // `--no-context-files` leaves APPEND_SYSTEM.md in. An empty text stands in its place.
+                  "--append-system-prompt",
+                  "",
+                  // Pi would connect every MCP server of the user, and `--tools` lets the child call none.
+                  "--no-mcp",
+              ] as const)),
         // Only unknown or explicitly zero-tool agents receive `--no-tools` below.
         // Known Eidnara children receive an explicit `--tools` allowlist.
     ];

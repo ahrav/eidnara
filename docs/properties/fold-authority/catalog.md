@@ -2407,7 +2407,7 @@ Open questions: None.
 
 Type: safety
 Reachability: default-production - every Pi pass now carries the field, in
-compaction-off mode too (`packages/pi-plugin/src/index.ts:830`).
+compaction-off mode too (`packages/pi-plugin/src/index.ts:856`).
 Status: active
 Exercised: yes - #1069 (head `6d527babf`, `bun run check:repo`): the
 capability matrix in `pi-pass-inputs.test.ts` covers all four registration
@@ -2433,13 +2433,13 @@ is empty until then. An answer loses its tags only where its pass sent
 saves as written.
 Check: `always` - captured `tool_present` equals whether `eidnara_reduce` is
 registered in the process (`!compactionOff`,
-`packages/pi-plugin/src/index.ts:500`, `:811`) and in Pi's registry
+`packages/pi-plugin/src/index.ts:526`, `:837`) and in Pi's registry
 (`hostKeepsTool`, `packages/pi-plugin/src/tools/index.ts:117-123`), and
 `todo_tool_present` equals the same of todowrite
-(`packages/pi-plugin/src/index.ts:831`), compared with the registration set,
+(`packages/pi-plugin/src/index.ts:857`), compared with the registration set,
 not with recomputed configuration. A host that lists no tool counts as keeping
 both, and a switch of the active tools changes neither. The session counts as
-tagged by the value the pass sent (`packages/pi-plugin/src/index.ts:843-844`).
+tagged by the value the pass sent (`packages/pi-plugin/src/index.ts:873-874`).
 `always` because every pass carries both fields.
 Fault/timing angle: Registration and per-project configuration diverge.
 Required faults and enabling state: A compaction-on pass; an off-mode
@@ -2538,7 +2538,7 @@ Open questions: None.
 
 Type: safety
 Reachability: default-production - every Pi pass carries the field
-(`packages/pi-plugin/src/index.ts:830`).
+(`packages/pi-plugin/src/index.ts:856`).
 Status: active
 Exercised: yes - #1069, as KD-E04 records.
 Guarantee: Every Pi pass reports `tool_present` equal to whether
@@ -2547,9 +2547,9 @@ Guarantee: Every Pi pass reports `tool_present` equal to whether
 equal the registration alone.
 Check: `always` - at dispatch, `tool_present` is `!compactionOff` and
 `hostKeepsTool` of `eidnara_reduce`
-(`packages/pi-plugin/src/index.ts:811`), and `todo_tool_present` is
+(`packages/pi-plugin/src/index.ts:837`), and `todo_tool_present` is
 `todowriteEnabled` and `hostKeepsTool` of todowrite
-(`packages/pi-plugin/src/index.ts:831`); the four registration pairs
+(`packages/pi-plugin/src/index.ts:857`); the four registration pairs
 are asserted at `packages/pi-plugin/src/transform/pi-pass-inputs.test.ts:100`.
 Falsifier: a reduce tool that is unregistered, or that a list of Pi's with other
 tools in it left out, reported `true`; `todo_tool_present` `true` with todowrite
