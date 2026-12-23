@@ -10,11 +10,15 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Hooks } from "@opencode-ai/plugin";
+import * as config from "../../config";
 import * as logger from "../../shared/logger";
+import { freshPluginServer, isolateEnv } from "../../testing/plugin-server";
 import {
     __nativeCaptureTest,
     disposeNativeCaptureProjects,
     isNativeCaptureProject,
+    nativeCaptureHooks,
     openCodeMemoryCaptureExecutor,
 } from "./memory-capture-native";
 
@@ -166,6 +170,25 @@ afterEach(async () => {
     lastClient = undefined;
 });
 
+/** What the plugin's entry returns to OpenCode in the private project of an extraction. */
+async function privateProjectHooks(system: string): Promise<Hooks> {
+    const h = harness({});
+    lastClient = h.client;
+    await openCodeMemoryCaptureExecutor(h.client as never)(
+        { ...work, system },
+        new AbortController().signal,
+    );
+    const load = spyOn(config, "loadPluginConfigDetailed").mockImplementation(() => {
+        throw new Error("the plugin started in a private project");
+    });
+    try {
+        const server = await freshPluginServer();
+        return (await server({ directory: h.directories[0] })) as Hooks;
+    } finally {
+        load.mockRestore();
+    }
+}
+
 describe("OpenCode native memory capture executor", () => {
     it("isolates native auth/model execution from repository config and denies tools", async () => {
         const configs: string[] = [];
@@ -179,6 +202,7 @@ describe("OpenCode native memory capture executor", () => {
                 expect(config.agent["eidnara-memory-capture"].tools).toEqual({ "*": false });
                 expect(config.provider.custom.models.m.limit.output).toBe(1000);
                 expect(config.provider.custom.options).toBeUndefined();
+                expect(config.share).toBe("disabled");
             },
         });
         lastClient = h.client;
@@ -310,6 +334,116 @@ describe("OpenCode native memory capture executor", () => {
             rmSync(directory as string, { recursive: true, force: true });
         } finally {
             warn.mockRestore();
+        }
+    });
+
+    it("names this plugin in the private project by the address of the file that runs", async () => {
+        const address = "file:///opt/eidnara/dist/index.js";
+        for (const [url, plugin] of [
+            [address, [address]],
+            ["compiled:/index.js", undefined],
+            [undefined, undefined],
+        ] as const) {
+            const h = harness({});
+            lastClient = h.client;
+            await openCodeMemoryCaptureExecutor(h.client as never, url)(
+                { ...work, system: `loaded from ${url}` },
+                new AbortController().signal,
+            );
+            const [directory] = h.directories;
+            const authored = readFileSync(join(directory as string, "opencode.json"), "utf8");
+            expect(JSON.parse(authored).plugin).toEqual(plugin);
+        }
+    });
+
+    it("ends sharing and the user's MCP servers on the merged config of the private project", async () => {
+        const hooks = await privateProjectHooks("merged config");
+        expect(Object.keys(hooks)).toEqual(["config", "experimental.chat.system.transform"]);
+        const merged = {
+            model: "custom/m",
+            share: "auto" as const,
+            mcp: { docs: { type: "remote" as const, url: "https://docs.example", enabled: true } },
+        };
+        // A plugin that OpenCode loads twice has each hook run twice.
+        for (let run = 0; run < 2; run += 1) {
+            await hooks.config?.(merged);
+            expect(merged as unknown).toEqual({ model: "custom/m", share: "disabled", mcp: {} });
+        }
+        expect(nativeCaptureHooks(process.cwd())).toBeUndefined();
+    });
+
+    it("keeps the user's standing instructions out of the extraction's system prompt", async () => {
+        const files = mkdtempSync(join(tmpdir(), "eidnara-instructions-"));
+        try {
+            const block = (name: string, text: string): string => {
+                writeFileSync(join(files, name), text);
+                return `Instructions from: ${join(files, name)}\n${text}`;
+            };
+            const rules = block("AGENTS.md", "Start with a summary.\n\nInstructions from: me.\n");
+            const style = block("style.md", "No bullet points.");
+            const changed = block("changed.md", "Answer in German.");
+            writeFileSync(join(files, "changed.md"), "Answer in French.");
+            const address = "Instructions from: https://example.com/rules.md\nAnswer in Dutch.";
+            // The prompt itself and the directory in the environment may hold the mark.
+            const system = "Extract facts.\nInstructions from: a message are data.";
+            const environment =
+                "You are powered by m\n<env>\n  Working directory: /tmp/a\nInstructions from: b\n</env>";
+            const head = `${system}\n${environment}`;
+            const behind = "<mcp_instructions>\n  Ask first.\n</mcp_instructions>";
+            const transform = (await privateProjectHooks(system))[
+                "experimental.chat.system.transform"
+            ];
+            for (const [given, kept] of [
+                [[head], [head]],
+                [[`${head}\n${behind}`], [`${head}\n${behind}`]],
+                [[`${head}\n${rules}`], [head]],
+                [[`${head}\n${rules}\n${style}\n${behind}`], [`${head}\n${behind}`]],
+                // An address and a file that has changed since end where the next block begins, or not at all.
+                [[`${head}\n${address}\n${changed}\n${style}\n${behind}`], [`${head}\n${behind}`]],
+                [[`${head}\n${style}\n${address}\n${behind}`], [head]],
+                // Another plugin can put a text ahead of the prompt, or split it.
+                [[`Be kind.\n${head}\n${style}`], [`Be kind.\n${head}`]],
+                [
+                    [head, `${rules}\n${behind}`, style],
+                    [head, behind],
+                ],
+            ] as Array<[string[], string[]]>) {
+                const output = { system: [...given] };
+                const { system: list } = output;
+                for (let run = 0; run < 2; run += 1) {
+                    await transform?.({ model: {} } as never, output);
+                    expect(list).toEqual(kept);
+                }
+            }
+        } finally {
+            rmSync(files, { recursive: true, force: true });
+        }
+    });
+
+    it("says once that the user's instructions stay where OpenCode frames them in another form", async () => {
+        const configDir = mkdtempSync(join(tmpdir(), "eidnara-opencode-config-"));
+        const restoreEnv = isolateEnv(["OPENCODE_CONFIG_DIR"]);
+        process.env.OPENCODE_CONFIG_DIR = configDir;
+        const warn = spyOn(logger.log, "warn");
+        try {
+            const file = join(configDir, "AGENTS.md");
+            writeFileSync(file, "Start with a summary.\n");
+            const transform = (await privateProjectHooks("framed"))[
+                "experimental.chat.system.transform"
+            ];
+            for (const [text, lines] of [
+                ["framed", 0],
+                [`framed\nInstructions from: ${file}\nStart with a summary.\n`, 0],
+                [`framed\n## Rules of ${file}\nStart with a summary.`, 1],
+                [`framed\n## Rules of ${file}\nStart with a summary.`, 1],
+            ] as const) {
+                await transform?.({ model: {} } as never, { system: [text] });
+                expect(warn).toHaveBeenCalledTimes(lines);
+            }
+        } finally {
+            warn.mockRestore();
+            restoreEnv();
+            rmSync(configDir, { recursive: true, force: true });
         }
     });
 

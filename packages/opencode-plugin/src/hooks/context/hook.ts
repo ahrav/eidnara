@@ -107,6 +107,8 @@ export interface EidnaraDeps {
     /** Registration owns `promptSurfaceRuntime` and shares it with the tool registry. */
     promptSurfaceRuntime?: PromptSurfaceRuntime;
     foldAuthority?: PluginFoldAuthority;
+    /** The address of this plugin's file as OpenCode runs it; memory capture loads the plugin by it. */
+    pluginUrl?: string;
     /** The daemon client the caller owns and disconnects; the hook never dials a transport of its own. */
     rustModeModuleClient: RustModeModuleClient;
     /** The process's argument list, read once at load; `process.argv` where absent. */
@@ -259,7 +261,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         }
         listedDirectories.set(directory, true);
     };
-    const executeCapture = openCodeMemoryCaptureExecutor(deps.client);
+    const executeCapture = openCodeMemoryCaptureExecutor(deps.client, deps.pluginUrl);
     /** One warning per project outage: the toast repeats only after that project's drain ends
      * with no work left. A checkpoint alone, a `pending` drain (retry backoff, another claimant),
      * or another project's recovery cannot re-arm it, or a persistent model outage would warn on

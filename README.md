@@ -54,7 +54,8 @@ sessions, and a long session keeps working inside its context window.
   Eidnara could not fold.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
   Text is redacted for secrets before it is stored. Eidnara's model calls go through the harness's own provider and
-  credentials.
+  credentials. OpenCode releases before 1.19.6 can publish a session by themselves (`"share": "auto"`). Eidnara turns
+  that off for the sessions that memory extraction runs in, on OpenCode 1.15.0 to 1.19.6.
 
 ## Supported harnesses and platform
 

@@ -37,9 +37,9 @@ Composition. Both adapters start `child_env` from the row
 `aws_refresh::child_credentials` returns (`aws_refresh.rs:576-614`):
 `provider_row`'s row, or, for `amazon-bedrock` under an AWS profile source, the
 leased access key, secret key, session token, and region. They append
-only adapter-owned variables. OpenCode (`opencode.rs:255-266`, `:312-329`)
+only adapter-owned variables. OpenCode (`opencode.rs:255-266`, `:312-335`)
 adds `OPENCODE_DB`, `OPENCODE_CONFIG_CONTENT`,
-`OPENCODE_DISABLE_PROJECT_CONFIG`, `EIDNARA_MODEL_EXECUTION_CHILD`, and `HOME`. Pi
+`OPENCODE_DISABLE_PROJECT_CONFIG`, `OPENCODE_DISABLE_SHARE`, `EIDNARA_MODEL_EXECUTION_CHILD`, and `HOME`. Pi
 (`pi.rs:390-401`, `:522-539`) adds `EIDNARA_PI_SUBAGENT`,
 `EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS`, `EIDNARA_MODEL_EXECUTION_TEMPERATURE`, `HOME`, and, for a request that asks for its system text as written, `EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM` (`crates/host-runtime/src/model_execution/pi.rs:533-538`, at the commit that adds the variable).
 The `OPENCODE_CONFIG_CONTENT` value is bounded before spawn by
