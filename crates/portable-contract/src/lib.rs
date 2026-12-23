@@ -22,12 +22,16 @@
 //! [`expired`], counts a query's terms with a [`TermMatcher`], which answers the reference count of
 //! [`matched_terms`], and orders with [`rank_counted`]; the conformance crate's test stub and the TypeScript plugins
 //! rank with their own code.
+//!
+//! [`Held`] is an outside seat's prototype and no part of the contract's client rules: the records a client has
+//! read, by key and revision, so that a Find's results are read back with a Read for those alone it does not hold.
 
 #![forbid(unsafe_code)]
 
 mod answer;
 mod client;
 mod expiry;
+mod held;
 mod json;
 mod rank;
 mod request;
@@ -39,6 +43,7 @@ pub use answer::{
 };
 pub use client::{BindReply, Canceller, Client, Reply};
 pub use expiry::{REJECTED_APPROACH, expired};
+pub use held::Held;
 pub use rank::{Counted, RankEntry, TermMatcher, matched_terms, query_terms, rank, rank_counted};
 pub use request::{
     BindRequest, Candidate, FindRequest, Malformed, Operation, ReadRequest, Request, decode_request,
