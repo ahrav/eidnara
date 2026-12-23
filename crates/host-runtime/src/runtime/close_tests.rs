@@ -1398,8 +1398,8 @@ async fn host_status_is_answered_from_the_terminal_reserve_one_credit_an_answer(
 }
 
 /// A request given up while its answer's charge waits on a spent budget ends that wait with no charge, and its
-/// connection stands for its other calls. A wait that cancels the connection with the request, or retires its
-/// writer, fails here.
+/// connection stands for its other calls. A wait that cancels the connection with the request, retires its writer or
+/// stops its reader fails here.
 #[tokio::test(start_paused = true)]
 async fn a_request_cancelled_in_its_charges_wait_leaves_its_connection_standing() {
     let CloseFixture {
@@ -1429,8 +1429,98 @@ async fn a_request_cancelled_in_its_charges_wait_leaves_its_connection_standing(
     assert!(charge.await.is_none());
     assert!(!generation.token.is_cancelled());
     assert!(
-        !generation.writer.is_retired(),
-        "the connection's writer takes its other answers"
+        !generation.writer.is_retired() && !generation.read_cancel.is_cancelled(),
+        "the connection's writer and reader stand"
+    );
+}
+
+/// A connection that closes while a charge of it waits ends that wait at once, with no charge, and the wait's record
+/// ends with it. A wait that stood on to its own deadline keeps its place in the budget's queue and counts as a
+/// waiter, behind which the stall rule retires a holder, though its connection is gone.
+#[tokio::test(start_paused = true)]
+async fn a_charge_whose_connection_closes_ends_its_wait_at_once() {
+    let CloseFixture {
+        shared, generation, ..
+    } = fixture();
+    let _spent = shared.egress_budget.try_charge(4096).unwrap();
+    let mut charge = Box::pin(crate::dispatch::charge_frame_or_cancel(
+        &shared.egress_budget,
+        &generation,
+        1,
+        Instant::now() + Duration::from_secs(30),
+        None,
+    ));
+    assert!(
+        tokio::time::timeout(Duration::from_millis(20), &mut charge)
+            .await
+            .is_err(),
+        "the charge waits on the spent budget"
+    );
+    let closed = Instant::now();
+    generation.token.cancel();
+    assert!(charge.await.is_none());
+    assert_eq!(
+        closed.elapsed(),
+        Duration::ZERO,
+        "the wait ends as the connection closes"
+    );
+    let other = generation.writer.id().wrapping_add(1);
+    assert!(
+        !shared.egress_budget.waits_beside(other),
+        "the wait's record ends"
+    );
+}
+
+/// No release can charge a frame larger than its budget, so the charge ends at once with none and closes its
+/// connection. A charge that ended and left the connection standing fails here.
+#[tokio::test]
+async fn a_frame_larger_than_its_budget_closes_its_connection() {
+    let CloseFixture {
+        shared, generation, ..
+    } = fixture();
+    let charge = crate::dispatch::charge_frame_or_cancel(
+        &shared.egress_budget,
+        &generation,
+        4097,
+        Instant::now() + Duration::from_secs(30),
+        None,
+    )
+    .await;
+    assert!(charge.is_none());
+    assert!(generation.token.is_cancelled());
+}
+
+/// A charge waits until the frame deadline, counted from when it was asked for, and then closes its own connection,
+/// also on a connection older than that deadline whose earlier charges took theirs. A deadline kept from the
+/// connection's first charge closes the connection here as soon as the charge has to wait.
+#[tokio::test(start_paused = true)]
+async fn a_waiting_charges_deadline_is_counted_from_its_own_asking() {
+    let CloseFixture {
+        shared, generation, ..
+    } = fixture();
+    let frame_deadline = Duration::from_secs(30);
+    let earlier = generation.writer.admission_deadline();
+    tokio::time::sleep(frame_deadline + Duration::from_secs(1)).await;
+    assert!(
+        earlier < Instant::now(),
+        "an earlier charge's deadline is past"
+    );
+    let _spent = shared.egress_budget.try_charge(4096).unwrap();
+    let asked = Instant::now();
+    let charge = crate::dispatch::charge_frame_or_cancel(
+        &shared.egress_budget,
+        &generation,
+        1,
+        generation.writer.admission_deadline(),
+        None,
+    )
+    .await;
+    assert!(charge.is_none());
+    assert!(generation.token.is_cancelled());
+    assert_eq!(
+        asked.elapsed(),
+        frame_deadline,
+        "the wait stood for the frame deadline from its asking"
     );
 }
 
