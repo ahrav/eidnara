@@ -445,7 +445,7 @@ Check: `always` - for every cited capture decision, `citation_block` is `block` 
 Fault/timing angle: none
 Required faults and enabling state: a multi-block message with the quote in a later item; a quote across the `\n` join; a quote starting at a separator; a block source capture refused, so the redacted job text locates no block
 Confidence: high - [evidence](evidence/p2-new-citation-block-target-rule.md). Read `locate` at `crates/daemon/src/memory_capture/cite.rs:198` and `target` at `:230`
-Existing check: `crates/daemon/src/source_capture_tests.rs:3631`; `crates/daemon/src/memory_capture/cite.rs:487`, `:517`, `:939`, `:953` (unaudited)
+Existing check: `crates/daemon/src/source_capture_tests.rs:3636`; `crates/daemon/src/memory_capture/cite.rs:487`, `:517`, `:939`, `:953` (unaudited)
 Impact: revalidation reports a false mismatch for correctly captured memories
 Open questions: None.
 
@@ -489,8 +489,8 @@ Guarantee: The citation lookup of a submitted job whose source id can name a sto
 Check: `always` - at the instant the publish envelope opens for a job with a settlement key, the record for the job's `(project_id, harness, session_id)` is not running within its deadline; the submit handler awaits `capture_settlements` for the session of every such job before the blocking hop that opens the envelope, a job with a hashed id or, under OpenCode, an id that opens with `opencode-command-` has no key and waits for nothing, and a replayed prepared plan reads the record without waiting and treats a running entry as `BudgetExpired`
 Fault/timing angle: a slow source job and a fast harness submit, including a submit on another session whose lease carries the job
 Required faults and enabling state: a parked source job and a submit inside its window; a second session bound to the same project
-Confidence: high - [evidence](evidence/p2-new-lookup-runs-only-after-settlement.md). Read the wait at `crates/daemon/src/memory_capture/native.rs:528`, before `kernel_routes::blocking`, and `settlement_key` at `crates/daemon/src/memory_capture/cite.rs:123`
-Existing check: `crates/daemon/src/source_capture_tests.rs:4250`, `:4315`, `:4641`, `:4759` (a command's line waits for nothing, a native id in the same session waits); `crates/daemon/src/source_capture/settlement.rs:312`, `:461`, `:500`, `:598`, `:886`, `:895` (unaudited)
+Confidence: high - [evidence](evidence/p2-new-lookup-runs-only-after-settlement.md). Read the wait at `crates/daemon/src/memory_capture/native.rs:523`, before `kernel_routes::blocking`, and `settlement_key` at `crates/daemon/src/memory_capture/cite.rs:123`
+Existing check: `crates/daemon/src/source_capture_tests.rs:4255`, `:4320`, `:4652`, `:4759` (a command's line waits for nothing, a native id in the same session waits); `crates/daemon/src/source_capture/settlement.rs:312`, `:461`, `:500`, `:598`, `:886`, `:895` (unaudited)
 Impact: avoidable `descriptor_not_found` misses that hide a race as a missing source
 Open questions: None.
 
@@ -505,7 +505,7 @@ Check: `always` - for every capture decision, `(no citation event) == (citation 
 Fault/timing angle: a source publish refused or past its budget at submit time
 Required faults and enabling state: source capture off; a hashed source id; the id of an OpenCode command's typed line; an unpublished message; a plain and an unborn root; a parked source job; a refused handoff; a 33-unit window
 Confidence: high - [evidence](evidence/p2-new-miss-reason-matches-outcome.md). Read `Citation::lookup` at `crates/daemon/src/memory_capture/cite.rs:301`, `is_hashed_source_id` at `:136`, and `settle` at `crates/daemon/src/source_capture/settlement.rs:272`
-Existing check: `crates/daemon/src/source_capture_tests.rs:3631`, `:3803`, `:4362`, `:4416`, `:4641`, `:4759`; `crates/daemon/src/memory_capture/cite.rs:544`; `crates/daemon/src/memory_capture.rs:12646`; `crates/daemon/src/source_capture/settlement.rs:312` (unaudited)
+Existing check: `crates/daemon/src/source_capture_tests.rs:3636`, `:3808`, `:4373`, `:4427`, `:4652`, `:4759`; `crates/daemon/src/memory_capture/cite.rs:544`; `crates/daemon/src/memory_capture.rs:13324`; `crates/daemon/src/source_capture/settlement.rs:312` (unaudited)
 Impact: revalidation cannot tell "never captured" from "captured late" from "lookup failed"
 Open questions: None.
 
