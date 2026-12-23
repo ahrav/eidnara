@@ -351,6 +351,10 @@ impl Client {
     /// Securely discovers, authenticates, and attaches one ring generation.
     ///
     /// Discovery validates one descriptor-anchored snapshot before any dial.
+    ///
+    /// A connect cut off by its one deadline, `CLIENT_HANDSHAKE_TIMEOUT`, fails with `handshake_timeout`, also
+    /// where it waits for the daemon's proof. `authentication_failed` is every other failure of the
+    /// authentication, a wrong proof among them.
     pub async fn connect(path: impl AsRef<Path>) -> Result<Self, ClientError> {
         Self::connect_accepting(path, |_| true).await
     }
@@ -519,7 +523,7 @@ impl Client {
         // before the constructor returns — a peer that closes or sends
         // connection `Goodbye` right after setup does exactly that.
         // Returning a "ready" client then defers the failure to the first
-        // operation, which reports `connection_retired` as `NotSent`; the
+        // operation, which reports `client_closed` as `NotSent`; the
         // history_summarizer does not reconnect on that path, so a daemon reload race
         // would abort the run instead of establishing a replacement.
         if inner.retired.load(Ordering::Acquire) {
@@ -669,6 +673,11 @@ impl Client {
     }
 
     /// The request body is never replayed.
+    ///
+    /// Once the connection has ended, a call fails with `client_closed`, not sent; one that the end overtakes
+    /// before its admission fails with `connection_retired`, not sent. A call pending at the end fails with the
+    /// code of what ended the connection and its own send outcome; that code is `connection_retired` where the
+    /// client's own tasks ended, as with their runtime. `writer_queue_full` refuses one call on a live connection.
     pub async fn request(
         &self,
         route: ClientRoute,
@@ -3957,7 +3966,8 @@ fn cancel_classification(state: &AtomicU8) -> SendOutcome {
 }
 
 /// The authentication's own timer runs over the handshake's budget, so its timeout answers
-/// `handshake_timeout`; every other authentication error is a failed proof.
+/// `handshake_timeout`. Every other error, a wrong proof or an exchange that broke off, answers
+/// `authentication_failed`.
 fn authentication_error(error: AuthError) -> ClientError {
     match error {
         AuthError::Timeout { .. } => {

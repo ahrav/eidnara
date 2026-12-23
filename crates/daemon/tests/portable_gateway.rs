@@ -1006,9 +1006,8 @@ async fn at_the_daemons_bound_a_bind_right_behind_a_close_is_bound() {
 /// A connect that runs past the internal client's time limit for a connect is no busy connect: the Bind answers
 /// `daemon_unreachable`, which a gateway that reads every connect that failed behind its dial as a daemon with no
 /// connection to give answers `daemon_busy`. The daemon here is stopped behind its publication, so the connect
-/// passes its limit while it waits for the daemon's proof, which the client reports as a failed authentication or
-/// as a passed limit. A limit passed at the client's own setup behind the daemon's grant is reported as a passed
-/// limit, a code the route's unit test of the connect's codes holds to `daemon_unreachable`.
+/// passes its limit while it waits for the daemon's proof, which the client reports as a passed limit, a code the
+/// route's unit test of the connect's codes holds to `daemon_unreachable`.
 #[tokio::test]
 async fn a_connect_that_runs_past_its_time_limit_is_unreachable_and_not_busy() {
     use rustix::process::{Pid, Signal, kill_process};
