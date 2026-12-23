@@ -358,15 +358,15 @@ export interface EidnaraConfig {
         /** User-only; the daemon reads this key itself. */
         pasted_text?: { enabled: boolean };
         retrieval_count_promotion_threshold: number;
-        /** `auto_search` appends a compact hint to new user messages when `eidnara_search` finds related results.
+        /** `auto_search` can append a compact hint to an eligible new user message that matches this session's own folded history, while Eidnara folds the session.
          * `auto_search` injects fragments rather than full content.
-         * Hints direct agents to run `eidnara_search` for full context when relevant.
+         * The hint's footer says that the agent may run `eidnara_search` to search project memory for the fragments' topic.
          * `auto_search` is enabled by default and operates independently of `memory.enabled`.
-         * `auto_search` can surface conversation and Git hints when `memory.enabled` is false.
+         * `auto_search` reads no stored memory and no commit, and finds nothing before the session's first fold.
          * */
         auto_search: {
             enabled: boolean;
-            /** Top hit score must exceed this threshold for the hint to fire. */
+            /** The top hit score must reach this threshold for the hint to fire. */
             score_threshold: number;
             /** `auto_search` skips user messages shorter than `min_prompt_chars`. */
             min_prompt_chars: number;
@@ -824,7 +824,7 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(true)
                     .describe(
-                        "User-only: extract durable project facts from completed turns, compaction checkpoints, and session end using a zero-tool model call (default: true). Uses the configured history_summarizer model chain alone: while no chain is configured, captured text waits in the queue and no model reads it, and `eidnara setup` configures a chain. Source text is redacted before durable queueing; a whole-sentence quotation of a user message, and with memory.statement_reading.enabled a statement its reading names in text the user wrote, is admitted as the user's statement and reaches the <project-memory> block while memory.auto_inject.enabled holds; every other captured fact stays labeled model inference for explicit search. In a Pi session, while memory.enabled and memory.auto_promote also hold, the same switch lets the daemon record, with no model call, the paths of project files that a message of the user named and the agent then read or named in a command it ran; a <project-memory> block composed for a later session lists the paths whose files exist at that moment, while memory.auto_inject.enabled holds. With memory.enabled, memory.auto_promote, and source_capture.enabled it also gates the failed-command facts the daemon writes from Pi tool results with no model call; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. When a capture queue is drained, the same switch lets the daemon ask the chain's first model, in a zero-tool background call of up to 40 stored statements, whether a lasting statement among the project's newest is a standing rule or a remark about one piece of work; a <project-memory> block that is over memory.injection_budget_tokens admits the remarks last, and every statement stays stored and on eidnara_search. With memory.pasted_text.enabled the same switch gates the pasted blocks of user messages that the daemon stores for eidnara_search with no additional model call. Set false to disable unattended capture.",
+                        "User-only: extract durable project facts from completed turns, compaction checkpoints, and session end using a zero-tool model call (default: true). Uses the configured history_summarizer model chain alone: while no chain is configured, captured text waits in the queue and no model reads it, and `eidnara setup` configures a chain. Source text is redacted before durable queueing; a whole-sentence quotation of a user message, and with memory.statement_reading.enabled a statement its reading names in text the user wrote, is admitted as the user's statement and reaches the <project-memory> block while memory.auto_inject.enabled holds; every other captured fact stays labeled model inference for explicit search. In a Pi session, while memory.enabled and memory.auto_promote also hold, the same switch lets the daemon record, with no model call, the paths of project files that a message of the user named and the agent then read or named in a command it ran; a <project-memory> block composed for a later session lists the paths whose files exist at that moment, while memory.auto_inject.enabled holds. With memory.enabled, memory.auto_promote, and source_capture.enabled it also gates the failed-command facts the daemon writes from Pi tool results with no model call; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. When a capture queue is drained, the same switch lets the daemon ask the chain's first model, in a zero-tool background call of up to 40 stored statements, whether a lasting statement among the project's newest is a standing rule or a remark about one piece of work; a <project-memory> block that is over memory.injection_budget_tokens tries the remarks last among the lasting statements, ahead of open work, and every statement stays stored and on eidnara_search. With memory.pasted_text.enabled the same switch gates the pasted blocks of user messages that the daemon stores for eidnara_search with no additional model call. Set false to disable unattended capture.",
                     ),
                 pasted_text: z
                     .strictObject({
@@ -872,7 +872,7 @@ export const EidnaraConfigSchema = z
                             .boolean()
                             .default(true)
                             .describe(
-                                "Automatically append a compact <eidnara-search-hint> to eligible user messages when relevant memories, conversation, or commits are found. Graduated from experimental.auto_search; on by default (set false to opt out). Independent of memory.enabled.",
+                                "Let the daemon append a compact <eidnara-search-hint> to eligible user messages that match this session's own folded history while Eidnara folds the session. It reads no stored memory and no commit. Graduated from experimental.auto_search; on by default (set false to opt out). Independent of memory.enabled.",
                             ),
                         score_threshold: z
                             .number()
@@ -880,7 +880,7 @@ export const EidnaraConfigSchema = z
                             .max(0.95)
                             .default(0.6)
                             .describe(
-                                "Top hit score must exceed this threshold for the hint to fire (min: 0.3, max: 0.95, default: 0.60)",
+                                "Top hit score must reach this threshold for the hint to fire (min: 0.3, max: 0.95, default: 0.60)",
                             ),
                         min_prompt_chars: z
                             .number()
@@ -893,7 +893,7 @@ export const EidnaraConfigSchema = z
                     })
                     .default({ enabled: true, score_threshold: 0.6, min_prompt_chars: 20 })
                     .describe(
-                        "Auto-search hint: transform-time eidnara_search on each new user message; when the top hit clears the threshold, append a compact <eidnara-search-hint> block of vague fragments to that user message. Does NOT inject full content. Graduated from experimental.auto_search; enabled by default (set enabled: false to opt out). Independent of memory.enabled.",
+                        "Auto-search hint: while Eidnara folds this session, a search of the session's own folded history on each eligible new user message; it finds nothing before the first fold, and a match needs at least three stored segments. When the top hit reaches the threshold, the daemon can append a compact <eidnara-search-hint> block of vague fragments to that user message; where the daemon has already served that message, or cannot tell whether it has, as behind a restart, the hint waits for the next rebuild of the prefix or is left out. Does NOT inject full content. Graduated from experimental.auto_search; enabled by default (set enabled: false to opt out). Independent of memory.enabled.",
                     ),
                 git_commit_indexing: z
                     .strictObject({

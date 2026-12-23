@@ -14,7 +14,12 @@ import readAutoInjectEmpty from "../../../../../crates/daemon/tests/fixtures/ker
 import readCrossProjectEmpty from "../../../../../crates/daemon/tests/fixtures/kernel-routes/read-cross-project-empty.json";
 import readExplicitAfterCursor from "../../../../../crates/daemon/tests/fixtures/kernel-routes/read-explicit-search-after-cursor.json";
 import readExplicitLabeled from "../../../../../crates/daemon/tests/fixtures/kernel-routes/read-explicit-search-labeled.json";
-import { type DispositionEvent, KernelClient, type KernelTransportCall } from "../kernel-client";
+import {
+    type DispositionEvent,
+    KernelClient,
+    type KernelTransportCall,
+    type SourceKind,
+} from "../kernel-client";
 import { FakeKernel, FakeKernelTransport, fakeProjectScopeId } from "./fake-kernel";
 
 /**
@@ -308,9 +313,11 @@ describe("FakeKernel matches the daemon replies recorded in kernel_routes.rs", (
         objectId: string,
         event: DispositionEvent,
         key: string,
+        sourceKind?: SourceKind,
     ) {
         return h.client().commit({
             ...intent(key),
+            ...(sourceKind === undefined ? {} : { sourceKind }),
             operations: [{ op: "disposition", object_id: objectId, event, ...citation(event) }],
         });
     }
@@ -392,6 +399,11 @@ describe("FakeKernel matches the daemon replies recorded in kernel_routes.rs", (
             dispositions: [{ denied: false, disposition: "stale" }],
         });
         expect(h.kernel.objects.get("decision-object-1")?.disposition).toBe("stale");
+        // A disposition's citation is not stored as the decision's approval, so the model is still judged.
+        const repeated = await dispose(h, "decision-object-1", "mark_stale", "mark-stale-again");
+        expect(repeated).toMatchObject({
+            dispositions: [{ denied: false, disposition: "stale" }],
+        });
     });
 
     test("a seeded approval stops granting once its own disposition leaves active", async () => {
@@ -399,7 +411,7 @@ describe("FakeKernel matches the daemon replies recorded in kernel_routes.rs", (
         await createDecisionOne(h);
         await dispose(h, "decision-object-1", "quarantine", "quarantine");
         h.kernel.seedApproval("approval-1", PROJECT);
-        const revoked = await dispose(h, "approval-1", "quarantine", "quarantine-approval");
+        const revoked = await dispose(h, "approval-1", "quarantine", "quarantine-approval", "user");
         expect(revoked).toMatchObject({
             dispositions: [{ denied: false, disposition: "quarantined" }],
         });
@@ -424,35 +436,110 @@ describe("FakeKernel matches the daemon replies recorded in kernel_routes.rs", (
     test("a relaxation that names no approval inherits the one the target's last decision rested on", async () => {
         const h = harness();
         await createDecisionOne(h);
-        await dispose(h, "decision-object-1", "quarantine", "quarantine");
         h.kernel.seedApproval("approval-1", PROJECT);
-        const cited = await h.client().commit({
-            ...intent("relax-cited"),
-            operations: [
-                {
-                    op: "disposition",
-                    object_id: "decision-object-1",
-                    event: "contradict",
-                    approval_object_id: "approval-1",
-                    ...citation("contradict"),
-                },
-            ],
-        });
-        expect(cited).toMatchObject({
-            dispositions: [{ denied: false, disposition: "contradicted" }],
-        });
-        expect(h.kernel.objects.get("decision-object-1")?.approval_object_id).toBe("approval-1");
-        // The command surface never names an approval; the stored one carries the relaxation.
-        const inherited = await dispose(h, "decision-object-1", "mark_stale", "relax-inherited");
+        // The route test stores the approval through a `Verify` that cites it; the fake's row takes it directly.
+        const held = h.kernel.objects.get("decision-object-1");
+        if (!held) throw new Error("the created decision is stored");
+        held.approval_object_id = "approval-1";
+        await dispose(h, "decision-object-1", "quarantine", "quarantine", "user");
+        // The command surface never names an approval; the stored one carries the user's relaxation.
+        const inherited = await dispose(
+            h,
+            "decision-object-1",
+            "mark_stale",
+            "relax-inherited",
+            "user",
+        );
         expect(inherited).toMatchObject({
             dispositions: [{ denied: false, disposition: "stale" }],
         });
         // Revoking the stored approval takes the inherited authority with it.
-        await dispose(h, "approval-1", "quarantine", "quarantine-approval");
-        await dispose(h, "decision-object-1", "quarantine", "quarantine-again");
-        const revoked = await dispose(h, "decision-object-1", "mark_stale", "relax-revoked");
+        await dispose(h, "approval-1", "quarantine", "quarantine-approval", "user");
+        await dispose(h, "decision-object-1", "quarantine", "quarantine-again", "user");
+        const revoked = await dispose(
+            h,
+            "decision-object-1",
+            "mark_stale",
+            "relax-revoked",
+            "user",
+        );
         expect(revoked).toMatchObject({
             dispositions: [{ denied: true, disposition: "quarantined" }],
+        });
+    });
+
+    test("a disposition under a model's class is refused on an approval and on a decision that rests on one", async () => {
+        const h = harness();
+        h.kernel.seedApproval("approval-1", PROJECT);
+        await createDecisionOne(h);
+        const backed = h.kernel.objects.get("decision-object-1");
+        if (!backed) throw new Error("the created decision is stored");
+        backed.approval_object_id = "approval-1";
+        const tip = h.kernel.tip;
+        const receipts = h.kernel.receipts.size;
+        const reporters = [
+            { sourceKind: "assistant" },
+            { sourceKind: "model" },
+            { sourceKind: "memory_classifier" },
+            { sourceKind: "user", assertedTaintClass: "assistant_inference" },
+            { sourceKind: "user", assertedTaintClass: "personal" },
+        ] as const;
+        const refused = commitInvalidAdmissionPolicy.state;
+        for (const [index, reporter] of reporters.entries()) {
+            for (const objectId of ["approval-1", "decision-object-1"]) {
+                // The refusal stands with no approval named, with the approval named, and ahead of the lookup that answers an unknown one `not_found`.
+                const named = index % 2 === 0 ? "approval-1" : "no-such-approval";
+                const cited = objectId === "approval-1" ? {} : { approval_object_id: named };
+                for (const [event] of EVENT_TABLE) {
+                    const request = {
+                        ...intent(`refused-${index}-${objectId}-${event}`),
+                        ...reporter,
+                        operations: [
+                            {
+                                op: "disposition" as const,
+                                object_id: objectId,
+                                event,
+                                ...cited,
+                                ...citation(event),
+                            },
+                        ],
+                    };
+                    const previewed = await h.client().previewDispositions(request);
+                    expect(previewed.state).toEqual(refused);
+                    expect(h.transport.lastReply()).toEqual(commitInvalidAdmissionPolicy);
+                    const committed = await h.client().commit(request);
+                    expect(committed.state).toEqual(refused);
+                    expect(h.transport.lastReply()).toEqual(commitInvalidAdmissionPolicy);
+                }
+            }
+        }
+        expect(h.kernel.tip).toBe(tip);
+        expect(h.kernel.receipts.size).toBe(receipts);
+        expect(h.kernel.objects.get("approval-1")?.disposition).toBe("active");
+        expect(h.kernel.objects.get("decision-object-1")?.disposition).toBe("active");
+
+        // Another project's approval answers as an unknown id does, ahead of the refusal.
+        await h.client(OTHER_PROJECT, "session-b").commit({
+            ...intent("foreign"),
+            operations: [{ op: "disposition", object_id: "approval-1", event: "quarantine" }],
+        });
+        expect(h.transport.lastReply()).toEqual(commitInvalidNotFound);
+
+        // The user's own event applies on both subjects, also where the request asserts the class `user` derives.
+        const asserting = await h.client().commit({
+            ...intent("user-asserting"),
+            sourceKind: "user",
+            assertedTaintClass: "user_inferred",
+            operations: [
+                { op: "disposition", object_id: "decision-object-1", event: "quarantine" },
+            ],
+        });
+        expect(asserting).toMatchObject({
+            dispositions: [{ denied: false, disposition: "quarantined" }],
+        });
+        const applied = await dispose(h, "approval-1", "quarantine", "user-approval", "user");
+        expect(applied).toMatchObject({
+            dispositions: [{ denied: false, disposition: "quarantined" }],
         });
     });
 

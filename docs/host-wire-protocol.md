@@ -699,7 +699,7 @@ text, an identity, a path, a digest, or a project.
 | `publish_ms_last`, `publish_ms_max` | unsigned integer | wall time of the last and the longest publication |
 | `documents_unchanged`, `documents_retired`, `documents_missing`, `documents_not_regular`, `documents_oversize`, `documents_not_utf8`, `documents_unreadable`, `documents_refused` | unsigned integer | configured repository documents a pass read for its prompt block, by outcome: unchanged against the live revision; retired after a verified removal; missing with no live revision; skipped as not a regular file, past a size cap, not UTF-8, or unreadable; and reads a refusal, a deadline, or a failed commit dropped |
 | `expiry_retired`, `expiry_retained` | unsigned integer | harness captures past their retention deadline: retired outright, and retired while a citation kept their evidence |
-| `decisions_cited`, `decisions_source_capture_off`, `decisions_source_id_unjoinable`, `decisions_publish_budget_expired`, `decisions_descriptor_not_found` | unsigned integer | memory-capture decisions committed, by citation reason: cited a captured message; source or memory consent off; a hashed source id that names no descriptor; the session's source publish was refused, ended on its deadline, or outlasted its 5 s budget while the submit waited, and the lookup found no descriptor; no live descriptor of the message |
+| `decisions_cited`, `decisions_source_capture_off`, `decisions_source_id_unjoinable`, `decisions_publish_budget_expired`, `decisions_descriptor_not_found` | unsigned integer | memory-capture decisions committed, by citation reason: cited a captured message; source or memory consent off; a source id that names no stored message, a fragment's hashed id or the id of a command's typed line; the session's source publish was refused, ended on its deadline, or outlasted its 5 s budget while the submit waited, and the lookup found no descriptor; no live descriptor of the message |
 | `decisions_anchored`, `decisions_head_unavailable` | unsigned integer | memory-capture decisions committed, by anchor reason: anchored at the frozen checkout HEAD; no readable HEAD |
 | `decisions_approval_refused` | unsigned integer | user statements a plan committed as labeled memories for explicit search after the Kernel's admission policy refused the plan's approving commit at a statement record or at the admission that rests on it; every eligible user statement that the labeled commit writes, one whose `lifetime` is `lasting`, `unsettled`, `current_work`, or absent, is counted |
 | `oldest_deferred_age_ms` | unsigned integer or `null` | `null` means no unit is pending |
@@ -926,14 +926,38 @@ Optional `model` is a nonempty provider/model identifier of at most 512 bytes
 without control characters. A checkpoint never invokes a model, with or
 without this hint.
 
+An OpenCode command that runs in a subagent is stored as one `subtask` part,
+which has no place for the typed line. Where the user typed arguments, and no
+text part that another plugin added carries the line as that of a stored message,
+the OpenCode plugin offers the line, `/<name> <arguments>`, once, as the command
+is submitted, as an entry of role `user`. The hook that sees the submission is
+given no message id, so the plugin makes one for each call of the hook,
+`opencode-command-<UUID>`. That is the entry's `id` where the line is at most
+16 KiB; a longer line goes as fragments under the ids that a stored message's
+fragments get. No stored message has either id: a reader that joins a capture
+row's message id to the harness's store finds none, an undo of the message does
+not name the row, and its decisions cite no message and wait for no source
+publish. For the statement rules below, `opencode-command-<UUID>` counts as the
+entry's own message id. The plugin keeps no copy for a second try: a line
+offered so is the exception to the rule that unacknowledged input stays available
+for retry. A line above 65,536 bytes takes more than one request, and each answer
+speaks of its own request alone. A request adds nothing where the daemon answers
+`disabled`, or `queue_full` or `project_mismatch` with an empty `accepted`, and
+where the session is deleted, or the plugin closes or its process ends, before it
+is sent. The line is lost where that holds for each of its requests. Where no
+answer comes, on `store_failed`, where a refusal names a fragment in `accepted`,
+and where the daemon accepted an earlier request of the line, the daemon can hold
+all or part of it.
+
 `accepted` with `jobs` acknowledges source text that is queued, redacted and durable, or was before, not
 a saved memory. Exact replay is idempotent. `disabled` writes nothing.
 `queue_full`, `project_mismatch`, and `store_failed` include `accepted`, the
-identities queued before refusal. A conversation previously captured under a
+identities queued before refusal; on `store_failed` an empty `accepted` does not
+prove that nothing was queued. A conversation previously captured under a
 different project cannot be copied into this project while any of its capture
 identities is retained: pending sources until they finish or expire, completed ones for 30 days after their
 first enqueue, abandoned ones for 30 days after their abandonment. Unacknowledged input
-must remain available for retry. Limits are 1,024 pending sources per project
+must remain available for retry, but for a command's line that the OpenCode plugin offers under an id of its own making (above). Limits are 1,024 pending sources per project
 and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue: its text is released, and it stays as an abandoned source with the error `source_expired`. An enqueue does this at most once an hour, before it counts the queue, for up to 256 sources, oldest first. It reads the clock of the host. So it expires nothing at the first enqueue after the store opens, nor when that clock stands behind its reading at the last such enqueue or more than two hours ahead of it; the next one, an hour later, can. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. The first such enqueue after the 30 days deletes the identity, and the message is queued anew when it is offered after that.
 
 A connected harness requests work with the common envelope and
@@ -2096,7 +2120,7 @@ source that names a replacement meets a conflict and is planned again. The
 `<project-memory>` block of a session's m0 holds the live, project-scoped,
 positive-category facts visible on `auto_inject`, selected newest first until
 `memory.injection_budget_tokens` is spent and rendered grouped by category,
-and leaves out facts captured from that session's own messages. The agent
+and leaves out facts captured from that session's own messages. Where it is there, the block is the last section of m0: one blank line stands before it, and its closing tag, on a line of its own, ends the text. The Pi plugin reads it by that place, and writes m0 without it into Pi's session file when it folds. The agent
 guidance says that a line of the block which opens with a `mem_` id names
 an `eidnara_memory` handle, and that a line which opens with a number names
 none and `eidnara_search` on a few distinctive words of that entry returns
@@ -2836,7 +2860,13 @@ the ended fact holds no contest. The extractor is
 told which reference memories are `contested`; the flag reads the stored
 `contested_by` record, whether or not a reader still shows that contest. A host `kernel.commit` that supersedes or retires a
 decision admitted as explicit user text, or one admitted on an approval,
-answers `invalid:admission_policy`. `memory.auto_inject.enabled` is user-only
+answers `invalid:admission_policy`. A `disposition` whose resolved
+taint class is not `user_inferred` (a source kind other than `user`, or `user`
+with a lower class asserted that the route admits), on such a live decision of
+the bound project, answers the same for each event, as a preview and as a
+commit, and writes nothing, unless the Kernel answers the request from the
+receipt of an earlier commit.
+`memory.auto_inject.enabled` is user-only
 and defaults to true; the daemon ignores a project-tier value with a warning,
 and each plugin strips it from the project tier. False composes m0 with
 neither the `<project-memory>` nor the user-profile block and m1 with no
@@ -3627,6 +3657,105 @@ read that fails, on any id, fails the request, a stored value of that
 admission that does not decode among them: the answer is that failure's state
 alone, with no `chains` member.
 
+### 7.13 `kernel.read` matching pages
+
+`kernel.read` is the Context route's read of one surface. Its body and answer
+are defined in `crates/daemon/src/kernel_routes/read.rs`, beside the kernel
+routes' shared envelope, as Section 7.12 says of that envelope. This section is
+normative for the three request members and the one answer member a matching
+page adds, and for what fails a matching page; it does not restate the route.
+
+The request members stand together:
+
+| Member | Value |
+| --- | --- |
+| `matching` | A query: a string of 1 to 4,096 bytes that holds a term. Its terms are those that `query_terms` in `crates/portable-contract/src/rank.rs` gives, and a text holds a term where that crate's `TermMatcher` counts one in it. |
+| `decisions_of` | A string: the domain whose decisions the page serves. |
+| `max_rows` | An integer from 1 to 8,192, the most rows the page serves; absent, 8,192. |
+
+Behind the route's state, which is answered first as for every kernel route
+(Section 7.12), a body is refused with `invalid_params`, before any row is
+read, where it holds `matching` without `decisions_of`; `decisions_of` or
+`max_rows` without `matching`; any of the three beside `object_ids` or
+`gated: true`; a member out of its bound or of another type; or a query with
+no term. A member that is `null` reads as absent, as `as_of`, `object_ids` and
+`before` do. A body without the members is served byte for byte as it was
+before them.
+
+Read at one snapshot (`as_of`) from the first page to the one that says
+`truncated: false`, each page sending the `next` of the page before it as
+`before`, the matching pages hold exactly the rows that the plain pages of that
+snapshot hold, that are decision objects of the domain `decisions_of`, and
+whose summary, a line feed and rationale, as the page serves them, hold a term
+of the query: the same JSON values in the same order, with equal `known_as_of`,
+and with equal `tip` where no commit lands between the reads. A matching page
+answers `gated: false`.
+
+A page's walk tests at most 8,192 of the decisions that the snapshot holds
+behind `before` under the project's scopes, of every domain and every
+visibility, whole commits newest first, and ends between two commits; a first
+commit that alone holds more is tested whole. It tests a decision only under a
+scope that names the route's project as the route's scope filter judges it: of
+the scopes whose project term the Kernel's scope-term statement keeps for the
+project (an exact or set value that names it, a redacted value, or any other
+operator), it loads the terms of each such scope it meets and judges them, and
+it passes over every other decision, and each decision whose scope id is not
+UTF-8, before its text is read. A decision it passes over counts toward no
+bound.
+
+A page reads the decisions its walk kept by id through the route's served
+read, so each row it serves passes every check a plain page's row passes, and
+it counts their stored payload sizes as one read of them all would. The page
+ends at `max_rows` served rows; where those payload sizes pass the plain
+page's byte budget, with the page's first row kept whatever it weighs; where
+the encoder cuts it at its serialized bytes, the same budget, also with the
+first row kept; behind the last commit its walk tested, where the walk's bound
+ended it; or at the end of the rows. Rows the page serves decide each end but
+the walk's bound, so a page that holds `max_rows` rows says rows follow only
+where a row it would serve follows among the decisions its walk kept, or where
+the walk's bound ended it. A page can hold no row.
+
+Every matching page with `truncated: true` answers `next`, an object of the
+form of `before`, and a page with `truncated: false` carries none, as no plain
+page does. Where the page's rows ended it (its `max_rows`, the payload sizes or
+the bytes), `next` is the position of its last row. Where its walk's bound
+ended it, `next` names the newest commit that holds a decision the walk would
+test and did not, with an empty `object_id`. So `next` stands at or behind
+every row of its page, strictly behind the request's `before` in serving
+order, and never names
+an object the route's project may not see. A page whose walk's bound ended it,
+having tested only
+decisions that the project's surface does not serve, answers:
+
+```json
+{"gated":false,"known_as_of":40,"next":{"created_commit_seq":31,"object_id":""},"rows":[],"state":{"kind":"available"},"tip":40,"truncated":true}
+```
+
+A matching page fails, as a plain page does, where the terms of the project's
+own scope, or of the scope of a decision its walk tests, do not load, whatever
+that decision's text holds. It checks no decision for its registry row: a
+decision object without its decision row fails a plain page, is on no matching
+page and fails none. The walk loads a kept scope's terms where it meets the
+scope's first decision in a commit it reaches, the commit its bound ends it
+before among them, and before that decision's text is read; so a page also
+fails on such a scope whose decisions the surface hides, which a plain page
+passes over. A decision the walk tests whose stored payload does not decode is
+kept, so the read by id fails the page that reaches its row, where it is a
+decision object of the domain `decisions_of` that the surface serves, whatever
+the query. A decision of an admitted scope whose object id is not UTF-8 fails
+the walk that meets it, whatever the query. A served row whose registry commit
+is not the commit its decision row names fails the page, and no page serves a
+row at or before `before`, so no `next` names a position the walk did not reach. The walk passes over the decisions at or
+before the position `before` names before it judges their scopes, as the plain
+continuation passes them. A failure is answered as that
+failure's state alone, with no `rows` member.
+
+A peer written against the route as it stood before these members observes no
+change unless it sends one: with `matching`, it reads truncated pages that can
+hold no row. The TypeScript client sends none of the members. The TypeScript
+fake kernel serves no matching page and refuses with `invalid_params` each of
+the members that a body holds and that is not `null`.
+
 ## 8. Host and handler lifecycle
 
 ### 8.1 Startup and readiness
@@ -3999,7 +4128,7 @@ This direct boundary owns secure connection-file primitives, the wire and authen
 
 The product daemon crate owns the production host executable and launcher, production connection-file orchestration during startup and teardown, user-facing configuration and doctor behavior, packaging, and distribution. This contract does not claim those lifecycle flows are delivered here.
 
-The ModelExecution application protocol remains normative in its owning component. The context application protocol's literals and outcome vocabulary are normative in Section 7.8, and the `kernel.chain` literal, body, and answer shapes are normative in Section 7.12; the daemon's ranking route (`retrieval.query`) is handler business semantics. Flow credit, dynamic module supervision, remote transport, new plugin/tool APIs, storage semantics, and other handler business semantics remain outside this wire contract.
+The ModelExecution application protocol remains normative in its owning component. The context application protocol's literals and outcome vocabulary are normative in Section 7.8, and the `kernel.chain` literal, body, and answer shapes are normative in Section 7.12; the `kernel.read` request members `matching`, `decisions_of` and `max_rows`, its answer member `next`, and what fails a matching page are normative in Section 7.13; the daemon's ranking route (`retrieval.query`) is handler business semantics. Flow credit, dynamic module supervision, remote transport, new plugin/tool APIs, storage semantics, and other handler business semantics remain outside this wire contract.
 
 ## 18. Provenance ledger
 

@@ -1,11 +1,106 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import fs, {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    readlinkSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stringify } from "comment-json";
 
-import { readJsoncConfig, readJsoncConfigForUpdate, readJsoncLenient } from "./jsonc-config";
+import {
+    readJsoncConfig,
+    readJsoncConfigForUpdate,
+    readJsoncLenient,
+    writeEmptyUserConfig,
+} from "./jsonc-config";
+
+describe("writeEmptyUserConfig", () => {
+    /** The one member of the file is the id that the published schema gives itself. */
+    const written = {
+        $schema: JSON.parse(
+            readFileSync(join(import.meta.dir, "../../../../assets/eidnara.schema.json"), "utf-8"),
+        ).$id,
+    };
+
+    it("creates the file and its directory, and leaves whatever stands at the path as it is", () => {
+        const directory = mkdtempSync(join(tmpdir(), "eidnara-cli-jsonc-create-"));
+        const created = join(directory, "config", "eidnara.jsonc");
+        const saved = join(directory, "saved.jsonc");
+        const link = join(directory, "link.jsonc");
+        const target = join(directory, "target.jsonc");
+        const settings = '{ "memory": { "enabled": false } } // mine\n';
+        // An editor saved this one after doctor found no configuration.
+        writeFileSync(saved, settings);
+        symlinkSync(target, link);
+
+        try {
+            writeEmptyUserConfig(created);
+            expect(JSON.parse(readFileSync(created, "utf-8"))).toEqual(written);
+            expect(() => writeEmptyUserConfig(saved)).toThrow(saved);
+            expect(readFileSync(saved, "utf-8")).toBe(settings);
+            expect(() => writeEmptyUserConfig(link)).toThrow(link);
+            expect(readlinkSync(link)).toBe(target);
+            expect(existsSync(target)).toBe(false);
+        } finally {
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
+    it("leaves nothing behind where the text cannot be written, and creates the file on the next call", () => {
+        const directory = mkdtempSync(join(tmpdir(), "eidnara-cli-jsonc-create-"));
+        const path = join(directory, "eidnara.jsonc");
+        const script = `
+            import { writeEmptyUserConfig } from ${JSON.stringify(join(import.meta.dir, "jsonc-config.ts"))};
+            try {
+                writeEmptyUserConfig(${JSON.stringify(path)});
+            } catch (error) {
+                console.log(error.code);
+            }`;
+
+        try {
+            // A process that may open a file and may write no byte to it, as on a full disk.
+            const printed = execFileSync(
+                "sh",
+                ["-c", 'trap "" XFSZ; ulimit -f 0; exec "$0" -e "$1"', process.execPath, script],
+                { encoding: "utf-8" },
+            );
+            expect(printed.trim()).toBe("EFBIG");
+            expect(readdirSync(directory)).toEqual([]);
+            writeEmptyUserConfig(path);
+            expect(readdirSync(directory)).toEqual(["eidnara.jsonc"]);
+            expect(JSON.parse(readFileSync(path, "utf-8"))).toEqual(written);
+        } finally {
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
+    it("counts the file as written where its sibling cannot be removed", () => {
+        const directory = mkdtempSync(join(tmpdir(), "eidnara-cli-jsonc-create-"));
+        const path = join(directory, "eidnara.jsonc");
+        const remove = spyOn(fs, "rmSync").mockImplementation(() => {
+            throw new Error("EPERM");
+        });
+
+        try {
+            writeEmptyUserConfig(path);
+            expect(JSON.parse(readFileSync(path, "utf-8"))).toEqual(written);
+            // What stopped the write is what the caller hears, and not the removal.
+            expect(() => writeEmptyUserConfig(path)).toThrow("EEXIST");
+            expect(remove).toHaveBeenCalledTimes(2);
+        } finally {
+            remove.mockRestore();
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+});
 
 describe("readJsoncConfigForUpdate", () => {
     it("rejects non-object roots, prototype-pollution keys, and a malformed string escape", () => {
