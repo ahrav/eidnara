@@ -4262,11 +4262,21 @@ mod tests {
     #[test]
     fn only_the_authentications_timeout_answers_handshake_timeout() {
         use crate::auth::AuthStage;
-        let timeout = AuthError::Timeout {
-            stage: AuthStage::ServerProof,
-            deadline: CLIENT_HANDSHAKE_TIMEOUT,
-        };
-        assert_eq!(authentication_error(timeout).code(), "handshake_timeout");
+        for stage in [
+            AuthStage::ClientHello,
+            AuthStage::ServerProof,
+            AuthStage::ClientAuth,
+        ] {
+            let timeout = AuthError::Timeout {
+                stage,
+                deadline: CLIENT_HANDSHAKE_TIMEOUT,
+            };
+            assert_eq!(
+                authentication_error(timeout).code(),
+                "handshake_timeout",
+                "{stage:?}"
+            );
+        }
         let others = [
             AuthError::InvalidServerProof,
             AuthError::DaemonIdMismatch,
@@ -6457,13 +6467,11 @@ mod tests {
     async fn a_full_writer_queue_leaves_the_connection_usable() {
         let (inner, mut data_rx, _control_rx) = test_inner(CLIENT_QUEUED_BYTES);
         let deadline = Instant::now() + Duration::from_secs(30);
-        let mut receivers = Vec::new();
         for _ in 0..WRITER_QUEUE_FRAMES {
-            let (kind, rx) = unary_sender();
+            let (kind, _rx) = unary_sender();
             inner
                 .admit(route(1), Vec::new(), false, kind, deadline)
                 .expect("data slot");
-            receivers.push(rx);
         }
         let refused = lock_unpoisoned(&inner.correlations)
             .next
@@ -6480,8 +6488,10 @@ mod tests {
             .admit(route(1), Vec::new(), false, kind, deadline)
             .expect("the freed slot takes the next call");
         assert_eq!(key.corr, refused);
-        assert!(!inner.closed.load(Ordering::Acquire));
-        assert!(!inner.retired.load(Ordering::Acquire));
+        assert!(
+            !inner.cancel.is_cancelled(),
+            "the writer and the reader go on"
+        );
     }
 
     #[tokio::test]
