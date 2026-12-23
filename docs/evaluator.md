@@ -1455,7 +1455,7 @@ final response carried (`src/scale-report/ledger.ts`).
 `rss_bytes` is sampled after the eviction wait, at the trough of the array's
 sawtooth. A call on a pass the plugin declined after an eviction records whether
 Pi's first message carries the m0 text of a pass published earlier in the
-session (`shows_m0`). After its last sample each session with an eviction makes
+session, without the project-memory block that can end it (`shows_m0`, which does not say whether the array holds project memory). After its last sample each session with an eviction makes
 one more pass with the daemon stopped; `outages.jsonl` records it, or the skip
 of a session with no eviction, and `baseline.json` counts both per tier. The
 driver records each session's flatness verdict (`passes`) and gates nothing on

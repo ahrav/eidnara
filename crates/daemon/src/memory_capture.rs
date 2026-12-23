@@ -599,8 +599,8 @@ Before responding, check every message again for missed facts and corrections. O
 {"version":1,"decisions":[{"message_id":"source-id","memories":[{"category":"CONFIG_VALUES","content":"A self-contained project fact.","quote":"Exact source text.","speaker":"user"}]}]}
 "#;
 
-/// Rejects oversize batches instead of silently omitting their tail. Callers
-/// must split input before dispatch and retain refused work for retry.
+/// Rejects oversize batches instead of silently omitting their tail. Callers split input before
+/// dispatch and retain refused work for retry, but for the exception in section 7.9 of the protocol.
 pub fn validate_capture_messages(messages: &[CaptureMessage]) -> Result<(), &'static str> {
     if messages.is_empty() || messages.len() > MAX_CAPTURE_MESSAGES {
         return Err("capture requires 1..=32 messages");

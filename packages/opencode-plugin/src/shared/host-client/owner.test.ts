@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { HostClient } from "./client";
-import { evictProcessHostClient, processHostClient, resetProcessHostClientsForTest } from "./owner";
+import { closeProcessHostClients, evictProcessHostClient, processHostClient } from "./owner";
 
 afterEach(() => {
-    resetProcessHostClientsForTest();
+    closeProcessHostClients();
 });
 
 describe("processHostClient", () => {
