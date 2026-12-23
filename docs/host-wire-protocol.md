@@ -940,7 +940,7 @@ publish. For the statement rules below, `opencode-command-<UUID>` counts as the
 entry's own message id. The plugin keeps no copy for a second try: this line is
 the exception to the rule that unacknowledged input stays available for retry.
 It is lost where the daemon refuses it whole or answers `disabled`, and where
-its session is deleted or the plugin closes, at a quit or a reload, before it is
+its session is deleted, or the plugin closes or its process ends, before it is
 sent. Where no answer comes, or a refusal names a fragment in `accepted`, the
 daemon can hold all or part of the line.
 
