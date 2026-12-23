@@ -458,7 +458,8 @@ impl DaemonConfig {
 #[derive(Debug, Clone, Default)]
 pub struct TierConfig {
     path: PathBuf,
-    /// The stamp of the opened descriptor whose bytes `value` holds. A cache hit needs `settled`
+    /// The stamp of the opened descriptor whose bytes `value` holds, with the change time that
+    /// [`read_source`] orders it by. A cache hit needs `settled`
     /// and the `lstat` stamp of `path` equal to it, so a rewrite that restores the mtime reloads.
     stamp: Option<FileStamp>,
     /// True when the read file kept the `lstat` stamp of `path` and its ctime preceded the read by [`RECENT_CHANGE_MARGIN`].
@@ -1128,6 +1129,13 @@ fn read_source(identity: SourceIdentity, held: &Arc<TierConfig>) -> TierRead {
     }
     let mut tier = TierConfig::default();
     read_tier_cached(&mut tier, identity.path.clone());
+    // An attribute change of a file, or a rename over it, moves its change time and not its document. So where the opened file differs from what the path showed ahead of the open in the change time alone, the time the path showed orders the document.
+    if let (Some(shown), Some(read)) = (&identity.stamp, &mut tier.stamp)
+        && (shown.dev, shown.ino, shown.len, shown.mtime)
+            == (read.dev, read.ino, read.len, read.mtime)
+    {
+        read.ctime = shown.ctime;
+    }
     (identity, Arc::new(tier))
 }
 
@@ -6066,6 +6074,51 @@ mod interleaved_loads {
         let config = fixture.load(&fixture.root);
         assert_unresolved(&config);
         assert!(!config.memory_enabled);
+    }
+
+    /// The first load opens the file, and a save then renames the edit that turns memory off over it. The rename and a later attribute change of a backup link move the replaced file's change time past the edit's, ahead of the first load's look at the file it opened. A second load admits the edit, and the first merges last. When the file breaks, the edit still stands. The backup link stands in for the descriptor: it names the replaced file, with the change time a descriptor would show.
+    #[test]
+    fn a_replaced_file_whose_change_time_moves_behind_its_open_puts_back_no_document() {
+        use std::os::unix::fs::PermissionsExt;
+        let changed = |path: &Path| FileStamp::of(&std::fs::metadata(path).unwrap()).ctime;
+        for user_tier in [false, true] {
+            let fixture = Fixture::new();
+            let file = if user_tier {
+                fixture.user.clone()
+            } else {
+                fixture.root.join(".eidnara/eidnara.jsonc")
+            };
+            std::fs::write(&file, "{}").unwrap();
+            let backup = fixture.root.join("backup.jsonc");
+            std::fs::hard_link(&file, &backup).unwrap();
+            let (nested, replaced) = (fixture.clone(), file.clone());
+            let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+                if project_root.is_none() != user_tier {
+                    return match project_root {
+                        Some(_) => read_tier(project_root, held),
+                        None => Some(read_source(SourceIdentity::of(&nested.user), held)),
+                    };
+                }
+                let shown = SourceIdentity::of(&backup);
+                let edit = replaced.with_extension("new");
+                std::fs::write(&edit, MEMORY_OFF).unwrap();
+                std::fs::rename(&edit, &replaced).unwrap();
+                assert!(!nested.load(&nested.root).memory_enabled);
+                while changed(&backup) <= changed(&replaced) {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                    let mode = std::fs::Permissions::from_mode(0o600);
+                    std::fs::set_permissions(&backup, mode).unwrap();
+                }
+                Some(read_source(shown, held))
+            };
+            let first = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
+            assert!(first.memory_enabled, "a load answers what it read");
+
+            std::fs::write(&file, BROKEN).unwrap();
+            let config = fixture.load(&fixture.root);
+            assert_unresolved(&config);
+            assert!(!config.memory_enabled, "user tier: {user_tier}");
+        }
     }
 
     /// Two loads of the user's file are in flight. The one that began last reads the file ahead of the edit that turns memory off and is admitted last, so the edit is the document it must not replace. A cache that takes a higher load number for a later read puts the replaced document back.
