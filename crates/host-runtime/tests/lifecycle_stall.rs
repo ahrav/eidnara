@@ -456,9 +456,13 @@ fn stall_role_host() {
     let Ok(role) = std::env::var(ROLE_ENV) else {
         return;
     };
-    let data_root = tempfile::tempdir().expect("temp data root");
+    // A line feed in the path, as a temporary directory's name may hold one.
+    let data_root = tempfile::Builder::new()
+        .prefix("r\n")
+        .tempdir()
+        .expect("temp data root");
     // A line of its own: libtest on one thread writes `test stall_role_host ... ` with no newline first.
-    // JSON keeps a line feed in the path off the line.
+    // JSON keeps the path's line feed off the line.
     let root = serde_json::to_string(data_root.path()).expect("the data root is UTF-8");
     announce(&format!("\nROOT {root}"));
     let hung_at = Arc::new(std::sync::OnceLock::new());
@@ -495,7 +499,8 @@ fn stall_role_host() {
     }
     match result {
         Ok(()) => announce("STOPPED graceful"),
-        Err(err) => announce(&format!("STOPPED {err}")),
+        // One line, also where the error names a path under this data root.
+        Err(err) => announce(&format!("STOPPED {}", err.to_string().replace('\n', " "))),
     }
 }
 
