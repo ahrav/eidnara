@@ -32,9 +32,9 @@ interrupt." Lens: failure recovery; C7, C8; D2.
   `WRITER_ACQUIRE_POLL` between passes.
 - `open.rs:576-588` `lock_reader_within(limit)` -> `acquire_within(readers,
   ..)`.
-- `open.rs:1887-1905` `reader_with_limit`: `lock_reader_within` when the
+- `open.rs:1887-1905` `reader_with_limit`: `acquire_within` when the
   limit has control, then `limited_connection` ->
-  `LimitedConnection::new` (`:1918-1945`): `limit.check()`, zero busy timeout,
+  `LimitedConnection::new` (`:1934-1961`): `limit.check()`, zero busy timeout,
   `set_progress_handler(.., SQL_BUDGET_PROGRESS_STEPS)` when the limit has
   control.
 - `claim_facts.rs:248` `limit.run`; `:313` `reader_with_limit(limit)`;

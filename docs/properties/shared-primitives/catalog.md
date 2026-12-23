@@ -59,7 +59,7 @@ Check: `always` - `always(exclusive_live_count[(physical_root_identity, module_i
 Fault/timing angle: Two acquirers race from separate processes; path aliasing, inode replacement, or degraded filesystem lock semantics can let both return `Ok`.
 Required faults and enabling state: Two processes must have the same lease file open concurrently and both must attempt exclusive locking. For faulted histories, also inject path aliasing, file replacement, or the deployed filesystem's lock-degradation mode.
 Confidence: high - [evidence](evidence/at-most-one-exclusive-holder-per-key.md). The contract is explicit at `crates/lease/src/lib.rs:2-6`; `FileLeaseStore::acquire` delegates exclusion to `File::try_lock`.
-Existing check: `acquire_then_second_holder_is_rejected`, same process and sequential, and `concurrent_exclusive_acquisitions_admit_exactly_one_holder`, same process, eight racers behind a barrier (added at U2); status **unaudited** for the record because the cross-process race is still not exercised.
+Existing check: `concurrent_exclusive_acquisitions_admit_exactly_one_holder`, same process, eight racers behind a barrier (added at U2); status **unaudited** for the record because the cross-process race is still not exercised.
 Impact: Two writers can mutate one logical store. This is the crate's primary prohibited state.
 Open questions:
 
@@ -107,7 +107,7 @@ Status: active
 Exercised: yes - for malformed input, exhaustion, deterministic ordered prefix-write failures through `persist_epoch`, and SQLite sidecar loss recovered from the database fence. Exact `File` failures, arbitrary restore, process interruption, and power loss remain absent.
 Guarantee: Every successful exclusive acquisition returns an epoch strictly greater than every epoch previously returned for the same physical root and key.
 Check: `always` - On each successful exclusive acquisition, `always(epoch > max_returned_epoch[(physical_root_identity, module_id, backend, scope_key)])`, then update the witness. `bump_epoch_above` performs checked increment above persisted state and an optional resource floor; `persist_epoch` performs canonical persistence.
-Fault/timing angle: Unsynced write loss, old-file restore, and machine power loss remain threats. Malformed input and a persisted `u64::MAX` fail closed in exercised local paths.
+Fault/timing angle: Unsynced write loss, old-file restore, and machine power loss remain threats. Behind an empty file, a caller that passes a floor of 0 is issued epoch 1 again; the kernel re-acquires above its durable fence before it writes, and `delete_sqlite_family` opens no store under it. Malformed input and a persisted `u64::MAX` fail closed in exercised local paths.
 Required faults and enabling state: At least one prior successful acquisition, followed separately by each fault class. The maximum-value case requires the parser to observe `18446744073709551615` and repeated exclusive attempts to return `LeaseError::Io(InvalidData)` without changing bytes; counting to it is not required.
 Confidence: high - [evidence](evidence/writer-epoch-strictly-increases.md). High for bounded parsing, checked increment, and ordered-prefix behavior in the injected `Write + Seek` model; exact partial-`File` I/O and power-loss behavior remain unproved.
 Existing check: `exclusive_epoch_exceeds_resource_floor`, `database_epoch_survives_repeated_lease_sidecar_loss`, `invalid_epoch_states_fail_closed`, and `interrupted_persist_never_leaves_a_lower_parseable_epoch`, plus clean acquisition checks; status **unaudited**.
@@ -124,7 +124,7 @@ Status: active
 Exercised: not yet - store-instance recreation does not test device durability; the sync order of a fresh file's creation is recorded, and no check covers a later epoch write.
 Guarantee: An epoch returned by `acquire` survives power loss and stays strictly below every later returned epoch for the same physical root and key.
 Check: `always` - Witness by `(physical_root_identity, module_id, backend, scope_key)`; after each acknowledged acquisition and crash-image recovery, assert `always(reacquired_epoch > acknowledged_epoch)`. This checks the durability promise at the acknowledgement boundary.
-Fault/timing angle: Power loss after an epoch write but before its data reaches stable storage. A fresh file is created with epoch zero synced before its name stands and its directory synced after, so a loss there leaves epoch zero or the written epoch, never a file of no bytes.
+Fault/timing angle: Power loss after an epoch write but before its data reaches stable storage. A fresh file is created with epoch zero synced before its name stands and, on Unix, its directory synced after, so a loss there leaves epoch zero or the written epoch, never a file of no bytes. The parent of a lease root that the acquisition created is not synced.
 Required faults and enabling state: A first-ever acquisition to exercise directory-entry durability, a later acquisition to exercise content durability, and volatile-cache loss rather than process death alone.
 Confidence: high - [evidence](evidence/returned-epoch-is-crash-durable.md). High that no sync follows an acquisition's epoch write. `persist_epoch` calls `Write::flush`, which is not a durability barrier, and `open_lease_file` syncs only the epoch zero it publishes and the directory, so no power-loss durability claim follows for a returned epoch.
 Existing check: `epoch_persists_across_store_instances`; status **unaudited**.
@@ -146,7 +146,7 @@ Required faults and enabling state: Place malformed content in the exact derived
 Confidence: high - [evidence](evidence/invalid-epoch-fails-closed.md). High for the exercised input classes. `read_epoch` accepts only 1-20 ASCII digits in `u64` range.
 Existing check: `invalid_epoch_states_fail_closed` asserts exact `LeaseError::Io(InvalidData)` classification and unchanged bytes for twelve malformed bodies, and epoch zero with unchanged bytes for an empty body under shared acquisition; status **audited** at U2 before the shared case changed.
 Impact: Silent reset to epoch 1 reissues old fence tokens.
-Open questions: None. for the current format. Empty content is recoverable only through `acquire_above` with an authoritative floor.
+Open questions: None. for the current format. Empty content is recoverable only through `acquire_above`, with an authoritative floor or by a caller that writes nothing under the returned epoch before it re-acquires above its fence or removes the resource.
 
 ### failed-acquire-preserves-prior-epoch
 
@@ -175,8 +175,8 @@ Guarantee: Distinct `LeaseKey` values produce distinct identity strings, and a f
 Check: `always` - Inside the crate, `always(k1 == k2 || lease_path(k1) != lease_path(k2))` for generated and adversarial pairs, where a key that carries the separator is rejected before it reaches a path. The file stores no identity, so collision detection by stored-key verification is a design follow-up, not an available check.
 Fault/timing angle: No timing fault is needed. A field containing `U+001F` would make the tuple encoding ambiguous; `LeaseKey::identity` refuses such a field with a panic. FNV-1a-64 has no collision handling.
 Required faults and enabling state: Construct keys containing the separator in different fields. A targeted FNV collision is a separate enabling state whose practical cost remains open.
-Confidence: high - [evidence](evidence/distinct-lease-keys-do-not-alias.md). High that the separator is rejected in every field (`LeaseKey::identity` (`crates/lease/src/lib.rs:632-647`)); high that collision handling is absent; low on practical targeted-FNV cost.
-Existing check: `distinct_identity_axes_do_not_conflict` covers distinct scope, module, and backend axes; `separator_in_a_key_field_fails_closed_instead_of_aliasing` (`crates/lease/src/lib.rs:2170-2190`) covers the separator in each field; status **unaudited**.
+Confidence: high - [evidence](evidence/distinct-lease-keys-do-not-alias.md). High that the separator is rejected in every field (`LeaseKey::identity` (`crates/lease/src/lib.rs:642-657`)); high that collision handling is absent; low on practical targeted-FNV cost.
+Existing check: `distinct_identity_axes_do_not_conflict` covers distinct scope, module, and backend axes; `separator_in_a_key_field_fails_closed_instead_of_aliasing` (`crates/lease/src/lib.rs:2205-2225`) covers the separator in each field; status **unaudited**.
 Impact: Unrelated stores falsely contend and share one epoch sequence.
 Open questions:
 
@@ -209,7 +209,7 @@ Guarantee: Shared acquisition over an existing valid lease file does not change 
 Check: `always` - For existing files, `always(epoch_bytes_after_shared_acquire == epoch_bytes_before_shared_acquire)`. For first creation, assert canonical zero and require the first exclusive acquisition to return one.
 Fault/timing angle: Concurrent shared holders matter because a future refactor that writes metadata into the file can create lost updates or consume fence values.
 Required faults and enabling state: A nonzero writer epoch and at least two simultaneous shared holders in the same history; no injected fault is required.
-Confidence: high - [evidence](evidence/shared-acquisition-is-epoch-neutral.md). High on local tests. `open_lease_file` initializes canonical zero before publication; every shared acquirer then uses only `File::try_lock_shared` and `read_epoch`.
+Confidence: high - [evidence](evidence/shared-acquisition-is-epoch-neutral.md). High on local tests. `open_lease_file` initializes canonical zero before publication; every shared acquirer then uses only `File::try_lock_shared` and `read_epoch_or`, which reads an empty file as epoch zero.
 Existing check: `shared_first_initializes_canonical_zero`, `concurrent_shared_first_acquisitions_coexist`, and `shared_acquisition_does_not_bump_the_write_epoch`; status **unaudited**.
 Impact: Readers consuming writer epochs can prematurely fence legitimate writers.
 Open questions: None. This record is explicitly limited to epoch bytes; metadata effects are covered by permission and failed-acquisition records.
@@ -217,9 +217,9 @@ Open questions: None. This record is explicitly limited to epoch bytes; metadata
 ### shared-epoch-never-authorizes-write
 
 Type: safety
-Reachability: default-production - no production caller in this workspace uses `acquire_shared`; the property binds any consumer that does.
+Reachability: default-production - `open_sqlite` holds a shared acquisition for its inspection; the property binds every consumer.
 Status: active
-Exercised: not yet - No in-repo production caller uses `acquire_shared`.
+Exercised: not yet - the one in-repo production caller, `open_sqlite`, drops the guard without reading its epoch.
 Guarantee: An epoch obtained from a shared handle is never used to authorize or stamp a durable write.
 Check: `always` - No runtime mode check exists because `HeldFileLease` exposes no mode. The available check is source-level: `always(no value returned by acquire_shared reaches a durable write fence or stamp)` across every consumer. If the interface later carries mode, add `always(guard.mode == Exclusive)` at every write-fence boundary.
 Fault/timing angle: No fault is needed. Both acquisition methods return `HeldFileLease`, while shared guards report the incumbent writer epoch.
@@ -344,7 +344,7 @@ Check: `always` - Expand the checked-in vectors to representative keys, includin
 Fault/timing angle: Changing field order, separator, hash, suffix, or normalization while old and new processes overlap.
 Required faults and enabling state: Two versions running concurrently against one lease root, including rolling restart and rollback.
 Confidence: high - [evidence](evidence/lease-path-format-is-version-stable.md). High that `FileLeaseStore::lease_path` is a de facto persisted protocol. Crate version `0.3.0` changes only the source API; the path and 0.2 state format remain unchanged, and compatibility remains a manual convention rather than an automated gate.
-Existing check: `identity_hash_derivation_is_stable` pins one identity and filename hash; `lease_path_vectors_are_version_stable` pins six sample-key vectors, with digests computed by an independent FNV-1a implementation, and the created filename; status **audited** at U2. The PostgreSQL `advisory_key_derivation_is_stable` vector belongs to the PostgreSQL backend in the shared-crate source repository at `89abb40`.
+Existing check: `lease_path_vectors_are_version_stable` pins six sample-key vectors, with digests computed by an independent FNV-1a implementation, and the created filename; status **audited** at U2. The PostgreSQL `advisory_key_derivation_is_stable` vector belongs to the PostgreSQL backend in the shared-crate source repository at `89abb40`.
 Impact: Old and new binaries lock different files and can both write.
 Open questions:
 

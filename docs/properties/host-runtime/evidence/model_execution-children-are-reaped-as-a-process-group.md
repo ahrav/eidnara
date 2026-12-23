@@ -56,7 +56,10 @@ boot (`:1501-1504`), skips records whose owner is alive with the recorded start
 time (`:1505-1507`), treats a zombie owner as dead (`:1280-1282`), decides
 group liveness by leader PID and start time or by surviving members
 (`:1508-1518`), sends `KILL` to the group (`:1521`), and waits for the group to
-empty before removing the record (`:1530-1536`).
+empty before removing the record (`:1530-1536`). `sweep_record` also removes a record of
+no bytes with no signal, since `GroupRecord::record` syncs a record before its rename and
+only a power cut before that order stood could leave one; the tests are in
+`tests/group_record_power_cut.rs`.
 
 Existing checks, verified, all in the `harness = false` binary
 (`Cargo.toml:36-38`) which CI runs via `cargo test --workspace --all-targets`
