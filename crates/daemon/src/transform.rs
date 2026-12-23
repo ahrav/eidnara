@@ -6123,8 +6123,9 @@ fn scheduler_config(execute_threshold_percentage: f64) -> SchedulerConfig {
 /// [`put_back_payloads`] undoes the swap once the answer is built, so the commit redacts the text
 /// itself and records what it found.
 ///
-/// A payload past the store's bound stays: the redactor would replace it whole, and the commit
-/// refuses it.
+/// A payload past the store's bound stays, for the commit refuses it. So does one whose scan fails:
+/// the store keeps a placeholder for all of it, and what stands beside the text that the scanner
+/// could not read, the history in m0 before all, is not to be lost on this pass as well.
 fn swap_in_stored_payloads(core: &mut CoreState, loaded: &CoreState) -> Vec<(String, String)> {
     // A pass that froze text stepped the version.
     if core.version == loaded.version {
@@ -6142,9 +6143,12 @@ fn swap_in_stored_payloads(core: &mut CoreState, loaded: &CoreState) -> Vec<(Str
         {
             continue;
         }
-        let stored = context_core::redaction::redact_durable_text(&unit.frozen_payload).text;
-        if stored != unit.frozen_payload {
-            let payload = std::mem::replace(&mut unit.frozen_payload, stored);
+        let Ok(stored) = context_core::redaction::try_redact_durable_text(&unit.frozen_payload)
+        else {
+            continue;
+        };
+        if stored.text != unit.frozen_payload {
+            let payload = std::mem::replace(&mut unit.frozen_payload, stored.text);
             composed.push((unit.key.clone(), payload));
         }
     }
@@ -28276,6 +28280,19 @@ pub(crate) mod tests {
         }
         // The redactor would rewrite this as well. No unit holds it, so it is served as written.
         const LIVE: &str = "go on: api_key=second-value";
+        assert_ne!(
+            context_core::redaction::redact_durable_text(LIVE).text,
+            LIVE
+        );
+        // Reasoning behind a text is taken out of every assistant message but the newest.
+        let mut older = assistant_form("older", 1, &["before"]);
+        older
+            .ck
+            .content_mut()
+            .push(wire::WireBlock::bare(wire::BlockKind::Reasoning {
+                text: "a thought".to_string(),
+                signature: Some("sig-older".to_string()),
+            }));
         let cases = |line: &str| {
             let case = |name, messages| Case {
                 name,
@@ -28301,12 +28318,13 @@ pub(crate) mod tests {
                     eidnara_folds: false,
                     ..case("document in the additive m0", vec![tail()])
                 },
-                // This profile decides on the reply's trailing blank and builds the answer once more.
+                // This profile takes the older reasoning out and decides on the reply's trailing
+                // blank, and builds the answer once more for each.
                 Case {
                     opencode: true,
                     ..case(
                         "document in an m0 that is built again",
-                        vec![assistant_form("reply", 2, &["done"]), tail()],
+                        vec![older.clone(), assistant_form("reply", 2, &["done"]), tail()],
                     )
                 },
                 Case {
@@ -28387,14 +28405,17 @@ pub(crate) mod tests {
                 let freezing = transform(&store, &request, &ctx).unwrap();
                 assert_ne!(freezing.action, "SOFT+", "{}", case.name);
                 let units = store.load("ses").unwrap().core.frozen_units;
-                assert_eq!(
-                    units
-                        .iter()
-                        .any(|unit| unit.key == "strip:trailing_blank_strip:reply"),
-                    case.opencode,
-                    "{}",
-                    case.name
-                );
+                for key in [
+                    "strip:merged_reasoning:older",
+                    "strip:trailing_blank_strip:reply",
+                ] {
+                    assert_eq!(
+                        units.iter().any(|unit| unit.key == key),
+                        case.opencode,
+                        "{}: {key}",
+                        case.name
+                    );
+                }
                 let found: i64 = store
                     .with_conn_for_test(|conn| {
                         conn.query_row(
@@ -28431,25 +28452,58 @@ pub(crate) mod tests {
     /// A later fold renders m0 anew under the key that the store has already.
     #[test]
     fn an_m0_that_is_rendered_again_is_served_as_the_store_keeps_it() {
+        for eidnara_folds in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let document = dir.path().join("ARCHITECTURE.md");
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 0);
+            ctx.fold_authority.eidnara_folds = eidnara_folds;
+            let request = |cfg: &str| req("ses", cfg, vec![item("tail", 1, "go on")]);
+            std::fs::write(&document, "# Setup\n\nplain\n").unwrap();
+            assert_eq!(
+                transform(&store, &request("cfg0"), &ctx).unwrap().action,
+                "HARD"
+            );
+
+            std::fs::write(&document, "# Setup\n\npassword=hunter-two\n").unwrap();
+            let again = transform(&store, &request("cfg1"), &ctx).unwrap();
+            assert_eq!((again.action.as_str(), again.committed), ("HARD", true));
+            let served = served_bytes(&again);
+            assert!(served.contains("password=<REDACTED:password>"), "{served}");
+            let replay = transform(&store, &request("cfg1"), &ctx).unwrap();
+            assert_eq!(replay.action, "SOFT+", "folds: {eidnara_folds}");
+            assert_eq!(served_bytes(&replay), served, "folds: {eidnara_folds}");
+        }
+    }
+
+    /// The scanner gives up on a match past its limit, and the store then keeps a placeholder for all
+    /// of m0. The pass that freezes it still serves the history that stands beside the match.
+    #[test]
+    fn an_m0_that_the_scanner_cannot_read_is_served_as_composed_on_the_pass_that_freezes_it() {
         let dir = tempfile::tempdir().unwrap();
         let store = store(dir.path());
-        let document = dir.path().join("ARCHITECTURE.md");
+        let document = format!("key={}\n", "a".repeat(33 * 1024));
+        assert!(context_core::redaction::try_redact_durable_text(&document).is_err());
+        std::fs::write(dir.path().join("ARCHITECTURE.md"), &document).unwrap();
+        store
+            .replace_history_segments("ses", &[comp(1, 1, 1, "a", "SUMMARY")])
+            .unwrap();
         let ctx = pctx("git:proj", dir.path().to_str().unwrap(), 0);
-        let request = |cfg: &str| req("ses", cfg, vec![item("tail", 1, "go on")]);
-        std::fs::write(&document, "# Setup\n\nplain\n").unwrap();
-        assert_eq!(
-            transform(&store, &request("cfg0"), &ctx).unwrap().action,
-            "HARD"
+        let request = req(
+            "ses",
+            "cfg0",
+            vec![item("a", 1, "raw"), item("tail", 2, "go on")],
         );
-
-        std::fs::write(&document, "# Setup\n\npassword=hunter-two\n").unwrap();
-        let again = transform(&store, &request("cfg1"), &ctx).unwrap();
-        assert_eq!((again.action.as_str(), again.committed), ("HARD", true));
-        let served = served_bytes(&again);
-        assert!(served.contains("password=<REDACTED:password>"), "{served}");
-        let replay = transform(&store, &request("cfg1"), &ctx).unwrap();
-        assert_eq!(replay.action, "SOFT+");
-        assert_eq!(served_bytes(&replay), served);
+        let freezing = transform(&store, &request, &ctx).unwrap();
+        assert_eq!(
+            (freezing.action.as_str(), freezing.committed),
+            ("HARD", true)
+        );
+        let served = served_bytes(&freezing);
+        assert!(served.contains("SUMMARY") && served.contains(document.trim_end()));
+        let units = store.load("ses").unwrap().core.frozen_units;
+        let m0 = units.iter().find(|unit| unit.key == "m0").unwrap();
+        assert_eq!(m0.frozen_payload, "<REDACTED:secret>");
     }
 
     /// The todo pair is frozen in the metadata and in no unit, and the commit redacts it there.
@@ -28459,30 +28513,73 @@ pub(crate) mod tests {
             ("passage=hunter-two", "passage=hunter-two"),
             ("password=hunter-two", "password=<REDACTED:password>"),
         ] {
-            let dir = tempfile::tempdir().unwrap();
-            let store = store(dir.path());
-            store
-                .replace_history_segments("ses", &[comp(1, 1, 1, "a", "SUMMARY")])
-                .unwrap();
-            let todos = json!([{ "content": task, "status": "pending", "priority": "high" }]);
-            let request = req(
-                "ses",
-                "cfg0",
-                vec![item("a", 1, "raw"), todowrite_call("todo", 2, todos)],
-            );
-            let freezing = run(&store, &request, &spine());
-            assert_eq!(freezing.action, "HARD", "{task}");
-            let replay = run(&store, &request, &spine());
-            assert_eq!(replay.action, "SOFT+", "{task}");
+            // The pair stands behind the message that wrote the list, or, where the same fold covers
+            // that one, ahead of the tail.
+            for (covered, mid) in [(1, "a"), (2, "todo")] {
+                let dir = tempfile::tempdir().unwrap();
+                let store = store(dir.path());
+                store
+                    .replace_history_segments("ses", &[comp(1, 1, covered, mid, "SUMMARY")])
+                    .unwrap();
+                let todos = json!([{ "content": task, "status": "pending", "priority": "high" }]);
+                let request = req(
+                    "ses",
+                    "cfg0",
+                    vec![
+                        item("a", 1, "raw"),
+                        todowrite_call("todo", 2, todos),
+                        item("tail", 3, "go on"),
+                    ],
+                );
+                let freezing = run(&store, &request, &spine());
+                assert_eq!(freezing.action, "HARD", "{task}, {mid}");
+                let frozen = store.load("ses").unwrap().meta.synthetic_todo.unwrap();
+                assert_eq!(
+                    frozen.anchor_mid.as_deref(),
+                    (covered == 1).then_some("todo")
+                );
+                let replay = run(&store, &request, &spine());
+                assert_eq!(replay.action, "SOFT+", "{task}, {mid}");
 
-            let pair = synthetic_todo_pair_bytes(&freezing);
-            assert_eq!(pair, synthetic_todo_pair_bytes(&replay), "{task}");
-            for message in [&pair.0, &pair.1] {
-                let text = String::from_utf8_lossy(message);
-                assert!(text.contains(stored), "{task}: {text}");
-                assert_eq!(text.contains("hunter-two"), task == stored, "{text}");
+                let pair = synthetic_todo_pair_bytes(&freezing);
+                assert_eq!(pair, synthetic_todo_pair_bytes(&replay), "{task}, {mid}");
+                for message in [&pair.0, &pair.1] {
+                    let text = String::from_utf8_lossy(message);
+                    assert!(text.contains(stored), "{task}, {mid}: {text}");
+                    assert_eq!(text.contains("hunter-two"), task == stored, "{text}");
+                }
             }
         }
+    }
+
+    /// The scan rewrites an id that reads like a secret, and no message of the request has the id
+    /// that it writes. A newest reply that is not finished is the one whose id no other row refuses.
+    #[test]
+    fn a_todo_pair_stands_behind_a_message_whose_id_the_scan_rewrites() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        store
+            .replace_history_segments("ses", &[comp(1, 1, 1, "a", "SUMMARY")])
+            .unwrap();
+        let mid = "password=hunter-two";
+        let todos = json!([{ "content": mid, "status": "pending", "priority": "high" }]);
+        let mut request = req(
+            "ses",
+            "cfg0",
+            vec![
+                item("a", 1, "raw"),
+                todowrite_call("todo", 2, todos),
+                item("ask", 3, "go on"),
+                assistant_form(mid, 4, &["working"]),
+            ],
+        );
+        request.mid_turn = true;
+        let freezing = run(&store, &request, &spine());
+        assert_eq!(freezing.action, "HARD");
+        let pair = synthetic_todo_index(&freezing);
+        assert_eq!(pair, message_index(&freezing, mid) + 1);
+        let text = serde_json::to_string(&freezing.messages()[pair]).unwrap();
+        assert!(text.contains("password=<REDACTED:password>"), "{text}");
     }
 
     /// A text that is tagged and compressed on the pass that folds is raw until the commit. The
@@ -28510,13 +28607,19 @@ pub(crate) mod tests {
         store
             .replace_history_segments(session, &[comp(1, 1, 1, "anchor", "covered")])
             .unwrap();
-        assert_eq!(run(&store, &request, &spine()).action, "HARD");
+        let freezing = run(&store, &request, &spine());
+        assert_eq!(freezing.action, "HARD");
 
         let units = stored_terse_text_compression_units(&store, session);
         let unit = units
             .iter()
             .find(|unit| unit.key == "cav:old#0")
             .expect("the fold compresses the text it has just tagged");
+        let served = &freezing.messages()[message_index(&freezing, "old")];
+        assert_eq!(
+            first_block_text(&served.content()[0]),
+            Some(unit.frozen_payload.as_str())
+        );
         assert!(
             unit.frozen_payload
                 .starts_with("U: password=<REDACTED:password>\n"),

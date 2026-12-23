@@ -6482,14 +6482,18 @@ pub fn synthetic_todo_pair_within_bounds(pair: &FrozenSyntheticTodoPair) -> bool
         .is_some_and(|stored| stored <= MAX_SYNTHETIC_TODO_PAIR_BYTES)
 }
 
-/// `pair` in the redacted form the metadata scan stores it in, or `None` when that scan refuses it.
+/// `pair` with its messages in the redacted form the metadata scan stores them in, or `None` when
+/// that scan refuses it. The anchor stays as composed, for the request holds that message under the
+/// id it was sent with.
 pub fn stored_synthetic_todo_pair(
     pair: &FrozenSyntheticTodoPair,
 ) -> Option<FrozenSyntheticTodoPair> {
     let json = serde_json::to_string(pair).ok()?;
     let stored =
         prepare_json_content_with(&json, JsonScanPolicy::DurablePreserveIdentities).ok()?;
-    serde_json::from_str(&stored).ok()
+    let mut stored: FrozenSyntheticTodoPair = serde_json::from_str(&stored).ok()?;
+    stored.anchor_mid.clone_from(&pair.anchor_mid);
+    Some(stored)
 }
 
 /// The longer of the forms the durable and transaction metadata scans store `json` as.
