@@ -689,9 +689,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         /**
          * The events an entry took by its text beside another candidate or under the loss mark,
          * whose dropped event counts as one: the taker may hold the event of a later entry that
-         * stores the same text. A settle drops them as it drops the waiting; the oldest goes past
-         * `MAX_WAITING_INPUTS`. An event taken by age is kept with them, with no `takenSeq`: the
-         * taker may be an entry no input preceded, and the event that of a later entry.
+         * stores the same text. A settle drops them as it drops the waiting. An event taken by age
+         * is kept with them, with no `takenSeq`: the taker may be an entry no input preceded, and
+         * the event that of a later entry. `MAX_WAITING_INPUTS` of each of the two kinds are kept,
+         * and past it the oldest of the kind goes.
          */
         spent: TypingEvent[];
     }
@@ -1171,9 +1172,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             typing.waiting.splice(typing.waiting.indexOf(input), 1);
             offers.set(entry, input.typed ? input.text : null);
         };
+        // The events taken by age have a bound of their own, so that no take by age drops an
+        // event taken by its text: the oldest kept event of the same kind goes.
         const keep = (input: TypingEvent) => {
+            const aged = input.takenSeq === undefined;
+            const alike = typing.spent.filter((kept) => (kept.takenSeq === undefined) === aged);
+            if (alike.length >= MAX_WAITING_INPUTS)
+                typing.spent.splice(typing.spent.indexOf(alike[0] as TypingEvent), 1);
             typing.spent.push(input);
-            if (typing.spent.length > MAX_WAITING_INPUTS) typing.spent.shift();
         };
         for (const entry of users) {
             const text = storedText(entry);

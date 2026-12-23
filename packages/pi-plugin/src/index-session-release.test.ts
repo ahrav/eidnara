@@ -898,6 +898,20 @@ describe("Pi daemon transport across runtime teardown", () => {
         Object.fromEntries(
             LINES.slice(from, to).map((text, offset) => [`line-${from + offset}`, text]),
         );
+    /**
+     * `count` templates typed one at a time from `from` on, each entry read at a model call of
+     * its own while its one event waits: each takes that event by age.
+     */
+    const templatesInTurn = (count: number, from: number) =>
+        Array.from({ length: count }, (_, index): PairingStep[] => [
+            typedAt(from + 3 * index, `/t${index}`),
+            stored(`t${index}`, body(`/t${index}`), from + 3 * index + 1, from + 3 * index + 2),
+            CHECKPOINT,
+        ]).flat();
+    const ownTemplates = (count: number) =>
+        Object.fromEntries(
+            Array.from({ length: count }, (_, index) => [`t${index}`, `/t${index}`]),
+        );
 
     const PAIRING_ROWS: PairingRow[] = [
         {
@@ -2572,6 +2586,44 @@ describe("Pi daemon transport across runtime teardown", () => {
             ],
             offers: { start: "Start.", x: null, c: null, before: "Stamped before the two inputs." },
             unpaired: ["before"],
+        },
+        // The offer of `behind-0` is the limit of the bound on the events taken by age: the 65th
+        // drops the first of them, and no event taken by its text, and an entry behind the first
+        // is no longer told from one with no event.
+        {
+            row: "budget",
+            order: "row delayed through its first settle, then 65 templates each read alone with its one event and two plain prompts prepared at once, then the extension's message with its first stamp and two entries no input preceded, stamped behind the first and the second template's input",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Summarize the open issues.", "extension"),
+                stored("b", "Summarize the open issues.", 13, 14),
+                CHECKPOINT,
+                SETTLE,
+                ...templatesInTurn(65, 20).slice(0, 1),
+                { start: 21 },
+                ...templatesInTurn(65, 20).slice(1),
+                typedAt(280, "Prompt a."),
+                typedAt(281, "Prompt b."),
+                stored("a", "Prompt a.", 282, 283),
+                stored("b2", "Prompt b.", 284, 285),
+                CHECKPOINT,
+                stored("sent", "Summarize the open issues.", 12, 300),
+                stored("behind-0", "Appended behind the first.", 22, 301),
+                stored("behind-1", "Appended behind the second.", 25, 302),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: {
+                b: null,
+                ...ownTemplates(65),
+                a: "Prompt a.",
+                b2: "Prompt b.",
+                sent: null,
+                "behind-0": "Appended behind the first.",
+                "behind-1": null,
+            },
+            unpaired: ["behind-0"],
         },
     ];
 
