@@ -1,7 +1,7 @@
 # Eidnara CLI
 
 `@eidnara/cli` installs as the `eidnara` command. It configures the Eidnara
-plugin for OpenCode, Pi, and Oh My Pi (OMP), checks those configurations, and
+plugin for OpenCode and Pi, checks those configurations, and
 controls the shared `eidnara-host` daemon. It requires Node.js 24.15 or newer,
 the same floor as the plugins it bundles; `doctor --issue` reads the OpenCode
 session database through `node:sqlite`, which older Node releases lack or gate
@@ -22,8 +22,9 @@ eidnara --help
 
 `doctor` targets every installed harness by default. `setup` configures one
 harness per run: it uses the only installed harness, or asks which one when
-several are installed. Add `--harness opencode`, `--harness pi`, or
-`--harness omp` to either command to name the harness yourself.
+several are installed. Add `--harness opencode` or `--harness pi` to either
+command to name the harness yourself. Oh My Pi (OMP) is not supported in this
+release: `setup --harness omp` says so and changes nothing.
 
 ## Setup
 
@@ -49,24 +50,11 @@ writes:
   is. An `npm:@eidnara/pi` entry and one whose directory is gone are replaced:
   the package is not published to the npm registry, and Pi passes over a
   directory that is not there without a word.
-- OMP: the plugin enabled through `omp`. So that two context managers do not
-  run at once, setup turns off `compaction.enabled` while Eidnara compaction
-  is on and sets `memory.backend` to `off` while Eidnara memory is on, with
-  both modes read from the shared user config, each after you confirm it, and
-  leaves each as found otherwise. Declining either prompt stops setup before
-  it enables the plugin or writes the user config. Setup also stops before it
-  enables the plugin or runs `omp config set` when `PI_CONFIG_FILES` names any
-  file or `.omp/config.yml` exists in the current directory; its model
-  discovery runs `omp models --json` before that check. A project
-  `.omp/settings.json` is not among the files setup checks, so its values can
-  override the global write.
-- All three: the user configuration at
+- Both: the user configuration at
   `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc` with its `$schema` URL.
 
 Setup reads only local files and the harness binaries and makes no network requests
-itself. When OMP does not yet have `@eidnara/pi`, setup runs `omp plugin link`
-on the package installed beside the CLI, which links that directory into OMP and
-fetches nothing.
+itself.
 
 ## Doctor
 
@@ -97,14 +85,10 @@ configuration only, and what it repairs depends on the harness:
 - Pi: registers the installed `@eidnara/pi` package as setup does, where no
   entry loads it or an entry cannot be loaded, and writes a missing
   `eidnara.jsonc`, which names no setting.
-- OMP: enables the plugin when OMP has it installed but disabled, writes a
-  missing `eidnara.jsonc` in the same way, and turns off `compaction.enabled` while
-  Eidnara compaction is on and `memory.backend` while Eidnara memory is on.
-  `--force` leaves both as found on an OMP without a version or older than
-  17.1.7, under the same `PI_CONFIG_FILES` and `.omp/config.yml` check setup
-  uses, and when the plugin is not enabled with a verified extension manifest.
-  A plugin that is not installed is reported; `eidnara setup --harness omp`
-  links it.
+- OMP: repairs nothing. `doctor --harness omp` fails, since OMP is not supported
+  in this release. Where OMP's own compaction or memory is off, it names the
+  command that turns it on again, since a setup of an earlier release may have
+  turned it off.
 
 `doctor --issue` writes `eidnara-issue-*.md`,
 `eidnara-pi-issue-*.md`, or `eidnara-omp-issue-*.md` in the current directory

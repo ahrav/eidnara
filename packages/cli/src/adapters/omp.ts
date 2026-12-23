@@ -1,9 +1,8 @@
-import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import {
     detectOmpBinary,
     listOmpPlugins,
     OMP_PLUGIN_PACKAGE,
-    runOmpCommand,
+    OMP_UNSUPPORTED,
 } from "../lib/omp-helpers";
 import {
     getEidnaraLogPath,
@@ -11,7 +10,6 @@ import {
     getOmpPluginsLockPath,
     getSharedUserConfigPath,
 } from "../lib/paths";
-import { installedPiPackage } from "../lib/pi-helpers";
 import type { HarnessAdapter, HarnessConfigPaths, PluginEntryResult } from "./types";
 
 export class OmpAdapter implements HarnessAdapter {
@@ -43,115 +41,15 @@ export class OmpAdapter implements HarnessAdapter {
     }
 
     async ensurePluginEntry(): Promise<PluginEntryResult> {
-        const configPath = getOmpPluginsLockPath();
-        const omp = detectOmpBinary();
-        if (!omp) return this.errorResult(configPath, "OMP binary not found");
-        const plugins = listOmpPlugins(omp.path);
-        if (plugins === null) {
-            return this.errorResult(configPath, "`omp plugin list --json` failed");
-        }
-        const installed = plugins.find((plugin) => plugin.name === OMP_PLUGIN_PACKAGE);
-        if (installed?.enabled) {
-            return {
-                ok: true,
-                action: "already_present",
-                message: `${OMP_PLUGIN_PACKAGE} is already enabled in OMP.`,
-                configPath,
-            };
-        }
-        let args = ["plugin", "enable", OMP_PLUGIN_PACKAGE];
-        let originalRuntimeEnabled: boolean | undefined;
-        if (installed) {
-            originalRuntimeEnabled = this.readRuntimeEnabled(configPath);
-        } else {
-            // `omp plugin link` puts a link to the directory in place, enables it, and fetches nothing.
-            // `omp plugin uninstall` asks Bun, which does not know a linked package, so the undo is
-            // `omp plugin disable`, here and in the rollback of setup.
-            try {
-                args = ["plugin", "link", installedPiPackage()];
-            } catch (error) {
-                return this.errorResult(configPath, (error as Error).message);
-            }
-            originalRuntimeEnabled = false;
-        }
-        const result = runOmpCommand(omp.path, args, 120_000);
-        if (!result.ok) {
-            return this.errorResult(
-                configPath,
-                result.stderr || result.stdout || `omp ${args.join(" ")} failed`,
-            );
-        }
-        const after = listOmpPlugins(omp.path);
-        if (after?.some((plugin) => plugin.name === OMP_PLUGIN_PACKAGE && plugin.enabled)) {
-            return {
-                ok: true,
-                action: installed ? "updated" : "added",
-                message: `${installed ? "Enabled" : "Linked"} ${OMP_PLUGIN_PACKAGE} in OMP.`,
-                configPath,
-            };
-        }
-        // `listOmpPlugins` can fail after the command runs, so restore the
-        // recorded runtime state rather than infer global state from the
-        // project-effective list.
-        const problem =
-            after === null
-                ? `could not verify the plugin state after \`omp ${args.join(" ")}\` (\`omp plugin list --json\` failed)`
-                : `${OMP_PLUGIN_PACKAGE} is still disabled in the current project after \`omp ${args.join(" ")}\``;
-        if (originalRuntimeEnabled === undefined) {
-            return this.errorResult(
-                configPath,
-                `${problem}; the prior enable state could not be read from ${configPath}, so it was left as is. Check \`omp plugin list\` and run \`omp plugin disable ${OMP_PLUGIN_PACKAGE}\` if Eidnara must stay off.`,
-                { pluginMayBeActive: true },
-            );
-        }
-        const restoreAction = originalRuntimeEnabled ? "enable" : "disable";
-        const restore = runOmpCommand(
-            omp.path,
-            ["plugin", restoreAction, OMP_PLUGIN_PACKAGE],
-            120_000,
-        );
-        if (!restore.ok) {
-            return this.errorResult(
-                configPath,
-                `${problem}; restoring the prior plugin state failed (${restore.stderr || restore.stdout || "omp exited with an error"}). Run \`omp plugin ${restoreAction} ${OMP_PLUGIN_PACKAGE}\` by hand.`,
-                { pluginMayBeActive: true },
-            );
-        }
-        return this.errorResult(configPath, `${problem}; restored the prior plugin state.`);
+        return {
+            ok: false,
+            action: "error",
+            message: OMP_UNSUPPORTED,
+            configPath: getOmpPluginsLockPath(),
+        };
     }
 
     getLogPath(): string {
         return getEidnaraLogPath("pi");
-    }
-
-    private readRuntimeEnabled(configPath: string): boolean | undefined {
-        return readOmpRuntimeEnabled(configPath);
-    }
-
-    private errorResult(
-        configPath: string,
-        message: string,
-        options: { pluginMayBeActive?: boolean } = {},
-    ): PluginEntryResult {
-        return {
-            ok: false,
-            action: "error",
-            message: `Failed to configure OMP: ${message}`,
-            configPath,
-            ...(options.pluginMayBeActive ? { pluginMayBeActive: true } : {}),
-        };
-    }
-}
-
-/** The prior enable state from the plugins lock, or undefined when the lock is unreadable, non-regular, or silent. */
-export function readOmpRuntimeEnabled(lockPath: string): boolean | undefined {
-    try {
-        const lock = JSON.parse(readRegularFileSync(lockPath)) as {
-            plugins?: Record<string, { enabled?: unknown }>;
-        };
-        const enabled = lock.plugins?.[OMP_PLUGIN_PACKAGE]?.enabled;
-        return typeof enabled === "boolean" ? enabled : undefined;
-    } catch {
-        return undefined;
     }
 }

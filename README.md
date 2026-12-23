@@ -70,7 +70,7 @@ sessions, and a long session keeps working inside its context window.
 |---|---|---|
 | Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0 | `@eidnara/pi` | supported |
 | OpenCode 1.19.6 | `@eidnara/opencode` | supported |
-| Oh My Pi | `@eidnara/pi` | set up by `eidnara setup --harness omp` |
+| Oh My Pi | `@eidnara/pi` | not supported in this release |
 
 The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. Node.js 24.15 or newer is
 required.
@@ -204,24 +204,24 @@ What a fresh install does:
 
 1. Stop the harness processes, including an OpenCode server that `opencode attach` clients use. A harness reads
    the user config when its process loads the plugin.
-2. Set `"enabled": false` in the user config, which OpenCode, Pi, and OMP share: `eidnara/eidnara.jsonc`, or
+2. Set `"enabled": false` in the user config, which OpenCode and Pi share: `eidnara/eidnara.jsonc`, or
    `eidnara/eidnara.json` when no `.jsonc` exists, under `$XDG_CONFIG_HOME` when it is an absolute path and
    `$HOME/.config` otherwise. A user config that does not parse loads with `enabled` on. Once the setting loads,
-   `eidnara doctor --harness opencode` prints `Eidnara is disabled (enabled: false)`; for Pi and OMP,
+   `eidnara doctor --harness opencode` prints `Eidnara is disabled (enabled: false)`; for Pi,
    `eidnara doctor` reports whether the user config parses and loads.
 3. Restore the native settings you want back, as described below.
 4. Start the harness processes again and check what each host resolves.
 
-Disabling or removing Eidnara restores no native setting it changed, so the host's own compaction, and on OMP its own
-memory, can stay off until you set the value you want in the file that supplied it. Eidnara's setup, `eidnara doctor
---force`, or the OpenCode conflict dialog made these changes:
+Disabling or removing Eidnara restores no native setting it changed, so the host's own compaction can stay off until
+you set the value you want in the file that supplied it. Eidnara's setup, `eidnara doctor --force`, or the OpenCode
+conflict dialog made these changes:
 
 - OpenCode: `compaction.auto` and `compaction.prune` set to `false` while Eidnara compaction was on;
   `compaction.auto` set to `true` while Eidnara was on with its compaction off; and, while Eidnara was on, a
   `@tarquinen/opencode-dcp` plugin entry removed and `context-window-monitor`, `preemptive-compaction`, and
   `anthropic-context-window-limit-recovery` added to oh-my-opencode's `disabled_hooks`.
-- OMP: `compaction.enabled` set to `false` while Eidnara compaction was on, and `memory.backend` set to `off` while
-  Eidnara memory was on.
+- Oh My Pi: this release changes nothing there. `eidnara doctor --harness omp` names the commands that turn OMP's own
+  compaction and memory on again, where a setup of an earlier release turned them off.
 
 Then check the host's effective configuration with `opencode debug config` or `omp config get <key> --json`, run in
 the directory and environment the harness starts with, since environment overrides such as `OPENCODE_DISABLE_PRUNE`

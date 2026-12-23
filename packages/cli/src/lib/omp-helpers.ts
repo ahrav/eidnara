@@ -35,6 +35,10 @@ export interface OmpPluginInfo {
 
 export const OMP_PLUGIN_PACKAGE = "@eidnara/pi";
 
+/** OMP gives an extension only a part of what Pi exports, and the extension of this release takes names outside it. */
+export const OMP_UNSUPPORTED =
+    "Oh My Pi (OMP) is not supported in this release of Eidnara: OMP cannot load its extension.";
+
 const OMP_BINARY_ENV = "EIDNARA_OMP_BINARY";
 const BUN_BINARY_ENV = "EIDNARA_BUN_BINARY";
 
@@ -123,38 +127,6 @@ export function getOmpVersion(ompPath: string): string | null {
     // OMP prints `omp/X.Y.Z`; only a line that is nothing but that counts, so a
     // wrapper warning quoting another tool's version cannot pass as OMP's.
     return standaloneVersion(result.stdout || result.stderr, "omp/");
-}
-
-export function parseOmpModelsOutput(output: string): string[] {
-    try {
-        const parsed = JSON.parse(output) as { models?: unknown };
-        if (!Array.isArray(parsed.models)) return [];
-        const models = new Set<string>();
-        for (const entry of parsed.models) {
-            if (!entry || typeof entry !== "object") continue;
-            const value = entry as Record<string, unknown>;
-            if (typeof value.selector === "string" && value.selector.length > 0) {
-                models.add(value.selector);
-                continue;
-            }
-            if (
-                typeof value.provider === "string" &&
-                value.provider.length > 0 &&
-                typeof value.id === "string" &&
-                value.id.length > 0
-            ) {
-                models.add(`${value.provider}/${value.id}`);
-            }
-        }
-        return [...models];
-    } catch {
-        return [];
-    }
-}
-
-export function getOmpAvailableModels(ompPath: string): string[] {
-    const result = runOmpCommand(ompPath, ["models", "--json"], 30_000);
-    return result.ok ? parseOmpModelsOutput(result.stdout) : [];
 }
 
 export function listOmpPlugins(ompPath: string): OmpPluginInfo[] | null {

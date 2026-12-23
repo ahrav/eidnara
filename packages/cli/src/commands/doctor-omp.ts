@@ -1,47 +1,38 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, join, resolve } from "node:path";
+import { basename, join } from "node:path";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
-    resolveEidnaraProjectConfigPath,
 } from "@eidnara/opencode/config/config-paths";
 import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
-import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { loadPiConfig } from "@eidnara/pi/config";
-import { OmpAdapter } from "../adapters/omp";
-import type { PluginEntryResult } from "../adapters/types";
 import { collectPiHistorySummarizerDumps, collectPiRecentSessions } from "../lib/diagnostics-pi";
-import { displayedProjectPath, projectModeOverrides, readEidnaraModes } from "../lib/eidnara-modes";
+import { displayedProjectPath } from "../lib/eidnara-modes";
 import { writeNewFile } from "../lib/fs-utils";
 import { describeHistorySummarizerDumps } from "../lib/history_summarizer-dumps";
 import { capBodyToGithubLimit } from "../lib/issue-body";
-import { readJsoncLenient, writeEmptyUserConfig } from "../lib/jsonc-config";
+import { readJsoncLenient } from "../lib/jsonc-config";
 import {
     detectOmpBinary,
     getOmpSetting,
     getOmpVersion,
-    listOmpPlugins,
-    OMP_PLUGIN_PACKAGE,
+    OMP_UNSUPPORTED,
     type OmpBinaryInfo,
-    runOmpCommand,
 } from "../lib/omp-helpers";
 import {
     getEidnaraLogPath,
-    getOmpAgentDir,
     getOmpConfigPath,
     getOmpNonGlobalConfigSources,
     getOmpPackageDir,
     getOmpPluginsLockPath,
     getOmpSessionsRoot,
-    getSharedUserConfigPath,
     hasHomeDir,
 } from "../lib/paths";
 import { type PromptIO, promptIO } from "../lib/prompts";
 import { printableLine } from "../lib/terminal-text";
-import { compareVersionStrings } from "../lib/version";
 import {
     type DaemonStorageCheck,
     type DaemonStorageObservation,
@@ -49,26 +40,14 @@ import {
     observeDaemonStorage,
 } from "./daemon";
 
-const MIN_OMP_VERSION = "17.1.7";
 const LOADER_WARNING_MAX_LENGTH = 600;
 type Status = "pass" | "warn" | "fail" | "info";
 interface CheckResult {
     status: Status;
     message: string;
 }
-interface RepairPlan {
-    installPlugin: boolean;
-    disableCompaction: boolean;
-    disableMemory: boolean;
-    /** The `memory.backend` value a failed repair restores; set with `disableMemory`. */
-    priorMemoryBackend: string | null;
-    writeUserConfig: boolean;
-    /** False when OMP reports no version or one below the tested minimum; every OMP-side repair then stays off. */
-    hostSupported: boolean;
-}
 interface HealthReport {
     results: CheckResult[];
-    repairPlan: RepairPlan;
     pass: number;
     warn: number;
     fail: number;
@@ -76,18 +55,14 @@ interface HealthReport {
 interface DoctorDeps {
     prompts: PromptIO;
     detectOmpBinary: () => OmpBinaryInfo | null;
-    ensurePluginEntry: () => Promise<PluginEntryResult>;
     getOmpVersion: typeof getOmpVersion;
     getOmpSetting: typeof getOmpSetting;
-    listOmpPlugins: typeof listOmpPlugins;
-    runOmpCommand: typeof runOmpCommand;
     now: () => Date;
     execFileSync: typeof execFileSync;
     spawnSync: typeof spawnSync;
 }
 
 export interface RunOmpDoctorOptions {
-    force?: boolean;
     issue?: boolean;
     cwd?: string;
     prompts?: PromptIO;
@@ -98,11 +73,8 @@ export interface RunOmpDoctorOptions {
 const DEFAULT_DEPS: DoctorDeps = {
     prompts: promptIO,
     detectOmpBinary,
-    ensurePluginEntry: () => new OmpAdapter().ensurePluginEntry(),
     getOmpVersion,
     getOmpSetting,
-    listOmpPlugins,
-    runOmpCommand,
     now: () => new Date(),
     execFileSync,
     spawnSync,
@@ -133,23 +105,6 @@ function selfVersion(): string {
     return "unknown";
 }
 
-function pluginDeclaresOmp(path: string | undefined): boolean | null {
-    if (!path) return null;
-    try {
-        const pkg = JSON.parse(readRegularFileSync(join(path, "package.json"))) as {
-            omp?: { extensions?: unknown };
-            pi?: { extensions?: unknown };
-        };
-        const declares = (extensions: unknown) =>
-            Array.isArray(extensions) &&
-            extensions.length > 0 &&
-            extensions.every((entry) => typeof entry === "string" && entry.trim().length > 0);
-        return declares(pkg.omp?.extensions) || declares(pkg.pi?.extensions);
-    } catch {
-        return null;
-    }
-}
-
 async function runHealthChecks(options: {
     cwd: string;
     prompts: PromptIO;
@@ -158,144 +113,36 @@ async function runHealthChecks(options: {
     storage?: DaemonStorageCheck;
 }): Promise<HealthReport> {
     const results: CheckResult[] = [];
-    const repairPlan: RepairPlan = {
-        installPlugin: false,
-        disableCompaction: false,
-        disableMemory: false,
-        priorMemoryBackend: null,
-        writeUserConfig: false,
-        hostSupported: true,
-    };
-    // Looked for ahead of the read below, and again behind OMP's answers. A plan that was made while
-    // there was no file ends at the write, also where a file has appeared by the second look.
     const userConfigBase = eidnaraUserConfigBasePath();
-    if (userConfigBase !== undefined)
-        repairPlan.writeUserConfig = detectConfigFile(userConfigBase).format === "none";
-    const eidnara = readEidnaraModes(getSharedUserConfigPath());
-    // The project parse check below reports an `unreadable` project config as a failure.
-    if (
-        projectModeOverrides(resolveEidnaraProjectConfigPath(options.cwd), eidnara).kind ===
-        "memory-opt-out"
-    ) {
-        add(
-            results,
-            "warn",
-            "Project config overrides memory.enabled: false; OMP's native settings follow the shared config, so this project may run neither Eidnara memory nor the native memory manager.",
-        );
-    }
     const loaded = loadPiConfig({ cwd: options.cwd });
     // OMP's config root hangs off the home directory; without one the derived paths would be
-    // relative to the working directory, so they are neither compared, reported, nor scanned.
+    // relative to the working directory, so they are neither reported nor scanned.
     const ompPathsAvailable = hasHomeDir();
     const omp = options.deps.detectOmpBinary();
     if (!omp) {
         add(results, "fail", "OMP binary not found on PATH or in standard user bin directories");
     } else {
         const version = options.deps.getOmpVersion(omp.path);
-        if (!version) {
-            repairPlan.hostSupported = false;
-            add(results, "fail", `OMP at ${omp.path} could not report its version`);
-        } else if (compareVersionStrings(version, MIN_OMP_VERSION) < 0) {
-            repairPlan.hostSupported = false;
-            add(results, "fail", `OMP ${version} is older than tested minimum ${MIN_OMP_VERSION}`);
-        } else add(results, "pass", `OMP ${version} detected at ${omp.path}`);
-
-        const plugins = options.deps.listOmpPlugins(omp.path);
-        if (!plugins) {
-            add(results, "fail", "`omp plugin list --json` failed or returned invalid JSON");
-        } else {
-            const plugin = plugins.find((entry) => entry.name === OMP_PLUGIN_PACKAGE);
-            if (!plugin) {
-                // Setup links the package; `--force` repairs configuration only.
-                add(
-                    results,
-                    "fail",
-                    `${OMP_PLUGIN_PACKAGE} is not installed in OMP. Run \`eidnara setup --harness omp\`, then re-run doctor.`,
-                );
-            } else if (!plugin.enabled) {
-                add(results, "fail", `${OMP_PLUGIN_PACKAGE} is installed but disabled in OMP`);
-                repairPlan.installPlugin = true;
-            } else {
-                add(results, "pass", `${OMP_PLUGIN_PACKAGE} ${plugin.version} is enabled`);
-                const manifest = pluginDeclaresOmp(plugin.path);
-                if (manifest === true)
-                    add(results, "pass", "Plugin exposes an OMP/Pi extension manifest");
-                else if (manifest === false)
-                    add(results, "fail", "Installed plugin has no OMP/Pi extension manifest");
-                else add(results, "warn", "Could not inspect the installed plugin manifest");
-            }
-        }
-
-        const compaction = options.deps.getOmpSetting(omp.path, "compaction.enabled");
-        if (compaction === false) add(results, "pass", "OMP native compaction is disabled");
-        else if (compaction === true && !eidnara.compactionEnabled) {
-            add(
-                results,
-                "pass",
-                "OMP native compaction stays enabled because Eidnara compaction is off in the shared config",
-            );
-        } else if (compaction === true) {
-            add(results, "fail", "OMP native compaction is enabled and conflicts with Eidnara");
-            repairPlan.disableCompaction = true;
-        } else add(results, "fail", "Could not read OMP compaction.enabled");
-
-        const memory = options.deps.getOmpSetting(omp.path, "memory.backend");
-        if (memory === "off") add(results, "pass", "OMP automatic memory backend is disabled");
-        else if (typeof memory === "string" && !eidnara.memoryEnabled) {
-            add(
-                results,
-                "pass",
-                `OMP memory.backend=${memory} stays enabled because Eidnara memory is off in the shared config`,
-            );
-        } else if (typeof memory === "string") {
-            add(
-                results,
-                "fail",
-                `OMP memory.backend=${memory} duplicates Eidnara memory injection`,
-            );
-            repairPlan.disableMemory = true;
-            repairPlan.priorMemoryBackend = memory;
-        } else add(results, "fail", "Could not read OMP memory.backend");
-
-        const nonGlobalSources = getOmpNonGlobalConfigSources(options.cwd);
-        if (
-            nonGlobalSources.length > 0 &&
-            (repairPlan.disableCompaction || repairPlan.disableMemory)
-        ) {
+        if (!version) add(results, "fail", `OMP at ${omp.path} could not report its version`);
+        else add(results, "pass", `OMP ${version} detected at ${omp.path}`);
+        // Setup of an earlier release may have turned these off for the plugin; doctor names the way back and changes nothing.
+        if (options.deps.getOmpSetting(omp.path, "compaction.enabled") === false) {
             add(
                 results,
                 "warn",
-                "OMP project/overlay config owns effective conflicting settings; automatic global repair is disabled: " +
-                    nonGlobalSources.join(", "),
+                "OMP native compaction is off. If an earlier Eidnara setup turned it off, turn it on again with `omp config set compaction.enabled true`",
             );
         }
-
-        const reportedAgentDir = options.deps.runOmpCommand(omp.path, ["config", "path"], 10_000);
-        if (!ompPathsAvailable) {
+        if (options.deps.getOmpSetting(omp.path, "memory.backend") === "off") {
             add(
                 results,
-                "warn",
-                "Could not verify OMP active agent directory: no home directory to resolve the expected path",
+                "info",
+                "OMP automatic memory is off, as OMP has it by default. If you had it on ahead of an earlier Eidnara setup, set your backend again with `omp config set memory.backend <backend>`",
             );
-        } else if (!reportedAgentDir.ok) {
-            add(results, "warn", "Could not verify OMP active agent directory");
-        } else {
-            const reportedPath = resolve(reportedAgentDir.stdout);
-            const expectedPath = resolve(getOmpAgentDir());
-            if (reportedPath === expectedPath) {
-                add(results, "pass", `OMP agent directory resolved to ${getOmpAgentDir()}`);
-            } else {
-                add(
-                    results,
-                    "fail",
-                    `OMP reports agent directory ${reportedAgentDir.stdout}, but Eidnara resolved ${getOmpAgentDir()}`,
-                );
-            }
         }
     }
+    add(results, "fail", OMP_UNSUPPORTED);
 
-    // Both `.jsonc` and `.json` are loadable config files, and `.jsonc` wins
-    // when both exist, so a default `.jsonc` must not be written next to a `.json`.
     const projectConfig = detectConfigFile(eidnaraProjectConfigBasePath(options.cwd));
     if (userConfigBase === undefined) {
         // No absolute `HOME` or `XDG_CONFIG_HOME`: there is no user tier to check or create.
@@ -314,7 +161,6 @@ async function runHealthChecks(options: {
         if (detected.format === "none") {
             if (required) {
                 add(results, "warn", `No Eidnara user config at ${detected.path}`);
-                repairPlan.writeUserConfig = true;
             } else {
                 add(results, "info", `No project Eidnara config at ${detected.path}`);
             }
@@ -401,159 +247,10 @@ async function runHealthChecks(options: {
     if (!options.quiet) for (const result of results) printResult(options.prompts, result);
     return {
         results,
-        repairPlan,
         pass: results.filter((result) => result.status === "pass").length,
         warn: results.filter((result) => result.status === "warn").length,
         fail: results.filter((result) => result.status === "fail").length,
     };
-}
-
-interface RepairOutcome {
-    fixed: number;
-    /** Repairs that were attempted and did not take; the doctor exits non-zero when any did. */
-    failed: number;
-}
-
-async function repair(
-    plan: RepairPlan,
-    deps: DoctorDeps,
-    prompts: PromptIO,
-    cwd: string,
-): Promise<RepairOutcome> {
-    let fixed = 0;
-    let failed = 0;
-    const userConfigBase = eidnaraUserConfigBasePath();
-    const userConfig = userConfigBase === undefined ? null : detectConfigFile(userConfigBase);
-    if (plan.writeUserConfig && userConfig !== null) {
-        try {
-            if (userConfig.format !== "none") throw new Error("a file has appeared there");
-            writeEmptyUserConfig(userConfig.path);
-            prompts.log.success(`Wrote default Eidnara config to ${userConfig.path}`);
-            fixed += 1;
-        } catch (error) {
-            failed += 1;
-            prompts.log.error(
-                `Could not write default Eidnara config to ${userConfig.path}: ${error instanceof Error ? error.message : String(error)}. OMP's own settings stay as they are; run doctor again.`,
-            );
-            // The plan was made for a user without a configuration. The file that stands there now can
-            // turn Eidnara's memory off, and OMP's own must then stay on.
-            return { fixed, failed };
-        }
-    }
-    const omp = deps.detectOmpBinary();
-    if (!omp) return { fixed, failed };
-    // Enabling the plugin on an unverified host would run it beside both
-    // native managers, which stay on below.
-    if (!plan.hostSupported) {
-        if (plan.installPlugin || plan.disableCompaction || plan.disableMemory) {
-            prompts.log.error(
-                `Leaving ${OMP_PLUGIN_PACKAGE} and OMP native compaction and memory as they are: this OMP is missing a version or older than ${MIN_OMP_VERSION}, so the plugin may not run. Upgrade with \`omp update\` first.`,
-            );
-        }
-        return { fixed, failed };
-    }
-    const wantsManagersOff = plan.disableCompaction || plan.disableMemory;
-    // Global settings are unobservable under project or overlay config, so the
-    // manager repairs would be refused below; enabling the plugin first would
-    // then leave it running beside both native managers.
-    const nonGlobalSources = getOmpNonGlobalConfigSources(cwd);
-    if (wantsManagersOff && nonGlobalSources.length > 0) {
-        prompts.log.error(
-            `Leaving OMP as it is: effective settings include ${nonGlobalSources.join(", ")}, so the global compaction and memory settings cannot be changed safely`,
-        );
-        return { fixed, failed };
-    }
-    let enabledHere = false;
-    if (plan.installPlugin) {
-        // `pluginDeclaresOmp` returns `null` for a plugin without a readable
-        // manifest; only a verified manifest counts, so a `null` also blocks.
-        const installed = deps
-            .listOmpPlugins(omp.path)
-            ?.find((entry) => entry.name === OMP_PLUGIN_PACKAGE);
-        if (pluginDeclaresOmp(installed?.path) !== true) {
-            prompts.log.error(
-                `Leaving ${OMP_PLUGIN_PACKAGE} disabled: its install${installed ? ` at ${installed.path}` : ""} has no verifiable OMP/Pi extension manifest, so OMP would load a package that is not an extension`,
-            );
-            return { fixed, failed };
-        }
-        const result = await deps.ensurePluginEntry();
-        if (result.ok) {
-            prompts.log.success(result.message);
-            fixed += 1;
-            enabledHere = true;
-        } else prompts.log.error(result.message);
-    }
-    if (!wantsManagersOff) return { fixed, failed };
-    // A plugin enabled in this run beside a native manager that stayed on
-    // would run both after restart, so any later failure restores the prior
-    // disabled state.
-    const disablePluginAgain = (why: string): void => {
-        if (!enabledHere) return;
-        const rollback = deps.runOmpCommand(
-            omp.path,
-            ["plugin", "disable", OMP_PLUGIN_PACKAGE],
-            120_000,
-        );
-        if (rollback.ok) {
-            fixed -= 1;
-            prompts.log.warn(`Disabled ${OMP_PLUGIN_PACKAGE} again: ${why}`);
-        } else {
-            prompts.log.error(
-                `Could not disable ${OMP_PLUGIN_PACKAGE} after ${why} (${rollback.stderr || rollback.stdout || "omp exited with an error"}). Run \`omp plugin disable ${OMP_PLUGIN_PACKAGE}\` by hand.`,
-            );
-        }
-    };
-    // Turning off OMP's managers only makes sense once the plugin that
-    // replaces them is enabled and carries an extension manifest.
-    const plugin = deps
-        .listOmpPlugins(omp.path)
-        ?.find((entry) => entry.name === OMP_PLUGIN_PACKAGE);
-    if (plugin?.enabled !== true || pluginDeclaresOmp(plugin.path) !== true) {
-        prompts.log.error(
-            `Leaving OMP native compaction and memory on: ${OMP_PLUGIN_PACKAGE} is not enabled in OMP with a verified extension manifest, so nothing would replace them`,
-        );
-        disablePluginAgain("its enabled state could not be verified afterwards");
-        return { fixed, failed };
-    }
-    // Each mutation records the value that undoes it, so a later failure can
-    // restore every manager already turned off in this run.
-    const applied: Array<{ key: string; prior: string }> = [];
-    let failedKey: string | null = null;
-    for (const [enabled, key, value, prior] of [
-        [plan.disableCompaction, "compaction.enabled", "false", "true"],
-        [plan.disableMemory, "memory.backend", "off", plan.priorMemoryBackend],
-    ] as const) {
-        if (!enabled) continue;
-        const result = deps.runOmpCommand(omp.path, ["config", "set", key, value], 10_000);
-        if (result.ok) {
-            prompts.log.success(`Set OMP ${key}=${value}`);
-            fixed += 1;
-            if (prior !== null) applied.push({ key, prior });
-        } else {
-            failedKey = key;
-            prompts.log.error(result.stderr || `Could not set OMP ${key}`);
-            break;
-        }
-    }
-    if (failedKey === null) return { fixed, failed };
-    for (const { key, prior } of applied.reverse()) {
-        const restore = deps.runOmpCommand(omp.path, ["config", "set", key, prior], 10_000);
-        if (restore.ok) {
-            fixed -= 1;
-            prompts.log.warn(
-                `Restored OMP ${key}=${prior}: setting ${failedKey} failed afterwards`,
-            );
-        } else {
-            prompts.log.error(
-                `Could not restore OMP ${key}=${prior} after setting ${failedKey} failed (${restore.stderr || restore.stdout || "omp exited with an error"}). Run \`omp config set ${key} ${prior}\` by hand.`,
-            );
-        }
-    }
-    disablePluginAgain(
-        `OMP ${failedKey} could not be turned off, so leaving it enabled would run both`,
-    );
-
-    return { fixed, failed };
 }
 
 function timestamp(date: Date): string {
@@ -644,24 +341,7 @@ export async function runDoctor(options: RunOmpDoctorOptions = {}): Promise<numb
     if (options.issue) return runIssueFlow({ cwd, prompts, deps, storage });
 
     prompts.intro("Eidnara for Oh My Pi (OMP) Doctor");
-    const first = await runHealthChecks({ cwd, prompts, deps, storage });
-    prompts.log.message(`Summary: PASS ${first.pass} / WARN ${first.warn} / FAIL ${first.fail}`);
-    if (!options.force) return first.fail === 0 ? 0 : 1;
-    // With `--force`, a storage failure counts toward exit status 1; configuration failures or
-    // `repairPlan.writeUserConfig` trigger repair.
-    const configFailures = first.fail - (storage?.status === "fail" ? 1 : 0);
-    if (configFailures === 0 && !first.repairPlan.writeUserConfig) return first.fail === 0 ? 0 : 1;
-    const repaired = await repair(first.repairPlan, deps, prompts, cwd);
-    prompts.log.info(
-        repaired.failed > 0
-            ? `Applied ${repaired.fixed} repair(s), ${repaired.failed} failed; re-checking`
-            : `Applied ${repaired.fixed} repair(s); re-checking`,
-    );
-    const second = await runHealthChecks({ cwd, prompts, deps, storage });
-    prompts.log.message(`Summary: PASS ${second.pass} / WARN ${second.warn} / FAIL ${second.fail}`);
-    if (repaired.failed > 0) {
-        prompts.log.error("Doctor could not complete the requested repair");
-        return 1;
-    }
-    return second.fail === 0 ? 0 : 1;
+    const report = await runHealthChecks({ cwd, prompts, deps, storage });
+    prompts.log.message(`Summary: PASS ${report.pass} / WARN ${report.warn} / FAIL ${report.fail}`);
+    return report.fail === 0 ? 0 : 1;
 }
