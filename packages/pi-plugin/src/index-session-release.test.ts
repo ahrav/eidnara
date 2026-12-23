@@ -2653,6 +2653,31 @@ describe("Pi daemon transport across runtime teardown", () => {
             ],
             offers: { start: "Start.", a: "/a", b: "/b" },
         },
+        {
+            row: "released",
+            // The offer of `a` is a limit held for later, not the rule's aim: the count lets its
+            // marked event go between the passes of its own read, and it takes by age the one
+            // event left, that of the template typed behind it, whose entry is then offered
+            // nothing. The adapter cannot tell this order from row between.
+            order: "row stranded with a template typed ahead of the first template's stamp, its entry read behind the two",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/a"),
+                typedAt(22, "Prompt b."),
+                { queued: true },
+                stored("x", "Appended with no input.", 24, 26),
+                CHECKPOINT,
+                typedAt(27, "/c"),
+                stored("b", "Prompt b.", 28, 30),
+                stored("a", body("/a"), 29, 31),
+                CHECKPOINT,
+                stored("c", body("/c"), 32, 33),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", x: null, b: "Prompt b.", a: "/c", c: null },
+        },
     ];
 
     for (const row of [...PAIRING_ROWS, ...CLAUSE_ROWS])
