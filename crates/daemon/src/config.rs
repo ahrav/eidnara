@@ -6278,6 +6278,49 @@ mod interleaved_loads {
         }
     }
 
+    /// One root holds a document and seven hold none when a ninth root with a document is loaded. An entry without a document gives way to it, though the first root's is older, and both documents stand when their files break.
+    #[test]
+    fn a_root_with_a_document_takes_the_place_of_an_entry_without_one() {
+        let fixture = Fixture::new();
+        write_project(&fixture.root, MEMORY_OFF);
+        fixture.load(&fixture.root);
+        for index in 1..ADMITTED_PROJECT_CAPACITY {
+            fixture.load(&fixture.other_root.join(index.to_string()));
+        }
+        let ninth = fixture.other_root.join("ninth");
+        write_project(&ninth, r#"{ "execute_threshold_percentage": 80 }"#);
+        fixture.load(&ninth);
+
+        write_project(&fixture.root, BROKEN);
+        write_project(&ninth, BROKEN);
+        assert!(!fixture.load(&fixture.root).memory_enabled);
+        let config = fixture.load(&ninth);
+        assert_unresolved(&config);
+        assert_eq!(config.execute_threshold_percentage, 80.0);
+    }
+
+    /// One root with a document and eight without are loaded, one more than the cache holds, and the oldest entry without a document gives way. A first file that the authority check rejects then applies outside the authority blocks to that root, as to a root loaded for the first time, and does not apply to a root whose entry stands.
+    #[test]
+    fn a_rejected_first_file_applies_in_part_only_where_the_roots_entry_gave_way() {
+        let fixture = Fixture::new();
+        fixture.load(&fixture.root);
+        let unmapped: Vec<PathBuf> = (0..ADMITTED_PROJECT_CAPACITY)
+            .map(|index| fixture.other_root.join(index.to_string()))
+            .collect();
+        for root in &unmapped {
+            fixture.load(root);
+        }
+        for (root, threshold) in [(&unmapped[0], 80.0), (&unmapped[1], 65.0)] {
+            write_project(
+                root,
+                r#"{ "execute_threshold_percentage": 80, "history_summarizer": { "not_a_key": 1 } }"#,
+            );
+            let config = fixture.load(root);
+            assert_unresolved(&config);
+            assert_eq!(config.execute_threshold_percentage, threshold, "{root:?}");
+        }
+    }
+
     /// A root holds no project file, and a load of it leaves a memo of that state. A second load begins; the file is written for the first time and the second load reads it; the file is removed again; a third load finds no file and is served the memo of that state. The second load merges last. The reads were made in the order the loads began, and the last of them found no file. When a file that does not parse then stands at the path, the root should recover to no document. The cache answers 80: between loads in flight together a file wins over a missing one, also where the third load merges in full or a memo hit renews the admission's numbers.
     #[test]
     #[ignore = "a stated limit: a missing file has no change time, so a file removed beside loads in flight cannot be ordered behind its first writing, and the first writing wins"]
