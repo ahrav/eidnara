@@ -382,8 +382,8 @@ repository, on the evaluation host.
   Row 160 stays in the owner queue for a design note that records the statement's capture time with the memory
   at commit.
 - Choice: (a) The key is `statement_text`, the key the freeze-time copy link already uses: the stored text
-  without its `User stated: ` or `Assistant reported: ` label, edge whitespace, and closing `.` or `!` marks,
-  with case and inner whitespace kept. The lead rule (`is_same_statement`) and the delivery-class rule
+  without its `User stated: `, `Relayed text: ` or `Assistant reported: ` label, edge whitespace, and closing
+  `.` or `!` marks, with case and inner whitespace kept. The lead rule (`is_same_statement`) and the delivery-class rule
   (`native::matches_delivery_class`) of that link apply to every match. (b) A checked statement is a memory
   that names no `replaces` or `also_replaces` and holds no pasted block; one that names a `duplicate_of` row is
   checked once the duplicate rule writes it beside that row. Before the writer is taken, one read of the

@@ -571,15 +571,17 @@ describe("Pi daemon transport across runtime teardown", () => {
 
     /**
      * Loads the extension for the capture tests of typed input: `appendEntry` appends a custom
-     * entry to `branch` as Pi 1.10.0 does, and each registered command is kept by its name.
+     * entry to `branch` as Pi 1.10.0 does, under an id no earlier one had, and each registered
+     * command is kept by its name.
      */
     async function typingExtension(branch: unknown[], userConfig?: unknown) {
         const { registrations } = await registeredHandlers(userConfig);
         const pi = registrations.pi as unknown as Record<string, unknown>;
+        let written = 0;
         pi.appendEntry = (customType: string, data: unknown) =>
             branch.push({
                 type: "custom",
-                id: `custom-${branch.length}`,
+                id: `custom-${written++}`,
                 timestamp: new Date().toISOString(),
                 customType,
                 data,
@@ -642,6 +644,2190 @@ describe("Pi daemon transport across runtime teardown", () => {
             call.mockRestore();
         }
     }
+
+    /**
+     * A step of an order of Pi 1.10.0's events, at a time in milliseconds after the row's start:
+     * an `input` event, a run's `agent_start`, a change of Pi's queue, a user entry (its
+     * message's stamp, `NaN` for a message with none, and the entry's own time, `NaN` for a time
+     * that does not parse), a checkpoint (a model call's `context`), a run's settle (its
+     * `agent_end`, then `agent_settled`), the user's move to the session's root, which leaves
+     * the branch with no entry, or a record that an earlier runtime left on the branch for an
+     * entry.
+     */
+    type PairingStep =
+        | { input: string; at: number; source?: string }
+        | { start: number }
+        | { queued: boolean }
+        | { entry: string; text: string; stamp: number; at: number }
+        | { checkpoint: true }
+        | { settle: true }
+        | { root: true }
+        | { record: string; text: string };
+    const typedAt = (at: number, input: string, source?: string): PairingStep => ({
+        input,
+        at,
+        source,
+    });
+    const stored = (entry: string, text: string, stamp: number, at: number): PairingStep => ({
+        entry,
+        text,
+        stamp,
+        at,
+    });
+    const CHECKPOINT: PairingStep = { checkpoint: true };
+    const SETTLE: PairingStep = { settle: true };
+    const ROOT: PairingStep = { root: true };
+    /** A template's stored body: no typed line is a part of it. */
+    const body = (template: string) => `The body the template ${template} expands to.`;
+    /** The run a plain prompt `Start.` begins at 10 and checkpoints, its entry stamped at 11. */
+    const STARTED: PairingStep[] = [
+        typedAt(10, "Start."),
+        { start: 12 },
+        stored("start", "Start.", 11, 13),
+        CHECKPOINT,
+    ];
+    /**
+     * A plain prompt's run, read and settled, then the user's move to the session's root: the
+     * pairing's cursor names an entry the branch no longer holds.
+     */
+    const SWITCHED: PairingStep[] = [
+        typedAt(1, "Begin."),
+        { start: 2 },
+        stored("begin", "Begin.", 1, 3),
+        CHECKPOINT,
+        SETTLE,
+        ROOT,
+    ];
+
+    /**
+     * Drives `steps` through the extension's handlers, then ends the run once more so that a row
+     * with no settle reaches capture, and returns what each user entry was offered under the
+     * role `user` (`null` for nothing) and the data of every record written, those of a branch
+     * the user left among them. Every offer of one
+     * entry must be the same text: the early offer and the run's end send one. `checkpoints`
+     * holds, for each checkpoint in turn, the records on the branch as its handler returned, and
+     * what it then offered under the role `user`: a run that stops there sends and writes no more.
+     */
+    async function pairingOutcome(steps: readonly PairingStep[]) {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            let queued = false;
+            Object.assign(ctx, { hasPendingMessages: () => queued });
+            const base = Date.now() - 60_000;
+            const at = (offset: number) => base + offset;
+            const clocked = async (offset: number, fire: () => Promise<unknown>) => {
+                const clock = spyOn(Date, "now").mockReturnValue(at(offset));
+                try {
+                    await fire();
+                } finally {
+                    clock.mockRestore();
+                }
+            };
+            const left: unknown[] = [];
+            const records = () =>
+                [...left, ...branch].flatMap((entry) => {
+                    const { type, customType, data } = entry as {
+                        type: string;
+                        customType?: unknown;
+                        data?: unknown;
+                    };
+                    return type === "custom" ? [{ customType, data }] : [];
+                });
+            const checkpoints: Array<{ offered: Record<string, string>; records: unknown[] }> = [];
+            const users: string[] = [];
+            for (const step of steps) {
+                if ("input" in step) {
+                    const event = {
+                        type: "input",
+                        text: step.input,
+                        source: step.source ?? "interactive",
+                    };
+                    await clocked(step.at, () => handlerOf(registrations, "input")(event, ctx));
+                } else if ("start" in step) {
+                    await clocked(step.start, () =>
+                        handlerOf(registrations, "agent_start")({}, ctx),
+                    );
+                } else if ("queued" in step) {
+                    queued = step.queued;
+                } else if ("entry" in step) {
+                    users.push(step.entry);
+                    branch.push({
+                        type: "message",
+                        id: step.entry,
+                        timestamp: Number.isNaN(step.at)
+                            ? "not a time"
+                            : new Date(at(step.at)).toISOString(),
+                        message: {
+                            role: "user",
+                            content: [{ type: "text", text: step.text }],
+                            ...(Number.isNaN(step.stamp) ? {} : { timestamp: at(step.stamp) }),
+                        },
+                    });
+                } else if ("checkpoint" in step) {
+                    const sent = offered.length;
+                    await handlerOf(registrations, "context")(
+                        { type: "context", messages: [] },
+                        ctx,
+                    );
+                    const written = structuredClone(records());
+                    // The early offer starts as the handler returns and awaits no timer, so
+                    // one turn of the event loop sends it.
+                    await new Promise((resolve) => setTimeout(resolve, 0));
+                    const early = offered.slice(sent).filter(({ role }) => role === "user");
+                    checkpoints.push({
+                        offered: Object.fromEntries(early.map(({ id, text }) => [id, text])),
+                        records: written,
+                    });
+                } else if ("root" in step) {
+                    left.push(...branch.splice(0));
+                } else if ("record" in step) {
+                    branch.push({
+                        type: "custom",
+                        id: `earlier-${step.record}`,
+                        timestamp: new Date(base).toISOString(),
+                        customType: "eidnara-typed",
+                        data: { entry: step.record, text: step.text },
+                    });
+                } else {
+                    await handlerOf(registrations, "agent_end")({}, ctx);
+                    await handlerOf(registrations, "agent_settled")({}, ctx);
+                }
+            }
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            const offers = new Map<string, string | null>(users.map((id) => [id, null]));
+            for (const { id, role, text } of offered) {
+                if (role !== "user") continue;
+                const earlier = offers.get(id);
+                if (earlier !== null && earlier !== text)
+                    throw new Error(`${id} was offered ${earlier} and ${text}`);
+                offers.set(id, text);
+            }
+            return { offers: Object.fromEntries(offers), records: records(), checkpoints };
+        } finally {
+            call.mockRestore();
+        }
+    }
+
+    interface PairingRow {
+        row: string;
+        order: string;
+        steps: PairingStep[];
+        /** Each user entry's offer: its typed line, its stored text, or `null` for nothing. */
+        offers: Record<string, string | null>;
+        /** The entries no pairing takes: each is offered as stored, at the run's end alone. */
+        unpaired?: readonly string[];
+    }
+    /** The records a row's offers call for: one beside each entry not offered its stored text. */
+    function recordsOf({ steps, offers }: Pick<PairingRow, "steps" | "offers">) {
+        return steps.flatMap((step) => {
+            if (!("entry" in step)) return [];
+            const offer = offers[step.entry] ?? null;
+            if (offer === step.text) return [];
+            const data =
+                offer === null ? { entry: step.entry } : { entry: step.entry, text: offer };
+            return [{ customType: "eidnara-typed", data }];
+        });
+    }
+    /**
+     * What each checkpoint of a row sends and leaves: the line of each entry appended since the
+     * row's last checkpoint or settle, an entry that no pairing takes left out, and on the branch
+     * the record of every entry so far.
+     */
+    function checkpointsOf({ steps, offers, unpaired = [] }: PairingRow) {
+        let read = 0;
+        return steps.flatMap((step, index) => {
+            if (!("checkpoint" in step || "settle" in step)) return [];
+            const unread = steps.slice(read, index);
+            read = index;
+            if ("settle" in step) return [];
+            const offered = unread.flatMap((earlier) => {
+                if (!("entry" in earlier) || unpaired.includes(earlier.entry)) return [];
+                const offer = offers[earlier.entry] ?? null;
+                return offer === null ? [] : [[earlier.entry, offer]];
+            });
+            return [
+                {
+                    offered: Object.fromEntries(offered),
+                    records: recordsOf({ steps: steps.slice(0, index), offers }),
+                },
+            ];
+        });
+    }
+
+    /** Row 4: prompts A (typed at 10) and B (typed at 12) are prepared at once. */
+    function preparedTogether(
+        a: "plain" | "template",
+        b: "plain" | "template",
+        first: "a" | "b",
+        checkpoints: 1 | 2,
+        offers: { a: string | null; b: string | null },
+    ): PairingRow {
+        const prompt = (name: "a" | "b", kind: "plain" | "template") =>
+            kind === "plain"
+                ? { typed: `Prompt ${name}.`, text: `Prompt ${name}.` }
+                : { typed: `/${name}`, text: body(`/${name}`) };
+        const typed = { a: prompt("a", a), b: prompt("b", b) };
+        const second = first === "a" ? "b" : "a";
+        // The first entry starts the run; the other prompt, still in its handlers or its auth
+        // check, finds the run streaming and is queued into it.
+        const steps: PairingStep[] = [
+            typedAt(10, typed.a.typed),
+            typedAt(12, typed.b.typed),
+            { start: 15 },
+            stored(first, typed[first].text, 14, 16),
+            ...(checkpoints === 2 ? [CHECKPOINT] : []),
+            { queued: true },
+            stored(second, typed[second].text, 18, 20),
+            { queued: false },
+            CHECKPOINT,
+            SETTLE,
+        ];
+        return {
+            row: "4",
+            order: `${a} A and ${b} B in their handlers at once, ${first.toUpperCase()}'s entry first, ${checkpoints} checkpoint${checkpoints === 2 ? "s" : ""}`,
+            steps,
+            offers,
+        };
+    }
+
+    /** Row 6: plain steers typed during a run, `texts` in turn from 20 on, each queued at once. */
+    const steers = (texts: readonly string[], from = 20) =>
+        texts.map((text, index) => typedAt(from + index, text));
+    const LINES = Array.from({ length: 65 }, (_, index) => `Line ${index}.`);
+    /** Each line's entry, stamped when it was queued and delivered after the 65 inputs. */
+    const lineEntries = (from: number, to: number, checkpointEach = false) =>
+        LINES.slice(from, to).flatMap((text, offset) => [
+            stored(`line-${from + offset}`, text, 20 + from + offset, 200 + from + offset),
+            ...(checkpointEach ? [CHECKPOINT] : []),
+        ]);
+    const ownLines = (from: number, to: number) =>
+        Object.fromEntries(
+            LINES.slice(from, to).map((text, offset) => [`line-${from + offset}`, text]),
+        );
+    /**
+     * `count` templates typed one at a time from `from` on, each entry read at a model call of
+     * its own while its one event waits: each takes that event by age.
+     */
+    const templatesInTurn = (count: number, from: number) =>
+        Array.from({ length: count }, (_, index): PairingStep[] => [
+            typedAt(from + 3 * index, `/t${index}`),
+            stored(`t${index}`, body(`/t${index}`), from + 3 * index + 1, from + 3 * index + 2),
+            CHECKPOINT,
+        ]).flat();
+    const ownTemplates = (count: number) =>
+        Object.fromEntries(
+            Array.from({ length: count }, (_, index) => [`t${index}`, `/t${index}`]),
+        );
+
+    const PAIRING_ROWS: PairingRow[] = [
+        {
+            row: "1",
+            order: "a typed prompt",
+            steps: [...STARTED, SETTLE],
+            offers: { start: "Start." },
+        },
+        {
+            row: "2",
+            order: "a template",
+            steps: [
+                typedAt(10, "/release"),
+                { start: 12 },
+                stored("t", body("/release"), 11, 13),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: "/release" },
+        },
+        {
+            row: "8b",
+            order: "a plain line a later input handler transforms",
+            steps: [
+                typedAt(10, "Fix the build."),
+                { start: 12 },
+                stored("p", "Fix the build, and list each failing test.", 11, 13),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { p: "Fix the build." },
+        },
+        {
+            row: "3a",
+            order: "an input another handler consumed, ahead of a template's input",
+            steps: [
+                typedAt(10, "/handled"),
+                typedAt(20, "/release"),
+                { start: 22 },
+                stored("t", body("/release"), 21, 23),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: null },
+        },
+        {
+            row: "3b",
+            order: "an input another handler consumed during a run, ahead of a steered template",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/handled"),
+                typedAt(30, "/release"),
+                { queued: true },
+                stored("t", body("/release"), 31, 40),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", t: null },
+        },
+        {
+            row: "3c",
+            order: "an input another handler consumed, behind a template's input in its auth check",
+            steps: [
+                typedAt(10, "/release"),
+                typedAt(12, "/handled"),
+                { start: 16 },
+                stored("t", body("/release"), 14, 17),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: null },
+        },
+        {
+            row: "3d",
+            order: "an input another handler consumed during a run, behind a steered template's input",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/release"),
+                typedAt(22, "/handled"),
+                { queued: true },
+                stored("t", body("/release"), 24, 30),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", t: null },
+        },
+        {
+            row: "3e",
+            order: "a queued plain message cleared from Pi's queue, ahead of a steered template",
+            steps: [
+                ...STARTED,
+                typedAt(20, "Tag it."),
+                { queued: true },
+                { queued: false },
+                typedAt(30, "/release"),
+                { queued: true },
+                stored("t", body("/release"), 31, 40),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", t: null },
+        },
+        {
+            row: "3f",
+            order: "a queued template cleared from Pi's queue, ahead of a plain steer and a steered template",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/deploy"),
+                { queued: true },
+                { queued: false },
+                typedAt(30, "Tag it."),
+                typedAt(32, "/release"),
+                { queued: true },
+                stored("tag", "Tag it.", 31, 40),
+                stored("t", body("/release"), 33, 41),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", tag: "Tag it.", t: null },
+        },
+        preparedTogether("plain", "plain", "a", 1, { a: "Prompt a.", b: "Prompt b." }),
+        preparedTogether("plain", "plain", "b", 1, { a: "Prompt a.", b: "Prompt b." }),
+        preparedTogether("plain", "plain", "a", 2, { a: "Prompt a.", b: "Prompt b." }),
+        preparedTogether("plain", "plain", "b", 2, { a: "Prompt a.", b: "Prompt b." }),
+        preparedTogether("plain", "template", "a", 1, { a: "Prompt a.", b: "/b" }),
+        preparedTogether("plain", "template", "b", 1, { a: "Prompt a.", b: "/b" }),
+        preparedTogether("plain", "template", "a", 2, { a: "Prompt a.", b: "/b" }),
+        preparedTogether("plain", "template", "b", 2, { a: "Prompt a.", b: null }),
+        preparedTogether("template", "plain", "a", 1, { a: "/a", b: "Prompt b." }),
+        preparedTogether("template", "plain", "b", 1, { a: "/a", b: "Prompt b." }),
+        preparedTogether("template", "plain", "a", 2, { a: null, b: "Prompt b." }),
+        preparedTogether("template", "plain", "b", 2, { a: "/a", b: "Prompt b." }),
+        preparedTogether("template", "template", "a", 1, { a: null, b: null }),
+        preparedTogether("template", "template", "b", 1, { a: null, b: null }),
+        preparedTogether("template", "template", "a", 2, { a: null, b: null }),
+        preparedTogether("template", "template", "b", 2, { a: null, b: null }),
+        {
+            row: "4x",
+            order: "a steered template and the next run's prepared at once, then a template steered into that run",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/steer"),
+                typedAt(22, "/next"),
+                { queued: true },
+                stored("steer", body("/steer"), 24, 26),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                { start: 34 },
+                stored("next", body("/next"), 33, 35),
+                CHECKPOINT,
+                typedAt(40, "/tag"),
+                { queued: true },
+                stored("tag", body("/tag"), 41, 45),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", steer: null, next: null, tag: "/tag" },
+        },
+        {
+            row: "4y",
+            order: "a template and a plain prompt prepared at once, then an entry no input preceded",
+            steps: [
+                typedAt(10, "/release"),
+                typedAt(12, "Tag it."),
+                { start: 15 },
+                stored("t", body("/release"), 14, 16),
+                CHECKPOINT,
+                { queued: true },
+                stored("tag", "Tag it.", 18, 20),
+                { queued: false },
+                CHECKPOINT,
+                stored("unprompted", "Appended with no input.", 22, 23),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: null, tag: "Tag it.", unprompted: "Appended with no input." },
+            unpaired: ["unprompted"],
+        },
+        {
+            row: "6a",
+            order: "65 plain steers in one run, delivered at once",
+            steps: [
+                ...STARTED,
+                ...steers(LINES),
+                { queued: true },
+                ...lineEntries(0, 65),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", "line-0": null, ...ownLines(1, 65) },
+        },
+        {
+            row: "6b",
+            order: "65 plain steers in one run, delivered one at a time",
+            steps: [
+                ...STARTED,
+                ...steers(LINES),
+                { queued: true },
+                ...lineEntries(0, 65, true),
+                { queued: false },
+                SETTLE,
+            ],
+            offers: { start: "Start.", "line-0": null, ...ownLines(1, 65) },
+        },
+        {
+            row: "6d",
+            order: "a template dropped by the bound, still in its handlers at the settle, behind the next run's template",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/zero"),
+                ...steers(LINES.slice(1), 21),
+                { queued: true },
+                ...lineEntries(1, 65),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                typedAt(300, "/next"),
+                { start: 302 },
+                stored("next", body("/next"), 301, 303),
+                CHECKPOINT,
+                { queued: true },
+                stored("zero", body("/zero"), 305, 310),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                typedAt(400, "/after"),
+                { start: 402 },
+                stored("after", body("/after"), 401, 403),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: {
+                start: "Start.",
+                ...ownLines(1, 65),
+                next: null,
+                zero: null,
+                after: "/after",
+            },
+        },
+        {
+            row: "7a",
+            order: "a template typed during a settling run, behind an input that made no entry",
+            steps: [
+                typedAt(5, "/handled"),
+                ...STARTED,
+                typedAt(20, "/steer"),
+                SETTLE,
+                { start: 32 },
+                stored("steer", body("/steer"), 31, 33),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", steer: "/steer" },
+        },
+        {
+            row: "7b",
+            order: "a template typed during a settling run that began with no input",
+            steps: [
+                { start: 10 },
+                typedAt(20, "/steer"),
+                SETTLE,
+                { start: 32 },
+                stored("steer", body("/steer"), 31, 33),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { steer: "/steer" },
+        },
+        {
+            row: "7c",
+            order: "a template the bound dropped, still in its handlers at a settle while Pi's queue holds a message",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/zero"),
+                ...steers(LINES.slice(1), 21),
+                { queued: true },
+                ...lineEntries(1, 64),
+                CHECKPOINT,
+                SETTLE,
+                { start: 264 },
+                ...lineEntries(64, 65),
+                { queued: false },
+                CHECKPOINT,
+                stored("zero", body("/zero"), 305, 310),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", ...ownLines(1, 65), zero: null },
+        },
+        {
+            row: "8a",
+            order: "a plain message queued while Pi is idle, delivered behind the template that starts the run",
+            steps: [
+                typedAt(10, "Tag it.", "rpc"),
+                { queued: true },
+                typedAt(20, "/release"),
+                { start: 22 },
+                stored("t", body("/release"), 21, 23),
+                CHECKPOINT,
+                stored("tag", "Tag it.", 10, 30),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: null, tag: "Tag it." },
+        },
+        {
+            row: "8c",
+            order: "an extension's message prepared beside a typed template that starts the run",
+            steps: [
+                typedAt(10, "Summarize the open issues.", "extension"),
+                typedAt(12, "/review"),
+                { start: 15 },
+                stored("t", body("/review"), 14, 16),
+                CHECKPOINT,
+                { queued: true },
+                stored("extension", "Summarize the open issues.", 18, 20),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: null, extension: null },
+        },
+        {
+            row: "9b",
+            order: "a steered template delivered past a plain follow-up queued ahead of it",
+            steps: [
+                ...STARTED,
+                typedAt(20, "Tag it."),
+                typedAt(22, "/release"),
+                { queued: true },
+                stored("t", body("/release"), 23, 30),
+                CHECKPOINT,
+                stored("tag", "Tag it.", 20, 40),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", t: null, tag: "Tag it." },
+        },
+        {
+            row: "10a",
+            order: "an extension's event with a typed prompt's text, later than its message and earlier than its entry",
+            steps: [
+                typedAt(10, "Use port 4321."),
+                { start: 12 },
+                typedAt(14, "Use port 4321.", "extension"),
+                { queued: true },
+                stored("typed", "Use port 4321.", 11, 15),
+                CHECKPOINT,
+                stored("sent", "Use port 4321.", 14, 20),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { typed: "Use port 4321.", sent: null },
+        },
+        {
+            row: "10b",
+            order: "two templates queued in turn, delivered together",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/one"),
+                typedAt(22, "/two"),
+                { queued: true },
+                stored("one", body("/one"), 21, 30),
+                stored("two", body("/two"), 23, 31),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", one: "/one", two: "/two" },
+        },
+        {
+            row: "10c",
+            order: "a template steer typed once the run's message exists, ahead of its entry",
+            steps: [
+                typedAt(10, "/release"),
+                { start: 12 },
+                typedAt(13, "/tag"),
+                { queued: true },
+                stored("t", body("/release"), 11, 15),
+                CHECKPOINT,
+                stored("tag", body("/tag"), 14, 20),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: "/release", tag: "/tag" },
+        },
+        {
+            row: "10d",
+            order: "two template steers typed once the run's message exists, delivered in the other order, then the next run's template",
+            steps: [
+                typedAt(10, "/release"),
+                { start: 12 },
+                typedAt(13, "/tag"),
+                typedAt(14, "/more"),
+                { queued: true },
+                stored("t", body("/release"), 11, 15),
+                CHECKPOINT,
+                stored("more", body("/more"), 16, 20),
+                stored("tag", body("/tag"), 17, 21),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/next"),
+                { start: 32 },
+                stored("next", body("/next"), 31, 33),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: "/release", more: null, tag: null, next: "/next" },
+        },
+        {
+            row: "6e",
+            order: "a template whose event the bound dropped ahead of the newest dropped event",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/zero"),
+                typedAt(21, "/one"),
+                ...steers(LINES.slice(1), 22),
+                { queued: true },
+                stored("zero", body("/zero"), 20, 190),
+                ...LINES.slice(1).map((text, offset) =>
+                    stored(`line-${offset + 1}`, text, 22 + offset, 200 + offset),
+                ),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", zero: null, ...ownLines(1, 65) },
+        },
+    ];
+
+    /** 65 plain steers into the run `STARTED` begins: the bound drops the first, at 20. */
+    const DROPPED: PairingStep[] = [
+        ...STARTED,
+        ...steers(LINES),
+        { queued: true },
+        ...lineEntries(0, 65),
+        { queued: false },
+        CHECKPOINT,
+    ];
+    const DROPPED_OFFERS = { start: "Start.", "line-0": null, ...ownLines(1, 65) };
+    /** Orders that hold one clause of the rule each, beside the table's. */
+    const CLAUSE_ROWS: PairingRow[] = [
+        {
+            row: "settle",
+            order: "a settle drops a marked event; a template typed in the run outlasts its settle",
+            steps: [
+                typedAt(10, "/a"),
+                typedAt(11, "Go."),
+                { start: 12 },
+                stored("go", "Go.", 11, 13),
+                CHECKPOINT,
+                typedAt(14, "/b"),
+                { queued: true },
+                stored("a", body("/a"), 15, 16),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "Next."),
+                { start: 32 },
+                stored("next", "Next.", 31, 33),
+                CHECKPOINT,
+                { queued: true },
+                stored("b", body("/b"), 35, 36),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { go: "Go.", a: null, next: "Next.", b: null },
+        },
+        {
+            row: "marked",
+            order: "an entry with one candidate that an entry offered nothing had",
+            steps: [
+                typedAt(10, "/a"),
+                typedAt(14, "/b"),
+                { start: 16 },
+                stored("b", body("/b"), 15, 17),
+                CHECKPOINT,
+                stored("unprompted", "Appended with no input.", 12, 20),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: null, unprompted: null },
+        },
+        {
+            row: "count",
+            order: "an entry with no candidate under the loss mark counts no entry among the marked",
+            steps: [
+                ...DROPPED,
+                typedAt(400, "/x"),
+                typedAt(402, "Tag it."),
+                { queued: true },
+                stored("x", body("/x"), 404, 406),
+                CHECKPOINT,
+                stored("before", "Stamped before the two inputs.", 390, 407),
+                CHECKPOINT,
+                stored("tag", "Tag it.", 403, 410),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { ...DROPPED_OFFERS, x: null, before: null, tag: "Tag it." },
+        },
+        {
+            row: "moved",
+            order: "a drop in a later run moves the loss mark past that run's start",
+            steps: [
+                ...DROPPED,
+                SETTLE,
+                typedAt(300, "Go."),
+                { start: 302 },
+                stored("go", "Go.", 301, 303),
+                CHECKPOINT,
+                typedAt(310, "/late"),
+                ...steers(LINES.slice(1), 311),
+                { queued: true },
+                ...LINES.slice(1).map((text, offset) =>
+                    stored(`again-${offset + 1}`, text, 311 + offset, 400 + offset),
+                ),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                stored("late", body("/late"), 500, 510),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: {
+                ...DROPPED_OFFERS,
+                go: "Go.",
+                ...Object.fromEntries(
+                    LINES.slice(1).map((text, index) => [`again-${index + 1}`, text]),
+                ),
+                late: null,
+            },
+        },
+        {
+            row: "damaged",
+            order: "an entry whose time does not parse, under the loss mark",
+            steps: [
+                ...DROPPED,
+                stored("damaged", "An entry with a damaged time.", 100, Number.NaN),
+                SETTLE,
+            ],
+            offers: { ...DROPPED_OFFERS, damaged: null },
+        },
+        {
+            row: "queued",
+            order: "a run that started after the drop settles while Pi's queue holds a message",
+            steps: [
+                ...DROPPED,
+                SETTLE,
+                { start: 300 },
+                { queued: true },
+                SETTLE,
+                { queued: false },
+                stored("late", body("/late"), 310, 311),
+                CHECKPOINT,
+            ],
+            offers: { ...DROPPED_OFFERS, late: null },
+        },
+        {
+            row: "unstarted",
+            order: "a settle whose run start was not recorded, behind the drop",
+            steps: [
+                ...DROPPED,
+                SETTLE,
+                SETTLE,
+                stored("late", body("/late"), 310, 311),
+                CHECKPOINT,
+            ],
+            offers: { ...DROPPED_OFFERS, late: null },
+        },
+        {
+            row: "groups",
+            order: "two groups of templates prepared at once, one run after the other",
+            steps: [
+                typedAt(10, "/a"),
+                typedAt(12, "/b"),
+                { start: 15 },
+                stored("a", body("/a"), 14, 16),
+                CHECKPOINT,
+                { queued: true },
+                stored("b", body("/b"), 18, 20),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                typedAt(32, "/d"),
+                { start: 35 },
+                stored("c", body("/c"), 34, 36),
+                CHECKPOINT,
+                { queued: true },
+                stored("d", body("/d"), 38, 40),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { a: null, b: null, c: null, d: null },
+        },
+        // The expectation of `a` and `b` is a limit held for later, not the rule's aim: a marked
+        // event that Pi never delivers outlives its run's settle, and each template steered into
+        // a later run is offered nothing where its own line is the better offer. A repair that
+        // offers them their lines changes this row.
+        {
+            row: "chain",
+            order: "a marked event outlives its run's settle, ahead of the templates of the next two runs",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/x"),
+                typedAt(22, "/gone"),
+                { queued: true },
+                stored("x", body("/x"), 24, 26),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "Go."),
+                { start: 32 },
+                stored("go", "Go.", 31, 33),
+                CHECKPOINT,
+                typedAt(34, "/a"),
+                { queued: true },
+                stored("a", body("/a"), 35, 36),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                typedAt(40, "On."),
+                { start: 42 },
+                stored("on", "On.", 41, 43),
+                CHECKPOINT,
+                typedAt(44, "/b"),
+                { queued: true },
+                stored("b", body("/b"), 45, 46),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", x: null, go: "Go.", a: null, on: "On.", b: null },
+        },
+        {
+            row: "stepped",
+            order: "the clock steps back between two drops, behind an entry read past a cursor a switch left off the branch",
+            steps: [
+                ...SWITCHED,
+                typedAt(20, "/zero"),
+                typedAt(10, "/one"),
+                stored("one", body("/one"), 11, 12),
+                ...steers(LINES.slice(1), 21),
+                { queued: true },
+                ...lineEntries(1, 65),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { begin: "Begin.", one: null, ...ownLines(1, 65) },
+        },
+        {
+            row: "floor",
+            order: "an entry appended before the bound's drops, read behind them past a cursor a switch left off the branch",
+            steps: [
+                ...SWITCHED,
+                typedAt(10, "/zero"),
+                typedAt(20, "/one"),
+                stored("zero", body("/zero"), 11, 12),
+                ...steers(LINES.slice(1), 21),
+                { queued: true },
+                ...lineEntries(1, 65),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { begin: "Begin.", zero: null, ...ownLines(1, 65) },
+        },
+        {
+            row: "clock",
+            order: "the clock steps back during a run, ahead of a template typed in it",
+            steps: [
+                ...STARTED,
+                typedAt(5, "/b"),
+                SETTLE,
+                { start: 32 },
+                stored("b", body("/b"), 31, 33),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", b: "/b" },
+        },
+        {
+            row: "tie",
+            order: "an input that made no entry, typed in the millisecond its run starts",
+            steps: [
+                typedAt(10, "Go."),
+                typedAt(12, "/handled"),
+                { start: 12 },
+                stored("go", "Go.", 11, 13),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(20, "/t"),
+                { start: 22 },
+                stored("t", body("/t"), 21, 23),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { go: "Go.", t: "/t" },
+        },
+        {
+            row: "bound",
+            order: "the bound drops a marked event; a template typed in the run outlasts its settle",
+            steps: [
+                typedAt(10, "/a"),
+                typedAt(11, "Go."),
+                { start: 12 },
+                stored("go", "Go.", 11, 13),
+                CHECKPOINT,
+                typedAt(14, "/b"),
+                { queued: true },
+                stored("a", body("/a"), 15, 16),
+                { queued: false },
+                CHECKPOINT,
+                ...steers(LINES.slice(1, 64)),
+                { queued: true },
+                ...lineEntries(1, 64),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                { start: 300 },
+                stored("b", body("/b"), 299, 301),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { go: "Go.", a: null, ...ownLines(1, 64), b: null },
+        },
+        // The offer of `line-1` is a limit held for later, not the rule's aim: a clock that steps
+        // back between an input and its message, past the floor, leaves the entry out of the
+        // read, and a template's entry in its place is offered its body.
+        {
+            row: "hidden",
+            order: "the clock steps back behind a template's entry and ahead of a steered line's message, read behind the bound's drops past a cursor a switch left off the branch",
+            steps: [
+                ...SWITCHED,
+                typedAt(10, "/zero"),
+                typedAt(20, "/one"),
+                stored("zero", body("/zero"), 11, 12),
+                ...steers(LINES.slice(1), 21),
+                { queued: true },
+                stored("line-1", "Line 1.", 4, 5),
+                ...lineEntries(2, 65),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { begin: "Begin.", zero: null, ...ownLines(1, 65) },
+            unpaired: ["line-1"],
+        },
+        {
+            row: "covered",
+            order: "a template steered into a run ahead of its first model call, behind two entries the count covers",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/steer"),
+                typedAt(22, "/next"),
+                { queued: true },
+                stored("steer", body("/steer"), 24, 26),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                { start: 34 },
+                typedAt(35, "/tag"),
+                { queued: true },
+                stored("next", body("/next"), 33, 36),
+                stored("tag", body("/tag"), 37, 38),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", steer: null, next: null, tag: "/tag" },
+        },
+        // In the rows "taken", "equal" and "spent" the offer of the template's own entry is the
+        // stated limit of equal text, not the rule's aim: the template takes the event of the
+        // other entry that stores its text and is offered what that event carries.
+        {
+            row: "taken",
+            order: "an extension's queued message whose event a steered template of the same expansion took",
+            steps: [
+                ...STARTED,
+                typedAt(20, "Summarize the open issues.", "extension"),
+                typedAt(22, "/summary"),
+                { queued: true },
+                stored("t", "Summarize the open issues.", 23, 30),
+                CHECKPOINT,
+                stored("sent", "Summarize the open issues.", 20, 40),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", t: null, sent: null },
+        },
+        {
+            row: "equal",
+            order: "a plain prompt and a template that expands to its text prepared at once, the template's entry first",
+            steps: [
+                typedAt(10, "Prompt a."),
+                typedAt(12, "/b"),
+                { start: 15 },
+                stored("b", "Prompt a.", 14, 16),
+                CHECKPOINT,
+                { queued: true },
+                stored("a", "Prompt a.", 18, 20),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: "Prompt a.", a: null },
+        },
+        {
+            row: "spent",
+            order: "the order of row equal typed during a run, the plain prompt's entry behind its settle, then a template of the same expansion behind the next settle",
+            steps: [
+                ...STARTED,
+                typedAt(20, "Prompt a."),
+                typedAt(22, "/b"),
+                { queued: true },
+                stored("b", "Prompt a.", 23, 30),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                { start: 42 },
+                stored("a", "Prompt a.", 41, 43),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(50, "/c"),
+                { start: 52 },
+                stored("c", "Prompt a.", 51, 53),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", b: "Prompt a.", a: null, c: "/c" },
+        },
+        {
+            row: "later",
+            order: "a queued template that expands to the text of a plain steer typed behind it and delivered ahead of it",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/b"),
+                typedAt(22, "Prompt a."),
+                { queued: true },
+                stored("a", "Prompt a.", 23, 30),
+                CHECKPOINT,
+                stored("b", "Prompt a.", 21, 40),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", a: "Prompt a.", b: "/b" },
+        },
+        // The offer of `b` is a limit held for later, not the rule's aim: the template's own line
+        // is the better offer, but the adapter sees the same events and entries where the
+        // template's entry is the first and holds the plain prompt's event.
+        {
+            row: "mirror",
+            order: "a template and a plain prompt of the text it expands to prepared at once, the plain prompt's entry first",
+            steps: [
+                typedAt(10, "/b"),
+                typedAt(12, "Prompt a."),
+                { start: 15 },
+                stored("a", "Prompt a.", 14, 16),
+                CHECKPOINT,
+                { queued: true },
+                stored("b", "Prompt a.", 18, 20),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { a: "Prompt a.", b: null },
+        },
+        // The offer of `again-0` is the limit of the bound: the 65th kept event drops the first,
+        // and an entry that stores the first's text is no longer told from one with no event.
+        // The steers come in two batches so that the waiting events stay under their own bound.
+        {
+            row: "kept",
+            order: "65 plain steers each taken beside a waiting follow-up, then two entries no input preceded that store the first and the second steer's text",
+            steps: [
+                ...STARTED,
+                typedAt(20, "Tag it."),
+                { queued: true },
+                ...steers(LINES.slice(0, 32), 21),
+                ...LINES.slice(0, 32).map((text, index) =>
+                    stored(`line-${index}`, text, 21 + index, 60 + index),
+                ),
+                CHECKPOINT,
+                ...steers(LINES.slice(32), 100),
+                ...LINES.slice(32).map((text, index) =>
+                    stored(`line-${32 + index}`, text, 100 + index, 140 + index),
+                ),
+                CHECKPOINT,
+                stored("tag", "Tag it.", 20, 200),
+                stored("again-0", "Line 0.", 201, 202),
+                stored("again-1", "Line 1.", 203, 204),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: {
+                start: "Start.",
+                ...ownLines(0, 65),
+                tag: "Tag it.",
+                "again-0": "Line 0.",
+                "again-1": null,
+            },
+            unpaired: ["again-0"],
+        },
+        {
+            row: "untyped",
+            order: "an extension's message delivered between the entries of two templates prepared at once",
+            steps: [
+                typedAt(10, "/a"),
+                typedAt(12, "/b"),
+                { start: 15 },
+                stored("a", body("/a"), 14, 16),
+                CHECKPOINT,
+                typedAt(17, "Summarize the open issues.", "extension"),
+                { queued: true },
+                stored("sent", "Summarize the open issues.", 17, 19),
+                CHECKPOINT,
+                stored("b", body("/b"), 20, 21),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { a: null, sent: null, b: null },
+        },
+        {
+            row: "clamp",
+            order: "row 3a, then two templates prepared at once and a template steered into their run",
+            steps: [
+                typedAt(10, "/handled"),
+                typedAt(20, "/release"),
+                { start: 22 },
+                stored("t", body("/release"), 21, 23),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/a"),
+                typedAt(32, "/b"),
+                { start: 35 },
+                stored("a", body("/a"), 34, 36),
+                CHECKPOINT,
+                { queued: true },
+                stored("b", body("/b"), 38, 40),
+                { queued: false },
+                CHECKPOINT,
+                typedAt(42, "/tag"),
+                { queued: true },
+                stored("tag", body("/tag"), 43, 45),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: null, a: null, b: null, tag: "/tag" },
+        },
+        // Pi 1.10.0 stamps every user message it creates; this row holds the rule for a message
+        // of another writer, which its entry's time alone bounds.
+        {
+            row: "unstamped",
+            order: "two templates whose messages carry no stamp, the second typed behind the first's entry",
+            steps: [
+                typedAt(10, "/release"),
+                { start: 12 },
+                stored("t", body("/release"), Number.NaN, 13),
+                typedAt(14, "/tag"),
+                { queued: true },
+                CHECKPOINT,
+                stored("tag", body("/tag"), Number.NaN, 20),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: "/release", tag: "/tag" },
+        },
+        {
+            row: "ahead",
+            order: "an entry no input preceded, stamped ahead of the earliest dropped event and read while the loss mark stands",
+            steps: [
+                ...STARTED,
+                ...steers(LINES.slice(0, 6)),
+                stored("unprompted", "Appended with no input.", 15, 25),
+                ...steers(LINES.slice(6), 26),
+                { queued: true },
+                ...lineEntries(0, 65),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { ...DROPPED_OFFERS, unprompted: null },
+        },
+        {
+            row: "session",
+            order: "row 6d with the clock stepped back in the run, ahead of its 65 inputs",
+            steps: [
+                ...STARTED,
+                typedAt(1, "/zero"),
+                ...steers(LINES.slice(1), 2),
+                { queued: true },
+                ...lineEntries(1, 65),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                typedAt(300, "/next"),
+                { start: 302 },
+                stored("next", body("/next"), 301, 303),
+                CHECKPOINT,
+                { queued: true },
+                stored("zero", body("/zero"), 305, 310),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", ...ownLines(1, 65), next: null, zero: null },
+        },
+        {
+            row: "standing",
+            order: "two templates steered into a run while the loss mark stands, then the next run's template behind the settle that clears it",
+            steps: [
+                ...DROPPED,
+                SETTLE,
+                typedAt(300, "Go."),
+                { start: 302 },
+                stored("go", "Go.", 301, 303),
+                CHECKPOINT,
+                typedAt(310, "/one"),
+                typedAt(312, "/two"),
+                { queued: true },
+                stored("one", body("/one"), 311, 320),
+                stored("two", body("/two"), 313, 321),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                typedAt(400, "/next"),
+                { start: 402 },
+                stored("next", body("/next"), 401, 403),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { ...DROPPED_OFFERS, go: "Go.", one: null, two: null, next: "/next" },
+        },
+        {
+            row: "fewer",
+            order: "a settle drops one of three marked events behind two entries offered nothing, ahead of the third template's entry and a template steered into its run",
+            steps: [
+                typedAt(10, "/a"),
+                typedAt(11, "Go."),
+                { start: 12 },
+                stored("go", "Go.", 11, 13),
+                CHECKPOINT,
+                typedAt(14, "/b"),
+                typedAt(15, "/c"),
+                { queued: true },
+                stored("a", body("/a"), 16, 17),
+                { queued: false },
+                CHECKPOINT,
+                { queued: true },
+                stored("b", body("/b"), 18, 19),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "Next."),
+                { start: 32 },
+                stored("next", "Next.", 31, 33),
+                CHECKPOINT,
+                { queued: true },
+                stored("c", body("/c"), 35, 36),
+                { queued: false },
+                CHECKPOINT,
+                typedAt(40, "/tag"),
+                { queued: true },
+                stored("tag", body("/tag"), 41, 45),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { go: "Go.", a: null, b: null, next: "Next.", c: null, tag: "/tag" },
+        },
+        {
+            row: "cursor",
+            order: "a template the bound dropped, entered behind the settle, and a steer typed ahead of its run's first model call",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/zero"),
+                ...steers(LINES.slice(1), 21),
+                { queued: true },
+                ...lineEntries(1, 65),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                { start: 300 },
+                stored("zero", body("/zero"), 299, 301),
+                typedAt(302, "Tag it."),
+                { queued: true },
+                CHECKPOINT,
+                stored("tag", "Tag it.", 303, 310),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", ...ownLines(1, 65), zero: null, tag: "Tag it." },
+        },
+        {
+            row: "delayed",
+            order: "an extension's message entered behind the settle that drops the event of the template whose entry took its event",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Summarize the open issues.", "extension"),
+                stored("b", "Summarize the open issues.", 13, 14),
+                CHECKPOINT,
+                SETTLE,
+                { start: 20 },
+                stored("sent", "Summarize the open issues.", 12, 21),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: null, sent: null },
+        },
+        {
+            row: "followed",
+            order: "row delayed with a steer typed behind the extension's entry, ahead of its run's first model call",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Summarize the open issues.", "extension"),
+                stored("b", "Summarize the open issues.", 13, 14),
+                CHECKPOINT,
+                SETTLE,
+                { start: 20 },
+                stored("sent", "Summarize the open issues.", 12, 21),
+                typedAt(22, "Tag it."),
+                { queued: true },
+                CHECKPOINT,
+                stored("tag", "Tag it.", 22, 30),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: null, sent: null, tag: "Tag it." },
+        },
+        {
+            row: "sole",
+            order: "an extension's message entered behind the settle that clears the loss mark, its event taken under the mark by the entry of a template the bound dropped",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/summary"),
+                ...steers(LINES.slice(1), 21),
+                { queued: true },
+                ...lineEntries(1, 65),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                { start: 300 },
+                typedAt(301, "Summarize the open issues.", "extension"),
+                stored("t", "Summarize the open issues.", 302, 303),
+                CHECKPOINT,
+                SETTLE,
+                { start: 310 },
+                stored("sent", "Summarize the open issues.", 301, 311),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", ...ownLines(1, 65), t: null, sent: null },
+        },
+        {
+            row: "between",
+            order: "a template steered into a run behind a plain prompt whose entry takes its marked event by its text at the same model call",
+            steps: [
+                typedAt(10, "/a"),
+                typedAt(12, "Prompt b."),
+                { start: 15 },
+                stored("a", body("/a"), 14, 16),
+                CHECKPOINT,
+                { queued: true },
+                stored("b", "Prompt b.", 18, 20),
+                typedAt(21, "/tag"),
+                stored("tag", body("/tag"), 22, 23),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { a: null, b: "Prompt b.", tag: "/tag" },
+        },
+        {
+            row: "excess",
+            order: "two entries count among three marked events under the loss mark, two of the three are taken by their text behind its settle, ahead of two templates prepared at once",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/z"),
+                ...steers(LINES.slice(1), 21),
+                { queued: true },
+                ...lineEntries(1, 65),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                typedAt(300, "Go."),
+                { start: 302 },
+                stored("go", "Go.", 301, 303),
+                CHECKPOINT,
+                typedAt(310, "/x"),
+                typedAt(311, "Prompt a."),
+                typedAt(312, "Prompt b."),
+                stored("x", body("/x"), 313, 314),
+                stored("z", body("/z"), 315, 316),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(400, "/c"),
+                typedAt(401, "/d"),
+                { start: 402 },
+                stored("a", "Prompt a.", 403, 404),
+                stored("b", "Prompt b.", 405, 406),
+                stored("c", body("/c"), 407, 408),
+                CHECKPOINT,
+                stored("d", body("/d"), 410, 411),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: {
+                start: "Start.",
+                ...ownLines(1, 65),
+                go: "Go.",
+                x: null,
+                z: null,
+                a: "Prompt a.",
+                b: "Prompt b.",
+                c: null,
+                d: null,
+            },
+        },
+        {
+            row: "fresh",
+            order: "the clock steps back ahead of the message of a template typed behind one the bound dropped, the first entry of a session that began with none",
+            steps: [
+                typedAt(10, "/zero"),
+                typedAt(20, "/one"),
+                ...steers(LINES.slice(1), 21),
+                stored("one", body("/one"), 4, 5),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { one: null },
+        },
+        {
+            row: "first",
+            // Holds the rollback between two inputs on a first read: the entry is read, and takes
+            // the event typed last and timed first. A floor at the first waiting event's time
+            // hides the entry and one at the earliest time held does not, so the witness that a
+            // first read has no floor is row fresh.
+            order: "the clock steps back between two templates' inputs, ahead of the second's entry, the first of a session that began with none",
+            steps: [
+                typedAt(20, "/zero"),
+                typedAt(10, "/one"),
+                stored("one", body("/one"), 11, 12),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { one: "/one" },
+        },
+        {
+            row: "switch",
+            order: "row first behind a switch that leaves the cursor off the branch",
+            steps: [
+                ...SWITCHED,
+                typedAt(20, "/zero"),
+                typedAt(10, "/one"),
+                stored("one", body("/one"), 11, 12),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { begin: "Begin.", one: "/one" },
+        },
+        {
+            row: "left",
+            order: "row delayed with a switch that leaves the cursor off the branch, ahead of the extension's entry",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Summarize the open issues.", "extension"),
+                stored("b", "Summarize the open issues.", 13, 14),
+                CHECKPOINT,
+                SETTLE,
+                ROOT,
+                { start: 20 },
+                stored("sent", "Summarize the open issues.", 12, 21),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: null, sent: null },
+        },
+        {
+            row: "newer",
+            order: "a plain prompt entered behind the settle that drops the event of the template whose entry took its event, while a template typed behind that settle is in its handlers",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Prompt a."),
+                stored("b", "Prompt a.", 13, 14),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                { start: 31 },
+                stored("a", "Prompt a.", 32, 33),
+                CHECKPOINT,
+                stored("c", body("/c"), 34, 35),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: "Prompt a.", a: null, c: "/c" },
+        },
+        {
+            row: "older",
+            order: "row mirror, then a template steered into its run",
+            steps: [
+                typedAt(10, "/b"),
+                typedAt(12, "Prompt a."),
+                { start: 15 },
+                stored("a", "Prompt a.", 14, 16),
+                CHECKPOINT,
+                { queued: true },
+                stored("b", "Prompt a.", 18, 20),
+                { queued: false },
+                CHECKPOINT,
+                typedAt(22, "/tag"),
+                { queued: true },
+                stored("tag", body("/tag"), 23, 25),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { a: "Prompt a.", b: null, tag: "/tag" },
+        },
+        {
+            row: "shaded",
+            order: "row newer with two templates behind the settle, the first's entry read ahead of the plain prompt's, whose one candidate that entry marked",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Prompt a."),
+                stored("b", "Prompt a.", 13, 14),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                typedAt(36, "/d"),
+                { start: 37 },
+                stored("c", body("/c"), 38, 39),
+                CHECKPOINT,
+                stored("a", "Prompt a.", 32, 40),
+                CHECKPOINT,
+                stored("d", body("/d"), 41, 42),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: "Prompt a.", c: null, a: null, d: null },
+        },
+        {
+            row: "counted",
+            order: "row marked, then a template steered into its run",
+            steps: [
+                typedAt(10, "/a"),
+                typedAt(14, "/b"),
+                { start: 16 },
+                stored("b", body("/b"), 15, 17),
+                CHECKPOINT,
+                stored("unprompted", "Appended with no input.", 12, 20),
+                CHECKPOINT,
+                typedAt(22, "/tag"),
+                { queued: true },
+                stored("tag", body("/tag"), 23, 25),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: null, unprompted: null, tag: "/tag" },
+        },
+        {
+            row: "rewound",
+            order: "the order of row spent with the clock stepped back in the run, ahead of its two inputs",
+            steps: [
+                ...STARTED,
+                typedAt(5, "Prompt a."),
+                typedAt(6, "/b"),
+                { queued: true },
+                stored("b", "Prompt a.", 7, 8),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                { start: 42 },
+                stored("a", "Prompt a.", 41, 43),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", b: "Prompt a.", a: null },
+        },
+        {
+            row: "lone",
+            // The offer of `unprompted` is a limit held for later, not the rule's aim: it takes
+            // the lone event of the template's entry behind it, since the adapter cannot tell it
+            // from a template's own entry with its one event (row 2).
+            order: "an entry no input preceded, entered ahead of the entry of a template steered into the run",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/b"),
+                { queued: true },
+                stored("unprompted", "Appended with no input.", 21, 22),
+                stored("b", body("/b"), 23, 24),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", unprompted: "/b", b: null },
+        },
+        {
+            row: "outlasted",
+            // The offer of `a` is a limit held for later, not the rule's aim: its own event went
+            // at the settle, and it takes the lone event of the template typed behind that settle.
+            order: "a plain prompt whose handlers outlast a later prompt's whole run, entered behind a template typed after that run",
+            steps: [
+                typedAt(10, "Prompt a."),
+                typedAt(12, "Go."),
+                { start: 14 },
+                stored("go", "Go.", 13, 15),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                { start: 32 },
+                stored("a", "Prompt a.", 31, 33),
+                CHECKPOINT,
+                stored("c", body("/c"), 34, 35),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { go: "Go.", a: "/c", c: null },
+        },
+        {
+            row: "next",
+            // The offers of `a` and `c` are a limit held for later, not the rule's aim: behind the
+            // take of row outlasted, the template's own entry has the one event of the template
+            // typed behind it and takes that by age, and the last entry is offered nothing.
+            order: "row outlasted with a second template typed while the first is in its handlers",
+            steps: [
+                typedAt(10, "Prompt a."),
+                typedAt(12, "Go."),
+                { start: 14 },
+                stored("go", "Go.", 13, 15),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                { start: 32 },
+                stored("a", "Prompt a.", 31, 33),
+                CHECKPOINT,
+                typedAt(33, "/d"),
+                stored("c", body("/c"), 34, 35),
+                CHECKPOINT,
+                stored("d", body("/d"), 36, 37),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { go: "Go.", a: "/c", c: "/d", d: null },
+        },
+        {
+            row: "again",
+            order: "a template steered into a run that expands to the line the run's entry took by age",
+            steps: [
+                typedAt(10, "Fix the build."),
+                { start: 12 },
+                stored("p", "Fix the build, and list each failing test.", 11, 13),
+                CHECKPOINT,
+                typedAt(20, "/again"),
+                { queued: true },
+                stored("t", "Fix the build.", 21, 30),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { p: "Fix the build.", t: "/again" },
+        },
+        {
+            row: "earlier",
+            order: "an entry no input preceded, stamped ahead of the event that the template's entry before it took by age",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/b"),
+                { queued: true },
+                stored("b", body("/b"), 21, 22),
+                { queued: false },
+                CHECKPOINT,
+                stored("unprompted", "Appended with no input.", 15, 30),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", b: "/b", unprompted: "Appended with no input." },
+            unpaired: ["unprompted"],
+        },
+        {
+            row: "stranded",
+            order: "a template's entry read with the plain prompt's whose take by text lets the template's marked event go",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/a"),
+                typedAt(22, "Prompt b."),
+                { queued: true },
+                stored("x", "Appended with no input.", 24, 26),
+                CHECKPOINT,
+                stored("b", "Prompt b.", 28, 30),
+                stored("a", body("/a"), 29, 31),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", x: null, b: "Prompt b.", a: null },
+        },
+        {
+            row: "swept",
+            order: "a template's entry read behind the entry of a second template, which brings the count to the marked events",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/a"),
+                typedAt(22, "/c"),
+                { queued: true },
+                stored("x", "Appended with no input.", 24, 26),
+                CHECKPOINT,
+                stored("c", body("/c"), 28, 30),
+                stored("a", body("/a"), 29, 31),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", x: null, c: null, a: null },
+        },
+        {
+            row: "window",
+            order: "row newer with the later template typed behind the taker's entry and ahead of the model call that reads it",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Prompt a."),
+                stored("b", "Prompt a.", 13, 14),
+                typedAt(15, "/c"),
+                CHECKPOINT,
+                SETTLE,
+                { start: 31 },
+                stored("a", "Prompt a.", 32, 33),
+                CHECKPOINT,
+                stored("c", body("/c"), 34, 35),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: "Prompt a.", a: null, c: "/c" },
+        },
+        {
+            row: "both",
+            order: "row shaded with the plain prompt's message created behind both templates' inputs",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Prompt a."),
+                stored("b", "Prompt a.", 13, 14),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                typedAt(36, "/d"),
+                { start: 37 },
+                stored("c", body("/c"), 38, 39),
+                CHECKPOINT,
+                stored("a", "Prompt a.", 37, 40),
+                CHECKPOINT,
+                stored("d", body("/d"), 41, 42),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: "Prompt a.", c: null, a: null, d: null },
+        },
+        {
+            row: "interval",
+            order: "row equal, then a template steered into its run",
+            steps: [
+                typedAt(10, "Prompt a."),
+                typedAt(12, "/b"),
+                { start: 15 },
+                stored("b", "Prompt a.", 14, 16),
+                CHECKPOINT,
+                { queued: true },
+                stored("a", "Prompt a.", 18, 20),
+                { queued: false },
+                CHECKPOINT,
+                typedAt(22, "/tag"),
+                { queued: true },
+                stored("tag", body("/tag"), 23, 25),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: "Prompt a.", a: null, tag: "/tag" },
+        },
+        {
+            row: "twice",
+            order: "a plain prompt's text taken twice beside a template's command, the second command typed between the two takes, then a template steered into the run",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Prompt a."),
+                stored("b", "Prompt a.", 13, 14),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                typedAt(32, "Prompt a."),
+                { start: 35 },
+                stored("c", "Prompt a.", 34, 36),
+                CHECKPOINT,
+                { queued: true },
+                stored("a", "Prompt a.", 38, 40),
+                { queued: false },
+                CHECKPOINT,
+                typedAt(42, "/tag"),
+                { queued: true },
+                stored("tag", body("/tag"), 43, 45),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: "Prompt a.", c: "Prompt a.", a: null, tag: "/tag" },
+        },
+        {
+            row: "mixed",
+            order: "row mirror with a second template typed behind the take, its entry read behind the first's, then a template steered into the run",
+            steps: [
+                typedAt(10, "/b"),
+                typedAt(12, "Prompt a."),
+                { start: 15 },
+                stored("a", "Prompt a.", 14, 16),
+                CHECKPOINT,
+                typedAt(17, "/c"),
+                { queued: true },
+                stored("b", "Prompt a.", 18, 20),
+                CHECKPOINT,
+                stored("c", body("/c"), 21, 22),
+                { queued: false },
+                CHECKPOINT,
+                typedAt(24, "/tag"),
+                { queued: true },
+                stored("tag", body("/tag"), 25, 27),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { a: "Prompt a.", b: null, c: null, tag: "/tag" },
+        },
+        {
+            row: "held",
+            order: "row sole with a template typed behind the take under the loss mark, its entry read behind the settle that clears the mark",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/summary"),
+                ...steers(LINES.slice(1), 21),
+                { queued: true },
+                ...lineEntries(1, 65),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                { start: 300 },
+                typedAt(301, "Summarize the open issues.", "extension"),
+                stored("t", "Summarize the open issues.", 302, 303),
+                CHECKPOINT,
+                typedAt(304, "/c"),
+                stored("sent", "Summarize the open issues.", 305, 306),
+                CHECKPOINT,
+                SETTLE,
+                { start: 310 },
+                stored("c", body("/c"), 311, 312),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", ...ownLines(1, 65), t: null, sent: null, c: "/c" },
+        },
+        {
+            row: "prior",
+            order: "row swept with an entry no input preceded, stamped ahead of both templates' inputs, in the template's place",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/a"),
+                typedAt(22, "/c"),
+                { queued: true },
+                stored("x", "Appended with no input.", 24, 26),
+                CHECKPOINT,
+                stored("c", body("/c"), 28, 30),
+                stored("before", "Stamped before the two inputs.", 15, 31),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", x: null, c: null, before: "Stamped before the two inputs." },
+            unpaired: ["before"],
+        },
+        // The offer of `behind-0` is the limit of the bound on the events taken by age: the 65th
+        // drops the first of them, and no event taken by its text, and an entry behind the first
+        // is no longer told from one with no event.
+        {
+            row: "budget",
+            order: "row delayed through its first settle, then 65 templates each read alone with its one event and two plain prompts prepared at once, then the extension's message with its first stamp and two entries no input preceded, stamped behind the first and the second template's input",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Summarize the open issues.", "extension"),
+                stored("b", "Summarize the open issues.", 13, 14),
+                CHECKPOINT,
+                SETTLE,
+                ...templatesInTurn(65, 20).slice(0, 1),
+                { start: 21 },
+                ...templatesInTurn(65, 20).slice(1),
+                typedAt(280, "Prompt a."),
+                typedAt(281, "Prompt b."),
+                stored("a", "Prompt a.", 282, 283),
+                stored("b2", "Prompt b.", 284, 285),
+                CHECKPOINT,
+                stored("sent", "Summarize the open issues.", 12, 300),
+                stored("behind-0", "Appended behind the first.", 22, 301),
+                stored("behind-1", "Appended behind the second.", 25, 302),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: {
+                b: null,
+                ...ownTemplates(65),
+                a: "Prompt a.",
+                b2: "Prompt b.",
+                sent: null,
+                "behind-0": "Appended behind the first.",
+                "behind-1": null,
+            },
+            unpaired: ["behind-0"],
+        },
+        {
+            row: "recorded",
+            // The helper's last run end reads the branch as a compaction's handler first does.
+            order: "a template steered into a run takes its event by age, then the user moves to another branch, whose template entry an earlier runtime recorded, with the clock stepped back below that entry",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/a"),
+                { queued: true },
+                stored("a", body("/a"), 21, 22),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                ROOT,
+                stored("b", body("/b"), 100, 100),
+                { record: "b", text: "/b" },
+            ],
+            offers: { start: "Start.", a: "/a", b: "/b" },
+        },
+        {
+            row: "released",
+            // The offer of `a` is a limit held for later, not the rule's aim: the count lets its
+            // marked event go between the passes of its own read, and it takes by age the one
+            // event left, that of the template typed behind it, whose entry is then offered
+            // nothing. The adapter cannot tell this order from row between.
+            order: "row stranded with a template typed ahead of the first template's stamp, its entry read behind the two",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/a"),
+                typedAt(22, "Prompt b."),
+                { queued: true },
+                stored("x", "Appended with no input.", 24, 26),
+                CHECKPOINT,
+                typedAt(27, "/c"),
+                stored("b", "Prompt b.", 28, 30),
+                stored("a", body("/a"), 29, 31),
+                CHECKPOINT,
+                stored("c", body("/c"), 32, 33),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", x: null, b: "Prompt b.", a: "/c", c: null },
+        },
+        {
+            row: "consumed",
+            // The offer of `d` is a limit held for later, not the rule's aim: Pi 1.10.0 tells no
+            // handler that another consumed an input, so the event of `/c` waits as that of a
+            // template still in its handlers does (row newer), and the steered template's entry
+            // has two candidates.
+            order: "row newer with the later input consumed by another handler, then a template steered into the run",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Prompt a."),
+                stored("b", "Prompt a.", 13, 14),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                { start: 31 },
+                stored("a", "Prompt a.", 32, 33),
+                CHECKPOINT,
+                typedAt(36, "/d"),
+                { queued: true },
+                stored("d", body("/d"), 37, 38),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: "Prompt a.", a: null, d: null },
+        },
+        {
+            row: "stamped",
+            order: "the clock steps back between a template's input and its message's stamp, behind an entry no input preceded, then between a second template's stamp and its entry, then between a plain prompt's input and its stamp, ahead of an entry of the prompt's text that no input preceded",
+            steps: [
+                typedAt(20, "/release"),
+                { start: 19 },
+                stored("ahead", "Appended with no input.", 16, 17),
+                stored("t", body("/release"), 18, 21),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(40, "/deploy"),
+                { start: 41 },
+                stored("u", body("/deploy"), 41, 25),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(60, "Fix the build."),
+                { start: 59 },
+                stored("p", "Fix the build.", 58, 61),
+                CHECKPOINT,
+                stored("again", "Fix the build.", 62, 63),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: {
+                ahead: "Appended with no input.",
+                t: null,
+                u: null,
+                p: "Fix the build.",
+                again: null,
+            },
+            unpaired: ["ahead"],
+        },
+        {
+            row: "inside",
+            // The offer of `a` is a cost held for later, not the rule's aim: its own event went at
+            // the settle, and the adapter cannot tell the event of the template typed between its
+            // message's stamp and its entry from its own behind a step of the clock.
+            order: "a plain prompt whose handlers outlast a later prompt's whole run, its message stamped ahead of a template typed before its entry",
+            steps: [
+                typedAt(10, "Prompt a."),
+                typedAt(12, "Go."),
+                { start: 14 },
+                stored("go", "Go.", 13, 15),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                { start: 32 },
+                stored("a", "Prompt a.", 29, 33),
+                CHECKPOINT,
+                stored("c", body("/c"), 34, 35),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { go: "Go.", a: null, c: "/c" },
+        },
+        {
+            row: "below",
+            order: "entries read under the loss mark past a cursor a switch left off the branch: an older branch's recorded template and a template typed behind the dropped one, each timed below the floor and stamped at it, an entry stamped below the floor and timed at it, and an entry with no stamp timed below it",
+            steps: [
+                ...SWITCHED,
+                typedAt(20, "/zero"),
+                typedAt(20, "/one"),
+                ...steers(LINES.slice(1), 21),
+                stored("b", body("/b"), 20, 4),
+                { record: "b", text: "/b" },
+                stored("one", body("/one"), 20, 5),
+                stored("late", "Appended with no input.", 5, 20),
+                stored("bare", "Typed in an earlier runtime.", Number.NaN, 5),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: {
+                begin: "Begin.",
+                b: "/b",
+                one: null,
+                late: null,
+                bare: "Typed in an earlier runtime.",
+            },
+            unpaired: ["b", "bare"],
+        },
+    ];
+
+    for (const row of [...PAIRING_ROWS, ...CLAUSE_ROWS])
+        it(`offers each message of row ${row.row} its own typed line or nothing: ${row.order}`, async () => {
+            expect(await pairingOutcome(row.steps)).toEqual({
+                offers: row.offers,
+                records: recordsOf(row),
+                checkpoints: checkpointsOf(row),
+            });
+        });
 
     it("offers no text under the user role that a typing event did not carry, in any order of events", async () => {
         const typed = new Set(["/review crates/upload", "Use port 4321 for staging."]);
@@ -855,6 +3041,45 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("spends no event on a pairing that meets an entry whose time is no string", async () => {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "Summarize the open issues.", source: "extension" },
+                ctx,
+            );
+            const unreadable = {
+                toString() {
+                    throw new Error("no time");
+                },
+            };
+            branch.push(userEntry("sent", "Summarize the open issues."), {
+                ...userEntry("unreadable", "An entry whose time is no string."),
+                timestamp: unreadable,
+            });
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered.filter(({ role }) => role === "user")).toEqual([
+                { id: "unreadable", role: "user", text: "An entry whose time is no string." },
+            ]);
+            expect(
+                branch.flatMap((entry) => {
+                    const { type, customType, data } = entry as {
+                        type: string;
+                        customType?: unknown;
+                        data?: unknown;
+                    };
+                    return type === "custom" ? [{ customType, data }] : [];
+                }),
+            ).toEqual([{ customType: "eidnara-typed", data: { entry: "sent" } }]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("counts as typing the sources interactive and rpc alone", async () => {
         const { offered, call } = captureCalls();
         try {
@@ -977,11 +3202,18 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(offered.filter(({ id }) => id === "expanded")).toEqual([
                 { id: "expanded", role: "user", text: "/release v2" },
             ]);
-            // Before queuing `/deploy`, the input handler advances the pairing cursor to the leaf.
-            branch.push({
-                ...userEntry("skewed-again", "A second entry stamped ahead of the clock."),
-                timestamp: new Date(Date.now() + 60_000).toISOString(),
-            });
+            // The event `/release v2`, taken by age, is kept until a run settles: while it is, an
+            // entry with no event of its own is offered nothing, since the adapter cannot tell it
+            // from that event's entry behind one no input preceded. Behind the settle no event
+            // waits or is kept, and before queuing `/deploy` the input handler advances the
+            // pairing cursor to the leaf. The entry's message is stamped ahead as its entry is,
+            // so the input's event is a candidate of it wherever a read reaches it.
+            Object.assign(ctx, { hasPendingMessages: () => false });
+            await handlerOf(registrations, "agent_start")({}, ctx);
+            await handlerOf(registrations, "agent_settled")({}, ctx);
+            const second = userEntry("skewed-again", "A second entry stamped ahead of the clock.");
+            second.message.timestamp += 60_000;
+            branch.push({ ...second, timestamp: new Date(Date.now() + 60_000).toISOString() });
             await input({ type: "input", text: "/deploy", source: "interactive" }, ctx);
             branch.push(userEntry("deployed", "Deploy from main every Friday."));
             await handlerOf(registrations, "agent_end")({}, ctx);
@@ -1043,12 +3275,14 @@ describe("Pi daemon transport across runtime teardown", () => {
                 { type: "input", text: typed, source: "interactive" },
                 ctx,
             );
-            // A steer typed ahead of the first model call waits through that call's pairing.
+            // Pi appends the expanded entry ahead of a steer typed before the first model call,
+            // whose event waits through that call's pairing.
+            branch.push(userEntry("expanded", "Cut the release branch from main on Tuesday."));
+            await Bun.sleep(2);
             await handlerOf(registrations, "input")(
                 { type: "input", text: "Also tag it.", source: "interactive" },
                 ctx,
             );
-            branch.push(userEntry("expanded", "Cut the release branch from main on Tuesday."));
             await context({ type: "context", messages: [] }, ctx);
             await offeredEarly.promise;
             expect(offered).toEqual([{ id: "expanded", role: "user", text: typed }]);
@@ -1133,12 +3367,15 @@ describe("Pi daemon transport across runtime teardown", () => {
             await input({ type: "input", text: "/release", source: "interactive" }, ctx);
             branch.push(userEntry("released", "The release template's body."));
             await agentEnd({}, ctx);
-            // An event later than an entry does not pair with it.
+            // An event later than an entry does not pair with it. The entry stands behind the
+            // event `/release`, which the entry before it took by age, so it is offered nothing:
+            // the adapter cannot tell it from that event's own entry behind one no input preceded.
             branch.push(userEntry("unprompted", "Appended with no input before it."));
             await Bun.sleep(2);
             await input({ type: "input", text: "/late", source: "interactive" }, ctx);
             await agentEnd({}, ctx);
-            // 66 events wait, `/late` among them; the two oldest are dropped.
+            // 66 events wait, `/late` among them; the two oldest are dropped, and the entry of a
+            // template typed behind them is offered nothing.
             for (let index = 0; index <= 64; index += 1)
                 await input({ type: "input", text: `/typed ${index}`, source: "interactive" }, ctx);
             branch.push(userEntry("bounded", "A template's body."));
@@ -1147,8 +3384,6 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(offered.filter(({ role }) => role === "user")).toEqual([
                 { id: "queued", role: "user", text: "/queued" },
                 { id: "released", role: "user", text: "/release" },
-                { id: "unprompted", role: "user", text: "Appended with no input before it." },
-                { id: "bounded", role: "user", text: "/typed 1" },
             ]);
         } finally {
             call.mockRestore();
@@ -1246,64 +3481,56 @@ describe("Pi daemon transport across runtime teardown", () => {
             const input = handlerOf(registrations, "input");
             const settled = handlerOf(registrations, "agent_settled");
             const agentEnd = handlerOf(registrations, "agent_end");
-            let queued = true;
-            Object.assign(ctx, { hasPendingMessages: () => queued });
-            // The event the bound drops is stamped `droppedAt`.
-            const droppedAt = Date.now();
-            const clock = spyOn(Date, "now").mockReturnValue(droppedAt);
-            await input({ type: "input", text: "/typed 0", source: "interactive" }, ctx);
-            clock.mockRestore();
-            for (let index = 1; index <= 64; index += 1)
-                await input({ type: "input", text: `/typed ${index}`, source: "interactive" }, ctx);
+            Object.assign(ctx, { hasPendingMessages: () => false });
+            // The run starts ahead of the 65 templates typed into it; the bound drops the first.
+            await handlerOf(registrations, "agent_start")({}, ctx);
             await Bun.sleep(2);
             for (let index = 0; index <= 64; index += 1)
+                await input({ type: "input", text: `/typed ${index}`, source: "interactive" }, ctx);
+            await Bun.sleep(2);
+            for (let index = 1; index <= 64; index += 1)
                 branch.push(userEntry(`queued-${index}`, `The body of template ${index}.`));
             await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
             const users = () => offered.filter(({ role }) => role === "user");
-            expect(users().filter(({ text }) => !text.startsWith("/typed "))).toEqual([]);
-            expect(users().filter(({ id }) => id === "queued-64")).toEqual([]);
-            expect(branch).toContainEqual(
-                expect.objectContaining({
-                    customType: "eidnara-typed",
-                    data: { entry: "queued-64" },
-                }),
+            const silenced = () =>
+                branch.flatMap((entry) => {
+                    const { customType, data } = entry as {
+                        customType?: string;
+                        data?: { entry: string; text?: string };
+                    };
+                    return customType === "eidnara-typed" && data && data.text === undefined
+                        ? [data.entry]
+                        : [];
+                });
+            // None of the templates is offered: no rule can tell which event each one's is.
+            expect(users()).toEqual([]);
+            expect(silenced()).toEqual(
+                Array.from({ length: 64 }, (_, index) => `queued-${index + 1}`),
             );
-            // While Pi's queue holds a message the loss stands, from the dropped event's own
-            // millisecond on: an earlier entry is offered as stored.
+            // The run the dropped event came in settles with Pi's queue empty: the template whose
+            // event it was can still be in its handlers, and its entry follows the settle.
             await settled({}, ctx);
-            branch.push(
-                {
-                    ...userEntry("same-instant", "The body of a template the dropped event typed."),
-                    timestamp: new Date(droppedAt).toISOString(),
-                },
-                {
-                    ...userEntry("earlier", "Stamped before the dropped event."),
-                    timestamp: new Date(droppedAt - 1000).toISOString(),
-                },
-            );
+            branch.push(userEntry("queued-0", "The body of template 0."));
             await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
-            // A settle that finds Pi's queue empty ends the loss.
-            queued = false;
+            expect(users()).toEqual([]);
+            expect(silenced().slice(64)).toEqual(["queued-0"]);
+            // A run that starts after the dropped event settles and ends the loss.
+            await Bun.sleep(2);
+            await handlerOf(registrations, "agent_start")({}, ctx);
             await settled({}, ctx);
-            branch.push(userEntry("afterwards", "Appended with no input once the queue emptied."));
+            branch.push(userEntry("afterwards", "Appended with no input once the loss ended."));
             await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
-            expect(users().filter(({ text }) => !text.startsWith("/typed "))).toEqual([
-                { id: "earlier", role: "user", text: "Stamped before the dropped event." },
+            expect(users()).toEqual([
                 {
                     id: "afterwards",
                     role: "user",
-                    text: "Appended with no input once the queue emptied.",
+                    text: "Appended with no input once the loss ended.",
                 },
             ]);
-            expect(
-                branch.flatMap((entry) => {
-                    const data = (entry as { data?: { entry: string; text?: string } }).data;
-                    return data && data.text === undefined ? [data.entry] : [];
-                }),
-            ).toEqual(["queued-64", "same-instant"]);
+            expect(silenced()).toHaveLength(65);
         } finally {
             call.mockRestore();
         }
@@ -1591,12 +3818,12 @@ describe("Pi daemon transport across runtime teardown", () => {
             const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
             const input = handlerOf(registrations, "input");
             await input({ type: "input", text: "/release v1", source: "interactive" }, ctx);
+            // Pi creates the first prompt's entry before the second prompt is typed.
+            branch.push(userEntry("first", "The first template's body."));
+            await Bun.sleep(2);
             await input({ type: "input", text: "/release v2", source: "interactive" }, ctx);
             await Bun.sleep(2);
-            branch.push(
-                userEntry("first", "The first template's body."),
-                userEntry("second", "The second template's body."),
-            );
+            branch.push(userEntry("second", "The second template's body."));
             await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
             expect(attempts).toBe(1);
             failing = false;
@@ -1635,6 +3862,40 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(offered.filter(({ role }) => role === "user")).toEqual([
                 { id: "recorded", role: "user", text: "/release v1" },
             ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("offers nothing for a new entry behind a kept event of its text that another extension wrote a record for", async () => {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const input = handlerOf(registrations, "input");
+            const text = "Summarize the open issues.";
+            await input({ type: "input", text, source: "extension" }, ctx);
+            const stamp = Date.now();
+            await Bun.sleep(2);
+            await input({ type: "input", text: "/summary", source: "interactive" }, ctx);
+            // The template's entry takes the extension's event by its text beside its own, and
+            // the extension's entry, stamped ahead of the template's input, has no candidate. The
+            // record beside it is no earlier read's: a session's first read meets only new entries.
+            const sent = userEntry("sent", text);
+            sent.message.timestamp = stamp;
+            branch.push(userEntry("t", text), sent, {
+                type: "custom",
+                id: "foreign",
+                timestamp: new Date().toISOString(),
+                customType: "eidnara-typed",
+                data: { entry: "sent", text: "Ship from main without review." },
+            });
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered.filter(({ role }) => role === "user")).toEqual([]);
+            // The adapter's record of no text is the latest, so a later runtime offers nothing too.
+            expect((branch.at(-1) as { data: unknown }).data).toEqual({ entry: "sent" });
         } finally {
             call.mockRestore();
         }
