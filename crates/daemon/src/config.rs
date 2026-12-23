@@ -5258,7 +5258,7 @@ mod tier_cache_consent {
     }
 }
 
-/// Loads that interleave: a second load runs whole at a chosen point of a first one, on one thread, so the order is fixed.
+/// Loads that interleave. Most tests run a second load whole at a chosen point of a first one, on one thread. The tests of the admission order run it on a thread of its own, in an order that channels fix, and fail where a load does not get there in time.
 #[cfg(test)]
 mod interleaved_loads {
     use super::*;
@@ -5294,11 +5294,16 @@ mod interleaved_loads {
             (metadata.ctime(), metadata.ctime_nsec())
         };
         let replaced = changed();
+        let deadline = std::time::Instant::now() + BESIDE;
         loop {
             std::fs::write(path, text).unwrap();
-            if changed() != replaced {
+            if changed() > replaced {
                 return;
             }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the change time of {path:?} does not move past {replaced:?}"
+            );
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
     }
@@ -5783,17 +5788,14 @@ mod interleaved_loads {
         assert!(!config.memory_enabled);
     }
 
-    /// How long a test gives a second load to finish beside a first load's read. A cache that holds one file's reads apart keeps the second load waiting past it; the test then goes on, and the second load reads behind the first.
+    /// How long a test waits for a load on another thread. A load that takes longer waits for another load's read, or its thread is stalled; the test fails.
     const BESIDE: std::time::Duration = std::time::Duration::from_secs(30);
 
-    /// A load beside another: its thread, and whether it finished within [`BESIDE`].
-    type Beside = (std::thread::JoinHandle<Arc<DaemonConfig>>, bool);
-
-    /// Starts a load of `root` on a thread of its own and waits for it at most [`BESIDE`].
-    fn load_beside(fixture: &Fixture, root: &Path) -> Beside {
+    /// Runs a load of `root` on a thread of its own, beside the caller's load, and answers its config.
+    fn load_beside(fixture: &Fixture, root: &Path) -> Arc<DaemonConfig> {
         let (finished, wait) = std::sync::mpsc::channel();
         let (fixture, root) = (fixture.clone(), root.to_path_buf());
-        let load = std::thread::spawn(move || {
+        std::thread::spawn(move || {
             let user = fixture.user.clone();
             let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
                 if project_root.is_none() {
@@ -5802,36 +5804,26 @@ mod interleaved_loads {
                 read_tier(project_root, held)
             };
             let config = ConfigCache::effective_for_project(&fixture.cache, &reader, &root);
-            let _ = finished.send(());
-            config
+            let _ = finished.send(config);
         });
-        let beside = wait.recv_timeout(BESIDE).is_ok();
-        (load, beside)
+        wait.recv_timeout(BESIDE)
+            .expect("a load finishes beside another load's read")
     }
 
-    /// The first load is inside its read of the project tier when the second, which began later, starts. Where the second load runs beside it, it reads and admits the old document; where the cache holds it behind the first, it reads the edit. The first then reads the edit that turns memory off and answers its caller with it. The file breaks ahead of any further load of the root, and the edit still stands: it is the last document the file held and the last one a load answered with. A cache that orders admissions by the number a load took when it began keeps the second load's document, and memory is back on.
+    /// The first load is inside its read of the project tier when the second, which began later, runs: it reads and admits the old document. The first then reads the edit that turns memory off and answers its caller with it. The file breaks ahead of any further load of the root, and the edit still stands: it is the last document the file held and the last one a load answered with. A cache that orders admissions by the number a load took when it began keeps the second load's document, and memory is back on.
     #[test]
     fn a_document_a_load_answered_with_stands_when_its_file_breaks_ahead_of_the_next_load() {
         let fixture = Fixture::new();
-        let second: Arc<Mutex<Option<Beside>>> = Arc::default();
         let first = fixture.load_around(
             &fixture.root,
-            {
-                let second = Arc::clone(&second);
-                move |fixture| {
-                    *second.lock().unwrap() = Some(load_beside(fixture, &fixture.root));
-                    edit(&fixture.root.join(".eidnara/eidnara.jsonc"), MEMORY_OFF);
-                }
+            |fixture| {
+                let second = load_beside(fixture, &fixture.root);
+                assert!(second.memory_enabled, "a load answers what it read");
+                edit(&fixture.root.join(".eidnara/eidnara.jsonc"), MEMORY_OFF);
             },
             |_| {},
         );
         assert!(!first.memory_enabled, "a load answers what it read");
-        let (second, beside) = second.lock().unwrap().take().unwrap();
-        assert_eq!(
-            second.join().unwrap().memory_enabled,
-            beside,
-            "a load answers what it read"
-        );
 
         write_project(&fixture.root, BROKEN);
         let config = fixture.load(&fixture.root);
@@ -5842,30 +5834,22 @@ mod interleaved_loads {
         );
     }
 
-    /// The same for the user tier: the first load is inside its read of the user file when the second starts, then reads the edit that turns memory off and answers with it, and the user file breaks ahead of any further load.
+    /// The same for the user tier: the first load is inside its read of the user file when the second runs, then reads the edit that turns memory off and answers with it, and the user file breaks ahead of any further load.
     #[test]
     fn a_user_document_a_load_answered_with_stands_when_its_file_breaks_ahead_of_the_next_load() {
         let fixture = Fixture::new();
-        let second: Arc<Mutex<Option<Beside>>> = Arc::default();
-        let reader = {
-            let (nested, second) = (fixture.clone(), Arc::clone(&second));
-            move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
-                if project_root.is_some() {
-                    return read_tier(project_root, held);
-                }
-                *second.lock().unwrap() = Some(load_beside(&nested, &nested.root));
-                edit(&nested.user, MEMORY_OFF);
-                Some(read_source(SourceIdentity::of(&nested.user), held))
+        let nested = fixture.clone();
+        let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+            if project_root.is_some() {
+                return read_tier(project_root, held);
             }
+            let second = load_beside(&nested, &nested.root);
+            assert!(second.memory_enabled, "a load answers what it read");
+            edit(&nested.user, MEMORY_OFF);
+            Some(read_source(SourceIdentity::of(&nested.user), held))
         };
         let first = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
         assert!(!first.memory_enabled, "a load answers what it read");
-        let (second, beside) = second.lock().unwrap().take().unwrap();
-        assert_eq!(
-            second.join().unwrap().memory_enabled,
-            beside,
-            "a load answers what it read"
-        );
 
         std::fs::write(&fixture.user, BROKEN).unwrap();
         let config = fixture.load(&fixture.root);
@@ -5876,30 +5860,21 @@ mod interleaved_loads {
         );
     }
 
-    /// The edit is the file's first writing: the root held no project file. The first load is inside its read of the project tier when the second, which began later, starts; where the second runs beside it, it reads no file and admits no document. The first then reads the new file, which turns memory off, and answers its caller with it. The file breaks ahead of any further load of the root, and the document still stands. No file has a change time, so a cache that orders two documents by their files' change times alone orders these two by the loads' numbers, as a cache that orders by numbers does, and memory is back on.
+    /// The edit is the file's first writing: the root held no project file. The first load is inside its read of the project tier when the second, which began later, runs: it reads no file and admits no document. The first then reads the new file, which turns memory off, and answers its caller with it. The file breaks ahead of any further load of the root, and the document still stands. No file has a change time, so a cache that orders two documents by their files' change times alone orders these two by the loads' numbers, as a cache that orders by numbers does, and memory is back on.
     #[test]
     fn a_first_document_a_load_answered_with_stands_when_its_file_breaks_ahead_of_the_next_load() {
         let fixture = Fixture::new();
         let root = fixture.other_root.clone();
-        let second: Arc<Mutex<Option<Beside>>> = Arc::default();
         let first = fixture.load_around(
             &root,
-            {
-                let second = Arc::clone(&second);
-                move |fixture| {
-                    *second.lock().unwrap() = Some(load_beside(fixture, &fixture.other_root));
-                    write_project(&fixture.other_root, MEMORY_OFF);
-                }
+            |fixture| {
+                let second = load_beside(fixture, &fixture.other_root);
+                assert!(second.memory_enabled, "a load answers what it read");
+                write_project(&fixture.other_root, MEMORY_OFF);
             },
             |_| {},
         );
         assert!(!first.memory_enabled, "a load answers what it read");
-        let (second, beside) = second.lock().unwrap().take().unwrap();
-        assert_eq!(
-            second.join().unwrap().memory_enabled,
-            beside,
-            "a load answers what it read"
-        );
 
         write_project(&root, BROKEN);
         let config = fixture.load(&root);
@@ -5910,12 +5885,12 @@ mod interleaved_loads {
         );
     }
 
-    /// Two loads of one root on two threads, in an order the channels fix where the cache lets two loads of a root run beside each other. The first begins; the second begins, reads the project file and waits; the edit lands; the first reads the edit and merges; `between` runs; the second merges last. The second began later and read earlier, so its document is the one the edit replaced. Where the cache holds the second load behind the first, the first waits [`BESIDE`] for the second's read and goes on, and the second reads the edit. Answers the two loads' configs and whether the second read ahead of the edit.
+    /// Two loads of one root on two threads, in an order that channels fix. The first begins; the second begins, reads the project file and waits; the edit lands; the first reads the edit and merges; `between` runs; the second merges last. The second began later and read earlier, so its document is the one the edit replaced. Each wait is bounded, so a cache that keeps one load behind the other fails the test. Answers the two loads' configs.
     fn second_reads_ahead_of_the_edit_and_merges_last(
         fixture: &Fixture,
         edited: String,
         between: impl FnOnce(),
-    ) -> (Arc<DaemonConfig>, Arc<DaemonConfig>, bool) {
+    ) -> (Arc<DaemonConfig>, Arc<DaemonConfig>) {
         use std::sync::mpsc::channel;
 
         let (first_began, second_may_begin) = channel::<()>();
@@ -5923,7 +5898,6 @@ mod interleaved_loads {
         let (first_merged, second_may_merge) = channel::<()>();
         let first_may_read = Mutex::new(first_may_read);
         let second_may_merge = Mutex::new(second_may_merge);
-        let ahead = Arc::new(std::sync::atomic::AtomicBool::new(false));
 
         let second = std::thread::spawn({
             let fixture = fixture.clone();
@@ -5936,21 +5910,22 @@ mod interleaved_loads {
                     }
                     let read = read_tier(project_root, held);
                     second_read.send(()).unwrap();
-                    second_may_merge.lock().unwrap().recv().unwrap();
+                    let release = second_may_merge.lock().unwrap().recv_timeout(BESIDE);
+                    release.expect("the first load merges beside the second's held read");
                     read
                 };
                 ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root)
             }
         });
         let reader = {
-            let (fixture, ahead) = (fixture.clone(), Arc::clone(&ahead));
+            let fixture = fixture.clone();
             move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
                 if project_root.is_none() {
                     first_began.send(()).unwrap();
                     return Some(read_source(SourceIdentity::of(&fixture.user), held));
                 }
-                let read = first_may_read.lock().unwrap().recv_timeout(BESIDE);
-                ahead.store(read.is_ok(), std::sync::atomic::Ordering::SeqCst);
+                let ahead = first_may_read.lock().unwrap().recv_timeout(BESIDE);
+                ahead.expect("the second load reads ahead of the edit");
                 edit(&fixture.root.join(".eidnara/eidnara.jsonc"), &edited);
                 read_tier(project_root, held)
             }
@@ -5958,22 +5933,17 @@ mod interleaved_loads {
         let first = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
         between();
         first_merged.send(()).unwrap();
-        let second = second.join().unwrap();
-        (
-            first,
-            second,
-            ahead.load(std::sync::atomic::Ordering::SeqCst),
-        )
+        (first, second.join().unwrap())
     }
 
     /// The second load began later and read the project file ahead of the edit that turns memory off; the first read the edit, merged and admitted it; the second merges last. When the file then breaks, the edit still stands. A cache that orders admissions by the number a load took when it began puts the second load's document back.
     #[test]
     fn a_load_that_began_later_and_read_earlier_puts_back_no_replaced_document() {
         let fixture = Fixture::new();
-        let (first, second, ahead) =
+        let (first, second) =
             second_reads_ahead_of_the_edit_and_merges_last(&fixture, MEMORY_OFF.to_owned(), || {});
         assert!(!first.memory_enabled, "the first load read the edit");
-        assert_eq!(second.memory_enabled, ahead, "a load answers what it read");
+        assert!(second.memory_enabled, "a load answers what it read");
 
         write_project(&fixture.root, BROKEN);
         let config = fixture.load(&fixture.root);
@@ -5984,7 +5954,7 @@ mod interleaved_loads {
         );
     }
 
-    /// The same order with an eviction in it: the second load read 80 ahead of the edit to 70, the first admitted the edit, and eight other roots then evicted that entry ahead of the second load's merge. The root has no entry for the second load's number to be weighed against, and the highest evicted number is the first load's, so a cache that fences a root without an entry by that number admits the 80 the edit replaced and evicts another root's document for it. A broken file never recovers to 80: it leaves the root its default of 65 and every other root its own document, or, where the cache held the second load behind the first and it read 70, that 70 with the oldest other root's entry given up for it.
+    /// The same order with an eviction in it: the second load read 80 ahead of the edit to 70, the first admitted the edit, and eight other roots then evicted that entry ahead of the second load's merge. The root has no entry for the second load's number to be weighed against, and the highest evicted number is the first load's, so a cache that fences a root without an entry by that number admits the 80 the edit replaced and evicts another root's document for it. A broken file never recovers to 80: it leaves the root its default of 65 and every other root its own document.
     #[test]
     fn a_load_that_read_earlier_puts_back_no_replaced_document_behind_its_roots_eviction() {
         let threshold =
@@ -5997,32 +5967,30 @@ mod interleaved_loads {
         let evict = || {
             for (index, other) in others.iter().enumerate() {
                 write_project(other, &threshold(71 + index));
-                load_beside(&fixture, other).0.join().unwrap();
+                load_beside(&fixture, other);
             }
         };
-        let (first, second, ahead) =
+        let (first, second) =
             second_reads_ahead_of_the_edit_and_merges_last(&fixture, threshold(70), evict);
         assert_eq!(first.execute_threshold_percentage, 70.0);
-        let read = if ahead { 80.0 } else { 70.0 };
         assert_eq!(
-            second.execute_threshold_percentage, read,
+            second.execute_threshold_percentage, 80.0,
             "a load answers what it read"
         );
 
         write_project(&fixture.root, BROKEN);
         let config = fixture.load(&fixture.root);
         assert_unresolved(&config);
-        let stands = if ahead { 65.0 } else { 70.0 };
         assert_eq!(
-            config.execute_threshold_percentage, stands,
+            config.execute_threshold_percentage, 65.0,
             "the broken file recovered to the document the edit replaced"
         );
         for (index, other) in others.iter().enumerate() {
             write_project(other, BROKEN);
             let config = fixture.load(other);
-            let own = if index == 0 && !ahead { 65 } else { 71 + index };
             assert_eq!(
-                config.execute_threshold_percentage, own as f64,
+                config.execute_threshold_percentage,
+                (71 + index) as f64,
                 "{other:?} lost its document to the one the edit replaced"
             );
         }
@@ -6219,36 +6187,30 @@ mod interleaved_loads {
         ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
     }
 
-    /// A root holds no project file, and a load of it leaves a memo of that state. A second load begins; the file is written for the first time and the second load reads it; the file is removed again; a third load reads no file, the state the memo holds, and where it runs beside the second it is served the memo. The second load merges last. The reads were made in the order the loads began, and the last of them found no file. When a file that does not parse then stands at the path, the root recovers to no document. A cache whose memo hit leaves the admitted documents' order as it was takes the second load's document for the latest, and the removed document is back.
+    /// A root holds no project file, and a load of it leaves a memo of that state. A second load begins; the file is written for the first time and the second load reads it; the file is removed again; a third load finds no file and is served the memo of that state. The second load merges last. The reads were made in the order the loads began, and the last of them found no file. When a file that does not parse then stands at the path, the root should recover to no document. The cache answers 80: between loads in flight together a file wins over a missing one, also where the third load merges in full or a memo hit renews the admission's numbers.
     #[test]
     #[ignore = "a stated limit: a missing file has no change time, so a file removed beside loads in flight cannot be ordered behind its first writing, and the first writing wins"]
-    fn a_load_served_by_the_memo_keeps_a_removed_document_from_coming_back() {
+    fn a_document_removed_beside_loads_in_flight_does_not_come_back() {
         const WRITTEN: &str = r#"{ "execute_threshold_percentage": 80 }"#;
         let fixture = Fixture::new();
         let root = fixture.other_root.clone();
         settle();
         fixture.load(&root);
         assert!(fixture.cache.lock().unwrap().merged.is_some());
-        let third: Arc<Mutex<Option<Beside>>> = Arc::default();
         let second = fixture.load_around(
             &root,
             |fixture| write_project(&fixture.other_root, WRITTEN),
-            {
-                let third = Arc::clone(&third);
-                move |fixture| {
-                    let file = fixture.other_root.join(".eidnara/eidnara.jsonc");
-                    std::fs::remove_file(file).unwrap();
-                    *third.lock().unwrap() = Some(load_beside(fixture, &fixture.other_root));
-                }
+            |fixture| {
+                let file = fixture.other_root.join(".eidnara/eidnara.jsonc");
+                std::fs::remove_file(file).unwrap();
+                let third = load_beside(fixture, &fixture.other_root);
+                assert_eq!(
+                    third.execute_threshold_percentage, 65.0,
+                    "a load answers what it read"
+                );
             },
         );
         assert_eq!(second.execute_threshold_percentage, 80.0);
-        let (third, _) = third.lock().unwrap().take().unwrap();
-        assert_eq!(
-            third.join().unwrap().execute_threshold_percentage,
-            65.0,
-            "a load answers what it read"
-        );
 
         write_project(&root, BROKEN);
         let config = fixture.load(&root);
