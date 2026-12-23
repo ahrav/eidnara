@@ -423,19 +423,17 @@ export function createPiTransform(options: PiTransformOptions) {
                 replacement = values.map((value) => (value as PiRow).message);
                 return undefined;
             },
+            applied({ boundary, grew }) {
+                // An applied pass at a rendered boundary leads with m0, which an eviction writes;
+                // one with no boundary, as after a store reset, leaves nothing to evict.
+                const summary = withoutMemoryBlock(textOf(replacement?.[0]) ?? "");
+                if (boundary && summary) acknowledged.set(inputs.sessionId, { boundary, summary });
+                else acknowledged.delete(inputs.sessionId);
+                // A declined pass returns nothing, so Pi keeps its own array. A pass let grow past
+                // the limit came with no fold either, so Pi's compaction stays the recovery too.
+                if (!grew) declined.delete(inputs.sessionId);
+            },
         });
-        // An applied pass at a rendered boundary leads with m0, which an eviction writes; an
-        // applied pass with no boundary, as after a store reset, leaves nothing to evict.
-        if (replacement && outcome.kind === "applied") {
-            const summary = withoutMemoryBlock(textOf(replacement[0]) ?? "");
-            if (outcome.boundary && summary)
-                acknowledged.set(inputs.sessionId, { boundary: outcome.boundary, summary });
-            else acknowledged.delete(inputs.sessionId);
-        }
-        // A declined pass returns nothing, so Pi keeps its own array. A pass let grow past the
-        // limit came with no fold either, so Pi's compaction stays that session's recovery too.
-        const grew = outcome.kind === "applied" && outcome.grew === true;
-        if (replacement && !grew) declined.delete(inputs.sessionId);
         return {
             ...(replacement ? { messages: replacement } : {}),
             outcome,
