@@ -98,6 +98,13 @@ sessions, and a long session keeps working inside its context window.
 The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. Node.js 24.15 or newer is
 required.
 
+In a container the daemon and its store are inside it, under `$XDG_DATA_HOME`, which is `~/.local/share` where it is not
+set. A container that is removed or built anew takes the memory with it, so keep that directory on a volume that the
+container's user owns. Eidnara tells projects apart by their path: two projects that are each mounted at `/work` have
+one memory in one volume. Mount each at a path of its own, or give each a volume. Run one container at a time on a
+volume, since a second one can join the daemon of the first, which reads the project files in its own container. An
+image with musl, such as Alpine, is not supported.
+
 ## Install
 
 The packages are at version 0.1.0 and are installed from tarballs built from this repository. They are not on the
