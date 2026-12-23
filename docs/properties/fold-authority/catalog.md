@@ -2689,7 +2689,7 @@ a folding run does not narrow a native-configured request at `07ea883b5`:
 `coldHead` clears it when the hook is absent
 (`transform-session-client.ts:863-866`; `pi-transform.test.ts:507`,
 `transform-session-client.test.ts:894`), and a native response clears it
-(`:1361`, `:1674`). The per-project gate follows OQ-1.
+(`:1363`, `:1676`). The per-project gate follows OQ-1.
 Existing check: `packages/pi-plugin/src/transform/pi-delivery.test.ts:341`,
 `:390`;
 `packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts:1342`,
