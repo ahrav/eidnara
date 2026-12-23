@@ -2,10 +2,11 @@
 //!
 //! The daemon's standard output and standard error are one file on the data volume itself,
 //! `<data root>/.eidnara-coordination/eidnara.log`. A report drops a line that the log refuses, and the task that
-//! reports goes on to its next step. Each test starts the host once with the log taking its writes and once with the
-//! log refusing them, and holds the second arm to what the first answers.
+//! reports goes on to its next step. Each test but the last starts the host once with the log taking its writes and
+//! once with the log refusing them, and holds the second arm to what the first answers. The last test's log stands past
+//! a file-size limit, which `prlimit` sets.
 //!
-//! The fault is made by `strace`, which must be installed and allowed to trace: it refuses the calls that write to
+//! The fault of the others is made by `strace`, which must be installed and allowed to trace: it refuses the calls that write to
 //! the named files with `ENOSPC`. The host's `start` runs under `strace -f`, which follows the daemon that `start`
 //! spawns. Ending `strace` lifts the fault, which is the volume with space freed.
 //!
@@ -510,4 +511,62 @@ fn a_daemon_started_while_its_log_refused_writes_serves_a_plugins_reads_once_spa
         ],
         &STARTING,
     );
+}
+
+/// A file-size limit in bytes that every store and every ring's memory file of the host stands under.
+const FILE_SIZE_LIMIT: u64 = 157_286_400;
+const LOG_PAST_THE_LIMIT: u64 = 209_715_200;
+
+/// A daemon that inherits a file-size limit its log stands past drops each log line and serves a Find and a plugin's
+/// gated reads behind two later commits, and its search lifecycle reads its word.
+///
+/// The kernel sends `SIGXFSZ` with each refused line, and the signal's default action ends the process. This rejects a
+/// host that leaves the default, or that ignores the signal in the gateway alone or in the launcher ahead of the
+/// daemon's exec, and a daemon that lives while its search lifecycle ends at the refused line.
+#[test]
+fn a_daemon_started_with_its_log_past_a_file_size_limit_serves_a_find_and_a_plugins_reads() {
+    let mut host = seeded_and_stopped();
+    let log = host.log();
+    let length = || std::fs::metadata(&log).expect("the log's length").len();
+    assert!(length() > 0, "a start under no limit wrote no log line");
+    let file = std::fs::OpenOptions::new().write(true).open(&log);
+    let grown = file.and_then(|file| file.set_len(LOG_PAST_THE_LIMIT));
+    grown.expect("the log grows");
+    let mut start = Command::new("/usr/bin/prlimit");
+    start.arg(format!("--fsize={FILE_SIZE_LIMIT}")).arg(BIN);
+    host.environment(start.args(host.start_args()).stdin(Stdio::null()));
+    host.running = true;
+    let output = start.output().expect("prlimit runs the start");
+    let record: Value = serde_json::from_slice(&output.stdout).unwrap_or(Value::Null);
+    assert_eq!(
+        (output.status.code(), &record["state"]),
+        (Some(0), &Value::from("running")),
+        "start answered {record}"
+    );
+    let opened = host.search_status_within("open", Duration::from_secs(20));
+    assert_eq!(opened, "open");
+    host.seed("second", "alpha second memory");
+    host.seed("third", "alpha third memory");
+    assert_eq!(host.found("alpha"), "complete, 3 results");
+    let clock = (SystemTime::now() + LAG).duration_since(UNIX_EPOCH);
+    let clock = u64::try_from(clock.expect("a clock").as_millis()).expect("a clock");
+    let answers = || {
+        let mut answered = host.gated_reads(clock);
+        answered.push(host.lifecycle_blocked());
+        answered
+    };
+    let expected = [
+        "explicit_search: available, 3 memories",
+        "auto_inject: available, 0 memories",
+        "\"admission closed: runtime-manifest.json is absent\"",
+    ];
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut answered = answers();
+    while answered != expected && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(500));
+        answered = answers();
+    }
+    assert_eq!(answered, expected);
+    host.stop();
+    assert_eq!(length(), LOG_PAST_THE_LIMIT, "the log took a line");
 }
