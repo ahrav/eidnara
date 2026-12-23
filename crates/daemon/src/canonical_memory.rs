@@ -393,7 +393,7 @@ fn report_read(
     let facts = published.block.facts.as_ref().filter(|_| fresh);
     let observed = observed(&read, facts);
     if let Some(line) = kernel.memory_read_report().observe(project, observed) {
-        eprintln!("daemon: project memory {line}");
+        reportln!("daemon: project memory {line}");
     }
     read
 }
