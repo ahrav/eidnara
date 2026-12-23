@@ -8,7 +8,7 @@
 use std::io::BufRead as _;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use host_runtime::{Client, ClientRoute, RequestOptions, RouteIdentity, RouteTarget, TargetKind};
 use portable_gateway::unmapped_root;
@@ -181,19 +181,20 @@ impl StoppedPeer {
     pub async fn start(child_test: &str, connection_file: &std::path::Path) -> Self {
         Self::start_together(child_test, connection_file, 1)
             .await
-            .and_then(|mut started| started.pop())
+            .and_then(|(mut started, _)| started.pop())
             .expect("the peer read its first answer")
     }
 
     /// Runs the ignored test `child_test` of this test binary, which calls [`ask_and_stop`], in `peers` processes
     /// against the daemon that publishes `connection_file`. Once each has read an answer, so that all are served and
-    /// none stands behind another's stall, it stops them together, and returns when each is seen stopped. `None` when
-    /// a peer ended without an answer.
+    /// none stands behind another's stall, it stops them together, and returns when each is seen stopped: the peers,
+    /// and the instant ahead of the first stop, before which each read its answers. `None` when a peer ended without
+    /// an answer.
     pub async fn start_together(
         child_test: &str,
         connection_file: &std::path::Path,
         peers: u32,
-    ) -> Option<Vec<Self>> {
+    ) -> Option<(Vec<Self>, Instant)> {
         let mut started = Vec::new();
         for _ in 0..peers {
             let child = Command::new(std::env::current_exe().expect("this test binary"))
@@ -217,6 +218,7 @@ impl StoppedPeer {
                 return None;
             }
         }
+        let stopping = Instant::now();
         for peer in &started {
             kill_process(Pid::from_child(&peer.child), Signal::STOP).expect("the peer is stopped");
         }
@@ -230,7 +232,7 @@ impl StoppedPeer {
                 "the peer's process stands stopped: {changed:?}"
             );
         }
-        Some(started)
+        Some((started, stopping))
     }
 }
 
