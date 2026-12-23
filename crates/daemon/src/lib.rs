@@ -34352,6 +34352,13 @@ mod tests {
             ));
             assert!(poll_behind_a_held_pool(&mut beside, &wakes).is_pending());
             handler.source_capture.invalidate_sessions();
+            let again = poll_behind_a_held_pool(&mut beside, &wakes);
+            assert!(again.is_pending(), "the store is asked again");
+            assert_eq!(
+                wakes.counted(),
+                2,
+                "one lookup ahead of the delete and one behind it"
+            );
             assert!(!tool_is_error(beside.await), "behind another delete");
             // The close of the session's only route leaves its proof to the store again.
             handler.unbind_route(test_route(8));
