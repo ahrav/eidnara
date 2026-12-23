@@ -2774,8 +2774,8 @@ Guarantee: Successive passes start from the host's session-derived array; a
 served synthetic prefix is never re-ingested. On a branch with no fold of
 Eidnara, Pi's compaction requests carry no `<project-memory>` block and no
 `<session-history>` shell, so the host builds its summary without m0 or m1 text
-as input. On a folded branch Pi hands its compactor the latest compaction's
-stored summary, which is the fold: the history in its shell and the documents. A
+as input. Pi hands its compactor the stored summary of the active compaction,
+whoever wrote it. Where that is a fold, it is the history in its shell and the documents. A
 fold of this version adds no project-memory block to it; one that an earlier
 build wrote ends with the block of its day.
 Check: `always` - at capture, the next `native_messages` carries no id of

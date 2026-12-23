@@ -45,8 +45,8 @@ Three turns and one Pi compaction.
   output (`:204-212` check only that the stored summary reaches the next
   request), so the record's guarantee is scoped to the compaction input.
 - Precondition: The witness runs with Eidnara folding off and with no earlier
-  fold on the branch. After a fold, Pi puts the latest compaction's summary into
-  the prompt as its previous summary, so the request holds the history shell.
+  fold on the branch. Pi puts the active compaction's summary, whoever wrote it, into
+  the prompt as its previous summary; where that is a fold, the request holds the history shell.
   `packages/pi-plugin/src/transform/pi-eviction.test.ts:346` is the witness for
   that branch: the history is there and no line of the project memory. A fold
   that an earlier build wrote still brings the block of its day.
