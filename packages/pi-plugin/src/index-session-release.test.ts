@@ -650,8 +650,9 @@ describe("Pi daemon transport across runtime teardown", () => {
      * an `input` event, a run's `agent_start`, a change of Pi's queue, a user entry (its
      * message's stamp, `NaN` for a message with none, and the entry's own time, `NaN` for a time
      * that does not parse), a checkpoint (a model call's `context`), a run's settle (its
-     * `agent_end`, then `agent_settled`) or the user's move to the session's root, which leaves
-     * the branch with no entry.
+     * `agent_end`, then `agent_settled`), the user's move to the session's root, which leaves
+     * the branch with no entry, or a record that an earlier runtime left on the branch for an
+     * entry.
      */
     type PairingStep =
         | { input: string; at: number; source?: string }
@@ -660,7 +661,8 @@ describe("Pi daemon transport across runtime teardown", () => {
         | { entry: string; text: string; stamp: number; at: number }
         | { checkpoint: true }
         | { settle: true }
-        | { root: true };
+        | { root: true }
+        | { record: string; text: string };
     const typedAt = (at: number, input: string, source?: string): PairingStep => ({
         input,
         at,
@@ -781,6 +783,14 @@ describe("Pi daemon transport across runtime teardown", () => {
                     });
                 } else if ("root" in step) {
                     left.push(...branch.splice(0));
+                } else if ("record" in step) {
+                    branch.push({
+                        type: "custom",
+                        id: `earlier-${step.record}`,
+                        timestamp: new Date(base).toISOString(),
+                        customType: "eidnara-typed",
+                        data: { entry: step.record, text: step.text },
+                    });
                 } else {
                     await handlerOf(registrations, "agent_end")({}, ctx);
                     await handlerOf(registrations, "agent_settled")({}, ctx);
@@ -2625,6 +2635,24 @@ describe("Pi daemon transport across runtime teardown", () => {
             },
             unpaired: ["behind-0"],
         },
+        {
+            row: "recorded",
+            // The helper's last run end reads the branch as a compaction's handler first does.
+            order: "a template steered into a run takes its event by age, then the user moves to another branch, whose template entry an earlier runtime recorded, with the clock stepped back below that entry",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/a"),
+                { queued: true },
+                stored("a", body("/a"), 21, 22),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                ROOT,
+                stored("b", body("/b"), 100, 100),
+                { record: "b", text: "/b" },
+            ],
+            offers: { start: "Start.", a: "/a", b: "/b" },
+        },
     ];
 
     for (const row of [...PAIRING_ROWS, ...CLAUSE_ROWS])
@@ -3669,6 +3697,40 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(offered.filter(({ role }) => role === "user")).toEqual([
                 { id: "recorded", role: "user", text: "/release v1" },
             ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("offers nothing for a new entry behind a kept event of its text that another extension wrote a record for", async () => {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const input = handlerOf(registrations, "input");
+            const text = "Summarize the open issues.";
+            await input({ type: "input", text, source: "extension" }, ctx);
+            const stamp = Date.now();
+            await Bun.sleep(2);
+            await input({ type: "input", text: "/summary", source: "interactive" }, ctx);
+            // The template's entry takes the extension's event by its text beside its own, and
+            // the extension's entry, stamped ahead of the template's input, has no candidate. The
+            // record beside it is no earlier read's: a session's first read meets only new entries.
+            const sent = userEntry("sent", text);
+            sent.message.timestamp = stamp;
+            branch.push(userEntry("t", text), sent, {
+                type: "custom",
+                id: "foreign",
+                timestamp: new Date().toISOString(),
+                customType: "eidnara-typed",
+                data: { entry: "sent", text: "Ship from main without review." },
+            });
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered.filter(({ role }) => role === "user")).toEqual([]);
+            // The adapter's record of no text is the latest, so a later runtime offers nothing too.
+            expect((branch.at(-1) as { data: unknown }).data).toEqual({ entry: "sent" });
         } finally {
             call.mockRestore();
         }

@@ -1118,8 +1118,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * unpaired where it stores the text of an event, not later than it, that another entry took
      * beside a second candidate or a loss mark: it may be its own. Nor is an entry with no
      * candidate left unpaired behind an event, not later than it, that another entry took by age
-     * or that the count let go in this read: that event may be its own. An entry left over that
-     * takes no event and is not left unpaired is one that no rule could pair, and is offered
+     * or that the count let go in this read: that event may be its own. On a read whose cursor
+     * the branch no longer holds, an entry with no candidate that the branch holds a record for
+     * is left unpaired all the same, also under a loss mark: an earlier read paired it, and the
+     * record stands. An entry left over that takes no event and is not left unpaired is one that
+     * no rule could pair, and is offered
      * nothing: Pi makes no entry for some events and appends entries out of their events' order,
      * so no rule can tell which of its candidates is its own, and under a loss mark an entry that
      * takes no event by its text may be one whose event the bound dropped, its stored text a
@@ -1149,6 +1152,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 ? Number.NEGATIVE_INFINITY
                 : Math.min(lost?.at ?? Number.POSITIVE_INFINITY, ...held.map((input) => input.at));
         const { entries, leaf } = entriesAfter(sessionId, reader, typing.readLeaf, notBefore, true);
+        const branch = branchOf(sessionId);
+        // A cursor that the branch no longer holds. A read with none yet is taken to meet only new
+        // entries, where a record is another writer's.
+        const rescan =
+            typing.readLeaf !== undefined && branch.indexOf(typing.readLeaf) === undefined;
         const users = entries.filter(
             (entry): entry is SessionMessageEntry =>
                 entry.type === "message" &&
@@ -1217,7 +1225,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 input.takenSeq !== undefined && input.text === text ? [input.takenSeq] : [],
             );
             const shadowed = aged || takes.length > 0 || candidates(entry, gone).length > 0;
-            if (found.length === 0 && lost === undefined && !shadowed) continue;
+            // A read whose cursor the branch no longer holds meets entries that an earlier read
+            // paired: one with no candidate that the branch holds a record for is left unpaired
+            // whatever shadows it, also under a loss mark, and that record stands.
+            const recorded = rescan && branch.recordedTexts(entry.id).length > 0;
+            if (found.length === 0 && (recorded || (lost === undefined && !shadowed))) continue;
             const only = lost === undefined && found.length === 1 ? found[0] : undefined;
             if (only && !only.marked && takes.length === 0) {
                 take(entry, only);
