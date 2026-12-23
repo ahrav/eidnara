@@ -860,6 +860,7 @@ describe("eidnara hook", () => {
                     client: host,
                     route: { channel: 9, epoch: 1 },
                     routeKey: `${sessionId}\0/project`,
+                    projectRoot: "/project",
                     generation: 0,
                 }),
             });
