@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { clip, describeError, getErrorMessage } from "./error-message";
+import { clip, cut, describeError, getErrorMessage } from "./error-message";
 
 describe("describeError", () => {
     it("extracts name and message from standard Error", () => {
@@ -90,6 +90,21 @@ describe("describeError", () => {
         expect(shown).toBe(clip(`${early} and`, early.length));
         expect(shown).toContain("<REDACTED");
         expect(describeError(new Error(`for ${token}`)).brief).toContain(`message="for ${marker}"`);
+        // The quote that ends the value stands in the word that the cut goes through.
+        expect(clip(`for password='correct horse'${"z".repeat(20)}`, 30)).toBe("for …");
+    });
+
+    it("cuts each text of a description from the error's own, and as it is for the log", () => {
+        const early = `password="${"p".repeat(188)}"`;
+        const text = `${early} LATE_DETAIL ${"more ".repeat(60)}`;
+        const thrown = { toString: () => text };
+        const shown = describeError(thrown);
+        expect(shown.stringForm).toContain("LATE_DETAIL");
+        expect(shown.brief).toContain('str="password="<REDACTED:password>" …"');
+        expect(shown.brief).not.toContain("LATE_DETAIL");
+        const logged = describeError(thrown, cut);
+        expect(logged.stringForm).toBe(`${text.slice(0, 400)}…`);
+        expect(logged.brief).toContain(`str="${early} …"`);
     });
 
     it("clips very long messages in brief", () => {

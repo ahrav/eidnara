@@ -9,7 +9,7 @@ import { clip } from "@eidnara/opencode/shared/error-message";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import type { SubagentRunOptions } from "@eidnara/opencode/shared/subagent-runner";
 
-import { __test, isOmpHostProcess, PiSubagentRunner } from "./subagent-runner";
+import { __test, errorForLog, isOmpHostProcess, PiSubagentRunner } from "./subagent-runner";
 
 const baseOptions: SubagentRunOptions = {
     agent: "context-researcher",
@@ -522,7 +522,14 @@ describe("subagent-runner pure helpers", () => {
             const cut = __test.parsePiEventLine(line);
             expect("error" in cut && cut.error).toContain("…");
             expect("error" in cut && cut.error).not.toMatch(/ghp_|hunter2/);
+            expect("error" in cut && cut.rawError).toEndWith(` | line=${line.slice(0, 200)}`);
         }
+        // Bun's parser names the word that it did not expect, the whole of it.
+        const named = __test.parsePiEventLine(`{"a":${TOKEN}}`);
+        if (!("error" in named)) throw new Error("a bare word is no value");
+        expect(named.rawError.split(" | line=")[0]).toContain(TOKEN);
+        expect(named.error.split(" | line=")[0]).toContain("<GITHUB_TOKEN_REDACTED>");
+        expect(named.error).not.toContain("ghp_");
 
         // Ignore non-event stdout only when an intact terminal `message_end` arrives.
         const noise = __test.parsePiEventLine("[Worker] Ready");
@@ -1217,29 +1224,42 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         });
     }
 
-    it("cuts a child's stderr where it always did, ahead of the redaction", async () => {
-        const words = (characters: number) => "y ".repeat(characters / 2);
-        const early = `password="${"p".repeat(480)}" then `;
-        for (const [stderr, error, kept] of [
-            // The token stands across the 500 characters of the error.
-            [`${words(480)}${TOKEN}`, words(480), `${words(480)}<GITHUB_TOKEN_REDACTED>`],
-            // It stands across the 16,000 characters of the result.
-            [`${words(15_980)}${TOKEN}`, words(500), `${words(15_980)}…`],
-            // The marker of the early value makes no room for the later one in the error.
-            [`${early}api_key="hunter2`, clip(early, 500), undefined],
-        ] as const) {
-            const child = createMockChild();
-            const { runner } = runnerWith(child);
-            const resultPromise = runner.run(baseOptions);
-            child.writeStderr(stderr);
-            child.emitClose(7);
+    for (const [reason, code] of [
+        ["non_zero_exit", 7],
+        ["no_assistant", 0],
+        ["timeout", undefined],
+    ] as const) {
+        it(`cuts a child's stderr where it always did, ahead of the redaction, in a ${reason}`, async () => {
+            const words = (characters: number) => "y ".repeat(characters / 2);
+            const early = `password="${"p".repeat(480)}" then `;
+            for (const [stderr, error, kept] of [
+                // The token stands across the 500 characters of the error.
+                [`${words(480)}${TOKEN}`, words(480), `${words(480)}<GITHUB_TOKEN_REDACTED>`],
+                // It stands across the 16,000 characters of the result.
+                [`${words(15_980)}${TOKEN}`, words(500), `${words(15_980)}…`],
+                // The marker of the early value makes no room for the later one in the error.
+                [`${early}api_key="hunter2`, clip(early, 500), undefined],
+            ] as const) {
+                const child = createMockChild();
+                // Without user extensions an exit without output is not tried again.
+                const { runner } = runnerWith(child, { subagentExtensions: [] });
+                const resultPromise = runner.run({
+                    ...baseOptions,
+                    timeoutMs: code === undefined ? 20 : 60_000,
+                });
+                child.writeStderr(stderr);
+                if (code !== undefined) child.emitClose(code);
 
-            const result = await resultPromise;
-            const shown = result.ok ? "" : result.error;
-            expect(shown).toEndWith(`stderr: ${error}…`);
-            if (kept !== undefined) expect(result.meta?.stderr).toBe(kept);
-        }
-    });
+                const result = await resultPromise;
+                if (result.ok) throw new Error("the child gave no answer");
+                expect(result.reason).toBe(reason);
+                expect(result.error).toEndWith(`stderr: ${error}…`);
+                if (kept !== undefined) expect(result.meta?.stderr).toBe(kept);
+                // The report on Pi redacts the log itself, by the line as it was.
+                expect(errorForLog(result)).toEndWith(`stderr: ${stderr.slice(0, 500)}`);
+            }
+        });
+    }
 
     it("reads a character of a child's stderr that comes in two chunks", async () => {
         const child = createMockChild();
@@ -2353,12 +2373,18 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         });
         expect(result.ok).toBe(false);
         const settledEventCount = eventTypes.length;
-        child.writeStderr("late diagnostics while terminating");
-        child.writeStdoutLine({ type: "agent_start" });
-        child.emitClose(null, "SIGTERM");
-        await nextTick();
+        const parse = spyOn(JSON, "parse");
+        try {
+            child.writeStderr("late diagnostics while terminating");
+            child.writeStdoutLine({ type: "agent_start" });
+            child.emitClose(null, "SIGTERM");
+            await Bun.sleep(20);
 
-        expect(eventTypes).toHaveLength(settledEventCount);
+            expect(eventTypes).toHaveLength(settledEventCount);
+            expect(parse.mock.calls.some(([line]) => line.includes("agent_start"))).toBe(false);
+        } finally {
+            parse.mockRestore();
+        }
     });
 
     it("gives later attempts only the time left under one run deadline", async () => {

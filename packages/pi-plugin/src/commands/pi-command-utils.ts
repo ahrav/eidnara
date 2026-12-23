@@ -92,10 +92,12 @@ export function registerCtxStatusEntryRenderer(pi: PiMessageSender): boolean {
     }
 }
 
+/** `logged` is the text for Pi's log where that differs: `content.text` before its redaction. */
 export function sendCtxStatusMessage(
     pi: PiMessageSender,
     content: CtxStatusMessageContent,
     details?: unknown,
+    logged = content.text,
 ): void {
     const data: CtxStatusEntryData = {
         ...content,
@@ -105,5 +107,5 @@ export function sendCtxStatusMessage(
     if (typeof pi.appendEntry === "function") {
         pi.appendEntry<CtxStatusEntryData>(CTX_STATUS_CUSTOM_TYPE, data);
     }
-    sessionLog("pi-status", `${content.title}: ${content.text}`);
+    sessionLog("pi-status", `${content.title}: ${logged}`);
 }
