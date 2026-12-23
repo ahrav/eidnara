@@ -63,6 +63,13 @@ sessions, and a long session keeps working inside its context window.
   credentials. No command erases one saved statement or the memory of one project: a mark can take a memory out of the
   block and of search and leaves its text in the store, and deleting a session keeps the statements saved from it. The
   harness's own transcripts and any backup of yours are outside the store.
+  On Pi a fold is also written into Pi's own session file: the summarized history and the project documents of the
+  session-start message, without the project memory. `/share`, `/export` and `/bug` carry that text with the session.
+  While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
+  text and no project memory, and a rule given early in the session can be missing until the next request the daemon
+  serves. A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
+  session's latest, the agent has that memory at such a time and Pi's own compaction can read it, and the file keeps it
+  also behind a later fold.
 
 ## Supported harnesses and platform
 
