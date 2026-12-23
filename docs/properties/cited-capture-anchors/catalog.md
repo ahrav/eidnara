@@ -445,7 +445,7 @@ Check: `always` - for every cited capture decision, `citation_block` is `block` 
 Fault/timing angle: none
 Required faults and enabling state: a multi-block message with the quote in a later item; a quote across the `\n` join; a quote starting at a separator; a block source capture refused, so the redacted job text locates no block
 Confidence: high - [evidence](evidence/p2-new-citation-block-target-rule.md). Read `locate` at `crates/daemon/src/memory_capture/cite.rs:198` and `target` at `:230`
-Existing check: `crates/daemon/src/source_capture_tests.rs:3636`; `crates/daemon/src/memory_capture/cite.rs:472`, `:502`, `:921`, `:935` (unaudited)
+Existing check: `crates/daemon/src/source_capture_tests.rs:3631`; `crates/daemon/src/memory_capture/cite.rs:487`, `:517`, `:939`, `:953` (unaudited)
 Impact: revalidation reports a false mismatch for correctly captured memories
 Open questions: None.
 
@@ -485,12 +485,12 @@ Type: safety
 Reachability: explicit-config-only - as above
 Status: active - activated by U4 ([#1136](https://github.com/ahrav/eidnara/issues/1136))
 Exercised: yes - `a_submit_during_the_publish_waits_outside_the_gate_and_then_cites` counts zero publications that may run a lookup while the entry is `Running`, then cites after the job ends; `a_submit_on_another_session_waits_on_each_job_session_it_carries` waits on the parked session's entry for a job another session's submit carries; `a_completed_publish_with_a_deferred_unit_reports_descriptor_not_found` uses the deferred unit as the witness that settlement is job end
-Guarantee: The citation lookup of a submitted job runs only after the settlement record of the job's own session is ended, refused, absent, or past its deadline; a prepared plan replayed by a later claim reads a running entry at once as `BudgetExpired`, so its empty lookup reports `publish_budget_expired`, never `descriptor_not_found`.
-Check: `always` - at the instant the publish envelope opens for a job, the record for the job's `(project_id, harness, session_id)` is not running within its deadline; the submit handler awaits `capture_settlements` for every job session before the blocking hop that opens the envelope, and a replayed prepared plan reads the record without waiting and treats a running entry as `BudgetExpired`
+Guarantee: The citation lookup of a submitted job whose source id can name a stored message runs only after the settlement record of the job's own session is ended, refused, absent, or past its deadline; a prepared plan replayed by a later claim reads a running entry at once as `BudgetExpired`, so its empty lookup reports `publish_budget_expired`, never `descriptor_not_found`.
+Check: `always` - at the instant the publish envelope opens for a job with a settlement key, the record for the job's `(project_id, harness, session_id)` is not running within its deadline; the submit handler awaits `capture_settlements` for the session of every such job before the blocking hop that opens the envelope, a job with a hashed id or, under OpenCode, an id that opens with `opencode-command-` has no key and waits for nothing, and a replayed prepared plan reads the record without waiting and treats a running entry as `BudgetExpired`
 Fault/timing angle: a slow source job and a fast harness submit, including a submit on another session whose lease carries the job
 Required faults and enabling state: a parked source job and a submit inside its window; a second session bound to the same project
-Confidence: high - [evidence](evidence/p2-new-lookup-runs-only-after-settlement.md). Read the wait at `crates/daemon/src/memory_capture/native.rs:523`, before `kernel_routes::blocking`, and `settlement_key` at `crates/daemon/src/memory_capture/cite.rs:123`
-Existing check: `crates/daemon/src/source_capture_tests.rs:4250`, `:4315`, `:4641`; `crates/daemon/src/source_capture/settlement.rs:312`, `:461`, `:500`, `:598`, `:886`, `:895` (unaudited)
+Confidence: high - [evidence](evidence/p2-new-lookup-runs-only-after-settlement.md). Read the wait at `crates/daemon/src/memory_capture/native.rs:528`, before `kernel_routes::blocking`, and `settlement_key` at `crates/daemon/src/memory_capture/cite.rs:123`
+Existing check: `crates/daemon/src/source_capture_tests.rs:4250`, `:4315`, `:4641`, `:4759` (a command's line waits for nothing, a native id in the same session waits); `crates/daemon/src/source_capture/settlement.rs:312`, `:461`, `:500`, `:598`, `:886`, `:895` (unaudited)
 Impact: avoidable `descriptor_not_found` misses that hide a race as a missing source
 Open questions: None.
 
@@ -501,11 +501,11 @@ Reachability: default-production - every capture decision
 Status: active - activated by U3 ([#1135](https://github.com/ahrav/eidnara/issues/1135)); completed by U4 ([#1136](https://github.com/ahrav/eidnara/issues/1136)) with the `publish_budget_expired` construction
 Exercised: yes - `cited`, `source_capture_off`, `source_id_unjoinable`, `descriptor_not_found`, `anchored`, and `head_unavailable` since U3; U4 adds `publish_budget_expired` for a job past its budget and for a refused handoff, and `descriptor_not_found` for a completed publish that deferred the unit
 Guarantee: Every capture decision carries exactly one `citation` value from `cited | source_capture_off | source_id_unjoinable | publish_budget_expired | descriptor_not_found` and one `anchor` value from `anchored | head_unavailable`, chosen by the specification's precedence.
-Check: `always` - for every capture decision, `(no citation event) == (citation != "cited")` and `(anchor_id IS NULL) == (anchor == "head_unavailable")`; consent off gives `source_capture_off` with no lookup, an empty lookup for a hashed id gives `source_id_unjoinable`, an empty lookup after a refused, deadlined, or still-running publish gives `publish_budget_expired`, and any other empty lookup gives `descriptor_not_found`
+Check: `always` - for every capture decision, `(no citation event) == (citation != "cited")` and `(anchor_id IS NULL) == (anchor == "head_unavailable")`; consent off gives `source_capture_off` with no lookup, an empty lookup for a hashed id or, under OpenCode, an id that opens with `opencode-command-` gives `source_id_unjoinable`, an empty lookup after a refused, deadlined, or still-running publish gives `publish_budget_expired`, and any other empty lookup gives `descriptor_not_found`
 Fault/timing angle: a source publish refused or past its budget at submit time
-Required faults and enabling state: source capture off; a hashed source id; an unpublished message; a plain and an unborn root; a parked source job; a refused handoff; a 33-unit window
+Required faults and enabling state: source capture off; a hashed source id; the id of an OpenCode command's typed line; an unpublished message; a plain and an unborn root; a parked source job; a refused handoff; a 33-unit window
 Confidence: high - [evidence](evidence/p2-new-miss-reason-matches-outcome.md). Read `Citation::lookup` at `crates/daemon/src/memory_capture/cite.rs:301`, `is_hashed_source_id` at `:136`, and `settle` at `crates/daemon/src/source_capture/settlement.rs:272`
-Existing check: `crates/daemon/src/source_capture_tests.rs:3636`, `:3808`, `:4373`, `:4427`, `:4652`; `crates/daemon/src/memory_capture/cite.rs:529`; `crates/daemon/src/memory_capture.rs:13324`; `crates/daemon/src/source_capture/settlement.rs:312` (unaudited)
+Existing check: `crates/daemon/src/source_capture_tests.rs:3631`, `:3803`, `:4362`, `:4416`, `:4641`, `:4759`; `crates/daemon/src/memory_capture/cite.rs:544`; `crates/daemon/src/memory_capture.rs:12646`; `crates/daemon/src/source_capture/settlement.rs:312` (unaudited)
 Impact: revalidation cannot tell "never captured" from "captured late" from "lookup failed"
 Open questions: None.
 

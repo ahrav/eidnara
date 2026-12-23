@@ -238,6 +238,7 @@ jobs:
               - 'crates/daemon/assets/**'
               - 'crates/daemon/src/bin/eidnara-host.rs'
               - 'crates/daemon/src/differential_goldens.rs'
+              - 'crates/daemon/testdata/delivered-memory-golden.json'
               - 'crates/daemon/testdata/differential-golden.json'
               - 'release/**'
               - 'crates/daemon/src/lib.rs'

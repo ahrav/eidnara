@@ -96,7 +96,7 @@ import {
     isOmpHostProcess,
 } from "./subagent-runner";
 import { clearPiSystemPromptSession, observePiSystemPrompt } from "./system-prompt";
-import { registerEidnaraTools } from "./tools";
+import { hostKeepsTool, registerEidnaraTools } from "./tools";
 import {
     parseTodos,
     registerTodoOverlay,
@@ -842,8 +842,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         typedFor,
         marksUserRows: !ompHost,
     });
-    // Sessions whose latest context pass served daemon messages under fold authority, the only
-    // passes that tag blocks; any other turn's answer streams and saves as written.
+    // Sessions whose latest pass sent tool_present under fold authority: only those hold tags.
     const taggedSessions = new Set<string>();
     // Pi shares these options across before_agent_start handlers. Read the override flag only
     // after the last handler, and keep no prompt text while the run continues.
@@ -887,6 +886,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                           ),
                 forced ? undefined : () => branchOf(sessionId).systemPromptRevision(reader),
             );
+            let sent: Record<string, unknown> = {};
             const result = await piTransform.run({
                 sessionId,
                 messages: event.messages as unknown as Record<string, unknown>[],
@@ -898,16 +898,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 eidnaraFolds,
                 contextLimit: geometry?.usableSoft,
                 fields: (messages, completedAtMs) =>
-                    piPassFields({
+                    (sent = piPassFields({
                         config: deps.config,
                         promptSurface,
                         geometry,
                         providerId: model?.provider ?? null,
                         modelKey,
                         systemPromptHash,
-                        // `eidnara_reduce` registration is process-wide and latched at boot.
-                        reduceRegistered: !compactionOff,
-                        todowriteRegistered: todowriteEnabled,
+                        reduceRegistered: !compactionOff && hostKeepsTool(pi, "eidnara_reduce"),
+                        todowriteRegistered: todowriteEnabled && hostKeepsTool(pi, "todowrite"),
                         messages,
                         completedAtMs,
                         now: Date.now(),
@@ -917,13 +916,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         workingDirectory: deps.projectIdentity
                             ? projectRelativeDirectory(deps.projectDir, ctx.cwd)
                             : undefined,
-                    }),
+                    })),
             });
             if (!result.messages) return undefined;
             // These messages have no project memory; the notice shows at the turn's end.
             if (result.outcome?.kind === "applied" && result.outcome.kernelStoreRefused)
                 startRefusals.kernelUnsupported();
-            if (piTransform.nativeAuthority(sessionId) !== true) taggedSessions.add(sessionId);
+            if (sent.tool_present === true && piTransform.nativeAuthority(sessionId) !== true)
+                taggedSessions.add(sessionId);
             return { messages: result.messages as unknown as typeof event.messages };
         } catch (error) {
             warn("context transform declined:", error);

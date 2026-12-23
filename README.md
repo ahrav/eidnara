@@ -65,6 +65,13 @@ sessions, and a long session keeps working inside its context window.
   credentials. No command erases one saved statement or the memory of one project: a mark can take a memory out of the
   block and of search and leaves its text in the store, and deleting a session keeps the statements saved from it. The
   harness's own transcripts and any backup of yours are outside the store.
+  On Pi a fold is also written into Pi's own session file: the summarized history and the project documents of the
+  session-start message, without the project memory. `/share`, `/export` and `/bug` carry that text with the session.
+  While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
+  text and no project memory, and a rule given early in the session can be missing until the next request the daemon
+  serves. A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
+  session's latest, the agent has that memory at such a time and Pi's own compaction can read it, and the file keeps it
+  also behind a later fold.
 
 ## Supported harnesses and platform
 
@@ -254,6 +261,12 @@ most likely to change:
 | `history_summarizer.module_model` | unset | the model the daemon summarizes history with |
 
 Keys marked user-only in the schema are read from the user file alone.
+
+With `memory.auto_capture` on, whoever posts a message or a command to your OpenCode server speaks as you, since
+OpenCode does not say who posted. A script that uses `opencode run --attach` or the SDK, and another plugin that sends
+a prompt, can state a rule; `opencode run` on its own cannot. What you type behind the name of a command that runs in
+a subagent, as in `/review main`, is offered to memory once, as you submit it. If the daemon refuses it or cannot be
+reached, or you quit first, it can be missing from memory. Eidnara's log says so, unless OpenCode was killed.
 
 The session-start message carries a `<project-docs>` block, counted outside the memory budget, with the files that
 `project_docs.files` names (default `ARCHITECTURE.md` and `STRUCTURE.md`). The block holds each readable regular UTF-8
