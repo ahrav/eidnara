@@ -1151,7 +1151,7 @@ that froze as a memory of its own, names under `duplicate_of` the served
 row of its delivery class that holds its text word for word (below), looked
 for among the reference memories and then among the withheld rows. When
 that row is one a memory of the same source, or the frozen plan of an
-earlier source of the batch, replaces or retires, the
+earlier source of the batch, replaces or retires, or one that the plan of a later message, committed in the pass ahead of this source, moved or contests (below), the
 statement adds nothing and no memory takes its judgement: its words repeat a
 row the batch supersedes, as a proposal that only duplicates a
 replaced row does (below). A row an earlier plan only contests or names
@@ -1724,7 +1724,8 @@ plan the host cannot decode, records one dispatch per refused publication: the
 retry delay doubles with the count, and the refusal that reaches the ninth
 dispatch abandons the source with the error `kernel_write_refused` or
 `invalid_preparation`. A Kernel conflict, which means a target moved under the
-plan or the Kernel holds another receipt for the source, releases the plan
+plan, the Kernel holds another receipt for the source, or a successor id the
+commit derives already holds a row, releases the plan
 with the error `reconciliation_conflict`; unless it expires first (`memory.capture`, above), the source is extracted again after
 the delay of its count, and the conflict met on the ninth dispatch abandons
 it. Any other Kernel failure keeps the plan, records `kernel_write_failed`,
@@ -2106,7 +2107,10 @@ automatic delivery, and the note stays. A repeat of the quotation that names
 the user's kept fact as its duplicate writes nothing, since that fact is
 capture's; one that names the note again is kept again, so the host does not
 merge repeats of a quotation across facts. A later source of the same batch
-that retires the note leaves a kept fact of an earlier source in place. The rule reads the stored lineage,
+that retires the note leaves a kept fact of an earlier source in place where
+that fact committed first; an earlier source that freezes after the retiring
+plan has committed in the pass writes the user's own words without the `duplicate_of`, as
+the rules above write a quotation that names no duplicate. The rule reads the stored lineage,
 not who wrote a revision: a tool revision or merge of a fact capture wrote
 keeps capture's lineage and is treated as capture's fact. The `restates` name
 records which memory the extractor matched and carries no Kernel dependency. A memory is served as
@@ -2688,7 +2692,10 @@ of the batch already replaces is refused with its source, which is extracted
 again in the next drain against the committed replacement, so two corrections
 of one fact are stored in order; an
 `also_replaces` target that is unprovided, protected, claimed, or no
-restatement of the replaced fact is released alone; a `duplicate_of` target
+restatement of the replaced fact is released alone, and one released only
+because an earlier source of the batch claims it is restored when no claim on
+it stands and no plan committed in the pass moved it as the source freezes
+(below); a `duplicate_of` target
 that is unprovided, that a user source names beside `replaces`, or that
 shares no content word with the quotation of a proposal that also names
 `contests`, is released; a `contests`
@@ -2702,8 +2709,50 @@ value the sibling replaces, and each target is contested by the first fact
 that names it. The contests of one batch are then settled across its sources
 before any plan is frozen: a target any source of the batch replaces or
 retires is contested by none of them, and a target is contested by the first
-source that names it, so a question and the correction that follows it commit
-in one pass. A contested fact
+source that names it, except as below, so a question and the correction that
+follows it can commit in one pass; the settlement does not promise that both
+plans publish. A source that gave way to another source's claim on a target
+(its contest stripped for another source's replacement or retirement, or its
+`also_replaces` target released for an earlier source's claim) freezes after
+each source still to freeze whose links claim that target, a restored
+retirement among them, except where the two sources both restore an
+`also_replaces` claim on it, a plan committed in the pass claims or moved it,
+or such claims form a cycle; a source that repeats a row freezes after each
+earlier source that claims the row, or that contests it where the row is an
+approved statement; sources
+otherwise freeze in message order: where the earliest source still to freeze
+waits, the earliest of the sources it waits on, directly or through others,
+that itself waits on none freezes first, and where every one of them waits,
+the claims form a cycle and the earliest source of that cycle freezes first.
+A source that gave way keeps that contest or that retirement when no plan
+committed in the pass claims or moved the target and no source still to
+freeze replaces or retires it, in the batch's settlement or by a retirement
+it restores that the freezing source does not restore too, as when a Kernel
+conflict released the claiming plan; the source that freezes first in a cycle
+keeps no contest or retirement of a target that a source still to freeze so claims, and does not
+regain it if that source's plan then does not commit; and where several
+sources that gave way on one target keep their contest, the first of them
+whose plan completes in the pass holds it for those that freeze after that
+commit, each one that froze before it keeps its contest too, and where the
+first commit leaves the target as it stood each of them commits it, while
+where that commit moved the target the one published second meets a Kernel
+conflict (above). A later message's plan that commits in the pass moves each
+row its commit replaces, retires or supersedes, whether the plan names the
+row or not, such as a note retired with the statement it restates, and where
+the rows' states cannot be read after the commit, each row its links and
+contests name; a memory of an earlier source that freezes after that commit
+drops its contest of such a row, and its `duplicate_of` of such a row, or of an approved statement that plan contests and leaves as it stood, adds
+nothing where the memory contests nothing else and keeps its link where it
+does, except that a user's own words that repeat such a row that is no
+approved statement are written without the link. A source that gave way
+freezes unpublished behind a claim the capture gate held through its wait,
+one the submission's allowance did not reach, or one frozen unpublished
+behind such a claim, and its plan then names the target with its own contest
+or retirement beside that claim. Later drains attempt each as it falls due,
+in queue order, and a plan the gate holds through its wait waits for a later
+drain while the next is attempted, so a later message's plan can commit
+first. Of two such plans the one published second meets a Kernel conflict
+(above) where the first one's commit moved a target under it. A contested fact
 stays live, and the contesting fact's rationale lists what it contests under
 `contests`. A
 proposal that names `duplicate_of`, keeps a `contests` link under these rules,
