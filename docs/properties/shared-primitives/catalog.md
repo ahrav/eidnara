@@ -76,7 +76,7 @@ Check: `always` - Safety: `always(exclusive_count <= 1 && (exclusive_count == 0 
 Fault/timing angle: The last-of-many shared-holder drop is the discriminating transition; per-process lock semantics can release another handle's lock early.
 Required faults and enabling state: At least two simultaneous shared holders, an exclusive attempt while both live, another attempt after one drops, and the reverse exclusive-then-shared history.
 Confidence: high - [evidence](evidence/shared-exclusive-exclusion-matrix.md). `FileLeaseStore::acquire` and `FileLeaseStore::acquire_shared` use exclusive and shared OS locks.
-Existing check: `shared_holders_coexist_but_block_exclusive`, `exclusive_holder_blocks_shared`, `concurrent_shared_first_acquisitions_coexist`, and `shared_lease_across_processes_blocks_exclusive`; status **unaudited**.
+Existing check: `shared_holders_coexist_but_block_exclusive`, `an_exclusive_holder_blocks_shared_and_shared_holders_never_advance_the_epoch`, `concurrent_shared_first_acquisitions_coexist`, and `shared_lease_across_processes_blocks_exclusive`; status **unaudited**.
 Impact: A GC can delete a resource under a live reader, or readers can enter while an exclusive mutator is active.
 Open questions:
 
@@ -175,8 +175,8 @@ Guarantee: Distinct `LeaseKey` values produce distinct identity strings, and a f
 Check: `always` - Inside the crate, `always(k1 == k2 || lease_path(k1) != lease_path(k2))` for generated and adversarial pairs, where a key that carries the separator is rejected before it reaches a path. The file stores no identity, so collision detection by stored-key verification is a design follow-up, not an available check.
 Fault/timing angle: No timing fault is needed. A field containing `U+001F` would make the tuple encoding ambiguous; `LeaseKey::identity` refuses such a field with a panic. FNV-1a-64 has no collision handling.
 Required faults and enabling state: Construct keys containing the separator in different fields. A targeted FNV collision is a separate enabling state whose practical cost remains open.
-Confidence: high - [evidence](evidence/distinct-lease-keys-do-not-alias.md). High that the separator is rejected in every field (`LeaseKey::identity` (`crates/lease/src/lib.rs:642-657`)); high that collision handling is absent; low on practical targeted-FNV cost.
-Existing check: `distinct_identity_axes_do_not_conflict` covers distinct scope, module, and backend axes; `separator_in_a_key_field_fails_closed_instead_of_aliasing` (`crates/lease/src/lib.rs:2205-2225`) covers the separator in each field; status **unaudited**.
+Confidence: high - [evidence](evidence/distinct-lease-keys-do-not-alias.md). High that the separator is rejected in every field (`LeaseKey::identity` (`crates/lease/src/lib.rs:644-659`)); high that collision handling is absent; low on practical targeted-FNV cost.
+Existing check: `distinct_identity_axes_do_not_conflict` covers distinct scope, module, and backend axes; `separator_in_a_key_field_fails_closed_instead_of_aliasing` (`crates/lease/src/lib.rs:2211-2231`) covers the separator in each field; status **unaudited**.
 Impact: Unrelated stores falsely contend and share one epoch sequence.
 Open questions:
 
@@ -204,13 +204,13 @@ Open questions:
 Type: safety
 Reachability: default-production - every kernel and module-store open acquires an exclusive file lease through this crate.
 Status: active
-Exercised: partial - `shared_acquisition_does_not_bump_the_write_epoch` holds a nonzero writer epoch with sequential shared holders; `concurrent_shared_first_acquisitions_coexist` and `shared_holders_coexist_but_block_exclusive` hold simultaneous shared holders only at epoch zero; no history combines a nonzero writer epoch with simultaneous shared holders.
+Exercised: partial - `an_exclusive_holder_blocks_shared_and_shared_holders_never_advance_the_epoch` holds a nonzero writer epoch with sequential shared holders; `concurrent_shared_first_acquisitions_coexist` and `shared_holders_coexist_but_block_exclusive` hold simultaneous shared holders only at epoch zero; no history combines a nonzero writer epoch with simultaneous shared holders.
 Guarantee: Shared acquisition over an existing valid lease file does not change its persisted writer epoch. Shared-first creation initializes canonical epoch zero and does not issue a writer epoch.
 Check: `always` - For existing files, `always(epoch_bytes_after_shared_acquire == epoch_bytes_before_shared_acquire)`. For first creation, assert canonical zero and require the first exclusive acquisition to return one.
 Fault/timing angle: Concurrent shared holders matter because a future refactor that writes metadata into the file can create lost updates or consume fence values.
 Required faults and enabling state: A nonzero writer epoch and at least two simultaneous shared holders in the same history; no injected fault is required.
 Confidence: high - [evidence](evidence/shared-acquisition-is-epoch-neutral.md). High on local tests. `open_lease_file` initializes canonical zero before publication; every shared acquirer then uses only `File::try_lock_shared` and `read_epoch_or`, which reads an empty file as epoch zero.
-Existing check: `shared_first_initializes_canonical_zero`, `concurrent_shared_first_acquisitions_coexist`, and `shared_acquisition_does_not_bump_the_write_epoch`; status **unaudited**.
+Existing check: `shared_first_initializes_canonical_zero`, `concurrent_shared_first_acquisitions_coexist`, and `an_exclusive_holder_blocks_shared_and_shared_holders_never_advance_the_epoch`; status **unaudited**.
 Impact: Readers consuming writer epochs can prematurely fence legitimate writers.
 Open questions: None. This record is explicitly limited to epoch bytes; metadata effects are covered by permission and failed-acquisition records.
 
@@ -225,7 +225,7 @@ Check: `always` - No runtime mode check exists because `HeldFileLease` exposes n
 Fault/timing angle: No fault is needed. Both acquisition methods return `HeldFileLease`, while shared guards report the incumbent writer epoch.
 Required faults and enabling state: A consumer that accepts both handle modes and routes `epoch()` to a durable write path.
 Confidence: high - [evidence](evidence/shared-epoch-never-authorizes-write.md). High that `HeldFileLease` cannot distinguish modes; low that a current unseen consumer misuses it.
-Existing check: `shared_acquisition_does_not_bump_the_write_epoch` pins equal epoch values but not their use; status **unaudited**.
+Existing check: `an_exclusive_holder_blocks_shared_and_shared_holders_never_advance_the_epoch` pins equal epoch values but not their use; status **unaudited**.
 Impact: A reader can present the live writer's epoch as write authority.
 Open questions:
 
