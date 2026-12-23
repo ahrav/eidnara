@@ -649,7 +649,7 @@ fn connect_once(
         .build()
         .expect("client runtime");
     let started = std::time::Instant::now();
-    // The test's own bound: a connect that never returns fails here.
+    // The test's own bound: a connect that never returns yields `Err` here and fails at the `expect` below.
     let result = runtime.block_on(async {
         tokio::time::timeout(BUDGET, host_runtime::Client::connect(publication)).await
     });

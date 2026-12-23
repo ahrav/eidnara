@@ -335,6 +335,10 @@ impl ClientRoute {
 static CLIENT_GENERATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// The client manages one authenticated daemon generation through this connection.
+///
+/// Once the connection has ended, `open_route`, `request`, `request_stream`, `host_status` and `host_shutdown` fail
+/// with `client_closed`, not sent; `close_route` finds no route left and returns `Ok`; and `close` joins the client's
+/// tasks and returns `Ok`, or `shutdown_timeout` where they outlast its deadline.
 pub struct Client {
     inner: Arc<Inner>,
 }
@@ -355,7 +359,8 @@ impl Client {
     /// A connect cut off by its one deadline, `CLIENT_HANDSHAKE_TIMEOUT`, fails with `handshake_timeout`, also
     /// where it waits for the daemon's proof. A step's own failure that stands ready as the deadline passes is
     /// still reported as that failure, `setup_failed` for one. `authentication_failed` is every failure of the
-    /// authentication but its timeout, a wrong proof among them.
+    /// authentication but its timeout, a wrong proof among them. `connection_retired` is a connection that ended
+    /// before this call handed it over.
     pub async fn connect(path: impl AsRef<Path>) -> Result<Self, ClientError> {
         Self::connect_accepting(path, |_| true).await
     }
@@ -680,11 +685,12 @@ impl Client {
 
     /// The request body is never replayed.
     ///
-    /// Once the connection has ended, a call fails with `client_closed`, not sent; one that the end overtakes
-    /// before its admission fails with `connection_retired` or `route_not_live`, not sent. A call pending at the
-    /// end fails with the code of what ended the connection and its own send outcome; that code is
-    /// `connection_retired` where the client's writer task was dropped, as with its runtime. `writer_queue_full`
-    /// refuses one call on a live connection.
+    /// Once the connection has ended, a call fails with `client_closed`, not sent. Where the end refuses a call
+    /// before its admission, the code is `connection_retired` or `route_not_live`, not sent. Where it settles a
+    /// pending call, the code is that of what ended the connection, with the call's own send outcome:
+    /// `connection_retired` where the client's writer task was dropped, as with its runtime. The call's own timeout
+    /// check, cancellation, deadline or response can answer ahead of the end. `writer_queue_full` refuses one call
+    /// on a live connection.
     pub async fn request(
         &self,
         route: ClientRoute,
@@ -698,6 +704,9 @@ impl Client {
             .await
     }
 
+    /// Starts a streamed call, which fails as [`Client::request`] does. `stream_capacity` answers ahead of the
+    /// admission, so it does not say that the connection is live. A stream pending at the connection's end yields
+    /// its queued items and then the terminal error, with its own send outcome.
     pub async fn request_stream(
         &self,
         route: ClientRoute,
@@ -1241,6 +1250,9 @@ struct Inner {
     /// does not depend on the writer task being polled again to wake the bridge.
     /// `Weak` so the fd still closes with the writer and bridge, not with `Inner`.
     bridge_wake: Weak<OwnedFd>,
+    /// Run once by the next `admit` that reserves a slot, ahead of the insert of its pending entry, with
+    /// `admission`, `pending` and `correlations` held. Work that takes one of them, a retirement among it, needs
+    /// another thread, which the hook must not join.
     #[cfg(test)]
     after_reserve: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
@@ -1483,8 +1495,8 @@ impl Inner {
                 return Err(error);
             }
         };
-        // Reserve inside the locks so a full queue rolls back the insert. The send stays under
-        // `admission` because the host's ingress watermark rejects a correlation below the last one
+        // Reserve inside the locks, ahead of the insert: a full queue gives back the correlation and has no entry to undo.
+        // The send stays under `admission` because the host's ingress watermark rejects a correlation below the last one
         // it saw: two admissions must enter the queue in allocation order. It runs after `pending`
         // and `correlations` are released so the writer's waker never fires under those locks.
         let permit = match self.data_tx.try_reserve() {
@@ -3980,7 +3992,7 @@ fn cancel_classification(state: &AtomicU8) -> SendOutcome {
 }
 
 /// The authentication's own timer runs over the handshake's budget, so its timeout answers
-/// `handshake_timeout`. Every other error, a wrong proof or an exchange that broke off, answers
+/// `handshake_timeout`. Every other error, a wrong proof and an exchange that broke off among them, answers
 /// `authentication_failed`.
 fn authentication_error(error: AuthError) -> ClientError {
     match error {
@@ -4443,8 +4455,8 @@ mod tests {
         }
     }
 
-    /// The authentication's timeout answers `handshake_timeout`; a wrong proof and every other
-    /// authentication error answer `authentication_failed`.
+    /// The authentication's timeout answers `handshake_timeout` at every stage; a wrong proof and three samples of
+    /// the other errors answer `authentication_failed`.
     #[test]
     fn only_the_authentications_timeout_answers_handshake_timeout() {
         use crate::auth::AuthStage;
