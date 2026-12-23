@@ -223,9 +223,10 @@ pub(super) fn create_secure_directories(
             let _ = rfs::unlinkat(parent, temp.as_str(), AtFlags::REMOVEDIR);
         }
     }
-    // A directory renamed into place before a later failure stays, so its entry is made durable either way. The earlier failure is the one reported, except that a full device or a refused descriptor, which latch nothing, hide no failed sync.
+    // A failure after the rename leaves the directory in place, so `parent` still needs a sync.
     if renamed || created.is_ok() {
         let synced = sync_parent();
+        // A `sync_parent` error takes precedence over any `created` error except `StorageError::Other`.
         if !matches!(created, Err(StorageError::Other(_))) {
             synced?;
         }
@@ -415,7 +416,26 @@ fn sync_file(file: &File) -> Result<(), StorageError> {
     }
 }
 
+#[cfg(feature = "test-support")]
+thread_local! {
+    static LAST_SYNCED_DIRECTORY: std::cell::Cell<Option<(u64, u64)>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// Returns the device and inode of the last directory this thread passed to `sync_directory`.
+#[cfg(feature = "test-support")]
+pub fn last_synced_directory_for_test() -> Option<(u64, u64)> {
+    LAST_SYNCED_DIRECTORY.get()
+}
+
 pub(super) fn sync_directory(directory: &File) -> Result<(), StorageError> {
+    #[cfg(feature = "test-support")]
+    LAST_SYNCED_DIRECTORY.set(
+        directory
+            .metadata()
+            .ok()
+            .map(|metadata| (metadata.dev(), metadata.ino())),
+    );
     sync_file(directory)
 }
 

@@ -867,6 +867,9 @@ impl KernelStore {
                 .map(|(_, shard)| shard.as_ref())
                 .collect();
             directories.push(tmp);
+            #[cfg(feature = "test-support")]
+            self.storage_step(ArtifactStorageStep::PublishSync)
+                .map_err(storage)?;
             sync_all_concurrently(&directories).map_err(storage)?;
             for ((prepared, shard), new) in
                 distinct_prepared.iter().zip(&shards).zip(&published_new)
@@ -1144,6 +1147,7 @@ impl KernelStore {
                 self.unlink_counted_object(&shard, &digest[2..])
             })
         });
+        // Storage exhaustion during removal leaves the CAS failure latch unchanged.
         if matches!(removed, Err(StorageError::Other(_))) {
             self.latch_cas_failure();
         }

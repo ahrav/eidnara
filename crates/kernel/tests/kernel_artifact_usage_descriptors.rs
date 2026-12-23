@@ -9,6 +9,7 @@ mod eligibility_fixture;
 use std::fs::{self, File};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use kernel::{
@@ -21,6 +22,7 @@ use sha2::{Digest, Sha256};
 const SHARDS: u64 = 128;
 const OBJECTS_PER_SHARD: u64 = 150;
 const HEADROOM: u64 = 8;
+const WALK_WORKERS: u64 = 16;
 /// Descriptors the database open takes, measured at 10, plus two.
 const OPEN_HEADROOM: u64 = 12;
 
@@ -188,6 +190,34 @@ fn an_admission_walk_short_of_descriptors_counts_the_tree_one_shard_at_a_time() 
 }
 
 #[test]
+fn an_admission_walk_whose_workers_run_out_of_descriptors_repeats_on_one_thread() {
+    let _serial = serial();
+    let fixture = eligibility_fixture::fixture();
+    let root = fixture._root.path().to_path_buf();
+    drop(fixture.store);
+    populate_shards(&root);
+    let store = KernelStore::open(&root).unwrap();
+    let expected = store.artifact_budget_facts().unwrap().usage_bytes;
+    warm_readers(&store);
+    store.forget_artifact_usage_for_test();
+    let walks = store.artifact_census_walks_for_test();
+
+    let held: Vec<File> = (0..WALK_WORKERS * 16)
+        .map(|_| File::open("/dev/null").unwrap())
+        .collect();
+    let mut shortage = None;
+    let stored = store.ingest_artifact_with_temp_hook_for_test(normal("probe", b"probe"), |_| {
+        shortage = Some(SoftLimit::leave(2));
+    });
+    drop(shortage);
+    drop(held);
+    stored.expect("one thread walks the tree with the descriptors that are left");
+    let counted = store.artifact_budget_facts().unwrap().usage_bytes;
+    assert_eq!(counted, expected + 5);
+    assert_eq!(store.artifact_census_walks_for_test(), walks + 1);
+}
+
+#[test]
 fn a_store_opens_while_its_census_shares_a_small_descriptor_table() {
     let _serial = serial();
     let fixture = eligibility_fixture::fixture();
@@ -228,6 +258,12 @@ fn an_ingest_refused_for_lack_of_a_descriptor_leaves_the_store_open_to_the_next(
     assert_takes_the_next(store, root, "alone", b"alone");
 
     warm_readers(store);
+    let creates = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::clone(&creates);
+    store.on_storage_step_for_test(ArtifactStorageStep::TempCreate, move || {
+        seen.fetch_add(1, Ordering::SeqCst);
+        None
+    });
     let shortage = SoftLimit::leave(1);
     let refused = store.ingest_exact_artifacts_with(
         eligibility_fixture::intent("batch"),
@@ -237,6 +273,11 @@ fn an_ingest_refused_for_lack_of_a_descriptor_leaves_the_store_open_to_the_next(
     );
     drop(shortage);
     assert_eq!(refused.unwrap_err(), KernelError::Io);
+    assert_eq!(
+        creates.load(Ordering::SeqCst),
+        2,
+        "the refusal was not the second temporary file's"
+    );
     assert_takes_the_next(store, root, "second", b"second");
 }
 
@@ -267,6 +308,11 @@ fn an_admission_walk_refused_every_descriptor_leaves_the_store_open_to_the_next(
         "the refusal was the walk's"
     );
     assert_takes_the_next(store, root, "walk", b"walk");
+    assert_eq!(
+        store.artifact_census_walks_for_test(),
+        walks + 2,
+        "the refused walk left a count"
+    );
     let counted = store.artifact_budget_facts().unwrap().usage_bytes;
     assert_eq!(counted, expected + 4);
 }
@@ -291,12 +337,18 @@ fn an_ingest_refused_the_open_of_its_shard_leaves_the_store_open_to_the_next() {
     );
     for (key, payload) in [("known-shard", &known), ("new-shard", &new[0])] {
         let mut shortage = None;
+        let walks = store.artifact_census_walks_for_test();
         let refused = store.ingest_artifact_with_temp_hook_for_test(normal(key, payload), |_| {
             shortage = Some(SoftLimit::leave(0));
         });
         drop(shortage);
         let kind = refused.unwrap_err().kind();
         assert_eq!(kind, ArtifactErrorKind::IngestionFailClosed, "{key}");
+        assert_eq!(
+            store.artifact_census_walks_for_test(),
+            walks,
+            "{key}: a walk came ahead of the shard's open"
+        );
         assert_takes_the_next(&store, &root, key, payload);
     }
 
@@ -350,6 +402,16 @@ fn a_sweep_refused_its_open_stays_owed_and_leaves_the_store_open_to_the_next() {
     );
     let kind = pending.unwrap_err().kind();
     assert_eq!(kind, ArtifactErrorKind::PurgeUnlinkPending);
+    let staged = format!("artifacts/tmp/.artifact-{}-1.tmp", swept.digest);
+    let staged = root.join(staged);
+    fs::write(&staged, b"swept").unwrap();
+    let owed = || -> i64 {
+        let database = rusqlite::Connection::open(root.join("kernel.sqlite")).unwrap();
+        let count = "SELECT COUNT(*) FROM artifact_pending_unlinks WHERE artifact_digest=?1";
+        database
+            .query_row(count, [&swept.digest], |row| row.get(0))
+            .unwrap()
+    };
 
     let mut shortage = None;
     let pass = store.run_staging_maintenance_with_hook_for_test(0, || {
@@ -361,9 +423,14 @@ fn a_sweep_refused_its_open_stays_owed_and_leaves_the_store_open_to_the_next() {
         !object_path(root, &swept.digest).exists(),
         "the refusal came behind the unlink"
     );
-    assert_takes_the_next(store, root, "behind-sweep", b"behind sweep");
+    assert!(staged.exists());
+    assert_eq!(owed(), 1);
+    assert!(!store.artifact_ingestion_fail_closed());
     let pass = store.run_staging_maintenance(0).unwrap();
     assert_eq!(pass.artifact_gc.failed_candidates, 0);
+    assert!(!staged.exists());
+    assert_eq!(owed(), 0);
+    assert_takes_the_next(store, root, "behind-sweep", b"behind sweep");
 }
 
 /// The collector's reclaim that an earlier pass began, by a handle that does not hold the object's shard. The scan

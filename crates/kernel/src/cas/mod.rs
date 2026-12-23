@@ -2,7 +2,7 @@
 //!
 //! Payload limits are byte counts. The store latches storage failures, other
 //! than exhausted capacity and an open or create refused for lack of a
-//! descriptor, with release/acquire ordering so later ingestion fails closed.
+//! descriptor. A latched store refuses new artifact ingestion.
 
 mod deletion;
 pub(super) mod gc;
@@ -65,12 +65,11 @@ pub enum ArtifactStorageStep {
     ObjectTreeSync,
     /// The rename of a staged object into its shard.
     Rename,
-    /// A single ingest's sync of the directories it published through.
+    /// An ingest syncs each directory through which it published an object.
     PublishSync,
     /// The unlink of an object.
     Unlink,
-    /// The sync of a shard behind an unlink that landed. Its hook runs behind that sync, which a refusal reports as
-    /// failed.
+    /// The store syncs the shard after unlinking an object.
     UnlinkSync,
     /// The commit that removes a failed reference's reservation.
     CleanupCommit,

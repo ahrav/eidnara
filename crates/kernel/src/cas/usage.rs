@@ -110,12 +110,14 @@ impl KernelStore {
             Err(_) => None,
         };
         let unlink = || -> Result<(), StorageError> {
+            // An injected `UnlinkSync` error returns after the entry's removal and before the shard directory's sync.
             #[cfg(feature = "test-support")]
-            self.storage_step(ArtifactStorageStep::Unlink)?;
-            durable_unlink(shard, name)?;
-            #[cfg(feature = "test-support")]
-            self.storage_step(ArtifactStorageStep::UnlinkSync)?;
-            Ok(())
+            {
+                self.storage_step(ArtifactStorageStep::Unlink)?;
+                crate::durable_fs::unlink_temp(shard, name)?;
+                self.storage_step(ArtifactStorageStep::UnlinkSync)?;
+            }
+            durable_unlink(shard, name)
         };
         let unlinked = unlink();
         let mut usage = self.counted_usage();
