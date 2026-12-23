@@ -2671,10 +2671,64 @@ fn a_start_of_the_staged_payload_copies_nothing() {
     assert_eq!(staged(), before);
 }
 
-/// A staged file that was damaged while no daemon ran is put right by the next start of its payload.
+/// A staged file that was damaged is put right by a start of its payload, and by no command while a daemon runs from
+/// that generation or the projection's record, which can name it, cannot be read.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_start_stages_a_damaged_payload_anew() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let root_path = root.path().canonicalize().expect("canonical root");
+    let data = root_path.join("data");
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let (_, start, notices) = stage_a_bound_payload(&root_path, &mut janitor);
+    let intact = std::fs::read(&notices).expect("staged notices");
+    let damaged = intact.to_ascii_uppercase();
+    let args: Vec<&str> = start.iter().map(String::as_str).collect();
+    let refused = |command: &str, state: &str| {
+        let out = run(&data, &[&[command][..], &args[1..]].concat());
+        assert_eq!(out.code, 1, "{} {}", out.stdout, out.stderr);
+        let value = out.json();
+        assert_result(&value, command, false, state, "native_payload_invalid");
+        assert_eq!(effects(&value), (false, false));
+        assert_eq!(std::fs::read(&notices).expect("staged notices"), damaged);
+    };
+
+    let out = run(&data, &args);
+    janitor.active = true;
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+    let daemon = daemon_id(&data);
+    std::fs::write(&notices, &damaged).expect("a damaged file of the same size");
+    refused("restart", "running");
+    assert_eq!(daemon_id(&data), daemon);
+    let out = run(&data, &["stop"]);
+    assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
+    janitor.active = false;
+
+    daemon::projection_lifecycle::ProjectionLifecycle::open(&data).expect("control directory");
+    let control = data.join(daemon::projection_lifecycle::CONTROL_DIR);
+    let control = std::fs::File::open(control).expect("control directory");
+    rustix::fs::flock(
+        &control,
+        rustix::fs::FlockOperation::NonBlockingLockExclusive,
+    )
+    .expect("the record's lock");
+    refused("start", "stopped");
+    drop(control);
+
+    start_and_stop(&mut janitor, &start);
+    assert_eq!(std::fs::read(&notices).expect("staged notices"), intact);
+}
+
+/// A start takes the generation that its payload gives, and not a whole one that records the same source payload and
+/// holds other bytes.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_start_uses_no_other_generation_of_the_same_source_label() {
+    use host_runtime::generation::{CurrentProfile, GenerationStore, SourceSpec, StageMeta};
     require_debug_build();
     let root = tempfile::tempdir().expect("root");
     let root_path = root.path().canonicalize().expect("canonical root");
@@ -2682,11 +2736,43 @@ fn a_start_stages_a_damaged_payload_anew() {
         root: root_path.join("data"),
         active: false,
     };
-    let (_, start, notices) = stage_a_bound_payload(&root_path, &mut janitor);
-    let intact = std::fs::read(&notices).expect("staged notices");
-    std::fs::write(&notices, intact.to_ascii_uppercase()).expect("a damaged file of the same size");
+    let (payload, start, _) = stage_a_bound_payload(&root_path, &mut janitor);
+    let store = GenerationStore::open(Some(&janitor.root)).expect("generation store");
+    let staged = store.read_current().expect("current selector");
+    let CurrentProfile::Current(digest) = &staged else {
+        panic!("the start selected no generation");
+    };
+    let manifest = store.validate(digest).expect("the generation").manifest;
+    let changed = root_path.join("changed");
+    std::fs::write(&changed, b"other notices").expect("other bytes");
+    let source = |rel_path: &str, source: PathBuf, executable: bool| SourceSpec {
+        rel_path: rel_path.to_owned(),
+        source,
+        executable,
+        expected_size: None,
+        expected_sha256: None,
+    };
+    let launcher = "payload/bin/eidnara-host";
+    let other = store
+        .stage_and_promote(
+            &[
+                source(launcher, payload.join(launcher), true),
+                source("payload/notices.txt", changed, false),
+            ],
+            &StageMeta {
+                target: manifest.target,
+                release_contract_sha256: manifest.release_contract_sha256,
+                inputs_lock_sha256: manifest.inputs_lock_sha256,
+                source_payload_manifest_sha256: manifest
+                    .source_payload_manifest_sha256
+                    .expect("the source payload"),
+            },
+            &std::collections::BTreeSet::new(),
+        )
+        .expect("the other generation");
+    assert_ne!(&other, digest);
     start_and_stop(&mut janitor, &start);
-    assert_eq!(std::fs::read(&notices).expect("staged notices"), intact);
+    assert_eq!(store.read_current().expect("current selector"), staged);
 }
 
 /// Two simultaneous `start` commands against one data root race for `transaction.lock`.

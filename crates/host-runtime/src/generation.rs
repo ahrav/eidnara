@@ -243,6 +243,20 @@ pub struct GenerationManifest {
 }
 
 impl GenerationManifest {
+    /// The manifest that staging `sources` under `meta` would write, by the size and the hash that each source names;
+    /// `None` where one names none. No source is opened, so this says nothing of what the sources hold.
+    pub fn expected(meta: &StageMeta, sources: &[SourceSpec]) -> Option<Self> {
+        let files = sources.iter().map(|spec| {
+            Some(ManifestFile {
+                path: spec.rel_path.clone(),
+                mode: spec.staged_mode(),
+                size: spec.expected_size?,
+                sha256: spec.expected_sha256.clone()?,
+            })
+        });
+        Some(Self::from_files(meta, files.collect::<Option<_>>()?))
+    }
+
     pub fn from_files(meta: &StageMeta, mut files: Vec<ManifestFile>) -> Self {
         files.sort_by(|a, b| a.path.cmp(&b.path));
         Self {
@@ -312,6 +326,13 @@ pub struct SourceSpec {
     pub expected_size: Option<u64>,
     /// `expected_sha256` is an optional release-manifest SHA-256 for production package sources.
     pub expected_sha256: Option<String>,
+}
+
+impl SourceSpec {
+    /// The mode of the staged copy, which its manifest entry records.
+    fn staged_mode(&self) -> u32 {
+        if self.executable { 0o700 } else { 0o600 }
+    }
 }
 
 /// `StageMeta` stores non-file identity inputs committed by the staged manifest.
@@ -1666,9 +1687,9 @@ impl GenerationStore {
     }
 
     /// `prune` removes complete generations outside `protected` and owned incomplete staging temps.
-    /// `prune`'s caller holds `transaction.lock` and supplies every protected digest:
-    /// The protected digests include the current profile target and every coherent lock-held lifecycle digest.
-    /// The protected digests include the active candidate.
+    /// `prune` itself protects the current profile target, the owner selections and the members that they name.
+    /// `prune`'s caller holds `transaction.lock` and supplies the digests that the store cannot read: every coherent
+    /// lock-held lifecycle digest, the active candidate and the pins of other planes.
     /// `prune` preserves entries with unknown manifest schemas or foreign names.
     /// `prune` returns `UnsupportedStateSchema` when the current profile is quarantined.
     /// A quarantined owner profile may name any digest, so `prune` then counts it as quarantined
@@ -1894,7 +1915,7 @@ fn copy_source_into(
     }
     let (source_fd, before) = (&source_fd, &before);
     let (parent, basename) = ensure_parent_dirs(temp_fd, &spec.rel_path, dirs)?;
-    let mode: u32 = if spec.executable { 0o700 } else { 0o600 };
+    let mode = spec.staged_mode();
     let dest_fd = openat(
         &parent,
         basename.as_str(),
