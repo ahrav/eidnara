@@ -110,7 +110,7 @@ export function createEventHandler(deps: EventHandlerDeps) {
             if (session && recordSession(deps, session.id, session).internalChild) {
                 sessionLog.debug(
                     session.id,
-                    `marked internal eidnara child (title="${session.title}") — exempt from transform + injection`,
+                    `marked internal eidnara child (title="${session.title}"): exempt from transform + injection`,
                 );
             }
             return;

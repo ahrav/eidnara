@@ -94,7 +94,7 @@ export function recordSession(
             sessionOrigins?.set(sessionId, createdAt);
         return { internalChild: false };
     }
-    const known = typeof sessionOrigins?.peek(sessionId) === "string";
+    const known = subagentSessions?.has(sessionId) === true;
     if (named) sessionOrigins?.set(sessionId, parentID);
     if (subagentSessions) addBoundedSession(subagentSessions, sessionId);
     const internalChild = known

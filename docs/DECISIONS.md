@@ -484,46 +484,48 @@ repository, on the evaluation host.
   its text in hand, ten seconds from its submit at most, and each offer of a session waits behind the one before it, or
   a correction would reach the daemon ahead of what it corrects. Once the session is named as the user's own, what waits
   goes out in the order it was typed; once a parent is named, it is dropped. A checkpoint, at the end of a turn or at a
-  compaction, waits in the same line and as long. It reads the transcript up to the first message that is in hand, whose
-  own offer follows with the whole text, since the store can hold a message without all of its parts, or not yet. While
-  one is in hand, the plugin keeps its place in the transcript, so one that the daemon then refuses is read again. In
-  one instance of the plugin 1 MiB waits for a name at most, with a prompt counted as 16 KiB at least, so 64 prompts.
-  What does not fit, or has waited its time, is let go: the plugin keeps its place in the transcript, and the next
-  checkpoint of the named session offers it from there. No message older than the session itself is offered. The one
-  exception is the typed line of a subtask command (D34), which no transcript holds: it asks for no name and waits only
-  for what was typed ahead of it, unless the session is known to be a subagent's. A parent that OpenCode names in any of
-  these records counts for the task list, the injected memory, the source capture and the sidebar too. A log line says
-  that a checkpoint found no name.
-- Reason: the plugin took a session for the user's own unless it had learned of a parent. After a restart it learns
-  that by a read, which it tries twice, so where both failed an agent's prompt, such as "Always return JSON", was
-  stored as the user's rule. A rule nobody stated does harm in every later session; a late one costs a turn. A fork of
-  a subagent's session has no parent and holds copies of the agent's prompts under the role `user`, with their old
-  times and no mark, so its own creation time is what tells them from what the user types there.
+  compaction, waits for the name as long, and then for the offers of its session that still run; no offer waits for a
+  checkpoint. It reads the transcript up to the first message that is in hand, whose own offer follows with the whole
+  text, since the store can hold a message without all of its parts, or not yet. While one is in hand, the plugin keeps
+  its place in the transcript, so one that the daemon then refuses is read again. What has waited its time is let go:
+  the plugin keeps its place in the transcript, and the next checkpoint of the named session offers it from there. No
+  message older than the session itself is offered. The one exception is the typed line of a subtask command (D34),
+  which no transcript holds: it asks for no name and waits only for what was typed ahead of it, unless the session is
+  known to be a subagent's. A parent that OpenCode names in any of these records counts for the task list, the injected
+  memory, the source capture and the sidebar too. A log line says that a checkpoint found no name.
+- Reason: the plugin took a session for the user's own unless it had learned of a parent. After a restart it learns that
+  by a read, which it tries twice, so where both failed an agent's prompt, such as "Always return JSON", was stored as
+  the user's rule. A rule nobody stated does harm in every later session; a late one costs a turn. A fork of a
+  subagent's session has no parent and holds copies of the agent's prompts under the role `user`, with their old times
+  and no mark, so its own creation time is what tells them from what the user types there.
 - Rejected: to offer the prompt at the end of the turn and to trust that the event has come by then, since an event can
   be late, missing or of another shape. To let a prompt go at once and to remember that the transcript has it: a
   checkpoint then has to prove from the transcript that it offered every prompt that waits, and one that is stored late,
   or ahead of its parts, is passed for good. To read a missing parent out of any record, since a partial one leaves it
-  out as well. To state the case as a limit in README.
+  out as well. To state the case as a limit in README. To bound the text in hand: a prompt beyond the bound has the
+  store alone, which can lack its parts when a checkpoint reads it. To let a checkpoint stand in the line: a subtask
+  command's line would wait for it.
 - Known limits: order is kept for what waits in hand, not for what was let go. A prompt that was let go is offered at
-  the next checkpoint, and one that is typed after the naming and ahead of that checkpoint overtakes it; so does one
-  behind a restart, since what waits in hand ends with the process and stays in OpenCode's store alone. A prompt whose
-  hook OpenCode calls in the same instant as it tells of the end of a turn can go ahead of that turn's answer, and no
-  text is lost by it. A prompt is let go where no record of the session came for ten seconds, as behind two failed
-  reads, or where more text waits than the bound. Once a session has its name, its prompts wait for the offers ahead of
-  them as they did before this decision, with no bound of their own. In a session without a name the end of a turn waits
-  up to ten seconds before the plugin's own notices show; no other session and no request to a model waits for it, since
-  OpenCode does not await the plugin's event handler. The messages of a session that OpenCode never names are not
-  captured, and neither is one that was let go and is more than 48 hours old when the checkpoint reads it. A fork of the
-  user's own session does not offer the copies either, so one that the first session never offered is not captured. A
-  copy is told by its time alone: a prompt that is stored in the milliseconds in which a fork is being made, or that a
-  clock set back dates later than the fork, is offered from the fork as well, and an agent's prompt then counts as the
-  user's. An agent that sends its prompt into an existing session without a parent still speaks as the user. An event
-  that comes behind a deletion which the plugin has forgotten, one ahead of its last 1,000, can name the deleted session
-  again. A read that a deletion overtakes installs nothing. Its caller, the sidebar for one, gets the directory that a
-  newer read has installed, else the one it answered, else, where it failed, the plugin's fallback; a live tool call is
-  refused while the deletion is remembered. Until the plugin learns of a parent, the task list, the injected memory and
-  the source capture take a subagent's session for the user's, and what they sent by then stays. How often two reads
-  fail is not known.
+  the next checkpoint, and one that is typed before that checkpoint has read the store overtakes it, and the turn's
+  answer as well; so does one behind a restart, since what waits in hand ends with the process and stays in OpenCode's
+  store alone. A prompt whose hook OpenCode calls in the same instant as it tells of the end of a turn can go ahead of
+  that turn's answer, and no text is lost by it. A prompt is let go where no record of the session came for ten seconds,
+  as behind two failed reads. What waits in hand has no bound of its own, neither for a name nor, once the session has
+  one, for the offers ahead of it. In a session without a name the end of a turn waits up to ten seconds before the
+  plugin's own notices show; no other session and no request to a model waits for it, since OpenCode does not await the
+  plugin's event handler. The messages of a session that OpenCode never names are not captured, and neither is one that
+  was let go and is more than 48 hours old when the checkpoint reads it. A fork of the user's own session does not offer
+  the copies either, so one that the first session never offered is not captured. A copy is told by its time alone: a
+  prompt that is stored in the milliseconds in which a fork is being made, or that a clock set back dates later than the
+  fork, is offered from the fork as well, and an agent's prompt then counts as the user's. Behind a clock that is set
+  back after the session was created, an answer, or a prompt that the daemon refused at its submit, is dated ahead of
+  the session and is not offered from the store. An agent that sends its prompt into an existing session without a
+  parent still speaks as the user. An event that comes behind a deletion which the plugin has forgotten, one ahead of
+  its last 1,000, can name the deleted session again. A read that a deletion overtakes installs nothing. Its caller, the
+  sidebar for one, gets the directory that a newer read has installed, else the one it answered, else, where it failed,
+  the plugin's fallback; a live tool call is refused while the deletion is remembered. Until the plugin learns of a
+  parent, the task list, the injected memory and the source capture take a subagent's session for the user's, and what
+  they sent by then stays. How often two reads fail is not known.
 - Evidence: OpenCode 1.19.6's `SessionPrompt.prompt`, `Session.touch`, `Session.patch` and `Session.fork`, read in its
   source on 22 December 2026, the last by the reviewers of the change; a run of 1.19.6 on 23 December 2026, in which a
   plugin held its handler of `session.idle` for ten seconds, and OpenCode answered a prompt of that session and one of

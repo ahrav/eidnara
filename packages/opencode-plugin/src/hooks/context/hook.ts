@@ -73,10 +73,6 @@ export type { CommandExecuteInput, CommandExecuteOutput } from "./command-handle
 const nameWait = { forMs: 10_000, stepMs: 100 };
 /** Tests shorten the wait. */
 export const __nameWaitForTest = nameWait;
-/** What waits in hand for a name at most, over all sessions of an instance: 1 MiB, with a prompt
- * charged 16 KiB at least, so 64 prompts. One beyond it is let go at once. */
-const MAX_WAITING_BYTES = 1024 * 1024;
-const MIN_WAITING_CHARGE = 16 * 1024;
 
 export interface EidnaraDeps {
     client: PluginContext["client"];
@@ -350,7 +346,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** When the session was created, once OpenCode has named it as the user's own. One that is not
      * named yet may be a subagent's, whose prompts are an agent's words. */
     const ownSessionCreatedAt = (sessionId: string): number | undefined => {
-        const origin = sessionOrigins.get(sessionId);
+        const origin = sessionOrigins.peek(sessionId);
         return typeof origin === "number" ? origin : undefined;
     };
     /** `ownSessionCreatedAt`, once OpenCode has named the session, `stop` answers true or `until` has
@@ -368,9 +364,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             await delay(nameWait.stepMs);
         }
     };
-    /** The offers in hand, each until it ends. Its charge is 0 where the session had a name at the
-     * submit. */
-    const inHand = new Set<{ sessionId: string; messages: CaptureMessage[]; charge: number }>();
+    /** The offers in hand, each until it ends. */
+    const inHand = new Set<{ sessionId: string; messages: CaptureMessage[] }>();
     const unnamedSessionsLogged = new Set<string>();
     /** A checkpoint already sending batches stops at the next one once its session is gone or
      * capture has closed; a batch started after either would re-enqueue fenced text. The mark is
@@ -425,15 +420,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         offer?: CaptureOffer,
     ): Promise<"accepted" | "disabled" | "deleted" | "closed" | "excluded" | "unnamed"> => {
         const until = Date.now() + nameWait.forMs;
-        let charge = 0;
-        if (!offer && ownSessionCreatedAt(sessionId) === undefined) {
-            for (const { text } of messages)
-                charge += Math.max(MIN_WAITING_CHARGE, Buffer.byteLength(text));
-        }
-        let waiting = charge;
-        for (const other of inHand) waiting += other.charge;
-        if (waiting > MAX_WAITING_BYTES) return Promise.resolve("unnamed");
-        const entry = { sessionId, messages, charge };
+        const entry = { sessionId, messages };
         inHand.add(entry);
         // The guard stands before the wait, so a deletion during it stops the offer.
         const guard = guardCheckpoint(sessionId);
@@ -550,19 +537,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (captureClosed || captureDisabled() || excludedFromCapture(sessionId)) return;
         const until = Date.now() + nameWait.forMs;
         const guard = guardCheckpoint(sessionId);
-        const checkpoint = () => checkpointTranscript(sessionId, until, guard);
-        // While the session has no name, the checkpoint waits in line, or a prompt typed behind it
-        // would go ahead of the answer that it is to read.
-        if (ownSessionCreatedAt(sessionId) === undefined) return inOrder(sessionId, checkpoint);
-        // The user's message is acknowledged first, so the transcript read does not resend it.
-        await pendingUserCaptures.get(sessionId)?.catch(() => undefined);
-        return checkpoint();
-    };
-    const checkpointTranscript = async (
-        sessionId: string,
-        until: number,
-        guard: ReturnType<typeof guardCheckpoint>,
-    ): Promise<void> => {
         let scope: MemoryCaptureScope | undefined;
         try {
             const model = liveModelKey(sessionId);
@@ -586,6 +560,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 addBoundedSession(unnamedSessionsLogged, sessionId);
                 return;
             }
+            // What was typed by now is acknowledged first, so the transcript read does not resend it.
+            await pendingUserCaptures.get(sessionId)?.catch(() => undefined);
+            if (guard.stop()) return;
             const readTranscript = async (limit?: number): Promise<unknown[]> =>
                 normalizeSDKResponse(
                     await withTimeout(

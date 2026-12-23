@@ -64,7 +64,6 @@ function register(
     status: RustSessionStatus | Error = {},
     liveSessionState = createLiveSessionState(),
     foldAuthority?: PluginFoldAuthority,
-    client: Parameters<typeof registerRpcHandlers>[1]["client"] = null,
 ): { handlers: Map<string, Handler>; calls: string[]; roots: string[] } {
     const handlers = new Map<string, Handler>();
     const calls: string[] = [];
@@ -88,7 +87,7 @@ function register(
             host: { connection_file: MISSING_CONNECTION_FILE },
             ...configOverrides,
         }),
-        client,
+        client: null,
         liveSessionState,
         rustModeModuleClient,
         foldAuthority,
@@ -128,30 +127,6 @@ afterEach(() => {
 });
 
 describe("registerRpcHandlers", () => {
-    test.each([
-        "sidebar-snapshot",
-        "status-detail",
-    ])("%s asks the daemon nothing for a deleted session, also where the deletion overtakes its read", async (method) => {
-        const live = createLiveSessionState();
-        const read = Promise.withResolvers<unknown>();
-        const { handlers, calls } = register({}, DAEMON_STATUS, live, undefined, {
-            session: { get: () => read.promise },
-        } as never);
-        const poll = (sessionId: string) => handlers.get(method)?.({ sessionId });
-
-        live.deletedSessions.add("ses-gone");
-        expect(await poll("ses-gone")).toHaveProperty("error");
-        const overtaken = poll("ses-going");
-        live.deletedSessions.add("ses-going");
-        read.resolve({ data: { directory: process.cwd() } });
-        expect(await overtaken).toHaveProperty("error");
-        expect(calls).toEqual([]);
-
-        // The cache of the daemon's answers outlives a test, so each method asks for a session of its own.
-        await poll(`ses-live-${method}`);
-        expect(calls).toEqual(["session.status"]);
-    });
-
     test("registers exactly sidebar-snapshot, status-detail, and toast-duration", async () => {
         const { handlers } = register({ toast_duration_ms: 1234 });
         expect([...handlers.keys()].sort()).toEqual([

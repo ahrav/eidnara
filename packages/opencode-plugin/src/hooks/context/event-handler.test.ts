@@ -215,7 +215,7 @@ describe("createEventHandler — session.created", () => {
     });
 });
 
-describe("createEventHandler — a session's record", () => {
+describe("createEventHandler: a session's record", () => {
     it.each([
         "session.created",
         "session.updated",
@@ -248,6 +248,14 @@ describe("createEventHandler — a session's record", () => {
             info: { id: "child-1", parentID: "parent-1", title },
         });
         await handle("session.created", titled(first));
+        // The map of the harness holds eight, so the child's own record is gone from it.
+        for (let index = 0; index < 8; index++) {
+            const id = `root-${index}`;
+            const time = { created: 1, updated: 1 };
+            const root = { id, projectID: "project", directory: "/project", title: "Root", time };
+            await handle("session.created", { sessionID: id, info: root });
+        }
+        expect(deps.sessionOrigins?.peek("child-1")).toBeUndefined();
         await handle("session.updated", titled(later));
         expect(deps.internalChildSessions?.has("child-1")).toBe(internal);
         expect(deps.subagentSessions?.has("child-1")).toBe(true);

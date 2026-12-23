@@ -1147,7 +1147,7 @@ describe("eidnara hook", () => {
             const { hook, prompt, updated, idle, offered } = unnamedHook();
             await prompt("native-one");
             const idling = idle();
-            // The checkpoint is in line a few turns behind its event.
+            // The checkpoint waits a few turns behind its event.
             for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
             await hook.closeMemoryCapture();
             await idling;
@@ -1155,70 +1155,81 @@ describe("eidnara hook", () => {
             expect(offered()).toEqual([]);
         });
 
-        it("lets a checkpoint without a name wait in line, ahead of what is typed behind it", async () => {
+        it("sends a command's line at once while a checkpoint waits for the name, or reads the store", async () => {
             waitFor(LONG);
-            // The second read of the session names it, at a moment of its own.
-            const second = Promise.withResolvers<unknown>();
-            let reads = 0;
-            const { client, stored, prompt, idle, sent } = unnamedHook(() =>
-                ++reads === 1 ? {} : second.promise,
-            );
-            // The store answers late enough for the correction to overtake a checkpoint out of line, and
-            // holds the first of its parts alone.
-            const read = client.session.messages;
-            client.session.messages = mock(async () => {
-                await Bun.sleep(20);
-                const { data } = (await read()) as { data: { info: { id: string } }[] };
-                const parts = [{ type: "text", text: "No, indent" }];
-                const cut = (id: string) => (id === "native-correction" ? { parts } : {});
-                return { data: data.map((message) => ({ ...message, ...cut(message.info.id) })) };
-            }) as never;
-            stored("native-answer", Date.now(), "assistant");
+            const { hook, client, updated, idle, sent } = unnamedHook();
+            const stored = Promise.withResolvers<{ data: unknown[] }>();
+            client.session.messages = mock(() => stored.promise) as never;
+            const command = async (typed: string) => {
+                const subtask = { type: "subtask", agent: "general", description: "review" };
+                const parts = [{ ...subtask, command: "review", prompt: "Review it." }];
+                await hook["command.execute.before"](
+                    { command: "review", sessionID: SESSION, arguments: typed },
+                    { parts },
+                );
+                for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
+                return sent().map(({ text }) => text);
+            };
             const idling = idle();
-            // The checkpoint is in line a few turns behind its event.
+            // The checkpoint waits a few turns behind its event.
             for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
-            await prompt("native-correction", "No, indent with spaces.");
-            second.resolve(own());
-            await idling;
+            expect(await command("one")).toEqual(["/review one"]);
+            await updated(own());
             await Bun.sleep(20);
-            client.session.messages = read;
-            await idle();
-            expect(sent()).toEqual([
-                { id: "native-answer", role: "assistant", text: "Always return JSON." },
-                { id: "native-correction", role: "user", text: "No, indent with spaces." },
-            ]);
+            expect(client.session.messages).toHaveBeenCalledTimes(1);
+            expect(await command("two")).toEqual(["/review one", "/review two"]);
+            stored.resolve({ data: [] });
+            await idling;
+        });
+
+        it("reads the store behind the offer of what was typed while the checkpoint waited", async () => {
+            waitFor(LONG);
+            const answer = Promise.withResolvers<{ state: string }>();
+            const { client, prompt, updated, idle, offered } = unnamedHook(
+                undefined,
+                () => answer.promise,
+            );
+            const idling = idle();
+            for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
+            await prompt("native-one");
+            await updated(own());
+            await Bun.sleep(20);
+            expect(offered()).toEqual(["native-one"]);
+            expect(client.session.messages).not.toHaveBeenCalled();
+            answer.resolve({ state: "accepted" });
+            await idling;
+            expect(client.session.messages).toHaveBeenCalledTimes(1);
+            expect(offered()).toEqual(["native-one"]);
         });
 
         it.each<[string, string[], string[]]>([
             ["holds", ["native-answer"], ["native-slow", "native-later"]],
             ["does not hold yet", ["native-answer", "native-later"], ["native-slow"]],
-        ])("reads again a refused prompt that stood behind a checkpoint and that the store %s", async (when, first, second) => {
+        ])("reads again a refused prompt that was in hand at a checkpoint and that the store %s", async (when, first, second) => {
             waitFor(LONG);
+            const answer = Promise.withResolvers<{ state: string }>();
             let offers = 0;
-            const refuse = () => ({ state: ++offers === 2 ? "queue_full" : "accepted" });
-            const { client, stored, prompt, updated, idle, offered } = unnamedHook(
-                undefined,
-                refuse,
+            const { client, stored, prompt, updated, idle, offered } = unnamedHook(undefined, () =>
+                ++offers === 1 ? answer.promise : { state: "accepted" },
             );
             const read = client.session.messages;
             const missing = when === "holds" ? "" : "native-slow";
             client.session.messages = mock(async () => {
+                await prompt("native-slow");
+                // Another client's prompt, whose text is in the store alone.
+                stored("native-later", Date.now());
                 const { data } = (await read()) as { data: { info: { id: string } }[] };
                 return { data: data.filter(({ info }) => info.id !== missing) };
             }) as never;
             stored("native-answer", Date.now(), "assistant");
-            const idling = idle();
-            for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
-            await prompt("native-slow");
-            // Another client's prompt, whose text is in the store alone.
-            stored("native-later", Date.now());
             await updated(own());
-            await idling;
+            await idle();
+            expect(offered()).toEqual(["native-slow", ...first]);
+            answer.resolve({ state: "queue_full" });
             await Bun.sleep(20);
-            expect(offered()).toEqual([...first, "native-slow"]);
             client.session.messages = read;
             await idle();
-            expect(offered()).toEqual([...first, "native-slow", ...second]);
+            expect(offered()).toEqual(["native-slow", ...first, ...second]);
         });
 
         it("keeps its place in the transcript while another session has a prompt in hand", async () => {
@@ -1253,21 +1264,18 @@ describe("eidnara hook", () => {
             expect(offered()).toEqual(["native-one"]);
         });
 
-        it("holds 64 prompts in hand, or 1 MiB, and lets a further one go at once", async () => {
-            const { prompt, updated, idle, offered } = unnamedHook();
-            // This one is let go, and leaves its room to those behind it.
-            await prompt("native-gone");
+        it("holds a prompt of any size in hand, and sends it whole", async () => {
             waitFor(LONG);
-            await prompt("native-large", "x".repeat(1024 * 1024 + 1));
-            const small = Array.from({ length: 65 }, (_, index) => `native-${index}`);
-            for (const id of small) await prompt(id);
+            const { client, prompt, updated, sent } = unnamedHook();
+            const text = "x".repeat(1024 * 1024 + 1);
+            await prompt("native-large", text);
+            expect(sent()).toEqual([]);
             await updated(own());
             await Bun.sleep(100);
-            expect(offered()).toEqual(small.slice(0, 64));
-            await idle();
-            expect(offered().filter((id) => small.includes(id))).toEqual(small);
-            // The large one goes in fragments, under ids of their own.
-            expect(offered().length).toBeGreaterThan(66);
+            // It goes in fragments, under ids of their own.
+            const whole = sent().map((fragment) => fragment.text);
+            expect(whole.join("") === text).toBe(true);
+            expect(client.session.messages).not.toHaveBeenCalled();
         });
 
         it("reads the store at a compaction too, and takes a message's age as it is then", async () => {
