@@ -18,13 +18,19 @@
 //! - Whether the record is still served. A held record is answered only for a result of a Find, which vouches that
 //!   the record was visible to the binding in the state it searched; a key the caller kept from earlier is read
 //!   with Read, which answers `changed` or `missing`.
+//! - Whether the Find searched the records themselves. A source that reports `stale`, or a freshness word this
+//!   crate does not know, answered from derived state that is behind its records, and the contract's table of words
+//!   has the caller confirm such a result with Read. A result of a source whose report does not say `current` is
+//!   read, held or not.
 //!
 //! A [`Held`] is of one binding. A key names a record within one provider's store, so what one gateway's Reads
 //! answered is held for that gateway's binding and for no other.
 
 use std::collections::HashMap;
 
-use crate::{FindResult, MemoryContent, Provenance, ReadOutcome};
+use crate::{
+    Coverage, FindResult, Freshness, MemoryContent, Provenance, ReadOutcome, SourceReport,
+};
 
 /// The source, the key and the revision of a result: the pair of key and revision, within its source.
 type Pair = (String, String, u64);
@@ -75,27 +81,31 @@ impl Held {
     }
 
     /// What a Read of each of `results` answers in the state of the Find that returned them, in their order: for a
-    /// result whose source, key and revision are held, the held `content` under the result's label, with no call;
-    /// for every other result, what `read` answers, called once. A `content` answer at the result's revision is
-    /// kept; any other answer is returned as it is and nothing is kept for it, so the caller acts on `changed`,
-    /// `missing`, `denied` and `unavailable` as the contract's table of words gives.
+    /// result whose source, key and revision are held and whose source `sources` reports `current`, the held
+    /// `content` under the result's label, with no call; for every other result, what `read` answers, called once.
+    /// A `content` answer at the result's revision is kept; any other answer is returned as it is and nothing is
+    /// kept for it, so the caller acts on `changed`, `missing`, `denied` and `unavailable` as the contract's table
+    /// of words gives.
     ///
-    /// `results` are the results of one Find's answer, read back before the caller relies on a later state: a held
-    /// record says what the record held when that Find searched, and no more.
+    /// `results` and `sources` are those of one Find's answer, read back before the caller relies on a later state:
+    /// a held record says what the record held when that Find searched, and no more.
     pub fn read_back(
         &mut self,
         results: &[FindResult],
+        sources: &[SourceReport],
         mut read: impl FnMut(&FindResult) -> ReadOutcome,
     ) -> Vec<ReadOutcome> {
         results
             .iter()
-            .map(|result| match self.held(result) {
-                Some(outcome) => outcome,
-                None => {
+            .map(|result| {
+                let held = current(sources, &result.source)
+                    .then(|| self.held(result))
+                    .flatten();
+                held.unwrap_or_else(|| {
                     let outcome = read(result);
                     self.keep(result, &outcome);
                     outcome
-                }
+                })
             })
             .collect()
     }
@@ -163,4 +173,21 @@ impl Held {
 
 fn pair(result: &FindResult) -> Pair {
     (result.source.clone(), result.key.clone(), result.revision)
+}
+
+/// Whether `sources` reports `source` searched at a state that is not behind its records: `complete` or `partial`
+/// with the freshness `current`. A source with no report, or with any other, is not.
+fn current(sources: &[SourceReport], source: &str) -> bool {
+    sources.iter().any(|report| {
+        report.source == source
+            && matches!(
+                report.coverage,
+                Coverage::Complete {
+                    freshness: Freshness::Current
+                } | Coverage::Partial {
+                    freshness: Freshness::Current,
+                    ..
+                }
+            )
+    })
 }

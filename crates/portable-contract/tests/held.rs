@@ -1,7 +1,23 @@
 //! The records a client holds, read back by key and revision: each expected answer is written out here by hand, and
 //! each test names the wrong holder it fails.
 
-use portable_contract::{FindResult, Held, Label, MemoryContent, Provenance, ReadOutcome, Scope};
+use portable_contract::{
+    Coverage, FindResult, Freshness, Gap, Held, Label, MemoryContent, Provenance, ReadOutcome,
+    Scope, SourceReport,
+};
+
+/// The report of `source` with `coverage`.
+fn report(source: &str, coverage: Coverage) -> SourceReport {
+    SourceReport {
+        source: source.to_owned(),
+        coverage,
+    }
+}
+
+/// `complete` and `current`, the report of a source that release 1 searched to its end.
+const SEARCHED: Coverage = Coverage::Complete {
+    freshness: Freshness::Current,
+};
 
 fn result(source: &str, key: &str, revision: u64, label: Option<Label>) -> FindResult {
     FindResult {
@@ -31,15 +47,26 @@ fn content(revision: u64, summary: &str, label: Option<Label>) -> ReadOutcome {
     }
 }
 
-/// Reads `results` back through `held`, answering each Read from `answers` by key, and returns the outcomes and the
-/// keys that were read, in order.
+/// Reads `results` back through `held` as results of sources that each report `complete` and `current`, answering
+/// each Read from `answers` by key, and returns the outcomes and the keys that were read, in order.
 fn read_back(
     held: &mut Held,
     results: &[FindResult],
     answers: &[(&str, ReadOutcome)],
 ) -> (Vec<ReadOutcome>, Vec<String>) {
+    let sources = [report("memory", SEARCHED), report("notes", SEARCHED)];
+    read_back_under(held, results, &sources, answers)
+}
+
+/// [`read_back`] under the source reports `sources`.
+fn read_back_under(
+    held: &mut Held,
+    results: &[FindResult],
+    sources: &[SourceReport],
+    answers: &[(&str, ReadOutcome)],
+) -> (Vec<ReadOutcome>, Vec<String>) {
     let mut read = Vec::new();
-    let outcomes = held.read_back(results, |result| {
+    let outcomes = held.read_back(results, sources, |result| {
         read.push(result.key.clone());
         let (_, answer) = answers
             .iter()
@@ -175,4 +202,58 @@ fn the_bound_drops_the_record_used_longest_ago_and_holds_none_past_it() {
         );
         assert_eq!(held.is_empty(), !kept);
     }
+}
+
+/// Fails a holder that answers what it holds for a result of a source that searched derived state behind its
+/// records, which the contract's table of words has the caller confirm with Read: a `stale` report, complete or
+/// partial, and a source the answer holds no report for, also where another source of the answer reports
+/// `current`. A `partial` report that is `current` vouches for the results it holds, so its held result is answered
+/// with no Read.
+#[test]
+fn a_result_of_a_source_that_is_not_reported_current_is_read_though_it_is_held() {
+    let stale = Freshness::Stale;
+    let results = [result("memory", "k-1", 4, None)];
+    let corrected = ReadOutcome::Changed {
+        key: "k-1".to_owned(),
+        revision: 5,
+    };
+    for coverage in [
+        Some(Coverage::Complete { freshness: stale }),
+        Some(Coverage::Partial {
+            gap: Gap::Deadline,
+            freshness: stale,
+        }),
+        None,
+    ] {
+        let mut held = Held::new(1024);
+        read_back(
+            &mut held,
+            &results,
+            &[("k-1", content(4, "port 4321", None))],
+        );
+        // Another source of the same answer reports `current`, which says nothing of this one.
+        let mut sources = vec![report("notes", SEARCHED)];
+        sources.extend(coverage.iter().map(|coverage| report("memory", *coverage)));
+        let (outcomes, read) =
+            read_back_under(&mut held, &results, &sources, &[("k-1", corrected.clone())]);
+        assert_eq!(read, ["k-1"], "{coverage:?} answered what was held");
+        assert_eq!(outcomes, std::slice::from_ref(&corrected));
+    }
+
+    let mut held = Held::new(1024);
+    read_back(
+        &mut held,
+        &results,
+        &[("k-1", content(4, "port 4321", None))],
+    );
+    let partial = [report(
+        "memory",
+        Coverage::Partial {
+            gap: Gap::ScanBound,
+            freshness: Freshness::Current,
+        },
+    )];
+    let (outcomes, read) = read_back_under(&mut held, &results, &partial, &[]);
+    assert!(read.is_empty());
+    assert_eq!(outcomes, [content(4, "port 4321", None)]);
 }

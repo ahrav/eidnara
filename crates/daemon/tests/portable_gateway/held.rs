@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use portable_contract::{
     FindAnswer, FindBody, FindRequest, FindResult, Held, Label, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest,
+    ReadRequest, SourceReport,
 };
 use portable_gateway::{
     CallFailed, Daemon as Seam, Gateway, Received, Route, Rows, SeedMemory, SeedStatement,
@@ -94,8 +94,8 @@ impl Bound {
         )
     }
 
-    /// The results of a complete Find for [`QUERY`] at limit 10.
-    async fn find(&self) -> Vec<FindResult> {
+    /// The results and the source reports of a Find for [`QUERY`] at limit 10, which must be complete.
+    async fn find(&self) -> (Vec<FindResult>, Vec<SourceReport>) {
         let request = FindRequest {
             request_id: "f-1".to_owned(),
             handle: self.handle.clone(),
@@ -118,7 +118,7 @@ impl Bound {
             report,
             json!([{"source": "memory", "outcome": "complete", "freshness": "current"}])
         );
-        results
+        (results, sources)
     }
 
     /// What the gateway's Read answers for `result` now.
@@ -138,16 +138,20 @@ impl Bound {
         }
     }
 
-    /// `results` read back through `held`, with the calls of `kernel.chain` and `kernel.read` that took.
+    /// `results` of a Find that reported `sources`, read back through `held`, with the calls of `kernel.chain` and
+    /// `kernel.read` that took.
     async fn read_back(
         &self,
         held: &mut Held,
         results: &[FindResult],
+        sources: &[SourceReport],
     ) -> (Vec<ReadOutcome>, (usize, usize)) {
         self.calls();
         let runtime = tokio::runtime::Handle::current();
         let outcomes = tokio::task::block_in_place(|| {
-            held.read_back(results, |result| runtime.block_on(self.read(result)))
+            held.read_back(results, sources, |result| {
+                runtime.block_on(self.read(result))
+            })
         });
         (outcomes, self.calls())
     }
@@ -203,7 +207,7 @@ async fn a_held_record_is_what_read_answers_until_the_store_names_another_pair()
     let mut held = Held::new(1 << 20);
 
     // The first read-back reads every result: one chain lookup and one read of the head for each.
-    let results = bound.find().await;
+    let (results, sources) = bound.find().await;
     assert_eq!(
         pairs(&results),
         [
@@ -212,14 +216,14 @@ async fn a_held_record_is_what_read_answers_until_the_store_names_another_pair()
             (host.object_id.as_str(), 1)
         ]
     );
-    let (first, calls) = bound.read_back(&mut held, &results).await;
+    let (first, calls) = bound.read_back(&mut held, &results, &sources).await;
     assert_eq!(calls, (3, 3));
     assert_eq!(first, bound.read_each(&results).await);
     assert_eq!(summary(&first[0]), "the staging port is 4321");
 
     // The same Find again: no call, and each answer is what a Read answers now.
-    let results = bound.find().await;
-    let (again, calls) = bound.read_back(&mut held, &results).await;
+    let (results, sources) = bound.find().await;
+    let (again, calls) = bound.read_back(&mut held, &results, &sources).await;
     assert_eq!(calls, (0, 0));
     assert_eq!(again, bound.read_each(&results).await);
 
@@ -231,7 +235,7 @@ async fn a_held_record_is_what_read_answers_until_the_store_names_another_pair()
     };
     let corrected = seeded(&daemon, "ws-alpha", &correction).await;
     assert_eq!(corrected.revision, 2);
-    let results = bound.find().await;
+    let (results, sources) = bound.find().await;
     assert_eq!(
         pairs(&results),
         [
@@ -240,7 +244,7 @@ async fn a_held_record_is_what_read_answers_until_the_store_names_another_pair()
             (host.object_id.as_str(), 1)
         ]
     );
-    let (after, calls) = bound.read_back(&mut held, &results).await;
+    let (after, calls) = bound.read_back(&mut held, &results, &sources).await;
     assert_eq!(calls, (1, 1));
     assert_eq!(after, bound.read_each(&results).await);
     assert_eq!(summary(&after[0]), "the staging port is 5555");
@@ -248,9 +252,9 @@ async fn a_held_record_is_what_read_answers_until_the_store_names_another_pair()
     // A mark changes the host's label and no revision: the held record is answered under the result's label.
     let marked = json!({"op": "disposition", "object_id": host.object_id, "event": "mark_stale"});
     daemon.commit(alpha, "mark-host-stale", vec![marked]).await;
-    let results = bound.find().await;
+    let (results, sources) = bound.find().await;
     assert_eq!(results[2].label, Some(Label::Outdated));
-    let (labeled, calls) = bound.read_back(&mut held, &results).await;
+    let (labeled, calls) = bound.read_back(&mut held, &results, &sources).await;
     assert_eq!(calls, (0, 0));
     assert_eq!(labeled, bound.read_each(&results).await);
     let ReadOutcome::Content { provenance, .. } = &labeled[2] else {
@@ -262,12 +266,12 @@ async fn a_held_record_is_what_read_answers_until_the_store_names_another_pair()
     let rejected =
         json!({"op": "disposition", "object_id": rule.object_id, "event": "explicit_reject"});
     daemon.commit(alpha, "reject-rule", vec![rejected]).await;
-    let results = bound.find().await;
+    let (results, sources) = bound.find().await;
     assert_eq!(
         pairs(&results),
         [(port.object_id.as_str(), 2), (host.object_id.as_str(), 1)]
     );
-    let (hidden, calls) = bound.read_back(&mut held, &results).await;
+    let (hidden, calls) = bound.read_back(&mut held, &results, &sources).await;
     assert_eq!(calls, (0, 0));
     assert_eq!(hidden, bound.read_each(&results).await);
 }
