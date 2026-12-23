@@ -16,7 +16,8 @@ Provenance. Code read from `the`host` source checkout, branch
 trim final review leftovers"). Both facts confirmed with `git branch
 --show-current` and `git log -1`, matching the re-scope map
 (`../../part-2-rescope/scope-map-and-risk-ranking.md:7-9`). Every line reference
-below was printed from that tree before being written.
+below was printed from that tree before being written, but for those the dated
+notes at the end name.
 
 **The docs may lag the refactor, and on this surface they do.** Per METHOD rule
 3 the documentation establishes the obligation and never the satisfaction, so
@@ -816,11 +817,12 @@ guard. Neither has a dedicated check. `:331`'s semaphore is the
 
 **`catch_unwind`: none found.** There is no panic boundary in this file, unlike
 `ring_transport.rs`, which has two (`ring_transport.rs:279-290`, `:560-563`). A
-panic in `write_frames` retires the generation since #1535, as every end of the
-writer does: the runtime drops the ended task's future, and the `Drop` of
-`WriterTask` runs `retire` (`crates/host-runtime/src/client.rs:2924-2928`). A panic
-in `ring_reader_loop` still retires nothing: it ends as a `JoinError`, which
-`join_tasks_until` discards (`crates/host-runtime/src/client.rs:2185-2193`).
+panic in the writer's loop retires the generation since #1535, as every end of
+the writer does: the `Drop` of `RetireAtEnd` runs `retire`
+(`crates/host-runtime/src/client.rs:2922-2926`), and one stands in that loop. A
+panic in `ring_reader_loop` retires nothing by itself, and `join_tasks_until`
+discards its `JoinError` (`crates/host-runtime/src/client.rs:2197-2205`); the note
+on #1535 below says what follows.
 
 **`let _ =` (discarded results): 17.** Clustered by what is being discarded:
 
@@ -980,11 +982,11 @@ Ranked by the gap between what the code decides and what any check proves.
   being well covered and merely well tested. Unverifiable from workflow content;
   it is repository settings. Carried forward from
   `../../part-2-rescope/scope-map-and-risk-ranking.md:750-752`.
-- Can a panic in `ring_reader_loop` leave the generation live and every pending
-  caller waiting? Quiet area 8 argues yes from the absence of a `catch_unwind` and the
-  discarded `JoinError` in `join_tasks_until`
-  (`crates/host-runtime/src/client.rs:2185-2193`), but proving it needs a panic
-  seam that does not exist. (unresolved, needs an injectable panic point)
+- How long can a panic in `ring_reader_loop` leave the generation live? The reader
+  has no retirement at its drop, so it lives until another cause retires it (the
+  note on #1535 below names them). Which pending
+  callers wait out their own deadline in that window needs a panic seam that does
+  not exist. (unresolved, needs an injectable panic point)
 
 ## Dated note (2026-10-12, #989)
 
@@ -997,3 +999,23 @@ validates the complete header before allocating or reading the body; a frame of 
 `setup_socket`, `key`, `daemon_id`, `pid`, and `daemon_ver`; stale-process
 skew is detected by connection identity and proof failure. Line anchors into
 files #989 changed are as of their earlier recorded head.
+
+## Dated note (2026-12-23, #1535)
+
+The references here that give a full path under `crates/host-runtime/` to
+`client.rs` and a line were written at the #1535 head and use its numbering. Every
+other line reference keeps the numbering of the recorded source or of the head its
+own note names.
+
+A reader's panic retires nothing by itself. Its dropped receiver ends the bridge
+at the next inbound frame, as the end of the setup socket does, and the writer
+then retires the generation `write_failed` at its next hand-off or lost
+completion. A write that outlives its deadline and the owner's drop retire it too.
+Until one of these, the writer's own end or a `close`, the generation stays live
+and the pending callers wait out their own deadlines.
+
+At this head `Inner::bridge` keeps the bridge thread's handle and
+`join_tasks_until` joins it, so a first `close` that returns `Ok` has waited for
+the thread's exit. The passages here on a discarded handle and on a `close` that
+returns ahead of that exit describe the recorded source. The join shows the exit
+alone, not that the setup Goodbye was written.
