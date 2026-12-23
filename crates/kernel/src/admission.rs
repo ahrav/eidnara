@@ -5477,6 +5477,63 @@ fn approval_validity<'a>(
 }
 // policy-digest:serving-end
 
+/// The scopes that can match one scope term, listed once for the lookups of a request; see
+/// [`crate::Envelope::scopes_that_can_match`].
+#[derive(Debug)]
+pub struct ScopeList(Option<MatchingScopes>);
+
+/// For the two tables whose rows name a scope: the row id an object id names, read from the table's index of
+/// object ids, and whether an entry of the table's index of scopes holds that row id under a listed scope.
+pub(crate) const LISTED_SCOPES_HOLD_SQL: [(&str, &str); 2] = [
+    (
+        "SELECT rowid FROM decisions WHERE object_id=?1",
+        "SELECT 1 FROM json_each(?1) s CROSS JOIN decisions d INDEXED BY idx_decisions_scope_fk
+          WHERE d.scope_id=s.value AND d.rowid=?2 LIMIT 1",
+    ),
+    (
+        "SELECT rowid FROM observations WHERE object_id=?1",
+        "SELECT 1 FROM json_each(?1) s CROSS JOIN observations b INDEXED BY idx_observations_scope_fk
+          WHERE b.scope_id=s.value AND b.rowid=?2 LIMIT 1",
+    ),
+];
+
+impl crate::Envelope<'_> {
+    /// The scopes whose term can match `scope`, as [`matching_scopes`] lists them for a read by a scope's
+    /// commits. The list is empty of an answer where more than [`MOST_KEPT_SCOPES`] scopes can match, and where
+    /// the listing fails with a plain SQL error (a stored set it cannot evaluate) or with a value past SQLite's
+    /// length limit: [`Self::listed_scopes_hold_object`] then answers `None`.
+    pub fn scopes_that_can_match(
+        &self,
+        scope: ScopeTermFilter<'_>,
+    ) -> Result<ScopeList, KernelError> {
+        match matching_scopes(self.tx, scope) {
+            Ok(scopes) => Ok(ScopeList(scopes)),
+            Err(rusqlite::Error::SqliteFailure(failure, _))
+                if failure.extended_code == rusqlite::ffi::SQLITE_ERROR =>
+            {
+                Ok(ScopeList(None))
+            }
+            Err(error) => Err(map_sqlite(error)),
+        }
+    }
+
+    /// Whether a decision or an observation under one of `scopes` holds `object_id`, by the seeks of
+    /// [`Self::scope_holds_object`] with one seek for each listed scope: the row id the object id names in each
+    /// table, or a row id no row has, is sought under every listed scope, and no row is read. An id that a
+    /// scope outside the list holds and an id nobody wrote thus run the same seeks. `None` where `scopes` holds
+    /// no list.
+    pub fn listed_scopes_hold_object(
+        &self,
+        scopes: &ScopeList,
+        object_id: &str,
+    ) -> Result<Option<bool>, KernelError> {
+        let Some(listed) = &scopes.0 else {
+            return Ok(None);
+        };
+        crate::envelope::sought_under(self.tx, &LISTED_SCOPES_HOLD_SQL, listed, object_id).map(Some)
+    }
+}
+
 /// Fail-stop guard for the positional reads in `decided_row`: every offset
 /// constant must name the alias it was written against. Runs in release
 /// builds too — the columns adjacent to each offset are all TEXT, so a
@@ -8279,6 +8336,110 @@ mod tests {
             walked.statement - walked_alone.statement,
             beside.statement
         );
+    }
+
+    /// [`crate::Envelope::scope_holds_object`] answers for a decision and an observation of the scope, and says no
+    /// to the same id under another scope and to an id nobody wrote. Each of its statements reads an index alone:
+    /// the steps are the engine's words for a search that opens no table, so an id another scope holds costs the
+    /// seeks of an unwritten one. A lookup that learns the scope from the row, as
+    /// `WHERE object_id=?1 AND scope_id=?2` does, fails the plan: its step names the index without `COVERING`.
+    #[test]
+    fn a_scope_holds_an_object_by_index_seeks_that_read_no_row() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        store
+            .commit(scoped_chunk_intent("rows"), |envelope| {
+                insert_project_scopes(envelope)?;
+                insert_scoped_decision(envelope, "own", "one")?;
+                insert_scoped_decision(envelope, "foreign", "two")?;
+                insert_scoped_observation(envelope, "seen", "one")?;
+                Ok(String::new())
+            })
+            .unwrap();
+        let held = |scope: &str, object: &str| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            store
+                .preview(deadline, |preview| {
+                    preview.scope_holds_object(scope, object)
+                })
+                .unwrap()
+                .1
+        };
+        assert!(held("scope-one", "own"));
+        assert!(held("scope-one", "observed-seen"));
+        assert!(held("scope-two", "foreign"));
+        assert!(!held("scope-one", "foreign"));
+        assert!(!held("scope-two", "own"));
+        assert!(!held("scope-two", "observed-seen"));
+        assert!(!held("scope-one", "nobody"));
+
+        let path = directory.path().join("kernel.sqlite");
+        let reader = rusqlite::Connection::open_with_flags(
+            &path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        let plan = |sql: &str, params: &[&dyn rusqlite::ToSql]| -> Vec<String> {
+            reader
+                .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+                .unwrap()
+                .query_map(params, |row| row.get::<_, String>(3))
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .unwrap()
+        };
+        let steps = [
+            (
+                "SEARCH decisions USING COVERING INDEX sqlite_autoindex_decisions_2 (object_id=?)",
+                "SEARCH decisions USING COVERING INDEX idx_decisions_scope_fk (scope_id=? AND rowid=?)",
+            ),
+            (
+                "SEARCH observations USING COVERING INDEX sqlite_autoindex_observations_2 (object_id=?)",
+                "SEARCH observations USING COVERING INDEX idx_observations_scope_fk (scope_id=? AND rowid=?)",
+            ),
+        ];
+        for ((row_of, under_scope), (first, second)) in
+            crate::envelope::SCOPE_HOLDS_SQL.iter().zip(steps)
+        {
+            assert_eq!(plan(row_of, &[&"own"]), [first]);
+            assert_eq!(plan(under_scope, &[&"scope-one", &1_i64]), [second]);
+        }
+
+        // The same answers under the scopes a project term lists, each by one seek a listed scope and no row.
+        let listed = |project: &str, object: &str| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            let term = ScopeTermFilter {
+                dimension: Dimension::Project,
+                value: project,
+            };
+            store
+                .preview(deadline, |preview| {
+                    let scopes = preview.scopes_that_can_match(term)?;
+                    preview.listed_scopes_hold_object(&scopes, object)
+                })
+                .unwrap()
+                .1
+        };
+        assert_eq!(listed("one", "own"), Some(true));
+        assert_eq!(listed("one", "observed-seen"), Some(true));
+        assert_eq!(listed("two", "foreign"), Some(true));
+        assert_eq!(listed("one", "foreign"), Some(false));
+        assert_eq!(listed("two", "own"), Some(false));
+        assert_eq!(listed("one", "nobody"), Some(false));
+        let listed_steps = [
+            "SEARCH d USING COVERING INDEX idx_decisions_scope_fk (scope_id=? AND rowid=?)",
+            "SEARCH b USING COVERING INDEX idx_observations_scope_fk (scope_id=? AND rowid=?)",
+        ];
+        for ((row_of, under_listed), (seek, step)) in LISTED_SCOPES_HOLD_SQL
+            .iter()
+            .zip(steps.iter().map(|(first, _)| first).zip(listed_steps))
+        {
+            assert_eq!(plan(row_of, &[&"own"]), [*seek]);
+            let listed = plan(under_listed, &[&r#"["scope-one"]"#, &1_i64]);
+            assert_eq!(listed.len(), 2, "{listed:?}");
+            assert!(listed[0].starts_with("SCAN s VIRTUAL TABLE"), "{listed:?}");
+            assert_eq!(listed[1], step);
+        }
     }
 
     /// VM steps of the page statement for one chunk read by the commits of the project `one`, continued from the

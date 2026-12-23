@@ -584,6 +584,15 @@ impl Envelope<'_> {
         load_object_state(self.tx, object_id)
     }
 
+    /// Whether a decision or an observation of the scope `scope_id` holds `object_id`, asked of two indexes every
+    /// store has and of no row: the row id an object id names in each table, from that table's own index of object
+    /// ids, is sought under the scope in the table's index of scopes, whose entries end in the row id. An id that
+    /// names no row is sought as a row id no row has, so an id another scope holds and an id nobody wrote run the
+    /// same four seeks and read no row of either table.
+    pub fn scope_holds_object(&self, scope_id: &str, object_id: &str) -> Result<bool, KernelError> {
+        sought_under(self.tx, &SCOPE_HOLDS_SQL, &scope_id, object_id)
+    }
+
     /// The supersession columns and the scope of `object_id`, as
     /// [`Self::object_state`] reads them, without that read's evidence and
     /// change-event lookups; `None` for an id the registry never held.
@@ -2180,6 +2189,54 @@ fn token_check(state: &ObjectState, known_as_of: i64) -> TokenCheck {
     }
     TokenCheck::Unchanged
 }
+
+/// A row id no row of the two tables holds: the engine gives each row a positive id, and no writer names one.
+const NO_ROW: i64 = -1;
+
+/// Whether one of the scopes bound as `scopes` holds `object_id` in either table of `statements`: the first
+/// statement of each pair answers the row id the object id names, and the second seeks that row id, or
+/// [`NO_ROW`], under the scopes. Both tables are asked whatever the first answers, and no statement opens a table.
+pub(crate) fn sought_under(
+    tx: &Transaction<'_>,
+    statements: &[(&str, &str); 2],
+    scopes: &dyn rusqlite::ToSql,
+    object_id: &str,
+) -> Result<bool, KernelError> {
+    let mut held = false;
+    for (row_of, under_scopes) in statements {
+        let named: Option<i64> = tx
+            .prepare_cached(row_of)
+            .and_then(|mut statement| {
+                statement
+                    .query_row([object_id], |row| row.get(0))
+                    .optional()
+            })
+            .map_err(map_sqlite)?;
+        let found: Option<i64> = tx
+            .prepare_cached(under_scopes)
+            .and_then(|mut statement| {
+                statement
+                    .query_row(params![scopes, named.unwrap_or(NO_ROW)], |row| row.get(0))
+                    .optional()
+            })
+            .map_err(map_sqlite)?;
+        held |= found.is_some();
+    }
+    Ok(held)
+}
+
+/// For the two tables whose rows name a scope: the row id an object id names, read from the table's index of
+/// object ids, and whether the scope's entries of the table's index of scopes hold that row id.
+pub(crate) const SCOPE_HOLDS_SQL: [(&str, &str); 2] = [
+    (
+        "SELECT rowid FROM decisions WHERE object_id=?1",
+        "SELECT 1 FROM decisions INDEXED BY idx_decisions_scope_fk WHERE scope_id=?1 AND rowid=?2",
+    ),
+    (
+        "SELECT rowid FROM observations WHERE object_id=?1",
+        "SELECT 1 FROM observations INDEXED BY idx_observations_scope_fk WHERE scope_id=?1 AND rowid=?2",
+    ),
+];
 
 /// The scope of the typed row of registry row `o`, a decision's or else an
 /// observation's: the value [`object_state_sql`] selects as
