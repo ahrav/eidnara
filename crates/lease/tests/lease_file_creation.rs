@@ -61,22 +61,21 @@ fn a_fresh_lease_file_is_synced_before_its_rename_and_its_directory_after_it() {
         })
         .unwrap_or_else(|| panic!("no rename names the lease file:\n{record}"));
     let temporary = lines[renamed].split('"').nth(1).expect("the renamed path");
-    let calls_on = |path: &str, sync: bool| -> Vec<usize> {
+    let calls_on = |path: &str, call: &str| -> Vec<usize> {
         (lines.iter().enumerate())
-            .filter(|(_, line)| line.contains(&format!("<{path}>")))
-            .filter(|(_, line)| line.contains("sync(") == sync && !line.contains("rename"))
+            .filter(|(_, line)| line.contains(call) && line.contains(&format!("<{path}>")))
             .map(|(at, _)| at)
             .collect()
     };
 
-    let written = calls_on(temporary, false);
-    let synced = calls_on(temporary, true);
+    let written = calls_on(temporary, "write(");
+    let synced = calls_on(temporary, "sync(");
     assert!(
         written.last() < synced.last() && synced.last() < Some(&renamed),
         "the epoch is not synced under its temporary name ahead of the rename:\n{record}"
     );
     assert!(!written.is_empty(), "the record holds no write:\n{record}");
-    let directory = calls_on(leases.to_str().expect("UTF-8"), true);
+    let directory = calls_on(leases.to_str().expect("UTF-8"), "sync(");
     assert!(
         directory.last() > Some(&renamed),
         "no sync of the lease directory follows the rename:\n{record}"

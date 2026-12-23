@@ -2319,7 +2319,7 @@ mod sqlite_backend {
 
     /// Removes the descriptor's database and journals under the store's exclusive lease. A WAL-mode connection left open across the removal would keep committing into the unlinked inodes and, on close, unlink by path whatever replacement had been opened since; holding the exclusive lease excludes every live store, opener, and inspection of this descriptor for the duration.
     ///
-    /// The parent directory is synced after the removal. Stale inspection copies of this database are removed with it. The lease sidecar stays and its epoch is advanced by the acquisition, which takes an empty sidecar from a floor of 0: no fence row outlives the removal. A missing parent directory removes nothing.
+    /// The parent directory is synced after the removal. Stale inspection copies of this database are removed with it. The lease sidecar stays and its epoch is advanced by the acquisition, which takes an empty sidecar from a floor of 0: no store opens under that epoch, and the next open takes its floor from any fence row a failed removal left. A missing parent directory removes nothing.
     ///
     /// # Errors
     ///
@@ -7571,14 +7571,9 @@ mod tests {
             panic!("sqlite descriptor");
         };
         drop(open_sqlite(&d, KV_BASELINE).expect("create the database"));
-        let lease = std::fs::read_dir(&root)
-            .expect("read store directory")
-            .map(|entry| entry.expect("directory entry").path())
-            .find(|path| {
-                path.extension()
-                    .is_some_and(|extension| extension == "lease")
-            })
-            .expect("lease sidecar");
+        let lease = lease::FileLeaseStore::new(&root)
+            .expect("lease store")
+            .lease_path(&lease_key(&d, "store.db").expect("key"));
         std::fs::write(&lease, b"").expect("empty the lease sidecar");
 
         delete_sqlite_family(&d).expect("removal behind an empty sidecar");

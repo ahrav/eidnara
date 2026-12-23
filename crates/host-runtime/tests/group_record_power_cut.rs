@@ -2,7 +2,7 @@
 //! cut that falls just after a run's record was published.
 //!
 //! `GroupRecord::record` writes a record under a dot-prefixed name and renames it to its published name, so that
-//! a host that crashes leaves no half-written record. It syncs neither the bytes nor the directory. A process
+//! a host that crashes leaves no half-written record. Without a sync of the bytes ahead of that rename, a process
 //! crash keeps the page cache, and the published record is whole. A power cut takes the bytes that were never
 //! synced, while the rename stands once any later sync on the volume has committed it: the record is then a
 //! published name with no bytes. Its boot line is gone with its bytes, so the sweep of the next boot cannot tell
@@ -12,14 +12,15 @@
 //!
 //! This host gives no way to cut power or to change the boot id, so the test builds the state from the
 //! publishing host's own record: a child role of this binary publishes one record under `strace`, which writes
-//! each of its sync calls; the recorded group's leader is ended, as a cut ends every process; and where no sync
+//! each of its write and sync calls; the recorded group's leader is ended, as a cut ends every process; and where no sync
 //! call names the record under either of its names, the record is left with no bytes. The sweep must then
 //! complete and retire the record. The control is the same steps with no byte taken, which is a host that was
 //! killed. At the commit that added this file the test failed with "a same-boot registry record could not be
 //! interpreted; it is retained".
 //!
-//! A change that makes the record durable before its rename, or that retires a record of no bytes, passes the
-//! test as it stands. A change that carries the boot id in the record's name, as a run directory's name carries
+//! A change that makes the record durable before its rename passes the test as it stands. The test also asks that
+//! the last call on the record under its temporary name is a sync, so a change that only retires a record of no
+//! bytes fails it. A change that carries the boot id in the record's name, as a run directory's name carries
 //! its owner's, closes the fault across a boot and not in this test, which stays within one boot; such a change
 //! gives the emptied record a name of another boot here.
 //!
@@ -78,7 +79,7 @@ fn the_sweep_behind_a_host_that_ended(cut: bool) {
         .expect("the test needs `strace` on the PATH");
     let calls = scratch.path().join("calls.strace");
     let status = Command::new(strace)
-        .args(["-f", "-y", "-qq", "-e", "trace=fsync,fdatasync"])
+        .args(["-f", "-y", "-qq", "-e", "trace=write,fsync,fdatasync"])
         .args(["-e", "signal=none", "-o"])
         .arg(&calls)
         .arg(std::env::current_exe().expect("this binary"))
@@ -108,6 +109,7 @@ fn the_sweep_behind_a_host_that_ended(cut: bool) {
     let synced = std::fs::read_to_string(&calls)
         .expect("the record of the host's sync calls")
         .lines()
+        .filter(|call| call.contains("sync("))
         .any(|call| call.contains(&published) || call.contains(&unpublished));
     if cut && !synced {
         std::fs::write(&record, b"").expect("the record is left with no bytes");
@@ -115,10 +117,17 @@ fn the_sweep_behind_a_host_that_ended(cut: bool) {
 
     let swept = sweep_orphaned_groups(&root);
     let bytes = if synced { "synced" } else { "never synced" };
-    // The sweep's rule for a record of no bytes passes the assertions below with no sync at all.
+    // The sweep's rule for a record of no bytes passes the assertions behind this one with no sync at all.
+    let last_call = std::fs::read_to_string(&calls)
+        .expect("the record of the host's calls")
+        .lines()
+        .rfind(|call| call.contains(&unpublished))
+        .map(str::to_owned);
     assert!(
-        !cut || std::fs::read_to_string(&calls).is_ok_and(|calls| calls.contains(&unpublished)),
-        "no sync names the record under its temporary name; the sweep: {swept:?}"
+        !cut || last_call
+            .as_ref()
+            .is_some_and(|call| call.contains("sync(")),
+        "the last call on the record under its temporary name is no sync: {last_call:?}; the sweep: {swept:?}"
     );
     assert!(
         swept.is_ok(),
@@ -157,4 +166,20 @@ fn the_sweep_retires_a_record_of_no_bytes_that_an_earlier_build_left() {
         !record.exists(),
         "the sweep left the record in the registry"
     );
+}
+
+/// A record that holds bytes the sweep cannot read may fence a live group of this boot. A sweep that retires
+/// every record it cannot verify, and not the one of no bytes alone, deletes that fence.
+#[test]
+fn the_sweep_keeps_a_damaged_record_beside_the_one_of_no_bytes_it_retires() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let root = StateRoot::resolve(Some(scratch.path())).expect("the state root resolves");
+    let empty = root.path().join("41999-00c0ffee00c0ffee");
+    let damaged = root.path().join("42000-00c0ffee00c0ffee");
+    std::fs::write(&empty, b"").expect("a record of no bytes");
+    std::fs::write(&damaged, b"v4\nno record\n").expect("a damaged record");
+
+    let swept = sweep_orphaned_groups(&root);
+    assert!(swept.is_err(), "the sweep: {swept:?}");
+    assert!(damaged.exists() && !empty.exists());
 }

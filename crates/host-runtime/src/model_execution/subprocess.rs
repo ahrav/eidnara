@@ -2741,7 +2741,7 @@ pub mod group_registry {
     /// `sweep` kills groups recorded by dead host incarnations and removes their entries.
     /// `sweep` leaves entries owned by live hosts untouched, so concurrent hosts do not sweep each other's runs.
     ///
-    /// `sweep` propagates unreadable-registry, unreadable-record, uninterpretable-record, and indeterminate `/proc` lookup errors without removing the record.
+    /// `sweep` propagates unreadable-registry, unreadable-record, uninterpretable-record, and indeterminate `/proc` lookup errors without removing the record. A record of no bytes is removed.
     /// Treating an unknown `/proc` result as "no orphan" can refire a run while its descendant executes.
     pub fn sweep_orphaned_groups(root: &StateRoot) -> io::Result<usize> {
         let dir = root.registry_dir()?;
@@ -3030,7 +3030,7 @@ pub mod group_registry {
             {
                 continue;
             }
-            // A published record this host cannot interpret may be its own, so the read answers unknown, as the startup sweep does for the same record.
+            // A published record this host cannot interpret may be its own, so the read answers unknown. The startup sweep refuses it too, unless it holds no bytes.
             let Some(record) = Entry::parse(&text) else {
                 return Err(io::Error::other(
                     "a published registry record cannot be interpreted",

@@ -626,6 +626,8 @@ fn a_family_created_under_the_previous_baseline_is_refused_untouched() {
 #[test]
 fn a_lease_file_left_empty_reopens_above_the_durable_fence() {
     let dir = tempfile::tempdir().unwrap();
+    // Behind a fence of 1, a re-acquisition with no floor would issue 2 and pass.
+    drop(KernelStore::open(dir.path()).unwrap());
     let first = KernelStore::open(dir.path()).unwrap();
     let first_epoch = first.lease_epoch();
     drop(first);

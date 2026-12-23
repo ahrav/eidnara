@@ -687,7 +687,7 @@ impl FileLeaseStore {
             .join(format!("{}.lease", fnv1a_hex(&key.identity())))
     }
 
-    /// Acquires an exclusive lease and increments its persisted writer epoch.
+    /// Acquires an exclusive lease and increments its persisted writer epoch. An empty sidecar is refused; [`FileLeaseStore::acquire_above`] recovers one.
     ///
     /// # Errors
     ///
@@ -699,7 +699,7 @@ impl FileLeaseStore {
 
     /// Acquires an exclusive lease with an epoch greater than the persisted epoch and `epoch_floor`.
     ///
-    /// Empty sidecar recovery uses `epoch_floor` as its sole lower bound, which must cover every epoch previously authorized for the key; malformed nonempty state fails closed.
+    /// Empty sidecar recovery uses `epoch_floor` as its sole lower bound, which must cover every epoch previously authorized for the key, unless the caller writes nothing under the returned epoch before it re-acquires above its resource's fence, or removes the resource; malformed nonempty state fails closed.
     ///
     /// # Errors
     ///
