@@ -434,9 +434,14 @@ source.
   expired and the same results left out, give equal results in equal order: the same source, key and revision at
   each place. A result's `label` is taken when the answer is made and is no part of that comparison; a `partial`
   answer may rank fewer records than a `complete` one. Second, a record that matches no term of the query never
-  precedes one that matches. Whether such a record is a result at all is the provider's; the section on what a
-  build of release 1 serves says what that build does.
-- **No term.** Which parts of a query count as terms is the provider's. For a query in which the provider finds no
+  precedes one that matches.
+- **Matching.** A record of `memory` matches a term exactly where its `summary` or its `rationale` holds the term,
+  compared without regard to ASCII letter case, and outside ASCII under whatever lowering, case folding or Unicode
+  normalization the provider applies to each side; whether a term matches inside a longer word is the provider's, and
+  no term matches across the end of the summary and the start of the rationale. A record of `memory` that matches no
+  term of the query is no result.
+- **No term.** Which parts of a query count as terms is the provider's, except that no term begins or ends inside a
+  run of ASCII letters of the query. For a query in which the provider finds no
   term, such as the empty query, the provider reads no record, and each searched source reports `complete` and
   `current` with no results, unless the deadline rules apply or the provider sees its store lost, as the coverage
   rule gives.
@@ -625,7 +630,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `malformed_request` | Bind, Find, Read | Fix the request; the same line is refused again. |
 | `directory_unresolved` | Bind | Fix the directory: bind one that resolves to a directory whose real path is UTF-8 and is not the home directory's real path, and whose project root is not the home directory; where the directory did not stand still while Bind resolved it, bind again once it stands still; or bind without the statement, unmapped, under the workspace's own identity. |
 | `reserved_path_present` | Bind | The machine has no process file system at `/proc`: mount it, or map an existing project. |
-| `daemon_unreachable` | Bind | Where no daemon runs, start the daemon, then bind again; where one runs, start no daemon and bind again; retryable. Where the host command answers the state `unavailable` with the reason `no_data_dir`, starting or binding again does not help until the data root is named as an absolute path, as Deployment says, and the gateway is started anew with it. |
+| `daemon_unreachable` | Bind | Where no daemon runs, start the daemon, then bind again; where one runs, start no daemon and bind again; retryable. Where the host command answers the state `unavailable` with the reason `no_data_dir`, `data_dir_too_long` or `data_dir_insecure`, starting or binding again does not help until the data root is named as an absolute path or changed, as Deployment says, and the gateway is started anew with it, or until the root is made safe, which the same gateway then serves. |
 | `already_bound` | Bind | Use the first binding, or start a new gateway for another. |
 | `daemon_busy` | Bind | Start no daemon: end a gateway that is no longer needed, or bind again later; retryable. |
 | an unknown refusal | Bind, Find, Read | Read it as not retryable. |
@@ -737,7 +742,9 @@ A client relies on none of these:
 - a key's bytes, beyond naming its record;
 - revision values, beyond equality;
 - the order of results beyond the two ranking guarantees, and the scores behind it;
-- which parts of a query count as terms;
+- which parts of a query count as terms, beyond the rule under **No term**;
+- whether a term matches inside a longer word, and which lowering, case folding or Unicode normalization a provider
+  applies outside ASCII;
 - the scan bound's value;
 - the order of keys in a JSON object and the whitespace between tokens;
 - timing below the deadline, under the next section, and Bind's time;
@@ -824,8 +831,10 @@ Release 1 pins one build of this product. That build's gateway serves:
 - no host-supplied candidates, so it refuses every Find that carries `candidates` with `malformed_request`;
 - `stale` defined and never reached, since it answers from the records themselves;
 - a ranking by the reference function of release 1, under which a record that matches no term of the query is no
-  result at all. A query that is a record's key finds the record only where the record's text holds it; the way
-  from a key to its record is Read;
+  result at all; the build lowers the query and the record's text alike and finds a term inside a longer word too,
+  so a record matches only where its lowered text holds a term of the lowered query. A query that is a record's key
+  is split into terms as any other query is, and finds the record only where the record's text holds one of them;
+  the way from a key to its record is Read;
 - a scan that tests the visible records newest first for the query's terms and reads, page by page, the records that
   hold one. It ranks at most as many of them as its scan bound and stops at the first one the bound leaves unranked;
   looking for that one, it may read further pages once it has ranked that many. A record it tested and did not read
@@ -957,12 +966,33 @@ Release 1 pins one build of this product. That build's gateway serves:
   error, and a gateway binds no request: each Bind that passes the refusals ahead of it in Bind's table answers
   `daemon_unreachable`, and its log says so. The answer says nothing of the daemon: one that runs under another root
   keeps running.
+- A data root is accepted only when the path of the daemon's setup socket under it, `<data root>/eidnara/run/setup.sock`,
+  fits a Unix socket address: on Linux the data root's path holds at most 84 bytes without a trailing separator, so the
+  default root `$HOME/.local/share` serves a home directory of at most 71 bytes, counted the same way. Under a longer
+  root the host command's `start`, `stop`, `restart` and `status` answer at once with the state `unavailable`, the
+  reason `data_dir_too_long` and the remediation `set_data_directory`, start and write nothing, and state the bound on
+  standard error; a gateway under it binds no request: each Bind that passes the refusals ahead of it in Bind's table
+  answers `daemon_unreachable`, and its log says so.
 - A data root is accepted only when every directory on the way to it, and the root itself, is owned by the running
   user or by root and is either not writable by group or other, or sticky, and when none of them is a symbolic
   link: the product opens each without following a link and refuses one it finds there. A data root under a
   directory of another owner is refused.
   This refusal also meets a data root inside a container whose user mapping leaves a parent of the home directory
   unmapped, since that parent then shows another owner.
+  Where the rule of owner, mode and link refuses the root or a directory on the way to it, the same commands answer
+  the state `unavailable`, the reason `data_dir_insecure` and the remediation `secure_data_directory`, and name the
+  refused directory on standard error, whether or not a daemon runs under the root; a gateway binds no request: each
+  Bind that passes the refusals ahead of it in Bind's table answers `daemon_unreachable`, and its log says so. The
+  answer says nothing of the daemon: one that runs keeps running, and is reached and stopped again once the
+  directory's owner and mode are put back.
+  In a build of release 1, each directory is opened before its owner and mode are read, so where the running user
+  may not open the root or a directory on the way to it, the same commands may answer the state `wedged`, the reason
+  `internal_error` and the remediation `report_bug` instead of `data_dir_insecure`, naming the path and the operating
+  system's error on standard error; and its gateway checks the directories for its log once, at its start and within
+  a bounded wait, so its log names a refused root only where that check found one. Neither limit is a rule for
+  another provider; while the root or a directory on the way is refused or cannot be opened, each Bind that passes
+  the refusals ahead of it in Bind's table still answers `daemon_unreachable`.
+  A host that makes the data root itself makes it with mode 0700.
 
 ## The line bound
 

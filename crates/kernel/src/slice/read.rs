@@ -92,9 +92,9 @@ impl KernelStore {
         let mut reader = self.lock_reader()?;
         let tx = reader
             .transaction_with_behavior(TransactionBehavior::Deferred)
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
         let snapshot = load_slice(&tx, requested)?;
-        tx.commit().map_err(|_| KernelError::Io)?;
+        tx.commit().map_err(crate::map_sqlite_to_io)?;
         Ok(snapshot)
     }
 
@@ -109,10 +109,10 @@ impl KernelStore {
         let mut reader = self.lock_reader()?;
         let tx = reader
             .transaction_with_behavior(TransactionBehavior::Deferred)
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
         snapshot_tip(&tx, requested)?;
         let row = load_observation_for_object(&tx, requested, object_id)?;
-        tx.commit().map_err(|_| KernelError::Io)?;
+        tx.commit().map_err(crate::map_sqlite_to_io)?;
         Ok(row)
     }
 
@@ -283,7 +283,7 @@ impl KernelStore {
         let mut reader = self.lock_reader()?;
         let tx = reader
             .transaction_with_behavior(TransactionBehavior::Deferred)
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
         let targets = {
             let mut statement = tx
                 .prepare_cached(
@@ -291,16 +291,16 @@ impl KernelStore {
                       WHERE observation_id=?1 AND dependency_kind=?2
                       ORDER BY rowid",
                 )
-                .map_err(|_| KernelError::Io)?;
+                .map_err(crate::map_sqlite_to_io)?;
             statement
                 .query_map([observation_id, dependency_kind], |row| {
                     row.get::<_, String>(0)
                 })
-                .map_err(|_| KernelError::Io)?
+                .map_err(crate::map_sqlite_to_io)?
                 .collect::<rusqlite::Result<Vec<_>>>()
-                .map_err(|_| KernelError::Io)?
+                .map_err(crate::map_sqlite_to_io)?
         };
-        tx.commit().map_err(|_| KernelError::Io)?;
+        tx.commit().map_err(crate::map_sqlite_to_io)?;
         Ok(targets)
     }
 
@@ -438,13 +438,13 @@ fn decisions_for_objects_on(
 ) -> Result<Vec<DecisionRow>, KernelError> {
     let tx = reader
         .transaction_with_behavior(TransactionBehavior::Deferred)
-        .map_err(|_| KernelError::Io)?;
+        .map_err(crate::map_sqlite_to_io)?;
     snapshot_tip(&tx, requested)?;
     if object_ids.is_empty() {
         return Ok(Vec::new());
     }
     let rows = load_decisions_for_objects(&tx, requested, object_ids)?;
-    tx.commit().map_err(|_| KernelError::Io)?;
+    tx.commit().map_err(crate::map_sqlite_to_io)?;
     Ok(rows)
 }
 
@@ -546,10 +546,10 @@ pub(super) fn load_decisions(
                AND (invalidated_commit_seq IS NULL OR ?1<invalidated_commit_seq)
              ORDER BY decision_id",
         )
-        .map_err(|_| KernelError::Io)?;
+        .map_err(crate::map_sqlite_to_io)?;
     let rows = statement
         .query_map([requested], decision_row_from)
-        .map_err(|_| KernelError::Io)?
+        .map_err(crate::map_sqlite_to_io)?
         .collect::<rusqlite::Result<_>>()
         .map_err(classify_row_error)?;
     Ok(rows)
@@ -573,10 +573,10 @@ fn load_decisions_for_objects(
                AND (invalidated_commit_seq IS NULL OR ?1<invalidated_commit_seq)
                AND object_id IN (SELECT value FROM json_each(?2))",
         )
-        .map_err(|_| KernelError::Io)?;
+        .map_err(crate::map_sqlite_to_io)?;
     let rows = statement
         .query_map(rusqlite::params![requested, ids], decision_row_from)
-        .map_err(|_| KernelError::Io)?
+        .map_err(crate::map_sqlite_to_io)?
         .collect::<rusqlite::Result<_>>()
         .map_err(classify_row_error)?;
     Ok(rows)
@@ -710,10 +710,10 @@ pub(super) fn load_observations(
                AND (invalidated_commit_seq IS NULL OR ?1<invalidated_commit_seq)
              ORDER BY observation_id"
         ))
-        .map_err(|_| KernelError::Io)?;
+        .map_err(crate::map_sqlite_to_io)?;
     let rows = statement
         .query_map([requested], observation_from_row)
-        .map_err(|_| KernelError::Io)?
+        .map_err(crate::map_sqlite_to_io)?
         .collect::<rusqlite::Result<_>>()
         .map_err(classify_row_error)?;
     Ok(rows)

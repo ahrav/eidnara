@@ -9,7 +9,7 @@ mod checkout;
 mod checks;
 mod engine;
 mod payloads;
-mod repair;
+pub(super) mod repair;
 mod resolve;
 
 use std::path::Path;

@@ -306,12 +306,12 @@ pub(crate) fn module_projects(
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner);
                     if reported.len() < MAX_REPORTED_OWNER_ROOTS && reported.insert(root.clone()) {
-                        eprintln!(
+                        reportln!(
                             "daemon: memory_reviewer leaves a switched root to the authority identity its route is bound to; its reviews start when that identity holds MODULE memories authority"
                         );
                     }
                 }
-                Err(error) => eprintln!(
+                Err(error) => reportln!(
                     "daemon: memory_reviewer could not take memories authority for a switched root: {error}"
                 ),
             }
@@ -416,7 +416,7 @@ impl Worker {
                     .status
                     .set_closed(ActivationState::from(closed), reason.clone())
                 {
-                    eprintln!("daemon: memory_reviewer activation gate closed: {reason}");
+                    reportln!("daemon: memory_reviewer activation gate closed: {reason}");
                 }
             }
         }
@@ -460,7 +460,7 @@ impl Worker {
     /// Closes the gate as `unavailable` for the rest of the process after a provider rejected an attempt. The first rejection logs once, naming the status or the reported model and never any content.
     fn latch(&self, rejection: Rejection) {
         if self.rejection.0.set(rejection.clone()).is_ok() {
-            eprintln!(
+            reportln!(
                 "daemon: memory_reviewer provider rejected an attempt ({rejection}); the gate stays closed until the daemon restarts"
             );
         }
@@ -499,7 +499,7 @@ impl Worker {
         let _serial = self.switched.serial.lock().await;
         let projects = Arc::clone(&self.projects);
         let Ok(routes) = tokio::task::spawn_blocking(move || projects()).await else {
-            eprintln!("daemon: memory_reviewer project listing ended without a result");
+            reportln!("daemon: memory_reviewer project listing ended without a result");
             return 0;
         };
         let recorded = self.recorded_pass(&routes, cancel).await;
@@ -607,7 +607,7 @@ impl Worker {
         })
         .await;
         caught_up.unwrap_or_else(|error| {
-            eprintln!("daemon: memory_reviewer claim catch-up task ended: {error}");
+            reportln!("daemon: memory_reviewer claim catch-up task ended: {error}");
             false
         })
     }
@@ -679,7 +679,7 @@ impl Worker {
                 switch.credential_fingerprints.clone(),
                 switch.model_ref.clone(),
             ) else {
-                eprintln!(
+                reportln!(
                     "daemon: memory_reviewer model reference for a switched project names no host route; its reviews wait for a corrected memory_reviewer.model"
                 );
                 continue;
@@ -699,7 +699,7 @@ impl Worker {
                     if reported.len() < MAX_REPORTED_OWNER_ROOTS
                         && reported.insert(root.project_digest.clone())
                     {
-                        eprintln!(
+                        reportln!(
                             "daemon: memory_reviewer leaves a switched root whose path no longer names the project its route bound"
                         );
                     }
@@ -745,7 +745,7 @@ impl Worker {
                 &root,
                 (&kernel_incarnation, &memstore_incarnation),
             ) else {
-                eprintln!(
+                reportln!(
                     "daemon: memory_reviewer stage-1 model reference for a switched project names no host route; its reviews wait for a corrected memory_reviewer.stage1_model"
                 );
                 continue;
@@ -829,7 +829,7 @@ impl Worker {
                     if selected.total() == 0 {
                         return Ok((pending, holds_left));
                     }
-                    eprintln!(
+                    reportln!(
                         "daemon: memory_reviewer selected {} of {} memories for review: {:?}; {} wait for a pending proposal",
                         selected.total(),
                         selected.examined,
@@ -844,7 +844,7 @@ impl Worker {
             let (mut ready, holds_left) = match ready {
                 Ok(ready) => ready,
                 Err(error) => {
-                    eprintln!(
+                    reportln!(
                         "daemon: memory_reviewer selection for a switched project failed: {error}"
                     );
                     continue;
@@ -893,7 +893,7 @@ impl Worker {
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .note(&switch, answered, failed);
                 if refused {
-                    eprintln!(
+                    reportln!(
                         "daemon: memory_reviewer stage-1 default {} failed its first request; stage 1 uses the review model until the daemon restarts. Set memory_reviewer.stage1_model to a small model the host serves.",
                         switch.stage1_model.reference
                     );
@@ -969,7 +969,7 @@ impl Worker {
                                     );
                             }
                             match &applied {
-                                Applied::Left => eprintln!(
+                                Applied::Left => reportln!(
                                     "daemon: memory_reviewer left a change proposal for a reader: job={}",
                                     &job.causal_identity[..16.min(job.causal_identity.len())]
                                 ),
@@ -977,11 +977,11 @@ impl Worker {
                                 Applied::Accepted(settlement)
                                     if settlement.effect == kernel::SettlementEffect::Unchanged => {
                                 }
-                                Applied::Refused(reason) => eprintln!(
+                                Applied::Refused(reason) => reportln!(
                                     "daemon: memory_reviewer left a published proposal unapplied: job={} {reason}",
                                     &job.causal_identity[..16.min(job.causal_identity.len())]
                                 ),
-                                applied => eprintln!(
+                                applied => reportln!(
                                     "daemon: memory_reviewer applied a proposal: job={} {}",
                                     &job.causal_identity[..16.min(job.causal_identity.len())],
                                     applied.kind()
@@ -997,7 +997,7 @@ impl Worker {
                     }
                     Err(InvestigationError::Cancelled) => return settled,
                     Err(error) => {
-                        eprintln!("daemon: memory_reviewer run ended without settlement: {error}");
+                        reportln!("daemon: memory_reviewer run ended without settlement: {error}");
                     }
                 }
             }
@@ -1066,7 +1066,7 @@ impl Worker {
             let mut ready = match ready {
                 Ok(ready) => ready,
                 Err(error) => {
-                    eprintln!(
+                    reportln!(
                         "daemon: memory_reviewer ready jobs for a project could not be listed: {error}"
                     );
                     continue;
@@ -1111,7 +1111,7 @@ impl Worker {
                     }
                     Err(InvestigationError::Cancelled) => return settled,
                     Err(error) => {
-                        eprintln!("daemon: memory_reviewer run ended without settlement: {error}");
+                        reportln!("daemon: memory_reviewer run ended without settlement: {error}");
                     }
                 }
             }
@@ -1185,9 +1185,9 @@ impl Worker {
         let now = crate::now_ms();
         // Resolved before the claim: a job left unclaimed here stays Ready for its queue deadline instead of leaving a receipt in progress.
         let Some((root, binding)) = job_root(kernel, route, job, now) else {
-            eprintln!(
-                "daemon: memory_reviewer job {}/{} was staged under a root no bound route names; it is left for its queue deadline",
-                project, job.causal_identity
+            reportln!(
+                "daemon: memory_reviewer job {project}/{} was staged under a root no bound route names; it is left for its queue deadline",
+                job.causal_identity
             );
             return Ok(None);
         };
@@ -1198,9 +1198,9 @@ impl Worker {
             .map_err(|error| store_error(&error))?;
         if !matches!(&live, MemoriesAuthority::Module(authority) if authority.project == route.project && authority.generation == route.authority_generation)
         {
-            eprintln!(
-                "daemon: memory_reviewer job {}/{} is staged under a root that no longer resolves to its project at the pass's authority generation; it is left for the next pass",
-                project, job.causal_identity
+            reportln!(
+                "daemon: memory_reviewer job {project}/{} is staged under a root that no longer resolves to its project at the pass's authority generation; it is left for the next pass",
+                job.causal_identity
             );
             return Ok(None);
         }

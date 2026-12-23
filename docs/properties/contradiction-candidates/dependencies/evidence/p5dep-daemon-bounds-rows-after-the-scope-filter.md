@@ -151,7 +151,7 @@ read at `requested`.
   cannot serve as stored on `newest_page` (an instrumented store or a count
   of ids in the call).
 - A decision row deleted via raw SQL; assert `CorruptCanonicalRow` (existing
-  for `newest_page`: `crates/daemon/tests/kernel_routes.rs:7275` ends the
+  for `newest_page`: `crates/daemon/tests/kernel_routes.rs:7320` ends the
   decision row at the tip).
 
 ## Investigation log

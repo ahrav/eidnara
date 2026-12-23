@@ -667,6 +667,81 @@ async fn an_unmapped_workspace_writes_under_the_hand_computed_root() {
     assert!(!log.contains("config warning"), "{log}");
 }
 
+/// The warning of a refused config file names it by its project-relative path, behind mapped Binds and behind a plugin's route.
+/// The routes' project has a fault position of its own, so its lines do not stand in for the Binds'.
+/// Every project is loaded twice, by two Binds or by a route of each plugin harness, and a load writes its two lines once.
+/// Every line of the daemon's standard error is one of those twelve or the memory reviewer's fixed line of a daemon with
+/// no activation record, and its standard output is the readiness line alone.
+#[tokio::test]
+async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
+    let daemon = Daemon::start().await;
+    let sent = std::fs::canonicalize(daemon.scratch.path())
+        .unwrap()
+        .join("directory-the-caller-sent");
+    let malformed = sent.join("directory-the-caller-sent-malformed");
+    let unreadable = sent.join("directory-the-caller-sent-unreadable");
+    let plugins = sent.join("directory-the-caller-sent-plugin");
+    for project in [&malformed, &unreadable, &plugins] {
+        std::fs::create_dir_all(project.join(".git")).unwrap();
+        std::fs::create_dir(project.join(".eidnara")).unwrap();
+    }
+    std::fs::write(malformed.join(".eidnara/eidnara.jsonc"), "{\n  memory: 1 }").unwrap();
+    std::fs::create_dir(unreadable.join(".eidnara/eidnara.json")).unwrap();
+    std::fs::write(plugins.join(".eidnara/eidnara.jsonc"), "{\n\n memory: 1 }").unwrap();
+    for harness in ["opencode", "pi"] {
+        let route = daemon.route(&plugins, harness, "plugin-session").await;
+        daemon
+            .client
+            .close_route(route)
+            .await
+            .expect("route closes");
+    }
+    for (workspace, project) in [("ws-malformed", &malformed), ("ws-unreadable", &unreadable)] {
+        for request_id in ["b-1", "b-2"] {
+            let mut gateway = daemon.gateway();
+            let answer = gateway.bind(&mapped(request_id, workspace, project)).await;
+            let binding = gateway.binding(&handle_of(&answer)).unwrap();
+            assert_eq!(binding.project_root(), project);
+            gateway.close().await;
+        }
+    }
+    let Daemon {
+        fixture, client, ..
+    } = daemon;
+    client.close().await.expect("client closes");
+    let output = fixture.shutdown();
+    for stream in [&output.stdout, &output.stderr] {
+        assert!(!stream.contains("directory-the-caller-sent"), "{stream}");
+    }
+    // The fixture's start read the first line of standard output as its readiness line, so one line is that line alone.
+    assert_eq!(output.stdout.lines().count(), 1, "{}", output.stdout);
+    let log = output.stderr;
+    // The memory reviewer's first pass writes this line at a moment of its own, so it is read by its whole text and holds no place in the order.
+    let written: Vec<&str> = log
+        .lines()
+        .filter(|line| {
+            *line != "daemon: memory_reviewer activation gate closed: no activation record"
+        })
+        .collect();
+    let expected: Vec<String> = [
+        "config file .eidnara/eidnara.jsonc of the bound project is not valid JSONC (key must be a string at line 3 column 2); ignoring it",
+        "config file .eidnara/eidnara.jsonc of the bound project is not valid JSONC (key must be a string at line 2 column 3); ignoring it",
+        "config file .eidnara/eidnara.json of the bound project could not be read (not a regular file); ignoring it",
+    ]
+    .iter()
+    .flat_map(|refused| [refused; 2])
+    .flat_map(|refused| {
+        [
+            format!("daemon: config warning: {refused}"),
+            format!(
+                "daemon: config warning: configuration unresolved ({refused}); the last admitted tier documents stay in effect and the host's native compaction owns folding"
+            ),
+        ]
+    })
+    .collect();
+    assert_eq!(written, expected, "{log}");
+}
+
 /// The unmapped root lies under the process file system, which holds only the names the kernel gives it: where
 /// `/proc` is that file system, by its type, the root does not resolve, and neither it nor the probed directory
 /// can be made. Nothing is tried under `/proc` where it is not.

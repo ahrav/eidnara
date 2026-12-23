@@ -619,13 +619,16 @@ async fn matching_pages_asked_three_ways_equal_the_plain_pages_rows_that_hold_a_
         .commit("later", vec![write("later-row", &every_word(), "")], vec![])
         .await;
     assert_state(&later, "available", None);
-    let reject = daemon
-        .commit(
-            "reject-later",
-            vec![disposition(&rejected, "explicit_reject")],
-            vec![],
-        )
-        .await;
+    // The generated rows rest on the user's own statement, so the rejection is filed under the user's source kind.
+    let mut reject = commit_request(
+        &daemon.project,
+        SESSION,
+        "reject-later",
+        vec![disposition(&rejected, "explicit_reject")],
+        vec![],
+    );
+    reject["source_kind"] = json!("user");
+    let reject = daemon.call(daemon.route, reject).await;
     assert_state(&reject, "available", None);
     let tip = daemon.tip();
     assert_eq!(plain_rows(&daemon, as_of).await, (plain, tip));

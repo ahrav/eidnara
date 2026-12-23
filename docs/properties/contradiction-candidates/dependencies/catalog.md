@@ -327,8 +327,8 @@ read of the `memory` domain and the classifier's named-id read
 (`crates/daemon/src/lib.rs:15250`) on `read_visible_page`.
 Status: active
 Exercised: yes - on the `newest_page` path,
-`crates/daemon/tests/kernel_routes.rs:1960`, `:7227`, and `:7416` construct
-over-cap row counts, and `:2114` and `:7176` over-budget payloads. On the
+`crates/daemon/tests/kernel_routes.rs:1960`, `:7272`, and `:7461` construct
+over-cap row counts, and `:2114` and `:7221` over-budget payloads. On the
 `read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2082`
 constructs over-cap inputs for `NewestRows` alone,
 `crates/daemon/src/kernel_routes/read.rs:1512` puts one row more than
@@ -377,8 +377,8 @@ Existing check: `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_trunca
 `a_read_over_the_byte_budget_serves_the_newest_rows_that_fit`, and, for the
 cursor under the row cap,
 `paging_with_before_serves_every_row_of_a_surface_over_the_row_cap_once`
-(`crates/daemon/tests/kernel_routes.rs:6975`); for `newest_page`,
-`a_read_continues_past_the_rows_its_scope_filter_drops` (`:7108`),
+(`crates/daemon/tests/kernel_routes.rs:7020`); for `newest_page`,
+`a_read_continues_past_the_rows_its_scope_filter_drops` (`:7153`),
 `a_page_serves_the_decisions_its_chunk_carried_by_size_alone` (`:7176`),
 `the_row_cap_serves_a_surface_of_its_size_whole_and_flags_one_row_more`
 (`:7225`), and
@@ -1010,7 +1010,7 @@ Re-exercised by #1168: the closed list gains `candidates`
 (`packages/opencode-plugin/src/tools/eidnara-memory/types.ts:6-14`), a read
 in `EIDNARA_MEMORY_READ_ACTIONS` (`types.ts:25`) that both default lists
 admit; `eidnara_memory candidates`
-(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1627`) runs
+(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1621`) runs
 it without a tool-call id, and `Pi eidnara_memory candidates`
 (`packages/pi-plugin/src/tools/eidnara-memory.test.ts:532`) shows it and its
 paging fields in Pi's default schema.
