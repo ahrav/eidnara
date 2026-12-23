@@ -15375,7 +15375,8 @@ async fn answer_extraction(
 }
 
 /// Another session has leased a source when the source's session is deleted and
-/// its message offered again. The answer is about the deleted row: it stores
+/// its message offered again, which queues it once the daemon has started anew
+/// and knows of no deletion. The answer is about the deleted row: it stores
 /// nothing and leaves the new row queued, and that row's own extraction stores
 /// the message once.
 #[tokio::test]
@@ -15385,6 +15386,7 @@ async fn an_answer_for_a_deleted_source_leaves_the_row_its_message_got_again() {
     let first = enqueue(&handler, FIRST, "s1", &message).await;
     let (work, _) = issue(&handler, SECOND, "s2").await;
     delete_session(&handler, FIRST, "s1").await;
+    *handler.capture_commit_gate.lock().unwrap() = Default::default();
     let second = enqueue(&handler, FIRST, "s1", &message).await;
     assert_eq!(second, first, "one message has one job id");
 

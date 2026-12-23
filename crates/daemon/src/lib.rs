@@ -2862,7 +2862,7 @@ pub struct HandlerCore {
     producer_factory: Arc<dyn HistorySummarizerProducerFactory>,
     native_capture: Arc<Mutex<memory_capture::NativeCaptureState>>,
     block_order: Arc<block_order::Judging>,
-    capture_commit_gate: Arc<Mutex<()>>,
+    capture_commit_gate: Arc<memory_capture::CommitGate>,
     capture_memo: Arc<Mutex<memory_capture::CaptureCheckpointMemo>>,
     named_files: Arc<named_files::NamedFiles>,
     /// The tool calls each session's failure recorder has judged, and the
@@ -4001,7 +4001,7 @@ impl Handler {
             producer_factory,
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::default())),
             block_order: Arc::default(),
-            capture_commit_gate: Arc::new(Mutex::new(())),
+            capture_commit_gate: Arc::default(),
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
             use_outcome_lifecycle: Arc::default(),
@@ -4602,7 +4602,7 @@ impl Handler {
             producer_factory: factory,
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::default())),
             block_order: Arc::default(),
-            capture_commit_gate: Arc::new(Mutex::new(())),
+            capture_commit_gate: Arc::default(),
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
             use_outcome_lifecycle: Arc::default(),
@@ -7251,7 +7251,7 @@ impl HandlerCore {
     /// `session.delete` removes the bound session in two stores, in order, under the capture commit gate:
     ///
     /// 1. The Kernel retires every live `messages` and `raw_tool_spans` descriptor the bound project, harness, and session own, in receipt-keyed pages. The retired rows stay readable as history. Then it sets `deleted_at` on the session's live use-outcome records; the served set stays readable.
-    /// 2. The memory store deletes the session's rows, and the capture memo and generation ticket drop the session's pending work.
+    /// 2. The memory store deletes the session's rows, and the capture memo and generation ticket drop the session's pending work. The gate keeps the session's id, and a `memory.capture` request of it stores nothing until the daemon restarts.
     ///
     /// Outcomes, each safe to retry with the same session:
     /// - `{ok: true, deleted_rows}` once both steps completed. A repeat answers `ok` again.
@@ -7260,7 +7260,7 @@ impl HandlerCore {
     /// - `store_write_failed` when the memory-store delete fails after step 1 committed. The captured sources are already retired, and a retry completes step 2.
     /// - `store_unavailable` when no store is open, before either step, or when the blocking work did not report back, after which either step may have committed. A retry converges.
     ///
-    /// A deployment without a kernel skips step 1. Recovery from a failed outcome is the caller's next `session.delete` of the session. A harness session that keeps running after the delete republishes its sources on its next pass: stored receipts answer for its earlier units, and new messages publish fresh descriptors.
+    /// A deployment without a kernel skips step 1. Recovery from a failed outcome is the caller's next `session.delete` of the session. A harness session that keeps running after the delete republishes its sources on its next pass: stored receipts answer for its earlier units, and new messages publish fresh descriptors. What it offers through `memory.capture` is not taken any more.
     async fn handle_session_delete_value(
         self: &Arc<Self>,
         channel: RouteHandle,
@@ -7293,7 +7293,7 @@ impl HandlerCore {
                     .lock()
                     .expect("capture publication mutex");
                 // A failure recorder task reads its memo entry under the same gate. The fence holds the gate, retires the session's entry before the delete changes either store, and on every way out of this block retires it again and then releases the gate, so a task handed off before the delete or while it holds the gate has nothing to write, also when the delete ends partway.
-                let _capture_gate = memory_capture::DeleteFence::raise(
+                let mut fence = memory_capture::DeleteFence::raise(
                     capture_gate,
                     &core.failure_memo,
                     &session_id,
@@ -7319,6 +7319,8 @@ impl HandlerCore {
                         code: "store_write_failed".to_string(),
                         message: error.to_string(),
                     })?;
+                // The gate keeps the id, so a `memory.capture` request that waits behind this delete, or comes after it, stores nothing.
+                fence.session_deleted();
                 core.capture_memo
                     .lock()
                     .expect("capture memo mutex")
@@ -27130,6 +27132,138 @@ mod tests {
         );
         assert_eq!(store.memory_capture_status(project_key).unwrap().pending, 0);
         assert_eq!(handler.capture_memo.lock().unwrap().session_len("ses"), 0);
+    }
+
+    /// A request that comes after its session's deletion stores nothing, however often it is sent. A
+    /// deletion that failed has deleted no session, and another session is not touched.
+    #[tokio::test]
+    async fn a_capture_request_of_a_deleted_session_stores_nothing() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&state), default_test_config());
+        handler.bind_route(test_route(7), capture_binding(&project, "opencode"));
+        handler.bind_route(
+            test_route(8),
+            SessionBinding {
+                session: "another".to_owned(),
+                ..capture_binding(&project, "opencode")
+            },
+        );
+        let capture = |route: u16, session: &str, id: &str| {
+            let request = json!({"method":"memory.capture","session_id":session,"messages":[
+                {"id":id,"role":"user","text":format!("Use port 4321 for {id}.")}]});
+            let handler = &handler;
+            async move {
+                tool_body(
+                    handler
+                        .handle_memory_capture(test_route(route), &request)
+                        .await,
+                )
+            }
+        };
+        let delete = || async {
+            handler
+                .core
+                .handle_session_delete_value(
+                    test_route(7),
+                    &json!({"method":"session.delete","session_id":"ses"}),
+                )
+                .await
+        };
+        let pending = || {
+            store
+                .memory_capture_status(&capture_key(&project))
+                .unwrap()
+                .pending
+        };
+        let jobs = |answer: &Value| answer["jobs"].as_array().map(Vec::len);
+
+        handler
+            .source_capture
+            .stop_after_retirement
+            .store(true, std::sync::atomic::Ordering::Release);
+        let stopped = delete().await;
+        assert!(
+            matches!(&stopped, PreparedOutcome::Error { code, .. } if code == "injected_stop"),
+            "{stopped:?}"
+        );
+        let answer = capture(7, "ses", "staging").await;
+        assert_eq!(
+            jobs(&answer),
+            Some(1),
+            "a deletion that failed deletes no session: {answer}"
+        );
+        assert_eq!(pending(), 1);
+
+        assert_eq!(tool_body(delete().await)["ok"], json!(true));
+        assert_eq!(pending(), 0);
+        for id in ["staging", "production"] {
+            assert_eq!(
+                capture(7, "ses", id).await,
+                json!({"state":"accepted","jobs":[]}),
+                "{id}"
+            );
+            assert_eq!(pending(), 0, "{id}");
+        }
+        assert_eq!(jobs(&capture(8, "another", "staging").await), Some(1));
+        assert_eq!(pending(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_capture_request_that_waits_behind_a_deletion_stores_nothing() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&state), default_test_config());
+        handler.bind_route(test_route(7), capture_binding(&project, "opencode"));
+        // The deletion takes the gate and then waits for this memo.
+        let memo = Arc::clone(&handler.capture_memo);
+        let (held, holding) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let holder = std::thread::spawn(move || {
+            let _memo = memo.lock().unwrap();
+            held.send(()).unwrap();
+            let _ = released.recv();
+        });
+        holding.recv().unwrap();
+        let core = Arc::clone(&handler.core);
+        let deletion = tokio::spawn(async move {
+            core.handle_session_delete_value(
+                test_route(7),
+                &json!({"method":"session.delete","session_id":"ses"}),
+            )
+            .await
+        });
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+        while handler.capture_commit_gate.try_lock().is_ok() {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "the deletion takes the gate"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let core = Arc::clone(&handler.core);
+        let request = tokio::spawn(async move {
+            core.handle_memory_capture(
+                test_route(7),
+                &json!({"method":"memory.capture","session_id":"ses","messages":[
+                    {"id":"u1","role":"user","text":"Use port 4321 for staging."}]}),
+            )
+            .await
+        });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(
+            !request.is_finished() && !deletion.is_finished(),
+            "the request waits at the gate that the deletion holds"
+        );
+        drop(release);
+        holder.join().unwrap();
+        assert_eq!(tool_body(deletion.await.unwrap())["ok"], json!(true));
+        assert_eq!(
+            tool_body(request.await.unwrap()),
+            json!({"state":"accepted","jobs":[]})
+        );
+        let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+        assert_eq!(status.pending, 0);
     }
 
     #[tokio::test]

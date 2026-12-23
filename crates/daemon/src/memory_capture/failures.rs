@@ -46,7 +46,7 @@ use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
 use super::native::{completes_failure_line, is_output_failure_line, printable};
-use super::{CAPTURE_SOURCE_KIND, COMMIT_WAIT, GATE_POLL, capture_enabled};
+use super::{CAPTURE_SOURCE_KIND, COMMIT_WAIT, CommitGate, GATE_POLL, capture_enabled};
 use crate::healing::SerializerProfile;
 use crate::kernel_routes::{self, ProjectBinding};
 use crate::{HandlerCore, SessionBinding};
@@ -326,14 +326,14 @@ pub(crate) struct FailureMemo {
 /// retirement, and then finds its entry gone when it takes the gate, or
 /// after the gate's release, as a pass handed off after the delete.
 pub(crate) struct DeleteFence<'a> {
-    gate: Option<std::sync::MutexGuard<'a, ()>>,
+    gate: Option<std::sync::MutexGuard<'a, super::DeletedSessions>>,
     memo: &'a Mutex<FailureMemo>,
     session: &'a str,
 }
 
 impl<'a> DeleteFence<'a> {
     pub(crate) fn raise(
-        gate: std::sync::MutexGuard<'a, ()>,
+        gate: std::sync::MutexGuard<'a, super::DeletedSessions>,
         memo: &'a Mutex<FailureMemo>,
         session: &'a str,
     ) -> Self {
@@ -345,6 +345,13 @@ impl<'a> DeleteFence<'a> {
             gate: Some(gate),
             memo,
             session,
+        }
+    }
+
+    /// Leaves the session's id with the gate, once the store has deleted its rows.
+    pub(crate) fn session_deleted(&mut self) {
+        if let Some(deleted) = &mut self.gate {
+            deleted.insert(self.session);
         }
     }
 }
@@ -1251,7 +1258,7 @@ fn summary_of(unit: &Observed, session: &str, failure: &Failure) -> String {
 /// writes nothing after it.
 pub(crate) struct FailureCheckpoint {
     kernel: Arc<kernel_routes::KernelOpenCoordinator>,
-    commit_gate: Arc<Mutex<()>>,
+    commit_gate: Arc<CommitGate>,
     project: ProjectBinding,
     pin: MemoPin,
     pending: Vec<Pending>,
@@ -4678,7 +4685,7 @@ mod tests {
         let (_directory, history) = a_history();
         let memo = Mutex::new(FailureMemo::default());
         memo.lock().unwrap().follow(history);
-        let gate = Mutex::new(());
+        let gate = CommitGate::default();
         let pin = || memo.lock().unwrap().pin("s1");
         let current = |epoch| memo.lock().unwrap().current("s1", epoch);
         let before = pin();

@@ -927,7 +927,7 @@ without control characters. A checkpoint never invokes a model, with or
 without this hint.
 
 `accepted` with `jobs` acknowledges source text that is queued, redacted and durable, or was before, not
-a saved memory. Exact replay is idempotent. `disabled` writes nothing.
+a saved memory. Exact replay is idempotent. `disabled` writes nothing. An `accepted` whose `jobs` is empty answers a request of a session that was deleted since the daemon started, also when the request reached the daemon before the deletion ended: nothing is stored, and nothing is to be offered again. A deletion that fails leaves the session as it was. The daemon keeps the ids of the last 4,096 deleted sessions and forgets them when it stops, so a session that comes back under its old id, as by an import, is captured again after the daemon restarts.
 `queue_full`, `project_mismatch`, and `store_failed` include `accepted`, the
 identities queued before refusal. A conversation previously captured under a
 different project cannot be copied into this project while any of its capture

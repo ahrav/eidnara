@@ -6,12 +6,14 @@
 //! the model found every fact. Exact quotations prove provenance, not entailment.
 
 pub(crate) mod cite;
+mod deleted;
 mod failures;
 mod head;
 mod native;
 mod reading;
 #[cfg(test)]
 pub(crate) use cite::CITATION_EVENT_KIND;
+pub(crate) use deleted::{CommitGate, DeletedSessions};
 pub(crate) use failures::is_record_id as is_memory_id;
 pub(crate) use failures::{DeleteFence, FailureMemo, is_failure_lineage};
 #[cfg(test)]
@@ -1976,7 +1978,7 @@ fn capture_project(binding: &SessionBinding) -> String {
 /// memo epoch is current, so pre-delete work cannot land after the sweep.
 pub(crate) struct CaptureCheckpoint {
     store: Arc<MemoryStore>,
-    commit_gate: Arc<Mutex<()>>,
+    commit_gate: Arc<CommitGate>,
     project: String,
     harness: String,
     pin: MemoPin,
@@ -2208,10 +2210,13 @@ impl HandlerCore {
         let project = capture_project(&binding);
         let harness = binding.harness.clone();
         let gate = Arc::clone(&self.capture_commit_gate);
-        // Session deletion sweeps under the same gate, so a batch lands whole
-        // before the sweep or whole after it, never half-swept.
+        // Session deletion sweeps under the same gate and leaves the session's id there, so a batch
+        // lands whole before the sweep or not at all, never half-swept.
         kernel_routes::blocking(move || {
-            let _gate = gate.lock().expect("capture publication mutex");
+            let deleted = gate.lock().expect("capture publication mutex");
+            if deleted.contains(&session) {
+                return respond(json!({"state":"accepted","jobs":[]}));
+            }
             let mut accepted = Vec::new();
             for message in messages {
                 match store.enqueue_memory_capture(
@@ -2322,7 +2327,7 @@ struct CaptureWork {
     /// The leases and the readings held for sources awaiting extraction.
     native: Arc<Mutex<native::NativeCaptureState>>,
     cancel: CancellationToken,
-    commit_gate: Arc<Mutex<()>>,
+    commit_gate: Arc<CommitGate>,
     source_capture: Arc<crate::source_capture::SourceCapture>,
     /// The allowance one drain or one submission spends committing plans.
     plan_commit_budget: Duration,
