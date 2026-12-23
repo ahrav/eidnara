@@ -2054,6 +2054,72 @@ async fn a_claim_that_falls_while_its_review_runs_changes_nothing() {
     assert!(changed.is_empty(), "{changed:#?}");
 }
 
+/// Limit, pinned: a change that cites two contradictions, one of them a claim that fell while the models answered, is applied on the one that stands, and the proposal on record still names both. The worker leaves the fallen claim out of what it decides on; automatic acceptance reads the proposal as it was sealed. The fallen claim stands second among the two citations and then first.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_retire_citing_a_fallen_claim_beside_a_standing_message_keeps_both_on_record() {
+    for cited in [["ref-3", "ref-4"], ["ref-4", "ref-3"]] {
+        let rig =
+            a_later_statement_of(COMMAND_BODY, Some(COMMAND_LINE), COMMAND_LINE, "first").await;
+        let later = memory_id(&rig, &stated(TYPED_LINE)).await;
+        // Written ahead of the command, so it is no later word against the typed line's own statement and one review runs.
+        rig.user_says_later("later-1", SAID_AT_MS - 1_000, TUESDAY)
+            .await;
+        let retire = format!(
+            r#"{{"v":1,"step":{{"kind":"propose","action":"retire","support":[],"contradictions":[{{"alias":"{}"}},{{"alias":"{}"}}],"limitations":[],"uncertainty":"low"}}}}"#,
+            cited[0], cited[1]
+        );
+        rig.flagged(&[&retire]);
+        rig.state.block_output.store(true, Ordering::SeqCst);
+        let drain = {
+            let worker = Arc::clone(&rig.worker);
+            tokio::spawn(async move { worker.drain(&CancellationToken::new()).await })
+        };
+        for _ in 0..1_000 {
+            if rig.attempts().len() == 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let state: Value = serde_json::from_str(&rig.attempts()[0].prompt).unwrap();
+        assert_eq!(state["memory"]["text"], stated(THURSDAY), "{cited:?}");
+        assert_eq!(state["later"].as_array().unwrap().len(), 2, "{state}");
+        dispose(&rig, &later, "mark_stale").await;
+        rig.state.block_output.store(false, Ordering::SeqCst);
+        rig.state.notify.notify_one();
+        drain.await.unwrap();
+        let memories = rig.search().await;
+        let earlier = memories.iter().any(|(text, _)| *text == stated(THURSDAY));
+        assert!(!earlier, "{cited:?}: {memories:?}");
+        let root = rig.project.to_string_lossy().to_string();
+        let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let recorded: Vec<usize> = outcomes
+            .outcomes
+            .iter()
+            .filter_map(|outcome| {
+                let receipt = rig
+                    .store
+                    .lookup_memory_reviewer_receipt(&root, &outcome.causal_identity)
+                    .unwrap()?;
+                let (_, selection) = receipt.selected?;
+                let reference = kernel::ReviewStagedReference {
+                    database_incarnation_id: receipt.kernel_incarnation_id,
+                    candidate_id: selection.candidate_id,
+                    payload_digest: selection.payload_digest,
+                };
+                let row = kernel.read_selected_review_input(&reference, receipt.completed_at_ms?);
+                match row.ok()?.payload {
+                    kernel::ReviewPayload::Proposal(proposal) => {
+                        Some(proposal.contradictions.len())
+                    }
+                    kernel::ReviewPayload::Subject(_) => None,
+                }
+            })
+            .collect();
+        assert_eq!(recorded.iter().max(), Some(&2), "{cited:?}: {outcomes:?}");
+    }
+}
+
 /// A statement is as old as the message its rationale names, whichever rule cited it. Two messages of equal text share one evidence row, which a reader dates by the first of their descriptors in object id order: the user states a rule, then types a command's line about it, then repeats the rule word for word, and the repeat's descriptor stands first. The statement captured from the first message is still older than the typed line, which brings it to review.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_statement_cited_by_block_is_as_old_as_its_own_message_beside_a_later_repeat() {
