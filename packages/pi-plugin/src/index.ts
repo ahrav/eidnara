@@ -834,7 +834,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                           ),
                 forced ? undefined : () => branchOf(sessionId).systemPromptRevision(reader),
             );
-            const reduceRegistered = !compactionOff && hostKeepsTool(pi, "eidnara_reduce");
+            let sent: Record<string, unknown> = {};
             const result = await piTransform.run({
                 sessionId,
                 messages: event.messages as unknown as Record<string, unknown>[],
@@ -846,14 +846,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 eidnaraFolds,
                 contextLimit: geometry?.usableSoft,
                 fields: (messages, completedAtMs) =>
-                    piPassFields({
+                    (sent = piPassFields({
                         config: deps.config,
                         promptSurface,
                         geometry,
                         providerId: model?.provider ?? null,
                         modelKey,
                         systemPromptHash,
-                        reduceRegistered,
+                        reduceRegistered: !compactionOff && hostKeepsTool(pi, "eidnara_reduce"),
                         todowriteRegistered: todowriteEnabled && hostKeepsTool(pi, "todowrite"),
                         messages,
                         completedAtMs,
@@ -864,13 +864,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         workingDirectory: deps.projectIdentity
                             ? projectRelativeDirectory(deps.projectDir, ctx.cwd)
                             : undefined,
-                    }),
+                    })),
             });
             if (!result.messages) return undefined;
             // These messages have no project memory; the notice shows at the turn's end.
             if (result.outcome?.kind === "applied" && result.outcome.kernelStoreRefused)
                 startRefusals.kernelUnsupported();
-            if (reduceRegistered && piTransform.nativeAuthority(sessionId) !== true)
+            if (sent.tool_present === true && piTransform.nativeAuthority(sessionId) !== true)
                 taggedSessions.add(sessionId);
             return { messages: result.messages as unknown as typeof event.messages };
         } catch (error) {

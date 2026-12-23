@@ -960,4 +960,49 @@ describe("Pi's tool list and the pass", () => {
             call.mockRestore();
         }
     });
+
+    it("asks the registry for each attempt of a pass and goes by the last one sent", async () => {
+        writeUserConfig(CHAIN);
+        let connect = () => {};
+        // Under a list of MCP tools alone the registry is empty until their server connects.
+        const server = (pi: { registerTool: (tool: unknown) => void }) => {
+            connect = () =>
+                pi.registerTool({
+                    name: "mcp__docs__search",
+                    label: "search",
+                    description: "search",
+                    parameters: { type: "object", properties: {} },
+                    execute: async () => ({ content: [], details: {} }),
+                });
+        };
+        let attempts = 0;
+        const { call, transforms } = daemon((body) => {
+            attempts += 1;
+            if (attempts > 1) return additive(body, { mid: rowsOf(body).at(-1)?.id, sequence: 1 });
+            connect();
+            return { status: "boundary_unknown" };
+        });
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                tools: ["mcp__docs__search"],
+                extensionFactories: [eidnaraPiExtension, server as never],
+                settings: PI_SETTINGS,
+            });
+            let streamed = "";
+            harness.session.subscribe((event) => {
+                if (event.type !== "message_update") return;
+                const update = event.assistantMessageEvent;
+                if (update.type === "text_delta") streamed += update.delta;
+            });
+            harness.respond([fauxAssistantMessage(STREAMED)]);
+            await harness.session.prompt(`turn ${"x".repeat(400)}`);
+            expect(transforms.map((body) => body.tool_present)).toEqual([true, false]);
+            expect(served(harness.requests[0]).slice(0, 2)).toEqual([M0, M1]);
+            expect(streamed).toBe(STREAMED);
+            expect(assistantTexts(harness)).toEqual([STREAMED]);
+        } finally {
+            call.mockRestore();
+        }
+    });
 });

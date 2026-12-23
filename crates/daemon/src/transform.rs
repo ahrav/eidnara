@@ -31310,17 +31310,20 @@ pub(crate) mod tests {
         );
     }
 
-    /// A harness can leave `eidnara_reduce` out of a session that folds. No text of the request then
-    /// sends the model to that tool, however much tool output the tail holds.
+    /// A harness can leave `eidnara_reduce` out of a session that folds, from its first pass or behind
+    /// passes that had it. Its tool results are then served as they came, also where the store holds
+    /// marks and a reminder for them.
     #[test]
     fn a_folding_session_without_the_reduce_tool_renders_no_advice_to_reduce() {
         let huge = "word ".repeat(40_000);
-        let mut advised = Vec::new();
-        for tool_present in [true, false] {
-            let dir = tempfile::tempdir().unwrap();
+        let open = |dir: &tempfile::TempDir| {
             let s = store(dir.path());
             s.replace_history_segments("ses", &[comp(1, 1, 1, "covered", "SUMMARY")])
                 .unwrap();
+            s
+        };
+        // Both results as one pass serves them, with a short word in the place of the long output.
+        let results = |s: &MemoryStore, tool_present: bool| {
             let mut request = profile_req(
                 SerializerProfile::Pi,
                 "ses",
@@ -31335,14 +31338,42 @@ pub(crate) mod tests {
             );
             request.tool_present = tool_present;
             request.protected_tags = 0;
-            // A nearly full window would drop both results in the second pass, and the advice on them.
-            let request = with_usage(request, 100, 1024);
-            run(&s, &request, &spine());
-            let served = run(&s, &request, &spine());
+            // A nearly full window would drop both results in a later pass, and the advice on them.
+            let served = run(s, &with_usage(request, 100, 1024), &spine());
             assert!(m0_bytes(&served).contains("SUMMARY"), "{tool_present}");
-            let rendered = serde_json::to_string(&served.messages).unwrap();
-            advised.push((rendered.contains("eidnara_reduce"), rendered.contains('§')));
+            ["result1", "result2"].map(|mid| tail_bytes(&served, mid).replacen(&huge, "OUTPUT", 1))
+        };
+
+        let dir = tempfile::tempdir().unwrap();
+        let never = open(&dir);
+        for pass in ["first", "second"] {
+            assert_eq!(results(&never, false), ["OUTPUT", "OUTPUT"], "{pass}");
         }
-        assert_eq!(advised, [(true, true), (false, false)]);
+        assert!(never.load_channel1_appends("ses").unwrap().is_empty());
+
+        let dir = tempfile::tempdir().unwrap();
+        let s = open(&dir);
+        results(&s, true);
+        let marked = results(&s, true);
+        let stored = s.load_channel1_appends("ses").unwrap();
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].block_id, "result2#0");
+        assert!(stored[0].reminder_text.contains("eidnara_reduce"));
+        let tags = s.load_tags_for_session("ses").unwrap();
+        let mark = |block_id: &str| {
+            let row = tags.iter().find(|row| row.block_id == block_id).unwrap();
+            tag_prefix(row.tag_number)
+        };
+        assert_eq!(
+            marked,
+            [
+                format!("{}OUTPUT", mark("result1#0")),
+                format!("{}OUTPUT{}", mark("result2#0"), stored[0].reminder_text),
+            ]
+        );
+        for pass in ["the one that turns", "the next"] {
+            assert_eq!(results(&s, false), ["OUTPUT", "OUTPUT"], "{pass}");
+        }
+        assert_eq!(s.load_channel1_appends("ses").unwrap(), stored);
     }
 }

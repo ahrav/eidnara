@@ -101,14 +101,14 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
 }
 
 /**
- * Whether the host kept the tool `name`. A `--tools` list of plain names leaves in Pi's registry the
- * tools it names and every MCP tool. An empty list, as under `--no-tools`, and a list that names an
- * MCP tool leave only what they name. `--exclude-tools` takes out what it names. The registry is asked
- * and not the active tools, which a plan mode switches within a session.
+ * Whether the tool `name` is in the host's registry. The record KD-E04 of
+ * `docs/properties/fold-authority/catalog.md` says what Pi's `--tools` and `--exclude-tools` leave
+ * there. The registry is asked and not the active tools, which a plan mode switches within a session.
+ * It can fill while a pass waits for the daemon, as when an MCP server connects, so each attempt of a
+ * pass asks anew.
  *
- * A pass whose answer differs from the one before makes the daemon rebuild the front of the request
- * once. That happens where a session goes on under another list, and under a list of MCP tools alone
- * when their server connects: the registry is empty until then.
+ * A pass whose `tool_present`, the answer for `eidnara_reduce`, differs from the one before makes the
+ * daemon rebuild the front of the request once. The answer for todowrite starts no rebuild.
  *
  * A host that lists no tool counts as keeping every one: such a run adds no output to reduce. A session
  * continued without tools keeps the marks, and can still get the reminder on output from before. A host

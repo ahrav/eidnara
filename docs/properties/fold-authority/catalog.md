@@ -2417,30 +2417,41 @@ compaction-off passes after registration. Beyond #1069: "reads %s" in
 `tools/index.test.ts` covers the registry, and "reports the tools a tool list of
 Pi's keeps" in `pi-delivery.test.ts` runs a session with such a list. "streams
 and saves a folding session's answer %s" there holds the answer to the same
-value, and `a_folding_session_without_the_reduce_tool_renders_no_advice_to_reduce`
+value, "asks the registry for each attempt of a pass and goes by the last one sent"
+fills the registry between two attempts, and
+`a_folding_session_without_the_reduce_tool_renders_no_advice_to_reduce`
 in `crates/daemon/src/transform.rs` holds the daemon's output to it.
 Guarantee: Each main-runtime Pi pass reports the reduce and todowrite
-capabilities that the process registered and Pi kept. A `--tools` list of plain
-names keeps in Pi's registry the tools it names and every MCP tool; an empty
-list, or one that names an MCP tool, keeps only what it names; `--exclude-tools`
-takes out what it names. The guarantee holds where Pi lists at least one tool;
-with none, as under `--no-tools`, the pass reports what the process registered.
-A pass whose `tool_present` differs from the one before makes the daemon rebuild
-the front of the request once: where a session goes on under another list, and
-under a list of MCP tools alone when their server connects, since the registry
-is empty until then. An answer loses its tags only where its pass sent
-`tool_present: true` and was served under fold authority; any other streams and
-saves as written.
+capabilities that the process registered and that Pi's registry holds. Where Pi
+lists no tool, the pass reports what the process registered. Each attempt of a
+pass asks the registry anew. An answer loses its tags only where the last request
+of its pass sent `tool_present: true` and was served under fold authority; any
+other streams and saves as written.
+What the registry holds in Pi 1.10.0: every registered tool, unless a list says
+otherwise. `--exclude-tools` takes out what it matches, by name or pattern.
+`--tools` as an allowlist keeps what it matches, by name or pattern, and every MCP
+tool as well, unless one of its entries begins with `mcp__`. `--no-tools` by itself is
+an empty allowlist, which keeps no tool, MCP or other. A `--tools` list of `+name` and
+`-name` entries alone changes the active tools and leaves the registry whole; only
+together with `--no-tools` is its outcome an allowlist. Under a list of MCP tools
+alone the registry is empty until their server connects.
+What `false` changes in the daemon: it serves no mark, no advice to reduce, and no
+marker for a gap in time ahead of a user message, stored ones included. The newest
+`protected_tags` marks no longer keep their blocks from a reduction; the other
+protections stay, and so do the dates in history headings. A pass whose
+`tool_present` differs from the one before makes the daemon rebuild the front of the
+request once. A changed `todo_tool_present` starts no rebuild.
 Check: `always` - captured `tool_present` equals whether `eidnara_reduce` is
 registered in the process (`!compactionOff`,
-`packages/pi-plugin/src/index.ts:526`, `:837`) and in Pi's registry
+`packages/pi-plugin/src/index.ts:526`, `:856`) and in Pi's registry
 (`hostKeepsTool`, `packages/pi-plugin/src/tools/index.ts:117-123`), and
 `todo_tool_present` equals the same of todowrite
 (`packages/pi-plugin/src/index.ts:857`), compared with the registration set,
 not with recomputed configuration. A host that lists no tool counts as keeping
 both, and a switch of the active tools changes neither. The session counts as
-tagged by the value the pass sent (`packages/pi-plugin/src/index.ts:873-874`).
-`always` because every pass carries both fields.
+tagged by the value the last request sent
+(`packages/pi-plugin/src/index.ts:873-874`). `always` because every pass carries
+both fields.
 Fault/timing angle: Registration and per-project configuration diverge.
 Required faults and enabling state: A compaction-on pass; an off-mode
 field-builder case; an integrated off-mode pass after registration.
@@ -2542,18 +2553,18 @@ Reachability: default-production - every Pi pass carries the field
 Status: active
 Exercised: yes - #1069, as KD-E04 records.
 Guarantee: Every Pi pass reports `tool_present` equal to whether
-`eidnara_reduce` is registered and Pi kept it (KD-E04), with
-`todo_tool_present` equal to the same of todowrite. Where Pi lists no tool, both
-equal the registration alone.
+`eidnara_reduce` is registered and in Pi's registry (KD-E04), with
+`todo_tool_present` equal to the same of todowrite. Where the registry is empty,
+both equal the registration alone.
 Check: `always` - at dispatch, `tool_present` is `!compactionOff` and
 `hostKeepsTool` of `eidnara_reduce`
-(`packages/pi-plugin/src/index.ts:837`), and `todo_tool_present` is
+(`packages/pi-plugin/src/index.ts:856`), and `todo_tool_present` is
 `todowriteEnabled` and `hostKeepsTool` of todowrite
 (`packages/pi-plugin/src/index.ts:857`); the four registration pairs
 are asserted at `packages/pi-plugin/src/transform/pi-pass-inputs.test.ts:100`.
-Falsifier: a reduce tool that is unregistered, or that a list of Pi's with other
-tools in it left out, reported `true`; `todo_tool_present` `true` with todowrite
-disabled or left out in the same way.
+Falsifier: `tool_present` `true` where `eidnara_reduce` is not registered, or
+where Pi's registry holds other tools and not this one; `todo_tool_present` `true`
+with todowrite disabled, or missing from the registry in the same way.
 Legal witness: off mode sends `false` while `todo_tool_present` stays `true`.
 Fault/timing angle: None.
 Required faults and enabling state: Both modes; todowrite enabled and
