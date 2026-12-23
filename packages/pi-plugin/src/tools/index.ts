@@ -99,3 +99,25 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
         );
     }
 }
+
+/**
+ * Whether the tool `name` is in the host's registry. The record KD-E04 of
+ * `docs/properties/fold-authority/catalog.md` says what Pi's `--tools` and `--exclude-tools` leave
+ * there. The registry is asked and not the active tools, which a plan mode switches within a session.
+ * It can fill while a pass waits for the daemon, as when an MCP server connects, so each attempt of a
+ * pass asks anew.
+ *
+ * A pass whose `tool_present`, the answer for `eidnara_reduce`, differs from the one before makes the
+ * daemon rebuild the front of the request once. The answer for todowrite starts no rebuild.
+ *
+ * A host that lists no tool counts as keeping every one: such a run adds no output to reduce. A session
+ * continued without tools keeps the marks, and can still get the reminder on output from before. A host
+ * can list bare names.
+ */
+export function hostKeepsTool(pi: Pick<ExtensionAPI, "getAllTools">, name: string): boolean {
+    const listed: readonly unknown[] = pi.getAllTools?.() ?? [];
+    return (
+        listed.length === 0 ||
+        listed.some((tool) => tool === name || (tool as { name?: unknown } | null)?.name === name)
+    );
+}
