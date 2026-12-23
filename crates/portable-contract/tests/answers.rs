@@ -1621,3 +1621,22 @@ fn an_object_or_a_list_where_a_number_or_a_boolean_is_defined_is_no_value() {
         );
     }
 }
+
+/// A refusal that names its fault reads, for a client of this version, as the refusal alone: the three answer
+/// types decode the line as they decode it without the member, so a build that adds `fault` breaks no client
+/// that does not know it. A decoder that fails a refusal for a member it does not know fails here.
+#[test]
+fn a_refusal_that_names_its_fault_decodes_as_the_refusal_without_it() {
+    let plain = r#"{"request_id":"r-1","refusal":"malformed_request"}"#;
+    let named = r#"{"request_id":"r-1","refusal":"malformed_request","fault":{"step":"ranges","what":"out_of_range","member":"limit"}}"#;
+    assert_eq!(decoded::<BindAnswer>(named), decoded::<BindAnswer>(plain));
+    assert_eq!(decoded::<FindAnswer>(named), decoded::<FindAnswer>(plain));
+    assert_eq!(decoded::<ReadAnswer>(named), decoded::<ReadAnswer>(plain));
+    let find: FindAnswer = decoded(named);
+    assert_eq!(
+        find.body,
+        FindBody::Refused {
+            refusal: Refusal::MalformedRequest
+        }
+    );
+}

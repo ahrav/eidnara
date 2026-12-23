@@ -43,6 +43,7 @@ pub use rank::{Counted, RankEntry, TermMatcher, matched_terms, query_terms, rank
 pub use request::{
     BindRequest, Candidate, FindRequest, Malformed, Operation, ReadRequest, Request, decode_request,
 };
+pub use request::{Fault, Step, What, request_fault};
 
 /// The contract version this crate describes.
 pub const CONTRACT_VERSION: u32 = 1;

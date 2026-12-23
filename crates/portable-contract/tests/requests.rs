@@ -842,3 +842,198 @@ fn a_bounded_list_ends_its_decode_at_the_first_entry_past_its_limit() {
         assert_eq!(small_bytes, large_bytes, "the entry past {limit} was built");
     }
 }
+
+/// The fault of a refused line, as its three words on the line: the step, what failed and the member.
+fn fault(line: &str) -> (String, String, Option<String>) {
+    let fault = portable_contract::request_fault(line.as_bytes())
+        .unwrap_or_else(|| panic!("{line} holds no fault"));
+    let value = serde_json::to_value(fault).unwrap();
+    let word = |name: &str| value.get(name).and_then(Value::as_str).map(str::to_owned);
+    (word("step").unwrap(), word("what").unwrap(), word("member"))
+}
+
+/// A member of a request's table: its name, a value of its own type within its bounds, and whether it is required.
+type Member = (&'static str, &'static str, bool);
+
+/// Each request's members as its table of the contract document lists them.
+fn tables() -> [(&'static str, Vec<Member>); 3] {
+    let bind = vec![
+        ("request_id", r#""r-1""#, true),
+        ("versions", "[1]", true),
+        ("workspace", r#""ws""#, true),
+        ("principal", r#""p""#, true),
+        ("host_session", r#""s""#, true),
+        ("sources", r#"["memory"]"#, true),
+        ("operations", r#"["find"]"#, true),
+        ("directory", r#""/srv/app""#, false),
+        ("existing_project", "true", false),
+    ];
+    let find = vec![
+        ("request_id", r#""r-1""#, true),
+        ("handle", r#""h""#, true),
+        ("query", r#""tabs""#, true),
+        ("sources", r#"["memory"]"#, true),
+        ("limit", "5", true),
+        ("deadline_ms", "500", true),
+        ("candidates", "[]", false),
+    ];
+    let read = vec![
+        ("request_id", r#""r-1""#, true),
+        ("handle", r#""h""#, true),
+        ("source", r#""memory""#, true),
+        ("key", r#""k""#, true),
+        ("revision", "4", true),
+        ("deadline_ms", "500", true),
+    ];
+    [("bind", bind), ("find", find), ("read", read)]
+}
+
+/// The request line of `operation` that holds `members` in their order.
+fn line_of(operation: &str, members: &[(&str, &str)]) -> String {
+    let members: Vec<String> = (members.iter())
+        .map(|(name, value)| format!(r#""{name}":{value}"#))
+        .collect();
+    format!(r#"{{"{operation}":{{{}}}}}"#, members.join(","))
+}
+
+/// A refused line names its own cause: a line built from a request's table with one member taken out, written
+/// twice, given a value of another type or joined by a member the table does not list names that step, that fault
+/// and that member, and a line with no fault names none. The expected words come from the edit, not from the
+/// decoder. A decoder that names the first member of the table, or the last, for every fault fails here, and so
+/// does one that names a member the contract does not define.
+#[test]
+fn a_line_with_one_fault_names_its_step_what_failed_and_the_member() {
+    let shape = |what: &str, member: Option<&str>| {
+        (
+            "shape".to_owned(),
+            what.to_owned(),
+            member.map(str::to_owned),
+        )
+    };
+    for (operation, table) in tables() {
+        let whole: Vec<(&str, &str)> = table
+            .iter()
+            .map(|(name, value, _)| (*name, *value))
+            .collect();
+        let good = line_of(operation, &whole);
+        assert!(decode_request(good.as_bytes()).is_ok(), "{good}");
+        assert_eq!(portable_contract::request_fault(good.as_bytes()), None);
+        for (at, (name, _, required)) in table.iter().enumerate() {
+            let mut without = whole.clone();
+            without.remove(at);
+            let without = line_of(operation, &without);
+            if *required {
+                assert_eq!(
+                    fault(&without),
+                    shape("missing_member", Some(name)),
+                    "{without}"
+                );
+            } else if *name != "directory" {
+                // A Bind's statement needs its directory; every other optional member may be left out.
+                assert!(decode_request(without.as_bytes()).is_ok(), "{without}");
+            }
+            let mut twice = whole.clone();
+            twice.insert(at, whole[at]);
+            let twice = line_of(operation, &twice);
+            assert_eq!(
+                fault(&twice),
+                shape("repeated_member", Some(name)),
+                "{twice}"
+            );
+            let mut null = whole.clone();
+            null[at].1 = "null";
+            let null = line_of(operation, &null);
+            assert_eq!(fault(&null), shape("wrong_type", Some(name)), "{null}");
+            let mut other = whole.clone();
+            other[at].1 = r#"{"a":1}"#;
+            let other = line_of(operation, &other);
+            assert_eq!(fault(&other), shape("wrong_type", Some(name)), "{other}");
+            let mut unknown = whole.clone();
+            unknown.insert(at, ("secret_word", "1"));
+            let unknown = line_of(operation, &unknown);
+            assert_eq!(fault(&unknown), shape("unknown_member", None), "{unknown}");
+            assert!(
+                !serde_json::to_string(&fault(&unknown))
+                    .unwrap()
+                    .contains("secret")
+            );
+        }
+    }
+}
+
+/// Sixteen lines a host's author can write in a first hour, each with one fault, and the fault each names. The
+/// expected words are read off the tables of the contract document by hand.
+#[test]
+fn the_faults_of_a_first_hour_are_named() {
+    let bind = |fields: &str| format!(r#"{{"bind":{{"request_id":"r-1",{fields}}}}}"#);
+    let rest = r#""workspace":"ws","principal":"p","host_session":"s","sources":["memory"],"operations":["find","read"]"#;
+    let named = |step: &str, what: &str, member: Option<&str>| {
+        (step.to_owned(), what.to_owned(), member.map(str::to_owned))
+    };
+    let lines = [
+        (bind(&format!(r#""versions":1,{rest}"#)), named("shape", "wrong_type", Some("versions"))),
+        (
+            bind(r#""versions":[1],"workspace":"ws","principal":"p","sources":["memory"],"operations":["find"]"#),
+            named("shape", "missing_member", Some("host_session")),
+        ),
+        (
+            bind(&format!(r#""versions":[1],{rest},"existing_project":true"#)),
+            named("ranges", "out_of_range", Some("existing_project")),
+        ),
+        (
+            bind(&format!(r#""versions":[1],{rest},"directory":"src/app""#)),
+            named("ranges", "out_of_range", Some("directory")),
+        ),
+        (
+            bind(r#""versions":[1],"workspace":"ws","principal":"p","host_session":"s","sources":["Memory"],"operations":["find"]"#),
+            named("ranges", "out_of_range", Some("sources")),
+        ),
+        (
+            find(r#""query":"tabs","sources":["memory"],"limit":5"#),
+            named("shape", "missing_member", Some("deadline_ms")),
+        ),
+        (find_with("50", "500", "tabs"), named("ranges", "out_of_range", Some("limit"))),
+        (
+            find(r#""query":"tabs","sources":"memory","limit":5,"deadline_ms":500"#),
+            named("shape", "wrong_type", Some("sources")),
+        ),
+        (
+            find(r#""query":"tabs","sources":["memory"],"limit":5,"deadline_ms":500,"workspace":"ws""#),
+            named("shape", "unknown_member", None),
+        ),
+        (find_with("5", "10000", "tabs"), named("ranges", "out_of_range", Some("deadline_ms"))),
+        (find_with("5.0", "500", "tabs"), named("shape", "wrong_type", Some("limit"))),
+        (
+            r#"{"read":{"request_id":"r-1","handle":"h","source":"memory","key":"k","deadline_ms":500}}"#.to_owned(),
+            named("shape", "missing_member", Some("revision")),
+        ),
+        (read_with("k", "null", "500"), named("shape", "wrong_type", Some("revision"))),
+        (
+            r#"{"request_id":"r-1","handle":"h","query":"tabs","sources":["memory"],"limit":5,"deadline_ms":500}"#.to_owned(),
+            named("shape", "no_operation", None),
+        ),
+        (
+            r#"{"find":{"request_id":"r-1","handle":"h","query":"tabs","sources":["memory"],"limit":5,"deadline_ms":500,}}"#.to_owned(),
+            named("shape", "not_json", None),
+        ),
+        (find_with("4294967296", "500", "tabs"), named("ranges", "out_of_range", Some("limit"))),
+    ];
+    for (line, expected) in lines {
+        assert_eq!(fault(&line), expected, "{line}");
+        refused(&line);
+    }
+    // A line refused unread, and a list past its bound in a line too long to be read twice.
+    assert_eq!(
+        portable_contract::request_fault(b"{\"find\":\xff}").map(|fault| fault.step),
+        Some(portable_contract::Step::Line)
+    );
+    let long = find(&format!(
+        r#""query":"q","sources":[{}],"limit":5,"deadline_ms":500"#,
+        vec![r#""memory""#; 20_000].join(",")
+    ));
+    assert_eq!(
+        fault(&long),
+        named("ranges", "out_of_range", None),
+        "a long list"
+    );
+}

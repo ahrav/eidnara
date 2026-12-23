@@ -142,6 +142,208 @@ pub struct Malformed {
     pub request_id: Option<String>,
 }
 
+/// Where a refused line failed: the step of the check order, what failed there, and the member of the request's
+/// table that failed where one did. Each part is a word of the contract or a member name of its tables, so a fault
+/// holds no byte of the line's own text: a member the contract does not define is counted and never named.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Fault {
+    pub step: Step,
+    pub what: What,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub member: Option<&'static str>,
+}
+
+/// The step that refused a line: `line` for a line refused unread, then the first two steps of the check order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum Step {
+    Line,
+    Shape,
+    Ranges,
+}
+
+/// What failed at the step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum What {
+    /// The line holds the line bound or more, a line feed within it, or bytes that are not UTF-8.
+    Unread,
+    /// The line is no JSON text.
+    NotJson,
+    /// The line is JSON and not one object with the one member `bind`, `find` or `read` whose value is an object.
+    NoOperation,
+    /// The request holds a member its table does not list.
+    UnknownMember,
+    /// A required member is absent.
+    MissingMember,
+    /// A member appears twice.
+    RepeatedMember,
+    /// A member's value is of another JSON type than its table gives, `null` and a number that is no integer
+    /// among them.
+    WrongType,
+    /// A member's value lies outside its bounds.
+    OutOfRange,
+    /// A member that a capability gates, sent to a build that does not list the capability.
+    NotServed,
+}
+
+impl Fault {
+    /// The fault of a line refused unread.
+    pub const UNREAD: Self = Self::of(Step::Line, What::Unread, None);
+
+    const fn of(step: Step, what: What, member: Option<&'static str>) -> Self {
+        Self { step, what, member }
+    }
+
+    const fn shape(what: What, member: Option<&'static str>) -> Self {
+        Self::of(Step::Shape, what, member)
+    }
+
+    /// A value of `member` outside its bounds.
+    const fn range(member: &'static str) -> Self {
+        Self::of(Step::Ranges, What::OutOfRange, Some(member))
+    }
+
+    /// A member that a capability gates, on a line sent to a build that does not list the capability: the one
+    /// range check a provider adds behind the decoder.
+    pub const fn not_served(member: &'static str) -> Self {
+        Self::of(Step::Ranges, What::NotServed, Some(member))
+    }
+}
+
+/// The JSON type a request's table gives a member.
+#[derive(Clone, Copy)]
+enum Json {
+    String,
+    /// An integer of at most this value; a greater one is out of range, and any other number is of another type.
+    Integer(u64),
+    Boolean,
+    /// A list of at most this many entries.
+    List(usize),
+}
+
+/// A request's table: each member's name, its JSON type, and whether it is required.
+type Table = &'static [(&'static str, Json, bool)];
+
+const BIND: Table = &[
+    ("request_id", Json::String, true),
+    ("versions", Json::List(MAX_LIST_ENTRIES), true),
+    ("workspace", Json::String, true),
+    ("principal", Json::String, true),
+    ("host_session", Json::String, true),
+    ("sources", Json::List(MAX_LIST_ENTRIES), true),
+    ("operations", Json::List(MAX_LIST_ENTRIES), true),
+    ("directory", Json::String, false),
+    ("existing_project", Json::Boolean, false),
+];
+
+const FIND: Table = &[
+    ("request_id", Json::String, true),
+    ("handle", Json::String, true),
+    ("query", Json::String, true),
+    ("sources", Json::List(MAX_LIST_ENTRIES), true),
+    ("limit", Json::Integer(u32::MAX as u64), true),
+    ("deadline_ms", Json::Integer(u32::MAX as u64), true),
+    ("candidates", Json::List(MAX_CANDIDATES), false),
+];
+
+/// The table of a line whose operation is not read.
+const NO_TABLE: Table = &[];
+
+const READ: Table = &[
+    ("request_id", Json::String, true),
+    ("handle", Json::String, true),
+    ("source", Json::String, true),
+    ("key", Json::String, true),
+    ("revision", Json::Integer(u64::MAX), true),
+    ("deadline_ms", Json::Integer(u32::MAX as u64), true),
+];
+
+/// The most bytes of a refused line that [`request_fault`] reads as a JSON value to name a member: a hand-written
+/// line is far below it, and a longer line is named by the typed decode's own error alone, which keeps none of it.
+const NAMED_LINE_BYTES: usize = 64 * 1024;
+
+/// The fault of a line that is UTF-8 and that the typed decode refused with `error`.
+///
+/// The error's class and message name what failed; they are the typed decode's own, so the fault is its cause. A
+/// member the request's table lists is named from the table, never from the line. For a line of at most
+/// [`NAMED_LINE_BYTES`] the line is read once more as a JSON value, which names the operation's table and so the
+/// member of another type, the integer past its type and the list past its bound.
+fn shape_fault(line: &[u8], error: &serde_json::Error) -> Fault {
+    use serde_json::error::Category;
+    if matches!(error.classify(), Category::Syntax | Category::Eof) {
+        return Fault::shape(What::NotJson, None);
+    }
+    let message = error.to_string();
+    let named = |prefix: &str, table: Table| {
+        let name = message.strip_prefix(prefix)?.split('`').next()?;
+        (table.iter()).find_map(|(member, ..)| (*member == name).then_some(*member))
+    };
+    let value = (line.len() <= NAMED_LINE_BYTES)
+        .then(|| serde_json::from_slice::<Value>(line).ok())
+        .flatten();
+    let body = value.as_ref().and_then(Value::as_object);
+    let body = body.filter(|line| line.len() == 1);
+    let body = body.and_then(|line| line.iter().next());
+    let (table, body) = match (body, value.is_some()) {
+        (Some((operation, Value::Object(body))), _) => match operation.as_str() {
+            "bind" => (BIND, Some(body)),
+            "find" => (FIND, Some(body)),
+            "read" => (READ, Some(body)),
+            _ => return Fault::shape(What::NoOperation, None),
+        },
+        (_, true) => return Fault::shape(What::NoOperation, None),
+        // A long line, read by its error alone: no table is known, so no member is named.
+        (_, false) => (NO_TABLE, None),
+    };
+    if message.starts_with("unknown field `") {
+        return Fault::shape(What::UnknownMember, None);
+    }
+    if message.starts_with("missing field `") {
+        return Fault::shape(What::MissingMember, named("missing field `", table));
+    }
+    if message.starts_with("duplicate field `") {
+        return Fault::shape(What::RepeatedMember, named("duplicate field `", table));
+    }
+    if message.starts_with("unknown variant `") {
+        return Fault::shape(What::NoOperation, None);
+    }
+    for (name, json, _) in table {
+        let fault = match (json, body.and_then(|body| body.get(*name))) {
+            (_, None) | (Json::String, Some(Value::String(_))) => None,
+            (Json::Boolean, Some(Value::Bool(_))) => None,
+            (Json::Integer(most), Some(Value::Number(number))) => match number.as_u64() {
+                Some(value) if value <= *most => None,
+                Some(_) => Some(Fault::range(name)),
+                None => Some(Fault::shape(What::WrongType, Some(*name))),
+            },
+            (Json::List(most), Some(Value::Array(entries))) => {
+                (entries.len() > *most).then_some(Fault::range(name))
+            }
+            _ => Some(Fault::shape(What::WrongType, Some(*name))),
+        };
+        if let Some(fault) = fault {
+            return fault;
+        }
+    }
+    if message.starts_with("a list past its bound") {
+        return Fault::of(Step::Ranges, What::OutOfRange, None);
+    }
+    // An entry of a list that is of another type, or a member of a long line.
+    Fault::shape(What::WrongType, None)
+}
+
+/// Why the one check refuses a line; [`decode_request`] and [`request_fault`] each read what they need of it.
+enum Refused<'a> {
+    Unread,
+    Shape(&'a serde_json::Error),
+    Range(&'static str),
+    /// A request or a candidate written as a list of its values, which the derived decode also reads.
+    Form,
+}
+
 /// Decodes one request line, given with or without its line feed.
 ///
 /// A line of [`MAX_LINE_BYTES`] bytes or more before its line feed, one that holds a line feed within it, or one
@@ -153,16 +355,41 @@ pub struct Malformed {
 /// `candidates: true`, before it weighs the handle.
 pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
-    if line.len() >= MAX_LINE_BYTES || line.contains(&b'\n') || std::str::from_utf8(line).is_err() {
-        return Err(Malformed { request_id: None });
-    }
-    let refused = || Malformed {
-        request_id: loose_request_id(line),
+    checked(line, |refused| Malformed {
+        request_id: match refused {
+            Refused::Unread => None,
+            _ => loose_request_id(line),
+        },
+    })
+}
+
+/// Where [`decode_request`] refuses `line`, given with or without its line feed; `None` for a line it decodes.
+/// Both functions read the line through one check, so the fault is the refusal's own cause. The line is checked
+/// anew here, so a provider calls this for a line it has refused and pays nothing on a line that decodes.
+pub fn request_fault(line: &[u8]) -> Option<Fault> {
+    let line = line.strip_suffix(b"\n").unwrap_or(line);
+    let fault = |refused: Refused<'_>| match refused {
+        Refused::Unread => Fault::UNREAD,
+        Refused::Shape(error) => shape_fault(line, error),
+        Refused::Range(member) => Fault::range(member),
+        Refused::Form => Fault::shape(What::WrongType, None),
     };
-    let request = serde_json::from_slice::<Request>(line).map_err(|_| refused())?;
+    checked(line, fault).err()
+}
+
+/// The request `line` holds, a line with no line feed at its end, or what `refusal` makes of the first failure of
+/// the check order.
+fn checked<E>(line: &[u8], refusal: impl FnOnce(Refused<'_>) -> E) -> Result<Request, E> {
+    if line.len() >= MAX_LINE_BYTES || line.contains(&b'\n') || std::str::from_utf8(line).is_err() {
+        return Err(refusal(Refused::Unread));
+    }
+    let request = match serde_json::from_slice::<Request>(line) {
+        Ok(request) => request,
+        Err(error) => return Err(refusal(Refused::Shape(&error))),
+    };
     // The bounds come first, since they bound the comparison below.
-    if !request.in_range() {
-        return Err(refused());
+    if let Some(member) = request.out_of_range() {
+        return Err(refusal(Refused::Range(member)));
     }
     // The derive also reads a struct from a JSON array, so the request must encode back to the line's value,
     // less a `false` statement, which reads as absent and so encodes as absent.
@@ -175,9 +402,17 @@ pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
         serde_json::to_value(&request).is_ok_and(|ours| ours == value)
     });
     if !same_form {
-        return Err(refused());
+        return Err(refusal(Refused::Form));
     }
     Ok(request)
+}
+
+/// The first of `checks` that does not hold, by its member's name.
+fn first_out(checks: &[(&'static str, bool)]) -> Option<&'static str> {
+    checks
+        .iter()
+        .find(|(_, holds)| !holds)
+        .map(|(name, _)| *name)
 }
 
 impl Request {
@@ -190,51 +425,67 @@ impl Request {
     }
 
     pub(crate) fn in_range(&self) -> bool {
-        bytes_within(self.request_id(), REQUEST_ID_BYTES)
-            && match self {
-                Self::Bind(bind) => bind.in_range(),
-                Self::Find(find) => find.in_range(),
-                Self::Read(read) => read.in_range(),
-            }
+        self.out_of_range().is_none()
+    }
+
+    /// The first member, in its table's order, whose value lies outside its bounds.
+    fn out_of_range(&self) -> Option<&'static str> {
+        if !bytes_within(self.request_id(), REQUEST_ID_BYTES) {
+            return Some("request_id");
+        }
+        match self {
+            Self::Bind(bind) => bind.out_of_range(),
+            Self::Find(find) => find.out_of_range(),
+            Self::Read(read) => read.out_of_range(),
+        }
     }
 }
 
 impl BindRequest {
-    fn in_range(&self) -> bool {
+    fn out_of_range(&self) -> Option<&'static str> {
         let directory_ok = self.directory.as_deref().is_none_or(|directory| {
             directory.starts_with('/')
                 && directory.len() <= MAX_DIRECTORY_BYTES
                 && !directory.contains('\0')
         });
         let statement_ok = !self.existing_project || self.directory.is_some();
-        distinct_within(&self.versions, MAX_LIST_ENTRIES)
-            && !self.versions.contains(&0)
-            && bytes_within(&self.workspace, NAME_BYTES)
-            && bytes_within(&self.principal, NAME_BYTES)
-            && bytes_within(&self.host_session, NAME_BYTES)
-            && words_ok(&self.sources)
-            && words_ok(&self.operations)
-            && directory_ok
-            && statement_ok
+        let versions_ok =
+            distinct_within(&self.versions, MAX_LIST_ENTRIES) && !self.versions.contains(&0);
+        first_out(&[
+            ("versions", versions_ok),
+            ("workspace", bytes_within(&self.workspace, NAME_BYTES)),
+            ("principal", bytes_within(&self.principal, NAME_BYTES)),
+            ("host_session", bytes_within(&self.host_session, NAME_BYTES)),
+            ("sources", words_ok(&self.sources)),
+            ("operations", words_ok(&self.operations)),
+            ("directory", directory_ok),
+            ("existing_project", statement_ok),
+        ])
     }
 }
 
 impl FindRequest {
-    fn in_range(&self) -> bool {
-        bytes_within(&self.handle, HANDLE_BYTES)
-            && self.query.len() <= MAX_QUERY_BYTES
-            && words_ok(&self.sources)
-            && (LIMIT.0..=LIMIT.1).contains(&self.limit)
-            && (DEADLINE_MS.0..=DEADLINE_MS.1).contains(&self.deadline_ms)
-            && self.candidates.as_deref().is_none_or(|candidates| {
-                let mut seen = HashSet::new();
-                candidates.len() <= MAX_CANDIDATES
-                    && candidates.iter().all(|candidate| {
-                        candidate.in_range()
-                            && self.sources.contains(&candidate.source)
-                            && seen.insert((&candidate.source, &candidate.key))
-                    })
-            })
+    fn out_of_range(&self) -> Option<&'static str> {
+        let candidates_ok = self.candidates.as_deref().is_none_or(|candidates| {
+            let mut seen = HashSet::new();
+            candidates.len() <= MAX_CANDIDATES
+                && candidates.iter().all(|candidate| {
+                    candidate.in_range()
+                        && self.sources.contains(&candidate.source)
+                        && seen.insert((&candidate.source, &candidate.key))
+                })
+        });
+        first_out(&[
+            ("handle", bytes_within(&self.handle, HANDLE_BYTES)),
+            ("query", self.query.len() <= MAX_QUERY_BYTES),
+            ("sources", words_ok(&self.sources)),
+            ("limit", (LIMIT.0..=LIMIT.1).contains(&self.limit)),
+            (
+                "deadline_ms",
+                (DEADLINE_MS.0..=DEADLINE_MS.1).contains(&self.deadline_ms),
+            ),
+            ("candidates", candidates_ok),
+        ])
     }
 }
 
@@ -249,12 +500,17 @@ impl Candidate {
 }
 
 impl ReadRequest {
-    fn in_range(&self) -> bool {
-        bytes_within(&self.handle, HANDLE_BYTES)
-            && word_ok(&self.source)
-            && bytes_within(&self.key, KEY_BYTES)
-            && self.revision <= MAX_REVISION
-            && (DEADLINE_MS.0..=DEADLINE_MS.1).contains(&self.deadline_ms)
+    fn out_of_range(&self) -> Option<&'static str> {
+        first_out(&[
+            ("handle", bytes_within(&self.handle, HANDLE_BYTES)),
+            ("source", word_ok(&self.source)),
+            ("key", bytes_within(&self.key, KEY_BYTES)),
+            ("revision", self.revision <= MAX_REVISION),
+            (
+                "deadline_ms",
+                (DEADLINE_MS.0..=DEADLINE_MS.1).contains(&self.deadline_ms),
+            ),
+        ])
     }
 }
 

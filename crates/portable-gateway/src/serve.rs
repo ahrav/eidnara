@@ -11,8 +11,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindBody, CLIENT_GRACE_MS, FindBody, MAX_LINE_BYTES, Malformed, ReadBody, ReadOutcome, Refusal,
-    Request, decode_request,
+    BindBody, CLIENT_GRACE_MS, Fault, FindBody, MAX_LINE_BYTES, Malformed, ReadBody, ReadOutcome,
+    Refusal, Request, decode_request, request_fault,
 };
 use serde::Serialize;
 
@@ -129,7 +129,7 @@ async fn respond<D: Daemon>(
     let waited = received.at.saturating_duration_since(arrived);
     let mut answered = match line {
         Some(line) => answer(gateway, line, arrived, waited, received).await?,
-        None => refused(None)?,
+        None => refused(None, Some(Fault::UNREAD))?,
     };
     answered.line.push(b'\n');
     output.write_all(&answered.line)?;
@@ -141,6 +141,7 @@ async fn respond<D: Daemon>(
             event: "answered",
             request_id: answered.request_id.as_deref(),
             outcome: Some(&answered.outcome),
+            fault: answered.fault,
             duration_us: Some(micros(took)),
             wait_us: Some(micros(waited)),
         },
@@ -361,6 +362,8 @@ struct Answered {
     line: Vec<u8>,
     request_id: Option<String>,
     outcome: String,
+    /// Where a line refused with `malformed_request` failed.
+    fault: Option<Fault>,
 }
 
 impl Answered {
@@ -373,24 +376,30 @@ impl Answered {
             line: serde_json::to_vec(answer)?,
             request_id,
             outcome,
+            fault: None,
         })
     }
 }
 
-/// The refusal of a line the contract does not define.
+/// The refusal of a line the contract does not define. `fault` names where the line failed, in words of the
+/// contract alone; a client that does not know the member passes over it, as over any unknown member of a refusal.
 #[derive(Serialize)]
 struct MalformedAnswer {
     #[serde(skip_serializing_if = "Option::is_none")]
     request_id: Option<String>,
     refusal: Refusal,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fault: Option<Fault>,
 }
 
-fn refused(request_id: Option<String>) -> io::Result<Answered> {
+fn refused(request_id: Option<String>, fault: Option<Fault>) -> io::Result<Answered> {
     let answer = MalformedAnswer {
         request_id: request_id.clone(),
         refusal: Refusal::MalformedRequest,
+        fault,
     };
-    Answered::of(&answer, request_id, word(&Refusal::MalformedRequest))
+    let answered = Answered::of(&answer, request_id, word(&Refusal::MalformedRequest))?;
+    Ok(Answered { fault, ..answered })
 }
 
 /// The answer to one line within the bound that arrived at `arrived` and is taken up at `received`, `waited` later.
@@ -417,7 +426,7 @@ async fn answer<D: Daemon>(
         }
     };
     match decode_request(line) {
-        Err(Malformed { request_id }) => refused(request_id),
+        Err(Malformed { request_id }) => refused(request_id, request_fault(line)),
         Ok(Request::Bind(request)) => {
             let answer = gateway.bind(&request).await;
             let outcome = match &answer.body {
@@ -429,7 +438,11 @@ async fn answer<D: Daemon>(
         Ok(Request::Find(request)) => {
             let answer = gateway.find(&request, start(request.deadline_ms)).await;
             let outcome = match &answer.body {
-                FindBody::Refused { refusal } => word(refusal),
+                // The one range check behind the decoder: this build lists no capability for `candidates`.
+                FindBody::Refused { .. } => {
+                    let fault = Fault::not_served("candidates");
+                    return refused(answer.request_id.clone(), Some(fault));
+                }
                 FindBody::Found { sources, .. } => sources
                     .iter()
                     .find(|report| report.source == MEMORY_SOURCE)
@@ -458,6 +471,8 @@ struct Note<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     outcome: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    fault: Option<Fault>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     duration_us: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     wait_us: Option<u64>,
@@ -469,6 +484,7 @@ impl<'a> Note<'a> {
             event,
             request_id: None,
             outcome: None,
+            fault: None,
             duration_us: None,
             wait_us: None,
         }
@@ -872,10 +888,10 @@ mod tests {
         assert_eq!(
             values(&output),
             [
-                json!({"refusal": "malformed_request"}),
-                json!({"refusal": "malformed_request"}),
-                json!({"refusal": "malformed_request"}),
-                json!({"request_id": "f-1", "refusal": "malformed_request"}),
+                malformed(None, "line", "unread", None),
+                malformed(None, "shape", "not_json", None),
+                malformed(None, "shape", "not_json", None),
+                malformed(Some("f-1"), "shape", "unknown_member", None),
                 json!({"request_id": "f-1", "results": [], "sources": [
                     {"source": "memory", "outcome": "denied"},
                     {"source": "other", "outcome": "denied"},
@@ -893,17 +909,21 @@ mod tests {
         assert_eq!(
             notes(&log),
             [
-                answered(None, "malformed_request"),
-                answered(None, "malformed_request"),
-                answered(None, "malformed_request"),
-                answered(Some("f-1"), "malformed_request"),
+                faulted(None, "line", "unread", None),
+                faulted(None, "shape", "not_json", None),
+                faulted(None, "shape", "not_json", None),
+                faulted(Some("f-1"), "shape", "unknown_member", None),
                 answered(Some("f-1"), "denied"),
                 answered(Some(escaped), "denied"),
                 json!({"event": "input_ended"}),
             ]
         );
+        // The member the contract does not define is counted and never named, on the line or in the log.
+        assert!(!String::from_utf8_lossy(&output).contains("project"));
         let log = String::from_utf8(log).unwrap();
-        for secret in ["h-secret", "q-secret", "k-secret", "w-secret", "r-over"] {
+        for secret in [
+            "h-secret", "q-secret", "k-secret", "w-secret", "r-over", "project",
+        ] {
             assert!(!log.contains(secret), "the log holds {secret}");
         }
     }
@@ -942,6 +962,32 @@ mod tests {
         if let Some(request_id) = request_id {
             note["request_id"] = json!(request_id);
         }
+        note
+    }
+
+    /// A fault as the line and the log carry it.
+    fn fault(step: &str, what: &str, member: Option<&str>) -> Value {
+        let mut fault = json!({"step": step, "what": what});
+        if let Some(member) = member {
+            fault["member"] = json!(member);
+        }
+        fault
+    }
+
+    /// The refusal of a malformed line with its fault.
+    fn malformed(request_id: Option<&str>, step: &str, what: &str, member: Option<&str>) -> Value {
+        let mut answer =
+            json!({"refusal": "malformed_request", "fault": fault(step, what, member)});
+        if let Some(request_id) = request_id {
+            answer["request_id"] = json!(request_id);
+        }
+        answer
+    }
+
+    /// The log's line for a malformed line with its fault.
+    fn faulted(request_id: Option<&str>, step: &str, what: &str, member: Option<&str>) -> Value {
+        let mut note = answered(request_id, "malformed_request");
+        note["fault"] = fault(step, what, member);
         note
     }
 
@@ -1072,7 +1118,7 @@ mod tests {
             values(&output),
             [
                 json!({"request_id": "b-1", "refusal": "unsupported_version", "versions": [1]}),
-                json!({"request_id": "f-1", "refusal": "malformed_request"}),
+                malformed(Some("f-1"), "ranges", "not_served", Some("candidates")),
                 json!({"request_id": "f-2", "results": [], "sources": [{"source": "other", "outcome": "denied"}]}),
             ]
         );
@@ -1080,7 +1126,7 @@ mod tests {
             notes(&log),
             [
                 answered(Some("b-1"), "unsupported_version"),
-                answered(Some("f-1"), "malformed_request"),
+                faulted(Some("f-1"), "ranges", "not_served", Some("candidates")),
                 answered(Some("f-2"), "denied"),
                 json!({"event": "input_ended"}),
             ]
@@ -1103,12 +1149,12 @@ mod tests {
         assert_eq!(served.unwrap(), Served::Ended);
         assert_eq!(
             values(&output),
-            [json!({"refusal": "malformed_request"}), denied("r-1")]
+            [malformed(None, "line", "unread", None), denied("r-1")]
         );
         assert_eq!(
             notes(&log),
             [
-                answered(None, "malformed_request"),
+                faulted(None, "line", "unread", None),
                 answered(Some("r-1"), "denied"),
                 json!({"event": "input_ended"}),
             ]
