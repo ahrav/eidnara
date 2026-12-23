@@ -1,10 +1,11 @@
 //! The gateway of the portable contract: it connects to a daemon that already runs, answers Bind with a binding
 //! of one workspace or with one refusal word, answers Find and Read over the workspace's memory, and seeds test
-//! memory through the daemon's commit. [`serve`] frames the three as a process does, one line in and one line out.
+//! memory through the daemon's commit. [`serve`] frames the three as a process does, one line in and one line out;
+//! [`serve_arrivals`] does the same over the lines an [`Ingress`] reads ahead, and sheds a line its client gave up.
 //!
 //! The gateway is trusted code. It reaches the daemon through the internal client, which holds the daemon's key;
 //! no value this crate returns carries that key, and the crate writes no log of its own.
-//! [`serve`] sends diagnostics to the caller's writer.
+//! [`serve`] and [`serve_arrivals`] send diagnostics to the caller's writer.
 //! It never starts a daemon and sends no start request: it connects to the connection file its caller names, and
 //! every route it opens is on the module `context` with harness `cli`, which takes no part in the daemon's
 //! background work.
@@ -29,8 +30,8 @@
 //! twice to another live head while one Read works can answer `unavailable`. A memory of the class `sensitive` is
 //! read as any other memory of the workspace, as the plugins' explicit search serves it: the provenance's label is
 //! the caution the lookup that resolved the key read for its head, the class adds none of its own, and the
-//! provenance holds no member for it. The surface hides the class `secret` and a rejected row. Three residuals
-//! stand:
+//! provenance holds no member for it. The surface hides the class `secret` and a memory the store marks `rejected`,
+//! `contradicted` or `quarantined`. Three residuals stand:
 //!
 //! - A head the lookup reports as not live, at a revision outside the contract's range, or live under a current
 //!   key outside a key's 1 to 512 bytes, is answered `missing` from the lookup alone, with no read of the head;
@@ -149,7 +150,7 @@ pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 pub use route::HARNESS;
 pub use route::{BUSY_WINDOW, CallFailed, Daemon, NextPage, Route, Rows, Unreachable, Wire};
 pub use seed::{SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed};
-pub use serve::{Served, serve};
+pub use serve::{Arrival, Ingress, Served, serve, serve_arrivals};
 
 use find::Clock;
 use identity::Identity;

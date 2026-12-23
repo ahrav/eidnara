@@ -69,6 +69,7 @@ import {
     type RustModeModuleClient,
     type TransformBoundary,
     type TransformHostView,
+    type TransformPassOutcome,
     type TransformPassSource,
     type TransformSessionState,
 } from "./transform-session-client";
@@ -329,7 +330,11 @@ export function createRustModeTransform(
     deps: RustModeTransformDeps,
     options: RustModeTransformOptions,
 ): {
-    run: (sessionId: string, output: { messages: unknown[] }) => Promise<void>;
+    /** Resolves with the pass's outcome, or `undefined` for one declined before it was sent. */
+    run: (
+        sessionId: string,
+        output: { messages: unknown[] },
+    ) => Promise<TransformPassOutcome | undefined>;
     clearSession: (sessionId: string) => void;
     getState: (sessionId: string) => Readonly<RustSessionState>;
 } {
@@ -544,7 +549,10 @@ export function createRustModeTransform(
         };
     };
 
-    const run = (sessionId: string, output: { messages: unknown[] }): Promise<void> => {
+    const run = async (
+        sessionId: string,
+        output: { messages: unknown[] },
+    ): Promise<TransformPassOutcome | undefined> => {
         const admission = captureAdmission.admit(sessionId);
         if ("declined" in admission) {
             // Global count exhaustion is a saturation signal; a same-session supersession is routine.
@@ -552,7 +560,7 @@ export function createRustModeTransform(
                 sessionId,
                 `rust transform declined before dispatch: ${admission.declined}`,
             );
-            return Promise.resolve();
+            return undefined;
         }
         const lease = admission.lease;
         const target = readOwnDataProperty(output, "messages") as unknown[];
@@ -563,9 +571,9 @@ export function createRustModeTransform(
                 `rust transform declined before dispatch: host_container ${hostRejection}`,
             );
             lease.release();
-            return Promise.resolve();
+            return undefined;
         }
-        return client.run(sessionId, lease, passSource(sessionId, output, target)).then(() => {});
+        return client.run(sessionId, lease, passSource(sessionId, output, target));
     };
 
     return {

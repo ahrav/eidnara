@@ -108,12 +108,16 @@ one is at fault, and the provider answers that request as any other. The answer 
 byte, though its escaping on the line may differ. It pairs answers and nothing else: it is no idempotency key,
 and the contract defines no write for one to guard.
 
-A deadline is a budget of work in milliseconds. The provider's budget starts when it has read the request's line
-to its end, the line feed or the end of input, and decoding and the checks spend it; the client's clock starts
+A deadline is a budget of work in milliseconds. The provider's budget starts when it takes the request's line up,
+read to its end, the line feed or the end of input, and decoding and the checks spend it; the client's clock starts
 when it hands the line to be written, as the client rules give. The gateway works one
-request at a time, so a line can wait behind another before the provider reads it: that wait counts against the
+request at a time, so a line can wait behind another before the provider takes it up: that wait counts against the
 client's clock and not the provider's budget, and a client that needs its whole deadline sends one request at a
-time. The provider's budget and the client's wait are counted on an elapsed clock that setting the date does not
+time. A provider that can tell how long a line waited may answer it `unavailable` with no work where it waited
+longer than its deadline and the client's grace: a client that keeps the client rules has given that line up. The
+provider counts that wait from its own read of the line or later, on a clock that leaves out the time the machine is
+suspended, so the wait it counts is never longer than the client's; a provider with no such clock sheds no line. The
+provider's budget and the client's wait are counted on an elapsed clock that setting the date does not
 move; the expiry rule alone reads the system clock, once, at the instant the provider's budget starts.
 
 The deadline ends no check: a request that fails a check answers `malformed_request` or `denied` however much of
@@ -469,7 +473,7 @@ source.
   `Recovery`, `Non-applicable when` and `Expires at`, and none appears twice; `Trigger`, `Rejected strategy` and
   `Rejection reason` hold text. The memory has expired when its `Expires at` value is ASCII digits alone naming an
   integer from 1 to 2^53-1, a count of milliseconds since 1970-01-01T00:00:00Z, at or before the instant the
-  provider read the request's line. A summary that fails any of these never counts as expired. The rule applies
+  provider's budget starts. A summary that fails any of these never counts as expired. The rule applies
   before the results are cut at the limit, so an expired memory never takes a place a live one would hold. Read
   answers a stored key as it is, expired or not.
 - **Scan bound.** A provider may bound the records of the binding's memory that one Find reads, and the bound
@@ -482,7 +486,9 @@ source.
   decided once the provider has its result: it reports `complete` where that is before the deadline, unless the
   provider sees its store lost, as the coverage rule gives, and `unavailable` where the budget is spent first. A
   source still searched at the deadline reports `partial` with the
-  `deadline` gap where it read a page and no earlier cause set its gap, and `unavailable` where it read no page.
+  `deadline` gap where it read a page and no earlier cause set its gap, and `unavailable` where it read no page. A
+  Find whose line the provider sheds, as the deadline paragraph gives, answers no results, and each source it would
+  search, one that needs no page included, reports `unavailable`.
 
 ## Read
 
@@ -525,7 +531,7 @@ provider compares, and answers `content` or `changed`:
 | `changed` | `key`, `revision` | the head is current under another key or another revision |
 | `missing` | none | the key was never written, lies outside the memory the binding reaches, was retired, is not served, or leads to a head that answers `missing` above; also when the read of its record returns no row and the look-up once more finds the same record |
 | `denied` | none | the source or Read is outside the binding, the handle is unknown, or no Bind came first |
-| `unavailable` | none | the provider could not answer: the daemon is lost or no longer accepts the binding's project, the deadline ended, a record the binding may see could not be resolved, or a key of the binding's memory leads past the bound on corrections under keys and revisions, whatever the state of its head, or a record that moved at each of the Read's lookups, whatever its visibility |
+| `unavailable` | none | the provider could not answer: the daemon is lost or no longer accepts the binding's project, the deadline ended, the line waited past its deadline and the client's grace and the provider shed it, a record the binding may see could not be resolved, or a key of the binding's memory leads past the bound on corrections under keys and revisions, whatever the state of its head, or a record that moved at each of the Read's lookups, whatever its visibility |
 
 `denied` is decided before any record is read. `unavailable` carries no cause.
 
@@ -598,7 +604,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 
 | Word | Where | What the caller does |
 | --- | --- | --- |
-| `complete` | Find source report | The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there. Each holds of the state the provider searched, with the expiry rule read at the instant the provider read the request's line: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match. |
+| `complete` | Find source report | The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there. Each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match. |
 | `partial` | Find source report | Use the results, knowing that the provider does not vouch that they are a full read's and more may match; see the gap. |
 | `scan_bound` | gap | Accept the partial results; resending the same Find over the same records meets the same bound, and a narrower query helps only where a provider's scan depends on it. A deadline, or a read interrupted behind the bound, may also have ended the work: a `partial` report with no results does not say that nothing matched, and a longer deadline, or resending a bounded number of times, can return what the scan found. |
 | `deadline` | gap | Resend with a longer deadline, or accept the partial results; a `partial` report with no results does not say that nothing matched. |
@@ -619,7 +625,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `malformed_request` | Bind, Find, Read | Fix the request; the same line is refused again. |
 | `directory_unresolved` | Bind | Fix the directory: bind one that resolves to a directory whose real path is UTF-8 and is not the home directory's real path, and whose project root is not the home directory; where the directory did not stand still while Bind resolved it, bind again once it stands still; or bind without the statement, unmapped, under the workspace's own identity. |
 | `reserved_path_present` | Bind | The machine has no process file system at `/proc`: mount it, or map an existing project. |
-| `daemon_unreachable` | Bind | Where no daemon runs, start the daemon, then bind again; where one runs, start no daemon and bind again; retryable. |
+| `daemon_unreachable` | Bind | Where no daemon runs, start the daemon, then bind again; where one runs, start no daemon and bind again; retryable. Where the host command answers the state `unavailable` with the reason `no_data_dir`, starting or binding again does not help until the data root is named as an absolute path, as Deployment says, and the gateway is started anew with it. |
 | `already_bound` | Bind | Use the first binding, or start a new gateway for another. |
 | `daemon_busy` | Bind | Start no daemon: end a gateway that is no longer needed, or bind again later; retryable. |
 | an unknown refusal | Bind, Find, Read | Read it as not retryable. |
@@ -758,7 +764,8 @@ hidden from it in both states changes no word. A record or a key that the bindin
 `read_interrupted` or `unavailable` by its own state, and it answers as an unwritten one: a key of memory the
 binding does not reach, a key whose record is hidden from the binding, and a key never written all answer
 `missing`, equal in every field but the request id, and no outcome tells a caller that a hidden key exists. There
-are five exceptions. One is time: how long the work takes, and so whether the deadline ends it, can depend on such
+are five exceptions. One is time: how long the work takes, and so whether the deadline ends it, or a later line is
+shed for its wait, can depend on such
 records, as the section on timing states. Another is a result of the state a Find searched that is hidden from the
 binding when the answer is made, or corrected by then to a head the binding may not see: it is left out with no
 record in its place, and its source reports `partial` with
@@ -832,11 +839,24 @@ Release 1 pins one build of this product. That build's gateway serves:
   lookup; its gap is `deadline` unless an earlier cause set it, and such an answer is no answer of no match. A
   deadline that ends before a page was read reports `unavailable` for `memory`, and a source denied at the
   binding check keeps `denied`;
+- a gateway that notes when it reads each line of its input and, when it takes a line up that waited since that
+  read longer than its deadline and 250 ms, reads no record for it and answers `unavailable`; every other line has
+  its whole deadline from the instant the gateway takes it up;
 - a record of the class `sensitive` found and read as any other record of the workspace, as the product's own
   explicit search serves it. The provenance of release 1 holds no member for the class: the label is the caution
-  the provider read for the record, and the class adds none. A record of the class `secret` and a record the store
-  marks rejected are hidden. A record of the category `REJECTED_APPROACH` is no rejected record by its category,
-  and the expiry rule applies to the visible records of that category;
+  the provider read for the record, and the class adds none. A record of the class `secret` is hidden, and so is a
+  memory the store marks `rejected`, `contradicted` or `quarantined`. A record of the category `REJECTED_APPROACH`
+  is no rejected record by its category, and the expiry rule applies to the visible records of that category;
+- the marks `rejected`, `contradicted` and `quarantined` are words of this build's store and no rule for another
+  provider. Events of the product, no requests of the contract, set them. Filed through the product's own commit
+  route on a visible memory, `explicit_reject` sets `rejected`, `contradict` sets `contradicted` and `quarantine`
+  sets `quarantined`, and each hides the memory; `mark_stale` keeps it served with the label `outdated`, and
+  `mark_disputed` keeps it served with `disputed`. Where a hiding mark stands in the state a request searches or
+  reads, the memory is no result of a Find and takes no place in one, and the mark sets no gap: a report that would
+  otherwise be `complete` stays `complete`. A Read of its key then answers `missing`, as a key never written does,
+  apart from the exceptions under what no answer reveals. The action `dispute` of the product's explicit memory tools
+  is off unless an integration's allowlist admits it, and files `mark_disputed` or `contradict`, of which the
+  heavier, `contradict`, hides the memory;
 - a commit route that admits a correction only between records of the route's project. The store itself compares
   no scope between a record and its correction, and what keeps a record of another project that a correction leads
   to out of an answer is the daemon's test of the scope at each record that a walk along corrections steps onto;
@@ -911,6 +931,18 @@ Release 1 pins one build of this product. That build's gateway serves:
   or nothing at `/proc/eidnara-workspace`, as the section on Bind states; mapping no directory does not ensure that.
 - A pinned build runs under a data root of its own, never one whose integrations run the installed product.
   Memory under the installed product's data root is reached through the installed product's own gateway.
+  A gateway binds only through the publication of its own data root: that publication must name the setup socket
+  of the gateway's own runtime directory, by the path under which the gateway resolves it. A publication that
+  names another directory's socket, as a copy of a data root holds one while the copied root's daemon runs, is
+  dialed by no Bind, and the Bind answers `daemon_unreachable`. A data root that a gateway and its daemon reach
+  under two different paths is not supported.
+- A launch of a pinned build names its data root as an absolute path; a launch that names none runs under
+  `$HOME/.local/share`, the installed product's root. A value that is set and is no absolute path, the empty value
+  among them, names no data root: the host command's `start`, `stop`, `restart` and `status` answer the state
+  `unavailable`, the reason `no_data_dir` and the remediation `set_data_directory` and name the value on standard
+  error, and a gateway binds no request: each Bind that passes the refusals ahead of it in Bind's table answers
+  `daemon_unreachable`, and its log says so. The answer says nothing of the daemon: one that runs under another root
+  keeps running.
 - A data root is accepted only when every directory on the way to it, and the root itself, is owned by the running
   user or by root and is either not writable by group or other, or sticky, and when none of them is a symbolic
   link: the product opens each without following a link and refuses one it finds there. A data root under a

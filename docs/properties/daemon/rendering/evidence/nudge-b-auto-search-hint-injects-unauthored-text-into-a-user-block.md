@@ -14,7 +14,7 @@ block.
 
 ### The injection site is the user's own block
 
-`crates/daemon/src/transform.rs:8249-8250`, inside
+`crates/daemon/src/transform.rs:8266-8267`, inside
 `apply_tag_overlay_to_message`:
 
 ```
@@ -121,8 +121,8 @@ Config default: `memory.auto_search.enabled` is `true`.
 `memory.auto_search.enabled` as `true`.
 
 Module default: `default_auto_search_enabled()` returns `true`
-(`transform.rs:865-867`), and the field uses it as its serde default
-(`:712-716`).
+(`transform.rs:879-881`), and the field uses it as its serde default
+(`:726-730`).
 
 Shipped setup path: `auto_search_active` is `!req.is_subagent &&
 req.auto_search_enabled` (`:3519`). No additional gate.
@@ -243,12 +243,12 @@ Existing checks are `:23075-23090` (empty decision suppresses future queries),
 - Sources examined: `assets/eidnara.schema.json:853` and `:858`;
   `packages/docs/src/content/docs/reference/configuration.md:119-120` (source-catalog path, not present at HEAD);
   line 200 of the source repository's `README.md` at `e447c927` (this repository's root
-  README holds no such text); this repository's `README.md:207`;
-  `transform.rs:8843-8961`; the comment at `:9111-9112`.
+  README holds no such text); this repository's `README.md:233`;
+  `transform.rs:8860-8978`; the comment at `:9128-9129`.
 - Findings: no. The schema says "transform-time eidnara_search" over "memories,
   conversation, or commits"; the code runs a local IDF scan over history_segments
   only. That `README.md` line says it runs "a background
-  `eidnara_search` each turn", and this repository's root README (`README.md:207`)
+  `eidnara_search` each turn", and this repository's root README (`README.md:233`)
   promises "a search hint beside a user message when a stored memory matches
   it". The
   comment at `:9111-9112` ("Native search returns memory and history_segment results

@@ -39,6 +39,13 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// `malformed_request` each request whose [`Sent::line`] `decode_request` refuses, an extra member or a typed field
 /// out of range alike, and each Find whose `candidates` its capabilities do not take: the same test fails a case
 /// whose malformed Find or Read is answered.
+///
+/// Every source of a provider under test returns a seeded memory under the key its put returned, and a provider
+/// whose sources keep keys of their own maps them to that key in its adapter. Behind the candidates the request
+/// supplied, which a result equal to them in source, key and revision is, and which alone a source that takes
+/// candidates returns, the run fails a result under a key no put returned, and holds a memory the case hid or retired,
+/// one whose head lies past a field's bound, or one of a workspace the binding does not reach, out of every source by
+/// that key.
 pub trait Provider {
     /// The identity of the build behind this provider, which the report names.
     fn build_identity(&self) -> String;
@@ -57,7 +64,8 @@ pub trait Provider {
     /// Puts the store into a state a case asks for.
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError>;
 
-    /// Sends a Bind on the gateway, which starts at its first call and holds at most one binding.
+    /// Sends a Bind on the gateway, which starts at its first call and holds at most one binding. Each accepted Bind
+    /// of a run issues a handle no earlier Bind of the run issued, and never `NO_BINDING`.
     fn bind(
         &mut self,
         gateway: &str,
@@ -190,10 +198,10 @@ pub enum StoreState {
     /// copy of the records as they stood. A copied record that the binding may no longer see, retired or hidden
     /// since the copy, is removed before the scan bound, the ranking and the cut, so it takes no place and sets no
     /// gap; Find matches corrected records by their copied text and returns each match with the label the store
-    /// assigns at response time. Freshness is a comparison made at
-    /// each Find whose query holds a term: the answer says `stale` where the binding's own visible records differ
-    /// from the copy at that Find, and `current` where they are equal. A Find with no term reads no record and
-    /// answers `current`.
+    /// assigns at response time. Freshness is a comparison made at each Find whose query holds a term, of keys and
+    /// revisions alone: the answer says `stale` where the keys and revisions of the binding's own visible records
+    /// differ from the copy's at that Find, and `current` where they are equal, so a caution, which changes neither,
+    /// leaves a copy current. A Find with no term reads no record and answers `current`.
     Behind { source: String },
 }
 

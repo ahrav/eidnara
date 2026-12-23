@@ -47,8 +47,8 @@ impl Default for CaptureWaits {
 
 impl NativeCaptureState {
     /// Releases the reading held for a source that completed.
-    pub(crate) fn forget_reading(&mut self, job_id: &str) {
-        self.readings.forget(job_id);
+    pub(crate) fn forget_reading(&mut self, rowid: i64) {
+        self.readings.forget(rowid);
     }
 
     /// Releases the readings held for the sources of a deleted session.
@@ -362,12 +362,12 @@ impl HandlerCore {
             // Issued work carries its own retry deadline, so a lease lost to a
             // restart is retried after the dispatch backoff, not at once.
             let now = now_ms();
-            let jobs: Vec<(&str, i64)> = plan
+            let jobs: Vec<_> = plan
                 .jobs
                 .iter()
                 .map(|job| {
                     (
-                        job.job_id.as_str(),
+                        job.row(),
                         now.saturating_add(capture_retry_delay_ms(job.attempts)),
                     )
                 })
@@ -378,16 +378,11 @@ impl HandlerCore {
             // source is read from the queue again here, so a source swept
             // or frozen since the claim read the queue is sent to no model.
             match plan.kind {
-                PlanKind::Extraction => {
-                    match work
-                        .store
-                        .begin_memory_capture_attempts(&work.project(), &jobs)
-                    {
-                        Ok(true) => {}
-                        Ok(false) => return respond(json!({"state":"pending"})),
-                        Err(_) => return respond(json!({"state":"store_failed"})),
-                    }
-                }
+                PlanKind::Extraction => match work.store.begin_memory_capture_attempts(&jobs) {
+                    Ok(true) => {}
+                    Ok(false) => return respond(json!({"state":"pending"})),
+                    Err(_) => return respond(json!({"state":"store_failed"})),
+                },
                 PlanKind::Reading | PlanKind::Changes => match work.awaits_extraction(&plan.jobs) {
                     Ok(true) => {}
                     Ok(false) => return respond(json!({"state":"pending"})),
@@ -425,11 +420,11 @@ impl HandlerCore {
             // execution window fits however long preparation waited.
             lease.expires = Instant::now() + LEASE_DURATION;
             // A reading counts as issued once its work is handed out.
-            let (kind, read) = (plan.kind, plan.jobs.first().map(|job| job.job_id.clone()));
+            let (kind, read) = (plan.kind, plan.jobs.first().map(|job| job.rowid));
             lease.plan = Some(plan);
             match (kind, read) {
-                (PlanKind::Reading, Some(job_id)) => state.readings.issue(&job_id),
-                (PlanKind::Changes, Some(job_id)) => state.readings.issue_changes(&job_id),
+                (PlanKind::Reading, Some(rowid)) => state.readings.issue(rowid),
+                (PlanKind::Changes, Some(rowid)) => state.readings.issue_changes(rowid),
                 (PlanKind::Extraction, _) | (_, None) => {}
             }
             guard.retained = true;
@@ -790,8 +785,7 @@ impl CaptureWork {
                 if self
                     .store
                     .fail_memory_capture(
-                        &job.project,
-                        &job.job_id,
+                        job.row(),
                         error,
                         // Every dispatch backs off, cancellation included, so a
                         // claim/cancel loop cannot spin the store.
@@ -824,10 +818,7 @@ impl CaptureWork {
     /// whenever its next attempt is due.
     fn awaits_extraction(&self, jobs: &[CaptureJob]) -> Result<bool, MemoryStoreError> {
         for job in jobs {
-            if !self
-                .store
-                .memory_capture_awaits_extraction(&job.project, &job.job_id)?
-            {
+            if !self.store.memory_capture_awaits_extraction(job.row())? {
                 return Ok(false);
             }
         }
@@ -878,7 +869,7 @@ impl CaptureWork {
                 .lock()
                 .expect("native capture leases mutex")
                 .readings
-                .record(&job.job_id, statements);
+                .record(job.rowid, statements);
         }
         Ok(true)
     }
@@ -916,7 +907,7 @@ impl CaptureWork {
                 .lock()
                 .expect("native capture leases mutex")
                 .readings
-                .settle_changes(&job.job_id, changes);
+                .settle_changes(job.rowid, changes);
         }
         Ok(true)
     }
@@ -940,9 +931,9 @@ impl CaptureWork {
                 .readings
                 .crowded()
         {
-            let queued: std::collections::HashSet<String> = self
+            let queued: std::collections::HashSet<i64> = self
                 .store
-                .queued_memory_capture_ids(&project, &self.binding.harness)
+                .queued_memory_capture_rowids(&project, &self.binding.harness)
                 .map_err(|_| "store_failed")?
                 .into_iter()
                 .collect();
@@ -950,7 +941,7 @@ impl CaptureWork {
                 .lock()
                 .expect("native capture leases mutex")
                 .readings
-                .reclaim(self.reading_queue(), &|job_id| queued.contains(job_id));
+                .reclaim(self.reading_queue(), &|rowid| queued.contains(&rowid));
         }
         let mut unprepared = Vec::new();
         // The frozen plans share one budget, so a busy Kernel writer delays
@@ -1006,12 +997,12 @@ impl CaptureWork {
             let mut state = self.native.lock().expect("native capture leases mutex");
             for job in &unprepared {
                 if !super::states_whole_message(job)
-                    || state.readings.settled(&job.job_id)
+                    || state.readings.settled(job.rowid)
                     // A source that finds no slot is extracted on the
                     // extractor's proposals alone.
                     || !state
                         .readings
-                        .reserve(&job.job_id, queue, &job.session_id)
+                        .reserve(job.rowid, queue, &job.session_id)
                 {
                     continue;
                 }
@@ -1019,7 +1010,7 @@ impl CaptureWork {
                 // So is a message whose reading request would pass the
                 // prompt ceiling.
                 if prompt.len() > MAX_NATIVE_PROMPT_BYTES {
-                    state.readings.record(&job.job_id, Vec::new());
+                    state.readings.record(job.rowid, Vec::new());
                     continue;
                 }
                 let model = self.reading.model.clone().unwrap_or(model);
@@ -1050,7 +1041,7 @@ impl CaptureWork {
                             .lock()
                             .expect("native capture leases mutex")
                             .readings
-                            .awaits_changes(&job.job_id)
+                            .awaits_changes(job.rowid)
                 };
                 for job in unprepared.iter().filter(|job| awaits(job)) {
                     let delivered = super::reading::change_candidates(self.existing_memories(
@@ -1066,7 +1057,7 @@ impl CaptureWork {
                             .lock()
                             .expect("native capture leases mutex")
                             .readings
-                            .settle_changes(&job.job_id, Vec::new());
+                            .settle_changes(job.rowid, Vec::new());
                         continue;
                     }
                     let model = self.reading.model.clone().unwrap_or(model);
@@ -1107,7 +1098,7 @@ impl CaptureWork {
                     // other unusable source consumes, instead of re-selecting
                     // it forever ahead of every later source.
                     self.store
-                        .begin_memory_capture_attempt(&job.project, &job.job_id, now_ms())
+                        .begin_memory_capture_attempt(job.row(), now_ms())
                         .map_err(|_| "store_failed")?;
                     job.attempts += 1;
                     self.failed(std::slice::from_ref(job), "source_too_large", now_ms())?;
@@ -1139,7 +1130,7 @@ impl CaptureWork {
                                 .any(|row| row.id == target && super::reading::can_change(row))
                     };
                     let statements = state.readings.statements(
-                        &job.job_id,
+                        job.rowid,
                         &job.text,
                         self.reading
                             .changes
@@ -1220,12 +1211,53 @@ impl CaptureWork {
                 return self.failed(&plan.jobs, "extraction_failed", now);
             }
         };
+        // One read per submission, so every plan it freezes names one HEAD.
+        let head = observe_head(self.binding.kernel_project.root());
+        let frozen = self.freeze_plans(&plan, &proses, decisions, &head, now)?;
+        // The batch shares one budget, and a plan the budget does not reach is
+        // committed by the next drain's plan window.
+        let budget = Instant::now() + self.plan_commit_budget;
+        for job in frozen {
+            if Instant::now() < budget {
+                self.publish_or_recover(
+                    &job,
+                    job_settlement(settlements, &job),
+                    budget.min(Instant::now() + self.commit_wait),
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Settles the answer's links across the sources that are still queued and
+    /// freezes a plan for each. It holds no gate: a source that leaves the queue
+    /// after it settled gets no plan, and what it took from the others is stored
+    /// nowhere.
+    ///
+    /// Returns the jobs whose plans the store holds, in the order they commit.
+    fn freeze_plans(
+        &self,
+        plan: &NativePlan,
+        proses: &[super::Prose<'_>],
+        decisions: Vec<Result<super::CapturedMessage, &'static str>>,
+        head: &FrozenHead,
+        now: i64,
+    ) -> Result<Vec<CaptureJob>, &'static str> {
         // Each source's memories are settled first, then the batch's
         // contests across sources, and only then is any plan frozen.
         let mut accepted = Vec::new();
         let mut settled = Vec::new();
         let mut reads = Vec::new();
         for (index, (job, decision)) in plan.jobs.iter().zip(decisions).enumerate() {
+            // A source that left the queue since its dispatch, by a deletion or an
+            // expiry, settles nothing: a contest or a replacement it took would be
+            // taken from the others and stored nowhere.
+            if !self
+                .awaits_extraction(std::slice::from_ref(job))
+                .map_err(|_| "store_failed")?
+            {
+                continue;
+            }
             let decision = match decision {
                 Ok(decision) => decision,
                 Err(reason) => {
@@ -1234,7 +1266,8 @@ impl CaptureWork {
                     continue;
                 }
             };
-            let attribution = if super::is_user_source(job) {
+            let user_source = super::is_user_source(job);
+            let attribution = if user_source {
                 USER_STATED
             } else {
                 super::ASSISTANT_REPORTED
@@ -1252,31 +1285,33 @@ impl CaptureWork {
                 decision.memories.into_iter().partition(|memory| {
                     memory.stands_alone && memory.replaces.is_none() && memory.contests.is_empty()
                 });
-            let widened = if super::is_user_source(job)
-                && !super::cite::is_hashed_source_id(&job.message_id)
-            {
+            let widened = if user_source && !super::cite::is_hashed_source_id(&job.message_id) {
                 widen_cut_quotations(prose, &mut proposed, &evidence)
             } else {
                 Vec::new()
             };
-            // The texts the extractor's proposals are stored under. A
+            // The categories and quotations of the extractor's proposals. A
             // memory with one of them takes part in the placing of failure
             // lines, as it does with the readings off; a change that no
             // proposal of the extractor shares its text with takes none.
             let extracted: Vec<(String, String)> = proposed
                 .iter()
                 .filter(|memory| !memory.stands_alone)
-                .map(|memory| {
-                    (
-                        memory.category.clone(),
-                        format!("{attribution}: {}", memory.quote),
-                    )
-                })
+                .map(|memory| (memory.category.clone(), memory.quote.clone()))
                 .collect();
             // The stored text is the attributed quotation, so two facts citing
             // one clause collapse here; the parse-time check saw the model's
             // paraphrases, which can differ.
             let mut memories = collapse_quotations(attribution, proposed);
+            // A quotation of a user source is the user's statement only
+            // under the speaker the collapse joined; any other is stored as
+            // text the user relays ([`super::quotation_attribution`]).
+            if user_source {
+                for memory in &mut memories {
+                    let label = super::quotation_attribution(true, memory.speaker);
+                    memory.content = format!("{label}: {}", memory.quote);
+                }
+            }
             // A user's contest shows whole sentences of the user's message
             // beside the statement, such as a question or a correction in a
             // sentence after a colon. A colon can introduce another
@@ -1286,7 +1321,7 @@ impl CaptureWork {
             // sentence and contests nothing. A fragment of a long message
             // has edges the user did not write, so no quotation of it is
             // known to be whole.
-            if super::is_user_source(job) {
+            if user_source {
                 let fragment = super::cite::is_hashed_source_id(&job.message_id);
                 for memory in &mut memories {
                     // A quotation a reading judged to stand alone that is
@@ -1367,13 +1402,10 @@ impl CaptureWork {
                 super::class_contesting_work(memories, &plan.existing);
             }
         }
-        // One read per submission, so every plan it freezes names one HEAD.
-        let head = observe_head(self.binding.kernel_project.root());
         // The user's setting as it stands at this submission decides for
         // every plan it freezes, whichever session sent the source and
         // whatever this route's settings held when it was bound.
         let pasted_text = self.pasted_text.enabled();
-        let budget = Instant::now() + self.plan_commit_budget;
         // The rows the plans frozen so far replace or retire, in the order
         // they commit. Publication supersedes such a row, so a later
         // source's statement that repeats it names no copy and adds
@@ -1382,6 +1414,7 @@ impl CaptureWork {
         // stay as it is, so a later statement still names it, and
         // publication judges that link as it judges an extractor's.
         let mut changed: Vec<String> = Vec::new();
+        let mut frozen_jobs = Vec::new();
         for (((index, mut job), (quoted, _)), (read, extracted)) in
             accepted.into_iter().zip(settled).zip(reads)
         {
@@ -1408,8 +1441,8 @@ impl CaptureWork {
             // the extractor stores the same text.
             let competes = |memory: &CapturedMemory| {
                 !memory.stands_alone
-                    || extracted.iter().any(|(category, content)| {
-                        *category == memory.category && *content == memory.content
+                    || extracted.iter().any(|(category, quote)| {
+                        *category == memory.category && *quote == memory.quote
                     })
             };
             let mut lined: Vec<CapturedMemory> = quoted
@@ -1495,11 +1528,7 @@ impl CaptureWork {
             };
             let freeze = |output: &PreparedCapture| {
                 let frozen = serde_json::to_string(output).map_err(|_| "output_encoding_failed")?;
-                Ok::<_, &'static str>(self.store.prepare_memory_capture(
-                    &job.project,
-                    &job.job_id,
-                    &frozen,
-                ))
+                Ok::<_, &'static str>(self.store.prepare_memory_capture(job.row(), &frozen))
             };
             // Freezes the plan of one set of the extractor's memories: with
             // the pasted blocks after them, and, when the store refuses that
@@ -1558,23 +1587,13 @@ impl CaptureWork {
                     .map(|plan| plan.memories)
                     .unwrap_or_default();
                 changed.extend(held.iter().flat_map(links));
-                job.prepared = Some(frozen);
                 // The plan's copy of the job predates the dispatch that
                 // produced this output; the backoff counts that dispatch.
                 job.attempts += 1;
-                // The batch shares one budget: every plan is frozen, and a
-                // plan the budget does not reach is committed by the next
-                // drain's plan window.
-                if Instant::now() < budget {
-                    self.publish_or_recover(
-                        &job,
-                        job_settlement(settlements, &job),
-                        budget.min(Instant::now() + self.commit_wait),
-                    )?;
-                }
+                frozen_jobs.push(job);
             }
         }
-        Ok(())
+        Ok(frozen_jobs)
     }
 }
 
@@ -1661,7 +1680,8 @@ pub(super) fn join_read_statements(
             .is_some_and(|target| settled_rows.contains(target))
     };
     for mut statement in read {
-        statement.content = format!("{USER_STATED}: {}", statement.quote);
+        let label = super::quotation_attribution(true, statement.speaker);
+        statement.content = format!("{label}: {}", statement.quote);
         // A change a reading named for the same quotation is the memory of
         // those words: it takes the statement's lead, and the class that
         // holds longer when it only contests, so words both readings named
@@ -1705,10 +1725,12 @@ pub(super) fn join_read_statements(
                 && stored.contests.is_empty()
                 && stored.duplicate_of.is_none()
             {
+                let speaker = super::joined_speaker(stored.speaker, statement.speaker);
+                let label = super::quotation_attribution(true, speaker);
                 let mut judged = CapturedMemory {
-                    content: statement.content,
+                    content: format!("{label}: {}", statement.quote),
                     lifetime: joined_class(stored.lifetime, statement.lifetime),
-                    speaker: super::joined_speaker(stored.speaker, statement.speaker),
+                    speaker,
                     stands_alone: true,
                     lead: statement.lead,
                     ..stored.clone()
