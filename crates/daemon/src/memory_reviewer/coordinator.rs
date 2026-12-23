@@ -441,6 +441,13 @@ impl Coordinator {
                             Err(InvestigationError::Refused(code)) if gone(code) => continue,
                             resolved => resolved?,
                         };
+                    // A linked claim that stands no more as the user's later word is gone as well.
+                    if let Some(evidence_id) = expectation.evidence_id().filter(|_| passes_gone)
+                        && !super::review_cycle::claim_stands(&self.store, evidence_id)
+                            .map_err(|_| InvestigationError::Kernel(RefusalCode::Store))?
+                    {
+                        continue;
+                    }
                     protected.extend(evidence);
                     starting.push(expectation);
                 }

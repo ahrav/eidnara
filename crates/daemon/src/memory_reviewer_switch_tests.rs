@@ -1814,10 +1814,59 @@ async fn a_callers_row_that_reads_as_a_typed_lines_statement_is_no_users_word() 
     assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
 }
 
-/// A review queued on a typed line's claim and on a later message of the user's runs on the message where the claim is gone before the run: gone evidence is passed reference by reference, and the review is shown the message alone. The claim is gone where its statement is retired, with its descriptor retired too or still published. With the claim standing, the same review is shown both.
+/// Records the disposition `event` on the memory `object_id` through the memory route, as a caller that is not capture.
+async fn dispose(rig: &Rig, object_id: &str, event: &str) {
+    let operations = vec![json!({ "op": "disposition", "object_id": object_id, "event": event })];
+    let key = format!("{event} {object_id}");
+    let request =
+        kernel_route_fixtures::commit_request(&rig.project, "s3", &key, operations, Vec::new());
+    let committed = rig
+        .handler
+        .dispatch_value_for_test(test_route(THIRD), request)
+        .await;
+    let committed = memory_auto_delivery_tests::body(committed);
+    assert_eq!(committed["state"]["kind"], "available", "{committed}");
+}
+
+/// A typed line's statement that a caller marked stale is no later word of the user's. The Kernel keeps the approval the statement's admission recorded and serves the statement labeled, so the record alone does not say the statement still stands: marked before the selection, it brings the earlier statement to no review; marked between the selection and the run, the queued review makes no request and changes nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_typed_lines_statement_marked_stale_is_no_later_word_of_the_users() {
+    for queued in [false, true] {
+        let rig =
+            a_later_statement_of(COMMAND_BODY, Some(COMMAND_LINE), COMMAND_LINE, "first").await;
+        let later = memory_id(&rig, &stated(TYPED_LINE)).await;
+        if queued {
+            assert_eq!(select_apart(&rig).await, 1, "the claim queued one review");
+        }
+        dispose(&rig, &later, "mark_stale").await;
+        let (_, visibility, _) = searched(&rig, TYPED_LINE).await.remove(0);
+        assert_eq!(visibility, "labeled", "a stale statement is served labeled");
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let admitted = kernel.preview(deadline, |preview| preview.subject_admission(&later));
+        assert!(
+            admitted
+                .unwrap()
+                .1
+                .is_some_and(|(_, approval)| approval.is_some()),
+            "the admission keeps its approval"
+        );
+        rig.flagged(&[REVISE_CITING_LATER]);
+        assert_eq!(rig.drain().await, usize::from(queued), "queued: {queued}");
+        assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+        let block = rig.block().await;
+        let line = block.lines().find(|line| line.contains(THURSDAY));
+        assert!(
+            line.is_some_and(|line| !line.contains("; contested ")),
+            "{block}"
+        );
+    }
+}
+
+/// A review queued on a typed line's claim and on a later message of the user's runs on the message where the claim is gone before the run: gone evidence is passed reference by reference, and the review is shown the message alone. The claim is gone where its statement is retired, with its descriptor retired too or still published, and where a caller marked the statement stale. With the claim standing, the same review is shown both.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_claim_that_is_gone_leaves_the_review_its_other_later_reference() {
-    for gone in ["standing", "retired", "revoked"] {
+    for gone in ["standing", "retired", "revoked", "stale"] {
         let rig =
             a_later_statement_of(COMMAND_BODY, Some("/release v2"), TYPED_LINE, "first").await;
         let later = memory_id(&rig, &stated(TYPED_LINE)).await;
@@ -1834,6 +1883,7 @@ async fn a_claim_that_is_gone_leaves_the_review_its_other_later_reference() {
             }
             // The statement is retired and its claim is still published.
             "revoked" => retire_memory(&rig, &later),
+            "stale" => dispose(&rig, &later, "mark_stale").await,
             _ => {}
         }
         rig.decides(&[KEEP, KEEP]);

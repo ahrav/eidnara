@@ -942,7 +942,7 @@ pub fn select_and_enqueue(
             let Some(first) = cited_by(statement).into_iter().next() else {
                 continue;
             };
-            // A later statement is the user's later word by its own claim, and its cited block is not linked, where four hold: its label says the user made it, as for the memory under review; capture cited its message's lowest block by the rule `first` ([`crate::memory_capture::cited_by_rule_first`]), as it does for a command's typed line; the cited block is a repository file's, which the reviewer names a message's block only where its record says nobody typed it; and capture admitted the statement on the user's statement record.
+            // A later statement is the user's later word by its own claim, and its cited block is not linked, where four hold: its label says the user made it, as for the memory under review; capture cited its message's lowest block by the rule `first` ([`crate::memory_capture::cited_by_rule_first`]), as it does for a command's typed line; the cited block is a repository file's, which the reviewer names a message's block only where its record says nobody typed it; and capture admitted the statement on the user's statement record, and the Kernel still serves it as approved.
             let stated_by = Writer::of_statement(&statement.payload.summary);
             let evidence_id = if stated_by == Writer::User
                 && crate::memory_capture::cited_by_rule_first(statement)
@@ -1103,7 +1103,7 @@ pub fn select_and_enqueue(
         let cited_sources = starting.len();
         let mut signals = Vec::new();
         for evidence in &candidate.signals {
-            // A claim stood live at this selection's tip and is not read again here; a job that reads it after the store retired it settles on that refusal.
+            // A claim stood live at this selection's tip and is not read again here; a run that opens the review asks again whether it stands (`claim_stands`) and passes one that does not.
             let readable = match candidate.claims.get(evidence) {
                 Some((object_id, _)) => Some(object_id.clone()),
                 None => memory.readable(kernel, evidence, tip, &budget)?,
@@ -1568,16 +1568,39 @@ fn actionable<'a>(
         .collect()
 }
 
-/// Whether capture admitted the memory `object_id` on the user's statement record, which callers of the memory route cannot write: a row that carries the user's label and a capture rationale under any other writer is no statement of the user's.
+/// Whether capture admitted the memory `object_id` on the user's statement record, which callers of the memory route cannot write, and the Kernel still serves it as an approved fact: a row that carries the user's label and a capture rationale under any other writer is no statement of the user's, and one a disposition demoted keeps its approval on record and is served labeled.
 fn approved_statement(
     kernel: &KernelStore,
     object_id: &str,
     budget: &EvalBudget,
 ) -> Result<bool, CycleError> {
-    let (_, admission) = kernel
-        .preview_within_budget(budget, |preview| preview.subject_admission(object_id))
+    let (_, (admission, served)) = kernel
+        .preview_within_budget(budget, |preview| {
+            let served = preview.served_rows_for(&[object_id], None)?;
+            Ok((preview.subject_admission(object_id)?, served))
+        })
         .map_err(CycleError::Kernel)?;
-    Ok(admission.is_some_and(|(_, approval)| approval.is_some()))
+    let served = served.get(object_id);
+    Ok(served.is_some_and(crate::memory_capture::is_approved)
+        && admission.is_some_and(|(_, approval)| approval.is_some()))
+}
+
+/// Whether the later reference `evidence_id` still stands as evidence, asked again after the selection that linked it. Evidence no claim cites is a native source, which the store answers for. A statement's claim, which the selection linked as the user's later word, is asked what the selection asked, since the statement and its command can change after it; a claim that stands no more is evidence that is gone.
+pub(super) fn claim_stands(kernel: &KernelStore, evidence_id: &str) -> Result<bool, CycleError> {
+    let budget = EvalBudget::new(Some(Instant::now() + CYCLE_BUDGET), Arc::default());
+    let read = CycleError::Kernel;
+    let tip = kernel.tip_within_budget(&budget).map_err(read)?;
+    let claims = OccurrenceClass::CanonicalClaims;
+    let claim = kernel.source_descriptor_citing_evidence(claims, evidence_id, tip, &budget);
+    let claim = match claim.map_err(read)? {
+        CitingDescriptor::Uncited => return Ok(true),
+        CitingDescriptor::Retired => return Ok(false),
+        CitingDescriptor::Live(claim) => claim,
+    };
+    let Some(object_id) = decision_of(&claim) else {
+        return Ok(false);
+    };
+    approved_statement(kernel, object_id, &budget)
 }
 
 /// The live decision row of the memory `object_id`; `None` when the store holds none.

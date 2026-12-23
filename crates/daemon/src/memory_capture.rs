@@ -5635,7 +5635,7 @@ fn approved(envelope: &kernel::Envelope<'_>, target: &str) -> Result<bool, kerne
 }
 
 /// Whether explicit search serves the row as approved.
-fn is_approved(row: &kernel::ServedRow) -> bool {
+pub(crate) fn is_approved(row: &kernel::ServedRow) -> bool {
     row.visibility(kernel::Surface::ExplicitSearch) == kernel::SurfaceVisibility::Visible
 }
 
