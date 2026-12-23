@@ -12,10 +12,12 @@ use std::{
     os::fd::OwnedFd,
     os::unix::net::UnixStream as StdUnixStream,
     path::Path,
+    pin::Pin,
     sync::{
         Arc, LazyLock, Mutex, MutexGuard, Weak,
         atomic::{AtomicBool, AtomicU8, Ordering},
     },
+    task::{Context, Poll},
     time::{Duration, Instant as StdInstant},
 };
 
@@ -496,6 +498,8 @@ impl Client {
             writer: tokio::sync::Mutex::new(None),
             bridge: Mutex::new(BridgeJoin::Thread(bridge)),
             bridge_wake,
+            #[cfg(test)]
+            after_reserve: Mutex::new(None),
         });
         // The owner exists before the tasks: until the `Ok` return hands it
         // over, every way out of this function, a drop at either slot await
@@ -504,9 +508,7 @@ impl Client {
             inner: Arc::clone(&inner),
         };
         let writer_inner = Arc::clone(&inner);
-        let writer = tokio::spawn(async move {
-            writer_loop(writer_inner, ring_tx, data_rx, control_rx).await;
-        });
+        let writer = tokio::spawn(writer_loop(writer_inner, ring_tx, data_rx, control_rx));
         let reader_inner = Arc::clone(&inner);
         let reader = tokio::spawn(async move {
             ring_reader_loop(reader_inner, ring_rx).await;
@@ -1223,6 +1225,8 @@ struct Inner {
     /// does not depend on the writer task being polled again to wake the bridge.
     /// `Weak` so the fd still closes with the writer and bridge, not with `Inner`.
     bridge_wake: Weak<OwnedFd>,
+    #[cfg(test)]
+    after_reserve: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Inner {
@@ -1311,10 +1315,6 @@ impl Inner {
                 "cancelled",
                 "request was cancelled",
             ));
-        }
-        // A stream refusal must not hide a gone writer (see `retire_closed_writer`).
-        if !self.closed.load(Ordering::Acquire) && self.data_tx.is_closed() {
-            return Err(self.retire_closed_writer());
         }
         {
             let mut streams = lock_unpoisoned(&self.streams);
@@ -1409,12 +1409,6 @@ impl Inner {
                 "connection generation is retired",
             ));
         }
-        // Ahead of the pending and queued-byte refusals, which a gateway reads as a live connection.
-        if self.data_tx.is_closed() {
-            drop(pending);
-            drop(_admission);
-            return Err(self.retire_closed_writer());
-        }
         if route
             != (RouteHandle {
                 channel: 0,
@@ -1488,16 +1482,25 @@ impl Inner {
                 ));
             }
             Err(mpsc::error::TrySendError::Closed(())) => {
-                // The writer task is gone (its runtime shut down, or it panicked): the generation
-                // retires as on exhausted correlations. `retire` re-enters `admission` and
-                // `pending`, so the guards are released first.
+                // `WriterTask` retires before it closes the queues, so the check above refuses this call.
+                // Only a panicking writer closes them first, while it unwinds; the call then retires
+                // the generation, with the guards released first as on exhausted correlations.
                 drop(frame);
                 drop(correlations);
                 drop(pending);
                 drop(_admission);
-                return Err(self.retire_closed_writer());
+                self.retire("connection_retired");
+                return Err(CallError::local(
+                    SendOutcome::NotSent,
+                    "connection_retired",
+                    "connection generation is retired",
+                ));
             }
         };
+        #[cfg(test)]
+        if let Some(hook) = lock_unpoisoned(&self.after_reserve).take() {
+            hook();
+        }
         pending.insert(
             key,
             PendingState {
@@ -2149,17 +2152,6 @@ impl Inner {
         if let Some(wake) = self.bridge_wake.upgrade() {
             signal_eventfd(&wake);
         }
-    }
-
-    /// A call that finds the writer task gone retires the generation and answers
-    /// `connection_retired`, not sent. The caller holds no guard that `retire` takes.
-    fn retire_closed_writer(&self) -> CallError {
-        self.retire("connection_retired");
-        CallError::local(
-            SendOutcome::NotSent,
-            "connection_retired",
-            "connection generation is retired",
-        )
     }
 
     async fn join_tasks_until(&self, deadline: Instant) -> bool {
@@ -2896,7 +2888,42 @@ struct InFlight {
     completed: oneshot::Receiver<Result<Publication, SendFailure>>,
 }
 
-async fn writer_loop(
+/// The writer's future, whose end retires the generation. `drop` runs ahead of the fields' drops,
+/// so both queues are still open while it waits out an admission between its reserve and its send,
+/// and the retirement settles that call too. It is spawned as it is: a guard inside the loop, or an
+/// `async` block around this value, does not exist yet in a writer dropped before its first poll.
+struct WriterTask {
+    inner: Arc<Inner>,
+    frames: Pin<Box<dyn Future<Output = ()> + Send>>,
+}
+
+impl Future for WriterTask {
+    type Output = ();
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        self.frames.as_mut().poll(cx)
+    }
+}
+
+impl Drop for WriterTask {
+    fn drop(&mut self) {
+        self.inner.retire("connection_retired");
+    }
+}
+
+fn writer_loop(
+    inner: Arc<Inner>,
+    write: RingWriteSender,
+    data_rx: mpsc::Receiver<QueuedFrame>,
+    control_rx: mpsc::Receiver<QueuedFrame>,
+) -> WriterTask {
+    WriterTask {
+        inner: Arc::clone(&inner),
+        frames: Box::pin(write_frames(inner, write, data_rx, control_rx)),
+    }
+}
+
+async fn write_frames(
     inner: Arc<Inner>,
     write: RingWriteSender,
     mut data_rx: mpsc::Receiver<QueuedFrame>,
@@ -4024,6 +4051,7 @@ mod tests {
                 writer: tokio::sync::Mutex::new(None),
                 bridge: Mutex::new(BridgeJoin::Done),
                 bridge_wake: Weak::new(),
+                after_reserve: Mutex::new(None),
             }),
             data_rx,
             control_rx,
@@ -4153,6 +4181,82 @@ mod tests {
         assert_eq!(inner.queue_budget.used(), 0);
     }
 
+    /// The writer task's end by the drop of its future, before its first poll too, retires the generation and
+    /// settles the calls pending at it.
+    #[test]
+    fn the_writers_end_retires_the_generation_and_settles_the_pending_calls() {
+        for (polled, claimed) in [(true, HANDED), (false, QUEUED)] {
+            let (inner, data_rx, control_rx) = test_inner(CLIENT_QUEUED_BYTES);
+            let deadline = Instant::now() + Duration::from_secs(30);
+            let (kind, mut rx) = unary_sender();
+            let (_, publish) = inner
+                .admit(route(1), Vec::new(), false, kind, deadline)
+                .expect("the call is queued");
+            let (write, _writes, _control_writes) = fake_ring_writer();
+            let runtime = writer_runtime();
+            runtime.spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
+            if polled {
+                runtime.block_on(tokio::task::yield_now());
+            }
+            assert_eq!(
+                publish.load(Ordering::Acquire),
+                claimed,
+                "polled={polled}: a polled writer has taken the call's frame"
+            );
+            drop(runtime);
+            assert!(
+                inner.retired.load(Ordering::Acquire),
+                "polled={polled}: the writer's end retires the generation"
+            );
+            let settled = rx
+                .try_recv()
+                .expect("the pending call is settled at once")
+                .expect_err("with an error");
+            assert_eq!(settled.code(), "connection_retired");
+            assert_eq!(settled.outcome(), SendOutcome::NotSent);
+            assert_eq!(inner.queue_budget.used(), 0);
+        }
+    }
+
+    /// A call holds its reserved slot when the writer ends, and sends behind that end.
+    #[test]
+    fn a_writer_that_ends_between_a_calls_reserve_and_its_send_settles_the_call() {
+        let (inner, data_rx, control_rx) = test_inner(CLIENT_QUEUED_BYTES);
+        let (write, _writes, _control_writes) = fake_ring_writer();
+        let runtime = writer_runtime();
+        runtime.spawn(writer_loop(Arc::clone(&inner), write, data_rx, control_rx));
+        let queue = inner.data_tx.clone();
+        let (ending_tx, ending) = std::sync::mpsc::channel();
+        *lock_unpoisoned(&inner.after_reserve) = Some(Box::new(move || {
+            // The drop needs a thread of its own: the retirement waits for the admission this hook runs in.
+            let thread = std::thread::spawn(move || drop(runtime));
+            // A writer that closes its queue without that wait gets the time to; no assertion rests on it.
+            let waited = StdInstant::now();
+            while !queue.is_closed() && waited.elapsed() < Duration::from_millis(250) {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            ending_tx.send(thread).expect("the test waits");
+        }));
+        let (kind, mut rx) = unary_sender();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        inner
+            .admit(route(1), Vec::new(), false, kind, deadline)
+            .expect("the call holds its slot");
+        ending
+            .try_recv()
+            .expect("the hook ran")
+            .join()
+            .expect("the writer's runtime is dropped");
+        assert!(inner.retired.load(Ordering::Acquire));
+        let settled = rx
+            .try_recv()
+            .expect("the call is settled at once")
+            .expect_err("with an error");
+        assert_eq!(settled.code(), "connection_retired");
+        assert_eq!(settled.outcome(), SendOutcome::NotSent);
+        assert_eq!(inner.queue_budget.used(), 0);
+    }
+
     /// The authentication's timeout answers `handshake_timeout`; a wrong proof and every other
     /// authentication error answer `authentication_failed`.
     #[test]
@@ -4179,61 +4283,6 @@ mod tests {
         for error in others {
             assert_eq!(authentication_error(error).code(), "authentication_failed");
         }
-    }
-
-    /// A closed writer channel answers ahead of the stream, pending and queued-byte refusals, which a
-    /// gateway reads as a standing connection, and retires the generation.
-    #[tokio::test]
-    async fn a_closed_writer_channel_answers_ahead_of_every_capacity_refusal() {
-        let deadline = Instant::now() + Duration::from_secs(30);
-        let (streams_full, data_rx, _control_rx) = test_inner(CLIENT_QUEUED_BYTES);
-        *lock_unpoisoned(&streams_full.streams) = CLIENT_MAX_LIVE_STREAMS;
-        drop(data_rx);
-        let error = streams_full
-            .start_stream(route(1), Vec::new(), RequestOptions::default())
-            .expect_err("a closed channel takes no stream");
-        assert_eq!(
-            (error.outcome(), error.code()),
-            (SendOutcome::NotSent, "connection_retired")
-        );
-        assert!(streams_full.retired.load(Ordering::Acquire));
-
-        let (pending_full, data_rx, _control_rx) = test_inner(CLIENT_QUEUED_BYTES);
-        let mut receivers = Vec::new();
-        for corr in 0..CLIENT_MAX_PENDING_REQUESTS as u64 {
-            let (kind, rx) = unary_sender();
-            let publish = Arc::new(AtomicU8::new(QUEUED));
-            let state = PendingState { publish, kind };
-            lock_unpoisoned(&pending_full.pending).insert(PendingKey::new(route(1), corr), state);
-            receivers.push(rx);
-        }
-        drop(data_rx);
-        let (kind, _rx) = unary_sender();
-        let error = pending_full
-            .admit(route(1), Vec::new(), false, kind, deadline)
-            .expect_err("a closed channel takes no frame");
-        assert_eq!(
-            (error.outcome(), error.code()),
-            (SendOutcome::NotSent, "connection_retired")
-        );
-        assert!(pending_full.retired.load(Ordering::Acquire));
-        let settled = receivers[0]
-            .try_recv()
-            .expect("a pending call is settled at once")
-            .expect_err("with an error");
-        assert_eq!(settled.code(), "connection_retired");
-
-        let (bytes_full, data_rx, _control_rx) = test_inner(0);
-        drop(data_rx);
-        let (kind, _rx) = unary_sender();
-        let error = bytes_full
-            .admit(route(1), Vec::new(), false, kind, deadline)
-            .expect_err("a closed channel takes no frame");
-        assert_eq!(
-            (error.outcome(), error.code()),
-            (SendOutcome::NotSent, "connection_retired")
-        );
-        assert!(bytes_full.retired.load(Ordering::Acquire));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -4404,6 +4453,14 @@ mod tests {
         drop(data_rx.recv().await);
         drop(cancel);
         assert_eq!(inner.queue_budget.used(), 0);
+    }
+
+    /// A runtime for the writer alone: it polls only inside `block_on`, and its drop ends the writer.
+    fn writer_runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("writer runtime")
     }
 
     /// A bridge stand-in: the writer's data and control lanes, received by the test.

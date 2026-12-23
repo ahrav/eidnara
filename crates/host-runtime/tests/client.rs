@@ -357,11 +357,11 @@ async fn close_rejects_new_sends() {
     host.shutdown_gracefully().await;
 }
 
-/// A writer channel closed under a live owner ends the generation. The client and its route are made on a runtime
-/// of their own, and that runtime is dropped, which closes the writer's queue while the owner keeps the client; a
-/// queue-full answer here would tell a gateway that the connection still lives.
+/// A writer that ends under a live owner ends the generation. The client and its route are made on a runtime of
+/// their own, and that runtime is dropped, which ends the writer while the owner keeps the client; a queue-full
+/// answer here would tell a gateway that the connection still lives.
 #[tokio::test]
-async fn a_call_after_the_runtime_of_the_clients_tasks_is_dropped_answers_connection_retired() {
+async fn a_call_after_the_runtime_of_the_clients_tasks_is_dropped_answers_client_closed() {
     let host = TestHost::start().await;
     let publication = host.publication_path();
     let (made, bound) = tokio::sync::oneshot::channel();
@@ -387,15 +387,14 @@ async fn a_call_after_the_runtime_of_the_clients_tasks_is_dropped_answers_connec
     let (client, route) = bound
         .await
         .expect("the client thread hands the client over");
-    // The first call meets the closed channel and retires the generation; the next meets the recorded close, which
-    // every call that checks it answers `client_closed`. The gateway reads both as an ended connection.
-    for (call, code) in [("first", "connection_retired"), ("next", "client_closed")] {
+    // The writer retired the generation at its own end, so already the first request meets the recorded close.
+    for call in ["first", "next"] {
         let error = client
             .request(route, call.as_bytes().to_vec(), RequestOptions::default())
             .await
             .expect_err("a client whose writer is gone sends nothing");
         assert_eq!(error.outcome(), SendOutcome::NotSent, "the {call} call");
-        assert_eq!(error.code(), code, "the {call} call");
+        assert_eq!(error.code(), "client_closed", "the {call} call");
     }
     drop(client);
     host.shutdown_gracefully().await;
