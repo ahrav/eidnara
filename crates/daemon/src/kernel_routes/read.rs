@@ -2081,9 +2081,10 @@ mod tests {
     /// A matching page holds a row to the frame by its stored text, as a plain page holds its first row. One admitted
     /// memory whose stored kind brings its text one byte past the frame, which no commit writes, stands behind a
     /// newer memory the surface serves. From the tip, the matching page and the plain page each serve the newer
-    /// memory and say that rows follow; behind it, each fails. A matching page that holds the payload alone to the
-    /// frame reads the kind and serves the row for the publisher to refuse, and one that refuses the row wherever it
-    /// stands fails the page from the tip. With the text at the frame exactly, both pages behind the newer memory
+    /// memory and say that rows follow, and the matching page answers the newer memory's position; read on from
+    /// that answer it fails, as the plain page behind the newer memory does. A matching page that holds the payload alone to the
+    /// frame reads the kind and serves the row for the publisher to refuse, one that refuses the row wherever it
+    /// stands fails the page from the tip, and one that answers the refused row's position reads on past it. With the text at the frame exactly, both pages behind the newer memory
     /// hold the row. Beside it stands a memory with no admission, which the surface hides, whose kind alone passes
     /// the frame and which holds the needle: it fails neither page, where a page that judged each candidate of its
     /// walk would fail on it. That the refused row's decision is not read is held by the order of the read's
@@ -2145,22 +2146,32 @@ mod tests {
             };
             let surface = Surface::ExplicitSearch;
             let budget = EvalBudget::unbounded();
-            // The rows of each page, and whether it says that rows follow.
+            // The rows of each page, and whether it says that rows follow: for the matching page, the position it answers.
             let plain = |before| {
                 newest_page(&store, &project, surface, None, before, &budget)
                     .map(|page| (page.rows.len(), page.truncated))
             };
             let found = |before| {
                 matching_page(&store, &project, surface, None, before, &matching, &budget)
-                    .map(|(page, next)| (page.rows.len(), next.is_some()))
+                    .map(|(page, next)| (page.rows.len(), next))
             };
-            let behind = [plain(newer()), found(newer())];
             if past == 0 {
-                assert_eq!(behind, [Ok((1, false)); 2]);
-            } else {
-                assert_eq!(behind, [Err(KernelError::CorruptCanonicalRow); 2]);
-                assert_eq!([plain(None), found(None)], [Ok((1, true)); 2]);
+                let behind = found(newer()).map(|(rows, next)| (rows, next.is_some()));
+                assert_eq!([plain(newer()), behind], [Ok((1, false)); 2]);
+                continue;
             }
+            assert_eq!(plain(None), Ok((1, true)));
+            let (rows, next) = found(None).unwrap();
+            let next = next.unwrap();
+            assert_eq!(
+                (rows, next.created_commit_seq, next.object_id.as_str()),
+                (1, store.tip().unwrap(), "newer")
+            );
+            let behind = found(Some(next)).map(|(rows, next)| (rows, next.is_some()));
+            assert_eq!(
+                [plain(newer()), behind],
+                [Err(KernelError::CorruptCanonicalRow); 2]
+            );
         }
     }
 
