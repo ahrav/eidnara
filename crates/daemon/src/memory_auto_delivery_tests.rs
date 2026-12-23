@@ -18605,6 +18605,77 @@ async fn a_failed_publication_leaves_the_sources_behind_it_frozen() {
     );
 }
 
+/// A limit shared with the default branch, kept as the order to repair. Two
+/// corrections of one stored statement are leased in one batch, and the
+/// first, queued eight days ago, expires while the extraction is out. The
+/// wire document has the answer store nothing for an expired source and
+/// settle the rest of its batch, so the live correction replaces the
+/// statement. Here the extraction's parse still counts the expired
+/// source's replacement: the live correction is refused for naming the same
+/// statement, is charged a failure and waits to be extracted again.
+#[tokio::test]
+#[ignore = "limit: an expired correction still refuses a live correction of the same statement in its batch"]
+async fn a_live_correction_is_settled_beside_an_expired_one_of_its_batch() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [("m1", "user", THURSDAY)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let wednesday = "We moved the release cut from Thursday to Wednesday.";
+    enqueue_ago(&store, &project, ("pi", "s2", "m2"), TUESDAY, 8 * DAY_MS);
+    let live = enqueue(&handler, THIRD, "s3", &[("m3", "user", wednesday)]).await;
+    let (work, prompt) = issue(&handler, THIRD, "s3").await;
+    assert_eq!(prompt_texts(&prompt), [TUESDAY, wednesday]);
+    // The first enqueue prunes; the second, later by the store's clock,
+    // expires what is over age.
+    enqueue_ago(
+        &store,
+        &project,
+        ("opencode", "s4", "m4"),
+        PNPM,
+        90 * 60_000,
+    );
+    enqueue_ago(&store, &project, ("opencode", "s4", "m5"), HUGO, 0);
+    let offered = prompt["existing_memories"].as_array().unwrap();
+    let day = ids_of(offered, &[&stated(THURSDAY)]);
+    let decisions: Vec<Value> = prompt["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|message| {
+            json!({"message_id": message["id"], "memories": [{
+                "category": "PROJECT_RULES",
+                "content": "A project fact.",
+                "quote": message["text"],
+                "speaker": "user",
+                "lifetime": "lasting",
+                "replaces": day[0],
+            }]})
+        })
+        .collect();
+    let submission = json!({
+        "method": "memory.capture.submit",
+        "session_id": "s3",
+        "lease": work["lease"],
+        "model": work["model"],
+        "output": json!({"version": 1, "decisions": decisions}).to_string(),
+    });
+    let answered = body(
+        handler
+            .handle_native_capture_submit(test_route(THIRD), &submission)
+            .await,
+    );
+    assert_eq!(answered["state"], "processed", "{answered}");
+    assert_eq!(
+        job_outcome(&store, &live[0]),
+        (true, 1, 0, None),
+        "the live correction commits"
+    );
+    assert_eq!(
+        explicit_search(&handler, (FIRST, "s1"), &project).await,
+        [(stated(wednesday), "visible".to_string())],
+        "the live correction replaces the statement"
+    );
+}
+
 /// Creates `trigger` in the store's file through a connection of the test's
 /// own.
 fn plant_trigger(store: &MemoryStore, trigger: &str) {
