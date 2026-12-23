@@ -178,10 +178,10 @@ async fn bound_gateway() -> BoundGateway {
 
 /// Starts `peers` stopped peers, and returns them with the count of ended connections before them. The count is the
 /// same once they stand stopped: the teardown of none has completed as the watch begins. A peer whose writer has
-/// retired and whose teardown still runs is not counted yet, and the rule retires no writer ahead of the bound, so a
-/// start is taken only where the count is read within half the bound of the peers' stop: until then each holds the
-/// answers it left unread. A pause of the machine there can lose one of two peers, or any peer that has yet to be
-/// answered; that start is made again.
+/// retired and whose teardown still runs is not counted yet. The rule retires no writer until its oldest frame has
+/// stood for the bound, so a start is taken only where the count is read within half the bound of the peers' stop;
+/// the other half is for the age that frame had at the stop, a moment for a peer that read until then. A pause of the
+/// machine there can lose one of two peers, or any peer that has yet to be answered; that start is made again.
 async fn stopped_peers(
     fixture: &FixtureProcess,
     writer: &host_runtime::Client,
@@ -201,10 +201,11 @@ async fn stopped_peers(
             && after == before
             && stood.is_some_and(|stood| stood < STALL_BOUND / 2)
         {
+            eprintln!("start {start} is taken: the count was read {stood:?} behind the stop");
             return (stopped, before);
         }
         eprintln!(
-            "start {start} lost a peer: stopped for {stood:?} (None where one read no answer), ended connections {before}, then {after}"
+            "start {start} is not taken: stopped for {stood:?} (None where a peer read no answer), ended connections {before}, then {after}"
         );
         // The next start's count begins behind the dropped peers' ends; a peer that never connected adds none.
         let _ = tokio::time::timeout(Duration::from_secs(10), async {
@@ -214,7 +215,7 @@ async fn stopped_peers(
         })
         .await;
     }
-    panic!("in each of three starts a peer was lost before the watch began");
+    panic!("in each of three starts a peer was lost, or may have been, before the watch began");
 }
 
 /// A gateway bound to a workspace of one small record is asked every quarter second while a peer client of the
