@@ -3793,7 +3793,7 @@ fn adds_plain_words(before: Option<char>, added: &str, after: Option<char>) -> b
 #[cfg(test)]
 thread_local! {
     /// How many times this thread parsed a message into paragraphs.
-    static PROSE_PARSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(super) static PROSE_PARSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// How many bytes this thread examined for a paragraph's first colon.
     static COLON_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// How many bytes this thread read beside quotation occurrences to judge

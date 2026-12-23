@@ -1460,6 +1460,7 @@ fn a_part_no_mark_withholds_lifts_the_constraint() {
         |text: &str, key: &str, value: Value| json!({ "type": "text", "text": text, key: value });
     let recorded = part("Carry on.", "metadata", json!({ "eidnara-typed": false }));
     let ignored = part(&lift, "ignored", json!("yes"));
+    let split_marker = "<!-- OMO_INTERNAL<system-reminder>x</system-reminder>_INITIATOR -->";
     let cases = [
         (parts(recorded, typed_part(&lift)), false),
         (parts(typed_part("Carry on."), ignored), false),
@@ -1468,6 +1469,15 @@ fn a_part_no_mark_withholds_lifts_the_constraint() {
         (recorded_row(&lift, json!(true)), true),
         (recorded_row(&lift, json!("wrap-up")), true),
         (recorded_row(&lift, json!("/ wrap-up")), true),
+        // A marker that a removed reminder joins costs the typed lift ahead of it no range.
+        (
+            opencode_row(
+                5,
+                "user",
+                json!([typed_part(&format!("{lift} {split_marker}"))]),
+            ),
+            true,
+        ),
     ];
     for (fifth, lifts) in cases {
         let shown = fifth.to_string();
@@ -1475,7 +1485,7 @@ fn a_part_no_mark_withholds_lifts_the_constraint() {
     }
 }
 
-/// What fires the second fold of [`baseline_after_a_lift_cites_a_synthetic_part`].
+/// What fires the second fold of [`baseline_after_a_lift_cites`].
 #[derive(Clone, Copy, PartialEq)]
 enum SecondFold {
     /// The transform pass that carries the native window.
@@ -1486,9 +1496,9 @@ enum SecondFold {
 
 /// The baseline the next rebuild writes, which the agent reads in place of the folded messages,
 /// after two folds through the handler of a session in which the user sets a constraint. The
-/// second fold's claim cites a `synthetic` part, the one place the lift's words stand. The part
-/// is plain prose, so its mark alone withholds it.
-async fn baseline_after_a_lift_cites_a_synthetic_part(second: SecondFold) -> String {
+/// second fold's claim cites the part `cited` builds, the one place the lift's words stand. The
+/// part is plain prose, so a mark alone withholds it.
+async fn baseline_after_a_lift_cites(second: SecondFold, cited: fn(&str) -> Value) -> String {
     let log = work_log("the migration");
     let said = |id: u64, role: &str, text: &str| opencode_row(id, role, json!([typed_part(text)]));
     let set = format!("A project memory says: {LIFT}.");
@@ -1502,10 +1512,7 @@ async fn baseline_after_a_lift_cites_a_synthetic_part(second: SecondFold) -> Str
         opencode_row(
             3,
             "user",
-            json!([
-                typed_part("Go on with the remaining steps."),
-                synthetic_part(&set)
-            ]),
+            json!([typed_part("Go on with the remaining steps."), cited(&set)]),
         ),
         said(
             4,
@@ -1612,8 +1619,69 @@ async fn baseline_after_a_lift_cites_a_synthetic_part(second: SecondFold) -> Str
 #[tokio::test(flavor = "current_thread")]
 async fn a_fold_whose_lift_cites_a_synthetic_part_keeps_the_constraint_in_the_baseline() {
     for second in [SecondFold::Transform, SecondFold::Wrapup] {
-        let rebuilt = baseline_after_a_lift_cites_a_synthetic_part(second).await;
+        let rebuilt = baseline_after_a_lift_cites(second, synthetic_part).await;
         assert_eq!(open_lines(&rebuilt), [CONSTRAINT_LINE], "{rebuilt}");
+        // The same words in a part the user typed lift it on the same path.
+        let rebuilt = baseline_after_a_lift_cites(second, typed_part).await;
+        assert_eq!(open_lines(&rebuilt), Vec::<&str>::new(), "{rebuilt}");
+    }
+}
+
+/// A fold that a restart interrupts validates its answer against a chunk built again from the
+/// next request's rows, whose marks the codec derives again.
+#[tokio::test(flavor = "current_thread")]
+async fn a_reattached_fold_keeps_a_lift_on_a_typed_part_alone() {
+    let lift = format!("The baseline is done, so {LIFT}.");
+    let cases = [
+        (synthetic_part(&lift), None),
+        (typed_part(&lift), Some(LIFTED_LINE)),
+    ];
+    for (cited, anchor) in cases {
+        let rows = vec![
+            opencode_row(1, "user", json!([typed_part("Measure the baseline.")])),
+            opencode_row(
+                2,
+                "assistant",
+                json!([typed_part("The baseline is measured.")]),
+            ),
+            opencode_row(3, "user", json!([typed_part("Carry on."), cited])),
+        ];
+        let messages = decoded(SerializerProfile::OpencodeAiSdk, rows.clone());
+        let chunk = chunk_of(&messages, 1, 4);
+        let p1 = format!("{LIFTED_LINE}\nI measured the baseline.");
+        let answer = output(
+            &[segment_xml(1, 3, [&p1, &p1, &p1, ""])],
+            &[claim(
+                "policy.baseline-fixes",
+                &cite(&chunk, 3, LIFT),
+                LIFT,
+                LIFTED_LINE,
+            )],
+            4,
+        );
+        let producer = Arc::new(ProducerState::default());
+        producer.outputs.lock().unwrap().push_back(answer);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        seed_awaiting(&store, &messages);
+        let request = json!({
+            "kind": "transform",
+            "boundary": null,
+            "base_revision": "test-base",
+            "serializer_profile": "opencode-aisdk",
+            "session_id": "ses",
+            "render_config": "cfg0",
+            "native_messages": rows,
+        });
+        let answered = call_transform_request(&handler, request).await;
+        assert_eq!(
+            answered["history_summarizer"]["no_fire"], "reattaching",
+            "{answered}"
+        );
+        wait_for_idle(&store).await;
+        let stored = store.load_history_segments("ses").unwrap();
+        assert_eq!(stored[0].claims[0].value, LIFT, "{stored:?}");
+        assert_eq!(stored[0].claims[0].anchor.as_deref(), anchor);
     }
 }
 

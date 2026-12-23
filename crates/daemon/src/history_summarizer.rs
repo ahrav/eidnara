@@ -2561,6 +2561,11 @@ fn publish_output_from_awaiting(
     let publishing_row_version =
         persist_history_summarizer_state(store, session_id, publishing.clone())?;
     let predicate = publish_predicate(&publishing)?;
+    // A retained publication validates no claim again, so its table leaves the lift ranges out: a block of many short prose runs would take it past the store's text bound.
+    let mut retained_aliases = validation_chunk.aliases.clone();
+    for alias in &mut retained_aliases.aliases {
+        alias.user_text.clear();
+    }
     let decision = memory_reviewer_decision_before_publish(MemoryReviewerDecisionRequest {
         store,
         session_id,
@@ -2573,7 +2578,7 @@ fn publish_output_from_awaiting(
             validated_json: serde_json::to_string(&validated).map_err(|error| {
                 HistorySummarizerStateError::Store(MemoryStoreError::Serde(error.to_string()))
             })?,
-            aliases_json: serde_json::to_string(&validation_chunk.aliases).map_err(|error| {
+            aliases_json: serde_json::to_string(&retained_aliases).map_err(|error| {
                 HistorySummarizerStateError::Store(MemoryStoreError::Serde(error.to_string()))
             })?,
             chunk_transcript: chunk_transcript.to_string(),

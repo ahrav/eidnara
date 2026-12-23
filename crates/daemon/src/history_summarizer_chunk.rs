@@ -1402,7 +1402,7 @@ pub const ALIAS_CLOSE: char = '\u{bb}';
 pub(crate) const ALIAS_LEAD_BYTE: u8 = ALIAS_OPEN.encode_utf8(&mut [0; 4]).as_bytes()[0];
 const _: () = assert!(ALIAS_CLOSE.encode_utf8(&mut [0; 4]).as_bytes()[0] == ALIAS_LEAD_BYTE);
 /// What a native marker bracket becomes in presented text: a plain double quote, which cannot open a marker.
-const ALIAS_ESCAPE: &str = "\"";
+pub(crate) const ALIAS_ESCAPE: &str = "\"";
 
 pub(crate) fn escape_markers(text: &str) -> Option<String> {
     text.as_bytes()

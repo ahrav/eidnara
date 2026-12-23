@@ -103,7 +103,8 @@ pub struct MessageOrigin {
 }
 
 /// One conversation message in CK wire form. Serialization walks the typed fields, so
-/// unknown envelope fields are discarded on decode and every edit reaches the wire.
+/// unknown envelope fields are discarded on decode and every edit but one of
+/// [`WireBlock::not_typed`] reaches the wire.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WireMessage {
     pub role: String,
@@ -167,7 +168,7 @@ pub struct WireBlock {
     kind: BlockKind,
     #[serde(default, skip_serializing_if = "ProviderExtras::is_empty")]
     pub provider_extras: ProviderExtras,
-    /// The adapter's native row says the user did not type this block's text. The codec that decodes the row sets it. It is never serialized and takes no part in equality, so a block built or decoded from JSON reads as unmarked.
+    /// The adapter's native row carries a mark that keeps this block's text from being read as words the user typed. The codec that decodes the row sets it. It is never serialized and takes no part in equality, so a block built or decoded from JSON is unmarked, and its text can be read as the user's.
     #[serde(skip)]
     pub not_typed: bool,
 }
@@ -1005,7 +1006,7 @@ impl MemoryStore {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PendingPublication {
     pub validated_json: String,
-    /// The frozen alias table the accepted facts cite, as the daemon serializes it; the reservation's subject is rebuilt from it.
+    /// The frozen alias table the accepted facts cite, as the daemon serializes it with every `user_text` empty; the reservation's subject is rebuilt from it.
     pub aliases_json: String,
     pub chunk_transcript: String,
     pub boundary_dates: BTreeMap<String, String>,

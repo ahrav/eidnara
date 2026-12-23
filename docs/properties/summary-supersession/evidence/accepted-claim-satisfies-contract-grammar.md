@@ -63,23 +63,31 @@ The codec that derives the window sets `not_typed` on a decoded block whose
 native part or row carries one of the marks memory capture's source adapters
 read, through the helpers of `crates/daemon/src/harness_sources.rs` those
 adapters call: `own_text` and `opencode_not_typed` for OpenCode,
-`pi_not_typed` for Pi. A Pi row without `userTyped` is unmarked; that holds
-for an `{id, message}` row too, which gives capture no source for want of a
-`type`, so its text may lift. The member is `#[serde(skip)]` and the block's
-equality leaves it out, so its JSON, hashes, and stored fingerprints stay,
-and a block decoded from JSON is unmarked.
+`pi_not_typed` for Pi. The OpenCode record on one of a user message's own text
+parts marks each of its text parts; a part with `ignored: true` decodes to an
+opaque block, which has no range. A Pi row without `userTyped` is unmarked;
+that holds for an `{id, message}` row too, which gives capture no source for
+want of a `type`, so its text may lift. The member is `#[serde(skip)]` and
+the block's equality leaves it out, so its JSON, hashes, and stored
+fingerprints stay, and a block decoded from JSON is unmarked.
 
 `crates/daemon/src/memory_capture.rs::Prose::user_prose` gives the prose
 ranges of the native text, and capture's `quotes_user_written_text` reads
 the same function. `chunk_text::presented_prose` maps them through the
 cleaning, the normalization, and the marker escape in one pass, and gives no
-range for a text whose presented length it does not reproduce. The fold
-applies none of capture's rules for a statement. The reading has a limit of
-the layout: in the one text Pi sends for `/eidnara-aug`, where the typed
-prompt opens a code fence and never closes it, a bare fence line inside the
-block ends that fence, so a lift's words behind it read as prose and lift the
-constraint, and capture's `quotes_user_written_text` reads the layout the same
-way.
+range for a text whose presented length it does not reproduce. A block of more
+than 1 MiB of native text is not parsed and has no range, since the layout
+asks for scratch by the line. The fold
+applies none of capture's rules for a statement. The reading has two limits of
+the layout, and capture's `quotes_user_written_text` reads the layout the same
+way. Set text can still lift: in the one text Pi sends for `/eidnara-aug`, a
+code fence the typed prompt never closes ends at a line inside the block that
+is nothing but a run of the same character at least as long, and a tag pair the
+prompt opens runs to the last line that closes its name, also where that line
+stands inside the block; a lift's words behind that line read as prose. And
+typed text can be withheld: a file Pi wrapped whose tag pair ends early at a
+closing line that joins another opening, with an unclosed fence behind it,
+withholds the prompt typed behind the wrapper.
 
 `crates/daemon/src/history_summarizer_validate.rs::parse_claims` unescapes
 each child element before the checks, so the bounds count unescaped bytes.
@@ -98,10 +106,12 @@ a_lift_claim_takes_its_words_from_the_users_text_of_a_part_that_presents_other_t
 a_lift_claim_that_cites_text_a_harness_set_into_the_users_message_retires_nothing,
 a_part_no_mark_withholds_lifts_the_constraint,
 a_lift_typed_behind_a_wrapped_file_that_leaves_a_fence_open_retires_nothing,
-a_fold_whose_lift_cites_a_synthetic_part_keeps_the_constraint_in_the_baseline}`,
+a_fold_whose_lift_cites_a_synthetic_part_keeps_the_constraint_in_the_baseline,
+a_reattached_fold_keeps_a_lift_on_a_typed_part_alone}`,
 `crates/daemon/src/codec/mod.rs::tests::a_block_nobody_typed_is_marked_and_keeps_its_bytes_and_hash`,
 `crates/daemon/src/chunk_text.rs::tests::{the_users_words_are_the_prose_outside_the_layouts_filled_runs,
-the_ranges_hold_each_word_of_the_prose_and_no_other}`,
+the_ranges_hold_each_word_of_the_prose_and_no_other,
+a_block_over_the_native_text_bound_has_no_range}`,
 and `crates/daemon/src/history_summarizer_chunk.rs::digest_chunk_tests::{a_part_is_marked_user_only_when_it_renders_a_user_messages_text,
 a_pi_row_is_marked_user_only_when_it_is_a_user_message,
 an_opencode_part_with_a_marker_kind_is_not_user_text}`.
