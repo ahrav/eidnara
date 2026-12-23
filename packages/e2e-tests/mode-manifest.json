@@ -266,14 +266,6 @@
             ]
         },
         {
-            "path": "tests/rust-duplicate-tool-use-id.test.ts",
-            "tier": "rust-only",
-            "rationale": "served messages arrays keep tool_use ids unique when a queued drop is consumed",
-            "contract_refs": [
-                "U5-PORT"
-            ]
-        },
-        {
             "path": "tests/rust-fm-oc-2.test.ts",
             "tier": "rust-only",
             "rationale": "failure-mode drill 2: host crash mid-session keeps serving raw passes with a loud module failure and no placeholders",

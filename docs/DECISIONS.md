@@ -482,6 +482,34 @@ repository, on the evaluation host.
   `a_session_review_brings_no_rejected_rule_back` in `crates/daemon/src/memory_reviewer_switch_tests.rs`. CI runs them;
   this host compiled nothing.
 
+### D29. An agent's drop of a user's text is refused
+
+- State: in force from the pull request that lands this entry.
+- Choice: `eidnara_reduce` takes no text of a user's message out of the model's view. A request to do so applies
+  nothing. The next full pass that Eidnara folds, with the message in its window, takes the request out of the queue
+  when it commits. A pass under the harness's own compaction, or one that waits for a pending rewrite, serves the
+  message and leaves the request where it is. The rule covers all text of a message that is not the assistant's, so a
+  pasted log and a file OpenCode attaches as text stay too. The preparation of a fold does not count a refused request
+  as room to be won. The guidance no longer calls a large pasted block fair to mark, and asks the agent not to mark an
+  answer the user gave to a question tool.
+- Reason: a tag names a whole text block, and a paste often shares its block with the user's own instruction. In a
+  development set of 534 user turns, 16 have 40 lines or more; in 8 of those a paste stands beside the user's request,
+  and in 6 of the 8 no fence or tag marks all of it. A cut of the marked part alone would have to refuse in most of
+  these turns, and a fence can hold what the user wrote. What a tool read or ran can mostly be had again from the tool.
+  The transcript keeps the user's words, and the model, which no longer sees them, would have to ask for them.
+- Known limits: the refusal is about an agent's request alone. The strip of host reminders, which goes by their
+  spelling and is on by default, terse text compression where it is on, and a drop seeded through state sync can still
+  change the text a user's message is served with. An answer the user typed into the host's question tool is a tool
+  result: a drop of it still applies, and the selection by age and at an emergency can take it too, although only the
+  user could give it again. A drop an earlier version froze stays dropped until a fold. The tool's answer says that user
+  text is not eligible and does not name the tags it covers, since a tag row holds one kind for both sides' text. The
+  reminders' count of tokens still to reduce includes tagged text of the user and of the assistant, so a large paste can
+  bring a reminder of room that cannot be won.
+- Evidence: the tests `an_agent_drop_of_user_text_is_refused_and_leaves_the_queue`,
+  `absent_target_pending_row_survives_subset_pass` and
+  `a_held_remainder_rides_a_fresh_drop_of_assistant_text_and_no_refused_one` in `crates/daemon/src/transform.rs`, and
+  `late_drops_of_user_text_do_not_put_a_fold_off` in `crates/daemon/src/lib.rs`.
+
 ### D30. A line that OpenCode wrote in the user's place stays in the request
 
 - State: in force from the pull request that lands owner-queue row 193.

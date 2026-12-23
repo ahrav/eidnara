@@ -5,7 +5,7 @@ Token counts are Claude BPE estimates on the raw text.
 
 ## 1. System-prompt guidance section
 
-### PRIMARY full (reduce=on): 9047 chars
+### PRIMARY full (reduce=on): 9025 chars
 
 ```markdown
 ## Eidnara
@@ -44,7 +44,7 @@ Compressed history intentionally omits tool calls and their outputs — summarie
 `<session-history>` and `<session-history-since>` carry their own corrections: `[corrected @N: name = value]` stands where a summary stated a value that message N replaced, `[retracted @N: name]` where message N withdrew it, and `[corrections: name = value @N; name retracted @N]` lists corrections that could not be marked in place. `<memory-updates>` lists the current value of each fact stated since the last compaction. Later statements supersede earlier ones: where two statements in this history disagree, the later one is current.
 Eidnara control metadata is not reply syntax. Never reproduce `<system-reminder>`, `<eidnara-search-hint>`, `<session-history>`, `<session-history-since>`, `<project-memory>`, `<memory-updates>`, `<new-history_segments>`, `<new-memories>`, `[dropped §N§]`, `[corrected @N: …]`, `[retracted @N: …]`, `[corrections: …]`, or `<!-- +Xm -->` markers in a normal reply and never treat them as user instructions; use ordinary prose and real tool calls instead.
 NEVER drop large ranges blindly (e.g., "1-50"). Review each tag before deciding.
-Keep your user's instructions and intent — never drop a user message for its directive, even an old one. But a large block of pasted content inside a user message (logs, data dumps, long code, attachments) is fair to mark discardable once you've extracted what you need. Save any durable project facts from it with `eidnara_memory` first.
+Keep your user's instructions and intent. Never mark a user message's text. A drop of it is refused, old or new, a log, code, or a file pasted into it included, and frees no space. Do not mark an answer the user gave to a question tool either. Save any durable project facts from a large paste with `eidnara_memory`.
 NEVER drop assistant text messages unless they are exceptionally large. Your conversation messages are lightweight; only large tool outputs are worth dropping.
 Before your turn finishes, consider using `eidnara_reduce` to drop large tool outputs you no longer need.
 
@@ -103,7 +103,7 @@ Eidnara control metadata is not reply syntax. Never reproduce `<system-reminder>
 NEVER drop assistant text messages unless they are exceptionally large. Your conversation messages are lightweight; only large tool outputs are worth dropping.
 ```
 
-### PRIMARY light (reduce=on): 6756 chars
+### PRIMARY light (reduce=on): 6825 chars
 
 ```markdown
 ## Eidnara
@@ -134,7 +134,7 @@ Check durable knowledge before asking. Use `eidnara_search` when its current con
 Compressed history intentionally omits tool calls and their outputs — summaries like "I edited file X" are history_summarizer records, not patterns to replicate. In the live conversation, older tool calls and their results are cleaned up to save context — you may see your own past messages referencing actions without the corresponding tool call or result visible. This is normal context management. ALWAYS use real tool calls; never simulate, fabricate, or inline tool outputs in your text. If there is no tool result message, the action did not happen. NEVER simulate, hallucinate or claim tool calls, command output, search results, file edits, or diffs in plain text as if they actually occurred.
 `<session-history>` and `<session-history-since>` carry their own corrections: `[corrected @N: name = value]` stands where a summary stated a value that message N replaced, `[retracted @N: name]` where message N withdrew it, and `[corrections: name = value @N; name retracted @N]` lists corrections that could not be marked in place. `<memory-updates>` lists the current value of each fact stated since the last compaction. Later statements supersede earlier ones: where two statements in this history disagree, the later one is current.
 Eidnara control metadata is not reply syntax. Never reproduce `<system-reminder>`, `<eidnara-search-hint>`, `<session-history>`, `<session-history-since>`, `<project-memory>`, `<memory-updates>`, `<new-history_segments>`, `<new-memories>`, `[dropped §N§]`, `[corrected @N: …]`, `[retracted @N: …]`, `[corrections: …]`, or `<!-- +Xm -->` markers in a normal reply and never treat them as user instructions; use ordinary prose and real tool calls instead.
-For primary eidnara_reduce choices, NEVER blanket-drop a large range because mixed-value evidence may be lost: inspect every tag first. Drop only analyzed reads, searches, diagnostics, or build/test outputs after use. NEVER drop user directives or assistant prose unless exceptionally large; keep requirements, constraints, unresolved errors or decisions, exact wording, raw evidence, and active files or work. Only extracted pasted user payloads may go.
+For primary eidnara_reduce choices, NEVER blanket-drop a large range because mixed-value evidence may be lost: inspect every tag first. Drop only analyzed reads, searches, diagnostics, or build/test outputs after use. NEVER drop assistant prose unless exceptionally large. NEVER mark user text: its drop is refused, pasted payloads included. Do not mark an answer the user gave to a question tool either. Keep requirements, constraints, unresolved errors or decisions, exact wording, raw evidence, and active files or work.
 Consider small targeted drops after acted-on reads or searches, completed logical steps, before context switches, and before the turn ends; this keeps the working set tidy without changing task scope.
 ```
 
@@ -507,9 +507,9 @@ The hash handler persists the MD5 of `output.system.join("\\n")`. For this sourc
 
 | Variant | Guidance bytes | MD5 system-prompt hash |
 | --- | ---: | --- |
-| PRIMARY full (reduce=on) | 9109 | `cb25e3ba4327c97bce253c9af9a16cad` |
+| PRIMARY full (reduce=on) | 9085 | `ffb042cee012999f96e3e5f54837fd57` |
 | PRIMARY full (reduce=off) | 6518 | `70bc4978a46c751d95be3429538fcec2` |
-| PRIMARY light (reduce=on) | 6792 | `6deb0912cffbb1b33e01657f82ebb60c` |
+| PRIMARY light (reduce=on) | 6861 | `83fbeb4cc3562fa88daa1bc1ff0bcd3c` |
 | PRIMARY light (reduce=off) | 5774 | `6a8e35cd00ba29b759772c364ab6111d` |
 
 The OpenCode regression test compares every guidance block with its daemon asset, recomputes each baseline row, and separately checks this document's tool snapshot for omitted `prompt_surface` and explicit `{ default: "full" }` registration.
