@@ -175,11 +175,11 @@ model, and a verified copy of the harness it runs model calls with.
 
 The gateway of the [portable contract](docs/portable-contract.md), `eidnara-host gateway`, connects to a daemon that
 runs and never starts one. On a machine where a harness runs the product, let the harness make the first start. A
-daemon started by hand with no harness, as `eidnara daemon start` starts one, leaves a later harness session on the
-managed connection, the connection file under `$XDG_DATA_HOME/eidnara`, with the product off until that daemon is
-stopped; this is how the current release behaves. A running daemon keeps the harness closures it started with: a
-session of the other harness, with the same credentials and AWS source, joins it with the product on, and that
-harness's daemon-side model calls stay off until the daemon is stopped and a session of that harness starts it.
+running daemon keeps the harness closures it started with, and a daemon started by hand, as `eidnara daemon start`
+starts one, holds none. A later session of a harness the daemon does not hold, with the same credentials and AWS
+source, joins it with the product on, and that harness's daemon-side model calls stay off until the daemon is
+stopped and a session of that harness starts it. A session with other credentials or another AWS source is refused
+with `harness_unavailable` and runs with the product off until the daemon is stopped.
 
 What a fresh install does:
 

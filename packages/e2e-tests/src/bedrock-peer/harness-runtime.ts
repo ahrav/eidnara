@@ -14,6 +14,7 @@ import {
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import lock from "../../../../release/production-inputs.lock.json";
+import { realDirectory, requireTrustedAncestors } from "../atomic-publish";
 import type { BedrockCredentials } from "./sigv4";
 
 const REPO_ROOT = join(import.meta.dir, "../../../..");
@@ -164,17 +165,21 @@ function ownerPrivateDirectory(path: string): boolean {
 }
 
 /**
- * `options.cacheRoot` overrides the default cache location. The default uses `eidnara/e2e` under an absolute
- * `XDG_CACHE_HOME` or, otherwise, under `~/.cache`. The install is keyed by the closure digest. The cache and install
- * prefix must be directories owned by the current user, with group and other write bits clear. A cached install is
- * reused when its prefix meets that rule and every file the closure pins from `pi-install` matches its pin; those
- * pins define the scope of file verification. A miss installs into a fresh sibling directory, checks it there, and
- * renames it into place. The returned `lib` directory is the closure's `pi-install` source root.
+ * `options.cacheRoot` defaults to `eidnara/e2e` under an absolute `XDG_CACHE_HOME` or under `~/.cache`.
+ * `ensurePiInstall` canonicalizes the cache path and checks its ancestors before and after creating the cache
+ * directory. The cache and the install prefix must be directories this user owns with group and other write bits
+ * clear. The closure digest names the install prefix. When the prefix is absent, `ensurePiInstall` installs into a
+ * staging directory, checks the staged files against the `pi-install` pins, and renames the staging directory to the
+ * prefix when the pins match. `ensurePiInstall` reuses an existing prefix that meets the ownership and permission
+ * requirements and whose pins match; otherwise the error names the prefix to delete before retrying. The returned
+ * `lib` directory is the closure's `pi-install` source root.
  */
 export function ensurePiInstall(options: PiInstallOptions = {}): string {
     const pi = options.manifest ?? readManifest(PI_MANIFEST);
-    const cache = options.cacheRoot ?? defaultPiInstallCache();
+    const cache = realDirectory(options.cacheRoot ?? defaultPiInstallCache());
+    requireTrustedAncestors(cache);
     mkdirSync(cache, { recursive: true, mode: 0o700 });
+    requireTrustedAncestors(cache);
     if (!ownerPrivateDirectory(cache)) {
         throw new Error(
             `Pi install cache ${cache} must be a directory this user owns that no other user can write`,
@@ -182,9 +187,18 @@ export function ensurePiInstall(options: PiInstallOptions = {}): string {
     }
     const prefix = join(cache, `pi-${lock.harnesses.pi.closure.sha256}`);
     const root = join(prefix, "lib");
-    const reusable = () =>
-        ownerPrivateDirectory(prefix) && piInstallMismatch(pi, root) === undefined;
-    if (reusable()) return root;
+    if (lstatSync(prefix, { throwIfNoEntry: false }) !== undefined) {
+        let mismatch: string | undefined;
+        try {
+            mismatch = ownerPrivateDirectory(prefix)
+                ? piInstallMismatch(pi, root)
+                : "a prefix another user can write or a link";
+        } catch (error) {
+            mismatch = error instanceof Error ? error.message : String(error);
+        }
+        if (mismatch === undefined) return root;
+        throw new Error(`Pi install ${prefix} is not whole (${mismatch}); delete it and run again`);
+    }
     const stage = mkdtempSync(`${prefix}.stage-`);
     try {
         (options.install ?? npmGlobalInstall)(stage, pi);
@@ -194,12 +208,12 @@ export function ensurePiInstall(options: PiInstallOptions = {}): string {
         }
         try {
             renameSync(stage, prefix);
-        } catch {
-            if (reusable()) return root;
-            const retired = `${stage}.retired`;
-            renameSync(prefix, retired);
-            renameSync(stage, prefix);
-            rmSync(retired, { recursive: true, force: true });
+        } catch (error) {
+            const code = (error as NodeJS.ErrnoException).code;
+            if (code !== "ENOTEMPTY" && code !== "EEXIST") throw error;
+            throw new Error(
+                `Pi install ${prefix} appeared during this install; run again to use it`,
+            );
         }
         return root;
     } finally {

@@ -1470,6 +1470,22 @@ describe("managed startup envelope harness closures", () => {
                 `Node 24.20.0 is not the pinned Node ${productionInputs.harness_runtimes.node}`,
                 "24.20.0",
             );
+            const defaults: string[] = [];
+            buildManagedStartupEnvelope(
+                "@eidnara/pi",
+                {},
+                `/opt/node/bin/${runtime.source_path}`,
+                `${fit.root}/${install.source_path}`,
+                (path) => path,
+                undefined,
+                (harness, reason) => defaults.push(`${harness}: ${reason}`),
+            );
+            const pinned = productionInputs.harness_runtimes.node;
+            expect(defaults).toEqual(
+                process.versions.node === pinned
+                    ? []
+                    : [`pi: Node ${process.versions.node} is not the pinned Node ${pinned}`],
+            );
             fit.writePackage(piPackage, "1.11.0");
             withheld(fit.root, `${piPackage} holds another version`);
 
@@ -1517,6 +1533,47 @@ describe("managed startup envelope harness closures", () => {
             withheld(linkedManifest.root, `${jiti} has no readable package.json`);
         } finally {
             for (const root of roots) rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("the default withhold reporter logs a harness and reason once per process", async () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-withhold-log-")));
+        try {
+            const logPath = join(root, "eidnara.log");
+            const script = [
+                `const transport = await import(${JSON.stringify(new URL("./module-transport.ts", import.meta.url).href)});`,
+                `const logger = await import(${JSON.stringify(new URL("../../shared/logger.ts", import.meta.url).href)});`,
+                `for (let call = 0; call < 2; call++) {`,
+                `    transport.buildManagedStartupEnvelope("@eidnara/pi", {}, "/opt/node/bin/node", "relative/cli.js");`,
+                `}`,
+                `logger.flushLogger();`,
+            ].join("\n");
+            const child = Bun.spawn({
+                cmd: [process.execPath, "--eval", script],
+                cwd: import.meta.dir,
+                env: {
+                    ...process.env,
+                    NODE_ENV: "production",
+                    TMPDIR: root,
+                    EIDNARA_LOG_PATH: logPath,
+                },
+                stdout: "pipe",
+                stderr: "pipe",
+            });
+            const [code, stderr] = await Promise.all([
+                child.exited,
+                new Response(child.stderr).text(),
+            ]);
+            expect(code, stderr).toBe(0);
+            const lines = readFileSync(logPath, "utf8")
+                .split("\n")
+                .filter((line) => line.includes("[managed-start]"));
+            expect(lines.length).toBe(1);
+            expect(lines[0]).toContain(
+                "[managed-start] pi sends the daemon no closure candidate: the entrypoint path is not absolute",
+            );
+        } finally {
+            rmSync(root, { recursive: true, force: true });
         }
     });
 

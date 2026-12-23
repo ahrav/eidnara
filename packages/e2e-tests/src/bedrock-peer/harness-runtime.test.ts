@@ -1,8 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
     chmodSync,
-    lstatSync,
+    existsSync,
     mkdirSync,
     mkdtempSync,
     readdirSync,
@@ -10,7 +11,6 @@ import {
     realpathSync,
     renameSync,
     rmSync,
-    statSync,
     symlinkSync,
     writeFileSync,
 } from "node:fs";
@@ -75,7 +75,23 @@ function installer(calls: string[], bytes = BYTES) {
     };
 }
 
-test("an owner-private install is reused, and matching pins under a group-writable prefix are replaced", () => {
+test("the toolchain lookups give a reason where PATH holds neither the command nor a shell", () => {
+    // The child process isolates the empty PATH from the test runner.
+    const empty = scratch("harness-runtime-path-");
+    const probe = `import * as runtime from ${JSON.stringify(join(import.meta.dir, "harness-runtime.ts"))}; console.log(JSON.stringify([runtime.pinnedNodeOnPath(), runtime.pinnedOpencodeOnPath(), runtime.detectHarnessRuntimeSources()]));`;
+    const child = spawnSync(process.execPath, ["-e", probe], {
+        encoding: "utf8",
+        env: { ...process.env, PATH: empty },
+    });
+    expect(child.stderr).toBe("");
+    expect(JSON.parse(child.stdout)).toEqual([
+        { ok: false, reason: "node is not on PATH" },
+        { ok: false, reason: "opencode is not on PATH" },
+        { ok: false, reason: "npm is not on PATH" },
+    ]);
+});
+
+test("an owner-private install is reused, and a group-writable prefix stops the run and names it", () => {
     const cache = scratch("pi-install-cache-");
     const calls: string[] = [];
     const ensure = () => ensurePiInstall({ cacheRoot: cache, manifest, install: installer(calls) });
@@ -85,13 +101,14 @@ test("an owner-private install is reused, and matching pins under a group-writab
     expect(ensure()).toBe(root);
     expect(calls.length).toBe(1);
     chmodSync(join(cache, PREFIX_NAME), 0o775);
-    expect(ensure()).toBe(root);
-    expect(calls.length).toBe(2);
-    expect(statSync(join(cache, PREFIX_NAME)).mode & 0o022).toBe(0);
+    expect(ensure).toThrow(
+        `Pi install ${join(cache, PREFIX_NAME)} is not whole (a prefix another user can write or a link); delete it`,
+    );
+    expect(calls.length).toBe(1);
     expect(readdirSync(cache)).toEqual([PREFIX_NAME]);
 });
 
-test("matching pins below a linked directory are a cache miss", () => {
+test("matching pins below a linked directory stop the run and name the prefix", () => {
     const cache = scratch("pi-install-cache-");
     const calls: string[] = [];
     const ensure = () => ensurePiInstall({ cacheRoot: cache, manifest, install: installer(calls) });
@@ -101,17 +118,67 @@ test("matching pins below a linked directory are a cache miss", () => {
     renameSync(scope, moved);
     symlinkSync(moved, scope);
     expect(readFileSync(join(root, ENTRY), "utf8")).toBe(BYTES);
-    expect(ensure()).toBe(root);
-    expect(calls.length).toBe(2);
-    expect(lstatSync(join(root, "node_modules/@sample")).isDirectory()).toBe(true);
+    expect(ensure).toThrow(
+        `Pi install ${join(cache, PREFIX_NAME)} is not whole (${ENTRY} below a missing or linked directory)`,
+    );
+    expect(calls.length).toBe(1);
+});
+
+test.skipIf(process.getuid?.() === 0)(
+    "an unreadable pinned file stops the run and names the prefix",
+    () => {
+        const cache = scratch("pi-install-cache-");
+        const calls: string[] = [];
+        const ensure = () =>
+            ensurePiInstall({ cacheRoot: cache, manifest, install: installer(calls) });
+        const root = ensure();
+        chmodSync(join(root, ENTRY), 0o000);
+        expect(ensure).toThrow(`Pi install ${join(cache, PREFIX_NAME)} is not whole (EACCES`);
+        expect(calls.length).toBe(1);
+    },
+);
+
+test("a cache below a directory other users can write is refused before any install step", () => {
+    const base = scratch("pi-install-ancestor-");
+    const open = join(base, "open");
+    mkdirSync(open, { mode: 0o755 });
+    const calls: string[] = [];
+    const ensure = (cacheRoot: string) =>
+        ensurePiInstall({ cacheRoot, manifest, install: installer(calls) });
+    const root = ensure(join(open, "cache"));
+    expect(calls.length).toBe(1);
+    chmodSync(open, 0o777);
+    const refusal = `${open} is writable by others or not owned by this user or root`;
+    expect(() => ensure(join(open, "cache"))).toThrow(refusal);
+    expect(() => ensure(join(open, "cold"))).toThrow(refusal);
+    expect(existsSync(join(open, "cold"))).toBe(false);
+    expect(calls.length).toBe(1);
+    chmodSync(open, 0o755);
+    expect(ensure(join(open, "cache"))).toBe(root);
+    expect(calls.length).toBe(1);
+});
+
+test("the default cache is eidnara/e2e under an absolute XDG_CACHE_HOME", () => {
+    const home = scratch("pi-install-xdg-");
+    const saved = process.env.XDG_CACHE_HOME;
+    process.env.XDG_CACHE_HOME = home;
+    try {
+        expect(ensurePiInstall({ manifest, install: installer([]) })).toBe(
+            join(home, "eidnara/e2e", PREFIX_NAME, "lib"),
+        );
+    } finally {
+        if (saved === undefined) delete process.env.XDG_CACHE_HOME;
+        else process.env.XDG_CACHE_HOME = saved;
+    }
 });
 
 test("a cache another user can write is refused", () => {
     const cache = scratch("pi-install-cache-");
+    const ensure = () => ensurePiInstall({ cacheRoot: cache, manifest, install: installer([]) });
     chmodSync(cache, 0o777);
-    expect(() => ensurePiInstall({ cacheRoot: cache, manifest, install: installer([]) })).toThrow(
-        "must be a directory this user owns that no other user can write",
-    );
+    expect(ensure).toThrow(`${cache} is writable by others or not owned by this user or root`);
+    expect(spawnSync("chmod", ["1777", cache]).status).toBe(0);
+    expect(ensure).toThrow("must be a directory this user owns that no other user can write");
 });
 
 test("an install unlike its pins publishes nothing and names the file", () => {
@@ -122,7 +189,7 @@ test("an install unlike its pins publishes nothing and names the file", () => {
     expect(readdirSync(cache)).toEqual([]);
 });
 
-test("two runs on a cold cache both return an intact tree", async () => {
+test("of two runs on a cold cache, the first rename publishes and the other run stops", async () => {
     const cache = scratch("pi-install-cache-");
     const signals = scratch("pi-install-signals-");
     const script = join(signals, "first.ts");
@@ -138,27 +205,44 @@ test("two runs on a cold cache both return an intact tree", async () => {
             `    mkdirSync(dirname(file), { recursive: true });`,
             `    writeFileSync(file, ${JSON.stringify(BYTES)});`,
             `    writeFileSync(${JSON.stringify(join(signals, "started"))}, "");`,
-            `    while (!existsSync(${JSON.stringify(join(signals, "go"))})) Bun.sleepSync(20);`,
+            `    const until = Date.now() + 60_000;`,
+            `    while (!existsSync(${JSON.stringify(join(signals, "go"))})) {`,
+            `        if (Date.now() > until) process.exit(3);`,
+            `        Bun.sleepSync(20);`,
+            `    }`,
             `} });`,
             `console.log(root);`,
         ].join("\n"),
     );
     const first = Bun.spawn([process.execPath, script], { stdout: "pipe", stderr: "pipe" });
-    const deadline = Date.now() + 30_000;
-    while (!(await Bun.file(join(signals, "started")).exists())) {
-        if (Date.now() > deadline) throw new Error("the first run never reached its install");
-        await Bun.sleep(20);
+    try {
+        const deadline = Date.now() + 30_000;
+        while (!(await Bun.file(join(signals, "started")).exists())) {
+            if (Date.now() > deadline) throw new Error("the first run never reached its install");
+            await Bun.sleep(20);
+        }
+        const calls: string[] = [];
+        const second = ensurePiInstall({ cacheRoot: cache, manifest, install: installer(calls) });
+        writeFileSync(join(signals, "go"), "");
+        const [code, stdout, stderr] = await Promise.all([
+            first.exited,
+            new Response(first.stdout).text(),
+            new Response(first.stderr).text(),
+        ]);
+        expect(code).toBe(1);
+        expect(stdout).toBe("");
+        expect(stderr).toContain(
+            `Pi install ${join(cache, PREFIX_NAME)} appeared during this install; run again to use it`,
+        );
+        expect(calls.length).toBe(1);
+        expect(second).toBe(join(cache, PREFIX_NAME, "lib"));
+        expect(readFileSync(join(second, ENTRY), "utf8")).toBe(BYTES);
+        expect(readdirSync(cache)).toEqual([PREFIX_NAME]);
+    } finally {
+        if (first.exitCode === null) first.kill();
+        await first.exited;
     }
-    const calls: string[] = [];
-    const second = ensurePiInstall({ cacheRoot: cache, manifest, install: installer(calls) });
-    writeFileSync(join(signals, "go"), "");
-    const firstRoot = (await new Response(first.stdout).text()).trim();
-    expect(await first.exited, await new Response(first.stderr).text()).toBe(0);
-    expect(calls.length).toBe(1);
-    expect(firstRoot).toBe(second);
-    expect(readFileSync(join(second, ENTRY), "utf8")).toBe(BYTES);
-    expect(readdirSync(cache)).toEqual([PREFIX_NAME]);
-});
+}, 90_000);
 
 test("the Pi arm entrypoint is the file the closure pins as a pi process's bin", () => {
     const closure = JSON.parse(

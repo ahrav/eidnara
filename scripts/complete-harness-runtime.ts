@@ -195,6 +195,7 @@ export function completeRuntimeClosure(input: unknown, sourceRoots: Record<strin
     manifest: Manifest;
     added: string[];
     scanned: string[];
+    relativeRequests: number;
     externals: string[];
     excluded: string[];
 } {
@@ -309,7 +310,9 @@ export function completeRuntimeClosure(input: unknown, sourceRoots: Record<strin
     }
     const pins = (declared ?? {}) as Record<string, unknown>;
     // An intervening node_modules would take lookup precedence over the package root's node_modules, and an
-    // intervening package.json would introduce a closer package scope.
+    // intervening package.json would introduce a closer package scope. The bundle directory is checked as a real
+    // directory first, so the listing reads directories inside the source root.
+    assertRealDirectory(bundleRoot);
     for (let directory = posix.dirname(bundleRoot); directory !== packageRoot; directory = posix.dirname(directory)) {
         const names: string[] = readdirSync(join(realRoot, directory));
         if (names.some((name) => name.toLowerCase() === "node_modules")) {
@@ -321,15 +324,16 @@ export function completeRuntimeClosure(input: unknown, sourceRoots: Record<strin
     }
 
     const specifiers = new Map<string, Set<string>>();
+    const relatives: Array<{ path: string; specifier: string; target: string }> = [];
     pinTree(bundleRoot, (path, source) => {
         for (const specifier of scanSpecifiers(source, path)) {
             const found = classifySpecifier(specifier);
             if (found.kind === "relative") {
-                // A scanned relative target must stay under the bundle directory, which the walk pins whole.
                 const target = posix.join(posix.dirname(path), specifier);
                 if (target !== bundleRoot && !target.startsWith(`${bundleRoot}/`)) {
                     throw new Error(`${path} imports ${specifier}, which leaves the bundle directory`);
                 }
+                relatives.push({ path, specifier, target });
                 continue;
             }
             if (found.kind !== "package") continue;
@@ -337,6 +341,13 @@ export function completeRuntimeClosure(input: unknown, sourceRoots: Record<strin
             specifiers.get(found.name)?.add(specifier);
         }
     });
+    // Node loads an exact existing file before it tries an extension, a directory index or a directory's
+    // package.json, so a scanned relative request that names a pinned bundle file loads that file in the copy.
+    for (const { path, specifier, target } of relatives) {
+        if (!visited.has(target)) {
+            throw new Error(`${path} imports ${specifier}, which names no file of the bundle`);
+        }
+    }
     const scanned = [...specifiers.keys()].sort();
     const fromRoot = createRequire(join(realRoot, packageRoot, "package.json"));
     const resolved = (specifier: string): string | undefined => {
@@ -375,15 +386,7 @@ export function completeRuntimeClosure(input: unknown, sourceRoots: Record<strin
         }
         const directory = lookupDirectory(name);
         if (directory === undefined) throw new Error(`External ${name} does not resolve from ${packageRoot}`);
-        assertRealDirectory(directory);
-        const inside = `${join(realRoot, directory)}/`;
-        for (const specifier of new Set([name, ...specifiers.get(name) ?? []])) {
-            const target = resolved(specifier);
-            if (target === undefined) throw new Error(`External ${specifier} does not resolve from ${packageRoot}`);
-            if (!target.startsWith(inside)) {
-                throw new Error(`External ${specifier} resolves outside ${directory}: ${target}`);
-            }
-        }
+        // The package's metadata and members pass the link, type and size checks before the resolver reads them.
         const installed = readPackage(directory);
         if (installed.name !== name || installed.version !== pin) {
             throw new Error(`External ${name} at ${directory} is ${String(installed.name)}@`
@@ -393,6 +396,14 @@ export function completeRuntimeClosure(input: unknown, sourceRoots: Record<strin
             if (!emptyMap(installed[field])) throw new Error(`External ${name} declares ${field}`);
         }
         pinTree(directory);
+        const inside = `${join(realRoot, directory)}/`;
+        for (const specifier of new Set([name, ...specifiers.get(name) ?? []])) {
+            const target = resolved(specifier);
+            if (target === undefined) throw new Error(`External ${specifier} does not resolve from ${packageRoot}`);
+            if (!target.startsWith(inside)) {
+                throw new Error(`External ${specifier} resolves outside ${directory}: ${target}`);
+            }
+        }
         pinnedExternals.push(`${name}@${pin}`);
     }
     const roots = new Map<string, string>();
@@ -408,7 +419,8 @@ export function completeRuntimeClosure(input: unknown, sourceRoots: Record<strin
     }
     entrypoint.dependencies.sort(byteOrder);
     manifest.nodes = [...nodes.values()].sort(byteOrder);
-    return { manifest, added:added.sort(), scanned, externals:pinnedExternals, excluded:[...exclude].sort() };
+    return { manifest, added:added.sort(), scanned, relativeRequests:relatives.length, externals:pinnedExternals,
+        excluded:[...exclude].sort() };
 }
 
 /** Space=2 matches Rust's serde_json::to_value followed by to_vec_pretty for
@@ -460,7 +472,8 @@ if (import.meta.main) {
     if (Buffer.byteLength(canonical) > 16 * 1024 * 1024) throw new Error("Canonical manifest exceeds 16 MiB");
     if (args.includes("--write")) writeFileSync(resolve(file), `${canonicalManifest(result.manifest, 0)}\n`);
     console.log(JSON.stringify({ addedCount:result.added.length, added:result.added.slice(0,40),
-        omittedFromDisplay:Math.max(0,result.added.length-40), scanned:result.scanned, externals:result.externals,
-        excluded:result.excluded, nodes:result.manifest.nodes.length,
+        omittedFromDisplay:Math.max(0,result.added.length-40), scanned:result.scanned,
+        relativeRequests:result.relativeRequests, externals:result.externals, excluded:result.excluded,
+        nodes:result.manifest.nodes.length,
         sha256:createHash("sha256").update(canonical).digest("hex"), written:args.includes("--write") }, null, 2));
 }

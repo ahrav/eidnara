@@ -335,7 +335,7 @@ test("refuses links, non-regular members, nested node_modules and paths the clos
     expect(() => fifo.complete()).toThrow(`not a regular file or directory: ${PACKAGE}/dist/bundle/pipe`);
     const large = bundleFixture();
     large.writeJson(`${PACKAGE}/node_modules/helper/package.json`,
-        { name:"helper", version:"1.2.3", padding:"x".repeat(1024 * 1024) });
+        { name:"helper", version:"1.2.3", exports:{ "./other":"./index.js" }, padding:"x".repeat(1024 * 1024) });
     expect(() => large.complete())
         .toThrow(`Runtime member exceeds 1048576 bytes: ${PACKAGE}/node_modules/helper/package.json`);
     const backslash = bundleFixture();
@@ -373,6 +373,19 @@ test("refuses a relative import that leaves the bundle and a package.json betwee
     inside.write(`${PACKAGE}/dist/bundle/chunks/up.cjs`, "module.exports = require('../leaf.cjs');\n");
     inside.write(`${PACKAGE}/dist/bundle/leaf.cjs`, "module.exports = 0;\n");
     expect(inside.complete().added).toContain(`${PACKAGE}/dist/bundle/leaf.cjs`);
+    const unspelled = (request: string, files: Record<string, string>) => {
+        const f = bundleFixture();
+        for (const [path, text] of Object.entries(files)) f.write(`${PACKAGE}/${path}`, text);
+        f.write(f.entry, `console.log(require('helper') + require('${request}'));\n`);
+        const source = run(f.root, f.entry);
+        expect(source.stderr).toBe("");
+        expect(source.status).toBe(0);
+        expect(() => f.complete(f.skeleton()))
+            .toThrow(`${f.entry} imports ${request}, which names no file of the bundle`);
+    };
+    unspelled("./chunks", { "dist/bundle/chunks/index.js": "module.exports = 1;\n" });
+    unspelled("../bundle", { "dist/bundle.js": "module.exports = 1;\n" });
+    unspelled("./sub", { "dist/bundle/sub/package.json": JSON.stringify({ main:"../../unbundled.cjs" }) });
 
     const scoped = bundleFixture();
     scoped.writeJson(`${PACKAGE}/package.json`, { name:"@sample/cli", version:"1.0.0", type:"module",
@@ -406,6 +419,8 @@ test("refuses an external whose lookup entry is a link, and accepts the same hoi
 
 test("refuses an existing pin that is gone, moved, re-rooted, re-kinded or changed", () => {
     const f = bundleFixture();
+    const asset = `${PACKAGE}/dist/bundle/asset.txt`;
+    f.write(asset, "asset\n");
     const completed = f.complete().manifest;
     const part = `${PACKAGE}/dist/bundle/chunks/part.cjs`;
     const edit = (change: (node: { path:string; source_path:string; source_root:string; kind:string }) => void) => {
@@ -422,8 +437,9 @@ test("refuses an existing pin that is gone, moved, re-rooted, re-kinded or chang
         .toThrow(`Existing runtime pin differs: ${part}`);
     f.write(part, "module.exports = 2;\n");
     expect(() => f.complete(completed)).toThrow(`Existing runtime pin differs: ${part}`);
-    rmSync(join(f.root,part));
-    expect(() => f.complete(completed)).toThrow(`Existing runtime pin is outside the walked inventory: ${part}`);
+    f.write(part, "module.exports = 1;\n");
+    rmSync(join(f.root,asset));
+    expect(() => f.complete(completed)).toThrow(`Existing runtime pin is outside the walked inventory: ${asset}`);
 });
 
 test("keeps an unwalked pin only when it is the manifest's declared interpreter", () => {
@@ -464,7 +480,7 @@ test("the command line requires one --bundle and passes each --external and --ex
     const written = command("--bundle=dist/bundle","--external=helper","--exclude=bufferutil","--write");
     expect(written.status).toBe(0);
     expect(JSON.parse(written.stdout)).toMatchObject({ addedCount:5, nodes:7, scanned:["bufferutil", "helper"],
-        externals:["helper@1.2.3"], excluded:["bufferutil"], written:true });
+        relativeRequests:1, externals:["helper@1.2.3"], excluded:["bufferutil"], written:true });
     const pinned = JSON.parse(readFileSync(file,"utf8")) as { nodes:Array<{ path:string }> };
     expect(pinned.nodes.map((node) => node.path)).toContain(`${PACKAGE}/node_modules/helper/index.js`);
 });

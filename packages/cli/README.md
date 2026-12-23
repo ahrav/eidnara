@@ -132,15 +132,15 @@ not signal a publication PID.
 The gateway of the [portable contract](../../docs/portable-contract.md),
 `eidnara-host gateway`, connects to a daemon that runs and never starts one. On
 a machine where a harness runs the product, let the harness make the first
-start. A daemon started by hand with no harness, as `eidnara daemon start`
-starts one, leaves a later harness session on the managed connection, the
-connection file under `$XDG_DATA_HOME/eidnara`, with the product off until that
-daemon is stopped; this is how the current release behaves. A running daemon
-keeps the harness closures it started with: a `start` from a session of the
-other harness, with the same credentials and AWS source, answers
-`already_running` and copies nothing, and that harness's daemon-side model
+start. A running daemon keeps the harness closures it started with, and a
+daemon started by hand, as `eidnara daemon start` starts one, holds none. A
+`start` from a later session of a harness the daemon does not hold, with the
+same credentials and AWS source, answers `already_running` and copies nothing;
+the session runs with the product on, and that harness's daemon-side model
 calls stay off until the daemon is stopped and a session of that harness
-starts it.
+starts it. A `start` with other credentials or another AWS source answers
+`harness_unavailable`, and that session runs with the product off until the
+daemon is stopped.
 
 `start` waits for another lifecycle transaction to finish within its existing
 60-second startup budget. Waiting does not reset that budget. The wait stops

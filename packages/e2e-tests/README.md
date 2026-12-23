@@ -189,11 +189,14 @@ its `dist/bundle/`, and three packages beside the bundle (`jiti`, `typebox`,
 `dependencies`, at the paths a global install gives them under the package's
 own `node_modules`. The bundle also names `quickjs-wasi`, `kerberos`,
 `bufferutil`, `utf-8-validate` and `@earendil-works/pi-tui`; the closure omits
-them, and the daemon's `--print --no-tools` run reaches none of them. A later
-run reuses the install while its prefix is private and every file the closure
-pins from it matches its pin; a miss installs into a fresh directory and
-renames it into place. A different binary skips both files,
-and `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure.
+them, and the daemon's `--print --no-tools` run reaches none of them. Every
+existing directory above the cache must belong to the invoking user or root
+and be closed to other users' writes unless it is sticky. The install goes
+into a fresh directory beside its prefix, is checked there, and is renamed to
+the prefix when the cache has none. A later run uses the prefix while it is
+private and every file the closure pins from it matches its pin; any other
+prefix stops the run with the path to delete. A different binary skips both
+files, and `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure.
 
 ## Commands
 

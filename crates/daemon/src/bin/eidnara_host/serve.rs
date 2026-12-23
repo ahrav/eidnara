@@ -1054,6 +1054,10 @@ fn open_snapshot(
     match snapshot {
         HarnessSnapshot::Unavailable { reason } => Err(reason.as_str()),
         HarnessSnapshot::Ready { manifest_sha256 } => {
+            // Serve opens only a closure its own build qualifies, with the reason a start gives an unqualified
+            // candidate: a launcher of another build can name a digest this build does not qualify.
+            qualified_manifest(harness, manifest_sha256)
+                .map_err(HarnessUnavailableReason::as_str)?;
             let store = store.ok_or("closure_incomplete")?;
             let closure = store
                 .validate(manifest_sha256)
@@ -2495,6 +2499,41 @@ mod tests {
                 }],
             },
             source_roots: BTreeMap::from([("install".to_owned(), source.to_path_buf())]),
+        }
+    }
+
+    /// A Ready snapshot opens only when this build qualifies its digest. A closure the store validates, for the
+    /// harness it names and with the `run_prompt` variant, is refused with `descriptor_invalid`, the reason a start
+    /// records for a candidate whose digest this build does not qualify.
+    #[test]
+    fn open_snapshot_refuses_a_store_valid_closure_this_build_does_not_qualify() {
+        let root = tempfile::tempdir().expect("closure root");
+        let closure_root = root.path().join("closures");
+        std::fs::create_dir_all(&closure_root).expect("closure root");
+        std::fs::set_permissions(&closure_root, std::fs::Permissions::from_mode(0o700))
+            .expect("closure root mode");
+        let store = HarnessClosureStore::open(&closure_root).expect("closure store");
+        for harness in ["opencode", "pi"] {
+            let mut candidate = executable_closure_candidate(&root.path().join(harness));
+            candidate.manifest.harness = harness.to_owned();
+            candidate.manifest.argument_variant = "run_prompt".to_owned();
+            let digest = store
+                .materialize(&candidate, &BTreeSet::new())
+                .expect("closure materializes")
+                .digest()
+                .to_owned();
+            assert!(
+                store.validate(&digest).is_ok(),
+                "the store holds an intact {harness} tree"
+            );
+            let ready = HarnessSnapshot::Ready {
+                manifest_sha256: digest,
+            };
+            assert_eq!(
+                open_snapshot(Some(&ready), harness, Some(&store)).err(),
+                Some("descriptor_invalid"),
+                "an unqualified {harness} closure"
+            );
         }
     }
 

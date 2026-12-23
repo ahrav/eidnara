@@ -1346,7 +1346,58 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
     assert_eq!(daemon_id(&data), first_id, "the incumbent keeps serving");
     let stopped = run(&data, &["stop"]);
     assert_eq!(stopped.code, 0);
-    janitor.active = false;
+    // A closure the store retains and the bare start offers no candidate for: a start that prepared its envelope
+    // first would prune it before the generation check refused the start.
+    let retained = {
+        use host_runtime::harness_closure::{
+            ClosureCandidate, ClosureManifest, ClosureNode, HarnessClosureStore, NodeKind,
+        };
+        use std::collections::BTreeMap;
+        let source = root.path().join("retained-source");
+        std::fs::create_dir_all(source.join("bin")).expect("retained source");
+        std::fs::write(source.join("bin/tool"), b"#retained").expect("retained tool");
+        std::fs::set_permissions(
+            source.join("bin/tool"),
+            std::fs::Permissions::from_mode(0o700),
+        )
+        .expect("retained tool mode");
+        let store =
+            HarnessClosureStore::open(selection_path(&data).parent().expect("closure root"))
+                .expect("closure store");
+        let digest = store
+            .materialize(
+                &ClosureCandidate {
+                    manifest: ClosureManifest {
+                        schema: "eidnara.host-harness-closure/v1".to_owned(),
+                        harness: "opencode".to_owned(),
+                        package: "fixture".to_owned(),
+                        version: "1.0.0".to_owned(),
+                        argument_variant: "run_prompt".to_owned(),
+                        source_roots: vec!["install".to_owned()],
+                        executable: Some("bin/tool".to_owned()),
+                        interpreter: None,
+                        entrypoint: None,
+                        extensions: Vec::new(),
+                        nodes: vec![ClosureNode {
+                            path: "bin/tool".to_owned(),
+                            source_root: "install".to_owned(),
+                            source_path: "bin/tool".to_owned(),
+                            kind: NodeKind::Executable,
+                            mode: 0o700,
+                            size_bytes: 9,
+                            sha256: sha256_hex(b"#retained"),
+                            dependencies: Vec::new(),
+                        }],
+                    },
+                    source_roots: BTreeMap::from([("install".to_owned(), source)]),
+                },
+                &BTreeSet::new(),
+            )
+            .expect("retain a closure")
+            .digest()
+            .to_owned();
+        (store, digest)
+    };
     let start = run(&data, &["start"]);
     assert_eq!(start.code, 1, "{} {}", start.stdout, start.stderr);
     assert_result(
@@ -1355,6 +1406,11 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
         false,
         "stopped",
         "native_payload_invalid",
+    );
+    janitor.active = false;
+    assert!(
+        retained.0.validate(&retained.1).is_ok(),
+        "a start refused for its generation keeps every retained closure"
     );
 }
 
