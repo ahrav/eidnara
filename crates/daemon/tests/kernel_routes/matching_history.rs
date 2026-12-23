@@ -761,7 +761,8 @@ async fn matching_rows_behind(
                 page["state"]
             ));
         }
-        if page["known_as_of"] != json!(as_of) || page["tip"] != json!(tip) {
+        // A tip below zero holds no page to a tip: a writer races the read.
+        if page["known_as_of"] != json!(as_of) || (tip >= 0 && page["tip"] != json!(tip)) {
             return Err(format!(
                 "the page behind {before:?} answers known_as_of {} and tip {}, not {as_of} and {tip}",
                 page["known_as_of"], page["tip"]
@@ -1496,5 +1497,93 @@ impl History {
             }
             Err(_) => self.taken.refused += 1,
         }
+    }
+}
+
+/// While a writer commits new rows, retirements, hiding marks and cautions of rows the snapshots hold, three
+/// readers page snapshots that were read before the race: the matching pages of each query hold the rows of the
+/// plain pages read then that hold a term, and the plain pages hold those rows, whichever commits land between
+/// the reads of one page and between two pages. The test counts the reads that a commit landed inside.
+#[tokio::test]
+async fn matching_pages_of_a_snapshot_stay_equal_while_writes_land_inside_a_read() {
+    for (seed, lone) in [(31, false), (32, true)] {
+        let mut history = History::start(seed, lone).await;
+        for _ in 0..120 {
+            history.step().await;
+            history.record().await;
+        }
+        let daemon = &history.daemon;
+        let snapshots = &history.at_tip;
+        let served: Vec<String> = snapshots[snapshots.len() - 1]
+            .1
+            .iter()
+            .filter(|row| row["object"]["domain_id"] == DOMAIN)
+            .map(|row| position(row).1)
+            .collect();
+        let writer = async {
+            let mut rng = Lcg(seed + 100);
+            let mut taken = 0;
+            for index in 0..240 {
+                let row = &served[rng.below(served.len() as u64) as usize];
+                let operation = match rng.below(5) {
+                    0 | 1 => write(&format!("race-{index:04}"), &every_word(), "raced"),
+                    2 => json!({"op": "retire_decision", "object_id": row}),
+                    3 => disposition(row, "explicit_reject"),
+                    _ => disposition(row, "mark_stale"),
+                };
+                let answer = daemon
+                    .commit(&format!("race-{index}"), vec![operation], vec![])
+                    .await;
+                taken += usize::from(state_of(&answer).0 == "available");
+            }
+            taken
+        };
+        let reader = |salt: u64| async move {
+            let mut rng = Lcg(salt);
+            let mut differences = Vec::new();
+            let mut raced = 0;
+            for round in 0..60 {
+                let (as_of, recorded) = &snapshots[rng.below(snapshots.len() as u64) as usize];
+                let query = QUERIES[round % QUERIES.len()];
+                let asking = SMALL_ASKINGS[round % SMALL_ASKINGS.len()];
+                let expected = holding_a_term(recorded, query);
+                let before = daemon.tip();
+                let found = match matching_rows(daemon, query, *as_of, -1, asking).await {
+                    Ok(rows) => difference(&expected, &rows),
+                    Err(stopped) => Some(stopped),
+                };
+                raced += usize::from(daemon.tip() > before);
+                differences.extend(found.map(|found| {
+                    format!(
+                        "snapshot {as_of}, {query:?} asked {asking:?}, a writer racing: {found}"
+                    )
+                }));
+                let found = match plain_rows_behind(daemon, SURFACES[0], *as_of, None).await {
+                    Ok(rows) => difference(recorded, &rows),
+                    Err(state) => Some(format!("a plain page answers {state}")),
+                };
+                differences.extend(found.map(|found| {
+                    format!("snapshot {as_of}, the plain pages, a writer racing: {found}")
+                }));
+            }
+            (differences, raced)
+        };
+        let (taken, first, second, third) = tokio::join!(writer, reader(1), reader(2), reader(3));
+        let raced = first.1 + second.1 + third.1;
+        eprintln!(
+            "seed {seed}: {taken} raced writes taken, {raced} of 180 matching reads had a commit land inside"
+        );
+        assert!(
+            taken > 60 && raced > 20,
+            "seed {seed}: {taken} writes, {raced} reads"
+        );
+        let differences = [first.0, second.0, third.0].concat();
+        assert!(
+            differences.is_empty(),
+            "seed {seed}: {} differences, the first of them:\n{}",
+            differences.len(),
+            differences[..differences.len().min(12)].join("\n")
+        );
+        history.daemon.handler.shutdown().await.unwrap();
     }
 }
