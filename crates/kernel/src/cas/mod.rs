@@ -1,7 +1,8 @@
 //! Content-addressed artifact types, limits, layout, and fail-closed state.
 //!
-//! Payload limits are byte counts. The store latches non-capacity storage
-//! failures with release/acquire ordering so later ingestion fails closed.
+//! Payload limits are byte counts. The store latches storage failures, other
+//! than exhausted capacity and an open or create refused for lack of a
+//! descriptor, with release/acquire ordering so later ingestion fails closed.
 
 mod deletion;
 pub(super) mod gc;
@@ -13,12 +14,14 @@ use std::fmt;
 use std::fs::File;
 use std::io::Read;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use rustix::fs::{self as rfs, AtFlags};
 
 use super::{CommitIntent, RepositoryProvenance, Sensitivity};
 use crate::durable_fs::{
-    StorageError, create_secure_directories, open_or_create_secure_directory, open_secure_directory,
+    StorageError, create_secure_directories, open_or_create_secure_directory,
+    open_secure_directory, sync_directory,
 };
 use crate::{KernelError, KernelStore};
 
@@ -47,6 +50,36 @@ pub enum ArtifactIngestFault {
     TakeoverBeforeCleanupUnlink,
     AfterEvents,
 }
+
+/// A storage call of the artifact store that a test can stand in front of.
+#[cfg(feature = "test-support")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ArtifactStorageStep {
+    /// The create of an ingest's temporary file, in a single ingest and in a batch.
+    TempCreate,
+    /// The open of a new shard under its temporary name, behind its `mkdir`.
+    NewShardOpen,
+    /// The rename of a new shard into the object tree.
+    NewShardRename,
+    /// The sync of the object tree's directory.
+    ObjectTreeSync,
+    /// The rename of a staged object into its shard.
+    Rename,
+    /// A single ingest's sync of the directories it published through.
+    PublishSync,
+    /// The unlink of an object.
+    Unlink,
+    /// The sync of a shard behind an unlink that landed. Its hook runs behind that sync, which a refusal reports as
+    /// failed.
+    UnlinkSync,
+    /// The commit that removes a failed reference's reservation.
+    CleanupCommit,
+}
+
+/// What a test runs ahead of a step: an errno it returns refuses the step, which is then not taken.
+#[cfg(feature = "test-support")]
+pub(crate) type StorageStepHooks =
+    std::collections::HashMap<ArtifactStorageStep, Box<dyn FnMut() -> Option<i32> + Send>>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArtifactIngestHook {
@@ -531,9 +564,43 @@ pub(super) fn prepare_layout(root_directory: &File) -> Result<ArtifactDirectorie
 }
 
 impl KernelStore {
+    /// Runs `hook` ahead of each later `step` of this store, in place of an earlier hook of that step. An errno it
+    /// returns refuses the step.
+    #[cfg(feature = "test-support")]
+    pub fn on_storage_step_for_test(
+        &self,
+        step: ArtifactStorageStep,
+        hook: impl FnMut() -> Option<i32> + Send + 'static,
+    ) {
+        self.storage_step_hooks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(step, Box::new(hook));
+    }
+
+    #[cfg(feature = "test-support")]
+    pub(super) fn storage_step(&self, step: ArtifactStorageStep) -> Result<(), StorageError> {
+        use crate::durable_fs::{classify_errno, classify_open};
+        let mut hooks = self
+            .storage_step_hooks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(errno) = hooks.get_mut(&step).and_then(|hook| hook()) else {
+            return Ok(());
+        };
+        let errno = rustix::io::Errno::from_raw_os_error(errno);
+        Err(match step {
+            ArtifactStorageStep::TempCreate | ArtifactStorageStep::NewShardOpen => {
+                classify_open(errno)
+            }
+            _ => classify_errno(errno),
+        })
+    }
+
     /// The held descriptor for the shard `digest` lives in, opened below the
     /// held `objects` on first use and shared thereafter. `None` when the shard
-    /// does not exist and `create` is false. A shard swapped for another
+    /// does not exist and `create` is false; with `create`, the shard is one that
+    /// [`Self::shard_directories`] gives. A shard swapped for another
     /// owner-only directory after first use is not consulted again: the bytes
     /// and the reference committed against them stay in the directory this
     /// store holds.
@@ -542,6 +609,9 @@ impl KernelStore {
         digest: &str,
         create: bool,
     ) -> Result<Option<Arc<File>>, StorageError> {
+        if create {
+            return Ok(self.shard_directories(&[digest])?.pop());
+        }
         let name = &digest[..2];
         let mut shards = self
             .shard_directories
@@ -550,22 +620,17 @@ impl KernelStore {
         if let Some(shard) = shards.get(name) {
             return Ok(Some(Arc::clone(shard)));
         }
-        let opened = if create {
-            open_or_create_secure_directory(&self.objects_directory, name)
-        } else {
-            match open_secure_directory(&self.objects_directory, name) {
-                Err(StorageError::Other(source))
-                    if source.kind() == std::io::ErrorKind::NotFound =>
-                {
-                    return Ok(None);
-                }
-                other => other,
+        let opened = match open_secure_directory(&self.objects_directory, name) {
+            Err(StorageError::Other(source)) if source.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(None);
             }
+            other => other?,
         };
-        Ok(Some(Self::hold_shard(&mut shards, name, opened?)?))
+        self.object_tree_unsynced.store(true, Ordering::Relaxed);
+        Ok(Some(Self::hold_shard(&mut shards, name, opened)?))
     }
 
-    /// The shard directories of `digests` in order. Every missing shard is created as [`Self::shard_directory`] creates one, with the new shards' syncs issued together and the objects directory synced once.
+    /// The shard directories of `digests` in order. Every missing shard is created, with the new shards' syncs issued together. The objects directory is synced once, behind the creation or behind the opens of shards this handle did not create, so a reference may commit through each shard returned.
     pub(super) fn shard_directories(
         &self,
         digests: &[&str],
@@ -585,6 +650,7 @@ impl KernelStore {
         for name in missing {
             match open_secure_directory(&self.objects_directory, name) {
                 Ok(directory) => {
+                    self.object_tree_unsynced.store(true, Ordering::Relaxed);
                     Self::hold_shard(&mut shards, name, directory)?;
                 }
                 Err(StorageError::Other(source))
@@ -596,15 +662,37 @@ impl KernelStore {
             }
         }
         if !absent.is_empty() {
-            let created = create_secure_directories(&self.objects_directory, &absent)?;
+            let created = create_secure_directories(
+                &self.objects_directory,
+                &absent,
+                |_rename| {
+                    #[cfg(feature = "test-support")]
+                    self.storage_step(match _rename {
+                        false => ArtifactStorageStep::NewShardOpen,
+                        true => ArtifactStorageStep::NewShardRename,
+                    })?;
+                    Ok(())
+                },
+                || self.sync_object_tree(),
+            )?;
             for (name, directory) in absent.into_iter().zip(created) {
                 Self::hold_shard(&mut shards, name, directory)?;
             }
+        } else if self.object_tree_unsynced.load(Ordering::Relaxed) {
+            self.sync_object_tree()?;
         }
         Ok(digests
             .iter()
             .map(|digest| Arc::clone(&shards[&digest[..2]]))
             .collect())
+    }
+
+    fn sync_object_tree(&self) -> Result<(), StorageError> {
+        #[cfg(feature = "test-support")]
+        self.storage_step(ArtifactStorageStep::ObjectTreeSync)?;
+        sync_directory(&self.objects_directory)?;
+        self.object_tree_unsynced.store(false, Ordering::Relaxed);
+        Ok(())
     }
 
     /// Caches `directory` as shard `name`.
@@ -648,7 +736,7 @@ impl KernelStore {
     }
 
     /// The storage failure that latched the artifact store, where the store's own mapping latched it: the line of this
-    /// crate that mapped it (one line for the steps of a batch ingest, which share a mapping closure) and the system's
+    /// crate that mapped it (one of two for the steps of a batch ingest, which share two mapping closures) and the system's
     /// words for it. `None` while the store is not latched, and for a latch that no mapped failure set (the latch
     /// sites outside `map_cas_storage_error`); a mapped failure behind such a latch names nothing.
     pub fn artifact_latch_cause(&self) -> Option<&str> {
@@ -663,6 +751,7 @@ impl KernelStore {
     ) -> ArtifactError {
         match error {
             StorageError::Exhausted(_) => ArtifactError::new(ArtifactErrorKind::StorageExhausted),
+            StorageError::NoDescriptor(_) => ArtifactError::new(non_capacity_kind),
             StorageError::Other(source) => {
                 let at = std::panic::Location::caller();
                 self.cas_latch

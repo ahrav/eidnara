@@ -10,11 +10,14 @@ use rustix::fs::{self as rfs, AtFlags, Mode, OFlags};
 
 static UNIQUE_ID: AtomicU64 = AtomicU64::new(0);
 
-/// Filesystem failure classified by whether storage capacity is exhausted.
+/// Filesystem failure classified by what it says of the store: storage capacity is exhausted, an open or a create got no descriptor, or another failure.
 #[derive(thiserror::Error, Debug)]
 pub(super) enum StorageError {
     #[error("{0}")]
     Exhausted(#[source] io::Error),
+    /// The refused call changed nothing. [`classify_open`] alone answers this kind: the same code from any other call is [`Self::Other`].
+    #[error("{0}")]
+    NoDescriptor(#[source] io::Error),
     #[error("{0}")]
     Other(#[source] io::Error),
 }
@@ -22,7 +25,9 @@ pub(super) enum StorageError {
 impl StorageError {
     pub(super) fn raw_os_error(&self) -> Option<i32> {
         match self {
-            Self::Exhausted(source) | Self::Other(source) => source.raw_os_error(),
+            Self::Exhausted(source) | Self::NoDescriptor(source) | Self::Other(source) => {
+                source.raw_os_error()
+            }
         }
     }
 }
@@ -54,6 +59,16 @@ pub(super) fn classify_io(source: io::Error) -> StorageError {
 
 pub(super) fn classify_errno(source: rustix::io::Errno) -> StorageError {
     classify_io(io::Error::from(source))
+}
+
+/// Classifies the failure of an open or a create.
+pub(super) fn classify_open(source: rustix::io::Errno) -> StorageError {
+    match source {
+        rustix::io::Errno::MFILE | rustix::io::Errno::NFILE => {
+            StorageError::NoDescriptor(source.into())
+        }
+        _ => classify_errno(source),
+    }
 }
 
 fn invalid_name() -> StorageError {
@@ -135,7 +150,7 @@ fn open_new_owner_only_directory(parent: &File, temp: &str) -> Result<File, Stor
         OFlags::DIRECTORY | OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::empty(),
     )
-    .map_err(classify_errno)?;
+    .map_err(classify_open)?;
     let directory = File::from(descriptor);
     // `fchmod` on the descriptor defeats the umask without re-resolving a name.
     rfs::fchmod(&directory, Mode::from_raw_mode(0o700)).map_err(classify_errno)?;
@@ -152,10 +167,12 @@ fn open_new_owner_only_directory(parent: &File, temp: &str) -> Result<File, Stor
     Ok(directory)
 }
 
-/// Creates each of `names` under `parent` as [`create_secure_directory`] does: every new directory is synced before it is renamed into place and `parent` is synced after the renames. The new directories sync concurrently and `parent` syncs once. A name some other writer created first is opened with [`open_secure_directory`].
+/// Creates each of `names` under `parent` as [`create_secure_directory`] does: every new directory is synced before it is renamed into place and `parent` is synced after the renames. The new directories sync concurrently and `sync_parent` syncs `parent` once, behind every rename. A name some other writer created first is opened with [`open_secure_directory`], ahead of that sync. `before` runs ahead of each new directory's open under its temporary name, with `false`, and of its rename, with `true`; a failure it returns is that call's.
 pub(super) fn create_secure_directories(
     parent: &File,
     names: &[&str],
+    before: impl Fn(bool) -> Result<(), StorageError>,
+    sync_parent: impl FnOnce() -> Result<(), StorageError>,
 ) -> Result<Vec<File>, StorageError> {
     for name in names {
         validate_name(name)?;
@@ -170,6 +187,7 @@ pub(super) fn create_secure_directories(
             rfs::mkdirat(parent, temp.as_str(), Mode::from_raw_mode(0o700))
                 .map_err(classify_errno)?;
             temps.push(temp);
+            before(false)?;
             made.push(open_new_owner_only_directory(
                 parent,
                 temps.last().expect("pushed"),
@@ -178,6 +196,7 @@ pub(super) fn create_secure_directories(
         sync_all_concurrently(&made.iter().collect::<Vec<_>>())?;
         let mut directories = Vec::with_capacity(names.len());
         for ((name, temp), directory) in names.iter().zip(&temps).zip(made) {
+            before(true)?;
             let renaming = rfs::renameat_with(
                 parent,
                 temp.as_str(),
@@ -204,10 +223,10 @@ pub(super) fn create_secure_directories(
             let _ = rfs::unlinkat(parent, temp.as_str(), AtFlags::REMOVEDIR);
         }
     }
-    // A directory renamed into place before a later failure stays, so its entry is made durable either way; the earlier failure is the one reported.
-    if renamed {
-        let synced = sync_directory(parent);
-        if created.is_ok() {
+    // A directory renamed into place before a later failure stays, so its entry is made durable either way. The earlier failure is the one reported, except that a full device or a refused descriptor, which latch nothing, hide no failed sync.
+    if renamed || created.is_ok() {
+        let synced = sync_parent();
+        if !matches!(created, Err(StorageError::Other(_))) {
             synced?;
         }
     }
@@ -226,7 +245,7 @@ pub(super) fn open_secure_directory(parent: &File, name: &str) -> Result<File, S
         OFlags::DIRECTORY | OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::empty(),
     )
-    .map_err(classify_errno)?;
+    .map_err(classify_open)?;
     let directory = File::from(descriptor);
     let metadata = directory.metadata().map_err(classify_io)?;
     if !metadata.is_dir()
@@ -281,7 +300,7 @@ fn create_new_file_with(
         OFlags::CREATE | OFlags::EXCL | access | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::from_raw_mode(0o600),
     )
-    .map_err(classify_errno)?;
+    .map_err(classify_open)?;
     rfs::fchmod(&descriptor, Mode::from_raw_mode(0o600)).map_err(classify_errno)?;
     Ok(File::from(descriptor))
 }
@@ -319,7 +338,7 @@ fn open_or_create_append_file_inner(
                 OFlags::APPEND | OFlags::RDWR | OFlags::NOFOLLOW | OFlags::CLOEXEC,
                 Mode::empty(),
             )
-            .map_err(classify_errno)?;
+            .map_err(classify_open)?;
             let file = File::from(descriptor);
             let metadata = file.metadata().map_err(classify_io)?;
             if !metadata.is_file()
@@ -365,7 +384,7 @@ pub(super) fn open_regular_nofollow(directory: &File, name: &str) -> Result<File
         OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
         Mode::empty(),
     )
-    .map_err(classify_errno)?;
+    .map_err(classify_open)?;
     let file = File::from(descriptor);
     let metadata = file.metadata().map_err(classify_io)?;
     if !metadata.file_type().is_file()
@@ -758,7 +777,9 @@ mod tests {
         fs::set_permissions(root.path().join("bb"), fs::Permissions::from_mode(0o700)).unwrap();
         fs::write(root.path().join("bb/held"), b"kept").unwrap();
         let names = ["aa", "bb", "cc"];
-        let created = create_secure_directories(&root_dir, &names).unwrap();
+        let created =
+            create_secure_directories(&root_dir, &names, |_| Ok(()), || sync_directory(&root_dir))
+                .unwrap();
         assert_eq!(created.len(), names.len());
         for (name, directory) in names.iter().zip(&created) {
             let metadata = fs::symlink_metadata(root.path().join(name)).unwrap();
@@ -785,7 +806,8 @@ mod tests {
         let root_dir = File::open(root.path()).unwrap();
         fs::create_dir(root.path().join("bb")).unwrap();
         fs::set_permissions(root.path().join("bb"), fs::Permissions::from_mode(0o755)).unwrap();
-        assert!(create_secure_directories(&root_dir, &["aa", "bb"]).is_err());
+        let sync = || sync_directory(&root_dir);
+        assert!(create_secure_directories(&root_dir, &["aa", "bb"], |_| Ok(()), sync).is_err());
         let mut names: Vec<_> = fs::read_dir(root.path())
             .unwrap()
             .map(|entry| entry.unwrap().file_name().into_string().unwrap())
@@ -846,6 +868,23 @@ mod tests {
             )),
             StorageError::Other(_)
         ));
+    }
+
+    #[test]
+    fn a_refused_descriptor_is_a_kind_of_its_own_at_an_open_alone() {
+        use rustix::io::Errno;
+        for errno in [Errno::MFILE, Errno::NFILE] {
+            assert!(matches!(
+                classify_open(errno),
+                StorageError::NoDescriptor(_)
+            ));
+            assert!(matches!(classify_errno(errno), StorageError::Other(_)));
+        }
+        assert!(matches!(
+            classify_open(Errno::NOSPC),
+            StorageError::Exhausted(_)
+        ));
+        assert!(matches!(classify_open(Errno::IO), StorageError::Other(_)));
     }
 
     #[test]

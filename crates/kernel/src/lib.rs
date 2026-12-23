@@ -81,7 +81,7 @@ pub use cas::{
 #[cfg(feature = "test-support")]
 pub use cas::{
     ArtifactDeletionFault, ArtifactDeletionHook, ArtifactGcFault, ArtifactIngestFault,
-    ArtifactIngestHook,
+    ArtifactIngestHook, ArtifactStorageStep,
 };
 pub use cas::{HARNESS_CAPTURE_RETENTION_CLASS, MEMORY_REVIEWER_CAPTURE_RETENTION_CLASS};
 pub use claim_causality::{
