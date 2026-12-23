@@ -115,6 +115,11 @@ fn the_sweep_behind_a_host_that_ended(cut: bool) {
 
     let swept = sweep_orphaned_groups(&root);
     let bytes = if synced { "synced" } else { "never synced" };
+    // The sweep's rule for a record of no bytes passes the assertions below with no sync at all.
+    assert!(
+        !cut || std::fs::read_to_string(&calls).is_ok_and(|calls| calls.contains(&unpublished)),
+        "no sync names the record under its temporary name; the sweep: {swept:?}"
+    );
     assert!(
         swept.is_ok(),
         "the sweep: {swept:?}; the record's bytes were {bytes}"
