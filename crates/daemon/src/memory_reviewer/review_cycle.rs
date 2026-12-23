@@ -366,7 +366,7 @@ impl SelectionMemory {
         Ok(Some(facts))
     }
 
-    /// When the memory `decision` was stated, in milliseconds: the time of the newest live source among `cited`, the sources it cites, or else `recorded`, the time the Kernel recorded the commit that first stored it. A statement cited by the rule `first` takes the time of the message it names ([`own_message`]), and none from a message that is gone. A memory outlives its captured messages, and a note the agent writes cites none, so the commit's time stands in for the source's. `None` when the Kernel holds no time for the commit.
+    /// When the memory `decision` was stated, in milliseconds: the time of the newest live source among `cited`, the sources it cites, or else `recorded`, the time the Kernel recorded the commit that first stored it. A statement takes the time of the message its rationale names ([`own_message`]), whichever rule cited it, and none from a message that is gone. A memory outlives its captured messages, and a note the agent writes cites none, so the commit's time stands in for the source's. `None` when the Kernel holds no time for the commit.
     fn stated_at(
         &mut self,
         kernel: &KernelStore,
@@ -1431,7 +1431,7 @@ fn source_descriptor(
 
 /// The message behind a statement's cited evidence row.
 enum CitedMessage {
-    /// Capture did not cite by the rule `first`, or the rationale names no message: the row's first descriptor stands for the message.
+    /// The rationale names no message or no block for the row, as a row capture did not write: the row's first descriptor stands for the message.
     Unnamed,
     /// The live descriptor of the message the rationale names, and the time the message was written, in milliseconds.
     Named {
@@ -1450,8 +1450,7 @@ fn own_message(
     tip: i64,
     budget: &EvalBudget,
 ) -> Result<CitedMessage, CycleError> {
-    let Some((message, block)) = crate::memory_capture::message_cited_by_rule_first(statement)
-    else {
+    let Some((message, block)) = crate::memory_capture::cited_block(statement, evidence_id) else {
         return Ok(CitedMessage::Unnamed);
     };
     let CitingDescriptor::Live(citing) = source_descriptor(kernel, evidence_id, tip, budget)?

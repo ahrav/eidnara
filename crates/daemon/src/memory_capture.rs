@@ -4879,15 +4879,15 @@ pub(crate) fn cited_by_rule_first(decision: &kernel::DecisionRow) -> bool {
     })
 }
 
-/// The native id of the message `decision` cites by the rule `first`, with
-/// the index of the cited block. `None` for a decision cited by another rule
-/// and for a rationale that lacks either.
-pub(crate) fn message_cited_by_rule_first(decision: &kernel::DecisionRow) -> Option<(String, u64)> {
+/// The native id of the message `decision`'s rationale names, with the index
+/// of the block cited through `evidence`: capture lists the cited blocks and
+/// their evidence ids in one order; a caller's row with no list cites one.
+pub(crate) fn cited_block(decision: &kernel::DecisionRow, evidence: &str) -> Option<(String, u64)> {
     let rationale: Value = serde_json::from_str(&decision.payload.rationale).ok()?;
-    let rule = rationale.get("citation_block")?.as_str()?;
-    (rule == cite::BlockRule::First.as_str()).then_some(())?;
     let message = rationale.get("message")?.as_str()?.to_owned();
-    let block = rationale.get("citation_blocks")?.get(0)?.as_u64()?;
+    let cited = rationale.get("citation_evidence").and_then(Value::as_array);
+    let at = cited.map_or(Some(0), |cited| cited.iter().position(|id| id == evidence))?;
+    let block = rationale.get("citation_blocks")?.get(at)?.as_u64()?;
     Some((message, block))
 }
 
@@ -18270,6 +18270,37 @@ mod tests {
             ..decision
         };
         assert!(cited_by_rule_first(&escaped));
+    }
+
+    /// The block a statement cites through an evidence id is the one recorded at that id's place, since capture lists the cited blocks and their evidence ids in one order. An id the rationale does not list names no block, a caller's row with no list cites its one block, and a rationale with no message names none.
+    #[test]
+    fn a_cited_block_is_read_at_the_place_of_its_evidence_id() {
+        let cited = |rationale: Value, evidence: &str| {
+            let decision = kernel::DecisionRow {
+                decision_id: "decision".to_string(),
+                object_id: "memory".to_string(),
+                proposition_id: None,
+                scope_id: None,
+                anchor_id: None,
+                evidence_id: None,
+                decision_kind: "PROJECT_RULES".to_string(),
+                payload: kernel::DecisionPayload {
+                    summary: "User stated: Tag every release.".to_owned(),
+                    rationale: rationale.to_string(),
+                },
+                created_commit_seq: 9,
+                sensitivity: kernel::Sensitivity::Normal,
+            };
+            cited_block(&decision, evidence)
+        };
+        let span = json!({"message":"m","citation_blocks":[2,4],"citation_evidence":["a","b"]});
+        assert_eq!(cited(span.clone(), "a"), Some(("m".to_owned(), 2)));
+        assert_eq!(cited(span.clone(), "b"), Some(("m".to_owned(), 4)));
+        assert_eq!(cited(span, "c"), None);
+        let unlisted = json!({"message":"m","citation_blocks":[2,4]});
+        assert_eq!(cited(unlisted, "c"), Some(("m".to_owned(), 2)));
+        let unnamed = json!({"citation_blocks":[2],"citation_evidence":["a"]});
+        assert_eq!(cited(unnamed, "a"), None);
     }
 
     #[test]

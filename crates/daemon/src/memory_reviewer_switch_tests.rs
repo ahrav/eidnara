@@ -1814,6 +1814,48 @@ async fn a_callers_row_that_reads_as_a_typed_lines_statement_is_no_users_word() 
     assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
 }
 
+/// A statement is as old as the message its rationale names, whichever rule cited it. Two messages of equal text share one evidence row, which a reader dates by the first of their descriptors in object id order: the user states a rule, then types a command's line about it, then repeats the rule word for word, and the repeat's descriptor stands first. The statement captured from the first message is still older than the typed line, which brings it to review.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_statement_cited_by_block_is_as_old_as_its_own_message_beside_a_later_repeat() {
+    for (typed, repeat_first) in [(false, false), (false, true), (true, false), (true, true)] {
+        let case = format!("typed line: {typed}, the repeat's descriptor first: {repeat_first}");
+        let rig = Rig::open(ReviewApply::Contest).await;
+        let ids = in_descriptor_order(&rig, ["x-1", "x-2"]);
+        let (own, repeat) = if repeat_first {
+            (ids[1], ids[0])
+        } else {
+            (ids[0], ids[1])
+        };
+        let window = vec![
+            opencode_user("s2", own, SAID_AT_MS, THURSDAY, None),
+            opencode_user("s2", repeat, SAID_AT_MS + 2_000, THURSDAY, None),
+        ];
+        rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", window)
+            .await;
+        let cited = capture_line(&rig, own, THURSDAY, THURSDAY, "block").await;
+        assert_eq!(cited["message"], own, "{cited}");
+        let first = first_citing_message(&rig, &cited["citation_evidence"][0]);
+        assert_eq!(first, if repeat_first { repeat } else { own }, "{case}");
+        let later = if typed {
+            let at_ms = SAID_AT_MS + 1_000;
+            let command = opencode_user("s2", "cmd-1", at_ms, COMMAND_BODY, Some("/release v2"));
+            rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![command])
+                .await;
+            capture_line(&rig, "cmd-1", TYPED_LINE, TYPED_LINE, "first").await;
+            stated(TYPED_LINE)
+        } else {
+            rig.user_says_later("later-1", SAID_AT_MS + 1_000, TUESDAY)
+                .await;
+            TUESDAY.to_string()
+        };
+        rig.decides(&[KEEP]);
+        assert_eq!(rig.drain().await, 1, "{case}");
+        let state: Value = serde_json::from_str(&rig.attempts()[0].prompt).unwrap();
+        assert_eq!(state["memory"]["text"], stated(THURSDAY), "{case}");
+        assert_eq!(state["later"][0]["text"], later, "{case}");
+    }
+}
+
 /// `ids`, the ids of two OpenCode messages of session `s2`, in the order the descriptors of their first blocks take in `rig`'s store. A descriptor's object id is its lineage and then its revision, and a lineage digests the project, so the order can differ from one rig to the next.
 fn in_descriptor_order<'a>(rig: &Rig, ids: [&'a str; 2]) -> [&'a str; 2] {
     let project = kernel_routes::ProjectBinding::new(&rig.project);
@@ -1839,6 +1881,23 @@ fn in_descriptor_order<'a>(rig: &Rig, ids: [&'a str; 2]) -> [&'a str; 2] {
     } else {
         [ids[1], ids[0]]
     }
+}
+
+/// The native id of the message whose descriptor stands first among the live ones that cite `evidence`, as a reader of the evidence row finds it in `rig`'s store.
+fn first_citing_message(rig: &Rig, evidence: &Value) -> String {
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let budget = kernel::applicability::EvalBudget::new(None, Arc::default());
+    let messages = kernel::source_identity::OccurrenceClass::Messages;
+    let evidence = evidence.as_str().expect("an evidence id");
+    let tip = kernel.tip().unwrap();
+    let Ok(kernel::CitingDescriptor::Live(citing)) =
+        kernel.source_descriptor_citing_evidence(messages, evidence, tip, &budget)
+    else {
+        panic!("no live descriptor cites {evidence}");
+    };
+    let identity = citing.detail.identity.into_iter();
+    let message = identity.into_iter().find(|(name, _)| name == "message_id");
+    message.expect("a message's identity names it").1
 }
 
 /// The user's earlier statement comes to review on a message the user typed, and the review reads one later source, the user's, where the same window holds `other(id)`, a message of the same words that is not the user's word. A review reads an evidence row's writer from the first descriptor that cites it in object id order, so the other message's descriptor stands ahead of the typed message's and behind it, each with the other message ahead of the typed one in the window and behind it.
