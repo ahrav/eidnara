@@ -505,6 +505,7 @@ impl Admitted {
     }
 }
 
+/// The admitted projects a cache holds. Past it, a root without a config file gives way first, also the one just loaded, and then the root whose load merged longest ago. An entry without a document moves no fence, since any file a load beside it read replaces it.
 const ADMITTED_PROJECT_CAPACITY: usize = 8;
 
 /// Upper bound on the bytes the merged-config memo retains: two tiers and one
@@ -941,13 +942,16 @@ impl ConfigCache {
             (project.as_ref().and_then(without_authority_blocks), None)
         };
         if let Some(admitted_project) = admitted_project {
-            if self.admitted_projects.len() == ADMITTED_PROJECT_CAPACITY
-                && let Some((_, evicted)) = self.admitted_projects.pop_front()
-            {
-                self.evicted = self.evicted.max(evicted.at);
-            }
             self.admitted_projects
                 .push_back((project_root.to_path_buf(), admitted_project));
+        }
+        if self.admitted_projects.len() > ADMITTED_PROJECT_CAPACITY {
+            let mut admitted = self.admitted_projects.iter();
+            if let Some(empty) = admitted.position(|(_, held)| held.tier.value.is_none()) {
+                self.admitted_projects.remove(empty);
+            } else if let Some((_, evicted)) = self.admitted_projects.pop_front() {
+                self.evicted = self.evicted.max(evicted.at);
+            }
         }
 
         let (mut effective, mut warnings) =
@@ -6022,5 +6026,35 @@ mod interleaved_loads {
         let config = fixture.load(&fixture.root);
         assert_unresolved(&config);
         assert!(!config.memory_enabled);
+    }
+
+    /// Eight roots hold a document each when a root with no project file is loaded, alone and beside a ninth root's first load. It takes the place of none of the eight, nor does it keep the ninth root's document from being admitted. A tenth root with a document evicts one of the eight beside that load, and since the evicted one was admitted ahead of the ninth root's load, it keeps nothing from being admitted either.
+    #[test]
+    fn a_root_with_no_document_beside_eight_documents_costs_no_root_its_own() {
+        let fixture = Fixture::new();
+        let unmapped = fixture.other_root.join("unmapped");
+        let first = fixture.other_root.join("0");
+        for index in 0..ADMITTED_PROJECT_CAPACITY {
+            let other = fixture.other_root.join(index.to_string());
+            write_project(&other, MEMORY_OFF);
+            fixture.load(&other);
+        }
+        fixture.load(&unmapped);
+        write_project(&first, BROKEN);
+        assert!(!fixture.load(&first).memory_enabled, "one of the eight");
+
+        write_project(&fixture.root, MEMORY_OFF);
+        fixture.load_around(
+            &fixture.root,
+            |_| {},
+            move |fixture| {
+                fixture.load(&unmapped);
+                let tenth = fixture.other_root.join("tenth");
+                write_project(&tenth, "{}");
+                fixture.load(&tenth);
+            },
+        );
+        write_project(&fixture.root, BROKEN);
+        assert!(!fixture.load(&fixture.root).memory_enabled, "the ninth");
     }
 }
