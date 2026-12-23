@@ -1273,3 +1273,57 @@ fn a_latch_set_with_no_mapped_failure_names_none_behind_a_later_failure() {
     assert!(store.artifact_ingestion_fail_closed());
     assert_eq!(store.artifact_latch_cause(), None);
 }
+
+/// A payload write that the process's file-size limit cuts reads `StorageExhausted`, as on a full device: it latches
+/// nothing, leaves no object, reference or temporary file, and the same ingest is served once the limit is lifted.
+/// A classifier that takes `EFBIG` for a fault of the store fails here. The limit and the signal's disposition are the
+/// process's own, so the case runs in a child, which ignores `SIGXFSZ` as `eidnara-host` does.
+#[test]
+fn an_ingest_past_the_file_size_limit_is_exhaustion_and_is_served_behind_the_limit() {
+    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+    const NAME: &str =
+        "an_ingest_past_the_file_size_limit_is_exhaustion_and_is_served_behind_the_limit";
+    if std::env::var_os(CHILD_MODE).is_none() {
+        let output = Command::new("sh")
+            .args(["-c", "trap '' XFSZ; exec \"$@\"", "sh"])
+            .arg(std::env::current_exe().unwrap())
+            .args(["--exact", NAME, "--nocapture"])
+            .env(CHILD_MODE, "file-size-limit")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && said.contains("1 passed"),
+            "{output:?}"
+        );
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let payload = vec![b'x'; 3 * 1024 * 1024];
+    let ingest = || store.ingest_artifact(ingest_request("past-the-limit", &payload));
+    let unlimited = getrlimit(Resource::Fsize);
+    let limited = Rlimit {
+        current: Some(2 * 1024 * 1024),
+        maximum: unlimited.maximum,
+    };
+    setrlimit(Resource::Fsize, limited).unwrap();
+    let refused = ingest();
+    setrlimit(Resource::Fsize, unlimited).unwrap();
+    assert_eq!(
+        refused.unwrap_err().kind(),
+        ArtifactErrorKind::StorageExhausted
+    );
+    assert_eq!(store.artifact_latch_cause(), None);
+    assert!(!store.artifact_ingestion_fail_closed());
+    let left = SemanticState::read(root.path());
+    assert_eq!((left.canonical_refs.len(), left.objects.len()), (0, 0));
+    assert_eq!(scan_temp_names(root.path()), Vec::<String>::new());
+
+    let handle = ingest().unwrap();
+    let size = payload.len() as u64;
+    let served = SemanticState::read(root.path());
+    assert_eq!(served.objects, [(handle.digest, size)]);
+    assert_eq!(served.canonical_refs.len(), 1);
+}

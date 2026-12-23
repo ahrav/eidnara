@@ -38,12 +38,14 @@ pub(super) enum PublishOutcome {
     AlreadyExists,
 }
 
+/// A file-size limit (`EFBIG`) counts as exhaustion: it refuses a write that grows a file, as a full device does, and is no fault of the store.
 pub(super) fn classify_io(source: io::Error) -> StorageError {
     let exhausted = matches!(
         source.raw_os_error(),
         Some(code)
             if code == rustix::io::Errno::NOSPC.raw_os_error()
                 || code == rustix::io::Errno::DQUOT.raw_os_error()
+                || code == rustix::io::Errno::FBIG.raw_os_error()
     );
     if exhausted {
         StorageError::Exhausted(source)
@@ -834,7 +836,11 @@ mod tests {
 
     #[test]
     fn storage_errors_separate_exhaustion_from_other_io() {
-        for errno in [rustix::io::Errno::NOSPC, rustix::io::Errno::DQUOT] {
+        for errno in [
+            rustix::io::Errno::NOSPC,
+            rustix::io::Errno::DQUOT,
+            rustix::io::Errno::FBIG,
+        ] {
             assert!(matches!(
                 classify_io(std::io::Error::from_raw_os_error(errno.raw_os_error())),
                 StorageError::Exhausted(_)

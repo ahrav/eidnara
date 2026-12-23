@@ -51,8 +51,8 @@ Each lifecycle slice:
 A slice ends within the manifest's `supervisor_slice_ms`, within the caller's
 budget, and for an Intent within the record's own deadline.
 
-A storage failure other than a full device or an exhausted quota that the store's own mapping meets
-latches the kernel's artifact store (Section 7.6 of `docs/host-wire-protocol.md`
+A storage failure other than a full device, an exhausted quota or a file-size limit that the store's own
+mapping meets latches the kernel's artifact store (Section 7.6 of `docs/host-wire-protocol.md`
 names the other latch sites), and each new artifact ingest is refused until the
 store is opened again, which today is a restart of the daemon. A claim-source
 slice that reaches a memory whose publication needs a new ingest while the store is latched ends blocked
