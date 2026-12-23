@@ -2128,7 +2128,8 @@ inventory composed, rebuild m0 at the next pass as `HARD`, with
 names it. An inventory past 256 KiB, or one that lists an item and whose core
 would pass the 512 KiB that a lineage copy scans the whole core under after a
 `HARD` or a `SOFT`, is recorded as oversized: such
-an m0 holds no epoch and rebuilds at the first one. A pending state-sync
+an m0 holds no epoch and rebuilds at the first one, or at the next pass if it had already
+held one. A pending state-sync
 epoch waits for an available read. Every other profile, and a session under
 Eidnara fold authority, rebuilds m0 at the first pass that observes an epoch.
 The agent

@@ -3164,10 +3164,13 @@ fn apply_additive_only(
                 .and_then(ProjectMemoryComposition::revision)
         })
         .flatten();
-    // A profile that cannot hold compares the read with the revision m0 holds, which a hold on
-    // a Pi or OpenCode pass can leave behind the observed one.
+    // A profile that cannot hold, and an m0 whose inventory is oversized, compare the read with
+    // the revision m0 holds, which a hold can leave behind the observed one.
     let unapplied_memory = loaded.meta.initialized
-        && !native
+        && (!native
+            || inventory
+                .as_ref()
+                .is_some_and(|inventory| inventory.oversized))
         && frozen_memory_revision.is_some()
         && ctx
             .project_memory_revision()
@@ -3656,7 +3659,11 @@ fn apply_additive_only(
             surface_state: SurfaceState::Inactive,
             committed: commit_required,
             boundary: None,
-            project_memory: meta.project_memory.clone(),
+            project_memory: if epoch_hold == Some(EpochHold::Withheld) {
+                ctx.project_memory_composition()
+            } else {
+                meta.project_memory.clone()
+            },
             project_memory_epoch: (epoch_held
                 && !matches!(plan, PassPlan::Hard | PassPlan::MigrateHard))
             .then(|| HELD_PROJECT_MEMORY_EPOCH.to_string()),

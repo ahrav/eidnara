@@ -435,6 +435,51 @@ fn a_soft_asks_the_core_bound_and_an_inventory_that_lists_nothing_stays_as_it_is
 }
 
 #[test]
+fn a_held_m0_whose_inventory_a_soft_made_oversized_rebuilds_at_the_next_pass_once() {
+    for profile in NATIVE {
+        let mut s = Session::new(profile, false);
+        s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+        assert_eq!(outcome(&s.pass(1_000)), HELD, "{profile}");
+        // A SOFT over a core past the bound stores the oversized form of the held inventory.
+        s.rewrite_core(|core| with_m0_of(core, MAX_CORE_WITH_INVENTORY_BYTES));
+        assert!(s.store.arm_soft_refresh("epoch").unwrap());
+        assert_eq!(outcome(&s.pass(150_000)).0, "SOFT", "{profile}");
+        assert!(s.inventory().unwrap().oversized, "{profile}");
+        // The same read: m0 holds the revision of commit 5 and the read is that of commit 9.
+        let rebuilt = s.pass(150_000);
+        assert_eq!(rebuilt.action, "HARD", "{profile}");
+        assert!(served(&rebuilt).contains("Second rule."), "{profile}");
+        let steady = s.pass(150_000);
+        assert_eq!(
+            (outcome(&steady), steady.committed),
+            (STEADY, false),
+            "{profile}"
+        );
+    }
+}
+
+#[test]
+fn a_withheld_read_of_an_empty_m0_is_reported_withheld_with_the_bytes_kept() {
+    for profile in NATIVE {
+        let mut s = Session::first_read(profile, false, canonical_read(5, &[]));
+        let outcome_of_read = crate::kernel_routes::KernelOutcome::unavailable(
+            crate::kernel_routes::UnavailableReason::StoreUnsupported,
+        );
+        s.ctx.project_memory = Some(CanonicalMemoryRead::Withheld(outcome_of_read));
+        let pass = s.pass(1_000);
+        assert_ne!(pass.action, "HARD", "{profile}");
+        assert_eq!(served(&pass), served(&s.first), "{profile}");
+        assert_eq!(
+            pass.project_memory,
+            Some(ProjectMemoryComposition::Withheld {
+                state: "unavailable:store_unsupported".to_string()
+            }),
+            "{profile}"
+        );
+    }
+}
+
+#[test]
 fn a_disable_after_a_withheld_composition_rebuilds_m0_without_the_profile() {
     for (profile, folds) in NATIVE
         .into_iter()
