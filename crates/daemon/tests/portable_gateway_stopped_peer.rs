@@ -199,7 +199,8 @@ async fn stopped_peers(
         let stood = started.as_ref().map(|(_, stopping)| stopping.elapsed());
         if let Some((stopped, _)) = started
             && after == before
-            && stood.is_some_and(|stood| stood < STALL_BOUND / 2)
+            && let Some(stood) = stood
+            && stood < STALL_BOUND / 2
         {
             eprintln!("start {start} is taken: the count was read {stood:?} behind the stop");
             return (stopped, before);
