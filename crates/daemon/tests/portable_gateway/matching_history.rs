@@ -292,3 +292,124 @@ async fn a_find_through_matching_pages_answers_as_a_scan_of_every_row_over_a_his
         differences[..differences.len().min(8)].join("\n")
     );
 }
+
+/// A call that a time limit ends inside a page answers no page, and one that answers a page answers the page the
+/// daemon serves with no limit: for the pages a scan asks for and for the pages of every row, over a store of
+/// 6,000 memories of which 300 were corrected, 300 retired and 100 hidden. Each ask is sent 160 times, at limits
+/// spread from nothing to one and a third times the time its whole page took. Behind the limits the route still
+/// serves each page whole.
+#[tokio::test]
+async fn a_page_that_arrives_inside_a_time_limit_is_the_page_served_with_no_limit() {
+    use portable_gateway::Matching;
+    use std::time::Instant;
+
+    let daemon = Daemon::start().await;
+    let mut rng = Lcg(7);
+    let texts: Vec<String> = (0..6_000).map(|index| rng.text(index)).collect();
+    memories(&daemon, 0..6_000, 200, |index| texts[index].clone()).await;
+    for batch in 0..3 {
+        let corrected = (0..100)
+            .map(|row| {
+                let index = 17 * (batch * 100 + row);
+                supersede(&key(index), &format!("alpha-c{index:05}"), 2, &texts[index])
+            })
+            .collect();
+        assert!(
+            taken(
+                &daemon,
+                ALPHA_ROOT,
+                &format!("corrected-{batch}"),
+                corrected
+            )
+            .await
+        );
+        let retired = (0..100)
+            .map(|row| json!({"op": "retire_decision", "object_id": key(17 * (batch * 100 + row) + 5)}))
+            .collect();
+        assert!(taken(&daemon, ALPHA_ROOT, &format!("retired-{batch}"), retired).await);
+    }
+    let hidden = (0..100)
+        .map(|row| json!({"op": "disposition", "object_id": key(17 * row + 9), "event": "explicit_reject"}))
+        .collect();
+    assert!(taken(&daemon, ALPHA_ROOT, "hidden", hidden).await);
+
+    let wire = Wire::at(&daemon.fixture.connection_file());
+    let Ok(route) = wire.open(Path::new(ALPHA_ROOT), "limit-session").await else {
+        panic!("the route opens");
+    };
+    let ask = |matching, max_rows| {
+        Some(Matching {
+            decisions_of: "memory",
+            matching,
+            max_rows,
+        })
+    };
+    let mut differences = Vec::new();
+    for (name, asked) in [
+        ("every row", None),
+        ("everyterm, 8,192 rows", ask("everyterm", 8_192)),
+        ("everyterm, 512 rows", ask("everyterm", 512)),
+        ("fewterm", ask("fewterm", 512)),
+        ("three terms", ask("trione tritwo trithree", 8_192)),
+    ] {
+        let rows = Rows::Tip(asked);
+        let started = Instant::now();
+        let whole = wire
+            .read(&route, rows, CALL_LIMIT)
+            .await
+            .expect("the whole page");
+        let took = started.elapsed();
+        let whole: Value = serde_json::from_slice(&whole).unwrap();
+        assert_eq!(whole["state"]["kind"], "available", "{name}");
+        // Pages that arrived and equal the whole page, answers of a state alone, and calls with no answer.
+        let mut outcomes = [0usize; 3];
+        for step in 1..=160 {
+            let limit = took.mul_f64(step as f64 / 120.0);
+            match wire.read(&route, rows, limit).await {
+                Ok(body) => {
+                    let page: Value = serde_json::from_slice(&body).unwrap();
+                    if page["state"]["kind"] != "available" {
+                        outcomes[1] += 1;
+                    } else if page == whole {
+                        outcomes[0] += 1;
+                    } else {
+                        differences.push(format!(
+                            "{name} at a limit of {limit:?}: a page of {} rows, truncated {}, next {}, \
+                             where the whole page holds {} rows, truncated {}, next {}",
+                            page["rows"].as_array().map_or(0, Vec::len),
+                            page["truncated"],
+                            page["next"],
+                            whole["rows"].as_array().map_or(0, Vec::len),
+                            whole["truncated"],
+                            whole["next"],
+                        ));
+                    }
+                }
+                Err(_) => outcomes[2] += 1,
+            }
+        }
+        let started = Instant::now();
+        let again = wire
+            .read(&route, rows, CALL_LIMIT)
+            .await
+            .expect("the page behind the limits");
+        let again_took = started.elapsed();
+        let again: Value = serde_json::from_slice(&again).unwrap();
+        eprintln!(
+            "{name}: the whole page took {took:?}; of 160 limited calls {} answered the whole page, {} a state \
+             alone, {} nothing; the whole page behind them took {again_took:?}",
+            outcomes[0], outcomes[1], outcomes[2]
+        );
+        assert_eq!(again, whole, "{name}: the page behind the limits");
+        assert!(
+            outcomes[0] > 0 && outcomes[1] + outcomes[2] > 0,
+            "{name}: {outcomes:?}"
+        );
+    }
+    assert!(
+        differences.is_empty(),
+        "{} differences, the first of them:\n{}",
+        differences.len(),
+        differences[..differences.len().min(8)].join("\n")
+    );
+}
