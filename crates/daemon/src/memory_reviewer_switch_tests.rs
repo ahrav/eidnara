@@ -1450,12 +1450,14 @@ async fn a_typed_lines_statement_is_as_old_as_its_own_command_beside_one_of_equa
     }
 }
 
-/// The run dates a typed line's statement by the command the selection dated it by. A second command of the same body follows the statement's own, and the user types a message between the two: the review of the statement is shown that message, whichever command's descriptor stands first.
+/// The run dates a typed line's statement by the command the selection dated it by. A second command of the same body follows the statement's own, and the user types a message between the two: the review of the statement is shown that message, whichever command's descriptor stands first. A descriptor's place follows its project, so each case reads the two descriptors' order in its own rig and gives the statement's own command the first place or the second.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_message_between_two_commands_of_equal_body_reaches_the_review_of_the_first_ones_line() {
     const EARLIER_LINE: &str = "Cut release branches from main every Thursday from v1 on.";
-    for [own, second] in [["x-1", "x-2"], ["x-2", "x-1"]] {
+    for own_first in [true, false] {
         let rig = Rig::open(ReviewApply::Contest).await;
+        let ids = in_descriptor_order(&rig, ["x-1", "x-2"]);
+        let [own, second] = if own_first { ids } else { [ids[1], ids[0]] };
         let command = |id, at_ms| opencode_user("s2", id, at_ms, COMMAND_BODY, Some("/release v1"));
         let window = vec![
             command(own, SAID_AT_MS),
@@ -1463,13 +1465,26 @@ async fn a_message_between_two_commands_of_equal_body_reaches_the_review_of_the_
         ];
         rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", window)
             .await;
-        capture_line(&rig, own, EARLIER_LINE, EARLIER_LINE, "first").await;
+        let cited = capture_line(&rig, own, EARLIER_LINE, EARLIER_LINE, "first").await;
+        let first = first_citing_message(&rig, &cited["citation_evidence"][0]);
+        assert_eq!(
+            first, ids[0],
+            "the store orders the two descriptors as the case reads them"
+        );
         rig.user_says_later("later-1", SAID_AT_MS + 1_000, TUESDAY)
             .await;
         rig.decides(&[KEEP]);
-        assert_eq!(rig.drain().await, 1, "{own}");
+        assert_eq!(
+            rig.drain().await,
+            1,
+            "{own}, its descriptor first: {own_first}"
+        );
         let attempts = rig.attempts();
-        assert_eq!(attempts.len(), 1, "{own}: the review asks the decider");
+        assert_eq!(
+            attempts.len(),
+            1,
+            "{own_first}: the review asks the decider"
+        );
         let state: Value = serde_json::from_str(&attempts[0].prompt).unwrap();
         assert_eq!(state["memory"]["text"], stated(EARLIER_LINE));
         assert_eq!(state["later"][0]["text"], TUESDAY);
