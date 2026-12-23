@@ -662,7 +662,8 @@ const LANDED: &str = "daemon: kernel store takes commits again, ";
 /// directories: with `ENOSPC` from each thread's first such call; with `ENOSPC` from its fortieth, half way through the
 /// frames of the one commit; and with `EIO` from its first. In the first and the third `host.status` says within one
 /// health poll that the store refused a commit, and why, and `status` warns beside a healthy verdict; behind the first
-/// commit that lands both read healthy. The log is refused too in the first two arms, and keeps both lines in the third.
+/// commit that lands both read healthy. The first arm refuses the log's first line too; the third leaves the log out of
+/// the fault, and the log keeps both lines.
 #[test]
 #[ignore = "attaches strace to a running daemon, which needs a ptrace scope of 0, and no run has shown the hosted \
             image's; by hand: cargo test --locked -p daemon --test portable_gateway_full_volume_log -- --ignored \
@@ -692,8 +693,9 @@ fn a_commit_met_by_a_full_volume_is_reported_and_nothing_acknowledged_is_lost() 
         if !log_kept {
             paths.push(host.log());
         }
-        let mut trace = Trace::attach(&host, &paths, fault);
+        // The fault holds for each thread from its own attach, ahead of the last one's.
         let attached = SystemTime::now();
+        let mut trace = Trace::attach(&host, &paths, fault);
         let during = host.try_seed("second", "alpha second memory");
         let said = during.expect_err("the commit met the fault");
         assert!(said.contains("outcome unknown"), "{said}");
