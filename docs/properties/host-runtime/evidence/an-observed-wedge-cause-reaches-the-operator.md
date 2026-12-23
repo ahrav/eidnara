@@ -78,7 +78,7 @@ There are only two `state: LifecycleState::Wedged` constructions in the file
   what lies beneath the root, and for `NamespaceDrift`, whose text reaches
   standard error from the two checks that pass it to `instance_failure`
   (`eidnara-host.rs:851-855`) and from neither check of the start phase
-  (`eidnara-host.rs:1290`, `eidnara-host.rs:1377`). A classifier wedge writes
+  (`eidnara-host.rs:1296`, `eidnara-host.rs:1383`). A classifier wedge writes
   nothing there, and its twelve reasons still reach no output.
   `a_refused_data_root_is_named_on_stderr_beside_its_closed_words`
   (`crates/daemon/tests/lifecycle_cli.rs`) runs `status` on a root that is a

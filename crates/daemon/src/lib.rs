@@ -9132,9 +9132,9 @@ impl HandlerCore {
             Some(store) => Arc::clone(&store),
             None => return store_unavailable_error(),
         };
-        // The same sampled snapshot `health()` reports; a status request never
-        // walks the artifact tree itself.
-        let kernel = self.kernel.health_block().reported().0.to_json();
+        // The same block `health()` reports; a status request never walks the artifact tree itself.
+        let kernel = &self.kernel.health_block().reported().0;
+        let kernel = self.kernel.answer_json(kernel);
         let Some(session_id) = request.get("session_id").and_then(Value::as_str) else {
             return match store.load("__health__") {
                 Ok(state) => respond(json!({
@@ -14012,9 +14012,9 @@ impl CompositeComponent for Handler {
             "storage_state".to_owned(),
             serde_json::Value::String(storage_state.to_owned()),
         );
-        // One atomic load; only the sampler task reads the store for this block.
-        // A sampler that stopped publishing must not leave its last `Ready`
-        // block standing, so an old sample reads as unavailable.
+        // One atomic load; the sampler task alone reads the store's facts for this block, and `answer_json` adds a
+        // member from the store's memory. A sampler that stopped publishing must not leave its last `Ready` block
+        // standing, so an old sample reads as unavailable.
         let (kernel, stale) = self.kernel.health_block().reported();
         if storage_state == "ready" && self.kernel.health_degrades(&kernel) {
             report.status = HealthStatus::Degraded;
@@ -14029,7 +14029,7 @@ impl CompositeComponent for Handler {
                 None => reason.to_owned(),
             });
         }
-        metrics.insert("kernel".to_owned(), kernel.to_json());
+        metrics.insert("kernel".to_owned(), self.kernel.answer_json(&kernel));
         metrics.insert(
             "source_capture".to_owned(),
             self.source_capture
@@ -47094,11 +47094,11 @@ mod release_contract_tests {
     fn rust_embedding_decodes_to_the_canonical_contract_and_digest() {
         assert_eq!(
             release_contract::release_contract_sha256(),
-            "f5ac7a0600783fedd0196bd6495e4f4723c6b38348af9ba5600ec7a0efb56744"
+            "914e28de84236fe963a0ba58f72a272f7e89426d5a48b747e6f9d044f899dd85"
         );
         assert_eq!(
             production_inputs::production_inputs_lock_sha256(),
-            "4c28c8a8e133ef9b3c45b31e9f39720d5768cc1f71b254323f350b760b30ce2b"
+            "8cbb712833f03b129cdf240e577a5fffffdf8915bba01434bf2e4f35779da019"
         );
         let contract = contract();
         assert_eq!(contract["schema"], json!("eidnara.host-release/v1"));

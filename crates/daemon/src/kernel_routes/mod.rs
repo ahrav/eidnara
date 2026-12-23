@@ -295,7 +295,7 @@ impl KernelOpenCoordinator {
         self.eligibility_cache().clear();
         self.uploads().clear();
         let mut slot = self.slot.lock().expect("kernel store slot mutex");
-        *slot = Some(Arc::new(store));
+        *slot = Some(Arc::new(health::observed(store)));
         self.phase.store(Phase::Ready as u8, Ordering::Release);
     }
 

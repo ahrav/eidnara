@@ -892,6 +892,27 @@ describe("kernel readiness from host.status metrics", () => {
             reason: "kernel_unavailable",
         });
     });
+
+    test("the recorded refused commit reads ready with its reason, first of the warnings and behind the latch", () => {
+        const refused: Record<string, unknown> =
+            kernelHealthBlocks.kernel_commit_refused_for_storage;
+        const warned = { state: "ready", reason: "kernel_commit_refused_for_storage" } as const;
+        const others = {
+            lag_threshold_tripped: true,
+            artifact_warn: true,
+            required_consumer_count: 0,
+        };
+        expect(kernelReadiness(metricsWith(refused))).toEqual(warned);
+        expect(kernelReadiness(metricsWith({ ...refused, ...others }))).toEqual(warned);
+        expect(
+            kernelReadiness(metricsWith({ ...refused, artifact_ingestion_fail_closed: true })),
+        ).toEqual({ state: "unavailable", reason: "kernel_ingestion_fail_closed" });
+        for (const member of [false, undefined, "true", 1]) {
+            expect(
+                kernelReadiness(metricsWith({ ...refused, commit_refused_for_storage: member })),
+            ).toEqual({ state: "ready", reason: "healthy" });
+        }
+    });
 });
 
 describe("local_embeddings readiness from host.status metrics", () => {

@@ -599,7 +599,7 @@ fn sanitize_kernel_block(raw: &serde_json::Value) -> Option<serde_json::Value> {
             block.insert(name.to_owned(), serde_json::Value::Bool(value));
         }
     }
-    Some(serde_json::Value::Object(block))
+    Some(serde_json::Value::Object(with_commit_refusal(raw, block)))
 }
 
 pub(crate) const MEMORY_REVIEWER_KEY: &str = "memory_reviewer";
@@ -1086,6 +1086,23 @@ pub(crate) mod strict_json {
             Ok(Value::Object(object))
         }
     }
+}
+
+/// The kernel block `block` with what `raw` says of refused commits: the member as a boolean alone, and beside
+/// `true` alone the closed word of its cause.
+fn with_commit_refusal(
+    raw: &serde_json::Map<String, serde_json::Value>,
+    mut block: serde_json::Map<String, serde_json::Value>,
+) -> serde_json::Map<String, serde_json::Value> {
+    if let Some(refused @ serde_json::Value::Bool(held)) = raw.get("commit_refused_for_storage") {
+        block.insert("commit_refused_for_storage".to_owned(), refused.clone());
+        if let Some(cause) = raw.get("commit_refusal_cause").filter(|_| *held)
+            && matches!(cause.as_str(), Some("no_space" | "io_error"))
+        {
+            block.insert("commit_refusal_cause".to_owned(), cause.clone());
+        }
+    }
+    block
 }
 
 #[cfg(test)]
@@ -2298,6 +2315,48 @@ mod kernel_block_tests {
             serde_json::Value::Null,
         ] {
             assert_eq!(kernel_of(wrong.clone()), None, "{wrong} is dropped");
+        }
+    }
+
+    /// The refused commit's member passes as the boolean it is and is dropped as anything else; its cause passes
+    /// beside `true` alone and as one of the two closed words alone.
+    #[test]
+    fn status_keeps_a_refused_commits_cause_beside_true_alone() {
+        let both = |refused: serde_json::Value, cause: serde_json::Value| {
+            let block = sanitize_kernel_block(&serde_json::json!({
+                "kernel_state": "ready",
+                "commit_refused_for_storage": refused,
+                "commit_refusal_cause": cause,
+            }));
+            let mut block = block.expect("the block survives");
+            block.as_object_mut().unwrap().remove("kernel_state");
+            block
+        };
+        use serde_json::json;
+        for cause in ["no_space", "io_error"] {
+            assert_eq!(
+                both(json!(true), json!(cause)),
+                json!({"commit_refused_for_storage": true, "commit_refusal_cause": cause})
+            );
+            assert_eq!(
+                both(json!(false), json!(cause)),
+                json!({"commit_refused_for_storage": false})
+            );
+            for wrong in [json!("true"), json!(1), json!(null)] {
+                assert_eq!(both(wrong, json!(cause)), json!({}));
+            }
+        }
+        for wrong in [
+            json!("disk_full"),
+            json!(""),
+            json!(1),
+            json!(true),
+            json!(null),
+        ] {
+            assert_eq!(
+                both(json!(true), wrong),
+                json!({"commit_refused_for_storage": true})
+            );
         }
     }
 }

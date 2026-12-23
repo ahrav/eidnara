@@ -1240,3 +1240,47 @@ async fn a_root_that_turns_insecure_ahead_of_the_namespace_check_is_refused_in_i
     }
     assert_resumed_and_running(&mut host);
 }
+
+/// CS2: a daemon whose `host.status` carries a refused commit reads healthy with the check `readiness.kernel` as a
+/// warning, also in the block of a failed or a stale sample; beside the latch the result is the latch's, with one entry
+/// of that check. A `status` that fails on the member, or that reports both, fails here.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn status_warns_of_a_refused_commit_and_leaves_the_latchs_result() {
+    let status_of = async |block: &Value| {
+        let host = TestHost::start(&block.to_string()).await;
+        let (code, result, _) = host.run("status");
+        (code, result)
+    };
+    let refused = fixture_block("kernel_commit_refused_for_storage");
+    let mut unavailable = fixture_block("kernel_unavailable");
+    let mut latched = fixture_block("kernel_ingestion_fail_closed");
+    let latch_alone = status_of(&latched).await;
+    for block in [&mut unavailable, &mut latched] {
+        for member in ["commit_refused_for_storage", "commit_refusal_cause"] {
+            block[member] = refused[member].clone();
+        }
+    }
+    for block in [&refused, &unavailable] {
+        let (code, result) = status_of(block).await;
+        assert_eq!(code, 0, "{result}");
+        let words = ["ok", "state", "reason", "remediation"].map(|word| result[word].clone());
+        let healthy = serde_json::json!([true, "running", "healthy", null]);
+        assert_eq!(Value::from(words.to_vec()), healthy, "{result}");
+        let checks = [
+            "lifecycle.fences",
+            "lifecycle.publication",
+            "readiness.kernel",
+        ];
+        assert_eq!(check_ids(&result), checks);
+        assert_eq!(
+            check(&result, "readiness.kernel"),
+            Some(&serde_json::json!({
+                "id": "readiness.kernel",
+                "status": "warn",
+                "reason": "kernel_commit_refused_for_storage",
+                "remediation": "inspect_storage",
+            }))
+        );
+    }
+    assert_eq!(status_of(&latched).await, latch_alone);
+}

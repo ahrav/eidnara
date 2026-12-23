@@ -9800,3 +9800,78 @@ async fn a_latched_artifact_store_samples_the_recorded_latched_block() {
 
 #[path = "kernel_routes/matching_pages.rs"]
 mod matching_pages;
+
+/// CS2 at the daemon: each health answer says what the open store says of its refused commits at that answer, over
+/// the sample it last took. A ready block carries the member set, with its cause, and cleared again with no new sample
+/// and no change of the health status; a stale block and a failed sample's carry it as `true` alone, and a closed
+/// store's carries none. A member read at the sample alone, or one that degrades the health, fails here.
+#[tokio::test]
+async fn each_health_answer_carries_a_refused_commit_over_the_last_sample() {
+    // SAFETY: this test binary registers, unregisters and frees no VFS, so SQLite's own VFSes stand under the
+    // built-in names for the life of the process.
+    unsafe { storage::log_sync_fault::install_log_sync_faults() };
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/kernel-health-blocks.json"
+    )))
+    .unwrap();
+    let daemon = Daemon::start().await;
+    let store = daemon.handler.kernel_store_for_test().unwrap();
+    daemon.register_caught_up_consumer("projector");
+    let acked = insert_domains(&store, 1, 1);
+    store.mark_outbox_published_through(2, 1).unwrap();
+    store.acknowledge_outbox("projector", acked, 1).unwrap();
+    let root = kernel_root(&daemon.descriptor);
+    let refuse = || {
+        let fault = storage::log_sync_fault::fail_log_writes(&root, usize::MAX);
+        let refused = store.commit(intent("refused"), |_| Ok(String::new()));
+        assert_eq!(refused.map(|_| ()), Err(kernel::KernelError::Io));
+        drop(fault);
+    };
+    let land = |key: &str| store.commit(intent(key), |_| Ok(String::new())).unwrap();
+    let members = |block: &serde_json::Value| {
+        ["commit_refused_for_storage", "commit_refusal_cause"].map(|name| block.get(name).cloned())
+    };
+    let refused = [Some(json!(true)), Some(json!("no_space"))];
+
+    daemon.handler.sample_kernel_health_for_test(now_ms()).await;
+    let healthy = daemon.handler.health().await;
+    refuse();
+    let answer = daemon.handler.health().await;
+    assert_eq!(answer.status, healthy.status);
+    let block = sanitized_kernel_block(&answer);
+    let name = "kernel_commit_refused_for_storage";
+    assert_matches_fixture(&block, &fixture[name], name);
+    let sampled_at = sanitized_kernel_block(&healthy)["sampled_at_ms"].clone();
+    assert_eq!(block["sampled_at_ms"], sampled_at, "no new sample");
+    land("lands");
+    let block = sanitized_kernel_block(&daemon.handler.health().await);
+    assert_matches_fixture(&block, &fixture["healthy"], "healthy");
+
+    let shard = root.join("artifacts/objects/zz");
+    fs::create_dir(&shard).unwrap();
+    for failed in [false, true] {
+        if failed {
+            fs::set_permissions(&shard, fs::Permissions::from_mode(0o000)).unwrap();
+            store.forget_artifact_usage_for_test();
+            daemon.handler.sample_kernel_health_for_test(now_ms()).await;
+        } else {
+            daemon.handler.expire_kernel_health_for_test();
+        }
+        for (step, expected) in [(true, refused.clone()), (false, [None, None])] {
+            if step {
+                refuse();
+            } else {
+                land(&format!("lands-{failed}"));
+            }
+            let block = sanitized_kernel_block(&daemon.handler.health().await);
+            assert_eq!(block["kernel_state"], "unavailable", "{block}");
+            assert_eq!(members(&block), expected, "failed sample {failed}: {block}");
+        }
+    }
+    fs::set_permissions(&shard, fs::Permissions::from_mode(0o700)).unwrap();
+    refuse();
+    daemon.handler.shutdown().await.unwrap();
+    let block = sanitized_kernel_block(&daemon.handler.health().await);
+    assert_eq!(members(&block), [None, None], "a closed store: {block}");
+}

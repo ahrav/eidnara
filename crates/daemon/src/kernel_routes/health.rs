@@ -1,12 +1,12 @@
 //! Kernel health projection: a sampler task reads `KernelStore::facts` on a
 //! timer and publishes one immutable snapshot; `health()` loads the snapshot
-//! and never touches the store.
+//! and reads no more of the store than its refused commits, which are in memory.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use arc_swap::ArcSwap;
-use kernel::{KernelFacts, MAIN_FILE_WARN_BYTES};
+use kernel::{KernelFacts, KernelStore, MAIN_FILE_WARN_BYTES, commit_refusal::CommitTransition};
 use serde::Serialize;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
@@ -282,4 +282,49 @@ impl KernelOpenCoordinator {
             }
         }
     }
+    /// `block` as an answer carries it: with what the open store says at this answer of its refused intent commits,
+    /// which no sample holds. A block without a sample's facts carries the member as `true` alone, since its absence
+    /// means unknown.
+    pub(crate) fn answer_json(&self, block: &KernelHealthBlock) -> Value {
+        let mut answer = block.to_json();
+        if let Ok(store) = self.kernel_store() {
+            let refused = store.refused_commits();
+            if refused.is_some() || block.facts.is_some() {
+                answer["commit_refused_for_storage"] = refused.is_some().into();
+            }
+            if let Some(refused) = refused {
+                answer["commit_refusal_cause"] = refused.cause.as_str().into();
+            }
+        }
+        answer
+    }
+}
+
+/// `store` with the daemon as its observer: the log gets a line at the first intent commit refused for storage and one
+/// at the first that lands behind it. The writer behind [`host_runtime::reportln`] never waits and drops a line that
+/// the log refuses, so no line can hold or end a commit.
+pub(super) fn observed(store: KernelStore) -> KernelStore {
+    store.observe_refused_commits(|store, transition| {
+        let restart = if store.artifact_ingestion_fail_closed() {
+            "the artifact store is latched and needs a restart"
+        } else {
+            "no restart is needed"
+        };
+        match transition {
+            CommitTransition::Refused(refused) => reportln!(
+                "daemon: kernel store refused a commit for storage ({}); inspect the data volume, {restart}",
+                refused.cause.as_str()
+            ),
+            CommitTransition::Landed(refused) => {
+                let first = chrono::DateTime::from_timestamp_millis(refused.first_at_ms)
+                    .unwrap_or_default()
+                    .to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+                reportln!(
+                    "daemon: kernel store takes commits again, {} refused for storage since {first}; {restart}",
+                    refused.count
+                );
+            }
+        }
+    });
+    store
 }
