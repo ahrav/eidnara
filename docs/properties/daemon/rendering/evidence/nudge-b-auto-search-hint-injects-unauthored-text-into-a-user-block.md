@@ -213,7 +213,7 @@ Existing checks are `:23075-23090` (empty decision suppresses future queries),
 
 - Sources examined: `:9111` (the envelope), `:8345-8355` (the in-place append),
   `memory_render.rs:8-14` (the sibling lens's finding that an absent block shifts
-  later bytes and busts the prefix cache), `:8525-8527` (the wire comment conceding
+  later bytes and busts the prefix cache), `transform.rs:8525-8527` (the wire comment conceding
   no transport-origin field exists).
 - Findings: a structural marker would mean a separate block with its own kind, or a
   `provider_extras` entry. Both change the block layout of every user message that

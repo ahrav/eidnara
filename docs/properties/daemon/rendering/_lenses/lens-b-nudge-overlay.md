@@ -308,7 +308,7 @@ reach the provider array verbatim.
    grep finds exactly six occurrences of the identifier: the field itself, three
    production reads (`transform.rs:9156`, `:9565`, `:9593`), one production
    clear (`transform.rs:9157`), and one write to `true`, at
-   `transform.rs:23577`, inside a `#[test]`.
+   `transform.rs:23624`, inside a `#[test]`.
 5. `transform.rs:9156-9160` — `was_suppressed` is read, the flag is cleared, and
    the function returns `None` with no record anywhere that a nudge was
    suppressed. Same shape as the sibling's record 2.
@@ -587,7 +587,7 @@ Type: safety
 Reachability: default-production
 Status: active
 Exercised: partial — `channel1_hygiene_ratio_nudge_replays_and_suppresses_refire`
-(`transform.rs:23551-23590`) exercises firing and replay, but every block it
+(`transform.rs:23598-23637`) exercises firing and replay, but every block it
 targets is newly added, so it never constructs the previously-served case. It
 does not run in CI.
 Guarantee: An overlay is first-applied only to a block that no earlier render has
@@ -617,7 +617,7 @@ Verified `is_tail` admits a served block (`transform.rs:6471-6473`, used at
 `:9798`), and that `refresh_tail_hygiene_baseline` keeps the baseline evaluable
 on a non-busting refresh (`tail_hygiene.rs:665-682`), so the firing pass need not
 be a bust.
-Existing check: `transform.rs:23551-23590`; does not run in CI.
+Existing check: `transform.rs:23598-23637`; does not run in CI.
 Impact: A `<system-reminder>` appears inside a tool result the provider has
 already cached, so the prefix diverges and the whole cached prompt is discarded.
 On the divergence path this also shows up as a served-fingerprint mismatch
@@ -683,8 +683,8 @@ Type: safety
 Reachability: default-production
 Status: active
 Exercised: partial — `channel1_hygiene_ratio_nudge_replays_and_suppresses_refire`
-(`transform.rs:23551-23590`) covers the suppression *effect*, but only by writing
-the flag directly into the store at `:23577`. That is the only write to `true`
+(`transform.rs:23598-23637`) covers the suppression *effect*, but only by writing
+the flag directly into the store at `:23624`. That is the only write to `true`
 in the repository. The test does not run in CI.
 Guarantee: The documented eidnara_reduce feedback loop exists: after the agent acts
 on a reminder, the next transform suppresses new Channel-1 appends.
@@ -703,9 +703,9 @@ Confidence: high — [evidence](../evidence/nudge-b-channel1-suppression-flag-is
 `git grep reduce_suppressed` over the whole worktree returns six lines: the field
 (`memory-store/src/lib.rs:2461`), three reads (`transform.rs:9156`, `:9565`,
 `:9593`), one clear to `false` (`transform.rs:9157`), and one write to `true`
-inside `#[test]` (`transform.rs:23577`). The TypeScript side has no
+inside `#[test]` (`transform.rs:23624`). The TypeScript side has no
 `reduceSuppressed` equivalent, checked by the same grep.
-Existing check: `transform.rs:23551-23590`; does not run in CI and only reaches
+Existing check: `transform.rs:23598-23637`; does not run in CI and only reaches
 the code by writing the store directly.
 Impact: The agent that complies with a reminder gets no credit for it. Refire is
 throttled only by the cadence gate, which keys on `reclaimable_tokens` growth
@@ -829,8 +829,8 @@ Type: safety
 Reachability: default-production
 Status: active
 Exercised: partial — `empty_user_hint_decision_skips_future_queries`
-(`transform.rs:23075-23090`) and the query-sanitization tests
-(`:23030-23133`) cover the decision and the query. Nothing asserts anything
+(`transform.rs:23122-23137`) and the query-sanitization tests
+(`:23077-23180`) cover the decision and the query. Nothing asserts anything
 about the authorship boundary of the appended bytes.
 Guarantee: Text the module appends to a user's message is attributable to the
 module rather than to the user, on the surface the model reads.
@@ -861,7 +861,7 @@ Verified the injected fragments come from stored history_segment bodies
 (`run_user_hint_lexical_search` reads only `load_history_segment_candidates`,
 `:8866`), so the content is earlier-conversation material this turn's author did
 not write.
-Existing check: `transform.rs:23075-23090`, `:23030-23048`, `:23049-23073`;
+Existing check: `transform.rs:23122-23137`, `:23077-23095`, `:23096-23120`;
 none run in CI.
 Impact: The provider sees a user message that ends with three fragments of
 earlier conversation plus the instruction "If these fragments seem relevant to
@@ -925,7 +925,7 @@ Type: reachability
 Reachability: default-production
 Status: active
 Exercised: not yet — `tag_overlay_replays_stably_and_new_tail_gets_next_number`
-(`transform.rs:23307`) and the Channel-1 test (`:23551`) each exercise one
+(`transform.rs:23354`) and the Channel-1 test (`:23598`) each exercise one
 overlay kind at a time. No test constructs a block carrying three.
 Guarantee: A campaign reaches the state where one block carries more than one
 overlay kind at once, so the fixed mutator order and the interaction between
@@ -956,7 +956,7 @@ prefix, temporal prefix, user hint, Channel-1. Verified the consequence of that
 order, that the temporal comment ends up outside the tag prefix in the served
 bytes, by reading `prepend_tag` (`:8395-8399`) and
 `prepend_temporal_to_block` (`:8334-8343`).
-Existing check: `transform.rs:23307`, `:23551`; neither covers the combination,
+Existing check: `transform.rs:23354`, `:23598`; neither covers the combination,
 and neither runs in CI.
 Impact: Without this situation, three interactions go untested. First, whether
 `strip_tag_prefix` (`:8404-8406`) still inverts `prepend_tag` when a temporal
@@ -999,7 +999,7 @@ Open questions:
    agent has acted on a reminder. The next transform suppresses new Channel-1
    appends while still replaying every stored append row."
    Code side: the only write to `true` in the worktree is
-   `transform.rs:23577`, inside a `#[test]`. Three production reads exist
+   `transform.rs:23624`, inside a `#[test]`. Three production reads exist
    (`:9156`, `:9565`, `:9593`) and one production clear to `false` (`:9157`).
    The second half of the doc sentence is accurate: stored rows do keep
    replaying, because the suppression only guards the new-append path. Record

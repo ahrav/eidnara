@@ -727,7 +727,7 @@ Existing check: `crates/memory-store/src/lib.rs:26001`
 `:3037`); `:4131` `tail_identity_extension_during_await_still_publishes`;
 `crates/memory-store/src/lib.rs:30156`
 `publish_history_summarizer_chunk_rejects_recut_epoch_mismatch_as_conflict`;
-`crates/daemon/src/transform.rs:14638`
+`crates/daemon/src/transform.rs:14685`
 `a_completed_tail_that_turns_provisional_is_removed_and_re_adopted_exactly`
 (#905); `:20472`
 `a_window_that_drops_a_selected_message_fences_the_publication_out_and_keeps_its_rows`
@@ -1407,7 +1407,7 @@ Existing check: `crates/daemon/src/fold_authority_handler_tests.rs:54`,
 `a_native_authority_state_sync_keeps_the_session_free_of_fold_coordinates`;
 `crates/daemon/src/transform_read_bound.rs:764`
 `native_pass_reads_are_bounded_independent_of_stored_rows`; folding-path
-counterpart `crates/daemon/src/transform.rs:15569`
+counterpart `crates/daemon/src/transform.rs:15616`
 `a_completed_tail_that_turns_provisional_is_removed_and_re_adopted_exactly`.
 Impact: High. Native sessions would keep message-proportional state that no
 reader uses.
@@ -1877,7 +1877,7 @@ Existing check: `crates/memory-store/src/lib.rs:23944`
 `:34049` `descent_copies_identity_rows_without_their_scan_owner`; `:33950`
 `receipt_retirement_reads_at_most_one_row_beyond_the_released_ones`;
 `:26001` `publish_rejects_a_selected_message_whose_identity_row_is_gone`;
-`crates/daemon/src/transform.rs:14638`
+`crates/daemon/src/transform.rs:14685`
 `a_completed_tail_that_turns_provisional_is_removed_and_re_adopted_exactly`;
 `:14683` `mid_turn_tail_stays_provisional_and_re_adopts_completed_tail`;
 `:20472`
@@ -2152,7 +2152,7 @@ Existing check: `crates/daemon/src/transform_meta_bound.rs:1273`
 `every_history_summarizer_field_has_an_enforced_bound`; `:1371`
 `request_identity_strings_over_their_bound_are_refused_before_any_read`;
 `:91` `a_hundred_thousand_message_session_commits_a_three_hundred_message_window`;
-`crates/daemon/src/transform.rs:26398`
+`crates/daemon/src/transform.rs:26445`
 `covered_systems_grow_in_m0_while_the_stored_meta_stays_fixed` (#859 PR B);
 `:21651` `a_replacement_pair_over_its_bound_after_redaction_clears_the_persisted_pair`
 and `:21687` `a_replacement_pair_near_its_bound_persists_and_reloads_within_it`
@@ -2365,7 +2365,7 @@ native authority and every cold native pass reaches `coldHead`.
 Status: invalidated
 Invalidated: #1069 supplies Pi's `measure` only when the session's project
 lets Eidnara fold (`packages/pi-plugin/src/index.ts:571`, `:586`,
-`packages/pi-plugin/src/transform/pi-transform.ts:268-275`); #1070 supplies
+`packages/pi-plugin/src/transform/pi-transform.ts:282-289`); #1070 supplies
 OpenCode's only when `compactionOff` is not `true`
 (`packages/opencode-plugin/src/hooks/context/opencode-transform-adapter.ts:397`).
 Without the hook, `coldHead` clears any head an earlier folding pass pinned
@@ -2374,7 +2374,7 @@ and returns `undefined`, so the client submits the whole array
 #1070's "sends the whole array and drops a pinned head for a source without
 a cold import", `transform-session-client.test.ts:894`, and #1069's
 "submits and publishes the whole array once the project withdraws fold
-authority after a pinned cold pass", `pi-transform.test.ts:505`).
+authority after a pinned cold pass", `pi-transform.test.ts:507`).
 Exercised: yes - the invalidation is witnessed at the adapter harnesses:
 #1069's "submits the whole array past half the cap while the project
 withdraws fold authority" (401 single-block rows, with and without a leading
@@ -2397,7 +2397,7 @@ Confidence: high -
 [evidence](evidence/kd-e03-native-cold-import-prefix-omission.md). The
 reverted-adapter controls in #1069 and #1070 fail the replacement oracle.
 Existing check: `packages/pi-plugin/src/transform/pi-delivery.test.ts:341`;
-`packages/pi-plugin/src/transform/pi-transform.test.ts:505`;
+`packages/pi-plugin/src/transform/pi-transform.test.ts:507`;
 `packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts:1417`;
 `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts:894`.
 Impact: High at baseline: an applied pass silently dropped host history.
@@ -2652,7 +2652,7 @@ Confidence: high -
 [evidence](evidence/kd-p06-whole-array-native-submission.md). A pin left by
 a folding run does not narrow a native-configured request at `07ea883b5`:
 `coldHead` clears it when the hook is absent
-(`transform-session-client.ts:863-866`; `pi-transform.test.ts:505`,
+(`transform-session-client.ts:863-866`; `pi-transform.test.ts:507`,
 `transform-session-client.test.ts:894`), and a native response clears it
 (`:1361`, `:1674`). The per-project gate follows OQ-1.
 Existing check: `packages/pi-plugin/src/transform/pi-delivery.test.ts:341`,
@@ -2682,7 +2682,7 @@ OpenCode no host message is omitted, and the invocation refusal leaves the
 array as it was.
 Check: `always` - at return, Pi's array equals its array at entry, because
 the Pi source sets `failOpen: false`
-(`packages/pi-plugin/src/transform/pi-transform.ts:300`); OpenCode's
+(`packages/pi-plugin/src/transform/pi-transform.ts:314`); OpenCode's
 fallback publishes only over the retained basis
 (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts:1181-1183`).
 Falsifier: a refusal publishes retained m0 and m1 on Pi.
