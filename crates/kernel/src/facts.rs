@@ -78,7 +78,7 @@ impl KernelStore {
             let mut reader = self.lock_reader()?;
             let tx = reader
                 .transaction_with_behavior(TransactionBehavior::Deferred)
-                .map_err(|_| KernelError::Io)?;
+                .map_err(crate::map_sqlite_to_io)?;
             let commit_seq = tx
                 .query_row(
                     "SELECT COALESCE(MAX(commit_seq),0) FROM commit_log",
@@ -95,7 +95,7 @@ impl KernelStore {
                 .map_err(crate::map_sqlite)?
                 .try_into()
                 .unwrap_or(0);
-            tx.commit().map_err(|_| KernelError::Io)?;
+            tx.commit().map_err(crate::map_sqlite_to_io)?;
             (commit_seq, consumers, lag, retained_outbox_rows)
         };
         // `None` distinguishes no counted consumer from a caught-up consumer.
@@ -193,9 +193,9 @@ impl KernelStore {
         let mut reader = self.lock_reader()?;
         let tx = reader
             .transaction_with_behavior(TransactionBehavior::Deferred)
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
         let lag = read(&tx)?;
-        tx.commit().map_err(|_| KernelError::Io)?;
+        tx.commit().map_err(crate::map_sqlite_to_io)?;
         Ok(lag)
     }
 
@@ -244,7 +244,7 @@ fn consumer_horizon(
             })
         },
     )
-    .map_err(|_| KernelError::Io)
+    .map_err(crate::map_sqlite_to_io)
 }
 
 /// Position lag counts published rows past the slowest checkpoint rather than
@@ -271,14 +271,14 @@ fn outbox_lag_in(
             [checkpoint, watermark],
             |row| row.get::<_, i64>(0),
         )
-        .map_err(|_| KernelError::Io)?;
+        .map_err(crate::map_sqlite_to_io)?;
     let oldest_unconsumed_created_at = tx
         .query_row_cached(
             "SELECT MIN(created_at) FROM outbox WHERE commit_seq>?1",
             [checkpoint],
             |row| row.get::<_, Option<i64>>(0),
         )
-        .map_err(|_| KernelError::Io)?;
+        .map_err(crate::map_sqlite_to_io)?;
     Ok(OutboxLag {
         position_lag: Some(position_lag),
         oldest_unconsumed_age_ms: oldest_unconsumed_created_at

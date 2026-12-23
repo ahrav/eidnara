@@ -434,10 +434,10 @@ impl Settlement<'_> {
                     MemoryReviewerHoldRefusal::Released | MemoryReviewerHoldRefusal::Expired,
                 )) => {}
                 Err(error) => {
-                    eprintln!(
+                    reportln! {
                         "daemon: memory_reviewer settlement could not release execution hold for {}/{} generation {}: {error}",
                         self.project, run.subject, run.generation
-                    );
+                    }
                 }
             },
         }
@@ -451,10 +451,10 @@ impl Settlement<'_> {
         hold: &MemoryReviewerHold,
     ) {
         if let Err(error) = self.store.release_review_hold(&hold.hold_id, review) {
-            eprintln!(
+            reportln! {
                 "daemon: memory_reviewer settlement could not release review hold for {}/{} generation {}: {error}",
                 self.project, run.subject, run.generation
-            );
+            }
         }
     }
 
