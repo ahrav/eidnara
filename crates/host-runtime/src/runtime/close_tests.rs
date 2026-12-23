@@ -1398,7 +1398,8 @@ async fn host_status_is_answered_from_the_terminal_reserve_one_credit_an_answer(
 }
 
 /// A request given up while its answer's charge waits on a spent budget ends that wait with no charge, and its
-/// connection stands for its other calls. A wait that cancels the connection with the request fails here.
+/// connection stands for its other calls. A wait that cancels the connection with the request, or retires its
+/// writer, fails here.
 #[tokio::test(start_paused = true)]
 async fn a_request_cancelled_in_its_charges_wait_leaves_its_connection_standing() {
     let CloseFixture {
@@ -1427,6 +1428,10 @@ async fn a_request_cancelled_in_its_charges_wait_leaves_its_connection_standing(
     request.cancel();
     assert!(charge.await.is_none());
     assert!(!generation.token.is_cancelled());
+    assert!(
+        !generation.writer.is_retired(),
+        "the connection's writer takes its other answers"
+    );
 }
 
 /// Each `host.shutdown` answer, the owner's and that of a request that finds the stop committed, holds its 42 bytes of

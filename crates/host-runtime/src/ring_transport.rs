@@ -3496,10 +3496,10 @@ mod tests {
     }
 
     /// The stall wake stays pending past its frame's bound while nobody waits or its own
-    /// connection's charge waits alone, and ahead of the bound beside another connection's wait; it
-    /// resolves once both hold. A wake that resolved earlier retires nobody, since the loop reads the
-    /// rule again, but spins its writer. The clock is paused, so no pause of the machine reaches the
-    /// test.
+    /// connection's charge waits alone, beside another connection's wait while its writer holds no
+    /// frame, and ahead of the bound beside such a wait; it resolves once both hold. A wake that
+    /// resolved earlier retires nobody, since the loop reads the rule again, but spins its writer.
+    /// The clock is paused, so no pause of the machine reaches the test.
     #[tokio::test(start_paused = true)]
     async fn the_stall_wake_waits_for_the_bound_and_for_another_connections_wait() {
         let bound = Duration::from_secs(2);
@@ -3532,6 +3532,11 @@ mod tests {
         let _waiter = wait_of(u64::MAX);
         tokio::task::yield_now().await;
         assert!(egress.waits_beside(0), "the other wait is recorded");
+        let wake = held_beside_waiters(Some(&mut watch), None);
+        assert!(
+            tokio::time::timeout(bound * 4, wake).await.is_err(),
+            "beside a wait a writer that holds no frame gets no wake"
+        );
         let oldest = Some(Instant::now().into_std());
         let mut wake = Box::pin(held_beside_waiters(Some(&mut watch), oldest));
         assert!(
