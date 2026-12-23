@@ -6,7 +6,7 @@ payload generation, not the connection generation of `connection.rs`.
 
 ## Discovery trigger
 
-`remediation_for` (`crates/daemon/src/bin/eidnara-host.rs:155-195`) is pinned to
+`remediation_for` (`crates/daemon/src/bin/eidnara-host.rs:155-194`) is pinned to
 the release contract by a test, so every declared id has a remediation. Reading
 the table for what emits each id, rather than what maps it, separates the two
 questions.
@@ -28,7 +28,7 @@ Seventeen have a Rust producer. `internal_error`, `no_data_dir`,
 `:1739`; `startup_timeout` at `eidnara-host.rs:1308` and `:1445`;
 `incompatible_daemon` at `eidnara-host.rs:1164`, `:1377` and `:2121`;
 `not_running` at `eidnara-host.rs:1168`; `authentication_failed` at
-`eidnara-host.rs:2115`, `:2141`, `:2227`, `:2416`, `:2431` and in
+`crates/daemon/src/bin/eidnara-host.rs:2115`, `:2141`, `:2227`, `:2416`, `:2431` and in
 `crates/host-runtime/src/client.rs:3939`; `shutdown_timeout` in
 `client.rs:847-891` and `eidnara-host.rs:2268`; `harness_unavailable` in
 `crates/host-runtime/src/model_execution/mod.rs:262` and `:274`; `starting` and `stopping` are
@@ -66,9 +66,9 @@ corrects the catalog. A producer does exist, in TypeScript:
 `:386-390`, for a non-absolute root, an unresolvable root, a mount in
 `UNSUPPORTED_FS_TYPES` (`:183` onward) or matching the `nfs`/`fuse` prefix tests
 (`:424-430`), a non-local non-APFS mount on darwin (`:433`), or a `noexec` mount
-(`:435-436`). `managed-policy.ts:194-207` runs it before anything is prepared, and
-its comment says `preflight()` re-runs admission so "the caller still sees
-`unsupported_filesystem` rather than a substitute". So the accurate statement is
+(`:435-436`). `managed-policy.ts:658-664` runs it before anything is prepared, and
+its comment names `preflight()` the sole authority for the outcome, which runs
+admission again and answers with its reason (`policy.ts:841-847`). So the accurate statement is
 that no *Rust* site produces the id, not that nothing in the workspace does.
 
 ## Failure scenario
@@ -136,11 +136,11 @@ whether any id can be emitted.
 ### Q: None recorded in the catalog. Verified here instead: does every declared id have a producer, and what do the conditions for `unsupported_filesystem` actually map to?
 
 - Sources examined: `release/host-release.json:94` onward, all 31 entries;
-  a per-id grep of `crates/` for each; `eidnara-host.rs:155-195`, `:865-894`,
+  a per-id grep of `crates/` for each; `eidnara-host.rs:155-194`, `:865-894`,
   `:2921-3022`; `store_fs.rs:112-120`, `:53-79`; `generation.rs:111-116`, `:1307-1374`,
   `:1897-1900`;
   `packages/plugin/src/shared/host-lifecycle/paths.ts:178-196`, `:355-438`;
-  `managed-policy.ts:190-207`.
+  `managed-policy.ts:658-664`; `policy.ts:841-847`.
 - Findings: 17 ids have Rust producers, 14 do not. `unsupported_filesystem` has a
   TypeScript producer at `paths.ts:388`, so the catalog's "nothing in the
   workspace produces it" is an overstatement of a true narrower claim. The
