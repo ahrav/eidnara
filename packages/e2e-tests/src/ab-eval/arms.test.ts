@@ -38,7 +38,11 @@ describe("Pi arm process", () => {
         ] as const) {
             expect(piArmLaunch(armSpec(name), "/install")).toEqual({
                 args: [entry, ...flags, ...extension, "--model", MODEL_REF],
-                switches: { NODE_DISABLE_COMPILE_CACHE: "1", JITI_FS_CACHE: "false" },
+                switches: {
+                    NODE_DISABLE_COMPILE_CACHE: "1",
+                    JITI_FS_CACHE: "false",
+                    PI_CACHE_RETENTION: "short",
+                },
             });
         }
     });
