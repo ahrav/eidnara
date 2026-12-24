@@ -796,6 +796,15 @@ fn report_rows() -> Vec<Row> {
             ),
             Refused(EMPTY),
         ),
+        // Spaces alone are the empty query here too; rejects a loader that reads `""` alone as it in this rule.
+        (
+            "rule 3: a prefix that states partial of a Find of spaces alone",
+            behind_bound(
+                find_of("  ", 5, json!({"name": "l", "expect": {"count": 0}})),
+                none(1, json!({"expect": {"prefix_of": "l", "sources": partial}})),
+            ),
+            Refused(EMPTY),
+        ),
         (
             "rule 3 (1342 L6): an empty-query prefix of a Find that states complete and current",
             case(steps(&[
@@ -833,6 +842,17 @@ fn report_rows() -> Vec<Row> {
                 put("lag", 1),
                 none(5, json!({"name": "x", "expect": {"count": 0}})),
                 find_of("", 5, json!({"expect": {"equal_to": "x"}})),
+            ])),
+            Refused(STALE),
+        ),
+        // The same of spaces alone; rejects a loader that gives the word `current` to `""` alone.
+        (
+            "rule 3: a Find of spaces alone equal to a Find that reads a stale copy, neither stating a report",
+            case(steps(&[
+                behind(),
+                put("lag", 1),
+                none(5, json!({"name": "x", "expect": {"count": 0}})),
+                find_of("  ", 5, json!({"expect": {"equal_to": "x"}})),
             ])),
             Refused(STALE),
         ),
@@ -1674,6 +1694,16 @@ fn open_rows() -> Vec<Row> {
                 find_of("", 5, json!({"name": "x", "expect": {}})),
                 caution("kept", "outdated"),
                 find_of("", 5, json!({"expect": {"equal_to": "x"}})),
+            ])),
+            Loads,
+        ),
+        // Rejects a loader that counts a Find of spaces alone among the Finds that read a row.
+        (
+            "rule 5: Finds of spaces alone, joined across a caution",
+            case(steps(&[
+                find_of("  ", 5, json!({"name": "x", "expect": {}})),
+                caution("kept", "outdated"),
+                find_of("  ", 5, json!({"expect": {"equal_to": "x"}})),
             ])),
             Loads,
         ),

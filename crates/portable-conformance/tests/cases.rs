@@ -1935,12 +1935,13 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         );
         base("", &calls)
     };
-    let empty = |count: u32| {
+    let empty = |count: u32, query: &str| {
         let calls = format!(
             "{}{}{}",
             named("g", one, 5, "all", &format!(r#"{{"count": {count}}}"#)),
             named("g", one, 2, "p", r#"{"prefix_of": "all"}"#),
-            of("g", one, 2, r#"{"equal_to": "p"}"#).replace(r#""query": "s""#, r#""query": """#)
+            of("g", one, 2, r#"{"equal_to": "p"}"#)
+                .replace(r#""query": "s""#, &format!(r#""query": "{query}""#))
         );
         base("", &calls)
     };
@@ -2253,10 +2254,15 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         (nested("other"), Some(CLASH)),
         (nested("kept"), None),
         (
-            empty(1),
+            empty(1, ""),
             Some("a Find of the empty query reads no record, so it finds nothing"),
         ),
-        (empty(0), None),
+        // Spaces alone are the empty query for a joined Find too.
+        (
+            empty(1, "  "),
+            Some("a Find of the empty query reads no record, so it finds nothing"),
+        ),
+        (empty(0, ""), None),
         (later(true), Some("is put after a Find that holds it")),
         (later(false), None),
         (tail(r#""excludes": ["kept", "other"]"#, "", 2), Some(CLASH)),
@@ -3543,6 +3549,9 @@ fn l19_an_all_or_none_list_loads_where_no_provider_may_find_some_of_it() {
             steps(&format!("{}{}", correct("other", r"s\tt"), listed(pair))),
             Some(HOLDS),
         ),
+        // A run that the summary's last word and the rationale's first spell only when read as one text, which no
+        // provider may match: no term matches across the two fields.
+        (steps(&asks("sr")), Some(HOLDS)),
         // A memory that Find leaves out from an instant on, which the loader, reading no clock, cannot place.
         (
             expiring(REJECTED, r"\nExpires at: 1000000000001"),
