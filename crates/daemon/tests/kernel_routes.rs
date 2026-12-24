@@ -9633,8 +9633,11 @@ impl Daemon {
         let too_many = vec!["never-written"; 65];
         let mut no_session = read_with(root, &json!({}));
         no_session.as_object_mut().unwrap().remove("session_id");
+        let mut no_root = read_with(root, &json!({}));
+        no_root.as_object_mut().unwrap().remove("project_root");
         for (code, request) in [
             ("bad_request", no_session),
+            ("invalid_params", no_root),
             (
                 "session_mismatch",
                 read_request(root, "session-b", "explicit_search", None),
@@ -9688,13 +9691,17 @@ fn chain_with_an_unknown_member(root: &Path) -> Value {
     request
 }
 
-/// The members of the forms of `kernel.read`: plain, at a snapshot of a surface the gateway does not read, at a
-/// snapshot above any tip, which the store alone could refuse, gated, by ids and matching.
-fn memory_read_forms() -> [Value; 6] {
+/// The members of the forms of `kernel.read`: plain, at a snapshot of each surface the gateway does not read, at a
+/// snapshot above any tip, which the store alone could refuse, at snapshot 0, the least a route serves, behind a
+/// position ahead of every row, gated, by ids and matching.
+fn memory_read_forms() -> [Value; 9] {
     [
         json!({}),
         json!({"as_of": 1, "surface": "auto_inject"}),
+        json!({"as_of": 1, "surface": "auto_search"}),
         json!({"as_of": 1_000_000}),
+        json!({"as_of": 0}),
+        json!({"before": {"created_commit_seq": 1_000_000, "object_id": ""}}),
         json!({"gated": true}),
         json!({"object_ids": ["decision-object-1"]}),
         json!({"matching": "decision", "decisions_of": DOMAIN}),
@@ -9712,31 +9719,51 @@ fn read_with(root: &Path, members: &Value) -> Value {
 /// On a route opened while the project's configuration turns memory off, `kernel.read` and `kernel.chain` answer as
 /// for a project with no memory, whatever harness opened it, and `kernel.commit` writes as before. A gate keyed on
 /// the gateway's harness word serves the row to the plugins' routes, one keyed on its surface answers another surface
-/// at the store's snapshot, and one that reads the store first submits a unit, also where it then drops what it read.
+/// at the store's snapshot, and one that reads the store first submits a unit or takes a reader of the store, also
+/// where it then drops what it read.
 #[tokio::test]
 async fn a_route_whose_memory_is_off_reads_a_project_with_no_memory() {
     let daemon = Daemon::start().await;
-    seed_domain(&daemon.store());
+    let store = daemon.store();
+    seed_domain(&store);
     let commit = daemon.commit("kept", vec![insert_decision(1)], vec![]);
     assert_state(&commit.await, "available", None);
+    // A reader of the store is taken through its plain lock or under a request's budget, and either way moves one of
+    // these two counts. A served read moves the second, and `a_served_read_takes_no_reader_through_the_plain_lock`
+    // holds that a plain read moves the first.
+    let readers = || {
+        (
+            store.plain_reader_acquisitions_for_test(),
+            store.controlled_acquisitions_for_test(),
+        )
+    };
     for form in memory_read_forms() {
         if form.get("gated").is_none() && form.get("as_of").is_none() {
             let request = read_with(&daemon.project, &form);
+            let before = readers();
             let (read, units) = daemon.call_counting_units(daemon.route, request).await;
             assert_eq!(object_ids(&read), ["decision-object-1"], "{form}");
             assert_eq!(units, 1, "{form}");
+            assert_ne!(readers().1, before.1, "{form}");
         }
     }
-    // The store refuses a snapshot below 0 with the words the other routes below refuse it with.
+    // The route serves snapshot 0, and the store refuses one below it with the words the other routes below refuse it
+    // with.
+    let least = daemon.read("explicit_search", Some(0)).await;
+    assert_state(&least, "available", None);
     let below = daemon.read("explicit_search", Some(-1)).await;
     assert_state(&below, "invalid", Some("invalid_input"));
 
     turn_memory_off(&daemon.project);
+    // The daemon's own passes take readers too. The first of them that finds the store open starts five seconds
+    // behind the daemon's start at the earliest, and the requests below end well ahead of it.
+    let before = readers();
     let mut route = daemon.route;
     for (channel, harness) in [(21, "opencode"), (22, "pi"), (23, "another-harness")] {
         route = daemon.bind_as(channel, harness).await;
         daemon.assert_serves_no_memory(route).await;
     }
+    assert_eq!(readers(), before, "a reader was taken with memory off");
 
     let write = commit_request(
         &daemon.project,
