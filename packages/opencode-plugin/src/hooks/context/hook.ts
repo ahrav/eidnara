@@ -48,7 +48,6 @@ import {
     createCommandExecuteBeforeHook,
     createEventHook,
     createToolExecuteAfterHook,
-    getLiveNotificationParams,
 } from "./hook-handlers";
 import { closeKernelSession, kernelClientResolver } from "./kernel-transport";
 import {
@@ -60,7 +59,7 @@ import {
 import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
 import { createRustModeTransform } from "./opencode-transform-adapter";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
-import { sendIgnoredMessage, showHostToast, showKernelRefusal } from "./send-session-notification";
+import { showHostToast, showKernelRefusal } from "./send-session-notification";
 import { resolveSessionDirectory, type SessionDirectoryResolver } from "./session-directory";
 import { createSystemPromptHashHandler } from "./system-prompt-hash";
 import type { MessageLike } from "./tag-content-primitives";
@@ -904,25 +903,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
         showToast: (toast) => showHostToast(deps.client, toast),
         offerCommandLine,
-        sendNotification: async (sessionId, text, params) => {
-            const notificationParams = {
-                ...getLiveNotificationParams(
-                    sessionId,
-                    liveModelBySession,
-                    variantBySession,
-                    agentBySession,
-                    deps.config.toast_duration_ms,
-                ),
-                ...params,
-            };
-            await sendIgnoredMessage(
-                deps.client,
-                sessionId,
-                text,
-                notificationParams,
-                params.forcePersist === true,
-            );
-        },
+        toastDurationMs: deps.config.toast_duration_ms,
         context_researcher: context_researcherConfig
             ? {
                   config: context_researcherConfig,

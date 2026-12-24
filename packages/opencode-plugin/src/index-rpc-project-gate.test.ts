@@ -236,6 +236,7 @@ describe("RPC server project gate in the plugin entry", () => {
                     "~effect/http/HttpServerResponse",
                 );
                 expect(error?.status).toBe(400);
+                expect(error?.headers).toEqual({ "content-type": "text/plain; charset=utf-8" });
                 expect(error?.message).toMatch(/^__CONTEXT_MANAGEMENT_[A-Z-]+_HANDLED__$/);
                 const { _tag, body } = error?.body as { _tag: string; body: Uint8Array };
                 expect(_tag).toBe("Uint8Array");

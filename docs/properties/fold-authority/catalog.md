@@ -324,7 +324,7 @@ session; the Pi eviction, tag-strip, and compaction-answer witnesses
 (`pi-delivery.test.ts:280`, `:290`, `:324`) are KD-P04's.
 Impact: High. Before #898, "enabled" did not establish folding capability.
 Open questions:
-- OQ-4 (#1060, catalog owner): the refusal notification and the command
+- OQ-4 (#1060, catalog owner): the refusal reply and the command
   descriptions say `compaction.enabled: false` even when the cause is an
   empty chain (`hooks/context/command-handler.ts:616-624`,
   `features/builtin-commands/commands.ts:19-20`), and the test pins that text.

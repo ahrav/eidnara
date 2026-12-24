@@ -15,7 +15,6 @@ import {
     CREDENTIALS,
     completedWrapupRounds,
     isolateProviderEnv,
-    isWrapupResult,
     MODEL,
     MODEL_REF,
     type Peers,
@@ -74,7 +73,14 @@ interface OpencodeClient {
     session: {
         create(args: unknown): Promise<{ data?: { id: string } }>;
         prompt(args: unknown): Promise<{ data?: unknown; error?: unknown }>;
-        command(args: unknown): Promise<{ data?: unknown; error?: unknown }>;
+        command(args: unknown): Promise<{
+            data?: unknown;
+            error?: unknown;
+            response?: Pick<Response, "status" | "headers">;
+        }>;
+        get(args: unknown): Promise<{ data?: { revert?: { messageID: string } } }>;
+        revert(args: unknown): Promise<{ error?: unknown }>;
+        unrevert(args: unknown): Promise<{ error?: unknown }>;
         messages(args: unknown): Promise<{
             data?: StoredMessage[];
         }>;
@@ -116,6 +122,34 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         });
         if (result.error)
             throw new Error(`/${name} failed: ${JSON.stringify(result.error)}\n${diagnostics()}`);
+    }
+
+    async function storedMessages(): Promise<StoredMessage[]> {
+        const { data } = await client.session.messages({ path: { id: sessionId } });
+        if (!data?.length) throw new Error(`no stored message was read\n${diagnostics()}`);
+        return data;
+    }
+
+    const storedIds = async () => (await storedMessages()).map(({ info }) => info?.id);
+
+    /**
+     * What an Eidnara command answers its request with: no TUI of Eidnara's shows the session. The
+     * session stores the same messages behind the command as ahead of it.
+     */
+    async function answered(name: string, args: string): Promise<string> {
+        const before = await storedIds();
+        const { error, response } = await client.session.command({
+            path: { id: sessionId },
+            body: { command: name, arguments: args, model: MODEL_REF },
+        });
+        if (response?.status !== 400 || typeof error !== "string")
+            throw new Error(
+                `/${name} gave no answer: ${response?.status} ${JSON.stringify(error)}\n${diagnostics()}`,
+            );
+        const [mediaType] = (response.headers.get("content-type") ?? "").split(";");
+        expect(mediaType?.trim()).toBe("text/plain");
+        expect(await storedIds()).toEqual(before);
+        return error;
     }
 
     async function sessionTexts(): Promise<string[]> {
@@ -527,25 +561,65 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         let rounds: number | undefined;
         const results: string[] = [];
         for (let attempt = 1; rounds === undefined && attempt <= 3; attempt += 1) {
-            const seen = (await sessionTexts()).filter(isWrapupResult).length;
-            await command("eidnara-wrapup", "4");
-            const result = await waitFor(
-                "a wrapup result",
-                async () => (await sessionTexts()).filter(isWrapupResult)[seen],
-                300_000,
-                diagnostics,
-            );
+            const result = `## ${await answered("eidnara-wrapup", "4")}`;
             // A retryable result asks for another run after the next message, as the command tells the user.
             results.push(result);
             rounds = completedWrapupRounds(result);
             if (rounds === undefined) await prompt(`wrapup retry ${attempt}`);
-            if (rounds === undefined && !result.startsWith("## Eidnara Wrapup — Partial")) {
+            if (rounds === undefined && !result.startsWith("## Eidnara Wrapup: Partial")) {
                 throw new Error(`wrapup did not complete: ${result}\n${diagnostics()}`);
             }
         }
         expect(rounds ?? 0, results.join("\n---\n")).toBeGreaterThanOrEqual(1);
         expect(await segmentCount()).toBeGreaterThan(before);
+        // Read once more, for a row that was sent without waiting for it: the start of a wrapup as its result.
+        const texts = await sessionTexts();
+        expect(texts.some((text) => text.startsWith("wrapup ballast: "))).toBe(true);
+        expect(texts.filter((text) => text.startsWith("## Eidnara Wrapup"))).toEqual([]);
     }, 420_000);
+
+    it("answers commands while a turn is undone, and the turn can still be restored", async () => {
+        const path = { id: sessionId };
+        const undoLast = async (): Promise<string> => {
+            const messages = await storedMessages();
+            const last = messages.filter(({ info }) => info?.role === "user").at(-1)?.info?.id;
+            if (!last) throw new Error("no user message is stored");
+            const { error } = await client.session.revert({ path, body: { messageID: last } });
+            expect(error).toBeUndefined();
+            return last;
+        };
+        const undone = async () => {
+            const { data } = await client.session.get({ path });
+            if (!data) throw new Error(`the session was not read\n${diagnostics()}`);
+            return data.revert;
+        };
+
+        await prompt("a turn to undo");
+        const stored = await storedIds();
+        const last = await undoLast();
+        const marker = await undone();
+        expect(marker?.messageID).toBe(last);
+        for (const [name, answer] of [
+            ["eidnara-status", /^Eidnara Status\n\n### Module Cache\n- Usage: /],
+            [
+                "eidnara-flush",
+                /^Eidnara Flush: (?:Done\n\nFlushed: |Nothing Pending\n\nNo pending operations )/,
+            ],
+            ["eidnara-memory-mark", /^Eidnara Memory\n\n\S/],
+        ] as const)
+            expect(await answered(name, "")).toMatch(answer);
+        expect(await undone()).toEqual(marker);
+        await client.session.unrevert({ path });
+        expect(await undone()).toBeUndefined();
+        expect(await storedIds()).toEqual(stored);
+
+        // The control: a message that asks for no reply, as a row of ours was, ends an undo.
+        await undoLast();
+        const parts = [{ type: "text", text: "a row", ignored: true }];
+        await client.session.prompt({ path, body: { noReply: true, parts } });
+        expect(await undone()).toBeUndefined();
+        expect(await storedIds()).not.toContain(last);
+    }, 120_000);
 
     it("reached only the Bedrock peers, signed with the Bedrock row", () => {
         auditPeers(peers, { transport: "http1", userAgent: "opencode/1.19.6" });

@@ -14,7 +14,7 @@ from the live message array and then the DB ([availability at
 1054-1066][avail]). The `todowrite` verdict then combines the frozen map verdict
 with a live permission read: [`resolveCombinedTodowriteVerdict`][combined]
 seeds `permissionDenied` from [`cachedToolPermissionDenied`][cached] and, when
-`deps.client` is present (it is in production, [hook.ts:144-145][hookclient]),
+`deps.client` is present (it is in production, [hook.ts:193-194][hookclient]),
 awaits [`resolveToolPermissionDenied`][permdenied], which issues
 `app.agents()` and `session.get()` in parallel, evaluates
 [`permissionDisabled`][permdisabled] over agent rules then session rules, and
@@ -23,7 +23,7 @@ writes the result into `permissionDeniedBySession` (a 2000-entry
 [`HOST_SDK_READ_TIMEOUT_MS = 2000`][timeout]; a rejection or timeout is logged
 and the seeded value stands ([:97-104][combinedcatch]). The same cache is also
 written and read by the `tool.execute.before` capture hook
-([hook-handlers.ts:270-292][capture]). A deletion clears the session's verdict:
+([hook-handlers.ts:244-268][capture]). A deletion clears the session's verdict:
 [`clearToolPermissionDenied`][clearperm] on `session.deleted`
 ([event-handler.ts:361][hookclear]); the plugin subscribes to no `permission.*` event
 (the event handler dispatches `session.created`, `session.error`,
@@ -88,7 +88,7 @@ stored `true` for `(todowrite, session)`, then a pass whose `app.agents()` or
 availability.callable` must hold and `compactionOff` must be false, or the
 function returns before the read.
 Reachability: default-production - `deps.client` is the plugin SDK client
-([hook.ts:144-145][hookclient]), so the read runs on every production pass;
+([hook.ts:193-194][hookclient]), so the read runs on every production pass;
 SDK timeouts under a slow OpenCode server are plausible and not verified here.
 Existing check: [rust-mode-transform.test.ts:502][t466] and
 [hook-handlers.test.ts:119][t119] both exercise a hung read with an empty
@@ -127,7 +127,7 @@ whose last user messages carry different `info.agent` values with different
 cache design that skips the live read on a hit.
 Reachability: default-production - agent switching is an ordinary OpenCode
 action (`chat.message` records `input.agent` per message at
-[hook-handlers.ts:133-135][agentset]); permission overlay edits mid-session
+[hook-handlers.ts:111-113][agentset]); permission overlay edits mid-session
 are not verified as reachable here.
 Existing check: [eidnara-reduce-availability.test.ts:318][t318] shows the agent
 input changes the live answer (`plan` deny vs `undefined` allow) but tests
@@ -458,9 +458,9 @@ call site. `messageCacheSignature` is defined at 363-368; 1152, 1264, and
 [permkey]: ../../../../../packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.ts#L71-L73
 [doc17]: ../../../../../packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.ts#L15-L17
 [doc57]: ../../../../../packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.ts#L57-L58
-[capture]: ../../../../../packages/opencode-plugin/src/hooks/context/hook-handlers.ts#L270-L292
-[agentset]: ../../../../../packages/opencode-plugin/src/hooks/context/hook-handlers.ts#L133-L135
-[hookclient]: ../../../../../packages/opencode-plugin/src/hooks/context/hook.ts#L144-L145
+[capture]: ../../../../../packages/opencode-plugin/src/hooks/context/hook-handlers.ts#L244-L268
+[agentset]: ../../../../../packages/opencode-plugin/src/hooks/context/hook-handlers.ts#L111-L113
+[hookclient]: ../../../../../packages/opencode-plugin/src/hooks/context/hook.ts#L193-L194
 [hookclear]: ../../../../../packages/opencode-plugin/src/hooks/context/event-handler.ts#L361
 [timeout]: ../../../../../packages/opencode-plugin/src/shared/with-timeout.ts#L2
 [ismidturn]: ../../../../../packages/opencode-plugin/src/hooks/context/read-session-db.ts#L73-L82
