@@ -1416,7 +1416,7 @@ describe("Pi eviction at a reserved boundary row", () => {
         expect(offersOver("Pi's own", undefined, false)).toBe(true);
         // The daemon renders m0 again under one boundary, as after a change of the documents.
         expect(offersOver("m0 before", mark("m0 before"))).toBe(false);
-        // OMP stores `fromExtension` where Pi stores `fromHook`.
+        // Whether an extension made the entry is not asked.
         expect(offersOver("m0 before", mark("m0 before"), false)).toBe(false);
         expect(offersOver("m0 before", { ...mark("m0 before"), sequence: 2 })).toBe(true);
         // An earlier build's eviction has the text and no digest, and a memory block behind it.

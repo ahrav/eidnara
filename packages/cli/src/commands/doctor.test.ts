@@ -4,7 +4,6 @@ import * as harnessSelect from "../lib/harness-select";
 import * as prompts from "../lib/prompts";
 import type { DaemonStorageObservation } from "./daemon";
 import { runDoctor } from "./doctor";
-import * as ompDoctor from "./doctor-omp";
 import * as openCodeDoctor from "./doctor-opencode";
 import * as piDoctor from "./doctor-pi";
 
@@ -32,11 +31,9 @@ describe("eidnara doctor", () => {
             spyOn(harnessSelect, "resolveAdaptersForCommand").mockResolvedValue([
                 getAdapter("opencode"),
                 getAdapter("pi"),
-                getAdapter("omp"),
             ]),
             spyOn(openCodeDoctor, "runDoctor").mockImplementation(harness),
             spyOn(piDoctor, "runDoctor").mockImplementation(harness),
-            spyOn(ompDoctor, "runDoctor").mockImplementation(harness),
             spyOn(prompts.log, "step").mockImplementation(() => undefined),
         ];
         try {
@@ -50,10 +47,16 @@ describe("eidnara doctor", () => {
 
             expect(code).toBe(1);
             expect(reads).toBe(1);
-            expect(received).toHaveLength(3);
+            expect(received).toHaveLength(2);
             expect(new Set(received).size).toBe(1);
         } finally {
             for (const spy of spies) spy.mockRestore();
         }
+    });
+
+    test("a harness Eidnara does not know ends the command with the names it knows", async () => {
+        await expect(runDoctor({ argv: ["--harness", "omp"] })).rejects.toThrow(
+            "Invalid --harness value: omp (expected opencode or pi)",
+        );
     });
 });

@@ -92,11 +92,7 @@ import { createPiRustToolBackends } from "./rust-tool-backends";
 import { registerStatusLine } from "./status-line";
 import { stripStreamedTags } from "./stream-tag-strip";
 import { stripTagPrefixFromAssistantMessage } from "./strip-tag-prefix";
-import {
-    configurePiSubagentExtensions,
-    EIDNARA_PI_SUBAGENT_ENV,
-    isOmpHostProcess,
-} from "./subagent-runner";
+import { configurePiSubagentExtensions, EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 import { clearPiSystemPromptSession, observePiSystemPrompt } from "./system-prompt";
 import { hostKeepsTool, registerEidnaraTools } from "./tools";
 import {
@@ -143,7 +139,7 @@ export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasU
     }
 }
 
-const PI_RELOAD_RETRY = "Run /reload after fixing the file (/reload-plugins in OMP).";
+const PI_RELOAD_RETRY = "Run /reload after fixing the file.";
 const PI_RESTART_RETRY = "Restart Pi after fixing the file to retry loading it.";
 const PI_RERUN_RETRY = "Run the command again after fixing the file to retry loading it.";
 
@@ -164,15 +160,13 @@ function announceConfigRefusal(
     pi.on("session_start", (_event, ctx) => {
         showPendingStartNotices(ctx);
         if (reported) return;
-        // `ctx.mode` evaluates to `undefined` in OMP.
-        const mode: ExtensionContext["mode"] | undefined = ctx.mode;
         if (ctx.hasUI) {
             reported = true;
             ctx.ui.notify(
-                `${refusal} ${mode === "rpc" ? PI_RESTART_RETRY : PI_RELOAD_RETRY}`,
+                `${refusal} ${ctx.mode === "rpc" ? PI_RESTART_RETRY : PI_RELOAD_RETRY}`,
                 "warning",
             );
-        } else if (firstFactoryRun && (mode === "print" || mode === "json" || mode === undefined)) {
+        } else if (firstFactoryRun && (ctx.mode === "print" || ctx.mode === "json")) {
             // stdout carries print output and the JSON event stream.
             reported = true;
             console.error(`[eidnara] ${refusal} ${PI_RERUN_RETRY}`);
@@ -739,7 +733,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const MAX_OWN_SENDS = 8;
     const MAX_PAIRED_ENTRIES = 1024;
     const typingBySession = new Map<string, SessionTyping>();
-    const ompHost = isOmpHostProcess();
     /**
      * The early offers of `context` still in flight, by session: the run's end, a switch and the
      * shutdown await them before they read the branch or close the session's routes.
@@ -775,7 +768,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         (ctx) => resolveCurrentProjectDeps(ctx).context_researcherConfig,
         (text, prompt, ctx) => {
             const sessionId = sessionIdFromContext(ctx);
-            if (!sessionId || ompHost) return;
+            if (!sessionId) return;
             const own = typingOf(sessionId, ctx.sessionManager).own;
             own.push({ text, prompt });
             if (own.length > MAX_OWN_SENDS) own.shift();
@@ -862,7 +855,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         moduleClient,
         branchOf,
         typedFor,
-        marksUserRows: !ompHost,
     });
     // Sessions whose latest pass sent tool_present under fold authority: only those hold tags.
     const taggedSessions = new Set<string>();
@@ -1051,16 +1043,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * the record. The parent's session file, which Pi names in the fork's start and writes one JSON
      * entry a line, is read and never written: each record in it that names an entry of the fork's
      * branch is written again, in the file's order, where the branch held no record for that entry
-     * when the read began; a line that does not parse is skipped. OMP pairs no typed input, so its
-     * forks carry nothing. A failure is logged and stops the carry; the fork keeps what it holds.
-     * Without the record the entry's transform row carries no `userTyped: false`, so the daemon
-     * would admit its body as the user's words. The adapter parses the file itself: Pi's package is
-     * an optional peer the built adapter imports no value from. A parent file past the bound of
-     * bytes is not read, and the fork stands as before the carry.
+     * when the read began; a line that does not parse is skipped. A failure is logged and stops the
+     * carry; the fork keeps what it holds. Without the record the entry's transform row carries no
+     * `userTyped: false`, so the daemon would admit its body as the user's words. The adapter parses
+     * the file itself: Pi's package is an optional peer the built adapter imports no value from. A
+     * parent file past the bound of bytes is not read, and the fork stands as before the carry.
      */
     const MAX_CARRIED_PARENT_BYTES = 128 * 1024 * 1024;
     function carryTypedRecords(parentFile: unknown, sessionId: string, reader: PiBranchReader) {
-        if (ompHost || typeof parentFile !== "string") return;
+        if (typeof parentFile !== "string") return;
         try {
             const size = statSync(parentFile).size;
             if (size > MAX_CARRIED_PARENT_BYTES) {
@@ -1125,8 +1116,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return { entries: entries.reverse(), leaf: branch.idAt(branch.length - 1) };
     }
     pi.on("input", (event, ctx) => {
-        // OMP bypasses per-session `input` tracking because it fires `input` for every editor line.
-        if (ompHost) return;
         try {
             const sessionId = sessionIdFromContext(ctx);
             if (!sessionId) return;
@@ -1378,7 +1367,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * that a run that never ends still has its typed text captured. The offer does not wait for
      * the daemon; the run's end, a switch and the shutdown await it before they read the branch
      * or close the session's routes, and the checkpoint's receipts then skip the same message.
-     * An OMP host remembers no event, so it is sent no early offer.
      */
     function prepareTypedOffer(sessionId: string, ctx: ExtensionContext): (() => void) | undefined {
         const entries = pairTypedSafely(sessionId, ctx.sessionManager);
@@ -1741,7 +1729,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             if (sessionId) unusedInstructions.delete(sessionId);
             // Pi hands on whatever a caller of its `compact()` passed, on an event other extensions
-            // can change. OMP gives no reason. A compaction Pi starts itself has no instructions.
+            // can change. A compaction Pi starts itself has no instructions.
             const given: unknown = event.customInstructions;
             const interrupted = event.signal?.aborted === true;
             if (answer && !interrupted && typeof given === "string" && given.trim() !== "") {
