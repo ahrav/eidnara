@@ -18,7 +18,7 @@ export interface RoutedRequest {
 }
 
 /** The fused ranking uses `MEMORY_ID` to reference the seeded decision. */
-const MEMORY_ID = `mem_${"1".padStart(32, "0")}`;
+export const MEMORY_ID = `mem_${"1".padStart(32, "0")}`;
 export const MEMORY_SUMMARY = "Release branches are cut from main.";
 
 /**

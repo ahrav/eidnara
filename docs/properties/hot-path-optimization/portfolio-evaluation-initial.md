@@ -1,5 +1,7 @@
 # Initial portfolio evaluation
 
+<!-- line anchors: pinned -->
+
 This retained review describes the initial 14-record draft. Its open findings
 are historical review evidence, not the status of the revised 16-record
 supplement. See [the current disposition](portfolio-evaluation.md) for applied
@@ -47,7 +49,7 @@ mostly use `always`.
 - **S1, UNCERTAIN.** `always` matches current-authority preservation. Results,
   refusals, effects, and post-call connection state can be asserted, but the
   differential baseline is not identified and the read-only and restoration
-  hostases are not stated precisely (`catalog.md:239-258`). Findings 1 and 4
+  subcases are not stated precisely (`catalog.md:239-258`). Findings 1 and 4
   address this.
 - **S2, VERIFIED with one bridge refinement.** `always` matches snapshot and
   transaction-boundary preservation. The read sequence and durable effect sets
@@ -101,7 +103,7 @@ This keeps the invariant safety-shaped. Any promise that work eventually
 releases a reservation needs a separate bounded liveness record.
 
 **Finding 3, K3 gap.** Row pressure and byte pressure are distinct failure
-classes in `crates/daemon/src/kernel_routes/read.rs:553-611`. One disjunctive
+classes in `crates/daemon/src/kernel_routes/read.rs:181-224`. One disjunctive
 marker can pass while the other cap is never stressed. Targeted discovery must
 split the two precondition witnesses or require two fixed campaign markers.
 
@@ -121,7 +123,7 @@ prepared fields. Coverage is not balanced inside those surfaces.
    protects accounting, and E3 witnesses overlap. None states that work which
    observes cancellation before its commit point cannot later commit. The
    unconditional form "Cancel means no effect" is not the existing contract:
-   cancellation is best effort in `docs/host-wire-protocol.md:804-807`.
+   cancellation is best effort in `docs/host-wire-protocol.md:765-768`.
 3. **Durability, UNCERTAIN only at the optimization bridge.** The relationship
    map retains `protected-transactions-pin-fence-durability`
    (`catalog.md:456-461`). That canonical record requires WAL and
@@ -135,7 +137,7 @@ prepared fields. Coverage is not balanced inside those surfaces.
    production TypeScript transform calls the module transport at
    `packages/opencode-plugin/src/hooks/context/rust-mode-transform.ts:1383-1389`.
    That transport owns a five-second transform ceiling and request cancellation
-   at `packages/opencode-plugin/src/hooks/context/module-transport.ts:785-919`.
+   at `packages/opencode-plugin/src/hooks/context/module-transport.ts:719-844`.
    Its connection uses `ShmFrameChannel`
    (`packages/opencode-plugin/src/shared/host-client/connection.ts:1-17,43`),
    which imports `@eidnara/shm-native` at
@@ -176,9 +178,9 @@ as mandatory case accounting, but that decision belongs in test strategy.
 
 **Finding 7, cancellation-observation gap.** Current daemon handling parses and
 dispatches without passing `RequestCtx` cancellation into the operation
-(`crates/daemon/src/lib.rs:11846-11851,12583-12617`). It checks cancellation
+(`crates/daemon/src/lib.rs:11821-11826,12558-12592`). It checks cancellation
 only while settling an already prepared response
-(`crates/daemon/src/lib.rs:12067-12085`). Moving work off-worker changes that
+(`crates/daemon/src/lib.rs:12042-12060`). Moving work off-worker changes that
 shape because host cancellation can abort the waiter while physical work
 continues (`crates/host-runtime/src/dispatch.rs:937-954`). Discovery must define
 transform commit points and state the conditional rule, if intended: work that
@@ -218,9 +220,9 @@ APIs.
   isolated stores and controlled lineage facts are feasible.
 - **K3, yes but expensive.** Existing tests seed more than 8192 rows and a
   payload over the byte budget at
-  `crates/daemon/tests/kernel_routes.rs:1960-2015,2114-2154`.
+  `crates/daemon/tests/kernel_routes.rs:2002-2056,2156-2195`.
 - **E1, no for the proposed worker.** The transform closure runs synchronously
-  at `crates/daemon/src/lib.rs:8164-8229`. Host tracking covers the callback at
+  at `crates/daemon/src/lib.rs:8139-8204`. Host tracking covers the callback at
   `crates/host-runtime/src/dispatch.rs:873-934`, not a future detached worker.
 - **E2, partial.** Existing host permits and daemon ingest reservations provide
   examples, but no transform physical-work class or owner ledger exists.
@@ -281,7 +283,7 @@ and harness are unverified.
 
 | Anchor | Verified/off | Note |
 | --- | --- | --- |
-| `catalog.md` `[pass-read]`, `daemon/src/lib.rs:8158-8227` | VERIFIED | Pins one canonical read and invokes the synchronous transform closure. |
+| `catalog.md` `[pass-read]`, `daemon/src/lib.rs:8133-8202` | VERIFIED | Pins one canonical read and invokes the synchronous transform closure. |
 | `catalog.md` `[memory-read]`, `daemon/src/canonical_memory.rs:141-212` | VERIFIED | Captures tip/lag, reads selected rows, filters, trims, and builds snapshot. |
 | `catalog.md` `[dispatch]`, `host-runtime/src/dispatch.rs:823-934` | VERIFIED | Acquires both permit classes and starts tracked callback work. |
 | `catalog.md` `[close]`, `host-runtime/src/dispatch.rs:1237-1268` | VERIFIED | Contains wait, abort, second wait, fatal refusal, and successful gate. |
@@ -293,7 +295,7 @@ and harness are unverified.
 | `catalog.md` `[tokenizer-dependency]`, `daemon/Cargo.toml:21-32` | VERIFIED | `tokenizer` is a normal dependency at line 32. |
 | `_lenses/guarded-store.md` `[cache]`, `storage/src/lib.rs:487-498` | VERIFIED | Documents expiry on scope installation and per-callback reuse. |
 | `_lenses/history-render.md` `[outer]`, `daemon/src/m0_compose.rs:178-215` | VERIFIED | Counts wrapped history and retries at most three times over 105 percent. |
-| `_lenses/canonical-read.md` `[sql]`, `kernel/src/admission.rs:4080-4683` | VERIFIED | Query has admission joins and a scope prefilter, and no `ORDER BY` for the domain read; the rows are collected into a Vec and sorted by object ID in Rust (`kernel/src/admission.rs:3444`). |
+| `_lenses/canonical-read.md` `[sql]`, `kernel/src/admission.rs:3113-3279` | VERIFIED | Query has admission joins, scope prefilter, object-ID order, and Vec collection. |
 | `_lenses/redaction-ownership.md` `[json]`, `memory-store/src/lib.rs:2133-2143` | VERIFIED | Records empty retained text with detections and ownership metadata. |
 
 No sampled anchor is off.

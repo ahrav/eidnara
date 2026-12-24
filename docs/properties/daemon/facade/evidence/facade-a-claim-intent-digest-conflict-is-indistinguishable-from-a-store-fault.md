@@ -1,5 +1,10 @@
 # facade-a-claim-intent-digest-conflict-is-indistinguishable-from-a-store-fault
 
+<!-- line anchors: pinned -->
+
+Line numbers are those of the source tree that this record was copied from, the host repository at
+`eb6da6109`. Names are those of this workspace.
+
 ## Discovery trigger
 
 Task 3 asked what the claim intent ledger's request-digest conflict check does on
@@ -130,7 +135,7 @@ None. Two stages with the same identity and different bodies is enough, and the
 order does not matter.
 
 Reachability: default-production. `claim.intent.stage` is sent as a facade
-envelope by `module-wire.ts:602-605` through `module-transport.ts:1025-1040`, and
+envelope by `module-wire.ts:602-605` through `module-transport.ts:1026-1043`, and
 the plugin's commit path invokes it from `hook.ts:938-990`. No flag gates it.
 
 ## What a test must construct
