@@ -24,7 +24,7 @@ route's derivation, never from a stronger claim by the client.
   subject's; the Kernel refuses a request whose classes differ from the
   prior (`crates/kernel/src/admission.rs:288-294`).
 - The command sends `sourceKind: "user"`
-  (`packages/opencode-plugin/src/shared/memory-mark-command.ts:256`).
+  (`packages/opencode-plugin/src/shared/memory-mark-command.ts:327`).
 - The route stores `actor` and `cause` as sent; neither enters the class
   derivation (`IntentRequest`, `crates/daemon/src/kernel_routes/project.rs:140-146`).
 
@@ -55,7 +55,7 @@ All constructed, the tool arm with #1161:
   the `user` dispute constructs a reporter class that differs from the
   subject's.
 - The command sends `source_kind: "user"` on preview and commit
-  (`memory-mark-command.test.ts:185`).
+  (`memory-mark-command.test.ts:199`).
 - The tool sends `source_kind: "assistant"` with `asserted_source_class`
   and `asserted_taint_class` both absent on preview and commit: `sends
   the evidence under the tool identity, actor, cause, and assistant source

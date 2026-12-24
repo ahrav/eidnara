@@ -1,11 +1,21 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import {
+    existsSync,
+    mkdtempSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { Hooks } from "@opencode-ai/plugin";
 import { log } from "../../shared/logger";
 import { NativeCaptureError, type NativeCaptureExecutor } from "../../shared/memory-capture";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
+import { getOpenCodeConfigPaths } from "../../shared/opencode-config-dir";
+import { readRegularFileSync } from "../../shared/regular-file";
 import { withTimeout } from "../../shared/with-timeout";
 import { createChildSession, deleteChildSession } from "./child-session-spawn";
 import type { EidnaraDeps } from "./hook";
@@ -69,6 +79,103 @@ export function isNativeCaptureProject(directory: string): boolean {
     } catch {
         return false;
     }
+}
+
+/** What opens a block of the user's standing instructions in a system prompt of OpenCode's. */
+const INSTRUCTIONS_MARK = "Instructions from: ";
+const INSTRUCTIONS_MAX_BYTES = 1024 * 1024;
+
+/**
+ * The hooks of this plugin in a private project, `undefined` in any other. A user whose global config
+ * names the plugin in another form has it loaded there twice, so each hook gives the same result when it
+ * runs again.
+ *
+ * - `config` gets the config with every layer merged, before OpenCode starts anything of the project.
+ *   A layer behind the project's own file could turn sharing on, and the prompts here hold the user's
+ *   messages and memories. The user's MCP servers would each run once more, for a session that may call
+ *   no tool; their entries stay, turned off, for a plugin that comes later and heeds what the user has
+ *   turned off. OpenCode would read each file of `instructions`, and fetch each address, for every request.
+ * - The system prompt loses the user's global `AGENTS.md`, which OpenCode adds without the config. It is
+ *   written for their conversations: one line on the form of an answer breaks the JSON that the daemon
+ *   reads, and each call would pay for the whole file.
+ */
+export function nativeCaptureHooks(directory: string): Hooks | undefined {
+    if (!isNativeCaptureProject(directory)) return undefined;
+    let reported = false;
+    return {
+        config: async (config) => {
+            config.share = "disabled";
+            config.mcp = Object.fromEntries(
+                Object.entries(config.mcp ?? {}).map(([name, server]) => [
+                    name,
+                    { ...server, enabled: false },
+                ]),
+            );
+            config.instructions = [];
+        },
+        "experimental.chat.system.transform": async (_input, output) => {
+            const own = authoredPrompt(directory);
+            const kept = output.system
+                .map((text) => withoutInstructions(text, own))
+                .filter((text) => text !== "");
+            output.system.splice(0, output.system.length, ...kept);
+            if (reported || !holdsGlobalInstructions(kept)) return;
+            reported = true;
+            log.warn(
+                "[eidnara] the user's global instructions stay in the memory extraction's prompt: this OpenCode does not frame them as expected",
+            );
+        },
+    };
+}
+
+/** The work's prompt as the private project's config holds it. */
+function authoredPrompt(directory: string): string | undefined {
+    try {
+        const config = JSON.parse(readFileSync(join(directory, "opencode.json"), "utf8"));
+        return config.agent[AGENT].prompt;
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * `text` up to the user's instructions. They begin behind the work's own prompt and OpenCode's block on
+ * the environment, which can both hold the mark themselves. The text does not show where a block ends, and
+ * behind it stands nothing that an extraction needs, so the cut goes to the end.
+ */
+function withoutInstructions(text: string, own: string | undefined): string {
+    const ownAt = own ? text.indexOf(own) : -1;
+    const from = own && ownAt >= 0 ? ownAt + own.length : 0;
+    let end = cutAt(text, from);
+    const environment = text.indexOf("\n<env>\n", from);
+    if (environment >= 0 && environment < end) {
+        const close = text.indexOf("\n</env>", environment);
+        if (close >= 0) end = cutAt(text, close + "\n</env>".length);
+    }
+    return end < 0 ? text : text.slice(0, end);
+}
+
+/** Where `text` has to end so that no block of instructions begins at `from` or behind it, or -1. */
+function cutAt(text: string, from: number): number {
+    if (from === 0 && text.startsWith(INSTRUCTIONS_MARK)) return 0;
+    return text.indexOf(`\n${INSTRUCTIONS_MARK}`, from);
+}
+
+function readInstructions(path: string): string | undefined {
+    try {
+        return readRegularFileSync(path, INSTRUCTIONS_MAX_BYTES);
+    } catch {
+        return undefined;
+    }
+}
+
+/** Whether the text of a global instruction file that OpenCode reads stands in the prompt. */
+function holdsGlobalInstructions(system: readonly string[]): boolean {
+    const { configDir } = getOpenCodeConfigPaths({ binary: "opencode" });
+    return [join(configDir, "AGENTS.md"), join(homedir(), ".claude", "CLAUDE.md")].some((path) => {
+        const instructions = readInstructions(path)?.trim();
+        return instructions ? system.some((text) => text.includes(instructions)) : false;
+    });
 }
 
 function describeFailure(error: unknown): string {
@@ -181,6 +288,7 @@ async function prepareProject(
     client: EidnaraDeps["client"],
     directory: string,
     work: { model: string; system: string; maxOutputTokens: number },
+    pluginUrl: string,
 ): Promise<void> {
     const separator = work.model.indexOf("/");
     const providerID = work.model.slice(0, separator);
@@ -196,6 +304,12 @@ async function prepareProject(
         join(directory, "opencode.json"),
         JSON.stringify({
             compaction: { auto: false, prune: false },
+            // OpenCode releases before 1.19.1 can publish a new session at once where the user config
+            // says `share: "auto"`. The prompts here hold the user's messages and memories.
+            share: "disabled",
+            // The hooks of `nativeCaptureHooks` run where this plugin is loaded, and the user's own entry can
+            // stand in a repository's config alone.
+            plugin: [pluginUrl],
             agent: {
                 [AGENT]: {
                     mode: "subagent",
@@ -264,6 +378,7 @@ function evictIdleProjects(client: EidnaraDeps["client"]): void {
 function projectFor(
     client: EidnaraDeps["client"],
     work: { model: string; system: string; maxOutputTokens: number },
+    pluginUrl: string,
 ): PrivateProject {
     const key = `${work.model}\0${createHash("sha256").update(work.system).digest("hex")}\0${work.maxOutputTokens}`;
     const existing = state.byKey.get(key);
@@ -279,13 +394,43 @@ function projectFor(
         lastUsed: Date.now(),
         retired: false,
     };
-    project.ready = prepareProject(client, directory, work).catch((error) => {
+    project.ready = prepareProject(client, directory, work, pluginUrl).catch((error) => {
         if (state.byKey.get(key) === project) state.byKey.delete(key);
         removeDirectory(directory, []);
         throw error;
     });
     state.byKey.set(key, project);
     return project;
+}
+
+/**
+ * Refuses an extraction whose session OpenCode could publish. The config hook of another plugin can run
+ * behind `nativeCaptureHooks` and set `share` anew, so the config is read once every hook has run.
+ */
+async function refuseSharing(
+    client: EidnaraDeps["client"],
+    directory: string,
+    timeoutMs: number,
+): Promise<void> {
+    let share: unknown;
+    try {
+        const response = await withTimeout(
+            Promise.resolve(client.config.get({ query: { directory } })),
+            timeoutMs,
+            "private project config timed out",
+        );
+        share = normalizeSDKResponse(response, null as { share?: unknown } | null, {
+            preferResponseOnMissingData: true,
+        })?.share;
+    } catch (error) {
+        log.warn("[eidnara] native memory capture config unavailable", describeFailure(error));
+        throw new NativeCaptureError("provider_unavailable");
+    }
+    if (share === "disabled") return;
+    log.warn(
+        `[eidnara] no memory extraction: its private project's config says share: ${JSON.stringify(share)} where Eidnara set "disabled", so another plugin sets it`,
+    );
+    throw new NativeCaptureError("provider_unavailable");
 }
 
 /** Where private project roots are allocated; tests point it at a directory that cannot hold one. */
@@ -310,18 +455,27 @@ export async function disposeNativeCaptureProjects(client: EidnaraDeps["client"]
     );
 }
 
-/** Captures run in a warm private project; only the session is per capture. */
+/**
+ * Captures run in a warm private project; only the session is per capture. `pluginUrl` is the address of
+ * this plugin's file as OpenCode runs it, by which a private project loads it. Without a file nothing is
+ * extracted, since the project would lack `nativeCaptureHooks`.
+ */
 export function openCodeMemoryCaptureExecutor(
     client: EidnaraDeps["client"],
+    pluginUrl: string | undefined,
 ): NativeCaptureExecutor {
     return async (work, signal) => {
         const separator = work.model.indexOf("/");
         const providerID = work.model.slice(0, separator);
         const modelID = work.model.slice(separator + 1);
+        if (!pluginUrl?.startsWith("file:")) {
+            log.warn("[eidnara] no memory extraction: this plugin was not loaded from a file");
+            throw new NativeCaptureError("provider_unavailable");
+        }
         if (state.inFlight >= MAX_IN_FLIGHT) throw new NativeCaptureError("provider_unavailable");
         let project: PrivateProject;
         try {
-            project = projectFor(client, work);
+            project = projectFor(client, work, pluginUrl);
         } catch (error) {
             // Allocating the private root precedes any model call; its failure is not the model's.
             log.warn("[eidnara] native memory capture project unavailable", describeFailure(error));
@@ -368,6 +522,8 @@ export function openCodeMemoryCaptureExecutor(
             }
             if (signal.aborted) throw new NativeCaptureError("cancelled");
             project.started = true;
+            await refuseSharing(client, directory, work.maxDurationMs);
+            if (signal.aborted) throw new NativeCaptureError("cancelled");
             // Session creation precedes any model call; its failure says nothing about the model.
             const created = normalizeSDKResponse(
                 await createChildSession({

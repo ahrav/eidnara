@@ -354,7 +354,7 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
     lines.push("");
 
     lines.push(
-        `Counts: ${s.history_segmentCount} history_segments · ${s.memoryCount}${s.memoryTruncated ? "+" : ""} memories (${s.memoryBlockCount} injected, ${s.memoryState}) · ${
+        `Counts: ${s.history_segmentCount} history_segments · ${s.memoryCount}${s.memoryTruncated ? "+" : ""} memories (${s.memoryState}) · ${
             s.sessionNoteCount + s.readyConditionalNoteCount
         } notes`,
     );

@@ -171,7 +171,9 @@ describe("managed start notice", () => {
         expect(harness).toContain(
             "role profiles, including a role whose source profile holds static keys",
         );
-        expect(managedStartNotice("unsupported_install_layout", null, {})).toContain("npm install");
+        expect(managedStartNotice("unsupported_install_layout", null, {})).toContain(
+            "install the tarballs of the release into one directory",
+        );
         expect(managedStartNotice("native_payload_missing", "reinstall_eidnara", {})).toContain(
             "Suggested fix: reinstall eidnara.",
         );

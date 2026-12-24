@@ -38,18 +38,32 @@ sessions, and a long session keeps working inside its context window.
   OpenCode reports for it. A preference stated in one project, such as "no red or green in charts", reaches the
   block of that project's sessions only. A standing rule stated with a time limit, such as "for this week, skip
   the slow e2e suite" or "until Friday, don't push to main", is kept with those words and no expiry, and it stays
-  eligible for the block after the limit passes. When a rule no longer applies, run
-  `/eidnara-memory-mark mark_stale <object_id>` in the harness with the rule's `mem_` id, which starts its line in
-  the block and appears in `eidnara_search` results. A stale rule leaves the block.
+  eligible for the block after the limit passes. `/eidnara-memory-mark list` in the harness shows the memories stored
+  for the project, a few a page: each one's object id, whether it can enter the block, and how its text starts. A
+  page number or words to look for may follow `list`. Both cover one read of the newest rows, which the daemon
+  bounds: the list says when older rows were not read, and no page and no word reaches those. Rejected, contradicted
+  and quarantined memories and the named files are not listed. When a rule no longer applies, run
+  `/eidnara-memory-mark mark_stale <object_id>` with its id. For a rule that can enter the block the first answer
+  only names the change, and nothing is written until you confirm it: in Pi's dialog, or by running the command that
+  the answer gives, which ends in `--yes`. A stale rule leaves the block and stays listed, and stating it again can
+  store it as a new rule. After `explicit_reject` no read shows the memory. If it is a rule of yours that capture had
+  approved for the block, the same words stated again are normally kept out as well; a memory stored for search alone
+  is only hidden. To take a rejection back, run the command that the reply to it names, then state the rule again: it
+  is normally stored as a new memory with its own id. That command is refused if the memory has no valid approval. In
+  OpenCode's terminal the answers open through Eidnara's terminal plugin, and without it a notice names the outcome
+  alone. Every other client of OpenCode gets the answer as the text of a failed request, also when the list or the
+  mark succeeded: the web app shows it as its error message, and `opencode run` prints it behind `Error:` and exits
+  with 1. The text says what was done, and the exit status does not.
   When you change a convention that a document of the project states, change the document too: Eidnara does not compare
   the two, and a session can be given both.
 - **Search.** The agent searches stored memory through the `eidnara_search` tool, including the statements and
-  open work a block leaves out. A rule marked stale leaves both the block and the tool's results. The list of named
-  files is not searchable. On Pi the tool searches the session's project, the one its block and capture use. On
-  OpenCode it searches the project of the Git worktree root that holds the session's directory, or of that
-  directory outside a repository, while the block and capture use the directory itself, so a session started below
-  a checkout's root searches another project than its block and capture use. The search by words takes a run of letters
-  with no space in it as one word, so in Chinese or Japanese text it finds a whole clause and no word inside one.
+  open work a block leaves out. A rule marked stale leaves the block and the tool's ranked results; while ranked
+  search is not available, the tool reads the stored rows and can still return it. The list of named files is not
+  searchable. On Pi the tool searches the session's project, the one its block and capture use. On OpenCode it
+  searches the project of the Git worktree root that holds the session's directory, or of that directory outside a
+  repository, while the block and capture use the directory itself, so a session started below a checkout's root
+  searches another project than its block and capture use. The search by words takes a run of letters with no space in
+  it as one word, so in Chinese or Japanese text it finds a whole clause and no word inside one.
   The agent edits memory through `eidnara_memory`, which binds the same project as `eidnara_search`.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
   drops spent tool output with `eidnara_reduce`. Setting `compaction.enabled` to `false` stops Eidnara's folding and
@@ -79,7 +93,7 @@ sessions, and a long session keeps working inside its context window.
 |---|---|---|
 | Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0 | `@eidnara/pi` | supported |
 | OpenCode 1.19.6 | `@eidnara/opencode` | supported |
-| Oh My Pi | `@eidnara/pi` | set up by `eidnara setup --harness omp` |
+| Oh My Pi | `@eidnara/pi` | not supported in this release |
 
 The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. Node.js 24.15 or newer is
 required.
@@ -117,7 +131,7 @@ daemon's embedding lane reports ready. CI runs it on every change to the native 
 
 Install the tarballs into a directory of their own. Save this as `package.json` there, with `T` replaced by the
 absolute path of `dist-tarballs`. The two `overrides` entries make the plugins resolve the shared-memory addon and
-the native payload from the tarballs:
+the native payload from the tarballs, so both have to stay:
 
 ```json
 {
@@ -144,7 +158,7 @@ export PATH="$PWD/node_modules/.bin:$PATH"
 ```
 
 For Pi, register the installed package by its path and let `doctor` write the user configuration. The file it writes
-names no setting:
+names no setting. To upgrade into another directory, run `pi remove` with the old path first, or the old release runs:
 
 ```bash
 pi install "$PWD/node_modules/@eidnara/pi"
@@ -213,24 +227,24 @@ What a fresh install does:
 
 1. Stop the harness processes, including an OpenCode server that `opencode attach` clients use. A harness reads
    the user config when its process loads the plugin.
-2. Set `"enabled": false` in the user config, which OpenCode, Pi, and OMP share: `eidnara/eidnara.jsonc`, or
+2. Set `"enabled": false` in the user config, which OpenCode and Pi share: `eidnara/eidnara.jsonc`, or
    `eidnara/eidnara.json` when no `.jsonc` exists, under `$XDG_CONFIG_HOME` when it is an absolute path and
    `$HOME/.config` otherwise. A user config that does not parse loads with `enabled` on. Once the setting loads,
-   `eidnara doctor --harness opencode` prints `Eidnara is disabled (enabled: false)`; for Pi and OMP,
+   `eidnara doctor --harness opencode` prints `Eidnara is disabled (enabled: false)`; for Pi,
    `eidnara doctor` reports whether the user config parses and loads.
 3. Restore the native settings you want back, as described below.
 4. Start the harness processes again and check what each host resolves.
 
-Disabling or removing Eidnara restores no native setting it changed, so the host's own compaction, and on OMP its own
-memory, can stay off until you set the value you want in the file that supplied it. Eidnara's setup, `eidnara doctor
---force`, or the OpenCode conflict dialog made these changes:
+Disabling or removing Eidnara restores no native setting it changed, so the host's own compaction can stay off until
+you set the value you want in the file that supplied it. Eidnara's setup, `eidnara doctor --force`, or the OpenCode
+conflict dialog made these changes:
 
 - OpenCode: `compaction.auto` and `compaction.prune` set to `false` while Eidnara compaction was on;
   `compaction.auto` set to `true` while Eidnara was on with its compaction off; and, while Eidnara was on, a
   `@tarquinen/opencode-dcp` plugin entry removed and `context-window-monitor`, `preemptive-compaction`, and
   `anthropic-context-window-limit-recovery` added to oh-my-opencode's `disabled_hooks`.
-- OMP: `compaction.enabled` set to `false` while Eidnara compaction was on, and `memory.backend` set to `off` while
-  Eidnara memory was on.
+- Oh My Pi: this release changes nothing there. `eidnara doctor --harness omp` names the commands that turn OMP's own
+  compaction and memory on again, where a setup of an earlier release turned them off.
 
 Then check the host's effective configuration with `opencode debug config` or `omp config get <key> --json`, run in
 the directory and environment the harness starts with, since environment overrides such as `OPENCODE_DISABLE_PRUNE`
@@ -300,6 +314,11 @@ again with an empty store.
 
 On public evaluation data the extraction costs about 0.05 USD per user turn with a large model, and the sorting
 about 0.002 USD per session. Both run after the agent's reply.
+
+In OpenCode each extraction runs in a session of its own, without your standing instructions and your MCP servers; a
+server that another plugin adds can still start. OpenCode before 1.19.1 can publish a session by itself
+(`"share": "auto"`). Eidnara turns that off for these sessions, and extracts nothing where another plugin turns it on
+again.
 
 ## What the measurements say
 

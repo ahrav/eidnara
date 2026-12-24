@@ -19,6 +19,7 @@ import {
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { createCountingPi } from "./__tests__/test-utils";
@@ -138,6 +139,70 @@ describe("Pi fork token caches across session lifecycle events", () => {
         await beforeSwitch({ reason: "resume" }, contextFor("ses-fork"));
 
         expect(piSessionTokenCacheForTest("ses-fork")).toBeDefined();
+    });
+});
+
+describe("a memory list under way when Pi leaves its session", () => {
+    it("reads nothing more once the switch released the routes, and answers a session that stays", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-list-release-"));
+        tempRoots.push(root);
+        const connectionFile = join(root, "host.json");
+        writeFileSync(connectionFile, "{}");
+        const { beforeSwitch, registrations } = await registeredHandlers({
+            host: { connection_file: connectionFile },
+        });
+        const list = registrations.commandHandlers.get("eidnara-memory-mark");
+        if (!list) throw new Error("/eidnara-memory-mark not registered");
+        const answered = spyOn(registrations.pi, "appendEntry");
+        const kernel = new FakeKernel();
+        const [rule, observed] = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
+        for (const [object_id, summary, contest] of [
+            [observed, "Assistant reported: The limit is 500.", {}],
+            [
+                rule,
+                "User stated: The limit is 300.",
+                { contested_by: { memory: observed, stated_seq: 1 } },
+            ],
+        ] as const)
+            kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary,
+                labeled: false,
+                rationale: JSON.stringify({ source: "memory_capture", session: "s1", ...contest }),
+                source_id: "memory_capture",
+            });
+        // The page holds the rule alone, so what contests it takes a read of its own.
+        kernel.readRowCap = 1;
+        const reads: string[] = [];
+        let onRead = async (_sessionId: string): Promise<unknown> => undefined;
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => {
+                if (request.method !== "kernel.read") return { state: "ready" };
+                reads.push(request.sessionId);
+                const reply = kernel.reply(request);
+                await onRead(request.sessionId);
+                return reply;
+            },
+        );
+        /** Pi's context, which still names the session after `session_before_switch`. */
+        const contextOf = (sessionId: string) => ({
+            ...contextFor(sessionId),
+            cwd: root,
+            hasUI: false,
+        });
+        try {
+            await list("list", contextOf("ses-stays"));
+            expect(reads).toEqual(["ses-stays", "ses-stays"]);
+            expect(answered).toHaveBeenCalledTimes(1);
+            onRead = (sessionId) =>
+                Promise.resolve(beforeSwitch({ reason: "resume" }, contextOf(sessionId)));
+            await list("list", contextOf("ses-leaves"));
+            expect(reads).toEqual(["ses-stays", "ses-stays", "ses-leaves"]);
+            expect(answered).toHaveBeenCalledTimes(1);
+        } finally {
+            call.mockRestore();
+        }
     });
 });
 

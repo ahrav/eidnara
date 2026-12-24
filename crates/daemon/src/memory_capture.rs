@@ -6,12 +6,14 @@
 //! the model found every fact. Exact quotations prove provenance, not entailment.
 
 pub(crate) mod cite;
+mod deleted;
 mod failures;
 mod head;
 mod native;
 mod reading;
 #[cfg(test)]
 pub(crate) use cite::CITATION_EVENT_KIND;
+pub(crate) use deleted::{CommitGate, DeletedSessions};
 pub(crate) use failures::is_record_id as is_memory_id;
 pub(crate) use failures::{DeleteFence, FailureMemo, is_failure_lineage};
 #[cfg(test)]
@@ -67,9 +69,10 @@ const MAX_CAPTURE_WORKERS: usize = 16;
 /// Per worker: 4.5 read byte caps for [`select_existing_memories`] and 4 MiB for buffers and plans.
 pub(crate) const WORKER_RETAINED_BYTES: u64 =
     kernel_routes::read::MAX_READ_ROW_BYTES as u64 * 9 / 2 + 4 * 1024 * 1024;
-/// The workers' reservations, and the failure recorder's memo and
-/// checkpoints at their own bound.
+/// The workers' reservations, and at their own bounds the failure recorder's memo and
+/// checkpoints, the readings, and the ids of deleted sessions.
 pub(crate) const RETAINED_BYTES_BOUND: u64 = MAX_CAPTURE_WORKERS as u64 * WORKER_RETAINED_BYTES
+    + deleted::RETAINED_BYTES_BOUND
     + failures::RETAINED_BYTES_BOUND
     + reading::RETAINED_BYTES_BOUND;
 
@@ -2043,7 +2046,7 @@ fn capture_project(binding: &SessionBinding) -> String {
 /// memo epoch is current, so pre-delete work cannot land after the sweep.
 pub(crate) struct CaptureCheckpoint {
     store: Arc<MemoryStore>,
-    commit_gate: Arc<Mutex<()>>,
+    commit_gate: Arc<CommitGate>,
     project: String,
     harness: String,
     pin: MemoPin,
@@ -2275,10 +2278,13 @@ impl HandlerCore {
         let project = capture_project(&binding);
         let harness = binding.harness.clone();
         let gate = Arc::clone(&self.capture_commit_gate);
-        // Session deletion sweeps under the same gate, so a batch lands whole
-        // before the sweep or whole after it, never half-swept.
+        // Session deletion sweeps under the same gate and leaves the session's id there. So none
+        // comes between two messages of a batch, and a batch behind one stores nothing.
         kernel_routes::blocking(move || {
-            let _gate = gate.lock().expect("capture publication mutex");
+            let deleted = gate.lock().expect("capture publication mutex");
+            if deleted.contains(&session) {
+                return respond(json!({"state":"accepted","jobs":[]}));
+            }
             let mut accepted = Vec::new();
             for message in messages {
                 match store.enqueue_memory_capture(
@@ -2388,7 +2394,7 @@ struct CaptureWork {
     /// The leases and the readings held for sources awaiting extraction.
     native: Arc<Mutex<native::NativeCaptureState>>,
     cancel: CancellationToken,
-    commit_gate: Arc<Mutex<()>>,
+    commit_gate: Arc<CommitGate>,
     source_capture: Arc<crate::source_capture::SourceCapture>,
     /// The allowance one drain or one submission spends committing plans.
     plan_commit_budget: Duration,

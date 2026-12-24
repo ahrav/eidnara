@@ -2307,12 +2307,13 @@ pub struct ModuleMeta {
     /// pre-field metadata and fresh default state compatible with the historical enabled mode.
     #[serde(default)]
     pub memory_disabled: bool,
-    /// External render lane fingerprint applied by the last HARD fold. Workspace changes
-    /// remain eager-HARD and are kept separate from the deferred in-session lane.
+    /// External render lane fingerprint the last HARD fold applied, or the last additive Pi or
+    /// OpenCode pass observed when it held a project-memory epoch; kept apart from the m1 lane.
     #[serde(default)]
     pub m1_external_revision: u64,
-    /// Latest project memory epoch received from TypeScript state-sync. A changed epoch
-    /// arms an eager HARD on the next transform instead of silently becoming an m1 delta.
+    /// Latest project memory epoch received from TypeScript state-sync. A changed epoch arms a
+    /// HARD on the next transform; an additive Pi or OpenCode pass whose m0 inventory is still
+    /// served holds it and answers `held`, as for a moved revision.
     #[serde(default)]
     pub project_memory_epoch: u64,
     #[serde(default)]
@@ -6497,6 +6498,20 @@ pub fn synthetic_todo_pair_within_bounds(pair: &FrozenSyntheticTodoPair) -> bool
         .ok()
         .and_then(|json| stored_json_len(&json).ok())
         .is_some_and(|stored| stored <= MAX_SYNTHETIC_TODO_PAIR_BYTES)
+}
+
+/// `pair` with its messages in the redacted form the metadata scan stores them in, or `None` when
+/// that scan refuses it. The anchor stays as composed, for the request holds that message under the
+/// id it was sent with.
+pub fn stored_synthetic_todo_pair(
+    pair: &FrozenSyntheticTodoPair,
+) -> Option<FrozenSyntheticTodoPair> {
+    let json = serde_json::to_string(pair).ok()?;
+    let stored =
+        prepare_json_content_with(&json, JsonScanPolicy::DurablePreserveIdentities).ok()?;
+    let mut stored: FrozenSyntheticTodoPair = serde_json::from_str(&stored).ok()?;
+    stored.anchor_mid.clone_from(&pair.anchor_mid);
+    Some(stored)
 }
 
 /// The longer of the forms the durable and transaction metadata scans store `json` as.
