@@ -161,6 +161,21 @@ fn a_reader_at_the_logs_end_holds_the_truncation_off() {
     assert_text_gone(dir.path(), "behind the truncation that nothing holds off");
 }
 
+/// A checkpoint that did not run is an error too. SQLite refuses one inside an open transaction of
+/// the same connection, and the method hands the refusal on. It fails a method that reports a
+/// held-off truncation alone and takes every other failure for done.
+#[test]
+fn a_truncation_that_does_not_run_is_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "refused-truncation");
+    store.execute_tag_sql_for_test("BEGIN IMMEDIATE").unwrap();
+    store
+        .truncate_write_ahead_log()
+        .expect_err("no checkpoint runs inside the connection's own transaction");
+    store.execute_tag_sql_for_test("ROLLBACK").unwrap();
+    store.truncate_write_ahead_log().unwrap();
+}
+
 /// The limit of the test above. SQLite's page balancing copies rows to a neighboring page and does not
 /// zero the space they leave, which is no row's and so is out of a later deletion's reach. A later
 /// write of such a page carries the copy into the log again. Behind the checkpoint itself, the log
