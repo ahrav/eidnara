@@ -18,6 +18,9 @@ use sha2::{Digest, Sha256};
 /// Source kind stamped on the scope object the route materializes per project.
 const PROJECT_SCOPE_SOURCE_KIND: &str = "kernel_route";
 
+/// What precedes a project's digest in its scope id, which is also the object id of the scope's own row.
+pub(crate) const SCOPE_ID_PREFIX: &str = "project:";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectBinding {
     /// The bound root after canonicalization, compared and hashed as the raw
@@ -61,7 +64,7 @@ impl ProjectBinding {
     }
 
     pub(crate) fn scope_id(&self) -> String {
-        format!("project:{}", self.digest)
+        format!("{SCOPE_ID_PREFIX}{}", self.digest)
     }
 
     /// The receipt key the store sees. `(producer, operation_key)` is unique
