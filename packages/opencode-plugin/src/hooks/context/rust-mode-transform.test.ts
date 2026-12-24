@@ -826,6 +826,59 @@ describe("Rust mode transform request", () => {
         expect(output.messages).toEqual(candidate);
     });
 
+    it("publishes a small addition to a window that tool metadata puts over the limit", async () => {
+        const sessionId = `rust-invocation-small-growth-${Date.now()}`;
+        installAvailabilityDb(sessionId, {});
+        installRawRows(sessionId, rawRows(1));
+        // OpenCode's bash part carries its output twice, as the model reads it and in its metadata.
+        const output = "x".repeat(100_000);
+        const messages = [
+            ...gatedMessages(sessionId),
+            {
+                info: { id: "m-tool", role: "assistant", sessionID: sessionId, ...GATED_MODEL },
+                parts: [
+                    {
+                        type: "tool",
+                        tool: "bash",
+                        callID: "c1",
+                        state: {
+                            status: "completed",
+                            input: { command: "ls" },
+                            output,
+                            metadata: { output },
+                        },
+                    },
+                ],
+            },
+        ];
+        const front = {
+            info: { id: "eidnara:synthetic:m0", role: "user", sessionID: sessionId },
+            parts: [{ type: "text", text: "the memory block" }],
+        };
+        const { client } = recordingClient((request) => ({
+            ...recipeResponse(request, []),
+            operations: [
+                { op: "insert", values: [front] },
+                { op: "keep", source: "input", start: 0, count: messages.length },
+            ],
+        }));
+        // The model reads the output once, about 29,000 tokens; the array is charged about 72,000.
+        const limitSpy = trustContextLimit(50_000);
+        const debugSpy = spyOn(logger.sessionLog, "debug");
+        const target = { messages: [...messages] as unknown[] };
+        try {
+            const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+            await transform.run(sessionId, target);
+            expect(
+                sessionLogs(debugSpy, sessionId).find((line) => line.startsWith("rust pass:")),
+            ).toContain("admission=small_growth ");
+        } finally {
+            debugSpy.mockRestore();
+            limitSpy.mockRestore();
+        }
+        expect(target.messages).toEqual([front, ...messages]);
+    });
+
     it("gates nothing for a model models.dev cannot name, although its usage sample inverts to the 128k default", async () => {
         const sessionId = `rust-invocation-untrusted-limit-${Date.now()}`;
         installAvailabilityDb(sessionId, {});

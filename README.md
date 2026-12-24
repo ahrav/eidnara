@@ -165,6 +165,10 @@ pi install "$PWD/node_modules/@eidnara/pi"
 eidnara doctor --harness pi --force
 ```
 
+The daemon's own Pi model calls run from a verified copy of Pi 1.10.0 installed with
+`npm install -g @earendil-works/pi-coding-agent@1.10.0` and run by Node.js 24.24.0; a Pi session from another
+install reaches the daemon without that copy, and the plugin log names the reason.
+
 For OpenCode, install the pinned release with npm (`npm install -g opencode-ai@1.19.6`): the daemon runs model calls
 with that package's `bin/opencode.exe`, whose SHA-256 the harness closure pins. `eidnara setup --harness opencode`
 registers the plugin by the `file://` URL of the `@eidnara/opencode` package installed beside the CLI, writes the
@@ -185,9 +189,11 @@ model, and a verified copy of the harness it runs model calls with.
 
 The gateway of the [portable contract](docs/portable-contract.md), `eidnara-host gateway`, connects to a daemon that
 runs and never starts one. On a machine where a harness runs the product, let the harness make the first start. A
-daemon started by hand with no harness, as `eidnara daemon start` starts one, leaves a later harness session on the
-managed connection, the connection file under `$XDG_DATA_HOME/eidnara`, with the product off until that daemon is
-stopped; this is how the current release behaves.
+running daemon keeps the harness closures it started with, and a daemon started by hand, as `eidnara daemon start`
+starts one, holds none. A later session of a harness the daemon does not hold, with the same API keys and AWS
+profile, joins it with the product on, and that harness's daemon-side model calls stay off until the daemon is
+stopped and a session of that harness starts it. A session with other API keys or another AWS profile is refused
+with `harness_unavailable` and runs with the product off until the daemon is stopped.
 
 What a fresh install does:
 
@@ -303,6 +309,24 @@ too, and a headless run has it there alone; with `memory.auto_inject.enabled` of
 `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, has the cause in its `kernel store open failed` line. Section 5 of
 [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) describes backup, restore, and how to begin
 again with an empty store.
+
+In a long session a whole request can be estimated over the model's usable input. What Eidnara adds on balance, the
+memory block with the project documents, may then take up to a quarter of that input. A larger addition is left out, the
+memory block with it, and a notice says so once while the session is open: document files near the 128 KiB cap can be
+too large. The addition is also left out at that point with fewer than 48,000 usable tokens, under a virtual model of
+Pi's, in a turn that you begin with more than about 20,000 tokens of text, such as a long pasted log (images do not
+count), in a run that goes on behind a compaction with no message of yours left in it, and from one request that
+delivers a note.
+
+When such a request gets no complete answer, whatever the error says and unless you stopped it, requests over the
+estimate go out without the addition until one is under the estimate behind a later compaction or fold. A rate limit or
+a lost connection has that effect too, and in a session whose images keep it over the estimate the block stays out. Pi
+compacts and asks again after an error that it takes for a refusal for length, and so does OpenCode where its own
+compaction is on. Where the provider's words tell them nothing of the length, where Eidnara folds for OpenCode, or where
+Pi has nothing to compact, the turn ends in the provider's error. Your message is still in the session then: refer to it
+in a short one, or go back before it and send a shorter one, since a second copy of a long text makes the next request
+longer. A compaction or fold comes earlier by the size of that addition. With the harness's compaction turned off and no
+summarizer for Eidnara, nothing makes room, and a session meets the end of the window earlier by that size.
 
 ## Model calls Eidnara adds
 

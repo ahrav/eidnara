@@ -14,12 +14,12 @@ Issue #1105 Part A lens pass (claimed guarantees): `tool_outcome` reads
   to `EXIT_CODE_TOOL` (`tv.rs:35`, `"bash"`) under `NameRule::Exact` reads
   `metadata.exit` with `as_i64`; every other case is `None`.
 - `tool_outcome.rs:61-78` `pi`: `exit_code: None` at `:74`.
-- Callers: `crates/daemon/src/harness_sources.rs:350` and `:432`, both inside
+- Callers: `crates/daemon/src/harness_sources.rs:365` and `:443`, both inside
   the capture adapters.
 - Tests: `crates/daemon/src/tool_vocabulary_tests.rs:145` over the OpenCode
   1.19.0 trace fixture (`bash` exit 1 and 0, four `bash` cases without an
   integer exit, one `read`) and the string, float, `read`, and Pi cases;
-  `tool_vocabulary_tests.rs:17` over 25 names; `crates/daemon/tests/harness_sources.rs:3619`.
+  `tool_vocabulary_tests.rs:17` over 25 names; `crates/daemon/tests/harness_sources.rs:3936`.
 - Frozen OpenCode 1.18.22 session: four `bash` parts, three with
   `metadata.exit == 0` and one with `metadata.exit == null`.
 

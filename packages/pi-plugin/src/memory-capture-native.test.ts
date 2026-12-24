@@ -181,6 +181,93 @@ it("resolves a canonical lease model to the host provider and returns the lease 
     expect(streamed).toEqual(["openai-codex/m"]);
 });
 
+function geminiCapture(registeredUnder: string) {
+    const model: Model<Api> = {
+        id: "gemini-2.5-flash",
+        name: "gemini",
+        provider: registeredUnder,
+        api: source,
+        baseUrl: "http://127.0.0.1",
+        reasoning: false,
+        input: ["text"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 32000,
+        maxTokens: 16000,
+    };
+    const result: AssistantMessage = {
+        role: "assistant",
+        content: [{ type: "text", text: "ok" }],
+        api: source,
+        provider: model.provider,
+        model: model.id,
+        stopReason: "stop",
+        timestamp: 0,
+        usage: {
+            input: 1,
+            output: 1,
+            cacheRead: 0,
+            cacheWrite: 0,
+            totalTokens: 2,
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        },
+    };
+    const streamed: string[] = [];
+    const stream: Parameters<typeof registerApiProvider>[0]["streamSimple"] = (streamModel) => {
+        streamed.push(`${streamModel.provider}/${streamModel.id}`);
+        const events = createAssistantMessageEventStream();
+        events.push({ type: "text_delta", contentIndex: 0, delta: "ok", partial: result });
+        events.push({ type: "done", reason: "stop", message: result });
+        return events;
+    };
+    registerApiProvider({ api: source, stream, streamSimple: stream }, source);
+    const looked: string[] = [];
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: (provider: string, id: string) => {
+                looked.push(`${provider}/${id}`);
+                return provider === registeredUnder && id === model.id ? model : undefined;
+            },
+            getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "k", headers: {} }),
+        },
+    } as never);
+    const capture = (lease: string) =>
+        executor(
+            {
+                model: lease,
+                system: "system",
+                prompt: "source",
+                maxOutputTokens: 8192,
+                maxOutputBytes: 131072,
+                maxDurationMs: 90000,
+            },
+            new AbortController().signal,
+        );
+    return { capture, looked, streamed };
+}
+
+it("resolves a google lease model under the google provider", async () => {
+    const { capture, looked, streamed } = geminiCapture("google");
+    expect(await capture("google/gemini-2.5-flash")).toEqual({
+        model: "google/gemini-2.5-flash",
+        text: "ok",
+    });
+    expect(looked).toEqual(["google/gemini-2.5-flash"]);
+    expect(streamed).toEqual(["google/gemini-2.5-flash"]);
+});
+
+it("resolves a google-antigravity lease in a registry that holds google-antigravity alone", async () => {
+    const { capture, looked, streamed } = geminiCapture("google-antigravity");
+    expect(await capture("google-antigravity/gemini-2.5-flash")).toEqual({
+        model: "google-antigravity/gemini-2.5-flash",
+        text: "ok",
+    });
+    await expect(capture("google/gemini-2.5-flash")).rejects.toMatchObject({
+        code: "provider_unavailable",
+    });
+    expect(looked).toEqual(["google-antigravity/gemini-2.5-flash", "google/gemini-2.5-flash"]);
+    expect(streamed).toEqual(["google-antigravity/gemini-2.5-flash"]);
+});
+
 it("reports provider auth and transport failures as provider_unavailable, not model_failed", async () => {
     const model: Model<Api> = {
         id: "m",

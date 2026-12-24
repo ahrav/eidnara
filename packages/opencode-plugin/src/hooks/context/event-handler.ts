@@ -4,6 +4,7 @@ import { clearSidebarSnapshotCache } from "../../plugin/sidebar-snapshot-cache";
 import type { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { log, sessionLog } from "../../shared/logger";
 import { refreshModelLimitsAfterAuthOnce } from "../../shared/models-dev-cache";
+import { isRecord } from "../../shared/record-type-guard";
 import { removeCompactionMarkerForSession } from "./compaction-marker-manager";
 import {
     clearToolPermissionDenied,
@@ -11,15 +12,15 @@ import {
 } from "./eidnara-reduce-availability";
 import {
     type ContextUsage,
+    getEventSession,
     getMessageRemovedInfo,
     getMessageUpdatedAssistantInfo,
     getMessageUpdatedInfo,
-    getSessionCreatedInfo,
     getSessionErrorInfo,
     getSessionProperties,
 } from "./event-payloads";
 import { resolveContextLimit, resolveSessionId } from "./event-resolvers";
-import { recordChildSession } from "./live-session-state";
+import { type LiveSessionState, recordSession } from "./live-session-state";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
 import { invalidateTrueRawTokenCache } from "./read-session-true-raw-tokens";
 
@@ -54,6 +55,15 @@ export function isOlderThanNewestResponse(
 export interface EventHandlerDeps {
     contextUsageMap: BoundedSessionMap<ContextUsageEntry>;
     onSessionCacheInvalidated?: (sessionId: string) => void;
+    /**
+     * A request of the session is over, or OpenCode sends the latest one again. `answered` is
+     * `true` for an assistant message that ended by itself and for one that the user stopped.
+     * OpenCode creates that message, `rowId`, ahead of the request, and can update it again once it
+     * is complete.
+     */
+    onRequestOver?: (sessionId: string, answered: boolean, rowId?: string) => void;
+    /** No compaction of the session is under way. */
+    onCompactionOver?: (sessionId: string) => void;
     /** Fires when a message at or after the newest usage response is removed; `model` is the newest remaining persisted response's model, or `undefined` when none remains. */
     onNewestResponseRemoved?: (
         sessionId: string,
@@ -66,8 +76,11 @@ export interface EventHandlerDeps {
      * `internalChildSessions` tracks `eidnara-` child sessions so transform and system-prompt hooks exempt them from the Eidnara pipeline.
      */
     internalChildSessions?: Set<string>;
-    /** `subagentSessions` records every session created with a non-empty `parentID`, in memory only. */
+    /** `subagentSessions` records every session that a record names with a non-empty `parentID`, in memory only. */
     subagentSessions?: Set<string>;
+    /** What the session events say of each session; see `recordSession`. */
+    sessionOrigins?: LiveSessionState["sessionOrigins"];
+    deletedSessions?: LiveSessionState["deletedSessions"];
 }
 
 /** An overflow error means the host will rebuild the window, so the session's injection cache is stale. */
@@ -88,27 +101,52 @@ function invalidateOnOverflow(
     deps.onSessionCacheInvalidated?.(sessionId);
 }
 
+/**
+ * Whether a completed assistant message ended by itself or was stopped by the user. OpenCode
+ * completes the message of an overflow with no `finish` and no error, and a refusal by the provider
+ * or a reason it does not know has a `finish` of its own.
+ */
+function answers(info: { finish?: string | undefined; error?: unknown }): boolean {
+    if (info.error !== undefined && info.error !== null)
+        return isRecord(info.error) && info.error.name === "MessageAbortedError";
+    return info.finish === "stop" || info.finish === "tool-calls";
+}
+
 export function createEventHandler(deps: EventHandlerDeps) {
     return async (input: { event: { type: string; properties?: unknown } }): Promise<void> => {
         const properties = getSessionProperties(input.event.properties);
 
+        if (input.event.type === "session.status") {
+            const sessionId = resolveSessionId(properties);
+            const status = isRecord(input.event.properties) && input.event.properties.status;
+            if (sessionId && isRecord(status) && status.type === "retry")
+                deps.onRequestOver?.(sessionId, false);
+            return;
+        }
+
+        // A compaction that is called off, or that has nothing to summarize, ends with the idle
+        // session alone. An error can be about something else in the session.
+        if (input.event.type === "session.compacted" || input.event.type === "session.idle") {
+            const sessionId = resolveSessionId(properties);
+            if (sessionId) deps.onCompactionOver?.(sessionId);
+        }
+
         if (input.event.type === "session.updated") {
             const sessionId = resolveSessionId(properties);
             if (sessionId) invalidateToolPermissionDenied(sessionId);
+            // OpenCode sends the whole session behind each prompt and command it has stored.
+            const session = getEventSession(input.event.properties);
+            if (session) recordSession(deps, session.id, session);
             return;
         }
 
         if (input.event.type === "session.created") {
-            const info = getSessionCreatedInfo(input.event.properties);
-            if (!info) {
-                return;
-            }
-
+            const session = getEventSession(input.event.properties);
             // Transform and system-prompt hooks exempt hidden `eidnara-` children; the sets are in memory only, and the session-directory read re-derives them after a restart.
-            if (recordChildSession(deps, info.id, info).internalChild) {
+            if (session && recordSession(deps, session.id, session).internalChild) {
                 sessionLog.debug(
-                    info.id,
-                    `marked internal eidnara child (title="${info.title}") — exempt from transform + injection`,
+                    session.id,
+                    `marked internal eidnara child (title="${session.title}"): exempt from transform + injection`,
                 );
             }
             return;
@@ -156,6 +194,10 @@ export function createEventHandler(deps: EventHandlerDeps) {
             if (!info) {
                 return;
             }
+
+            // The summary of a compaction ends no request of the conversation.
+            if (info.completedAt !== undefined && info.messageID && !info.summary)
+                deps.onRequestOver?.(info.sessionID, answers(info), info.messageID);
 
             // OpenCode may report overflow through `session.error` or the assistant message error; either can arrive first or be absent.
             if (info.error !== undefined && info.error !== null) {

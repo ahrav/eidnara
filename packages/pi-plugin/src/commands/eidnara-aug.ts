@@ -24,7 +24,7 @@ import {
 import { resolveProjectIdentityForSession } from "@eidnara/opencode/features/context/project-identity";
 import { log, sessionLog } from "@eidnara/opencode/shared/logger";
 
-import { PiSubagentRunner } from "../subagent-runner";
+import { errorForLog, PiSubagentRunner } from "../subagent-runner";
 
 /**
  *
@@ -169,7 +169,7 @@ export function registerCtxAugCommand(
                 // If the context_researcher subprocess fails, Pi sends the original prompt unaugmented.
                 // only).
                 log(
-                    `[eidnara][pi] /eidnara-aug: context_researcher failed (${result.reason}): ${result.error}`,
+                    `[eidnara][pi] /eidnara-aug: context_researcher failed (${result.reason}): ${errorForLog(result)}`,
                 );
                 if (ctx.hasUI) {
                     ctx.ui.notify(

@@ -240,7 +240,7 @@ Open questions:
 Type: safety
 Reachability: default-production - `domain_decisions_in_serving_order`
 (`canonical_memory.rs:576`) and `read_visible_within` with `RowSelection::DomainDecisions("memory")`
-(`crates/daemon/src/memory_capture.rs:4526-4533`) reach the domain read, both on default paths.
+(`crates/daemon/src/memory_capture.rs:4535-4542`) reach the domain read, both on default paths.
 Status: active
 Exercised: yes - `crates/kernel/tests/kernel_canonical_read.rs:228`, `:502`
 compare the domain selection to the filtered full read and show another
@@ -324,16 +324,16 @@ the rows and payload bytes its page has left, and a request with neither
 through `newest_page` (`read.rs:364`); `read_visible`
 (`read.rs:668`) and `read_visible_within` (`read.rs:720`) put the capture
 read of the `memory` domain and the classifier's named-id read
-(`crates/daemon/src/lib.rs:15554`) on `read_visible_page`.
+(`crates/daemon/src/lib.rs:15569`) on `read_visible_page`.
 Status: active
 Exercised: yes - on the `newest_page` path,
-`crates/daemon/tests/kernel_routes.rs:2128`, `:8163`, and `:8355` construct
-over-cap row counts, and `:2282` and `:8112` over-budget payloads. On the
-`read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2250`
+`crates/daemon/tests/kernel_routes.rs:2131`, `:8166`, and `:8358` construct
+over-cap row counts, and `:2285` and `:8115` over-budget payloads. On the
+`read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2253`
 constructs over-cap inputs for `NewestRows` alone,
 `crates/daemon/src/kernel_routes/read.rs:1512` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
-`crates/daemon/src/lib.rs:40599` puts over-budget payloads through
+`crates/daemon/src/lib.rs:40614` puts over-budget payloads through
 `read_visible`.
 Guarantee: after the Kernel read, the optional `before` cursor of
 `kernel.read`, and the daemon `ScopeFilter` (`read.rs:381`, `:761`),
@@ -377,8 +377,8 @@ Existing check: `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_trunca
 `a_read_over_the_byte_budget_serves_the_newest_rows_that_fit`, and, for the
 cursor under the row cap,
 `paging_with_before_serves_every_row_of_a_surface_over_the_row_cap_once`
-(`crates/daemon/tests/kernel_routes.rs:7188`); for `newest_page`,
-`a_read_continues_past_the_rows_its_scope_filter_drops` (`:7324`),
+(`crates/daemon/tests/kernel_routes.rs:7191`); for `newest_page`,
+`a_read_continues_past_the_rows_its_scope_filter_drops` (`:7327`),
 `a_page_serves_the_decisions_its_chunk_carried_by_size_alone` (`:8112`),
 `the_row_cap_serves_a_surface_of_its_size_whole_and_flags_one_row_more`
 (`:8163`), and
@@ -417,7 +417,7 @@ matching row (`admission.rs:3483-3497`); the only bounds are the daemon's,
 applied afterwards.
 Check: `sometimes` - a campaign must produce at least one history in which
 `rows.len() > MAX_READ_ROWS` is observed on the Kernel API's return value
-inside the over-cap fixture (`kernel_routes.rs:2128`), calling the Kernel
+inside the over-cap fixture (`kernel_routes.rs:2131`), calling the Kernel
 API directly rather than probing `read.rs:787-788`, so that the daemon-side
 bound and the plan's OQ5-1 concern are exercised rather than vacuously
 satisfied. `sometimes` because this is situation coverage of the state
@@ -432,7 +432,7 @@ Existing check: none for the Kernel-side count.
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
 (`crates/daemon/src/kernel_routes/read.rs:1512`) constructs the state and
 observes it through the daemon's `truncated` flag. The route cap test
-(`kernel_routes.rs:2128`) constructs over-cap rows, but its `kernel.read`
+(`kernel_routes.rs:2131`) constructs over-cap rows, but its `kernel.read`
 reads them through `visible_chunk_as_of_in_scope`, so it would witness this
 state only by calling the domain read directly. Status unaudited.
 Relied on by #1167: the pass calls
@@ -766,7 +766,7 @@ Required faults and enabling state: a store created under the current
 baseline, then a binary with a changed `baseline.sql`; an activation record
 naming the old digest.
 Confidence: high - [evidence](evidence/p5dep-baseline-digest-change-closes-the-activation-gate.md).
-Read `memory-store/src/lib.rs:336-341`, `storage/src/lib.rs:2631`,
+Read `memory-store/src/lib.rs:353-358`, `storage/src/lib.rs:2631`,
 `activation.rs:174-240`, `worker.rs:175`.
 Existing check: the tests above and
 `docs/properties/shared-primitives/catalog.md:676`
@@ -814,7 +814,7 @@ Read `local_file.rs:64-70`, `:245-310`, `:453-501`, `:514-565`;
 `slice/write.rs:582-590`, `:640-679`.
 Existing check: the three tests above. Status unaudited. Re-exercised by
 #1166: `harness_capture_evidence_expires_at_its_deadline_and_replay_never_renews_it`
-(`crates/daemon/tests/harness_sources.rs:3649`) passes at the #1166 tip and
+(`crates/daemon/tests/harness_sources.rs:3655`) passes at the #1166 tip and
 observes the descriptor and evidence retired in one commit, descriptor
 first; the candidate sweep keys a descriptor's liveness on that evidence
 row, so it drops the rows of a swept, uncited capture.
@@ -874,7 +874,7 @@ Open questions:
   as the row is younger than `MAX_CANDIDATE_AGE` (30 days); past that age
   the sweep drops it whatever its evidence says.
   `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
-  (`crates/daemon/tests/harness_sources.rs:3793`) re-exercises the kept
+  (`crates/daemon/tests/harness_sources.rs:3799`) re-exercises the kept
   evidence with an observation citation at the #1166 tip; a decision-event
   citation is still unexercised.
 
