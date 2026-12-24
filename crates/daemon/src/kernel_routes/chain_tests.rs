@@ -398,8 +398,8 @@ fn a_member_outside_the_project_past_the_first_hop_answers_absent() {
 }
 
 /// Another project's scope that does not load changes no entry and no charge of rows. `x`, `x0` and `never`,
-/// named ahead of `c0`, fail their scope test and read no row, and `z0` of project `a` reads one, the load
-/// of `z1` in the other project, and answers `absent`: with seven rows `c0` behind them has its six, and
+/// named ahead of `c0`, fail their scope test and are charged no row, and `z0` of project `a` is charged one, its step
+/// onto `z1` in the other project, and answers `absent`: with seven rows `c0` behind them has its six, and
 /// with six it has one too few. The other project's scope is the one a route writes, damaged by a further
 /// term whose stored set is no JSON, or in the unused `set_values` of its `exact` project term.
 /// With `z0` asked first, its step onto `z1` is the lookup's first test of the other project's scope.
@@ -461,9 +461,10 @@ fn a_foreign_scope_that_does_not_load_changes_no_entry_and_no_charge() {
 }
 
 /// The lookup reads no registry row by the id of a key another project holds,
-/// as for a key nobody wrote; a lookup that reads the row and tests its scope
-/// afterwards reads one for each. `own`, and `aside` under a further scope of
-/// the project, are each read once without the memo and once with it.
+/// as for a key nobody wrote, where reading the row ahead of its scope's test
+/// reads one. `own`, and `aside` under a further scope, are each read without
+/// the memo and with it, and so is `gone`, whose successor `foreign-2` stays
+/// unread. A project no scope names has an empty list, which reads no row.
 #[test]
 fn a_key_outside_the_project_is_answered_with_no_read_by_its_id() {
     let fixture = Fixture::new();
@@ -475,16 +476,22 @@ fn a_key_outside_the_project_is_answered_with_no_read_by_its_id() {
     fixture.insert("own", 1, &fixture.scope_a);
     fixture.insert("aside", 1, "further");
     fixture.insert("foreign", 1, &fixture.scope_b);
-    let read = |id: &str| {
+    fixture.insert("gone", 1, &fixture.scope_a);
+    fixture.correct("gone", "foreign-2", 2, &fixture.scope_b);
+    let read_on = |project: &Path, id: &str| {
         KernelStore::take_supersession_row_reads_for_test();
-        let entries = fixture.lookup(&[id], PLENTY, PLENTY);
+        let entries = fixture.lookup_on(project, &[id], LIFTED).0;
         (entries, KernelStore::take_supersession_row_reads_for_test())
     };
+    let read = |id: &str| read_on(&fixture.project_a, id);
+    let absent = |reads| (vec![ChainEntry::Absent], reads);
     let serves = |id: &str| (vec![resolved(id, id, id, 1)], 2);
     assert_eq!(read("own"), serves("own"));
     assert_eq!(read("aside"), serves("aside"));
-    assert_eq!(read("foreign"), (vec![ChainEntry::Absent], 0));
-    assert_eq!(read("nobody"), (vec![ChainEntry::Absent], 0));
+    assert_eq!(read("foreign"), absent(0));
+    assert_eq!(read("nobody"), absent(0));
+    assert_eq!(read("gone"), absent(2));
+    assert_eq!(read_on(fixture.dir.path(), "foreign"), absent(0));
 }
 
 /// By a count of the engine's steps, a request lists the scopes once, at its
@@ -533,6 +540,11 @@ fn a_request_lists_the_scopes_once_and_only_for_a_key_outside_the_own_scope() {
     assert!(nobody >= 20, "{nobody} steps");
     assert_eq!([foreign, together], [nobody, nobody]);
     assert!(few[2].abs_diff(few[1]) <= 2, "{few:?}");
+    // A listing that fails, here at the last scope's set, is not run again.
+    let damage = "UPDATE scope_term SET operator='set',set_values=x'' WHERE scope_id='other-19'";
+    assert_eq!(fixture.registry().execute(damage, []), Ok(1));
+    let [alone, together] = [requests[1], requests[3]].map(steps);
+    assert!(together - alone < nobody, "{alone}, {together}");
 }
 
 /// Where two walks of one id would each stop, the first of them decides the

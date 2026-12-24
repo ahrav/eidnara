@@ -188,8 +188,6 @@ pub(crate) fn stored_terms(
 /// the kernel's [`ProjectScope::names_project`], so a route and the kernel's
 /// own eligibility judgement cannot disagree about a scope that loads.
 pub(crate) struct ScopeFilter {
-    digest: String,
-    scope_id: String,
     project: ProjectScope,
     verdicts: HashMap<String, bool>,
 }
@@ -197,28 +195,24 @@ pub(crate) struct ScopeFilter {
 impl ScopeFilter {
     pub(crate) fn new(project: &ProjectBinding) -> Self {
         Self {
-            digest: project.digest().to_string(),
-            scope_id: project.scope_id(),
             project: project.scope.clone(),
             verdicts: HashMap::new(),
         }
     }
 
     /// [`ProjectBinding::scope_id`] of the filter's project.
-    pub(crate) fn scope_id(&self) -> &str {
-        &self.scope_id
+    pub(crate) fn scope_id(&self) -> String {
+        scope_id_of(self.project.digest())
     }
 
     /// [`ProjectBinding::scope_term`] of the filter's project.
     pub(crate) fn scope_term(&self) -> ScopeTermFilter<'_> {
-        scope_term_of(&self.digest)
+        scope_term_of(self.project.digest())
     }
 
     /// The filter for the project whose route digest is `project_digest`, or `None` when the digest is not lowercase SHA-256 hex.
     pub(crate) fn for_digest(project_digest: &str) -> Option<Self> {
         Some(Self {
-            digest: project_digest.to_string(),
-            scope_id: scope_id_of(project_digest),
             project: ProjectScope::new(project_digest).ok()?,
             verdicts: HashMap::new(),
         })

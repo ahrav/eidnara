@@ -585,8 +585,8 @@ impl Envelope<'_> {
     }
 
     /// Whether `object_id` names a decision or an observation of the scope `scope_id`, asked of the two tables'
-    /// indexes and of no row. An id another scope holds and an id nobody wrote run the same four seeks, but for
-    /// finding the held id's own index entry.
+    /// indexes and of no row. Where the engine numbered the rows, an id another scope holds and an id nobody
+    /// wrote run the same four seeks, but for finding the held id's own index entry.
     pub fn scope_holds_object(&self, scope_id: &str, object_id: &str) -> Result<bool, KernelError> {
         sought_under(self.tx, &UNDER_SCOPE_SQL, &scope_id, object_id)
     }
@@ -2190,7 +2190,8 @@ fn token_check(state: &ObjectState, known_as_of: i64) -> TokenCheck {
     TokenCheck::Unchanged
 }
 
-/// A row id no row of the two tables holds: the engine gives each row a positive id, and no writer names one.
+/// The row id an id that names no row is sought as, so that its seeks run too. The engine gives each row a
+/// positive id and no writer of this build names one; a hit for such an id counts for nothing.
 const NO_ROW: i64 = -1;
 
 /// For each of the two tables [`OBJECT_SCOPE_SQL`] reads an object's scope from, the row id an object id names,
@@ -2209,7 +2210,7 @@ pub(crate) const UNDER_SCOPE_SQL: [&str; 2] = [
 
 /// Whether a scope bound as `scopes` holds `object_id` in a table of [`ROW_ID_SQL`], by the table's statement of
 /// `under_scopes`. An id the scopes do not hold is sought in both tables, as [`NO_ROW`] where it names no row, so
-/// the seeks do not tell an id the scopes leave out from an unwritten one.
+/// where the engine numbered the rows the seeks do not tell an id the scopes leave out from an unwritten one.
 pub(crate) fn sought_under(
     tx: &Transaction<'_>,
     under_scopes: &[&str; 2],
@@ -2217,16 +2218,15 @@ pub(crate) fn sought_under(
     object_id: &str,
 ) -> Result<bool, KernelError> {
     for (row_id, under) in ROW_ID_SQL.iter().zip(under_scopes) {
-        let row = tx
+        let row: Option<i64> = tx
             .query_row_cached(row_id, [object_id], |row| row.get(0))
             .optional()
-            .map_err(map_sqlite)?
-            .unwrap_or(NO_ROW);
+            .map_err(map_sqlite)?;
         let held = tx
-            .query_row_cached(under, params![scopes, row], |_| Ok(()))
+            .query_row_cached(under, params![scopes, row.unwrap_or(NO_ROW)], |_| Ok(()))
             .optional()
             .map_err(map_sqlite)?;
-        if held.is_some() {
+        if row.is_some() && held.is_some() {
             return Ok(true);
         }
     }

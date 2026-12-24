@@ -300,6 +300,8 @@ struct Walks<'a, 'tx> {
     filter: &'a mut ScopeFilter,
     bounds: Bounds,
     memo: Option<&'a ProjectMemo<'a>>,
+    /// The scope id of the project's own scope.
+    own_scope: String,
     /// The scopes that can name the bound project, listed at the request's
     /// first id that the project's own scope does not hold.
     listed_scopes: Option<ScopeList>,
@@ -309,13 +311,13 @@ impl Walks<'_, '_> {
     /// Whether a scope that can name the bound project may hold `object_id`,
     /// asked of no registry row, decision or observation: the project's own
     /// scope, which every decision and observation a route writes for it names,
-    /// and where that misses each listed scope. `true` also where the store
-    /// answers no list, which leaves the id to the read by the id and its scope
-    /// test.
+    /// and where that misses each listed scope, the scopes whose project term
+    /// the listing does not rule out. `true` also where the store answers no
+    /// list, which leaves the id to the read by the id and its scope test.
     fn may_be_held(&mut self, object_id: &str) -> Result<bool, KernelError> {
         if self
             .envelope
-            .scope_holds_object(self.filter.scope_id(), object_id)?
+            .scope_holds_object(&self.own_scope, object_id)?
         {
             return Ok(true);
         }
@@ -345,7 +347,9 @@ impl Walks<'_, '_> {
     /// [`Self::may_be_held`] finds it under the project's own scope or a listed
     /// one, so an id another project holds under a scope the list leaves out
     /// takes the seeks of an id nobody wrote, but for finding the id's own
-    /// index entry.
+    /// index entry. The list can also leave out a further scope of the project
+    /// whose project value is damaged, and an id under one left out answers as
+    /// one nobody wrote.
     fn in_project(&mut self, object_id: &str) -> Result<Option<SupersessionRow>, KernelError> {
         if !self.may_be_held(object_id)? {
             return Ok(None);
@@ -406,11 +410,11 @@ impl Walks<'_, '_> {
     }
 
     /// Walks from `named` along the supersession link to the object that has
-    /// none, the head. Each object the walk steps onto is scope-tested, and
-    /// its load is one row of the request's total. Where the memo holds a
-    /// member ahead of the named id ([`Self::known_ahead`]), the walk charges
-    /// the hops to that member, loads it and goes on from it over the links
-    /// added since.
+    /// none, the head. Each step onto an object is charged one row of the
+    /// request's total, whether or not [`Self::in_project`] finds the object
+    /// and reads it. Where the memo holds a member ahead of the named id
+    /// ([`Self::known_ahead`]), the walk charges the hops to that member, loads
+    /// it and goes on from it over the links added since.
     fn walk_to_head(
         &mut self,
         named_id: &str,
@@ -670,6 +674,7 @@ pub(crate) fn chain_entries(
 ) -> Result<Vec<ChainEntry>, KernelError> {
     let mut walks = Walks {
         envelope: preview,
+        own_scope: filter.scope_id(),
         filter,
         bounds,
         memo: memo.filter(|memo| memo.reads(preview)),

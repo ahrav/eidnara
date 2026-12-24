@@ -5491,10 +5491,11 @@ const UNDER_LISTED_SCOPES_SQL: [&str; 2] = [
 ];
 
 impl crate::Envelope<'_> {
-    /// The scopes whose term can match `scope`, by a pass over the terms of the scopes the store holds. The
-    /// answer holds no list where more than `MOST_KEPT_SCOPES` scopes can match, where the listing fails with a
-    /// plain SQL error (a stored set it cannot evaluate), and where the list passes SQLite's length limit for a
-    /// value.
+    /// The scopes whose term can match `scope`, by a pass over the terms of the scopes the store holds: candidates,
+    /// since the list keeps a redacted term and one whose operator it does not evaluate, and reads no term on
+    /// another dimension. A scope with no term on the dimension is left out. The answer holds no list where more
+    /// than `MOST_KEPT_SCOPES` scopes can match, where the listing fails with a plain SQL error (a stored set it
+    /// cannot evaluate), and where the list passes SQLite's length limit for a value.
     pub fn scopes_that_can_match(
         &self,
         scope: ScopeTermFilter<'_>,
@@ -5511,9 +5512,10 @@ impl crate::Envelope<'_> {
     }
 
     /// [`Self::scope_holds_object`] for the scopes of `scopes`, with at most one seek in each table for each of them:
-    /// an id that a scope outside the list holds and an id nobody wrote run the same seeks, but for finding the
-    /// held id's own index entry. `scopes` is a list this snapshot answered: a scope written since is not sought.
-    /// `None` where it holds no list.
+    /// where the engine numbered the rows, an id that a scope outside the list holds and an id nobody wrote run the
+    /// same seeks, but for finding the held id's own index entry. `scopes` is a list this snapshot answered: a
+    /// scope written since is not sought. `None` where it holds no list. `Some(true)` says a candidate holds the
+    /// id, and the scope of its row is the caller's to test.
     pub fn listed_scopes_hold_object(
         &self,
         scopes: &ScopeList,
@@ -8332,21 +8334,43 @@ mod tests {
     }
 
     /// A decision and an observation of each of the scopes `scope-one` and `scope-two`: `own` and `observed-own`,
-    /// and `foreign` and `observed-foreign`.
+    /// and `foreign` and `observed-foreign`. Each foreign row has the row id of the own row of the other table.
     fn store_of_two_scopes() -> (tempfile::TempDir, KernelStore) {
         let directory = tempfile::tempdir().unwrap();
         let store = KernelStore::open(directory.path()).unwrap();
         store
             .commit(scoped_chunk_intent("rows"), |envelope| {
                 insert_project_scopes(envelope)?;
-                for (name, project) in [("own", "one"), ("foreign", "two")] {
-                    insert_scoped_decision(envelope, name, project)?;
-                    insert_scoped_observation(envelope, name, project)?;
-                }
+                insert_scoped_decision(envelope, "own", "one")?;
+                insert_scoped_decision(envelope, "foreign", "two")?;
+                insert_scoped_observation(envelope, "foreign", "two")?;
+                insert_scoped_observation(envelope, "own", "one")?;
                 Ok(String::new())
             })
             .unwrap();
         (directory, store)
+    }
+
+    /// A row another writer numbered -1 makes no unwritten id read as held under its scope.
+    #[test]
+    fn a_row_numbered_minus_one_holds_no_unwritten_id() {
+        let (directory, store) = store_of_two_scopes();
+        let writer = rusqlite::Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+        let numbered = "UPDATE decisions SET rowid=-1 WHERE scope_id='scope-one';
+                        UPDATE observations SET rowid=-1 WHERE scope_id='scope-one'";
+        writer.execute_batch(numbered).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let seek = |id: &str, listed: bool| {
+            let read = |p: &mut crate::Preview<'_>| match listed {
+                false => p.scope_holds_object("scope-one", id).map(Some),
+                true => p.listed_scopes_hold_object(&p.scopes_that_can_match(PROJECT_ONE)?, id),
+            };
+            store.preview(deadline, read).unwrap().1
+        };
+        for listed in [false, true] {
+            let held = ["nobody", "own", "observed-own"].map(|id| seek(id, listed));
+            assert_eq!(held, [Some(false), Some(true), Some(true)]);
+        }
     }
 
     /// Each statement of the seeks by which a scope or a list of scopes holds an object reads an index alone:
@@ -8395,19 +8419,21 @@ mod tests {
         }
     }
 
+    const PROJECT_ONE: ScopeTermFilter<'static> = ScopeTermFilter {
+        dimension: Dimension::Project,
+        value: "one",
+    };
+
     /// A key another scope holds and a key nobody wrote run the same seeks, under the project's own scope and
-    /// under the listed scopes, for a decision and for an observation: by a count of the engine's steps the two
-    /// differ by at most the one step onto the held key's own index entry. A lookup that reads the row of a held
-    /// key, or that leaves the second seek out for an id that names no row, differs by more.
+    /// under the listed scopes: by a count of the engine's steps they differ by at most the one step onto the held
+    /// key's own index entry. A lookup that reads the row of a held key, or that leaves the second seek out for an
+    /// id that names no row, differs by more.
     #[test]
     fn a_key_another_scope_holds_runs_the_seeks_of_a_key_nobody_wrote() {
         let (_directory, store) = store_of_two_scopes();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         let read = |preview: &mut crate::Preview<'_>| {
-            let scopes = preview.scopes_that_can_match(ScopeTermFilter {
-                dimension: Dimension::Project,
-                value: "one",
-            })?;
+            let scopes = preview.scopes_that_can_match(PROJECT_ONE)?;
             for listed in [false, true] {
                 let seek = |object: &str| match listed {
                     false => preview.scope_holds_object("scope-one", object).unwrap(),
