@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { FrameType } from "../../shared/host-client/protocol";
 import { executeEidnaraSearch } from "../../tools/eidnara-search/execute";
 import {
     ConnectionTurnoverHarness,
+    MEMORY_ID,
     MEMORY_SUMMARY,
     type ModuleCall,
 } from "./__tests__/connection-turnover-harness";
@@ -95,4 +97,40 @@ test("a kernel call that begins after another transport closed the shared connec
     expect(answered).toEqual(["route.open", "retrieval.query"]);
     expect(result.state).toEqual({ kind: "available" });
     expect(harness.connections).toBe(2);
+});
+
+test("a memory whose row came with the end of its connection is read again and archived, and is not called retracted", async () => {
+    await harness.warm(transformCall, SESSION);
+    const kernel = createKernelClient({
+        sessionId: SESSION,
+        projectRoot: harness.root,
+        config: { host: { connection_file: harness.connectionFile } },
+    });
+    const archiving = kernel.archive(MEMORY_ID, {
+        actor: "assistant",
+        operationId: "archive-over-a-turnover",
+        cause: "eidnara_memory",
+    });
+    archiving.catch(() => {});
+    await harness.acceptRoute();
+    const read = await harness.nextRequest();
+    // One batch brings the row and the end of the connection. The client stays open for the transform's transport.
+    expect(harness.answer(read)).toBe("kernel.read");
+    harness.daemon.send({ ty: FrameType.Goodbye });
+    harness.kernel.touch(MEMORY_ID);
+
+    await harness.acceptRoute();
+    expect(harness.connections).toBe(2);
+    const again = await harness.nextRequest();
+    expect(again.json).toMatchObject({ method: "kernel.read", object_ids: [MEMORY_ID] });
+    harness.answer(again);
+    const commit = await harness.nextRequest();
+    expect(commit.json).toMatchObject({
+        method: "kernel.commit",
+        tokens: [{ object_id: MEMORY_ID, known_as_of: harness.kernel.tip }],
+    });
+    harness.answer(commit);
+    expect((await archiving).state).toEqual({ kind: "available" });
+    expect(harness.clients).toHaveLength(1);
+    expect(harness.clients[0]?.isClosed).toBe(false);
 });

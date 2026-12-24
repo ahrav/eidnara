@@ -41,6 +41,7 @@ import {
 } from "../shared/compaction-timing";
 import {
     type FoldAuthorityStatus,
+    foldAuthorityStatus,
     formatFoldAuthorityLines,
     type PluginFoldAuthority,
     reportFoldAuthority,
@@ -843,9 +844,11 @@ export function registerRpcHandlers(
     };
 
     // An unreachable daemon fails the poll rather than yielding zero counts, because `applyStickySnapshotCache` treats zero counts as lost state and blanks the sidebar.
+    // `publish` lets a poll raise or clear the warning row of the session. A status that the user asks for writes none.
     const loadPollInputs = async (
         sessionId: string,
         dir: string,
+        publish: boolean,
     ): Promise<
         | {
               moduleStatus?: RustSessionStatus;
@@ -860,11 +863,9 @@ export function registerRpcHandlers(
                 readMemory(sessionId, dir),
             ]);
             if (!args.foldAuthority) return { moduleStatus, memory, ownership };
-            const foldAuthority = reportFoldAuthority(
-                args.foldAuthority,
-                moduleStatus?.summary,
-                sessionId,
-            );
+            const foldAuthority = publish
+                ? reportFoldAuthority(args.foldAuthority, moduleStatus?.summary, sessionId)
+                : foldAuthorityStatus(args.foldAuthority, moduleStatus?.summary);
             return { moduleStatus, memory, ownership: { ...ownership, foldAuthority } };
         } catch (error) {
             log(`[rpc] session.status unavailable for ${sessionId}:`, error);
@@ -876,7 +877,7 @@ export function registerRpcHandlers(
         const sessionId = String(params.sessionId ?? "");
         if (!sessionId) return { error: "unavailable" };
         const dir = await routeRootFor(sessionId, params.directory);
-        const inputs = await loadPollInputs(sessionId, dir);
+        const inputs = await loadPollInputs(sessionId, dir, true);
         if (!inputs) return { error: "sidebar snapshot unavailable" };
         return buildSidebarSnapshotRpcResponse(
             sessionId,
@@ -895,7 +896,7 @@ export function registerRpcHandlers(
         if (!sessionId) return { error: "unavailable" };
         // The same host read also classifies a restored child, so it runs before `isSubagent` is read.
         const dir = await routeRootFor(sessionId, params.directory);
-        const inputs = await loadPollInputs(sessionId, dir);
+        const inputs = await loadPollInputs(sessionId, dir, false);
         if (!inputs) return { error: "status detail unavailable" };
         const { foldAuthority } = inputs.ownership;
         const ownership =

@@ -45,7 +45,6 @@ function titledSessionClient() {
     const list = mock(async () => [{ id: SESSION_ID, title: SESSION_TITLE }]);
     const client = {
         config: {
-            get: async () => ({ data: { compaction: { auto: false, prune: false } } }),
             providers: async () => ({ data: { providers: [] } }),
         },
         session: {
@@ -154,7 +153,12 @@ describe("automatic startup notices", () => {
     let logWarnSpy: ReturnType<typeof spyOn>;
     let logErrorSpy: ReturnType<typeof spyOn>;
     let managedStartOk: boolean;
-    let refuseStart: (reason: string, remediation: string | null) => void;
+    let refuseStart: (
+        reason: string,
+        remediation: string | null,
+        attempt?: object,
+        state?: string,
+    ) => void;
     const sockets: WebSocket[] = [];
 
     beforeEach(() => {
@@ -183,7 +187,7 @@ describe("automatic startup notices", () => {
         };
         lazyStartSpy = spyOn(moduleTransport, "createLazyManagedDemandStart").mockImplementation(
             (options) => {
-                refuseStart = (reason, remediation) => options.onRefusal?.(reason, remediation);
+                refuseStart = (...refusal) => options.onRefusal?.(...refusal);
                 return async () => ({
                     ok: managedStartOk,
                     reason: managedStartOk ? "started" : "harness_unavailable",
@@ -282,11 +286,31 @@ describe("automatic startup notices", () => {
         refuseStart("internal_error", "report_bug");
         expect(toasts(sent)).toEqual([refusal]);
 
+        // Three demands that wait on one start hear of its end each, and it counts once.
+        const attempt = {};
+        for (let demand = 0; demand < 3; demand += 1)
+            refuseStart("startup_timeout", "wait_and_retry", attempt);
+        expect(toasts(sent)).toEqual([refusal]);
+
+        // An upgrade without the stop: the stop leads, and the advice of the result comes behind it.
+        refuseStart("native_payload_invalid", "reinstall_eidnara", undefined, "running");
+        const stop = {
+            ...refusal,
+            message:
+                "Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, " +
+                "and open the harness again. " +
+                "If this comes back and you use two harnesses, install the same release for both.\n" +
+                "Eidnara is off in this process (native_payload_invalid). " +
+                "The daemon that runs is not confirmed as this install's. " +
+                "It can be from before an upgrade. Suggested fix: reinstall eidnara.",
+        };
+        expect(toasts(sent)).toEqual([refusal, stop]);
+
         await chatMessage(hooks, SESSION_ID);
         await runPastA3000MsTimer();
         await chatMessage(hooks, SESSION_ID);
 
-        expect(toasts(sent)).toEqual([refusal]);
+        expect(toasts(sent)).toEqual([refusal, stop]);
         expect(toasts(drainNotifications(0, "ses_later", { globalLastReceivedId: 0 }))).toEqual([]);
         expect(fake.list).not.toHaveBeenCalled();
         expect(fake.prompt).not.toHaveBeenCalled();

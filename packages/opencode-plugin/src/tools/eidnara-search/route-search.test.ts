@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { resolveProjectRootDirectory } from "../../features/context/project-identity";
 import { KernelClient } from "../../shared/kernel-client";
 import { renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
@@ -105,6 +106,62 @@ describe("eidnara_search through the fused route", () => {
         expect(bodies[0]).toMatchObject({ query: "semantic phrasing", destination: "local" });
         expect(bodies[0]?.remaining_ms as number).toBeLessThanOrEqual(ROUTE_SEARCH_DEADLINE_MS);
         expect(Number.isSafeInteger(bodies[0]?.remaining_ms)).toBe(true);
+    });
+
+    it("can show a stale rule in a long word search while short queries still rank", async () => {
+        const { kernel, transport, run } = harness();
+        const projectRoot = resolveProjectRootDirectory(ctx.directory);
+        for (const object of [id(1), id(2)]) {
+            kernel.seedDecision({
+                object_id: object,
+                projectRoot,
+                decision_kind: "PROJECT_RULES",
+                summary: "Keep an explicit retention policy.",
+                labeled: false,
+            });
+        }
+        // Model the healthy route's current decisions; the snapshot still reads labeled rows.
+        kernel.routeReply = () =>
+            fused(
+                [id(1), id(2)]
+                    .filter((object) => kernel.objects.get(object)?.disposition === "active")
+                    .map((object) => ({ object, lanes: ["lexical"] })),
+            );
+        const before = await run({ query: "retention" });
+        if (before.status !== "complete") throw new Error(before.text);
+        expect(before.prePack.map(({ objectId, matchType }) => [objectId, matchType])).toEqual([
+            [id(1), "fused"],
+            [id(2), "fused"],
+        ]);
+        expect(
+            kernel.reply({
+                sessionId: ctx.sessionID,
+                projectRoot,
+                method: "kernel.commit",
+                body: {
+                    intent: { operation_key: "stale-retention", request_digest: "digest" },
+                    tokens: [],
+                    operations: [{ op: "disposition", object_id: id(2), event: "mark_stale" }],
+                    source_kind: "assistant",
+                },
+            }),
+        ).toMatchObject({ state: { kind: "available" } });
+
+        const short = await run({ query: "retention" });
+        if (short.status !== "complete") throw new Error(short.text);
+        expect(short.prePack.map(({ objectId, matchType }) => [objectId, matchType])).toEqual([
+            [id(1), "fused"],
+        ]);
+        expect(short.text).not.toContain(id(2));
+        const beforeLong = transport.calls.length;
+        const long = await run({ query: "retention ".repeat(17).trim() });
+        if (long.status !== "complete") throw new Error(long.text);
+        const staleLine = long.text.split("\n").find((line) => line.includes(`id=${id(2)}`));
+        expect(staleLine).toContain("trust=[labeled]");
+        expect(staleLine).toContain("match=lexical");
+        expect(long.text).not.toContain("legacy snapshot");
+        expect(long.text).not.toContain("ask again with fewer words");
+        expect(methods(transport).slice(beforeLong)).toEqual(["kernel.read"]);
     });
 
     it("renders the survivors of a ranking whose filtered entries left position gaps", async () => {

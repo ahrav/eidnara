@@ -17,9 +17,6 @@ export interface NotificationParams {
     variant?: string;
     providerId?: string;
     modelId?: string;
-    /* */
-    toastDurationMs?: number;
-    forcePersist?: boolean;
 }
 
 export type NotificationDeliveryDisposition = "sent" | "queued" | "skipped" | "failed" | "unknown";
@@ -80,6 +77,8 @@ function requeueFlushBatch(sessionId: string, batch: IgnoredNotification[]): voi
 }
 
 export const TUI_TOAST_MAX_CHARS = 200;
+/** A toast does not scroll, and the server does not know how tall a terminal is. */
+const TUI_TOAST_MAX_LINES = 5;
 
 export interface TuiToast {
     title: string;
@@ -131,10 +130,16 @@ export function showTuiToast(toast: TuiToast, sessionId?: string): boolean {
     return true;
 }
 
+/** `text` as a toast, or `undefined` for one with more characters or lines than go into a toast. */
+export function wholeToast(text: string): TuiToast | undefined {
+    if (text.length > TUI_TOAST_MAX_CHARS) return undefined;
+    if (text.split("\n").length > TUI_TOAST_MAX_LINES) return undefined;
+    return { title: extractToastTitle(text), message: text, variant: inferToastVariant(text) };
+}
+
 async function trySendTuiToast(
     sessionId: string,
     text: string,
-    params: NotificationParams,
     forcePersist: boolean,
 ): Promise<boolean> {
     if (forcePersist) return false;
@@ -147,9 +152,6 @@ async function trySendTuiToast(
                         ? `${text.slice(0, TUI_TOAST_MAX_CHARS)}…`
                         : text,
                 variant: inferToastVariant(text),
-                ...(params.toastDurationMs === undefined
-                    ? {}
-                    : { duration: params.toastDurationMs }),
             },
             sessionId,
         );
@@ -237,7 +239,7 @@ async function deliverIgnoredMessage(
     notification.countQueuedAttempt = false;
 
     // TUI notifications are already out-of-band and do not create a user row.
-    if (await trySendTuiToast(sessionId, text, params, forcePersist)) return "sent";
+    if (await trySendTuiToast(sessionId, text, forcePersist)) return "sent";
 
     // `MessageV2.latest` treats an ignored-only user row as the latest user turn.
     // Do not create an ignored-only user row while a run is active.
@@ -467,6 +469,18 @@ export function dropQueuedIgnoredMessages(sessionId: string, prefixes: readonly 
 }
 
 /**
+ * The prompt is in no session: no call was made, or `promptAsync` was answered with a client error, which
+ * OpenCode 1.19.6 gives ahead of taking the prompt. Any other failure leaves open whether it was taken.
+ */
+export class PromptRefusedError extends Error {}
+
+/** Whether the SDK's answer has a status of 400 to 499. Without `throwOnError` it hands the response over. */
+function isClientError(result: unknown): boolean {
+    const status = (result as { response?: { status?: unknown } } | undefined)?.response?.status;
+    return typeof status === "number" && status >= 400 && status < 500;
+}
+
+/**
  * Propagates session prompt failures, an HTTP error answer among them, so callers replacing user
  * input can report the loss. An `augmentation` goes in a second text part marked `synthetic`:
  * OpenCode 1.19.6 sends it to the model and hides it in the TUI transcript and in the input undo
@@ -481,7 +495,7 @@ export async function sendUserPrompt(
     augmentation?: string,
 ): Promise<void> {
     if (!hasNotificationSessionClient(client)) {
-        throw new Error("session prompt API unavailable for user prompt");
+        throw new PromptRefusedError("session prompt API unavailable for user prompt");
     }
     const c = client as NotificationClient;
 
@@ -503,6 +517,7 @@ export async function sendUserPrompt(
     };
 
     let result: unknown;
+    let refused = false;
     if (typeof c.session?.promptAsync === "function") {
         // `promptAsync` only enqueues the turn, so a call still pending after the deadline is a stuck endpoint, not a long turn.
         const controller = new AbortController();
@@ -516,13 +531,18 @@ export async function sendUserPrompt(
             if (error instanceof TimeoutError) controller.abort(error);
             throw error;
         }
+        refused = isClientError(result);
     } else if (typeof c.session?.prompt === "function") {
         // `prompt` returns after the model turn completes; a deadline here would report a slow turn as an undelivered prompt.
+        // It stores the message ahead of the turn, so an error answer can come behind a prompt that was taken.
         result = await Promise.resolve(c.session.prompt(input));
     } else {
-        throw new Error("session prompt API unavailable for user prompt");
+        throw new PromptRefusedError("session prompt API unavailable for user prompt");
     }
     // Without `throwOnError` the SDK resolves an HTTP error as `{ error }`; a turn's own error sits under `data`.
     const rejected = resolvedSdkError(result);
-    if (rejected) throw new Error(`session prompt rejected: ${JSON.stringify(rejected)}`);
+    if (rejected) {
+        const message = `session prompt rejected: ${JSON.stringify(rejected)}`;
+        throw refused ? new PromptRefusedError(message) : new Error(message);
+    }
 }

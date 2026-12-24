@@ -1,5 +1,7 @@
 # kd-p12-bounded-delivery-published-once
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Proposed obligation KD-P12 of #1060's Property Catalog section B (KTD5,
@@ -19,6 +21,10 @@ All references are verified at `07ea883b5`, the head of #1071, which holds
   (`:170`); a memory seeded between
   turns two and three appears on turn three; after Pi's compaction the
   summary reaches the next request as often as Pi stored it (`:208-212`).
+  That appearance is historical: since #1565 the same test asserts that the
+  seed is admitted and that the memory is absent from m0 on turns three and
+  four, because a native m0 holds across the write (KD-E05), and the next HARD
+  shows what its own read selects.
 - `packages/e2e-tests/tests/rust-native-delivery.test.ts:13`: the block once
   per request over three turns; the guidance in the system prompt names the
   tag, so the tag count runs over the messages and the line count over the

@@ -1060,6 +1060,11 @@ fn found(
     {
         return Err(format!("{memory:?} is found"));
     }
+    let listed = &expect.all_or_none;
+    let all = (listed.iter()).all(|memory| state.rank(request, results, memory).is_some());
+    if !all && listed.iter().any(|memory| found_under_its_key(memory)) {
+        return Err(format!("{listed:?} are neither all found nor all absent"));
+    }
     for (first, second) in &expect.before {
         match (
             state.rank(request, results, first),
