@@ -13,16 +13,16 @@ use rustix::fs::{self as rfs, AtFlags, OFlags};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-#[cfg(feature = "test-support")]
-use super::ArtifactIngestFault;
 use super::{
     ArtifactError, ArtifactErrorKind, ArtifactHandle, ArtifactIngestHook, ArtifactIngestRequest,
     IngestFaults, MAX_PAYLOAD_BYTES, MAX_PAYLOAD_DETECTIONS, MAX_TEXT_FIELD_BYTES, PayloadFidelity,
     ProviderEgress, is_artifact_digest, read_capped,
 };
+#[cfg(feature = "test-support")]
+use super::{ArtifactIngestFault, ArtifactStorageStep};
 use crate::current_time_ms;
 use crate::durable_fs::{
-    MAX_CONCURRENT_SYNCS, PublishOutcome, StorageError, classify_errno, classify_io,
+    MAX_CONCURRENT_SYNCS, PublishOutcome, StorageError, classify_errno, classify_io, classify_open,
     create_new_file, durable_unlink, open_regular_nofollow, sync_all_concurrently, sync_directory,
     sync_publish_directories_with, temp_name, unlink_temp, write_and_sync,
 };
@@ -401,7 +401,7 @@ impl KernelStore {
         let tmp = &self.tmp_directory;
         let objects = &self.objects_directory;
         let temp_name = temp_name(&format!("artifact-{}", prepared.digest));
-        let mut temp = create_new_file(tmp, &temp_name).map_err(|error| {
+        let mut temp = self.create_temp(&temp_name).map_err(|error| {
             self.map_cas_storage_error(error, ArtifactErrorKind::IngestionFailClosed)
         })?;
         let mut staged = StagedObject {
@@ -547,7 +547,12 @@ impl KernelStore {
             }
         };
 
-        if let Err(error) = sync_publish_directories_with(tmp, &shard, sync_directory) {
+        let sync_published = |directory: &File| {
+            #[cfg(feature = "test-support")]
+            self.storage_step(ArtifactStorageStep::PublishSync)?;
+            sync_directory(directory)
+        };
+        if let Err(error) = sync_publish_directories_with(tmp, &shard, sync_published) {
             let mapped = self.map_cas_storage_error(error, ArtifactErrorKind::IngestionFailClosed);
             self.cleanup_failed_reference(
                 &mut writer,
@@ -601,7 +606,7 @@ impl KernelStore {
         let mut refusal = None;
         let commit_result = commit_with_writer(
             &mut writer,
-            self.lease_epoch(),
+            self,
             prepared.request.intent.clone(),
             |envelope| {
                 entered = true;
@@ -709,7 +714,7 @@ impl KernelStore {
             };
             return commit_with_writer(
                 &mut writer,
-                self.lease_epoch(),
+                self,
                 intent,
                 |envelope| operation(envelope, &[]),
                 || Ok(()),
@@ -767,7 +772,7 @@ impl KernelStore {
         {
             let mut temps = Vec::with_capacity(chunk.len());
             for (prepared, name) in chunk {
-                let mut temp = create_new_file(tmp, name).map_err(storage)?;
+                let mut temp = self.create_temp(name).map_err(storage)?;
                 staged.push(StagedObject {
                     directory: tmp,
                     name,
@@ -862,6 +867,9 @@ impl KernelStore {
                 .map(|(_, shard)| shard.as_ref())
                 .collect();
             directories.push(tmp);
+            #[cfg(feature = "test-support")]
+            self.storage_step(ArtifactStorageStep::PublishSync)
+                .map_err(storage)?;
             sync_all_concurrently(&directories).map_err(storage)?;
             for ((prepared, shard), new) in
                 distinct_prepared.iter().zip(&shards).zip(&published_new)
@@ -881,7 +889,7 @@ impl KernelStore {
                 .collect();
             commit_with_writer(
                 &mut writer,
-                self.lease_epoch(),
+                self,
                 intent,
                 |envelope| {
                     for (prepared, reservation_id) in prepared.iter().zip(&reservations) {
@@ -963,6 +971,12 @@ impl KernelStore {
         Ok(())
     }
 
+    fn create_temp(&self, name: &str) -> Result<File, StorageError> {
+        #[cfg(feature = "test-support")]
+        self.storage_step(ArtifactStorageStep::TempCreate)?;
+        create_new_file(&self.tmp_directory, name)
+    }
+
     fn check_budget(
         &self,
         objects: &File,
@@ -1030,7 +1044,7 @@ impl KernelStore {
         );
         let receipt = commit_with_writer(
             writer,
-            self.lease_epoch(),
+            self,
             intent,
             |envelope| {
                 let merged = load_merged_classification(
@@ -1127,16 +1141,22 @@ impl KernelStore {
                 );
             }
         }
-        match self.shard_directory(digest, false) {
-            Ok(Some(shard)) => {
-                if self.unlink_counted_object(&shard, &digest[2..]).is_err() {
-                    self.latch_cas_failure();
-                }
-            }
-            // No shard means no object to remove; any other failure to reach it
-            // is a failed reference cleanup like the unlink above.
-            Ok(None) => {}
-            Err(_) => self.latch_cas_failure(),
+        // No shard means no object to remove.
+        let removed = self.shard_directory(digest, false).and_then(|shard| {
+            shard.map_or(Ok(0), |shard| {
+                self.unlink_counted_object(&shard, &digest[2..])
+            })
+        });
+        // Storage exhaustion during removal leaves the CAS failure latch unchanged.
+        if matches!(removed, Err(StorageError::Other(_))) {
+            self.latch_cas_failure();
+        }
+        #[cfg(feature = "test-support")]
+        if self
+            .storage_step(ArtifactStorageStep::CleanupCommit)
+            .is_err()
+        {
+            return;
         }
         let _ = tx.commit();
     }
@@ -1537,7 +1557,7 @@ pub(super) fn open_shard_nofollow(
         rfs::Mode::empty(),
     )
     .map(File::from)
-    .map_err(classify_errno)
+    .map_err(classify_open)
 }
 
 /// Sums regular-file sizes directly below `objects` and its shard directories.
@@ -1569,21 +1589,14 @@ pub(super) fn regular_file_bytes(
 /// inode is cached and a device read when it is not; the workers overlap those
 /// latencies. The worker count is sized for reads in flight: a walk of an
 /// uncached tree waits on the device, and workers beyond the processor count
-/// keep more reads queued. A failure other than exhaustion outranks an
-/// exhaustion, because only the former latches the store.
+/// keep more reads queued. A failure that latches the store outranks an
+/// exhaustion and a refused descriptor, which do not.
 pub(super) fn regular_file_bytes_concurrently(objects: &File) -> Result<u64, StorageError> {
     match regular_file_bytes_on_workers(objects) {
-        Err(error) if descriptors_ran_out(&error) => regular_file_bytes(objects, &|| false)
+        Err(StorageError::NoDescriptor(_)) => regular_file_bytes(objects, &|| false)
             .map(|bytes| bytes.expect("an uncancellable walk completes")),
         walked => walked,
     }
-}
-
-fn descriptors_ran_out(error: &StorageError) -> bool {
-    error.raw_os_error().is_some_and(|code| {
-        code == rustix::io::Errno::MFILE.raw_os_error()
-            || code == rustix::io::Errno::NFILE.raw_os_error()
-    })
 }
 
 fn regular_file_bytes_on_workers(objects: &File) -> Result<u64, StorageError> {

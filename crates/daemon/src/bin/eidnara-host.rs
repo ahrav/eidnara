@@ -29,7 +29,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use daemon::release_contract;
-use host_runtime::generation::{GenerationError, GenerationStore, SourceSpec, StageMeta};
+use host_runtime::generation::{
+    GenerationError, GenerationManifest, GenerationStore, SourceSpec, StageMeta,
+};
 use host_runtime::model_execution::aws_helper;
 use host_runtime::{
     Client, ConnectionInfo, InstanceError, LifecycleProbe, LifecycleState,
@@ -187,7 +189,7 @@ fn remediation_for(reason: &'static str) -> Option<&'static str> {
         "local_embeddings_degraded" => Some("inspect_local_embeddings"),
         "not_running" => Some("run_daemon_start"),
         // Mirrors `warn_remediations` in `RELEASE_CONTRACT_JSON`.
-        "kernel_capacity_warn" => Some("inspect_storage"),
+        "kernel_capacity_warn" | KERNEL_COMMIT_REFUSED => Some("inspect_storage"),
         "kernel_lagging" => Some("inspect_kernel_projector"),
         "host_status_unobserved" => Some("inspect_daemon_process"),
         _ => None,
@@ -1055,28 +1057,28 @@ impl Runtime {
         })
     }
 
-    /// Asks `host.status` once with the publication's connection key, as [`Self::shutdown`] authenticates, and reads
-    /// whether the kernel's artifact store has latched; `None` where the connect, the authentication or the call gave
-    /// no usable reply before `deadline`, or where discovery read another daemon's id than `daemon`, the probe's.
-    /// A reply that lacks the member reads as no latch. After the call the client
-    /// closes within [`CLOSE_GRACE`], outside `deadline`. The query writes nothing.
-    fn kernel_latched(&self, publication: &Path, daemon: u128, deadline: Instant) -> Option<bool> {
+    /// Asks `host.status` once, authenticated as [`Self::shutdown`] is, and answers the reply's kernel block; `None` where
+    /// no usable reply came before `deadline`, or discovery read another daemon's id than `daemon`, the probe's. After the
+    /// call the client closes within [`CLOSE_GRACE`], outside `deadline`. The query writes nothing.
+    fn kernel_block(
+        &self,
+        publication: &Path,
+        daemon: u128,
+        deadline: Instant,
+    ) -> Option<serde_json::Value> {
         let path = publication.to_path_buf();
         self.inner.block_on(async move {
             let deadline = tokio::time::Instant::from_std(deadline);
             let judged = |info: &ConnectionInfo| u128::from_be_bytes(info.daemon_id) == daemon;
-            let client = tokio::time::timeout_at(deadline, Client::connect_accepting(&path, judged))
-                .await
-                .ok()?
-                .ok()?;
+            let client =
+                tokio::time::timeout_at(deadline, Client::connect_accepting(&path, judged))
+                    .await
+                    .ok()?
+                    .ok()?;
             let status = tokio::time::timeout_at(deadline, client.host_status()).await;
             let _ = tokio::time::timeout(CLOSE_GRACE, client.close()).await;
             let metrics = status.ok()?.ok()?.metrics;
-            Some(
-                metrics["components"]["context"]["metrics"]["kernel"]
-                    ["artifact_ingestion_fail_closed"]
-                    == serde_json::Value::Bool(true),
-            )
+            Some(metrics["components"]["context"]["metrics"]["kernel"].clone())
         })
     }
 }
@@ -1178,16 +1180,19 @@ fn probe_verdict(observed: &LifecycleProbe) -> (bool, &'static str) {
 
 /// The latched artifact store's reason, failing: the store refuses each new ingest until a restart.
 const KERNEL_INGESTION_FAIL_CLOSED: &str = "kernel_ingestion_fail_closed";
+/// The reason of a kernel store that refused a commit for storage since one landed; not failing: it recovers by itself.
+const KERNEL_COMMIT_REFUSED: &str = "kernel_commit_refused_for_storage";
 /// The reason of a `host.status` query that got no usable reply inside [`STATUS_QUERY_BOUND`]; not failing.
 const HOST_STATUS_UNOBSERVED: &str = "host_status_unobserved";
 
 /// `probe`'s verdict, and where it finds a compatible running daemon, one `host.status` query of it inside
 /// [`STATUS_QUERY_BOUND`]. A latched artifact store fails the result with its own reason and the remedy of a restart;
-/// a query with no usable reply adds a warning and leaves the verdict; a reply with no latch adds nothing. A query
-/// that could not be set up (no publication path, no runtime) reads as one with no usable reply. The query's runtime
-/// is shut down without joining its blocking work, so a discovery read that a stalled filesystem holds past the bound
-/// does not hold the result: the process exits behind its one line. The query dials only the daemon whose publication
-/// the probe judged: where discovery reads a successor's, the query has no usable reply and the verdict stays the probe's.
+/// a refused commit without the latch, or a query with no usable reply, adds a warning and leaves the verdict; any other
+/// reply adds nothing. A query that could not be set up (no publication path, no runtime) reads as one with no usable
+/// reply. The query's runtime is shut down without joining its blocking work, so a discovery read that a stalled
+/// filesystem holds past the bound does not hold the result: the process exits behind its one line. The query dials only
+/// the daemon whose publication the probe judged: where discovery reads a successor's, the query has no usable reply and
+/// the verdict stays the probe's.
 fn cmd_status() -> DaemonResult {
     let (mut result, id) = probed();
     if !result.ok || result.state != "running" {
@@ -1199,18 +1204,21 @@ fn cmd_status() -> DaemonResult {
     let observed = publication_path().ok().and_then(|publication| {
         let id = u128::from_str_radix(&id?, 16).ok()?;
         let runtime = Runtime::for_gateway().ok()?;
-        let latched = runtime.kernel_latched(&publication, id, Instant::now() + STATUS_QUERY_BOUND);
+        let kernel = runtime.kernel_block(&publication, id, Instant::now() + STATUS_QUERY_BOUND);
         runtime.inner.shutdown_background();
-        latched
+        kernel
     });
     let (id, status, reason) = match observed {
-        Some(false) => return result,
-        Some(true) => {
+        Some(kernel) if kernel["artifact_ingestion_fail_closed"] == true => {
             result.ok = false;
             result.reason = KERNEL_INGESTION_FAIL_CLOSED;
             result.remediation = remediation_for(KERNEL_INGESTION_FAIL_CLOSED);
             ("readiness.kernel", "fail", KERNEL_INGESTION_FAIL_CLOSED)
         }
+        Some(kernel) if kernel["commit_refused_for_storage"] == true => {
+            ("readiness.kernel", "warn", KERNEL_COMMIT_REFUSED)
+        }
+        Some(_) => return result,
         None => ("readiness.transport", "warn", HOST_STATUS_UNOBSERVED),
     };
     result.checks.push(Check {
@@ -1600,13 +1608,25 @@ fn install_search_admission(manifest: &Path, campaign: &Path) -> i32 {
 ///
 /// `validate` does not verify that the generation matches the running binary.
 fn generation_identity_matches(
-    manifest: &host_runtime::generation::GenerationManifest,
+    manifest: &GenerationManifest,
     target: &str,
 ) -> Result<(), (&'static str, &'static str)> {
     if manifest.target != target {
         return Err(("stopped", "native_payload_invalid"));
     }
     if manifest.release_contract_sha256 != release_contract::release_contract_sha256() {
+        return Err(("stopped", "native_payload_invalid"));
+    }
+    // A generation records the production inputs lock its payload was built against, and that lock fixes the
+    // harness closures and the Pi child's runtime switches the payload's executable applies. This launcher starts
+    // only a generation of its own lock; a debug launcher also starts a payload staged without a manifest, which
+    // records the unqualified marker. A launcher built before this check starts what its own rules admit.
+    let unqualified_debug = cfg!(debug_assertions)
+        && manifest.inputs_lock_sha256 == host_runtime::generation::UNQUALIFIED_INPUTS_LOCK_SHA256
+        && manifest.source_payload_manifest_sha256.as_deref() == Some("unqualified-dev-manifest");
+    if !unqualified_debug
+        && manifest.inputs_lock_sha256 != daemon::production_inputs::production_inputs_lock_sha256()
+    {
         return Err(("stopped", "native_payload_invalid"));
     }
     Ok(())
@@ -1648,12 +1668,49 @@ fn generation_launcher(
         .map_err(|_| ("stopped", "native_payload_invalid"))
 }
 
+/// Settles what an earlier start may have left half done and gives back the current generation, where its digest is
+/// `expected`, the one that staging the payload would give, and it is whole.
+///
+/// A start that uses it renames nothing, so it owes the two syncs that a staging would have made: the directory that
+/// names `current`, ahead of the prune, which removes what `current` no longer names, and the directory that names the
+/// generation. `reclaim` holds what the prune has to keep, and is `None` where that is unknown and nothing is removed.
+/// A sync that fails ends the start with its reason. `Ok(None)` asks for a staging: the generation is missing, damaged
+/// or another one.
+fn settle_installed(
+    store: &GenerationStore,
+    reclaim: Option<&BTreeSet<String>>,
+    expected: Option<&str>,
+    transaction: &LifecycleTransactionLock,
+    selector: &mut dyn FnMut(host_runtime::generation::ProfileEvent) -> Result<(), GenerationError>,
+    staging: &mut host_runtime::generation::StageObserver<'_>,
+) -> Result<Option<host_runtime::generation::ValidatedGeneration>, (&'static str, &'static str)> {
+    let current = store
+        .reconcile_current(transaction, selector)
+        .map_err(|e| generation_failure(&e))?;
+    if let Some(protected) = reclaim {
+        store.prune(protected).map_err(|e| generation_failure(&e))?;
+    }
+    let host_runtime::generation::CurrentProfile::Current(digest) = current else {
+        return Ok(None);
+    };
+    if expected != Some(digest.as_str()) {
+        return Ok(None);
+    }
+    store
+        .confirm_staged(&digest, transaction, staging)
+        .map_err(|e| generation_failure(&e))
+}
+
 /// Resolves and validates a staged generation for the current build target.
 ///
 /// `payload_manifest_digest` requires the resolved generation to have been staged from that digest; a mismatch returns `native_payload_invalid`.
 ///
 /// `running_generation` is the digest the incumbent's lifecycle record names when one is
 /// running; staging protects it from the prune because that generation is still executing.
+///
+/// The current generation is used as it stands where it is the one that staging that payload would give and validates in
+/// full, so a start of the release that is installed copies nothing and asks for no free room. A damaged one is staged
+/// anew, unless a daemon runs from it or the pins of the projection cannot be read.
 fn resolve_generation(
     payload_dir: Option<&Path>,
     payload_manifest_digest: Option<&str>,
@@ -1664,32 +1721,35 @@ fn resolve_generation(
     let target = supported_target()?;
     match payload_dir {
         Some(dir) => {
-            // `stage_and_promote` checks capacity and hashes every source while copying, so a payload that does not fit or does not match its manifest fails here.
             let payload = payload_sources(dir, payload_manifest_digest)?;
             let store = GenerationStore::open(None).map_err(|e| generation_failure(&e))?;
+            // `prune` keeps the current generation by itself. Named here, a damaged one could not be replaced.
             let mut protected = BTreeSet::new();
-            if let Ok(host_runtime::generation::CurrentProfile::Current(current)) =
-                store.read_current()
-            {
-                protected.insert(current);
-            }
             if let Some(digest) = running_generation {
                 protected.insert(digest.to_owned());
             }
             let data_home = host_runtime::data_dir_path(None)
                 .map_err(|_| ("stopped", "native_payload_invalid"))?;
             // Unknown projection references forbid reclamation, not validation or launch of a host.
-            if let Ok(pins) =
-                daemon::projection_lifecycle::ProjectionLifecycle::protected_generations(
+            let reclaims =
+                match daemon::projection_lifecycle::ProjectionLifecycle::protected_generations(
                     &data_home,
                     transaction,
-                )
-            {
-                protected.extend(pins);
-                store
-                    .prune(&protected)
-                    .map_err(|e| generation_failure(&e))?;
-            }
+                ) {
+                    Ok(pins) => {
+                        protected.extend(pins);
+                        true
+                    }
+                    Err(_) => {
+                        // One of the unknown references can name the current generation, so a damaged one stays too.
+                        if let Ok(host_runtime::generation::CurrentProfile::Current(digest)) =
+                            store.read_current()
+                        {
+                            protected.insert(digest);
+                        }
+                        false
+                    }
+                };
             let meta = StageMeta {
                 target: target.to_owned(),
                 release_contract_sha256: release_contract::release_contract_sha256().to_owned(),
@@ -1699,6 +1759,25 @@ fn resolve_generation(
                     .unwrap_or("unqualified-dev-manifest")
                     .to_owned(),
             };
+            // An unqualified payload names no hashes and is staged at each start.
+            let expected = GenerationManifest::expected(&meta, &payload.sources)
+                .map(|manifest| manifest.digest());
+            if let Some(installed) = settle_installed(
+                &store,
+                reclaims.then_some(&protected),
+                expected.as_deref(),
+                transaction,
+                &mut |_| Ok(()),
+                &mut |_| Ok(()),
+            )? {
+                let launcher = generation_launcher(&installed)?;
+                return Ok(ResolvedGeneration {
+                    digest: installed.digest,
+                    launcher,
+                });
+            }
+            // Staging checks the capacity and hashes each source as it copies it, so a payload that does not fit or does not
+            // match its manifest fails here.
             let digest = store
                 .stage_and_promote(&payload.sources, &meta, &protected)
                 .map_err(|e| generation_failure(&e))?;
@@ -1775,7 +1854,7 @@ fn running_generation_matches(
 ///
 /// Each launch validates the generation it selects. When the launcher's validation finds a staged file that
 /// differs from its entry, the launch fails with `native_payload_invalid`. Staging the payload again replaces a
-/// damaged tree only when no profile, pin, retained composition or running daemon protects it
+/// damaged tree only when no owner profile, pin, retained composition or running daemon protects it
 /// (`GenerationStore::stage_and_promote`), and a launch of another payload validates that payload's generation.
 fn generation_staged_from(
     store: &GenerationStore,
@@ -2068,6 +2147,29 @@ fn cmd_start(
     };
     // A stopped observation starts the requested generation; a running one is authenticated and, when its credential is gone, re-probed so an incumbent that exited between the settle probe and authentication is replaced instead of reported.
     let start_from_stopped = |launcher_envelope: serve::LauncherEnvelope| {
+        // A start without a payload directory resolves the retained generation, with its inputs-lock check, before
+        // the envelope's preparation copies or prunes a harness closure. A payload directory is staged after it.
+        let generation = match payload_dir {
+            Some(_) => SuccessorGeneration::Resolve {
+                payload_dir,
+                payload_manifest_digest,
+                transaction: &_tx,
+            },
+            None => match resolve_generation(None, payload_manifest_digest, None, &_tx) {
+                Ok(resolved) => SuccessorGeneration::Preflighted(resolved),
+                Err((state, reason)) => {
+                    let refused = StartOutcome {
+                        ok: false,
+                        start_committed: false,
+                        state,
+                        reason,
+                        daemon_ver: None,
+                        generation_check: Some(("fail", reason)),
+                    };
+                    return start_outcome_result(command, refused, None);
+                }
+            },
+        };
         let prepared =
             match prepare_launcher_envelope(launcher_envelope, serve::SelectionMode::Fresh) {
                 Ok(prepared) => prepared,
@@ -2075,18 +2177,7 @@ fn cmd_start(
                     return DaemonResult::new(command, false, "stopped", "harness_unavailable");
                 }
             };
-        let outcome = start_phase(
-            &runtime,
-            SuccessorGeneration::Resolve {
-                payload_dir,
-                payload_manifest_digest,
-                transaction: &_tx,
-            },
-            &anchor,
-            outer,
-            prepared,
-            false,
-        );
+        let outcome = start_phase(&runtime, generation, &anchor, outer, prepared, false);
         start_outcome_result(command, outcome, None)
     };
     match observed.state {
@@ -2551,6 +2642,7 @@ fn emit(result: DaemonResult) -> i32 {
 }
 
 fn real_main() -> i32 {
+    spawn::ignore_sigxfsz();
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     // Helper mode runs before any host, runtime, or storage initialization.
     if args.len() == 1 && args[0] == aws_helper::HELPER_ARG {
@@ -2668,6 +2760,48 @@ fn main() {
 mod tests {
     use super::*;
     use sha2::Digest;
+
+    /// A generation's recorded inputs lock must be the launcher's own; a debug launcher also admits the marker of a
+    /// payload staged without a manifest, and only with that payload's source marker.
+    #[test]
+    fn a_generation_of_another_inputs_lock_is_not_this_launchers() {
+        let manifest =
+            |inputs_lock: &str, source: &str| host_runtime::generation::GenerationManifest {
+                schema: 1,
+                target: "linux-x64-gnu".to_owned(),
+                release_contract_sha256: release_contract::release_contract_sha256().to_owned(),
+                inputs_lock_sha256: inputs_lock.to_owned(),
+                source_payload_manifest_sha256: Some(source.to_owned()),
+                files: Vec::new(),
+            };
+        let refused = Err(("stopped", "native_payload_invalid"));
+        let lock = daemon::production_inputs::production_inputs_lock_sha256();
+        let source = "c".repeat(64);
+        assert_eq!(
+            generation_identity_matches(&manifest(lock, &source), "linux-x64-gnu"),
+            Ok(())
+        );
+        assert_eq!(
+            generation_identity_matches(&manifest(&"b".repeat(64), &source), "linux-x64-gnu"),
+            refused
+        );
+        let unqualified = host_runtime::generation::UNQUALIFIED_INPUTS_LOCK_SHA256;
+        assert_eq!(
+            generation_identity_matches(&manifest(unqualified, &source), "linux-x64-gnu"),
+            refused
+        );
+        assert_eq!(
+            generation_identity_matches(
+                &manifest(unqualified, "unqualified-dev-manifest"),
+                "linux-x64-gnu"
+            ),
+            if cfg!(debug_assertions) {
+                Ok(())
+            } else {
+                refused
+            }
+        );
+    }
 
     /// A demand against a running generation reads only the generation's `manifest.json`. It refuses a manifest
     /// whose bytes do not hash to the generation's digest, one that records another source digest or none, and one
@@ -2812,6 +2946,134 @@ mod tests {
                 "schema {schema}"
             );
         }
+    }
+
+    /// A start that uses the installed payload settles the selector ahead of the prune that acts on it, and the generation
+    /// ahead of its use, with or without a prune. Where one of these syncs fails the start ends with the reason, and
+    /// nothing behind it is done. A generation of another digest is not used, and neither is a damaged one.
+    #[test]
+    fn a_start_settles_the_selector_and_the_generation_ahead_of_its_use() {
+        use host_runtime::generation::GENERATIONS_DIR_NAME;
+        use rustix::io::Errno;
+        use std::cell::RefCell;
+        let Some(target) = build_target() else {
+            return;
+        };
+        let root = tempfile::tempdir().expect("root");
+        let root_path = root.path().canonicalize().expect("canonical root");
+        let store = GenerationStore::open(Some(&root_path)).expect("store");
+        let stage = |bytes: &[u8]| {
+            let source = root_path.join("notices.txt");
+            std::fs::write(&source, bytes).expect("source");
+            let digest = store
+                .stage_and_promote(
+                    &[SourceSpec {
+                        rel_path: "payload/notices.txt".to_owned(),
+                        source,
+                        executable: false,
+                        expected_size: None,
+                        expected_sha256: None,
+                    }],
+                    &StageMeta {
+                        target: target.to_owned(),
+                        release_contract_sha256: release_contract::release_contract_sha256()
+                            .to_owned(),
+                        inputs_lock_sha256: "b".repeat(64),
+                        source_payload_manifest_sha256: "c".repeat(64),
+                    },
+                    &BTreeSet::new(),
+                )
+                .expect("stage");
+            (
+                store.root().join(GENERATIONS_DIR_NAME).join(&digest),
+                digest,
+            )
+        };
+        let (former, former_digest) = stage(b"former");
+        let (installed, digest) = stage(b"notices");
+        let transaction =
+            LifecycleTransactionLock::acquire_exclusive(Some(&root_path)).expect("transaction");
+        let settle =
+            |reclaim: Option<&BTreeSet<String>>, expected: &str, fails: Option<(&str, Errno)>| {
+                // Each step with whether the generation that `current` no longer names is still there.
+                let steps = RefCell::new(Vec::new());
+                let step = |event: String| {
+                    let failure = fails.filter(|(at, _)| *at == event);
+                    steps.borrow_mut().push((event, former.exists()));
+                    failure.map_or(Ok(()), |(_, errno)| Err(errno))
+                };
+                let found = settle_installed(
+                    &store,
+                    reclaim,
+                    Some(expected),
+                    &transaction,
+                    &mut |event| {
+                        step(format!("{event:?}")).map_err(|_| GenerationError::InsufficientStorage)
+                    },
+                    &mut |event| step(format!("{event:?}")),
+                );
+                (
+                    found.map(|generation| generation.map(|generation| generation.digest)),
+                    steps.into_inner(),
+                )
+            };
+        let selector = |former: bool| {
+            ["BeforeDirectorySync", "AfterDirectorySync"].map(|step| (step.to_owned(), former))
+        };
+        let generation = |former: bool| {
+            ["BeforeGenerationsSync", "AfterGenerationsSync"].map(|step| (step.to_owned(), former))
+        };
+        let nothing = BTreeSet::new();
+
+        assert_eq!(
+            settle(None, &digest, None),
+            (
+                Ok(Some(digest.clone())),
+                [selector(true), generation(true)].concat()
+            )
+        );
+        for (count, at) in ["BeforeDirectorySync", "AfterDirectorySync"]
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(
+                settle(Some(&nothing), &digest, Some((at, Errno::NOSPC))),
+                (
+                    Err(("stopped", "insufficient_storage")),
+                    selector(true)[..=count].to_vec()
+                ),
+                "{at}"
+            );
+            assert!(former.exists(), "nothing is pruned behind {at}");
+        }
+        for (errno, reason) in [
+            (Errno::IO, "native_payload_invalid"),
+            (Errno::NOSPC, "insufficient_storage"),
+        ] {
+            assert_eq!(
+                settle(None, &digest, Some(("BeforeGenerationsSync", errno))),
+                (
+                    Err(("stopped", reason)),
+                    [&selector(true)[..], &generation(true)[..1]].concat()
+                )
+            );
+        }
+        assert_eq!(
+            settle(Some(&nothing), &digest, None),
+            (
+                Ok(Some(digest.clone())),
+                [selector(true), generation(false)].concat()
+            )
+        );
+        assert_eq!(
+            settle(None, &former_digest, None),
+            (Ok(None), selector(false).to_vec())
+        );
+        std::fs::write(installed.join("payload/notices.txt"), b"NOTICES").expect("damage");
+        assert_eq!(
+            settle(None, &digest, None),
+            (Ok(None), selector(false).to_vec())
+        );
     }
 
     #[test]
@@ -2994,6 +3256,7 @@ mod tests {
             "local_embeddings_degraded",
             "not_running",
             "kernel_capacity_warn",
+            KERNEL_COMMIT_REFUSED,
             "kernel_lagging",
             "host_status_unobserved",
         ];

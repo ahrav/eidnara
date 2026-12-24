@@ -96,7 +96,10 @@ export function sendCtxStatusMessage(
     pi: PiMessageSender,
     content: CtxStatusMessageContent,
     details?: unknown,
-    /** What the log keeps in place of a text that quotes the user: `doctor --issue` posts the log. */
+    /**
+     * What the log keeps in place of the text shown. `doctor --issue` posts the log, so a text that quotes the
+     * user is left out; a failure is kept as it was written, and that report redacts it by its own rules.
+     */
     logged = content.text,
 ): void {
     const data: CtxStatusEntryData = {
@@ -111,9 +114,8 @@ export function sendCtxStatusMessage(
 }
 
 /**
- * Answers a command in the session it was given in. Oh My Pi draws no entry of an extension's, so
- * there the text goes into a notification, and no entry is stored that nobody would see. The same holds
- * where a host has the method and the registration of our renderer failed.
+ * Answers a command in the session it was given in. Where Pi did not register our renderer, the text
+ * goes into a notification, and no entry is stored that nobody would see.
  */
 export function answerCommand(
     host: { pi: PiMessageSender; drawsEntries: boolean },

@@ -16,7 +16,7 @@ use portable_conformance::{
 };
 use portable_contract::{
     BindAnswer, BindReply, BindRequest, Client, FindAnswer, FindBody, FindRequest, ReadAnswer,
-    ReadRequest, Refusal, Reply,
+    ReadBody, ReadOutcome, ReadRequest, Refusal, Reply,
 };
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
@@ -1558,4 +1558,77 @@ fn the_release_set_catches_each_planted_reading_behind_the_varied_far_ends_alone
         assert_eq!(as_sent, 0, "{planted:?}: cases that differ as sent");
         assert_eq!(varied, cases.len(), "{planted:?}: cases that differ varied");
     }
+}
+
+/// The contract crate's client behind a wrong reading of the rule on held content: it keeps the `content` of a Read
+/// while its latest Find names that source, key and revision, and answers a later Read of the pair from what it
+/// keeps. It sends that Read all the same, so the answer pairs with a line of its own.
+struct AnswersFromHeld {
+    client: Client,
+    /// The source, key and revision of each result of the latest Find, with what the client keeps for it.
+    named: HashMap<(String, String, u64), Option<ReadBody>>,
+}
+
+impl CaseClient for AnswersFromHeld {
+    fn bind(&mut self, request: BindRequest, wait: Duration) -> BindReply {
+        self.named.clear();
+        self.client.bind(request, wait)
+    }
+
+    fn find(&mut self, request: FindRequest) -> Reply<FindAnswer> {
+        let reply = self.client.find(request);
+        let mut earlier = std::mem::take(&mut self.named);
+        if let Reply::Answer(FindAnswer {
+            body: FindBody::Found { results, .. },
+            ..
+        }) = &reply
+        {
+            for result in results {
+                let pair = (result.source.clone(), result.key.clone(), result.revision);
+                let kept = earlier.remove(&pair).flatten();
+                self.named.insert(pair, kept);
+            }
+        }
+        reply
+    }
+
+    fn read(&mut self, request: ReadRequest) -> Reply<ReadAnswer> {
+        let pair = (
+            request.source.clone(),
+            request.key.clone(),
+            request.revision,
+        );
+        let mut reply = self.client.read(request);
+        if let (Some(kept), Reply::Answer(answer)) = (self.named.get_mut(&pair), &mut reply) {
+            match kept {
+                Some(body) => answer.body = body.clone(),
+                None if matches!(answer.body, ReadBody::Answered(ReadOutcome::Content { .. })) => {
+                    *kept = Some(answer.body.clone());
+                }
+                None => {}
+            }
+        }
+        reply
+    }
+}
+
+/// A Read of a pair that a Find named and an earlier Read answered answers `changed` behind a correction through the
+/// contract crate's client. A client that answers that Read from content it holds fails the case at the Read.
+#[test]
+fn a_client_that_answers_a_read_from_what_it_holds_fails_the_case_behind_a_correction() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases/held");
+    let cases = load_cases(&dir).expect("the case loads");
+    let mut provider = ThroughClient::new(ScriptedProvider::new(), Client::new);
+    let report = run(&mut provider, &cases, HOST_REVISION);
+    assert_eq!(report.cases[0].result, CaseResult::Pass);
+    let answers_from_held = |answers: Answers, requests: Requests| {
+        Ok(AnswersFromHeld {
+            client: Client::new(answers, requests)?,
+            named: HashMap::new(),
+        })
+    };
+    let mut provider = ThroughClient::new(ScriptedProvider::new(), answers_from_held);
+    let report = run(&mut provider, &cases, HOST_REVISION);
+    let reason = failed_at(&report.cases[0].result, 7);
+    assert_eq!(reason, "the content's revision is not the memory's latest");
 }

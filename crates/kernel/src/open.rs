@@ -168,6 +168,7 @@ pub struct KernelStore {
     /// `Some(Some(cause))` where the store's own mapping latched it, the cause being the place in this crate that mapped
     /// the failure and the system's words for it, which hold no path.
     pub(super) cas_latch: std::sync::OnceLock<Option<String>>,
+    pub(super) commit_refusals: crate::commit_refusal::CommitRefusals,
     /// Artifacts that reached the staging step on this store. A refusal decided before
     /// admission leaves the count unchanged, which is what a test observes to show that no
     /// temporary file was ever created for it.
@@ -181,10 +182,11 @@ pub struct KernelStore {
     pub(super) artifact_census_walks: std::sync::atomic::AtomicUsize,
     #[cfg(feature = "test-support")]
     pub(super) reconciliation_hook: Mutex<Option<crate::cas::ReconciliationHook>>,
-    /// The store root and the artifact tree's `objects` and `tmp` children,
-    /// opened `NOFOLLOW` when the store opened and held for its lifetime. Every
-    /// later directory open resolves below one of them rather than re-resolving
-    /// a pathname a same-UID process could have swapped.
+    #[cfg(feature = "test-support")]
+    pub(super) storage_step_hooks: Mutex<crate::cas::StorageStepHooks>,
+    /// The store root and the artifact tree's `objects` and `tmp` children, opened `NOFOLLOW` when the store opened
+    /// and held for its lifetime. Every later directory open resolves below one of them rather than re-resolving a
+    /// pathname a same-UID process could have swapped.
     pub(super) root_directory: File,
     pub(super) objects_directory: File,
     pub(super) tmp_directory: File,
@@ -193,6 +195,9 @@ pub struct KernelStore {
     /// a held descriptor never goes stale, and every publication, read, and
     /// unlink of a digest resolves through the same directory.
     pub(super) shard_directories: Mutex<std::collections::BTreeMap<String, std::sync::Arc<File>>>,
+    /// Whether this handle has opened a shard it did not create since it last synced `objects_directory`: the entry of
+    /// such a shard may not be durable. Read and written under the lock of `shard_directories`.
+    pub(super) object_tree_unsynced: AtomicBool,
     lease_epoch: u64,
     /// Advances when an artifact's stored classification changes without a
     /// commit-log row, so a reader keyed on the tip alone can still tell that
@@ -332,7 +337,11 @@ impl KernelStore {
         let db_path = root.join("kernel.sqlite");
         let lease_store = FileLeaseStore::new(root.join("leases")).map_err(|_| KernelError::Io)?;
         let lease_key = LeaseKey::new("eidnara-kernel", "sqlite", "kernel");
-        let mut lease = lease_store.acquire(&lease_key).map_err(map_lease_error)?;
+        // The floor of 0 takes a lease file a power cut left empty. Its low epoch fences
+        // nothing yet: a lease not above the durable fence is raised above it below.
+        let mut lease = lease_store
+            .acquire_above(&lease_key, 0)
+            .map_err(map_lease_error)?;
         // The lease was taken by pathname. It fences the database of the directory
         // that pathname named at the time; if that is no longer the held root, the
         // lease covers nothing this open is about to touch.
@@ -412,14 +421,17 @@ impl KernelStore {
         // running writer issues epochs from one again. The durable fence is the
         // record that survives that. A lease whose epoch does not exceed the fence
         // the database already carries is not the lease that last fenced it, so it
-        // is re-acquired above that fence; the stamp then only ever raises the
+        // is raised above that fence, under the lock it holds since before the census
+        // and the restore marker were read; the stamp then only ever raises the
         // fence, and a database another writer has fenced higher since is refused.
         let durable = durable_fence_epoch(&writer)?;
+        // The raise would write an epoch into the lease file that no fence row can hold,
+        // and the store would stay refused behind a repaired row.
+        if durable >= i64::MAX as u64 {
+            return Err(KernelError::IdentityMismatch);
+        }
         if lease.epoch() <= durable {
-            drop(lease);
-            lease = lease_store
-                .acquire_above(&lease_key, durable)
-                .map_err(map_lease_error)?;
+            lease.raise_above(durable).map_err(map_lease_error)?;
         }
         let lease_epoch = lease.epoch();
         raise_writer_fence(&mut writer, lease_epoch)?;
@@ -440,11 +452,10 @@ impl KernelStore {
         let purge_intent_log =
             super::durable_fs::open_or_create_append_file(&root_directory, "purge-intent.jsonl")
                 .map_err(|_| KernelError::Io)?;
-        // A root renamed away and replaced after the lease was acquired would leave
-        // the connections above inside the replacement while the held lease still
-        // fences the original, so a second opener could take the replacement's
-        // lease and write the same database under another epoch. Refusing the open
-        // when the root no longer resolves to the held directory closes that window.
+        // A root renamed away and replaced after the lease was acquired would leave the connections above inside the
+        // replacement while the held lease still fences the original, so a second opener could take the
+        // replacement's lease and write the same database under another epoch. Refusing the open when the root no
+        // longer resolves to the held directory closes that window.
         assert_root_unchanged(&root_directory, &root)?;
 
         let store = Self {
@@ -464,6 +475,7 @@ impl KernelStore {
             next_reader: AtomicUsize::new(0),
             poisoned: AtomicBool::new(false),
             cas_latch: std::sync::OnceLock::new(),
+            commit_refusals: crate::commit_refusal::CommitRefusals::default(),
             #[cfg(feature = "test-support")]
             staged_artifacts: std::sync::atomic::AtomicUsize::new(0),
             artifact_cap,
@@ -472,10 +484,13 @@ impl KernelStore {
             artifact_census_walks: std::sync::atomic::AtomicUsize::new(0),
             #[cfg(feature = "test-support")]
             reconciliation_hook: Mutex::new(None),
+            #[cfg(feature = "test-support")]
+            storage_step_hooks: Mutex::default(),
             root_directory,
             objects_directory: artifact_directories.objects,
             tmp_directory: artifact_directories.tmp,
             shard_directories: Mutex::new(std::collections::BTreeMap::new()),
+            object_tree_unsynced: AtomicBool::new(false),
             lease_epoch,
             classification_generation: AtomicU64::new(0),
             open_nonce,

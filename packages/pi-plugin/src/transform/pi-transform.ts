@@ -206,6 +206,11 @@ export interface PiPassInputs {
      */
     eidnaraFolds: boolean;
     contextLimit: number | undefined;
+    /**
+     * The selected model routes each request to another one, whose window nobody names here. The
+     * limit is then no measure of what may be added to a request that is over it.
+     */
+    routed?: boolean;
     /** `completedAtMs(index)` returns the session-write timestamp for the message at `index`. */
     fields(
         messages: readonly Json[],
@@ -245,12 +250,13 @@ interface Acknowledged {
  * own model when it compacts by itself; the block holds what the user said in other sessions. Where
  * the latest compaction is one that this wrote, a declined pass therefore sends no project memory.
  * The wire document gives the block its place: it ends the text. The daemon escapes its rows, so the
- * last opening tag is the block's own.
+ * last opening tag is the block's own. A text that is the block alone leaves nothing to write.
  */
 function withoutMemoryBlock(m0: string): string {
     if (!m0.endsWith("\n</project-memory>")) return m0;
     const opening = m0.lastIndexOf("\n\n<project-memory>\n");
-    return opening >= 0 ? m0.slice(0, opening) : m0;
+    if (opening >= 0) return m0.slice(0, opening);
+    return m0.startsWith("<project-memory>\n") ? "" : m0;
 }
 
 function sha256Hex(text: string): string {
@@ -276,8 +282,6 @@ export interface PiTransformOptions {
      * a record not yet written, does not reach the row.
      */
     typedFor?: (sessionId: string) => (entryId: string) => string | null | undefined;
-    /** `false` on a host that pairs no typed input, as OMP: its rows carry no `userTyped`. */
-    marksUserRows?: boolean;
 }
 
 /** The latest compaction entry on `branch`, read through `reader`. */
@@ -316,7 +320,7 @@ function evictedSummary(committed: CompactionEntry | undefined): string | undefi
 export function createPiTransform(options: PiTransformOptions) {
     const client = createTransformSessionClient({ moduleClient: options.moduleClient });
     const admission = options.captureAdmission ?? defaultTransformCaptureAdmission;
-    /** Sessions whose latest admitted pass returned no replacement array. */
+    /** Sessions whose latest admitted pass returned nothing, or an array let grow past the limit. */
     const declined = new Set<string>();
     const acknowledged = new Map<string, Acknowledged>();
 
@@ -335,11 +339,8 @@ export function createPiTransform(options: PiTransformOptions) {
         // An attempt compares its rows within its own allowance: the client calls `preflight`
         // once per attempt, before the attempt's first window read.
         let allowance = new ReferenceableAllowance();
-        const userOffer =
-            options.marksUserRows === false
-                ? undefined
-                : (entryId: string, stored: string) =>
-                      piUserOffer(stored, typed?.(entryId), branch.recordedTexts(entryId));
+        const userOffer = (entryId: string, stored: string) =>
+            piUserOffer(stored, typed?.(entryId), branch.recordedTexts(entryId));
         const rows = (start: number, end: number, fresh: boolean): PiRow[] | undefined => {
             const window: PiRow[] = [];
             for (let index = end - 1; index >= start; index -= 1) {
@@ -356,6 +357,8 @@ export function createPiTransform(options: PiTransformOptions) {
             return window.reverse();
         };
         let replacement: Json[] | undefined;
+        // What an eviction would write of the first message.
+        let summary = "";
         const outcome = await client.run(inputs.sessionId, admitted.lease, {
             serializerProfile: "pi",
             invocationProfile: "pi-heuristic",
@@ -387,6 +390,17 @@ export function createPiTransform(options: PiTransformOptions) {
             idOf: (value) => (value as PiRow).id,
             liveWindow: (start, end) => rows(start, end, false),
             contextLimit: () => inputs.contextLimit,
+            ...(inputs.routed
+                ? {}
+                : {
+                      userBytesAt(index: number) {
+                          const message = inputs.messages[index] as Json;
+                          if (message.role === "assistant") return null;
+                          return message.role === "user"
+                              ? Buffer.byteLength(piMessageText(message))
+                              : undefined;
+                      },
+                  }),
             prepare: async (members) => {
                 const window = members as PiRow[];
                 const writtenAt = (index: number): number | undefined => {
@@ -404,20 +418,23 @@ export function createPiTransform(options: PiTransformOptions) {
             publicationRejection: () => null,
             failOpen: false,
             publish(values) {
-                replacement = values.map((value) => (value as PiRow).message);
+                const messages = values.map((value) => (value as PiRow).message);
+                // Read here and not behind the publication: a first message that does not read
+                // fails the pass before anything of it is promoted, and Pi keeps its own array.
+                summary = withoutMemoryBlock(textOf(messages[0]) ?? "");
+                replacement = messages;
                 return undefined;
             },
+            applied({ boundary, grew }) {
+                // An applied pass at a rendered boundary leads with m0, which an eviction writes;
+                // one with no boundary, as after a store reset, leaves nothing to evict.
+                if (boundary && summary) acknowledged.set(inputs.sessionId, { boundary, summary });
+                else acknowledged.delete(inputs.sessionId);
+                // A declined pass returns nothing, so Pi keeps its own array. A pass let grow past
+                // the limit came with no fold either, so Pi's compaction stays the recovery too.
+                if (!grew) declined.delete(inputs.sessionId);
+            },
         });
-        // An applied pass at a rendered boundary leads with m0, which an eviction writes; an
-        // applied pass with no boundary, as after a store reset, leaves nothing to evict.
-        if (replacement && outcome.kind === "applied") {
-            const summary = withoutMemoryBlock(textOf(replacement[0]) ?? "");
-            if (outcome.boundary && summary)
-                acknowledged.set(inputs.sessionId, { boundary: outcome.boundary, summary });
-            else acknowledged.delete(inputs.sessionId);
-        }
-        // A declined pass returns nothing, so Pi keeps its own array.
-        if (replacement) declined.delete(inputs.sessionId);
         return {
             ...(replacement ? { messages: replacement } : {}),
             outcome,
@@ -472,8 +489,7 @@ export function createPiTransform(options: PiTransformOptions) {
             // At the same cut, a compaction with this very text leaves nothing to evict, whoever
             // wrote it and with a memory block or without, and neither does an eviction of this
             // boundary, whose m0 can have changed since. A sequence without a digest beside it can be
-            // another extension's number. The host may have stored the entry without `fromHook`, as OMP
-            // does, so that is not asked here.
+            // another extension's number.
             const repeated =
                 (typeof written === "string" && withoutMemoryBlock(written) === ack.summary) ||
                 (readOwnDataProperty(details, "sequence") === ack.boundary.sequence &&
@@ -502,12 +518,13 @@ export function createPiTransform(options: PiTransformOptions) {
             return evictedSummary(latestCompaction(branch, reader));
         },
         /**
-         * `folds` returns `false` after a declined pass until a pass supplies replacement
-         * messages or `clearSession` clears the session.
+         * `folds` returns `false` after a declined pass, or one let grow past the limit, until
+         * another pass supplies replacement messages or `clearSession` clears the session.
          */
         folds(sessionId: string): boolean {
             return !declined.has(sessionId);
         },
+        settle: client.settle,
         /** The fold authority the daemon last reported for the session: `true` under native authority, which serves Pi's messages untagged. */
         nativeAuthority(sessionId: string): boolean | undefined {
             return client.state(sessionId).nativeAuthority;

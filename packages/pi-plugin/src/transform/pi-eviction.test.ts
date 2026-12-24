@@ -908,23 +908,6 @@ describe("Pi eviction", () => {
         }
     });
 
-    it("tells the user on a host whose event gives no reason, as OMP's", async () => {
-        const daemon = foldingDaemon();
-        const { ui, notices } = recordingUi();
-        const omp = answering((event) => {
-            Reflect.deleteProperty(event, "reason");
-            return undefined;
-        });
-        try {
-            const h = await evictedSession(daemon, ui, [omp.extension, eidnaraPiExtension]);
-            omp.armed.now = true;
-            expect(await compactWith(h, INSTRUCTIONS)).toBe("compacted");
-            expect(notices).toEqual([UNUSED]);
-        } finally {
-            daemon.call.mockRestore();
-        }
-    });
-
     it("waits with the notice for an extension that takes its time over the commit", async () => {
         const daemon = foldingDaemon();
         const { ui, notices } = recordingUi();
