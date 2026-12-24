@@ -9,13 +9,14 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use portable_contract::{FindRequest, ReadAnswer, ReadRequest};
+use portable_contract::{ReadAnswer, ReadRequest};
 use portable_gateway::{
     CallFailed, Daemon as Seam, Gateway, Route, Rows, SeedMemory, SeedStatement, Unreachable, Wire,
     Written,
 };
 use serde_json::{Value, json};
 
+use super::find::find_request;
 use super::{ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, decoded, find, handle_of, seeded, start};
 
 /// The query every memory of these tests matches.
@@ -69,18 +70,6 @@ impl Daemon {
         let answer = self.fixture.control_raw(format!("{command}\n").as_bytes());
         assert_eq!(answer["ok"], true, "{answer}");
         assert_eq!(answer["result"]["visibility"], "automatic", "{answer}");
-    }
-}
-
-fn find_request(handle: &str, limit: u32) -> FindRequest {
-    FindRequest {
-        request_id: "f-1".to_owned(),
-        handle: handle.to_owned(),
-        query: QUERY.to_owned(),
-        sources: vec!["memory".to_owned()],
-        limit,
-        deadline_ms: 5_000,
-        candidates: None,
     }
 }
 
@@ -206,7 +195,7 @@ async fn each_caution_is_found_and_read_with_its_word() {
     }
 
     let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
-    let answer = find(&gateway, &find_request(&handle, 8)).await;
+    let answer = find(&gateway, &find_request(&handle, QUERY, 8)).await;
     assert_eq!(
         decoded(&answer),
         found(vec![
@@ -287,7 +276,7 @@ async fn each_disposition_event_labels_a_memory_or_hides_it() {
         .filter(|(_, _, label)| label.is_some())
         .map(|(_, memory, label)| result(memory, *label))
         .collect();
-    let answer = find(&gateway, &find_request(&handle, 3)).await;
+    let answer = find(&gateway, &find_request(&handle, QUERY, 3)).await;
     assert_eq!(decoded(&answer), found(served));
     gateway.close().await;
 }
@@ -347,7 +336,7 @@ async fn a_memory_disputed_before_the_lookup_is_found_disputed() {
     )
     .await;
     let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
-    let before = find(&gateway, &find_request(&handle, 4)).await;
+    let before = find(&gateway, &find_request(&handle, QUERY, 4)).await;
     assert_eq!(
         decoded(&before),
         found(vec![result(&memory, Some("inferred"))])
@@ -362,7 +351,7 @@ async fn a_memory_disputed_before_the_lookup_is_found_disputed() {
     };
     let gateway = Gateway::with_daemon(daemon.config(), seam);
     let (gateway, handle) = bound_on(gateway, "ws-alpha").await;
-    let answer = find(&gateway, &find_request(&handle, 4)).await;
+    let answer = find(&gateway, &find_request(&handle, QUERY, 4)).await;
     assert!(target.lock().unwrap().is_none(), "the dispute ran");
     assert_eq!(
         decoded(&answer),
@@ -372,7 +361,7 @@ async fn a_memory_disputed_before_the_lookup_is_found_disputed() {
 
 /// The bytes of this workspace's Find and of its Read of each result.
 async fn answers(gateway: &Gateway, handle: &str, written: &[&Written]) -> Vec<Vec<u8>> {
-    let mut answers = vec![find(gateway, &find_request(handle, 8)).await];
+    let mut answers = vec![find(gateway, &find_request(handle, QUERY, 8)).await];
     for memory in written {
         let request = read_request(handle, &memory.object_id, memory.revision);
         answers.push(read(gateway, &request).await);
@@ -426,7 +415,7 @@ async fn another_workspaces_disputed_memory_changes_no_byte_of_an_answer() {
         .dispose(beta, &other.object_id, "mark_stale", "stale")
         .await;
     let (gateway, handle) = bound_on(daemon.gateway(), "ws-beta").await;
-    let elsewhere = decoded(&find(&gateway, &find_request(&handle, 8)).await);
+    let elsewhere = decoded(&find(&gateway, &find_request(&handle, QUERY, 8)).await);
     assert_eq!(
         elsewhere,
         found(vec![
