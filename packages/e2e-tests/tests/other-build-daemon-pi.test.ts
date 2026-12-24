@@ -31,7 +31,11 @@ import { createPiIsolatedEnv, detectPiPrereqs, type PiIsolatedEnv } from "../src
 import { BuiltHost, missingBuilds, OTHER_HOST, OWN_HOST } from "../src/rust-runner/built-host";
 
 const piPrereqs = detectPiPrereqs();
-const missing = piPrereqs.ok ? missingBuilds() : piPrereqs.skipReason;
+/** Why Pi cannot run here; the builds are asked for only where it can. */
+const piMissing = piPrereqs.ok
+    ? undefined
+    : (piPrereqs.skipReason ?? "Pi's prerequisites are unmet");
+const missing = piMissing ?? missingBuilds();
 const PI_REQUIRED = process.env.EIDNARA_E2E_REQUIRE_PI === "1";
 
 const STATEMENTS = [
@@ -176,11 +180,12 @@ describe.skipIf(missing !== undefined)("a Pi session at a daemon of another buil
     }, 600_000);
 });
 
-describe.skipIf(missing === undefined || !PI_REQUIRED)(
+// A run that names no other build skips, whatever `EIDNARA_E2E_REQUIRE_PI` says: the variable speaks for Pi alone.
+describe.skipIf(piMissing === undefined || !PI_REQUIRED)(
     "the other-build prerequisites of Pi",
     () => {
         it("are present when EIDNARA_E2E_REQUIRE_PI=1", () => {
-            expect(missing ?? "present").toBe("present");
+            expect(piMissing ?? "present").toBe("present");
         });
     },
 );

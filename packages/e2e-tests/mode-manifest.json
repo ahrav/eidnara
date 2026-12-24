@@ -357,14 +357,6 @@
             ]
         },
         {
-            "path": "tests/thinking-block-safety.test.ts",
-            "tier": "rust-only",
-            "rationale": "thinking-block wire safety: no nudge text in a signed assistant, dropped text shells, and image parts under whole-arc history",
-            "contract_refs": [
-                "U5-PORT"
-            ]
-        },
-        {
             "path": "tests/other-build-daemon-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "an outside seat (h109) holds an OpenCode session to a daemon of another build of the default branch: `opencode serve` with the built plugin reaches an `eidnara-host` daemon that the test starts under the run's data root through an explicit connection file, at a daemon of the build EIDNARA_E2E_OTHER_HOST names and across that build's daemon and this build's taking each other's place inside the session; every turn's request carries the transform, its typed statement is queued for capture once, and the plugin logs no failed pass; the suite skips when EIDNARA_E2E_OTHER_HOST names no eidnara-host or this checkout's is not built",
@@ -376,6 +368,14 @@
             "path": "tests/other-build-daemon-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "an outside seat (h109) holds a Pi session to a daemon of another build of the default branch: the Pi RPC process with the built extension reaches an `eidnara-host` daemon that the test starts under a data root of its own through an explicit connection file, at a daemon of the build EIDNARA_E2E_OTHER_HOST names and across that build's daemon and this build's taking each other's place inside the session; every turn's request carries the transform and its typed statement is queued for capture once, or Pi shows the user a notice in that turn; the suite skips when EIDNARA_E2E_OTHER_HOST names no eidnara-host or this checkout's is not built, whatever EIDNARA_E2E_REQUIRE_PI says of Pi",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/thinking-block-safety.test.ts",
+            "tier": "rust-only",
+            "rationale": "thinking-block wire safety: no nudge text in a signed assistant, dropped text shells, and image parts under whole-arc history",
             "contract_refs": [
                 "U5-PORT"
             ]
