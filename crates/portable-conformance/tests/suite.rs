@@ -795,12 +795,14 @@ fn a_find_with_candidates_is_answered_exactly_where_a_bind_lists_them_for_its_so
         alone(&mut Stub::new(in_three_entries), &find("notes", found)),
         CaseResult::Pass
     );
-    // A source listed as taking candidates with no Find in any of its entries fails the Bind answer, which passes
-    // without the check, and in a run that passes over a source of two entries or lets the last source decide.
+    // A source that lists `candidates` with no Find in any of its entries fails the Bind answer. The answer passes a run
+    // without the check, one that passes over a source of two entries, and one that lets the last source decide.
     fn without_find(_bind: usize) -> Vec<Capability> {
-        let mut notes = capability("notes");
-        (notes.operations, notes.candidates) = (vec![Operation::Read], true);
-        vec![capability("memory"), notes]
+        let (mut notes, mut last) = (capability("notes"), capability("last"));
+        notes.operations = vec![Operation::Read];
+        let mut takes = notes.clone();
+        (takes.candidates, last.candidates) = (true, true);
+        vec![capability("memory"), notes, takes, last]
     }
     let result = alone(&mut Stub::new(without_find), &find("memory", refused));
     assert!(

@@ -612,24 +612,22 @@ impl Run<'_> {
                     return Err("the binding lists a capability of no source name".into());
                 }
                 let offered = listed(&capabilities);
-                let finds = |source: &String| {
-                    offered.contains(&Needed {
-                        source: source.clone(),
+                let mut taking = HashSet::new();
+                for capability in capabilities.into_iter().filter(|c| c.candidates) {
+                    let find = Needed {
+                        source: capability.source,
                         operation: Operation::Find,
-                    })
-                };
-                if (capabilities.iter()).any(|c| c.candidates && !finds(&c.source)) {
-                    return Err(
-                        "the binding lists candidates for a source it serves no Find on".into(),
-                    );
+                    };
+                    if !offered.contains(&find) {
+                        return Err(
+                            "the binding lists candidates for a source it serves no Find on".into(),
+                        );
+                    }
+                    taking.insert(find.source);
                 }
                 state.handles.insert(bind.gateway.clone(), handle);
                 let grant = (granted, offered.clone());
                 state.grants.insert(bind.gateway.clone(), grant);
-                let taking = capabilities
-                    .iter()
-                    .filter(|capability| capability.candidates);
-                let taking = taking.map(|capability| capability.source.clone()).collect();
                 self.listed.extend(offered.iter().cloned());
                 let listing = (offered.clone(), taking);
                 if state.first.get_or_insert_with(|| listing.clone()) != &listing {
