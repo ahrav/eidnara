@@ -1943,36 +1943,6 @@ fn each_row_has_the_verdict_of_the_rule_on_the_loader_and_on_the_reference_provi
     );
 }
 
-/// Rule 5 holds a hide, a retirement and a correction of a memory both Finds exclude: each changes the records
-/// ranked, and the contract promises equal order for equal records ranked alone, so a right provider may order `kept`
-/// and `third`, which both match the query, another way behind it. The reference provider answers both Finds alike. Rejects a
-/// loader that reads one of the three as it reads a caution, which changes no record ranked and loads.
-#[test]
-fn equal_finds_join_across_no_write_of_a_memory_they_exclude_but_a_caution() {
-    let across = |write: Value| {
-        case(steps(&[
-            put("other", 0),
-            put("third", 2),
-            find(
-                5,
-                json!({"name": "x", "expect": {"includes": ["kept"], "excludes": ["other"]}}),
-            ),
-            write,
-            find(5, json!({"expect": {"equal_to": "x"}})),
-        ]))
-    };
-    for write in [hide("other"), retire("other"), correct("other", 0)] {
-        let (loaded, run) = judged(&across(write.clone()));
-        let refused = loaded.expect_err("a write that changes the records ranked");
-        assert!(refused.contains(UNNAMED), "{write}: {refused}");
-        assert_eq!(run, CaseResult::Pass, "{write}");
-    }
-    assert_eq!(
-        judged(&across(caution("other", "disputed"))),
-        (Ok(()), CaseResult::Pass)
-    );
-}
-
 /// Rejects a scripted provider that finds the memory of a caution or a hide by its key alone.
 #[test]
 fn the_scripted_provider_refuses_a_caution_or_a_hide_at_a_pair_its_memory_no_longer_holds() {
@@ -2019,6 +1989,36 @@ fn the_scripted_provider_refuses_a_caution_or_a_hide_at_a_pair_its_memory_no_lon
     assert!(provider.seed(&hide(revision)).is_err());
     assert!(provider.seed(&caution(latest)).is_ok());
     assert!(provider.seed(&hide(latest)).is_ok());
+}
+
+/// Rule 5 holds a hide, a retirement and a correction of a memory both Finds exclude: each changes the records
+/// ranked, and the contract promises equal order for equal records ranked alone, so a right provider may order `kept`
+/// and `third`, which both match the query, another way behind it. The reference provider answers both Finds alike.
+/// Rejects a loader that reads one of the three as it reads a caution, which changes no record ranked and loads.
+#[test]
+fn equal_finds_join_across_no_write_of_a_memory_they_exclude_but_a_caution() {
+    let across = |write: Value| {
+        case(steps(&[
+            put("other", 0),
+            put("third", 2),
+            find(
+                5,
+                json!({"name": "x", "expect": {"includes": ["kept"], "excludes": ["other"]}}),
+            ),
+            write,
+            find(5, json!({"expect": {"equal_to": "x"}})),
+        ]))
+    };
+    for write in [hide("other"), retire("other"), correct("other", 0)] {
+        let (loaded, run) = judged(&across(write.clone()));
+        let refused = loaded.expect_err("a write that changes the records ranked");
+        assert!(refused.contains(UNNAMED), "{write}: {refused}");
+        assert_eq!(run, CaseResult::Pass, "{write}");
+    }
+    assert_eq!(
+        judged(&across(caution("other", "disputed"))),
+        (Ok(()), CaseResult::Pass)
+    );
 }
 
 /// SplitMix64, so that one seed gives every case of the run.

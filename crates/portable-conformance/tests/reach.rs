@@ -1,7 +1,7 @@
 //! The reach cases, `tests/cases/reach`, on the scripted provider: case files that state rules of the contract which
-//! no file of the release set reaches. They hold the lengths of a Bind's lists, principal and host session, the
-//! bounds of a query and of a list of sources, and the forms of a rejected approach's summary that never count as
-//! expired. The daemon crate runs the same directory on a real build.
+//! no file of the release set reaches. They hold the bounds of a Bind's lists, principal and host session, of a
+//! query and of a list of sources, and the forms of a rejected approach's summary that never count as expired. The
+//! daemon crate runs the same directory on a real build.
 
 use portable_conformance::{CaseResult, ScriptedProvider, run_dir};
 

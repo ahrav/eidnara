@@ -144,7 +144,10 @@ fn a_case_file_that_is_a_link_is_refused_though_its_target_loads() {
     std::os::unix::fs::symlink(&target, &link).unwrap();
     let error = count(&linked).expect_err("a linked case file");
     assert_eq!(error.file, link);
-    assert!(error.reason.contains("`.json` files alone"), "{error}");
+    assert!(
+        error.reason.contains("`.json` files alone, and no link"),
+        "{error}"
+    );
 }
 
 #[test]
