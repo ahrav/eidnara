@@ -966,14 +966,18 @@ fn inspect_header(path: &Path) -> Result<HeaderState, KernelError> {
     if metadata.len() < 100 {
         return Err(KernelError::Inconclusive);
     }
-    let mut header = [0_u8; 100];
     // An entry swapped in behind the check above is no link to follow and no FIFO to wait on.
+    classify_header(&read_header(path).map_err(|_| KernelError::Inconclusive)?)
+}
+
+/// The first 100 bytes of the file at `path`, SQLite's database header, read through no link and without waiting on a
+/// FIFO.
+fn read_header(path: &Path) -> std::io::Result<[u8; 100]> {
+    let mut header = [0_u8; 100];
     let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
-    rustix::fs::open(path, flags, rustix::fs::Mode::empty())
-        .map_err(std::io::Error::from)
-        .and_then(|file| File::from(file).read_exact(&mut header))
-        .map_err(|_| KernelError::Inconclusive)?;
-    classify_header(&header)
+    let file = rustix::fs::open(path, flags, rustix::fs::Mode::empty())?;
+    File::from(file).read_exact(&mut header)?;
+    Ok(header)
 }
 
 /// The state of a main file whose first 100 bytes, SQLite's database header, are the first of `header`.
@@ -1689,6 +1693,26 @@ fn map_lease_error(error: LeaseError) -> KernelError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The header is read through no link and without a wait: a link or a FIFO put in the main file's place behind
+    /// the check of its kind is refused at once.
+    #[test]
+    fn the_header_is_read_through_no_link_and_without_waiting_on_a_fifo() {
+        let dir = tempfile::tempdir().unwrap();
+        let [file, link, fifo] = ["file", "link", "fifo"].map(|name| dir.path().join(name));
+        fs::write(&file, [7_u8; 100]).unwrap();
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        let owner = rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR;
+        rustix::fs::mkfifoat(rustix::fs::CWD, &fifo, owner).unwrap();
+
+        assert_eq!(read_header(&file).ok(), Some([7_u8; 100]));
+        assert!(read_header(&link).is_err());
+        // A read that waits on the FIFO never answers, so it runs on a thread of its own.
+        let (answer, answered) = std::sync::mpsc::channel();
+        std::thread::spawn(move || answer.send(read_header(&fifo).is_err()));
+        let waited = std::time::Duration::from_secs(30);
+        assert_eq!(answered.recv_timeout(waited), Ok(true));
+    }
 
     #[test]
     fn all_lists_every_variant() {
