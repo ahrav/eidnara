@@ -2,11 +2,12 @@
 //! the conformance crate's interface whose Bind, Find and Read are the library's own, which seeds through the
 //! library's seeding function and opens a fresh daemon for each case. Its Bind lists what the library lists, so
 //! the `stale` cases, the cautions file and the hide file alone go unserved. The lane of draws (`draws.rs`) and the
-//! race (`race.rs`) drive the same provider: they state a caution, end the daemon and start another on its state, and
-//! call from a second set of gateways beside the writes.
+//! race (`race.rs`) drive the same provider: they state a caution, end the daemon and start another on its state,
+//! call from a second set of gateways beside the writes, and end a call's budget at a reading of the gateways' clock.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use portable_conformance::{
@@ -24,7 +25,7 @@ use portable_gateway::{
 };
 
 use super::label::disposition;
-use super::sequences::sent;
+use super::sequences::{Rng, sent};
 use super::support::direct_host::FixtureProcess;
 use super::{Daemon, bind_request, commit_answer, open_stores, route_on};
 
@@ -61,7 +62,43 @@ struct Store {
     puts: usize,
     cautions: usize,
     killed: bool,
+    clock: Clock,
 }
+
+/// The clock of a store's gateways: the host's, but during a call whose budget the library ends
+/// ([`Library::short_calls_end`]). Through such a call it stands at the instant the call was received, and from a set
+/// reading on it stands a day behind that instant, past every deadline.
+#[derive(Clone, Default)]
+struct Clock(Arc<Mutex<Option<(Instant, usize)>>>);
+
+impl Clock {
+    fn now(&self) -> Instant {
+        match self.0.lock().expect("the clock").as_mut() {
+            None => Instant::now(),
+            Some((received, readings)) => {
+                *readings = readings.saturating_sub(1);
+                let passed = if *readings == 0 { 86_400 } else { 0 };
+                *received + Duration::from_secs(passed)
+            }
+        }
+    }
+
+    /// Stands at the present instant, which a call is received at, until its reading of the number `ends`.
+    fn stand(&self, ends: usize) -> Instant {
+        let received = Instant::now();
+        *self.0.lock().expect("the clock") = Some((received, ends));
+        received
+    }
+
+    /// Is the host's clock again.
+    fn run(&self) {
+        *self.0.lock().expect("the clock") = None;
+    }
+}
+
+/// The readings among which [`Library::short_calls_end`] draws the one that ends a call's budget, from the first:
+/// some more than a Find or a Read of the lane's stores makes, so that a draw also leaves a call its whole budget.
+const READINGS: usize = 24;
 
 /// A store's daemon with the directories it stands in, which it is dropped ahead of.
 struct Held {
@@ -78,6 +115,11 @@ pub(super) struct Library {
     store: Option<Store>,
     /// Whether each Find with a deadline below the longest is received with its budget spent.
     pub(super) short_finds_spent: bool,
+    /// Where it draws: each Find and each Read with a deadline below the longest is received on a clock that stands
+    /// still and passes the deadline at a reading drawn from the first [`READINGS`], and is sent with the longest
+    /// deadline, under which no call to the daemon times out. The call's budget then ends at a place where the
+    /// gateway reads its clock, and at none that a timer chooses.
+    pub(super) short_calls_end: Option<Rng>,
 }
 
 fn failed(what: &str, error: impl std::fmt::Debug) -> ProviderError {
@@ -134,7 +176,15 @@ impl Library {
             runtime,
             store: None,
             short_finds_spent: false,
+            short_calls_end: None,
         }
+    }
+
+    /// The reading of the clock that ends the budget of a call with `deadline_ms`, where the library ends it.
+    fn ending(&mut self, deadline_ms: u32) -> Option<usize> {
+        let draws = self.short_calls_end.as_mut();
+        let draws = draws.filter(|_| deadline_ms < DEADLINE_MS.1)?;
+        Some(1 + draws.below(READINGS))
     }
 
     /// The runtime and the open store, apart, so a call can block on the runtime while it holds the store.
@@ -214,6 +264,7 @@ impl Store {
             puts: 0,
             cautions: 0,
             killed: false,
+            clock: Clock::default(),
         }
     }
 
@@ -252,8 +303,9 @@ impl Store {
     fn gateway(&mut self, name: &str) -> &mut Gateway {
         let config = self.config.clone();
         let scan_bound = self.scan_bound;
+        let clock = self.clock.clone();
         self.gateways.entry(name.to_owned()).or_insert_with(|| {
-            let gateway = Gateway::new(config);
+            let gateway = Gateway::new(config).with_clock(move || clock.now());
             match scan_bound {
                 Some(rows) => gateway.with_scan_bound(rows as usize),
                 None => gateway,
@@ -488,7 +540,7 @@ impl Provider for Library {
     ) -> Result<FindAnswer, ProviderError> {
         let line = request.line();
         let mut received = Received::now();
-        let request = match decode_request(&line) {
+        let mut request = match decode_request(&line) {
             Ok(Request::Find(request)) => request,
             Ok(_) => {
                 return Err(ProviderError(
@@ -505,9 +557,17 @@ impl Provider for Library {
         if self.short_finds_spent && request.deadline_ms < DEADLINE_MS.1 {
             received.at -= Duration::from_millis(request.deadline_ms.into());
         }
+        let ends = self.ending(request.deadline_ms);
         let (runtime, store) = self.parts()?;
+        let clock = store.clock.clone();
+        if let Some(reading) = ends {
+            received.at = clock.stand(reading);
+            request.deadline_ms = DEADLINE_MS.1;
+        }
         let gateway = store.gateway(gateway);
-        Ok(runtime.block_on(gateway.find(&request, received)))
+        let answer = runtime.block_on(gateway.find(&request, received));
+        clock.run();
+        Ok(answer)
     }
 
     fn read(
@@ -516,8 +576,8 @@ impl Provider for Library {
         request: &Sent<ReadRequest>,
     ) -> Result<ReadAnswer, ProviderError> {
         let line = request.line();
-        let received = Instant::now();
-        let request = match decode_request(&line) {
+        let mut received = Instant::now();
+        let mut request = match decode_request(&line) {
             Ok(Request::Read(request)) => request,
             Ok(_) => {
                 return Err(ProviderError(
@@ -531,9 +591,17 @@ impl Provider for Library {
                 return Ok(ReadAnswer { request_id, body });
             }
         };
+        let ends = self.ending(request.deadline_ms);
         let (runtime, store) = self.parts()?;
+        let clock = store.clock.clone();
+        if let Some(reading) = ends {
+            received = clock.stand(reading);
+            request.deadline_ms = DEADLINE_MS.1;
+        }
         let gateway = store.gateway(gateway);
-        Ok(runtime.block_on(gateway.read(&request, received)))
+        let answer = runtime.block_on(gateway.read(&request, received));
+        clock.run();
+        Ok(answer)
     }
 
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {

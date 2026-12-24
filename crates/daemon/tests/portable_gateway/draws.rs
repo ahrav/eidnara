@@ -5,8 +5,10 @@
 //!
 //! Each draw changes the generator's own sequences and is counted at the answers it is drawn for, so a lane whose
 //! seeds never reach them fails; a short deadline, whose cut rests on time, is counted at a Find with results to
-//! lose. And each draw has a wrong gateway, the deadline's two: a [`Fault`] of [`Wrapped`], the one wrapper around the
-//! library, that changes one answer. The sequences as they are generated pass it, and the draw's fail it.
+//! lose. The deadlines run a second time on a clock that ends each budget at a drawn reading: there no timer chooses
+//! a cut, and each form of a cut call is held to occur. And each draw has a wrong gateway, the deadline's two: a
+//! [`Fault`] of [`Wrapped`], the one wrapper around the library, that changes one answer. The sequences as they are
+//! generated pass it, and the draw's fail it.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
@@ -56,6 +58,10 @@ enum Draw {
     Candidates,
     /// PC5: each Find and each Read has a deadline from 1 ms to the longest.
     Deadlines,
+    /// PC5: the sequences of [`Draw::Deadlines`], with the budget of each such call ended by the gateway's clock at
+    /// a drawn reading ([`Library::short_calls_end`]), so that a cut falls at each place where a call reads its clock,
+    /// as behind its last call to the daemon, and rests on no timer.
+    Readings,
     /// Half of the puts and the corrections are followed by a caution on their memory, directly or behind some of the
     /// calls that follow, so that a memory is answered both ahead of its caution and behind it. The sequence has no
     /// scan bound.
@@ -106,7 +112,7 @@ impl Draw {
                     find.candidates = Some(vec![entry; rng.below(2)]);
                 }
             }),
-            Self::Deadlines => {
+            Self::Deadlines | Self::Readings => {
                 sequence.unmasked.deadlines = true;
                 for step in &mut sequence.steps {
                     if let Step::Find(FindCall { deadline_ms, .. })
@@ -159,7 +165,7 @@ impl Draw {
             (Self::Candidates, Step::Find(find)) => {
                 find.candidates.is_some() && answer["refused"] == "malformed_request"
             }
-            (Self::Deadlines, Step::Find(find)) => {
+            (Self::Deadlines | Self::Readings, Step::Find(find)) => {
                 find.deadline_ms < DEADLINE_MS.1 && !results.is_empty()
             }
             (Self::Cautions, Step::Find(_)) => (results.iter())
@@ -190,12 +196,22 @@ pub(super) struct Wrapped {
     stored: HashSet<(String, u64)>,
     ahead: HashSet<(String, u64)>,
     found_ahead: usize,
-    /// The Finds and the Reads with a deadline below the longest that the library answered in a cut call's form while
-    /// the store stood.
-    cut: [usize; 2],
+    /// The calls with a deadline below the longest that the library answered while the store stood, by their forms.
+    short: Short,
     /// Whether the fault changed the last call, in its request or in its answer.
     pub(super) acted: bool,
     corrected: Arc<Mutex<Corrections>>,
+}
+
+/// How many calls with a deadline below the longest the library answered in each form, while the store stood: the
+/// Finds that report `unavailable`, the Finds that report the gap `deadline`, the Reads that answer `unavailable`,
+/// which are the forms of a cut call, and the Finds that hold results.
+#[derive(Debug, Default, Clone, Copy)]
+struct Short {
+    finds_unavailable: usize,
+    finds_late: usize,
+    reads_unavailable: usize,
+    finds_with_results: usize,
 }
 
 /// The corrections a wrapper and the one beside it sent: the key of each in their order, and how many have ended.
@@ -220,7 +236,7 @@ impl Wrapped {
             stored: HashSet::new(),
             ahead: HashSet::new(),
             found_ahead: 0,
-            cut: [0; 2],
+            short: Short::default(),
             acted: false,
             corrected,
         }
@@ -309,10 +325,13 @@ impl Provider for Wrapped {
         let freshness = Freshness::Current;
         let gap = Gap::Deadline;
         let ended = [Coverage::Partial { gap, freshness }, Coverage::Unavailable];
-        let cut = sent.request.deadline_ms < DEADLINE_MS.1
-            && !self.store_lost
-            && (sources.iter()).any(|report| ended.contains(&report.coverage));
-        self.cut[0] += usize::from(cut);
+        let short = sent.request.deadline_ms < DEADLINE_MS.1 && !self.store_lost;
+        let reports = |form| short && sources.iter().any(|report| report.coverage == form);
+        let [late, unavailable] = ended.map(reports);
+        let cut = late || unavailable;
+        self.short.finds_late += usize::from(late);
+        self.short.finds_unavailable += usize::from(unavailable);
+        self.short.finds_with_results += usize::from(short && !results.is_empty());
         match self.fault {
             Some(Fault::ScansForNoTerm) if query_terms(&sent.request.query).is_empty() => {
                 for report in sources {
@@ -364,7 +383,7 @@ impl Provider for Wrapped {
         } = &sent.request;
         let ended = self.corrected.lock().unwrap().ended;
         let mut answer = self.inner.read(gateway, sent)?;
-        self.cut[1] += usize::from(
+        self.short.reads_unavailable += usize::from(
             *deadline_ms < DEADLINE_MS.1
                 && !self.store_lost
                 && answer.body == ReadBody::Answered(ReadOutcome::Unavailable),
@@ -461,6 +480,8 @@ fn compared(
     library.inner.short_finds_spent = draw == Some(Draw::Deadlines) && library.fault.is_some();
     let mut reached = 0;
     for seed in 0..seeds {
+        // A stream of the seed's own, so that a seed's sequence ends at the same readings in every run.
+        library.inner.short_calls_end = (draw == Some(Draw::Readings)).then_some(Rng(seed));
         let sequence = draw.map_or_else(|| generate(seed), |draw| draw.sequence(seed));
         let mut scripted: Box<dyn Provider> = if draw == Some(Draw::Cautions) {
             Box::new(Cautioned(ScriptedProvider::new()))
@@ -484,9 +505,30 @@ fn answers_alike(draw: Draw) {
     let reached = compared(Some(draw), &mut library, seeds)
         .unwrap_or_else(|difference| panic!("with {draw:?} {difference}"));
     println!("{draw:?}: {seeds} sequences answer alike and reach it {reached} times");
+    let Short {
+        finds_unavailable,
+        finds_late,
+        reads_unavailable,
+        finds_with_results,
+    } = library.short;
     if draw == Draw::Deadlines {
-        let [finds, reads] = library.cut;
-        println!("{draw:?}: the library cut {finds} Finds and {reads} Reads");
+        let finds = finds_unavailable + finds_late;
+        println!("{draw:?}: the library cut {finds} Finds and {reads_unavailable} Reads");
+    }
+    if draw == Draw::Readings {
+        println!(
+            "{draw:?}: {finds_unavailable} Finds answer unavailable, {finds_late} the gap deadline and \
+             {reads_unavailable} Reads unavailable, and {finds_with_results} Finds answer results"
+        );
+        // The clock alone ends these budgets, so each form of a cut call occurs on every host, and so does a call
+        // that its draw left whole.
+        let forms = [
+            finds_unavailable,
+            finds_late,
+            reads_unavailable,
+            finds_with_results,
+        ];
+        assert!(!forms.contains(&0), "a form did not occur: {forms:?}");
     }
     assert!(reached > 0, "no sequence reached what {draw:?} draws");
 }
@@ -504,6 +546,16 @@ fn finds_with_candidates_answer_alike() {
 #[test]
 fn short_deadlines_answer_alike_or_as_the_deadline_rules_allow() {
     answers_alike(Draw::Deadlines);
+}
+
+/// PC5 where no timer chooses the cut: the gateway's clock ends the budget of each call with a short deadline at a
+/// drawn reading, the first among them and the last a Find makes, behind its last call to the daemon. Each answer is
+/// the scripted provider's or a form the deadline rules allow, and each form occurs. A gateway that answers its
+/// results beside the gap, or no results and `complete`, where its budget ends behind its last call fails this, and
+/// passes [`short_deadlines_answer_alike_or_as_the_deadline_rules_allow`] unless a timer ends a budget there.
+#[test]
+fn deadlines_that_end_at_a_reading_of_the_clock_answer_alike_or_as_the_deadline_rules_allow() {
+    answers_alike(Draw::Readings);
 }
 
 #[test]
