@@ -2879,6 +2879,7 @@ pub struct HandlerCore {
     contradiction_candidates: Arc<contradiction_candidates::Candidates>,
     session_resolver: Arc<dyn SessionResolver>,
     config: Mutex<ConfigCache>,
+    tier_reader: Box<config::TierReader>,
     #[cfg(test)]
     fixed_config: Option<DaemonConfig>,
     /// The user's `memory.pasted_text.enabled`, read when capture freezes and publishes.
@@ -3754,6 +3755,21 @@ impl Handler {
     pub fn core_for_test(&self) -> Arc<HandlerCore> {
         Arc::clone(&self.core)
     }
+
+    /// Runs `before_read` ahead of each tier lookup of an `effective_config` load, on the loading thread and with no config lock held: with `None` for the user tier, then with `Some(project_root)`. The daemon's other config caches do not call it. Panics where another reference to the handler's core exists, such as one from `core_for_test`.
+    #[cfg(feature = "test-support")]
+    pub fn with_tier_read_hook_for_test(
+        mut self,
+        before_read: impl Fn(Option<&Path>) + Send + Sync + 'static,
+    ) -> Self {
+        Arc::get_mut(&mut self.core)
+            .expect("the handler is not shared yet")
+            .tier_reader = Box::new(move |project_root, held| {
+            before_read(project_root);
+            config::read_tier(project_root, held)
+        });
+        self
+    }
 }
 
 impl HandlerCore {
@@ -4020,6 +4036,7 @@ impl Handler {
             failure_memo: Arc::new(Mutex::new(memory_capture::FailureMemo::default())),
             session_resolver: Arc::new(MissingSessionResolver),
             config: Mutex::new(ConfigCache::default()),
+            tier_reader: Box::new(config::read_tier),
             #[cfg(test)]
             fixed_config: None,
             pasted_text: memory_capture::PastedTextKey::of_user_tier(|| {
@@ -4621,6 +4638,7 @@ impl Handler {
             failure_memo: Arc::new(Mutex::new(memory_capture::FailureMemo::default())),
             session_resolver,
             config: Mutex::new(ConfigCache::default()),
+            tier_reader: Box::new(config::read_tier),
             pasted_text: memory_capture::PastedTextKey::of_switch(Arc::clone(&pasted_text_switch)),
             pasted_text_switch,
             fixed_config: Some(config),
@@ -5280,10 +5298,7 @@ impl HandlerCore {
         if let Some(config) = &self.fixed_config {
             return Arc::new(config.clone());
         }
-        self.config
-            .lock()
-            .expect("config mutex")
-            .effective_for_project(project_root)
+        ConfigCache::effective_for_project(&self.config, &*self.tier_reader, project_root)
     }
 
     fn history_summarizer_active(
