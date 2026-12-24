@@ -49,6 +49,7 @@ export {
 } from "./exact-json";
 export { ReceiveLease, type ReceiveReleaseOutcome } from "./frame-channel";
 export {
+    checkedProcessDaemon,
     closeProcessHostClients,
     evictProcessHostClient,
     processHostClient,

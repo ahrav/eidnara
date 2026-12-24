@@ -41,6 +41,7 @@ import {
     HostModuleTransport,
     harnessForParentPackage,
     isModuleCallBodyValid,
+    type ManagedDemandStart,
     managedCredentialSourceVersion,
 } from "./module-transport";
 
@@ -49,6 +50,7 @@ const REPO_ROOT = join(import.meta.dir, "../../../../..");
 type TransportInternals = {
     client: HostClient | null;
     clientCacheOptions: HostClientOptions | null;
+    connectionFile: string;
     connectionPromise: Promise<unknown> | null;
     connectionCertification: { expectedDaemonId?: Uint8Array } | null;
     routes: Map<string, { route: RouteHandle; generation: number }>;
@@ -117,19 +119,29 @@ describe("the connection of one process", () => {
     /** Transports of one process over one connection file, and the dials that they made. */
     async function overOneFile(
         run: (args: {
-            transport: () => TransportInternals;
+            transport: (demandStart?: ManagedDemandStart) => TransportInternals;
             dials: () => number;
             answer: (client: HostClient) => void;
+            refuse: (error: Error) => void;
         }) => Promise<void>,
     ): Promise<void> {
         const dialed = Promise.withResolvers<HostClient>();
+        // A dial that is refused ahead of its caller is not an unhandled rejection.
+        dialed.promise.catch(() => undefined);
         const connect = spyOn(HostClient, "connect").mockImplementation(() => dialed.promise);
         const connectionFile = join(tmpdir(), `eidnara-host-${crypto.randomUUID()}.json`);
         try {
             await run({
-                transport: () => internals(new HostModuleTransport(connectionFile)),
+                transport: (demandStart) => {
+                    if (!demandStart) return internals(new HostModuleTransport(connectionFile));
+                    // A transport that is given a file starts no daemon, so a managed one takes this file afterwards.
+                    const managed = internals(new HostModuleTransport({ demandStart }));
+                    managed.connectionFile = connectionFile;
+                    return managed;
+                },
                 dials: () => connect.mock.calls.length,
                 answer: dialed.resolve,
+                refuse: dialed.reject,
             });
         } finally {
             connect.mockRestore();
@@ -137,6 +149,31 @@ describe("the connection of one process", () => {
         }
     }
     const live = { isClosed: false, closeAsync: async () => {} } as unknown as HostClient;
+    const daemonId = Uint8Array.from([1, 2, 3, 4]);
+    /** A client of the daemon that every start check here names. */
+    const checkedClient = (): HostClient =>
+        ({
+            isClosed: false,
+            authenticated: { daemonId },
+            close: () => {},
+            closeAsync: async () => {},
+        }) as unknown as HostClient;
+    /** A start check that passes, and how often it was asked for. */
+    function startCheck(): { demandStart: ManagedDemandStart; asked: () => number } {
+        let asked = 0;
+        return {
+            asked: () => asked,
+            demandStart: async () => {
+                asked += 1;
+                return {
+                    ok: true,
+                    reason: "already_running",
+                    storage: "ready",
+                    authenticatedDaemonId: daemonId,
+                };
+            },
+        };
+    }
 
     test("is one for all its transports, whatever time the call that dials has left", async () => {
         await overOneFile(async ({ transport, dials, answer }) => {
@@ -158,6 +195,81 @@ describe("the connection of one process", () => {
             answer(live);
             expect((await patient).client).toBe(live);
             expect(dials()).toBe(1);
+        });
+    });
+
+    test("passes one start check for all its transports, since a full daemon has no place for a second", async () => {
+        await overOneFile(async ({ transport, dials, answer }) => {
+            const { demandStart, asked } = startCheck();
+            const connected = () => transport(demandStart).ensureConnected(Deadline.start(10_000));
+            const client = checkedClient();
+            const first = connected();
+            while (dials() === 0) await Bun.sleep(1);
+            const duringItsDial = connected();
+            await Bun.sleep(5);
+            answer(client);
+            for (const joined of [await first, await duringItsDial, await connected()]) {
+                expect(joined.client).toBe(client);
+                expect(joined.expectedDaemonId).toEqual(daemonId);
+            }
+            expect(asked()).toBe(1);
+            expect(dials()).toBe(1);
+        });
+    });
+
+    test("is taken at once by a transport that waits to try again", async () => {
+        await overOneFile(async ({ transport, answer }) => {
+            const { demandStart, asked } = startCheck();
+            const client = checkedClient();
+            answer(client);
+            const refused = transport(demandStart);
+            refused.nextProbeMs = performance.now() + 30_000;
+            await expect(refused.ensureConnected(Deadline.start(1_000))).rejects.toMatchObject({
+                code: "EIDNARA_HOST_CONNECTION_BACKOFF",
+            });
+            await transport(demandStart).ensureConnected(Deadline.start(1_000));
+            expect((await refused.ensureConnected(Deadline.start(1_000))).client).toBe(client);
+            expect(asked()).toBe(1);
+        });
+    });
+
+    test("stands for no other transport where its start check or its dial failed", async () => {
+        await overOneFile(async ({ transport, dials, refuse }) => {
+            const refused = transport(async () => ({
+                ok: false,
+                reason: "harness_unavailable",
+                storage: null,
+            }));
+            await expect(refused.ensureConnected(Deadline.start(1_000))).rejects.toMatchObject({
+                code: "harness_unavailable",
+            });
+            const { demandStart, asked } = startCheck();
+            refuse(new Error("the daemon closed the setup"));
+            for (const times of [1, 2]) {
+                const failed = transport(demandStart).ensureConnected(Deadline.start(1_000));
+                await expect(failed).rejects.toThrow("the daemon closed the setup");
+                expect(asked()).toBe(times);
+                expect(dials()).toBe(times);
+            }
+        });
+    });
+
+    test.each([
+        ["is closed", { isClosed: true }],
+        ["has lost its daemon", { authenticated: null }],
+        ["has another daemon behind it", { authenticated: { daemonId: Uint8Array.of(9) } }],
+    ])("stands for no start check once it %s", async (_state, now) => {
+        await overOneFile(async ({ transport, answer }) => {
+            const { demandStart, asked } = startCheck();
+            const client = checkedClient();
+            answer(client);
+            await transport(demandStart).ensureConnected(Deadline.start(1_000));
+            Object.assign(client, now);
+            // What the next dial brings is the same client here, so its outcome says nothing.
+            await transport(demandStart)
+                .ensureConnected(Deadline.start(1_000))
+                .catch(() => undefined);
+            expect(asked()).toBe(2);
         });
     });
 });

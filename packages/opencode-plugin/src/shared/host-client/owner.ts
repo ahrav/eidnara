@@ -1,8 +1,12 @@
 import { HostClient, type HostClientOptions } from "./client";
+import { sameDaemonId } from "./types";
 
 interface ProcessClientEntry {
     promise: Promise<HostClient>;
     client?: HostClient;
+    connectionFile: string;
+    /** The daemon that a passed start check named, for this client or for the dial that is to bring it. */
+    checkedDaemonId?: Uint8Array;
 }
 
 const clients = new Map<string, ProcessClientEntry>();
@@ -52,14 +56,25 @@ function ownerKey(options: HostClientOptions): string {
     ]);
 }
 
-export function processHostClient(options: HostClientOptions): Promise<HostClient> {
+/** `checkedDaemonId` is the daemon that a start check named ahead of this call; `checkedProcessDaemon` answers with it. */
+export function processHostClient(
+    options: HostClientOptions,
+    checkedDaemonId?: Uint8Array,
+): Promise<HostClient> {
     const key = ownerKey(options);
     const existing = clients.get(key);
     // Do not return a closed client; closing is irreversible.
-    if (existing && !existing.client?.isClosed) return existing.promise;
+    if (existing && !existing.client?.isClosed) {
+        if (checkedDaemonId) existing.checkedDaemonId = checkedDaemonId.slice();
+        return existing.promise;
+    }
     if (existing) clients.delete(key);
     const created = HostClient.connect(options);
-    const entry: ProcessClientEntry = { promise: created };
+    const entry: ProcessClientEntry = {
+        promise: created,
+        connectionFile: options.connectionFile,
+        ...(checkedDaemonId ? { checkedDaemonId: checkedDaemonId.slice() } : {}),
+    };
     clients.set(key, entry);
     void created.then(
         (client) => {
@@ -70,6 +85,21 @@ export function processHostClient(options: HostClientOptions): Promise<HostClien
         },
     );
     return created;
+}
+
+/**
+ * The daemon that a start check of this process named, as long as the process holds its connection to that daemon or is
+ * dialing it. A connection that was lost, or that has another daemon behind it now, answers `undefined`.
+ */
+export function checkedProcessDaemon(connectionFile: string): Uint8Array | undefined {
+    for (const { connectionFile: file, client, checkedDaemonId } of clients.values()) {
+        if (file !== connectionFile || checkedDaemonId === undefined) continue;
+        const held =
+            client === undefined ||
+            (!client.isClosed && sameDaemonId(client.authenticated?.daemonId, checkedDaemonId));
+        if (held) return checkedDaemonId.slice();
+    }
+    return undefined;
 }
 
 /** The cache retains resolved promises, so a caller that closes a shared client must first drop the entry or later callers receive the closed instance. Eviction is identity-scoped: a concurrently created replacement under the same key survives. A recorded client is deleted synchronously; only a still-pending entry is awaited. */

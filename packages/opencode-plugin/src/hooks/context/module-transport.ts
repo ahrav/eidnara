@@ -11,6 +11,7 @@ import {
     armExpiryTimer,
     type BindIdentity,
     captureAwsSource,
+    checkedProcessDaemon,
     DAEMON_GENERATION_CHANGED_CODE,
     Deadline,
     evictProcessHostClient,
@@ -1309,6 +1310,16 @@ export class HostModuleTransport {
         };
     }
 
+    /**
+     * The daemon that this process has a checked connection to. A start check opens connections of its own, for which a
+     * full daemon has no place, also where one of its places is held by this very process. So a transport whose
+     * neighbour has passed the check takes the neighbour's connection and asks for none.
+     */
+    private heldDaemon(): Uint8Array | undefined {
+        if (this.connectionOrigin !== "managed-default" || !this.demandStart) return undefined;
+        return checkedProcessDaemon(this.connectionFile);
+    }
+
     private async demandManagedReadiness(
         deadline?: Deadline,
         signal?: AbortSignal,
@@ -1412,13 +1423,14 @@ export class HostModuleTransport {
         if (joinable) {
             return await this.waitForSharedConnection(joinable, deadline, signal);
         }
+        const held = this.heldDaemon();
         // The transport must not re-probe an unreachable daemon at full request rate.
-        if (performance.now() < this.nextProbeMs) {
+        if (held === undefined && performance.now() < this.nextProbeMs) {
             throw this.connectionBackoffError();
         }
         let expectedDaemonId: Uint8Array | undefined;
         try {
-            expectedDaemonId = await this.demandManagedReadiness(deadline, signal);
+            expectedDaemonId = held ?? (await this.demandManagedReadiness(deadline, signal));
         } catch (error) {
             //
             // WaiterDetachedError reflects one caller's signal or deadline and must not arm the transport-wide backoff.
@@ -1465,7 +1477,7 @@ export class HostModuleTransport {
             let candidate: HostClient | null = null;
             try {
                 const options = this.clientOptions();
-                candidate = await processHostClient(options);
+                candidate = await processHostClient(options, expectedDaemonId);
                 if (
                     expectedDaemonId !== undefined &&
                     !sameDaemonId(candidate.authenticated?.daemonId, expectedDaemonId)
