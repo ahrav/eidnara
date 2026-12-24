@@ -728,6 +728,80 @@ mod tests {
         assert_eq!(started.elapsed(), Duration::from_millis(250));
     }
 
+    /// Runs `open` on `root` and says whether it asked the record's refusal behind its mark of an unavailable store.
+    /// The runtime has one thread for blocking work, and the test orders that thread's queue: a gate, the store's
+    /// open, a hold, and behind them the question, if the open asks it. The hold stands until the test has looked,
+    /// so an open that asks stands at that await with the store marked, and one that asks nothing ends in the poll
+    /// that marks it.
+    fn asks_the_record_behind_its_mark(root: &Path) -> bool {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .max_blocking_threads(1)
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let coordinator = Arc::new(KernelOpenCoordinator::new());
+            let (opener, root) = (Arc::clone(&coordinator), root.to_path_buf());
+            let (window, cancel) = (policy(Duration::ZERO), CancellationToken::new());
+            let (open_gate, gate) = std::sync::mpsc::channel::<()>();
+            let gated = tokio::task::spawn_blocking(move || gate.recv());
+            let (polled, first_poll) = tokio::sync::oneshot::channel();
+            let task = tokio::spawn(async move {
+                // Sent in the poll that puts the store's open on the blocking thread's queue.
+                let _ = polled.send(());
+                opener.open(root, window, cancel).await
+            });
+            first_poll.await.unwrap();
+            let (release, held) = std::sync::mpsc::channel::<()>();
+            let hold = tokio::task::spawn_blocking(move || held.recv());
+            drop(open_gate);
+            let unavailable = || coordinator.state() == KernelState::Unavailable;
+            // An open that marked the store behind its question would stand here until the hold ends.
+            let gives_up = Instant::now() + Duration::from_secs(10);
+            while !(task.is_finished() || unavailable() || Instant::now() > gives_up) {
+                tokio::task::yield_now().await;
+            }
+            let (ended, marked) = (task.is_finished(), unavailable());
+            drop(release);
+            task.await.unwrap();
+            let _ = (gated.await, hold.await);
+            assert!(
+                ended || marked,
+                "the open neither ended nor marked the store"
+            );
+            assert!(unavailable());
+            marked && !ended
+        })
+    }
+
+    /// The arm for an open that failed. A store that its record refuses reads unavailable ahead of the question that
+    /// gives the line its two paths, so a route that asks during that read is answered `unavailable` and not
+    /// `store_starting`. An open that failed in another class asks nothing: behind a held lease another process may
+    /// be running the store, and here its record would name it; nor does a store file that is no store's ask. A mark
+    /// behind the question, and a question behind a failure of another class, each fail here.
+    #[test]
+    fn a_refused_store_reads_unavailable_ahead_of_the_question_only_inconclusive_asks() {
+        let damage = |root: &Path| {
+            std::fs::write(root.join("acknowledged-commits"), [7; 32]).unwrap();
+            assert!(kernel::store_refused_by_its_record(root).is_some());
+        };
+        let refused = tempfile::tempdir().unwrap();
+        drop(KernelStore::open(refused.path()).unwrap());
+        damage(refused.path());
+        let opened = KernelStore::open(refused.path()).map(drop);
+        assert_eq!(opened, Err(KernelError::Inconclusive));
+        assert!(asks_the_record_behind_its_mark(refused.path()));
+
+        let (held, _holder) = held_root();
+        damage(held.path());
+        assert!(!asks_the_record_behind_its_mark(held.path()));
+
+        let foreign = tempfile::tempdir().unwrap();
+        std::fs::write(foreign.path().join("kernel.sqlite"), [0x5a; 8192]).unwrap();
+        let opened = KernelStore::open(foreign.path()).map(drop);
+        assert_eq!(opened, Err(KernelError::Foreign));
+        assert!(!asks_the_record_behind_its_mark(foreign.path()));
+    }
+
     #[test]
     fn open_failure_kind_names_exactly_the_unsupported_errors() {
         // Only these errors map to Unsupported; every other KernelError variant
