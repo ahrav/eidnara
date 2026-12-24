@@ -658,7 +658,7 @@ impl Write for QueuedLog {
 
 /// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Every
 /// failure exits 1, and stderr says which; without the marker file in the data root's managed directory the mode
-/// writes nothing.
+/// writes nothing, and stderr also names that file.
 fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
     let (Ok(managed), Ok(connection_file)) =
         (host_runtime::managed_dir_path(None), publication_path())
@@ -689,6 +689,15 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
         Ok(written) => written,
         Err(error) => {
             gateway_error(&format!("seeding {error}"));
+            if error
+                == portable_gateway::SeedError::Rejected(portable_gateway::NO_MARKER.to_owned())
+            {
+                let marker = managed.join(portable_gateway::SEEDING_MARKER);
+                gateway_error(&format!(
+                    "the marker file {} is absent or is not a regular file",
+                    marker.display()
+                ));
+            }
             return 1;
         }
     };

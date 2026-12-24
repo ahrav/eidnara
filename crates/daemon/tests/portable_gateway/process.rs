@@ -349,7 +349,8 @@ async fn a_handle_of_one_process_is_denied_by_another() {
 }
 
 /// CF3 and K12: a statement without the seed flag is a usage error, status 2, and the flag without the marker file,
-/// or with no data root to hold one, refuses with status 1; neither writes, as the store's tip shows. With both, a
+/// or with no data root to hold one, refuses with status 1; neither writes, as the store's tip shows. The refusal for
+/// want of the marker names the marker's file, where nothing or a link stands at its name. With both, a
 /// put, a correct and a retire are written under the scope a Bind of the workspace returns, by any principal, and
 /// the mode answers no line of its standard input. The serving mode takes its scan bound from its arguments.
 #[tokio::test]
@@ -385,18 +386,21 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     let unmarked = run(root, &["--seed", &statement], b"");
     assert_eq!(unmarked.status.code(), Some(1), "{unmarked:?}");
     assert!(unmarked.stdout.is_empty());
-    let absent =
-        |output: &Output| String::from_utf8_lossy(&output.stderr).contains("seeding_marker_absent");
-    assert!(absent(&unmarked), "{unmarked:?}");
+    let marker = root.join("eidnara").join("portable-seeding.marker");
+    let absent = format!(
+        "eidnara-host gateway: seeding rejected (seeding_marker_absent); nothing was written\n\
+         eidnara-host gateway: the marker file {} is absent or is not a regular file\n",
+        marker.display()
+    );
+    assert_eq!(String::from_utf8_lossy(&unmarked.stderr), absent);
     quiet(&unmarked);
     assert_eq!(daemon.tip().await, tip, "a refused statement wrote");
-    let marker = root.join("eidnara").join("portable-seeding.marker");
     let target = root.join("a-regular-file");
     std::fs::write(&target, b"").expect("a file to link to");
     std::os::unix::fs::symlink(&target, &marker).expect("a link at the marker's name");
     let linked = run(root, &["--seed", &statement], b"");
     assert_eq!(linked.status.code(), Some(1), "{linked:?}");
-    assert!(absent(&linked), "{linked:?}");
+    assert_eq!(String::from_utf8_lossy(&linked.stderr), absent);
     quiet(&linked);
     assert_eq!(daemon.tip().await, tip, "a link counted as the marker");
     std::fs::remove_file(&marker).expect("the link is removed");
@@ -759,6 +763,57 @@ fn help_exits_0_with_the_usage_in_lines() {
     ] {
         let refused = format!("eidnara-host: {reason}\n{usage}");
         assert_eq!(ran(args), (2, String::new(), refused), "{args:?}");
+    }
+}
+
+/// I3: a wrong seeding statement is a usage error whose first line names the member at fault by its path in the
+/// statement's form and the rule it broke, and neither stream holds a word of the statement: every value and every
+/// name the form does not list holds one marked word. The decoder's own message would print an unlisted name.
+#[test]
+fn a_wrong_seed_statement_names_the_member_at_fault_and_no_word_of_it() {
+    let root = tempfile::tempdir().expect("a data root");
+    let memory = json!({"category": "zebrine-1", "summary": "zebrine-2", "rationale": "zebrine-3",
+        "source_kind": "zebrine-4", "lineage": "zebrine-5"});
+    let put = |memory: &Value| {
+        let put = json!({"name": "zebrine-6", "memory": memory});
+        json!({"workspace": "zebrine-ws", "write": {"put": put}})
+    };
+    let mut short = memory.clone();
+    short.as_object_mut().unwrap().remove("lineage");
+    let mut mistyped = memory.clone();
+    mistyped["summary"] = json!(["zebrine-2"]);
+    let mut unlisted = memory.clone();
+    unlisted["zebrine-name"] = json!("zebrine-7");
+    let mut unlisted_at_top = put(&memory);
+    unlisted_at_top["zebrine-name"] = json!("zebrine-7");
+    let mut two_writes = put(&memory);
+    two_writes["write"]["retire"] = json!({"memory": {"object_id": "zebrine-8", "revision": 1}});
+    for (statement, fault) in [
+        (
+            put(&short),
+            "write.put.memory.lineage is required and missing",
+        ),
+        (put(&mistyped), "write.put.memory.summary is not a string"),
+        (
+            unlisted_at_top,
+            "the statement holds a member its form does not list",
+        ),
+        (
+            put(&unlisted),
+            "write.put.memory holds a member its form does not list",
+        ),
+        (
+            two_writes,
+            "write holds not exactly one of put, correct and retire",
+        ),
+    ] {
+        let output = run(root.path(), &["--seed", &statement.to_string()], b"");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(2), "{fault}: {stderr}");
+        assert!(output.stdout.is_empty(), "{fault}: {output:?}");
+        let said = format!("eidnara-host: --seed: the statement does not decode: {fault}");
+        assert_eq!(stderr.lines().next(), Some(said.as_str()));
+        assert!(!stderr.contains("zebrine"), "{fault}: {stderr}");
     }
 }
 

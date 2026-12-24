@@ -426,6 +426,92 @@ fn worded(text: &str) -> String {
 mod tests {
     use super::*;
 
+    /// Every value below `value`, by its JSON pointer.
+    fn pointers(value: &Value, at: &str, found: &mut Vec<String>) {
+        for (name, inner) in value.as_object().into_iter().flatten() {
+            let pointer = format!("{at}/{name}");
+            pointers(inner, &pointer, found);
+            found.push(pointer);
+        }
+    }
+
+    /// The form that names a fault agrees with the decoder that judges: for each write, a whole statement written by
+    /// hand decodes and holds no fault, and each of its members, once left out or of another type, is the fault of a
+    /// refused statement. The two members Bind takes as optional decode when left out. An object with an unlisted
+    /// member is refused and named without it.
+    #[test]
+    fn the_form_of_a_statement_names_what_the_decoder_refuses() {
+        let memory = json!({"category": "c", "summary": "s", "rationale": "r", "source_kind": "k",
+            "lineage": "l"});
+        let written = json!({"object_id": "o", "revision": 1});
+        let refusal = |statement: &Value| SeedLine::parse(&statement.to_string()).err();
+        let said = |fault: String| Some(format!("the statement does not decode: {fault}"));
+        for write in [
+            json!({"put": {"name": "n", "memory": memory}}),
+            json!({"correct": {"predecessor": written, "memory": memory}}),
+            json!({"retire": {"memory": written}}),
+        ] {
+            let whole = json!({"workspace": "w", "directory": "d", "existing_project": true, "write": write});
+            assert_eq!(refusal(&whole), None, "{whole}");
+            assert_eq!(STATEMENT.fault("", &whole), None, "{whole}");
+            let mut found = vec![String::new()];
+            pointers(&whole, "", &mut found);
+            for pointer in found {
+                let path = pointer.trim_start_matches('/').replace('/', ".");
+                let at = if path.is_empty() {
+                    "the statement"
+                } else {
+                    &path
+                };
+                let kind = match whole.pointer(&pointer).unwrap() {
+                    Value::String(_) => "a string",
+                    Value::Bool(_) => "true or false",
+                    Value::Number(_) => "a whole number",
+                    _ => "an object",
+                };
+                for wrong in [Value::Null, json!(-1.5)] {
+                    let mut mistyped = whole.clone();
+                    *mistyped.pointer_mut(&pointer).unwrap() = wrong;
+                    assert_eq!(refusal(&mistyped), said(format!("{at} is not {kind}")));
+                }
+                let mut wider = whole.clone();
+                let place = wider.pointer_mut(&pointer).unwrap();
+                if let Some(members) = place.as_object_mut() {
+                    members.insert("zebra".to_owned(), Value::Null);
+                    let rule = match path.as_str() {
+                        "write" => "not exactly one of put, correct and retire",
+                        _ => "a member its form does not list",
+                    };
+                    assert_eq!(refusal(&wider), said(format!("{at} holds {rule}")));
+                }
+                let Some((parent, name)) = pointer.rsplit_once('/') else {
+                    continue;
+                };
+                let mut short = whole.clone();
+                let place = short.pointer_mut(parent).unwrap();
+                place.as_object_mut().unwrap().remove(name);
+                let expected = match path.as_str() {
+                    "directory" | "existing_project" => None,
+                    "write.put" | "write.correct" | "write.retire" => {
+                        said("write holds not exactly one of put, correct and retire".to_owned())
+                    }
+                    _ => said(format!("{path} is required and missing")),
+                };
+                assert_eq!(refusal(&short), expected, "{path}");
+            }
+        }
+        // Text the form finds no fault in keeps the decoder's kind and place.
+        for (text, place) in [
+            (r#"{"workspace""#, "a Eof error at line 1 column 12"),
+            (
+                r#"{"workspace":"w","workspace":"w","write":{"retire":{"memory":{"object_id":"o","revision":1}}}}"#,
+                "a Data error at line 1 column 28",
+            ),
+        ] {
+            assert_eq!(SeedLine::parse(text).err(), said(place.to_owned()));
+        }
+    }
+
     /// C9: the key and the request digest of a Put, a Correct and a Retire are those of the build before the
     /// fingerprint's members were sorted, which held the writer, the source kind and the operations. The vectors
     /// are worked outside this crate: a key is `sha256sum` over the tag `eidnara.portable.seed.v1` and each part
@@ -715,7 +801,7 @@ mod tests {
 }
 
 /// The file whose presence in the data root's managed directory lets the seeding mode act.
-const SEEDING_MARKER: &str = "portable-seeding.marker";
+pub const SEEDING_MARKER: &str = "portable-seeding.marker";
 
 /// The principal and the writer of every statement of the seeding mode. Every principal of a workspace reads the
 /// workspace's whole memory, so a Bind of any principal reads what the mode writes.
@@ -724,8 +810,8 @@ const SEED_PRINCIPAL: &str = "portable-seeder";
 /// The host session of every statement of the seeding mode, and its Bind's request id.
 const SEED_SESSION: &str = "portable-seed";
 
-/// The word of a statement refused for want of the marker file.
-const NO_MARKER: &str = "seeding_marker_absent";
+/// The word [`SeedError::Rejected`] holds for a statement refused for want of the marker file [`SEEDING_MARKER`].
+pub const NO_MARKER: &str = "seeding_marker_absent";
 
 /// The word of a statement refused for the publication of the marked root: one that names another directory's setup
 /// socket, and one that the client's discovery cannot read, since the latch refuses what it cannot check.
@@ -814,17 +900,120 @@ impl SeedText {
     }
 }
 
+/// The form of a value in the statement [`SeedLine`] decodes. It names the fault of a statement the decoder refused
+/// and decides nothing: the decoder's own message can hold the statement's words, and names no member for a wrong
+/// type.
+enum Form {
+    Text,
+    Flag,
+    Whole,
+    /// Each member's name, whether the object must hold it, and its form.
+    Object(&'static [(&'static str, bool, Form)]),
+    /// An object with one member, a write of [`SeedWrite`].
+    Write(&'static [(&'static str, Form)]),
+}
+
+const REQUIRED: bool = true;
+const OPTIONAL: bool = false;
+
+const MEMORY: Form = Form::Object(&[
+    ("category", REQUIRED, Form::Text),
+    ("summary", REQUIRED, Form::Text),
+    ("rationale", REQUIRED, Form::Text),
+    ("source_kind", REQUIRED, Form::Text),
+    ("lineage", REQUIRED, Form::Text),
+]);
+
+const WRITTEN: Form = Form::Object(&[
+    ("object_id", REQUIRED, Form::Text),
+    ("revision", REQUIRED, Form::Whole),
+]);
+
+const WRITE: Form = Form::Write(&[
+    (
+        "put",
+        Form::Object(&[("name", REQUIRED, Form::Text), ("memory", REQUIRED, MEMORY)]),
+    ),
+    (
+        "correct",
+        Form::Object(&[
+            ("predecessor", REQUIRED, WRITTEN),
+            ("memory", REQUIRED, MEMORY),
+        ]),
+    ),
+    ("retire", Form::Object(&[("memory", REQUIRED, WRITTEN)])),
+]);
+
+const STATEMENT: Form = Form::Object(&[
+    ("workspace", REQUIRED, Form::Text),
+    ("directory", OPTIONAL, Form::Text),
+    ("existing_project", OPTIONAL, Form::Flag),
+    ("write", REQUIRED, WRITE),
+]);
+
+impl Form {
+    /// The first fault of `value`, which stands at `path`: the member by its path and the rule it broke. An object's
+    /// listed members are read in the form's order, ahead of the unlisted ones, which are never named. The text is
+    /// built from the form's own names alone.
+    fn fault(&self, path: &str, value: &Value) -> Option<String> {
+        let at = if path.is_empty() {
+            "the statement"
+        } else {
+            path
+        };
+        let inner = |name: &str| match path {
+            "" => name.to_owned(),
+            _ => format!("{path}.{name}"),
+        };
+        let kind = match (self, value) {
+            (Self::Text, Value::String(_)) | (Self::Flag, Value::Bool(_)) => return None,
+            (Self::Whole, _) if value.is_u64() => return None,
+            (Self::Object(members), Value::Object(held)) => {
+                let fault = |(name, required, form): &(&str, bool, Form)| match held.get(*name) {
+                    Some(value) => form.fault(&inner(name), value),
+                    None => required.then(|| format!("{} is required and missing", inner(name))),
+                };
+                let listed = |name: &String| members.iter().any(|(listed, ..)| listed == name);
+                return members.iter().find_map(fault).or_else(|| {
+                    (!held.keys().all(listed))
+                        .then(|| format!("{at} holds a member its form does not list"))
+                });
+            }
+            (Self::Write(writes), Value::Object(held)) => {
+                let one = writes.iter().find(|(name, _)| held.contains_key(*name));
+                return match one {
+                    Some((name, form)) if held.len() == 1 => form.fault(&inner(name), &held[*name]),
+                    _ => Some(format!(
+                        "{at} holds not exactly one of put, correct and retire"
+                    )),
+                };
+            }
+            (Self::Text, _) => "a string",
+            (Self::Flag, _) => "true or false",
+            (Self::Whole, _) => "a whole number",
+            (Self::Object(_) | Self::Write(_), _) => "an object",
+        };
+        Some(format!("{at} is not {kind}"))
+    }
+}
+
 impl SeedLine {
-    /// The statement `text` encodes, or the reason it encodes none: the kind of the decoding error and its place,
-    /// and no part of `text`, which can hold memory text.
+    /// The statement `text` encodes, or the reason it encodes none: the first member at fault by its path in the
+    /// statement's form and the rule it broke, or, where `text` is no JSON or repeats a member, the kind of the
+    /// decoding error and its place. The reason holds no part of `text`, which can hold memory text.
     pub fn parse(text: &str) -> Result<Self, String> {
         serde_json::from_str(text).map_err(|error| {
-            format!(
-                "the statement does not decode: a {:?} error at line {} column {}",
-                error.classify(),
-                error.line(),
-                error.column()
-            )
+            let value = serde_json::from_str(text).ok();
+            let fault = value.and_then(|value| STATEMENT.fault("", &value));
+            let reason = fault.unwrap_or_else(|| {
+                format!(
+                    "a {:?} error at line {} column {}",
+                    error.classify(),
+                    error.line(),
+                    error.column()
+                )
+            });
+            format!("the statement does not decode: {reason}")
         })
     }
 
