@@ -417,7 +417,12 @@ async fn rows_past_the_configured_budget_are_dropped_by_the_reader() {
         assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
         return;
     }
-    let daemon = KernelDaemon::start().await;
+    // The child reads the user tier that its environment names.
+    let daemon = KernelDaemon::start_with(StartOptions {
+        user_tier: true,
+        ..StartOptions::default()
+    })
+    .await;
     let asserted = daemon.commit("asserted", vec![insert_decision(1)]).await;
     assert_eq!(state_kind(&asserted), "available");
     let scope_id = daemon.read("explicit_search", None, None).await["rows"][0]["scope_id"]

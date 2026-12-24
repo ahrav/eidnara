@@ -40,6 +40,8 @@ pub struct StartOptions {
     pub capability_source: Option<Arc<dyn CapabilitySource>>,
     /// Runs the daemon's claim-source maintenance; off by default so background publication changes no tip or count a test reads.
     pub claim_sources: bool,
+    /// Loads the user tier of the process's environment into a route's configuration; off by default so a test holds whatever the invoking user's own file sets.
+    pub user_tier: bool,
 }
 
 impl Default for StartOptions {
@@ -51,6 +53,7 @@ impl Default for StartOptions {
             consumer_capabilities: Vec::new(),
             capability_source: None,
             claim_sources: false,
+            user_tier: false,
         }
     }
 }
@@ -97,6 +100,9 @@ impl KernelDaemon {
                 &engine,
                 host_runtime::local_embeddings::LocalEmbeddingsLimits::default(),
             ));
+        if !options.user_tier {
+            handler = handler.without_user_tier_for_test();
+        }
         if let Some(source) = options.capability_source {
             handler = handler.with_capability_source(source);
         }

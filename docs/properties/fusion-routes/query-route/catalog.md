@@ -117,7 +117,7 @@ Reachability: default-production - the production caller of this route's
 installs the production set in its serve path with no `#[cfg]` attribute
 (`crates/daemon/src/bin/eidnara_host/serve.rs:1311-1313`). The budget type
 also runs in a default production build outside this route:
-`kernel_routes::read_unit` (`crates/daemon/src/kernel_routes/mod.rs:527`)
+`kernel_routes::read_unit` (`crates/daemon/src/kernel_routes/mod.rs:560`)
 derives the request budget of `kernel.read` and `kernel.chain` with no limit
 set. The other callers are
 `crates/daemon/src/request_budget/host_tests.rs` and
@@ -665,7 +665,8 @@ equal to the one before the disable and the kernel is still unchanged.
 `always` because the check is the first stage after the binding resolves.
 Fault/timing angle: A request that arrives while the kernel store is starting
 or unavailable is answered by the binding's `state` response before the limit
-set is consulted, as on every `kernel.*` route; the tests run against a ready
+set is consulted, as on the `kernel.*` routes whose scope
+`kernel_route_scope` takes; the tests run against a ready
 daemon and do not cover that window.
 Required faults and enabling state: A converged family so the enabled answer
 is `fused`.

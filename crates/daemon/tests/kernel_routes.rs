@@ -38,6 +38,15 @@ fn kernel_root(descriptor: &StorageDescriptor) -> PathBuf {
     Path::new(path).parent().unwrap().join("kernel")
 }
 
+/// Writes a kernel file this build cannot read under `descriptor`'s root, ahead of the daemon's start.
+fn write_unreadable_kernel_file(descriptor: &StorageDescriptor) {
+    let root = kernel_root(descriptor);
+    fs::create_dir_all(&root).unwrap();
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+    // A header shorter than SQLite's 100 bytes is neither pristine nor a kernel file.
+    fs::write(root.join("kernel.sqlite"), b"not a database").unwrap();
+}
+
 /// A handler whose cache and kernel stores are open, bound to one route.
 struct Daemon {
     _data: tempfile::TempDir,
@@ -49,7 +58,7 @@ struct Daemon {
 
 impl Daemon {
     async fn start() -> Self {
-        Self::start_with(Handler::new()).await
+        Self::start_with(Handler::new().without_user_tier_for_test()).await
     }
 
     async fn start_with(handler: Handler) -> Self {
@@ -162,11 +171,7 @@ async fn a_second_daemon_on_the_same_root_starts_until_the_first_releases_its_le
 async fn a_kernel_file_this_build_cannot_read_leaves_the_kernel_unavailable() {
     let data = tempfile::tempdir().unwrap();
     let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
-    let root = kernel_root(&descriptor);
-    fs::create_dir_all(&root).unwrap();
-    fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
-    // A header shorter than SQLite's 100 bytes is neither pristine nor a kernel file.
-    fs::write(root.join("kernel.sqlite"), b"not a database").unwrap();
+    write_unreadable_kernel_file(&descriptor);
 
     let handler = Handler::new();
     PrimaryComponent::initialize(&handler, init(&descriptor))
@@ -9617,41 +9622,74 @@ impl Daemon {
                 .await;
             assert_eq!(answer, (page, 0), "{form}");
         }
-        let ids = ["decision-object-1", "never-written"];
+        let ids = ["decision-object-1", "never-written", "decision-object-1"];
         let request = chain_request(root, SESSION, &ids);
-        let chains = json!({"chains": [absent(), absent()], "state": {"kind": "available"}});
+        let chains = json!({
+            "chains": [absent(), absent(), absent()],
+            "state": {"kind": "available"},
+        });
         assert_eq!(self.call_counting_units(route, request).await, (chains, 0));
 
         let too_many = vec!["never-written"; 65];
-        for request in [
-            read_with(root, &json!({"object_ids": too_many})),
-            read_with(root, &json!({"matching": "-", "decisions_of": DOMAIN})),
-            read_with(root, &json!({"unknown": true})),
-            chain_request(root, SESSION, &[]),
-            chain_request(root, SESSION, &too_many),
+        let mut no_session = read_with(root, &json!({}));
+        no_session.as_object_mut().unwrap().remove("session_id");
+        for (code, request) in [
+            ("bad_request", no_session),
+            (
+                "session_mismatch",
+                read_request(root, "session-b", "explicit_search", None),
+            ),
+            ("session_mismatch", chain_request(root, "session-b", &ids)),
+            (
+                "invalid_params",
+                read_with(root, &json!({"object_ids": too_many})),
+            ),
+            (
+                "invalid_params",
+                read_with(root, &json!({"matching": "-", "decisions_of": DOMAIN})),
+            ),
+            ("invalid_params", read_with(root, &json!({"unknown": true}))),
+            ("invalid_params", chain_request(root, SESSION, &[])),
+            ("invalid_params", chain_request(root, SESSION, &too_many)),
+            ("invalid_params", chain_with_an_unknown_member(root)),
         ] {
-            let outcome = self.handler.dispatch_value_for_test(route, request).await;
+            let shown = request.to_string();
+            let (outcome, units) = self
+                .handler
+                .dispatch_value_for_test_observed(route, request, false)
+                .await;
             assert!(
-                matches!(&outcome, PreparedOutcome::Error { code, .. } if code == "invalid_params"),
-                "{outcome:?}"
+                matches!(&outcome, PreparedOutcome::Error { code: refused, .. } if refused == code),
+                "{shown}: {outcome:?}"
             );
+            assert_eq!(units, 0, "{shown}");
         }
-        let surface = read_with(root, &json!({"surface": "no-such-surface"}));
-        let answer = self.call(route, surface).await;
-        assert_state(&answer, "invalid", Some("invalid_input"));
         let elsewhere = root.join("elsewhere");
-        for request in [
-            read_with(&elsewhere, &json!({})),
-            chain_request(&elsewhere, SESSION, &ids),
+        for (reason, request) in [
+            (
+                "invalid_input",
+                read_with(root, &json!({"surface": "no-such-surface"})),
+            ),
+            ("invalid_input", read_with(root, &json!({"as_of": -1}))),
+            ("project_mismatch", read_with(&elsewhere, &json!({}))),
+            ("project_mismatch", chain_request(&elsewhere, SESSION, &ids)),
         ] {
-            let answer = self.call(route, request).await;
-            assert_state(&answer, "invalid", Some("project_mismatch"));
+            let (answer, units) = self.call_counting_units(route, request).await;
+            assert_state(&answer, "invalid", Some(reason));
+            assert_eq!(units, 0, "{answer}");
         }
     }
 }
 
+/// A chain request within its bounds that holds a member the route does not know.
+fn chain_with_an_unknown_member(root: &Path) -> Value {
+    let mut request = chain_request(root, SESSION, &["decision-object-1"]);
+    request["unknown"] = json!(true);
+    request
+}
+
 /// The members of the forms of `kernel.read`: plain, at a snapshot of a surface the gateway does not read, at a
-/// snapshot above any tip, which the store alone judges, gated, by ids and matching.
+/// snapshot above any tip, which the store alone could refuse, gated, by ids and matching.
 fn memory_read_forms() -> [Value; 6] {
     [
         json!({}),
@@ -9689,6 +9727,9 @@ async fn a_route_whose_memory_is_off_reads_a_project_with_no_memory() {
             assert_eq!(units, 1, "{form}");
         }
     }
+    // The store refuses a snapshot below 0 with the words the other routes below refuse it with.
+    let below = daemon.read("explicit_search", Some(-1)).await;
+    assert_state(&below, "invalid", Some("invalid_input"));
 
     turn_memory_off(&daemon.project);
     let mut route = daemon.route;
@@ -9721,11 +9762,9 @@ async fn a_route_whose_memory_is_off_reads_a_project_with_no_memory() {
 #[tokio::test]
 async fn a_route_whose_memory_is_off_answers_the_same_where_the_store_did_not_open() {
     let data = tempfile::tempdir().unwrap();
-    let root = kernel_root(&dev_descriptor_at(data.path().to_str().unwrap()));
-    fs::create_dir_all(&root).unwrap();
-    fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
-    fs::write(root.join("kernel.sqlite"), b"not a database").unwrap();
-    let daemon = Daemon::start_in(data, Handler::new(), KernelState::Unavailable).await;
+    write_unreadable_kernel_file(&dev_descriptor_at(data.path().to_str().unwrap()));
+    let handler = Handler::new().without_user_tier_for_test();
+    let daemon = Daemon::start_in(data, handler, KernelState::Unavailable).await;
 
     turn_memory_off(&daemon.project);
     let off = daemon.bind_as(21, "opencode").await;
@@ -9736,6 +9775,7 @@ async fn a_route_whose_memory_is_off_answers_the_same_where_the_store_did_not_op
         read_with(&daemon.project, &json!({"unknown": true})),
         chain_request(&daemon.project, SESSION, &["decision-object-1"]),
         chain_request(&daemon.project, SESSION, &[]),
+        chain_with_an_unknown_member(&daemon.project),
     ] {
         let answer = daemon.call(daemon.route, request).await;
         assert_state(&answer, "unavailable", Some("store_unsupported"));

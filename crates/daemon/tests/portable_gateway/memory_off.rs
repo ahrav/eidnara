@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use portable_contract::{BindRequest, FindRequest, ReadRequest};
-use portable_gateway::{Gateway, Received};
+use portable_gateway::Gateway;
 use serde_json::json;
 
 use super::{ALPHA_ROOT, Daemon, bind_request, decoded, handle_of, mapped, start};
@@ -53,12 +53,8 @@ async fn answers(gateway: &Gateway, handle: &str, key: &str) -> [String; 2] {
         revision: 1,
         deadline_ms: 5_000,
     };
-    let received = Received {
-        at: start(),
-        ..Received::now()
-    };
     [
-        serde_json::to_string(&gateway.find(&find, received).await).unwrap(),
+        String::from_utf8(super::find(gateway, &find).await).unwrap(),
         serde_json::to_string(&gateway.read(&read, start()).await).unwrap(),
     ]
 }
@@ -185,9 +181,9 @@ async fn with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory
 }
 
 /// A binding keeps the switch it was made under until it ends: one made while memory is on serves the memory behind
-/// a change to `false`, one made while it is off serves none behind a change to `true`, and the next binding follows
-/// the change. Neither binding is asked before the change, so a gate that loads the configuration at a request, also
-/// at the first alone, fails here.
+/// a change to `false`, and one made while it is off serves none behind a change to `true`. In each direction the
+/// older binding is first asked once a newer one, made by the same request, holds the other setting. So a gate that
+/// loads the configuration at a request, also at the first alone, and one keyed on the newest binding fail here.
 #[tokio::test]
 async fn a_binding_keeps_the_switch_it_was_made_under_until_it_ends() {
     let daemon = Daemon::start().await;
@@ -197,16 +193,18 @@ async fn a_binding_keeps_the_switch_it_was_made_under_until_it_ends() {
     let request = mapped("b-1", "ws-switch", &checkout);
 
     let mut made_on = daemon.gateway().with_clock(start);
-    let handle = handle_of(&made_on.bind(&request).await);
+    let on = handle_of(&made_on.bind(&request).await);
     switch_memory(&daemon, &checkout, &tier, false).await;
-    assert_served(&answers(&made_on, &handle, KEPT).await, KEPT);
+    let mut made_off = daemon.gateway().with_clock(start);
+    let off = handle_of(&made_off.bind(&request).await);
+    assert_served(&answers(&made_on, &on, KEPT).await, KEPT);
     end(&daemon, made_on).await;
 
-    let mut made_off = daemon.gateway().with_clock(start);
-    let handle = handle_of(&made_off.bind(&request).await);
     switch_memory(&daemon, &checkout, &tier, true).await;
-    assert_none(&answers(&made_off, &handle, KEPT).await);
+    let mut made_on = daemon.gateway().with_clock(start);
+    let on = handle_of(&made_on.bind(&request).await);
+    assert_none(&answers(&made_off, &off, KEPT).await);
+    assert_served(&answers(&made_on, &on, KEPT).await, KEPT);
     end(&daemon, made_off).await;
-
-    assert_served(&served(&daemon, &request, KEPT).await, KEPT);
+    end(&daemon, made_on).await;
 }

@@ -506,8 +506,9 @@ impl HandlerCore {
 
     /// [`Self::kernel_request`] for `kernel.read` and `kernel.chain`, the two `kernel.*` methods the memory switch
     /// gates. The scope is `None` where the configuration the route was opened with sets `memory.enabled` to `false`:
-    /// the route then answers as a project with no memory, and neither its answer nor the answer's time depends on the
-    /// store, so the store's state is not asked either.
+    /// the route then answers as a project with no memory. The handler's work for that answer reads neither the store
+    /// nor its state; the waits it shares with other requests, for the bindings and for the host's output, stand
+    /// outside it.
     pub(crate) fn kernel_memory_request<T: DeserializeOwned>(
         &self,
         channel: RouteHandle,
