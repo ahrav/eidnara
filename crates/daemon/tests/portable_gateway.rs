@@ -20,6 +20,8 @@ mod held;
 mod label;
 #[path = "portable_gateway/matching.rs"]
 mod matching;
+#[path = "portable_gateway/memory_off.rs"]
+mod memory_off;
 #[path = "portable_gateway/planted.rs"]
 mod planted;
 #[path = "portable_gateway/process.rs"]

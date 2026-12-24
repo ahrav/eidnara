@@ -1079,6 +1079,18 @@ fn write_rows(body: &mut Vec<u8>, page: &Page) -> (usize, bool) {
     (page.rows.len(), false)
 }
 
+/// The outcome of an encoded page. The body's bytes are fixed here, so the transport writes them into the frame at
+/// publication.
+fn page_outcome(body: Result<Vec<u8>, serde_json::Error>) -> PreparedOutcome {
+    match body {
+        Ok(body) => PreparedOutcome::Response(PreparedOutput::cached_bytes(body)),
+        Err(error) => PreparedOutcome::Error {
+            code: "encode_failed".to_owned(),
+            message: PreparedOutputError::Serialize(error).to_string(),
+        },
+    }
+}
+
 impl HandlerCore {
     pub(crate) async fn handle_kernel_read(
         &self,
@@ -1086,7 +1098,7 @@ impl HandlerCore {
         request: Value,
     ) -> PreparedOutcome {
         let (scope, parsed) =
-            match self.kernel_request::<ReadRequest>(entry.route, request, OPERATION) {
+            match self.kernel_memory_request::<ReadRequest>(entry.route, request, OPERATION) {
                 Ok(bound) => bound,
                 Err(outcome) => return outcome,
             };
@@ -1107,6 +1119,21 @@ impl HandlerCore {
         };
         let Ok(surface) = Surface::try_from(parsed.surface.as_str()) else {
             return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
+        };
+        // A route whose memory is off answers here, behind the checks that ask nothing of the store and ahead of the
+        // store and its state. No store was read, so the page stands at snapshot 0; `as_of` is held to its floor alone,
+        // since only the store knows the tip.
+        let Some(scope) = scope else {
+            if parsed.as_of.is_some_and(|as_of| as_of < 0) {
+                return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
+            }
+            let page = Page {
+                known_as_of: 0,
+                tip: 0,
+                rows: Vec::new(),
+                truncated: false,
+            };
+            return page_outcome(encode_page(&page, parsed.gated));
         };
         let mut as_of = parsed.as_of;
         // The read is judged by the consumers whose output a search serves.
@@ -1169,12 +1196,7 @@ impl HandlerCore {
                     .map(|page| encode_page(&page, gated)),
             };
             match body {
-                // The body's bytes are fixed here, so the transport writes them into the frame at publication.
-                Ok(Ok(body)) => PreparedOutcome::Response(PreparedOutput::cached_bytes(body)),
-                Ok(Err(error)) => PreparedOutcome::Error {
-                    code: "encode_failed".to_owned(),
-                    message: PreparedOutputError::Serialize(error).to_string(),
-                },
+                Ok(body) => page_outcome(body),
                 Err(error) => state_only(KernelOutcome::from(error)),
             }
         })

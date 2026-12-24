@@ -108,8 +108,8 @@ impl Launch {
         self
     }
 
-    /// The daemon reads `/history_summarizer/*` keys from the user tier under
-    /// `XDG_CONFIG_HOME`; this points that at `config_home`.
+    /// The daemon reads the user tier under `XDG_CONFIG_HOME`; this points that at `config_home`. Without it the
+    /// fixture has no user tier, whatever the invoking user's configuration sets.
     pub fn config_home(mut self, config_home: &Path) -> Self {
         self.env.push((
             "XDG_CONFIG_HOME".to_string(),
@@ -203,6 +203,7 @@ impl FixtureProcess {
             .arg("--state-root")
             .arg(&root)
             .args(extra)
+            .env("XDG_CONFIG_HOME", root.join("no-user-tier"))
             .envs(env.iter().copied())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

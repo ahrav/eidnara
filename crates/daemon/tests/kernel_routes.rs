@@ -38,6 +38,15 @@ fn kernel_root(descriptor: &StorageDescriptor) -> PathBuf {
     Path::new(path).parent().unwrap().join("kernel")
 }
 
+/// Writes a kernel file this build cannot read under `descriptor`'s root, ahead of the daemon's start.
+fn write_unreadable_kernel_file(descriptor: &StorageDescriptor) {
+    let root = kernel_root(descriptor);
+    fs::create_dir_all(&root).unwrap();
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+    // A header shorter than SQLite's 100 bytes is neither pristine nor a kernel file.
+    fs::write(root.join("kernel.sqlite"), b"not a database").unwrap();
+}
+
 /// A handler whose cache and kernel stores are open, bound to one route.
 struct Daemon {
     _data: tempfile::TempDir,
@@ -49,11 +58,15 @@ struct Daemon {
 
 impl Daemon {
     async fn start() -> Self {
-        Self::start_with(Handler::new()).await
+        Self::start_with(Handler::new().without_user_tier_for_test()).await
     }
 
     async fn start_with(handler: Handler) -> Self {
-        let data = tempfile::tempdir().unwrap();
+        Self::start_in(tempfile::tempdir().unwrap(), handler, KernelState::Ready).await
+    }
+
+    /// A handler on the data directory `data`, whose kernel store's open ends in `state`.
+    async fn start_in(data: tempfile::TempDir, handler: Handler, state: KernelState) -> Self {
         let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
         // Disable kernel sampling so assertions observe the controlled timestamp.
         handler.disable_kernel_sampler_for_test();
@@ -61,7 +74,7 @@ impl Daemon {
             .await
             .unwrap();
         PrimaryComponent::activate(&handler).await.unwrap();
-        wait_for_state(&handler, KernelState::Ready).await;
+        wait_for_state(&handler, state).await;
         let project = data.path().join("project");
         fs::create_dir_all(&project).unwrap();
         let route = RouteHandle {
@@ -158,11 +171,7 @@ async fn a_second_daemon_on_the_same_root_starts_until_the_first_releases_its_le
 async fn a_kernel_file_this_build_cannot_read_leaves_the_kernel_unavailable() {
     let data = tempfile::tempdir().unwrap();
     let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
-    let root = kernel_root(&descriptor);
-    fs::create_dir_all(&root).unwrap();
-    fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
-    // A header shorter than SQLite's 100 bytes is neither pristine nor a kernel file.
-    fs::write(root.join("kernel.sqlite"), b"not a database").unwrap();
+    write_unreadable_kernel_file(&descriptor);
 
     let handler = Handler::new();
     PrimaryComponent::initialize(&handler, init(&descriptor))
@@ -3797,14 +3806,7 @@ impl Daemon {
 
     /// Binds a second route on the same session and project as the first.
     async fn bind_sibling(&self, channel: u16) -> RouteHandle {
-        let route = RouteHandle { channel, epoch: 1 };
-        assert!(matches!(
-            self.handler
-                .bind(route, route_identity(&self.project, "test", SESSION))
-                .await,
-            BindOutcome::Accept
-        ));
-        route
+        self.bind_as(channel, "test").await
     }
 
     fn read_artifact(&self, response: &Value) -> Vec<u8> {
@@ -9563,6 +9565,220 @@ async fn a_chain_request_outside_its_shape_is_refused() {
             matches!(&outcome, PreparedOutcome::Error { code, .. } if code == "invalid_params"),
             "{outcome:?}"
         );
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+// ---------------------------------------------------------------------------
+// A route whose memory is off
+// ---------------------------------------------------------------------------
+
+/// Turns memory off in the own configuration of the project at `root`, for the routes opened there from now on.
+fn turn_memory_off(root: &Path) {
+    fs::create_dir_all(root.join(".eidnara")).unwrap();
+    let text = json!({"memory": {"enabled": false}}).to_string();
+    fs::write(root.join(".eidnara/eidnara.jsonc"), text).unwrap();
+}
+
+impl Daemon {
+    async fn bind_as(&self, channel: u16, harness: &str) -> RouteHandle {
+        let route = RouteHandle { channel, epoch: 1 };
+        let identity = route_identity(&self.project, harness, SESSION);
+        assert!(matches!(
+            self.handler.bind(route, identity).await,
+            BindOutcome::Accept
+        ));
+        route
+    }
+
+    /// The answer to `request` and the units the handler submitted for it: every store read of `kernel.read` and
+    /// `kernel.chain` runs in one.
+    async fn call_counting_units(&self, route: RouteHandle, request: Value) -> (Value, usize) {
+        let (outcome, units) = self
+            .handler
+            .dispatch_value_for_test_observed(route, request, false)
+            .await;
+        let PreparedOutcome::Response(output) = outcome else {
+            panic!("kernel route answered {outcome:?}");
+        };
+        (response_json(&output), units)
+    }
+
+    /// Checks that `route` answers each form of `kernel.read` with a page of no row at snapshot 0 and `kernel.chain`
+    /// with `absent`, each without a store read, and still refuses a request that fails the route's checks or its own.
+    async fn assert_serves_no_memory(&self, route: RouteHandle) {
+        let root = &self.project;
+        for form in memory_read_forms() {
+            let page = json!({
+                "gated": form.get("gated").is_some(),
+                "known_as_of": 0,
+                "rows": [],
+                "state": {"kind": "available"},
+                "tip": 0,
+                "truncated": false,
+            });
+            let answer = self
+                .call_counting_units(route, read_with(root, &form))
+                .await;
+            assert_eq!(answer, (page, 0), "{form}");
+        }
+        let ids = ["decision-object-1", "never-written", "decision-object-1"];
+        let request = chain_request(root, SESSION, &ids);
+        let chains = json!({
+            "chains": [absent(), absent(), absent()],
+            "state": {"kind": "available"},
+        });
+        assert_eq!(self.call_counting_units(route, request).await, (chains, 0));
+
+        let too_many = vec!["never-written"; 65];
+        let mut no_session = read_with(root, &json!({}));
+        no_session.as_object_mut().unwrap().remove("session_id");
+        for (code, request) in [
+            ("bad_request", no_session),
+            (
+                "session_mismatch",
+                read_request(root, "session-b", "explicit_search", None),
+            ),
+            ("session_mismatch", chain_request(root, "session-b", &ids)),
+            (
+                "invalid_params",
+                read_with(root, &json!({"object_ids": too_many})),
+            ),
+            (
+                "invalid_params",
+                read_with(root, &json!({"matching": "-", "decisions_of": DOMAIN})),
+            ),
+            ("invalid_params", read_with(root, &json!({"unknown": true}))),
+            ("invalid_params", chain_request(root, SESSION, &[])),
+            ("invalid_params", chain_request(root, SESSION, &too_many)),
+            ("invalid_params", chain_with_an_unknown_member(root)),
+        ] {
+            let shown = request.to_string();
+            let (outcome, units) = self
+                .handler
+                .dispatch_value_for_test_observed(route, request, false)
+                .await;
+            assert!(
+                matches!(&outcome, PreparedOutcome::Error { code: refused, .. } if refused == code),
+                "{shown}: {outcome:?}"
+            );
+            assert_eq!(units, 0, "{shown}");
+        }
+        let elsewhere = root.join("elsewhere");
+        for (reason, request) in [
+            (
+                "invalid_input",
+                read_with(root, &json!({"surface": "no-such-surface"})),
+            ),
+            ("invalid_input", read_with(root, &json!({"as_of": -1}))),
+            ("project_mismatch", read_with(&elsewhere, &json!({}))),
+            ("project_mismatch", chain_request(&elsewhere, SESSION, &ids)),
+        ] {
+            let (answer, units) = self.call_counting_units(route, request).await;
+            assert_state(&answer, "invalid", Some(reason));
+            assert_eq!(units, 0, "{answer}");
+        }
+    }
+}
+
+/// A chain request within its bounds that holds a member the route does not know.
+fn chain_with_an_unknown_member(root: &Path) -> Value {
+    let mut request = chain_request(root, SESSION, &["decision-object-1"]);
+    request["unknown"] = json!(true);
+    request
+}
+
+/// The members of the forms of `kernel.read`: plain, at a snapshot of a surface the gateway does not read, at a
+/// snapshot above any tip, which the store alone could refuse, gated, by ids and matching.
+fn memory_read_forms() -> [Value; 6] {
+    [
+        json!({}),
+        json!({"as_of": 1, "surface": "auto_inject"}),
+        json!({"as_of": 1_000_000}),
+        json!({"gated": true}),
+        json!({"object_ids": ["decision-object-1"]}),
+        json!({"matching": "decision", "decisions_of": DOMAIN}),
+    ]
+}
+
+/// A read of the `explicit_search` surface at `root` with `members` in place of or beside the plain request's.
+fn read_with(root: &Path, members: &Value) -> Value {
+    let mut request = read_request(root, SESSION, "explicit_search", None);
+    let members = members.as_object().unwrap().clone();
+    request.as_object_mut().unwrap().extend(members);
+    request
+}
+
+/// On a route opened while the project's configuration turns memory off, `kernel.read` and `kernel.chain` answer as
+/// for a project with no memory, whatever harness opened it, and `kernel.commit` writes as before. A gate keyed on
+/// the gateway's harness word serves the row to the plugins' routes, one keyed on its surface answers another surface
+/// at the store's snapshot, and one that reads the store first submits a unit, also where it then drops what it read.
+#[tokio::test]
+async fn a_route_whose_memory_is_off_reads_a_project_with_no_memory() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let commit = daemon.commit("kept", vec![insert_decision(1)], vec![]);
+    assert_state(&commit.await, "available", None);
+    for form in memory_read_forms() {
+        if form.get("gated").is_none() && form.get("as_of").is_none() {
+            let request = read_with(&daemon.project, &form);
+            let (read, units) = daemon.call_counting_units(daemon.route, request).await;
+            assert_eq!(object_ids(&read), ["decision-object-1"], "{form}");
+            assert_eq!(units, 1, "{form}");
+        }
+    }
+    // The store refuses a snapshot below 0 with the words the other routes below refuse it with.
+    let below = daemon.read("explicit_search", Some(-1)).await;
+    assert_state(&below, "invalid", Some("invalid_input"));
+
+    turn_memory_off(&daemon.project);
+    let mut route = daemon.route;
+    for (channel, harness) in [(21, "opencode"), (22, "pi"), (23, "another-harness")] {
+        route = daemon.bind_as(channel, harness).await;
+        daemon.assert_serves_no_memory(route).await;
+    }
+
+    let write = commit_request(
+        &daemon.project,
+        SESSION,
+        "written-with-memory-off",
+        vec![insert_decision(2)],
+        vec![],
+    );
+    assert_state(&daemon.call(route, write).await, "available", None);
+    // The route opened while memory was on serves both rows.
+    let read = daemon.read("explicit_search", None).await;
+    assert_eq!(
+        object_ids(&read),
+        ["decision-object-1", "decision-object-2"]
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// The same answers stand where the store did not open, so neither they nor the refusals tell the store's state. A
+/// route whose memory is on answers `unavailable` there, ahead of its request's own checks. A gate behind the store's
+/// state answers `unavailable` on both routes, and a build that checks the body first on every route refuses the
+/// malformed requests of both.
+#[tokio::test]
+async fn a_route_whose_memory_is_off_answers_the_same_where_the_store_did_not_open() {
+    let data = tempfile::tempdir().unwrap();
+    write_unreadable_kernel_file(&dev_descriptor_at(data.path().to_str().unwrap()));
+    let handler = Handler::new().without_user_tier_for_test();
+    let daemon = Daemon::start_in(data, handler, KernelState::Unavailable).await;
+
+    turn_memory_off(&daemon.project);
+    let off = daemon.bind_as(21, "opencode").await;
+    daemon.assert_serves_no_memory(off).await;
+
+    for request in [
+        read_with(&daemon.project, &json!({})),
+        read_with(&daemon.project, &json!({"unknown": true})),
+        chain_request(&daemon.project, SESSION, &["decision-object-1"]),
+        chain_request(&daemon.project, SESSION, &[]),
+        chain_with_an_unknown_member(&daemon.project),
+    ] {
+        let answer = daemon.call(daemon.route, request).await;
+        assert_state(&answer, "unavailable", Some("store_unsupported"));
     }
     daemon.handler.shutdown().await.unwrap();
 }
