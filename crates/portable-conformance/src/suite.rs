@@ -11,10 +11,10 @@ use std::path::Path;
 
 use portable_contract::{
     BindBody, BindRequest, BindingScope, CONTRACT_VERSION, Capability, Coverage, FindBody,
-    FindRequest, FindResult, HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES,
-    MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, MemoryContent,
-    NAME_BYTES, Operation, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, choose_version,
-    decode_request,
+    FindRequest, FindResult, Freshness, HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES,
+    MAX_LIST_ENTRIES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed,
+    MemoryContent, NAME_BYTES, Operation, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope,
+    choose_version, decode_request,
 };
 use serde::Serialize;
 
@@ -821,12 +821,18 @@ impl Run<'_> {
         // source. A result equal to a candidate the request supplied is the host's own; a source that takes candidates
         // answers from them alone, and any other result names a key a put returned, of a memory the binding reaches,
         // that no hide or retirement named and whose head lies within its fields' bounds. The memory source returns
-        // it with the returned revision within those bounds too, at its latest revision or at the revision it held
-        // when a copy of `memory` last fell behind: the contract's one state is the records or the copy, which may catch
-        // up. That last rule is judged behind `found`, whose named expectations give the sharper reason where a case
-        // states one.
+        // it with the returned revision within those bounds too, at its latest revision or, only where the answer reports
+        // `memory` as `stale`, at the revision it held when a copy of `memory` last fell behind: the contract's one state
+        // is the records or the copy, and `current` says that the state searched is not behind the records. That last rule
+        // is judged behind `found`, whose named expectations give the sharper reason where a case states one.
         let mut unheld = false;
-        if let FindBody::Found { results, .. } = &answer.body {
+        if let FindBody::Found { results, sources } = &answer.body {
+            let stale = sources.iter().any(|report| match &report.coverage {
+                Coverage::Complete { freshness } | Coverage::Partial { freshness, .. } => {
+                    report.source == MEMORY_SOURCE && *freshness == Freshness::Stale
+                }
+                _ => false,
+            });
             let taking =
                 |source: &String| (state.first.as_ref()).is_some_and(|(_, t)| t.contains(source));
             for result in results
@@ -853,10 +859,9 @@ impl Run<'_> {
                         return Err("a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach".into());
                     }
                     Some(memory) => {
-                        let held = memory.issued.contains(&result.revision);
-                        let current = result.revision == memory.latest
-                            || memory.copied == Some(result.revision);
-                        unheld |= on_memory && !(held && current);
+                        let held = result.revision == memory.latest
+                            || stale && memory.copied == Some(result.revision);
+                        unheld |= on_memory && !held;
                     }
                 }
             }

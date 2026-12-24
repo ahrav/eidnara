@@ -10,8 +10,8 @@
 use std::collections::HashMap;
 
 use portable_contract::{
-    BindAnswer, BindRequest, Coverage, FindAnswer, FindBody, FindRequest, Gap, MemoryContent,
-    ReadAnswer, ReadRequest,
+    BindAnswer, BindRequest, Coverage, FindAnswer, FindBody, FindRequest, FindResult, Freshness,
+    Gap, MemoryContent, ReadAnswer, ReadRequest,
 };
 use serde_json::{Value, json};
 
@@ -34,6 +34,8 @@ type Pairs = HashMap<String, (String, u64)>;
 struct Reference {
     inner: ScriptedProvider,
     behind: bool,
+    /// A fault: `memory` is reported `current` where a result of the copy names a revision the records no longer hold.
+    miscalls_copy: bool,
     pairs: Pairs,
     answers: Vec<(FindBody, Pairs)>,
 }
@@ -43,6 +45,7 @@ impl Reference {
         Self {
             inner: ScriptedProvider::new(),
             behind: false,
+            miscalls_copy: false,
             pairs: HashMap::new(),
             answers: Vec::new(),
         }
@@ -122,11 +125,24 @@ impl Provider for Reference {
         }
         let mut answer = self.inner.find(gateway, &sent)?;
         if let (true, FindBody::Found { results, sources }) = (self.behind, &mut answer.body) {
-            for result in results {
+            for result in &mut *results {
                 Self::renamed(&mut result.source, DERIVED_SOURCE, MEMORY_SOURCE);
             }
+            let latest = |r: &FindResult| {
+                (self.pairs.values())
+                    .any(|(key, revision)| (key, revision) == (&r.key, &r.revision))
+            };
+            let superseded = self.miscalls_copy
+                && (results.iter()).any(|r| r.source == MEMORY_SOURCE && !latest(r));
             for report in sources {
                 Self::renamed(&mut report.source, DERIVED_SOURCE, MEMORY_SOURCE);
+                if superseded
+                    && report.source == MEMORY_SOURCE
+                    && let Coverage::Complete { freshness } | Coverage::Partial { freshness, .. } =
+                        &mut report.coverage
+                {
+                    *freshness = Freshness::Current;
+                }
             }
         }
         self.answers.push((answer.body.clone(), self.pairs.clone()));
@@ -1828,6 +1844,27 @@ fn each_row_has_the_verdict_of_the_rule_on_the_loader_and_on_the_reference_provi
         rows.len(),
         wrong.join("\n")
     );
+}
+
+/// Rejects a run that takes a result at the revision a copy of `memory` holds whatever the answer reports.
+#[test]
+fn a_superseded_revision_of_memory_beside_a_report_of_current_fails_a_case_that_states_a_count() {
+    // The Find states no `sources`, so the report alone tells the copy's revision from one the records hold.
+    let count = json!({"expect": {"count": 1}});
+    let case = case(steps(&[behind(), correct("kept", 3), find(5, count)]));
+    let case: Case = serde_json::from_value(case).unwrap();
+    let run = |miscalls_copy: bool| {
+        let mut provider = Reference::new();
+        provider.miscalls_copy = miscalls_copy;
+        let report = crate::suite::run(&mut provider, std::slice::from_ref(&case), "t");
+        report.cases[0].result.clone()
+    };
+    assert_eq!(run(false), CaseResult::Pass);
+    let failed = CaseResult::Fail {
+        step: Some(5),
+        reason: "a result of memory names a revision its memory never held, or one it no longer holds in its records or in the copy of memory the Find may read".into(),
+    };
+    assert_eq!(run(true), failed);
 }
 
 /// Rejects a scripted provider that finds the memory of a caution or a hide by its key alone.

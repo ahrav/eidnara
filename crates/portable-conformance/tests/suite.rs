@@ -2412,8 +2412,25 @@ fn a_result_of_memory_at_a_revision_its_memory_never_held_or_held_past_a_bound_f
         matches!(&result, CaseResult::Fail { step: Some(6), reason } if reason.contains("past a field's bound")),
         "{result:?}"
     );
+    // A copy read up to a scan bound, whose report is `partial`, answers at its revision too, beside `stale` alone: a run
+    // that takes that revision beside `complete` alone, or beside any `partial`, fails one of the two.
+    let steps = format!(
+        r#", {}, {BIND}, {{"store": {{"behind": {{"source": "memory"}}}}}}{correct}{find}"#,
+        put_as("n", "q")
+    );
+    let cut = named(with_memory(&steps), "memory").replacen('{', r#"{"scan_bound": 1, "#, 1);
+    assert_eq!(
+        alone(&mut faulty(Fault::ResultsAtPut), &cut),
+        CaseResult::Pass
+    );
+    let result = alone(&mut faulty(Fault::LagElsewhere), &cut);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(6), reason } if reason.contains("no longer holds")),
+        "{result:?}"
+    );
     // A copy of another source behind is no copy of `memory`: with `derived` behind, the put's revision is one that
-    // `memory` no longer holds. A run that lets a copy of any source excuse a superseded revision passes the stub.
+    // `memory` no longer holds, also beside the stub's report of `memory` as `stale`. A run that lets a copy of any
+    // source excuse a superseded revision passes the stub.
     let both = |_: usize| vec![capability("memory"), capability("derived")];
     let steps = format!(
         r#", {}, {{"store": {{"behind": {{"source": "derived"}}}}}}{correct}{find}"#,
@@ -2421,9 +2438,27 @@ fn a_result_of_memory_at_a_revision_its_memory_never_held_or_held_past_a_bound_f
     );
     let other = named(with_memory(&steps), "derived");
     assert_eq!(alone(&mut Stub::new(both), &other), CaseResult::Pass);
-    let mut at_put = Stub::new(both);
-    at_put.fault = Some(Fault::ResultsAtPut);
-    let result = alone(&mut at_put, &other);
+    let mut elsewhere = Stub::new(both);
+    elsewhere.fault = Some(Fault::LagElsewhere);
+    let result = alone(&mut elsewhere, &other);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(5), reason } if reason.contains("no longer holds")),
+        "{result:?}"
+    );
+    // Another source's `stale` excuses no result of `memory`: with a copy of `memory` behind, the stub answers from it
+    // and reports `memory` as `current` and `derived` as `stale`. A run that reads the freshness of any report passes it.
+    let lag = steps
+        .replace(
+            r#"{"behind": {"source": "derived"}}"#,
+            r#"{"behind": {"source": "memory"}}"#,
+        )
+        .replace(
+            r#"["memory"], "limit""#,
+            r#"["memory", "derived"], "limit""#,
+        );
+    let lag = named(with_memory(&lag), "memory").replace(r#""count": 1"#, r#""count": 2"#);
+    assert_eq!(alone(&mut Stub::new(both), &lag), CaseResult::Pass);
+    let result = alone(&mut elsewhere, &lag);
     assert!(
         matches!(&result, CaseResult::Fail { step: Some(5), reason } if reason.contains("no longer holds")),
         "{result:?}"

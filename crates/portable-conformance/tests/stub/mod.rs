@@ -161,6 +161,8 @@ pub enum Fault {
     CandidateRekeyed,
     /// Each result of a bounded or unbounded scan at the revision its row's put returned.
     ResultsAtPut,
+    /// `ResultsAtPut`, with the lag of the source behind on every other source's report in place of its own.
+    LagElsewhere,
 }
 
 pub struct Stub {
@@ -873,12 +875,13 @@ impl Stub {
         limit: usize,
         ranked: &mut Vec<(usize, usize, FindResult)>,
     ) -> Coverage {
-        let freshness =
-            if self.behind.as_deref() == Some(source) && !self.is(Fault::CurrentWhenBehind) {
-                Freshness::Stale
-            } else {
-                Freshness::Current
-            };
+        let lags = self.behind.as_deref() == Some(source) && !self.is(Fault::CurrentWhenBehind);
+        let elsewhere = self.is(Fault::LagElsewhere) && self.behind.is_some();
+        let freshness = if lags != elsewhere {
+            Freshness::Stale
+        } else {
+            Freshness::Current
+        };
         if terms.is_empty() {
             return Coverage::Complete { freshness };
         }
@@ -926,7 +929,7 @@ impl Stub {
                 let result = FindResult {
                     source: source.into(),
                     key: row.key.clone(),
-                    revision: if self.is(Fault::ResultsAtPut) {
+                    revision: if self.is(Fault::ResultsAtPut) || self.is(Fault::LagElsewhere) {
                         row.put_revision
                     } else {
                         row.revision + u64::from(ahead)
