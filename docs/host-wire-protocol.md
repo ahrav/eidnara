@@ -3876,10 +3876,15 @@ before them.
 Read at one snapshot (`as_of`) from the first page to the one that says
 `truncated: false`, each page sending the `next` of the page before it as
 `before`, the matching pages hold exactly the rows that the plain pages of that
-snapshot hold, that are decision objects of the domain `decisions_of`, and
-whose summary, a line feed and rationale, as the page serves them, hold a term
-of the query: the same JSON values in the same order, with equal `known_as_of`,
-and with equal `tip` where no commit lands between the reads. The equality is
+snapshot hold, that are decision objects of the domain `decisions_of`, and of
+which at least one of two texts holds a term of the query: the summary, a line
+feed and rationale, as the page serves them; or, where that rationale is a JSON
+object whose member `source` is the string `memory_capture`, what was said in
+it, which is its members `lead` and `quote`, each where it decodes as a string,
+joined by ` […] ` where both do, as `said` in
+`crates/portable-gateway/src/find.rs` reads them. The rows are the same JSON
+values in the same order, with equal `known_as_of`, and with equal `tip` where
+no commit lands between the reads. The equality is
 stated for a store whose decision rows its one writer wrote, which stand in
 commit order. A matching page answers `gated: false`.
 

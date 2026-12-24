@@ -7,7 +7,9 @@
 //! else `inferred`, as a build of release 1 labels a memory written through the daemon's commit.
 //! It differs from a real build where the contract is silent: its keys have another shape, its revisions
 //! start above 1 and skip numbers, and it answers `scan_bound` whenever a visible row lies past its scan bound,
-//! where the gateway answers `complete` for results it can vouch for at the bound. It serves no write of the
+//! where the gateway answers `complete` for results it can vouch for at the bound. And it answers and matches a
+//! rationale as the case states it, where the gateway answers and matches what was said in one that has the form of
+//! the product's capture's own record; no case of the release states one. It serves no write of the
 //! contract; `seed` is its test path, and nothing it holds outlives the process.
 
 use std::cmp::Reverse;
