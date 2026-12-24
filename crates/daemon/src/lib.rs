@@ -5359,8 +5359,9 @@ impl HandlerCore {
                 return loaded;
             }
         };
+        // No directory: the log keeps a line past the binding, and the client sent the root.
         reportln!(
-            "daemon: refused a route's open: the config and the root of {project_root:?} did not load within {bound:?}; that load began {:?} ago",
+            "daemon: refused a route's open: the config and the root of its project did not load within {bound:?}; that load began {:?} ago",
             began.elapsed()
         );
         None

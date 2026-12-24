@@ -341,16 +341,19 @@ async fn a_held_user_tier_refuses_an_open_at_the_bound_and_leaves_the_standing_r
         let [line] = refusals[..] else {
             panic!("one line for the refused open: {log}");
         };
-        // The line holds the root, the bound and the load's age, and nothing else.
-        let (root, age) = (line.split_once("/other\" did not load within 2s; that load began "))
+        // The line holds the bound and the load's age, and as every line of the log no byte of the project's directory, which the client sent.
+        let age = line
+            .strip_prefix(
+                "the config and the root of its project did not load within 2s; that load began ",
+            )
             .unwrap_or_else(|| panic!("{line}"));
-        assert!(root.starts_with("the config and the root of \"/"), "{line}");
+        assert!(!log.contains("harborzq"), "{log}");
         let age: f64 = age.strip_suffix("s ago").unwrap().parse().unwrap();
         assert!(age >= BOUND.as_secs_f64(), "{line}");
         return;
     }
     let (daemon, mut gate) = Gate::close(|root| root.is_none(), Some(BOUND)).await;
-    let opened = open(&daemon, 21, &project(&daemon, "other"));
+    let opened = open(&daemon, 21, &project(&daemon, "harborzq"));
     gate.reached().await;
     standing_route_is_served(&daemon).await;
     let took = refused(opened.await.unwrap());
