@@ -113,11 +113,11 @@ refuses a store at the prior baseline untouched (`:496`).
 | `every_standing_equals_the_claim_facts_of_its_claim_at_every_snapshot`, `standing_refusals_match_the_claim_facts_refusals` | `crates/kernel/tests/kernel_claim_standing.rs:111`, `:168` | the sweep's claim standing read equals the registry row, decision row, own admission row, and served standing of claim facts at every snapshot, and refuses as claim facts does | sweep | unaudited |
 
 Also: `contradiction_candidates_default_off_and_only_the_user_tier_enables_them`
-(`crates/daemon/src/config.rs:2961`) and
+(`crates/daemon/src/config.rs:3086`) and
 `the_daemon_level_flag_follows_the_user_tier_and_a_resolved_config_keeps_its_value`
-(`crates/daemon/src/config.rs:3179`),
+(`crates/daemon/src/config.rs:3304`),
 `a_route_keeps_the_candidate_flag_it_was_bound_with_and_health_reports_the_block`
-(`crates/daemon/src/lib.rs:21882`),
+(`crates/daemon/src/lib.rs:21945`),
 `the_candidate_block_is_sanitized_field_by_field_and_documented`
 (`crates/host-runtime/src/control.rs:2060`, the host's forwarding allowlist
 against `docs/host-wire-protocol.md`), and

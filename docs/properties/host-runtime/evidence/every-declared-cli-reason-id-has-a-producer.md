@@ -25,13 +25,13 @@ Seventeen have a Rust producer. `internal_error`, `no_data_dir`,
 `unsupported_platform` also at `:1557`. `insufficient_storage`,
 `native_payload_invalid`, and `unsupported_state_schema` come from
 `generation_failure` (`eidnara-host.rs:887-894`), with `native_payload_invalid` also at
-`:1613` and `:1616`. `native_payload_missing` is at `eidnara-host.rs:1721` and
-`:1739`; `startup_timeout` at `eidnara-host.rs:1308` and `:1445`;
-`incompatible_daemon` at `eidnara-host.rs:1164`, `:1377` and `:2121`;
+`:1613`, `:1616` and `:1628`. `native_payload_missing` is at `eidnara-host.rs:1733` and
+`:1751`; `startup_timeout` at `eidnara-host.rs:1308` and `:1445`;
+`incompatible_daemon` at `eidnara-host.rs:1164`, `:1377` and `:2145`;
 `not_running` at `eidnara-host.rs:1168`; `authentication_failed` at
-`crates/daemon/src/bin/eidnara-host.rs:2115`, `:2141`, `:2227`, `:2416`, `:2431` and in
+`crates/daemon/src/bin/eidnara-host.rs:2139`, `:2165`, `:2251`, `:2440`, `:2455` and in
 `crates/host-runtime/src/client.rs:3939`; `shutdown_timeout` in
-`client.rs:847-891` and `eidnara-host.rs:2268`; `harness_unavailable` in
+`client.rs:847-891` and `eidnara-host.rs:2292`; `harness_unavailable` in
 `crates/host-runtime/src/model_execution/mod.rs:262` and `:274`; `starting` and `stopping` are
 phase strings from `crates/host-runtime/src/lifecycle.rs:299` and `:307`.
 
@@ -127,7 +127,7 @@ A data root on a filesystem without `RENAME_EXCHANGE` - or an injected
 `EOPNOTSUPP` at `exchange_dirs` - plus a corrupt unprotected occupant at the
 digest name, asserting the emitted reason is not `native_payload_invalid`. Nothing
 constructs it. The one adjacent test,
-`remediation_mapping_matches_release_contract` (`eidnara-host.rs:2921-3022`), compares
+`remediation_mapping_matches_release_contract` (`eidnara-host.rs:2987-3088`), compares
 the table with the contract for each id the contract declares, and for the arms its
 own list names, and holds `harness_unavailable` to none; it says nothing about
 whether any id can be emitted.
@@ -138,7 +138,7 @@ whether any id can be emitted.
 
 - Sources examined: `release/host-release.json:94` onward, all 31 entries;
   a per-id grep of `crates/`; `eidnara-host.rs:155-195`, `:865-894`,
-  `:2921-3022`; `store_fs.rs:112-120`, `:53-79`; `generation.rs:111-116`, `:1307-1374`,
+  `:2987-3088`; `store_fs.rs:112-120`, `:53-79`; `generation.rs:111-116`, `:1307-1374`,
   `:1897-1900`;
   `packages/plugin/src/shared/host-lifecycle/paths.ts:178-196`, `:355-438`;
   `managed-policy.ts:658-664`; `policy.ts:841-847`.
