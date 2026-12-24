@@ -2044,12 +2044,14 @@ fn the_budgeted_scope_read_answers_as_the_unbudgeted_one_and_stops_at_its_deadli
 }
 
 /// A route's lists of scopes hold for as long as the store's newest scope is the same one, since a scope's row and
-/// its terms are written once, by `scope.rs`, in the commit that creates the scope. So no statement of the kernel's
-/// source outside test code updates, deletes or replaces a row of the two tables, or inserts one elsewhere, and
-/// neither name is handed to a function that writes a table it is given: a scope retired as a decision is would
-/// leave the lists as they were. The planted lines are each found, and are not found in a test module.
+/// its terms are written once, each by one insert of `scope.rs`, in the commit that creates the scope. So beside
+/// those two no statement of the kernel's source outside test code inserts, updates, deletes or replaces a row of
+/// the two tables, and neither name is handed to a function that writes a table it is given: a scope retired as a
+/// decision is would leave the lists as they were. The planted lines are each found, and are not found in a test
+/// module.
 #[test]
 fn no_kernel_source_changes_a_stored_scope() {
+    const TABLES: [&str; 2] = ["scopes", "scope_term"];
     let changes = |file: &str, source: &str| {
         let mut production = String::new();
         let mut rest = source;
@@ -2059,7 +2061,7 @@ fn no_kernel_source_changes_a_stored_scope() {
         }
         production += rest;
         let mut found = Vec::new();
-        for table in ["scopes", "scope_term"] {
+        for table in TABLES {
             // The name as a string of its own is an argument, and else a word of a statement.
             let text = production.replace(&format!("\"{table}\""), " ARGUMENT ");
             let words: Vec<&str> = text
@@ -2075,11 +2077,11 @@ fn no_kernel_source_changes_a_stored_scope() {
                             && !before.ends_with(&["require_optional_live", "tx"])
                     }
                     word if word == table => {
-                        ["UPDATE", "REPLACE", "IGNORE"].contains(before.last().unwrap_or(&""))
+                        ["UPDATE", "REPLACE", "IGNORE", "INTO"]
+                            .contains(before.last().unwrap_or(&""))
                             || before.ends_with(&["DELETE", "FROM"])
-                            || before.ends_with(&["REPLACE", "INTO"])
-                            || before.ends_with(&["INSERT", "INTO"]) && file != "scope.rs"
                     }
+                    "CONFLICT" => file == "scope.rs",
                     _ => false,
                 };
                 if changes {
@@ -2105,7 +2107,8 @@ fn no_kernel_source_changes_a_stored_scope() {
         }
     }
     assert!(files > 20, "{files} files read");
-    assert_eq!(found, Vec::<String>::new());
+    let inserts = TABLES.map(|table| format!("scope.rs: execute INSERT INTO {table}"));
+    assert_eq!(found, inserts);
     for planted in [
         "tx.execute(\"UPDATE scopes\n SET superseded_by=?1\", [id])",
         "tx.execute(\"DELETE FROM scope_term WHERE scope_id=?1\", [id])",

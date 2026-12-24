@@ -9181,7 +9181,7 @@ fn commit_scope(daemon: &Daemon, scope_id: &str, project: &str) {
 }
 
 /// Gives the scope `other` the bound project's value in place, as no writer of the kernel does: the store gains no
-/// scope, so a request finds the row under it exactly where it lists the scopes behind this change.
+/// scope, so a request finds the row under it only where it lists the scopes behind this change.
 fn name_the_bound_project(daemon: &Daemon) {
     let root = daemon.project.canonicalize().unwrap();
     let changed = core_connection(daemon).execute(
@@ -9225,6 +9225,10 @@ async fn a_routes_second_request_lists_no_scopes_and_one_behind_a_new_scope_does
     assert_eq!(found_on(&daemon, sibling).await, [true; 3]);
     assert_eq!(found_on(&daemon, daemon.route).await, [false; 3]);
     commit_scope(&daemon, "third", "c");
+    assert_eq!(found_on(&daemon, daemon.route).await, [true; 3]);
+    // A listing, and a statement that passes over the scope terms, now fail: each request reads by the kept lists.
+    let damage = "UPDATE scope_term SET operator='set',set_values=x'' WHERE scope_id='third'";
+    assert_eq!(core_connection(&daemon).execute(damage, []), Ok(1));
     assert_eq!(found_on(&daemon, daemon.route).await, [true; 3]);
     daemon.handler.shutdown().await.unwrap();
 }

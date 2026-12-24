@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "d1cdfb951543bdc5810f0eebbb54ca2b621794b4cce8f6e7399806c0c0e98aea";
+    "d638c73e7ac1e6b42d3a9037a1d1dfedb2a5488c77c6b58a531e6b2dc0ee4f0c";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -3641,14 +3641,13 @@ impl KernelStore {
                 crate::scope::check_scope_at(tx, own_scope, requested, Some(scope))?;
             }
             // A list that does not decode as text ids is judged scope by scope.
-            let ids = |scopes: &MatchingScopes| serde_json::from_slice::<Vec<String>>(&scopes.0);
+            let decoded = |scopes: &MatchingScopes| serde_json::from_slice(&scopes.0).ok();
             let matching_scope_ids: Option<BTreeSet<String>> =
                 match lists.at(tx, self.incarnation(), scope)? {
-                    Some(lists) => ids(&lists.matching).ok(),
+                    Some(lists) => decoded(&lists.matching),
                     None => (matching_scopes(tx, scope).map_err(map_sqlite)?)
-                        .and_then(|scopes| ids(&scopes).ok()),
-                }
-                .map(|scopes| scopes.into_iter().collect());
+                        .and_then(|scopes| decoded(&scopes)),
+                };
             let mut judge = ScopeJudge {
                 tx,
                 project,
@@ -4829,14 +4828,16 @@ fn matching_scopes(
     }
 }
 
-/// The most scopes a domain read lists. A store that holds more scopes whose decisions the scope prefilter can
-/// keep is read through the domain's index. A read pays for each listed scope in every statement that binds the
+/// The most scopes one list holds: that of a domain read, and each list of a [`ScopeListSlot`]. A store that holds
+/// more scopes whose decisions the scope prefilter can keep is read through the domain's index, and by the form
+/// that takes no list where a slot would hold it. A read pays for each listed scope in every statement that binds the
 /// list, which expands it and seeks by each id, and no count of the rule holds that cost: the bound does.
 const MOST_KEPT_SCOPES: i64 = 512;
 
-/// The scopes whose decisions the scope prefilter can keep under `scope`, for a domain read: the scopes that
-/// can match the term and the scopes with no term on its dimension, read from the scopes the store holds, where
-/// the schema's foreign key gives every decision that names a scope a row. `None` sends the read through the
+/// The scopes whose rows the scope prefilter can keep under `scope`, for a domain read and for the lists of a
+/// [`ScopeListSlot`]: the scopes that can match the term and the scopes with no term on its dimension, read from
+/// the scopes the store holds, where the schema's foreign key gives every decision or observation that names a scope
+/// a row. `None` leaves a slot without lists, and sends a domain read through the
 /// domain's index, whose statement keeps its own scans of the scope terms: where the store holds more than
 /// [`MOST_KEPT_SCOPES`] such scopes, which the listing finds at one more than that, where it stops, so the
 /// list it builds holds no more; and where the listing fails with a plain SQL error (a stored set it cannot
@@ -5538,15 +5539,19 @@ struct ScopeLists {
     kept: MatchingScopes,
 }
 
-/// Where the requests of one route keep the lists of scopes they read by, so that they pass over the store's scope
-/// terms once and again only behind a new scope. It starts empty, holds scope ids in memory alone, at most
-/// [`MOST_KEPT_SCOPES`] and [`MOST_KEPT_LIST_BYTES`] in each of its two lists, and is gone with its owner.
+/// Where the requests of one route keep the lists of scopes they read by, so that, where the lists fit, they pass
+/// over the store's scope terms once and again only behind a new scope. It starts empty, holds scope ids in memory
+/// alone, at most `MOST_KEPT_SCOPES` and `MOST_KEPT_LIST_BYTES` in each of its two lists, and is gone with its
+/// owner.
 #[derive(Debug, Default)]
 pub struct ScopeListSlot(Mutex<Option<Arc<ScopeLists>>>);
 
 impl ScopeListSlot {
+    /// Bytes one slot may retain: its two lists, and beside them what they are listed for.
+    pub const RETAINED_BYTES_BOUND: u64 = 2 * MOST_KEPT_LIST_BYTES as u64 + 512;
+
     /// The lists for `term` in the snapshot `tx` reads, of the history `incarnation`: the ones held where they are
-    /// of that history, newest scope and term, else listed anew and held. `None`, with the slot as it was, where
+    /// of that history, newest scope and term, else listed anew, and held unless the slot holds a newer scope's. `None`, with the slot as it was, where
     /// [`kept_scopes`] answers none or a list past [`MOST_KEPT_LIST_BYTES`]; a listing that fails or that the
     /// reader's budget stops leaves the slot as it was too.
     fn at(
@@ -8241,6 +8246,10 @@ mod tests {
             source_revision: 1,
             sensitivity: Sensitivity::Normal,
         })?;
+        admit(envelope, object)
+    }
+
+    fn admit(envelope: &mut crate::Envelope<'_>, object: &str) -> Result<(), KernelError> {
         envelope.record_admission(AdmissionRequest {
             candidate_id: None,
             subject_object_id: Some(object.to_string()),
@@ -8539,11 +8548,15 @@ mod tests {
         Ok(ids.iter().map(|id| (*id).to_string()).collect())
     }
 
-    /// Whether a scope that can match the project `one` holds `id`, by the lists of `slot`.
-    fn listed_scope_holds(store: &KernelStore, slot: &ScopeListSlot, id: &str) -> bool {
+    /// Whether a scope that can match the project `of` holds `id`, by the lists of `slot`.
+    fn listed_scope_holds(store: &KernelStore, slot: &ScopeListSlot, of: &str, id: &str) -> bool {
+        let term = ScopeTermFilter {
+            value: of,
+            ..PROJECT_ONE
+        };
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         let seek = |preview: &mut Preview<'_>| {
-            let scopes = preview.scopes_that_can_match(PROJECT_ONE, slot)?;
+            let scopes = preview.scopes_that_can_match(term, slot)?;
             scopes.expect("the slot holds lists").hold_object(id)
         };
         store.preview(deadline, seek).unwrap().1
@@ -8581,8 +8594,8 @@ mod tests {
         let found = |id: &str| {
             let own = by_ids(&store, &[id, "foreign"], Some(&slot));
             assert_eq!(own, served(&[id]));
-            assert!(listed_scope_holds(&store, &slot, id), "{id}");
-            assert!(!listed_scope_holds(&store, &slot, "foreign"));
+            assert!(listed_scope_holds(&store, &slot, "one", id), "{id}");
+            assert!(!listed_scope_holds(&store, &slot, "one", "foreign"));
             held(&slot).unwrap()
         };
         let first = found("own");
@@ -8605,8 +8618,7 @@ mod tests {
         let newest = found("newest");
         assert_eq!(own(&older), known);
         assert!(Arc::ptr_eq(&newest, &held(&slot).unwrap()));
-        // Another store of as many commits, whose scope of the project `one` has another id.
-        let slot = ScopeListSlot::default();
+        // Another store, of fewer commits, takes the slot, and a third of as many, whose scope has another id.
         let [here, there] = ["here", "there"].map(|scope_id| {
             let directory = tempfile::tempdir().unwrap();
             let store = KernelStore::open(directory.path()).unwrap();
@@ -8619,24 +8631,17 @@ mod tests {
             (directory, store)
         });
         assert_eq!(by_ids(&here.1, &["own"], Some(&slot)), served(&["own"]));
+        assert!(!Arc::ptr_eq(&newest, &held(&slot).unwrap()));
         assert_eq!(by_ids(&there.1, &["own"], Some(&slot)), served(&["own"]));
-        let term = ScopeTermFilter {
-            value: "two",
-            ..PROJECT_ONE
-        };
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-        let other_term = |preview: &mut Preview<'_>| {
-            let scopes = preview.scopes_that_can_match(term, &slot)?;
-            scopes.unwrap().hold_object("own")
-        };
-        assert!(!there.1.preview(deadline, other_term).unwrap().1);
+        assert!(!listed_scope_holds(&there.1, &slot, "two", "own"));
     }
 
     /// A read by ids that takes its scopes from a slot serves the rows it serves without: under the project's term
-    /// `one` the decision of the project's scope, of a set that names it, of no scope, of a scope with no term and
-    /// of one with a term on another dimension alone, and neither a decision of another project, nor one of a set
-    /// that leaves the project out, nor an id nobody wrote. So it does where the slot keeps no lists, with 513
-    /// scopes the term keeps; and where a stored set does not evaluate it fails as the read without a slot does.
+    /// `one` the decision and the observation of the project's scope, and the decision of a set that names it, of no
+    /// scope, of a scope with no term and of one with a term on another dimension alone, and neither a row of another
+    /// project, nor one of a set that leaves the project out, nor an id nobody wrote. So it does where the slot
+    /// keeps no lists, with 513 scopes the term keeps; and where a stored set does not evaluate it fails as the read
+    /// without a slot does.
     #[test]
     fn a_read_by_ids_from_a_slot_serves_the_rows_of_the_read_without_one() {
         let (directory, store) = store_of_two_scopes();
@@ -8659,10 +8664,13 @@ mod tests {
                 insert_scoped_decision(envelope, name, name)?;
             }
             insert_decision_under(envelope, "no-scope", None)?;
+            admit(envelope, "observed-own")?;
+            admit(envelope, "observed-foreign")?;
             Ok(String::new())
         });
         write.unwrap();
-        let asked = "own foreign bare branch set set-of-two no-scope nobody";
+        let asked =
+            "own foreign observed-own observed-foreign bare branch set set-of-two no-scope nobody";
         let asked: Vec<&str> = asked.split(' ').collect();
         let slot = ScopeListSlot::default();
         let read = || {
@@ -8670,7 +8678,7 @@ mod tests {
             assert_eq!(with, without);
             with
         };
-        let kept = served(&["bare", "branch", "no-scope", "own", "set"]);
+        let kept = served(&["bare", "branch", "no-scope", "observed-own", "own", "set"]);
         assert_eq!(read(), kept);
         assert!(held(&slot).is_some());
         // Four of the scopes are kept, and 509 more bring them past the bound.
