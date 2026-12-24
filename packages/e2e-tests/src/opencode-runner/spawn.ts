@@ -10,7 +10,7 @@ import { dirname, join, resolve } from "node:path";
 import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-paths";
 import { isSecretKey, keepsScalarValue } from "@eidnara/opencode/shared/redaction";
 import { FIXTURE_KEY } from "../mock-provider/server";
-import { waitForChildExit } from "../process-exit";
+import { SurvivingChildError, waitForChildExit } from "../process-exit";
 import {
     buildDirectHostFixture,
     detectRustModePrereqs,
@@ -90,6 +90,8 @@ export interface SpawnOptions {
      * caller runs its own host or none.
      */
     provisionHost?: boolean;
+    /** The plugin bundle OpenCode loads; the workspace's when absent. */
+    pluginEntry?: string;
     /** `projectEidnaraConfig` is written to `<workdir>/.eidnara/eidnara.jsonc` when set. */
     projectEidnaraConfig?: Record<string, unknown>;
     /**
@@ -180,7 +182,7 @@ export function userEidnaraConfigPath(env: IsolatedEnv): string {
  * The eidnara defaults use small thresholds so tests reach the transform's execute path quickly.
  */
 function writeConfigs(env: IsolatedEnv, mockProviderURL: string, opts: SpawnOptions): void {
-    const pluginSpec = `file://${pluginEntryPath()}`;
+    const pluginSpec = `file://${opts.pluginEntry ?? pluginEntryPath()}`;
     /** Every caller-supplied config channel is written to disk beside the others, and all three are `Record<string, unknown>` — an easy mix-up — so each is guarded rather than only the one an unauthenticated serve reads. */
     const extra = canonicalConfig(opts.openCodeConfigExtra, "openCodeConfigExtra") ?? {};
     const eidnaraConfig = canonicalConfig(opts.eidnaraConfig, "eidnaraConfig");
@@ -477,7 +479,7 @@ export async function stopChild(child: ChildProcess, timeoutMs = 3_000): Promise
     const exitedAfterKill = waitForChildExit(child, timeoutMs);
     child.kill("SIGKILL");
     if (!(await exitedAfterKill)) {
-        throw new Error("opencode did not exit after SIGKILL");
+        throw new SurvivingChildError("opencode did not exit after SIGKILL");
     }
 }
 
@@ -703,6 +705,7 @@ async function spawnOpencodeWithProvision(
         throw new Error(
             `opencode serve failed to start.\n--- stdout ---\n${stdoutBuf}\n--- stderr ---\n${stderrBuf}\n\n${String(error)}` +
                 (cleanupError === undefined ? "" : `\ncleanup failed: ${String(cleanupError)}`),
+            { cause: cleanupError },
         );
     }
 }

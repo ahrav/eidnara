@@ -17,6 +17,7 @@ import {
     PI_CLI,
     type PiIsolatedEnv,
     type PiRunnerOptions,
+    piCommandFile,
     writeConfigs,
 } from "./spawn";
 
@@ -422,7 +423,7 @@ export class PiRpcClient {
         const child = spawn(
             "node",
             [
-                PI_CLI,
+                this.options.asCommand ? piCommandFile() : PI_CLI,
                 "--mode",
                 "rpc",
                 "--no-extensions",

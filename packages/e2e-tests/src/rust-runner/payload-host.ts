@@ -207,6 +207,11 @@ export class PayloadHost implements HarnessHost {
         return host;
     }
 
+    /** The host of a data root on which a harness starts the daemon itself, from its own install. */
+    static startedByHarness(dataDir: string, payloadDir: string): PayloadHost {
+        return new PayloadHost(resolve(dataDir), resolve(payloadDir));
+    }
+
     async installSearchAdmission(): Promise<void> {
         const generator = await buildDaemonExample(SEARCH_ADMISSION_RECORDS);
         const out = mkdtempSync(join(tmpdir(), "eidnara-admission-"));

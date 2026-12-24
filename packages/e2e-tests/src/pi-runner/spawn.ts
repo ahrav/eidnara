@@ -17,6 +17,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { userEidnaraConfigPath } from "../opencode-runner/spawn";
+import { isSensitiveEnvKey } from "../secret-env-keys";
 
 export const REPO_ROOT = resolve(import.meta.dir, "../../../..");
 export const PI_PLUGIN_ROOT = join(REPO_ROOT, "packages/pi-plugin");
@@ -111,6 +112,13 @@ export const PI_PACKAGE_JSON = PI_RESOLUTION.packageJson;
 export const PI_CLI =
     PI_PACKAGE_JSON === null ? null : join(dirname(PI_PACKAGE_JSON), "dist/cli.js");
 
+/** The file that a user's `pi` command runs: the one the package's `bin` names. */
+export function piCommandFile(): string {
+    if (PI_PACKAGE_JSON === null) throw new Error("the pinned Pi is not installed");
+    const { bin } = JSON.parse(readFileSync(PI_PACKAGE_JSON, "utf8")) as { bin: { pi: string } };
+    return join(dirname(PI_PACKAGE_JSON), bin.pi);
+}
+
 export interface PiPrereqs {
     ok: boolean;
     skipReason?: string;
@@ -198,6 +206,11 @@ export interface PiRunnerOptions {
      * with the project trusted for the run (`--approve`); Pi otherwise starts with them off.
      */
     promptTemplates?: boolean;
+    /**
+     * Starts Pi as a user's `pi` command does ({@link piCommandFile}), and with none of this process's
+     * credentials, as the OpenCode runner passes none: a daemon is started and joined by both.
+     */
+    asCommand?: boolean;
     /**
      * `bedrock` makes `amazon-bedrock` the only credentialed provider: `models.json` points it at
      * `baseUrl` and `anthropic` at `anthropicSentinelUrl`, `model` is the default, and the child
@@ -334,7 +347,7 @@ const INHERITED_ROLE_MARKERS = new Set([
 
 export function childEnv(
     env: PiIsolatedEnv,
-    opts: Pick<PiRunnerOptions, "bedrock"> = {},
+    opts: Pick<PiRunnerOptions, "asCommand" | "bedrock"> = {},
 ): Record<string, string> {
     const result: Record<string, string> = {};
     for (const [key, value] of Object.entries(process.env)) {
@@ -342,6 +355,7 @@ export function childEnv(
         if (key === "NODE_ENV") continue;
         if (INHERITED_ROLE_MARKERS.has(key)) continue;
         if (opts.bedrock && key.startsWith("AWS_")) continue;
+        if (opts.asCommand && isSensitiveEnvKey(key)) continue;
         result[key] = value;
     }
     result.PI_CODING_AGENT_DIR = env.agentDir;

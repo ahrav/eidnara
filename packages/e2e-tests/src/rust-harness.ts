@@ -82,6 +82,13 @@ export interface RustTestHarnessOptions extends SharedHarnessOptions {
      * `create` rejects it beside `mockDefault`.
      */
     forward?: ForwardConfig;
+    /**
+     * The bundle of an installed plugin, which finds and starts its daemon itself: the user config
+     * names no connection file.
+     */
+    installedPluginEntry?: string;
+    /** The directories to run in; new ones when absent. */
+    env?: IsolatedEnv;
 }
 
 export interface SdkClient extends SdkClientCore {
@@ -241,6 +248,7 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
     private readonly serveAuth: ServeAuth | undefined;
     private readonly modelId: string;
     private readonly mockBaseURL: string;
+    private readonly installedPluginEntry: string | undefined;
 
     private constructor(args: {
         mock: MockProvider;
@@ -254,6 +262,7 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
         modelOutputLimit: number | undefined;
         serveAuth: ServeAuth | undefined;
         modelId: string;
+        installedPluginEntry: string | undefined;
     }) {
         this.mock = args.mock;
         this.mockBaseURL = args.mockBaseURL;
@@ -266,6 +275,7 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
         this.modelOutputLimit = args.modelOutputLimit;
         this.serveAuth = args.serveAuth;
         this.modelId = args.modelId;
+        this.installedPluginEntry = args.installedPluginEntry;
     }
 
     static detectPrereqs(): RustModePrereqs {
@@ -308,8 +318,13 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
         const serveAuth = options.forward ? newServeAuth() : undefined;
         if (!options.forward) mock.setDefault(options.mockDefault ?? DEFAULT_MOCK_RESPONSE);
 
-        const env = createIsolatedEnv();
-        const logPath = join(managedSubtreePath(env.dataDir), "eidnara-e2e.log");
+        const env = options.env ?? createIsolatedEnv();
+        // The daemon makes its own directory; a log there ahead of its first start would make it instead.
+        const logDir =
+            options.installedPluginEntry === undefined
+                ? managedSubtreePath(env.dataDir)
+                : env.cacheDir;
+        const logPath = join(logDir, "eidnara-e2e.log");
 
         let host: Host | undefined;
         let opencode: SpawnedOpencode;
@@ -350,6 +365,7 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
             modelOutputLimit,
             serveAuth,
             modelId,
+            installedPluginEntry: options.installedPluginEntry,
         });
     }
 
@@ -374,7 +390,9 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
             mockApiKey: args.mockApiKey,
             openCodeConfigExtra: args.options.openCodeConfigExtra,
             eidnaraConfig: args.options.eidnaraConfig,
-            userHostConnectionFile: args.connectionFile,
+            ...(args.options.installedPluginEntry === undefined
+                ? { userHostConnectionFile: args.connectionFile }
+                : { pluginEntry: args.options.installedPluginEntry, provisionHost: false }),
             extraEnv: { EIDNARA_LOG_PATH: args.logPath, ...(args.serveAuth?.env ?? {}) },
         });
     }
@@ -401,6 +419,7 @@ export class RustTestHarness<Host extends HarnessHost = HermeticHostStack> {
             options: {
                 modelContextLimit: this.modelContextLimit,
                 eidnaraConfig: opts.eidnaraConfig,
+                installedPluginEntry: this.installedPluginEntry,
             },
             modelOutputLimit: this.modelOutputLimit,
             serveAuth: this.serveAuth,
