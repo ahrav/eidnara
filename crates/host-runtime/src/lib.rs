@@ -96,6 +96,21 @@ pub use dispatch::stderr_line;
 pub fn redact_panics<T>(callback: impl FnOnce() -> T) -> T {
     panic_boundary::redact_sync(callback)
 }
+
+/// What `cell` holds, or what `start` started now. A refused start leaves the cell empty, so the next call starts
+/// again: a thread that the system does not give in one moment is asked for again behind it. Two first calls can each
+/// start; the cell keeps one value, and the other is dropped, so a thread that serves a queue ends with its sender.
+pub fn keep_started<T>(
+    cell: &std::sync::OnceLock<T>,
+    start: impl FnOnce() -> std::io::Result<T>,
+) -> std::io::Result<&T> {
+    if let Some(started) = cell.get() {
+        return Ok(started);
+    }
+    let started = start()?;
+    Ok(cell.get_or_init(|| started))
+}
+
 /// The version-2 body cap. Published so a consumer preparing an output can
 /// gate on the same value frame admission enforces, rather than restating it.
 pub use wire::MAX_FRAME_BODY_LEN;
@@ -123,8 +138,8 @@ pub(crate) fn cut_report(mut line: String) -> String {
 /// is dropped.
 ///
 /// A thread of its own writes the lines in their order, so the call returns ahead of the write. A line is dropped
-/// where its write fails, where 64 lines wait, where the process ends with it queued, and, for the life of the
-/// process, where that thread could not be started. A line longer than 64 KiB is cut there and says so. A line that
+/// where its write fails, where 64 lines wait, where the process ends with it queued, and where that thread does not
+/// run and cannot be started; the next line starts it again. A line longer than 64 KiB is cut there and says so. A line that
 /// another writer puts on standard error can stand ahead of a queued one.
 #[macro_export]
 macro_rules! reportln {
