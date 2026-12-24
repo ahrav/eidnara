@@ -462,9 +462,8 @@ fn a_foreign_scope_that_does_not_load_changes_no_entry_and_no_charge() {
 
 /// The lookup reads no registry row by the id of a key another project holds,
 /// as for a key nobody wrote; a lookup that reads the row and tests its scope
-/// afterwards reads one for each. `own`, and `aside` under a further scope
-/// that names the project, are each read once by the lookup without the memo
-/// and once by the one with it.
+/// afterwards reads one for each. `own`, and `aside` under a further scope of
+/// the project, are each read once without the memo and once with it.
 #[test]
 fn a_key_outside_the_project_is_answered_with_no_read_by_its_id() {
     let fixture = Fixture::new();
@@ -492,8 +491,9 @@ fn a_key_outside_the_project_is_answered_with_no_read_by_its_id() {
 /// first key that the project's own scope does not hold: with 20 further scopes
 /// of other projects in the store, a request for three such keys takes on the
 /// steps one for a single such key takes on, and a request for the project's
-/// own key takes on none. A key another project holds and a key nobody wrote,
-/// each asked alone, differ by at most a step in each of the two stages.
+/// own key takes on none, which a lookup that lists for each key or ahead of
+/// the own scope's seek fails. A key another project holds and a key nobody
+/// wrote, each asked alone, differ by at most a step in each of the two stages.
 #[test]
 fn a_request_lists_the_scopes_once_and_only_for_a_key_outside_the_own_scope() {
     let fixture = Fixture::new();
@@ -530,10 +530,7 @@ fn a_request_lists_the_scopes_once_and_only_for_a_key_outside_the_own_scope() {
     let many = requests.map(steps);
     let [own, nobody, foreign, together] = [0, 1, 2, 3].map(|at| many[at] - few[at]);
     assert_eq!(own, 0);
-    assert!(
-        nobody >= 20,
-        "the listing took on {nobody} steps for 20 scopes"
-    );
+    assert!(nobody >= 20, "{nobody} steps");
     assert_eq!([foreign, together], [nobody, nobody]);
     assert!(few[2].abs_diff(few[1]) <= 2, "{few:?}");
 }

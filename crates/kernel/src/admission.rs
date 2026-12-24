@@ -5482,7 +5482,7 @@ fn approval_validity<'a>(
 #[derive(Debug)]
 pub struct ScopeList(Option<MatchingScopes>);
 
-/// [`crate::envelope::UNDER_SCOPE_SQL`] for the scopes of the list bound as `?1`: one seek for each.
+/// [`crate::envelope::UNDER_SCOPE_SQL`] for the scopes of the list bound as `?1`: at most one seek for each.
 const UNDER_LISTED_SCOPES_SQL: [&str; 2] = [
     "SELECT 1 FROM json_each(?1) s CROSS JOIN decisions d INDEXED BY idx_decisions_scope_fk
       WHERE d.scope_id=s.value AND d.rowid=?2 LIMIT 1",
@@ -5510,7 +5510,7 @@ impl crate::Envelope<'_> {
         }
     }
 
-    /// [`Self::scope_holds_object`] for the scopes of `scopes`, with one seek in each table for each of them:
+    /// [`Self::scope_holds_object`] for the scopes of `scopes`, with at most one seek in each table for each of them:
     /// an id that a scope outside the list holds and an id nobody wrote run the same seeks, but for finding the
     /// held id's own index entry. `scopes` is a list this snapshot answered: a scope written since is not sought.
     /// `None` where it holds no list.
@@ -8354,6 +8354,7 @@ mod tests {
     /// the row, as `WHERE object_id=?1 AND scope_id=?2` does, fails here: its step names no covering index.
     #[test]
     fn the_seeks_of_a_held_object_open_no_table() {
+        use crate::envelope::{ROW_ID_SQL, UNDER_SCOPE_SQL};
         let (_directory, store) = store_of_two_scopes();
         let plan = |sql: &str, params: &[&dyn rusqlite::ToSql]| {
             store
@@ -8375,16 +8376,13 @@ mod tests {
                 )
             };
             assert_eq!(
-                plan(crate::envelope::ROW_ID_SQL[index], &[&"own"]),
+                plan(ROW_ID_SQL[index], &[&"own"]),
                 [format!(
                     "SEARCH {table} USING COVERING INDEX sqlite_autoindex_{table}_2 (object_id=?)"
                 )]
             );
             assert_eq!(
-                plan(
-                    crate::envelope::UNDER_SCOPE_SQL[index],
-                    &[&"scope-one", &1_i64]
-                ),
+                plan(UNDER_SCOPE_SQL[index], &[&"scope-one", &1_i64]),
                 [under(table)]
             );
             let listed = plan(

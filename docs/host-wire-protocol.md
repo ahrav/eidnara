@@ -3801,10 +3801,15 @@ row total: at most two reads by the head's id for each entry whose walks reach
 their ends, the entry that passes the byte cap among them, which then answers
 `unresolved`. Where the loader refuses a labeled head's own latest admission
 under another policy revision or a class word this build does not know, the
-entry carries `disputed`, above, and the request goes on. Every other Kernel
-read that fails, on any id, fails the request, a stored value of that
-admission that does not decode among them: the answer is that failure's state
-alone, with no `chains` member.
+entry carries `disputed`, above, and the request goes on. One other Kernel
+read can fail and the request go on: to settle an id that the project's own
+scope does not hold, the route lists, once a request, the scopes whose project
+term can name the bound project, and seeks the id under them; where a stored
+set that the listing tests is no JSON text that SQLite can parse, or the
+listing passes SQLite's length limit, the route reads each such id's row
+without that seek. Every other failure of a Kernel read, on any id, fails the
+request, a stored value of that admission that does not decode among them: the
+answer is that failure's state alone, with no `chains` member.
 
 ### 7.13 `kernel.read` matching pages
 
