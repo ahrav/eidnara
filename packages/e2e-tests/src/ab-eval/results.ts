@@ -16,7 +16,15 @@ export function readJsonl<T>(path: string): T[] {
     return out;
 }
 
+/**
+ * USD per million tokens of Claude Opus 5.6 and 5.5 through the global inference profile in the AWS price list of
+ * 2026-12-22. `cacheWrite` is the five-minute rate, and a call record holds one total for every cache write.
+ */
+export const PRICE = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
+
 export interface RunResults<Turn, Call> {
+    /** The model the run was configured with, or null for a run directory that names none. */
+    model: string | null;
     /** The arms the run was asked for, sorted. */
     arms: string[];
     turnsByArm: Map<string, Turn[]>;
@@ -31,6 +39,7 @@ export interface RunResults<Turn, Call> {
 export function loadRun<Turn, Call>(out: string): RunResults<Turn, Call> {
     const options = JSON.parse(readFileSync(join(out, "options.json"), "utf8")) as {
         arms: string[];
+        model?: string;
     };
     const world = JSON.parse(readFileSync(join(out, "world.json"), "utf8")) as {
         sessions: { turns: unknown[] }[];
@@ -52,5 +61,5 @@ export function loadRun<Turn, Call>(out: string): RunResults<Turn, Call> {
         }
     }
     if (incomplete.length > 0) throw new Error(`${out}: incomplete arms: ${incomplete.join("; ")}`);
-    return { arms, turnsByArm, callsByArm };
+    return { model: options.model ?? null, arms, turnsByArm, callsByArm };
 }

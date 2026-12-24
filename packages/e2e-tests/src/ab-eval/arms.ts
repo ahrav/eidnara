@@ -27,6 +27,7 @@ import { isSensitiveEnvKey } from "../secret-env-keys";
 import { StillRunningError, settleWithin } from "./deadline";
 import { BedrockGateway, type CallRecord, type TurnScope } from "./gateway";
 import { running, stopOwnedTree } from "./procs";
+import { PRICE } from "./results";
 import {
     ensureSandboxScript,
     nodeRoot,
@@ -61,7 +62,7 @@ export interface ArmSpec {
 
 /**
  * The `on` arms strip the temperature from every Eidnara model call at the gateway; `pi-onraw`
- * forwards those calls as the plugin builds them.
+ * forwards those calls as the daemon sends them.
  */
 const ARM_SPECS: Record<string, Omit<ArmSpec, "name">> = {
     "pi-off": { harness: "pi", eidnara: false, stripClosureTemperature: false },
@@ -378,7 +379,7 @@ export class PiArm extends Arm {
                             input: ["text"],
                             contextWindow: CONTEXT_LIMIT,
                             maxTokens: 8192,
-                            cost: { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
+                            cost: PRICE,
                         },
                     ],
                 },
@@ -592,6 +593,9 @@ export class OpencodeArm extends Arm {
                 : {}),
             extraEnv: {
                 ...DUMMY_AWS,
+                // The pinned OpenCode's catalog is older than MODEL. A refresh in the background would
+                // change the model's reasoning settings between sessions.
+                OPENCODE_DISABLE_MODELS_FETCH: "1",
                 HOME: join(this.ctx.root, "home"),
                 XDG_STATE_HOME: join(this.ctx.root, "home/state"),
                 EIDNARA_LOG_PATH: join(this.ctx.root, "eidnara.log"),

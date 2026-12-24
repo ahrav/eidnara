@@ -7,11 +7,17 @@ import { join } from "node:path";
 const SWEEP = join(import.meta.dir, "eval-ab-sweep.ts");
 
 /** A run directory with one arm; `turns` is the arm's turns.jsonl text, `done` whether the arm finished. */
-function runDir(turns: string, options: { done?: boolean; expected?: number } = {}): string {
+function runDir(
+    turns: string,
+    options: { done?: boolean; expected?: number; model?: string } = {},
+): string {
     const root = mkdtempSync(join(tmpdir(), "ab-eval-sweep-"));
     const arm = join(root, "results/pi-off");
     mkdirSync(arm, { recursive: true });
-    writeFileSync(join(root, "options.json"), JSON.stringify({ arms: ["pi-off"] }));
+    writeFileSync(
+        join(root, "options.json"),
+        JSON.stringify({ arms: ["pi-off"], model: options.model }),
+    );
     writeFileSync(
         join(root, "world.json"),
         JSON.stringify({
@@ -23,8 +29,8 @@ function runDir(turns: string, options: { done?: boolean; expected?: number } = 
     return root;
 }
 
-const sweep = (root: string) =>
-    spawnSync(process.execPath, [SWEEP, root], { encoding: "utf8", timeout: 60_000 });
+const sweep = (...roots: string[]) =>
+    spawnSync(process.execPath, [SWEEP, ...roots], { encoding: "utf8", timeout: 60_000 });
 
 const probe = JSON.stringify({
     kind: "probe",
@@ -61,9 +67,30 @@ describe("eval-ab-sweep", () => {
             const cells = (row as string).split("|").map((c) => c.trim());
             const column = (name: string) => cells[names.indexOf(name)];
             expect(column("repo")).toBe("1/1");
-            expect(column("est $")).toBe("0.05");
+            expect(column("est $")).toBe("0.04");
         } finally {
             rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it("names each run's model, and a run that records none as unrecorded", () => {
+        const roots = [
+            runDir(`${probe}\n`, { model: "made/model-a" }),
+            runDir(`${probe}\n`, { model: "made/model-b" }),
+            runDir(`${probe}\n`),
+        ];
+        try {
+            const result = sweep(...roots);
+            expect(result.status).toBe(0);
+            const rows = result.stdout.trim().split("\n");
+            const at = (rows[0] as string).split("|").findIndex((c) => c.trim() === "model");
+            expect(rows.slice(2).map((row) => row.split("|")[at]?.trim())).toEqual([
+                "made/model-a",
+                "made/model-b",
+                "unrecorded",
+            ]);
+        } finally {
+            for (const root of roots) rmSync(root, { recursive: true, force: true });
         }
     });
 
