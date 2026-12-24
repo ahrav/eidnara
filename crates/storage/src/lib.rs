@@ -2060,7 +2060,23 @@ mod sqlite_backend {
             use std::os::unix::fs::DirBuilderExt;
             builder.mode(0o700);
         }
+        // The directories this open makes, the store's own first. A name stands behind a power cut once
+        // the directory that holds it is synced, and a later sync of a file below it does not promise that.
+        let made: Vec<PathBuf> = parent
+            .ancestors()
+            .take_while(|path| !path.as_os_str().is_empty() && !path.exists())
+            .map(Path::to_path_buf)
+            .collect();
         builder.create(&parent).map_err(StoreError::Io)?;
+        for directory in made.iter().rev() {
+            let holder = directory
+                .parent()
+                .filter(|holder| !holder.as_os_str().is_empty())
+                .unwrap_or(Path::new("."));
+            std::fs::File::open(holder)
+                .and_then(|holder| holder.sync_all())
+                .map_err(StoreError::Io)?;
+        }
 
         refuse_unfit_store_files(Path::new(&path))?;
         let db_file_name = Path::new(&path)

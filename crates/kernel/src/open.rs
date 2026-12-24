@@ -1375,6 +1375,12 @@ pub(super) fn suffix_path(path: &Path, suffix: &str) -> PathBuf {
 /// the live path by value. The returned descriptor is the directory whose mode
 /// was set, so the caller can hold that directory rather than reopen the name.
 fn prepare_root(root: &Path) -> Result<(PathBuf, File), KernelError> {
+    // The directories this call makes, the root first. A name stands behind a power cut once the directory that
+    // holds it is synced, and a later sync of a file below it does not promise that.
+    let made: Vec<&Path> = root
+        .ancestors()
+        .take_while(|path| !path.as_os_str().is_empty() && !path.exists())
+        .collect();
     // Only the ancestors are created here. `create_dir_all` would create the
     // root itself under the process umask, and the owner-only creation in
     // `prepare_private_dir` would then find it already present.
@@ -1382,6 +1388,15 @@ fn prepare_root(root: &Path) -> Result<(PathBuf, File), KernelError> {
         fs::create_dir_all(parent).map_err(|_| KernelError::Io)?;
     }
     let directory = prepare_private_dir(root)?;
+    for path in made.iter().rev() {
+        let holder = path
+            .parent()
+            .filter(|holder| !holder.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        File::open(holder)
+            .and_then(|holder| holder.sync_all())
+            .map_err(|_| KernelError::Io)?;
+    }
     let canonical = fs::canonicalize(root).map_err(|_| KernelError::Io)?;
     Ok((canonical, directory))
 }
