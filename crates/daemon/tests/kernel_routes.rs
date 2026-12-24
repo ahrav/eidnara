@@ -9650,12 +9650,13 @@ impl Daemon {
     }
 }
 
-/// The members of the forms of `kernel.read`: plain, at a snapshot of a surface the gateway does not read, gated, by
-/// ids and matching.
-fn memory_read_forms() -> [Value; 5] {
+/// The members of the forms of `kernel.read`: plain, at a snapshot of a surface the gateway does not read, at a
+/// snapshot above any tip, which the store alone judges, gated, by ids and matching.
+fn memory_read_forms() -> [Value; 6] {
     [
         json!({}),
         json!({"as_of": 1, "surface": "auto_inject"}),
+        json!({"as_of": 1_000_000}),
         json!({"gated": true}),
         json!({"object_ids": ["decision-object-1"]}),
         json!({"matching": "decision", "decisions_of": DOMAIN}),
