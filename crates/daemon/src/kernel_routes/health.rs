@@ -305,8 +305,9 @@ impl KernelOpenCoordinator {
 
 /// `store` with the daemon as its observer: the log gets a line at the first intent commit refused for storage and one
 /// at the first that lands behind it. The writer's thread is started here, ahead of any commit, and the writer behind
-/// [`host_runtime::reportln`] drops a line that the log refuses, so a commit waits for no thread and no log. A latch
-/// that the same call sets behind the commit's end, at the cleanup of a refused ingest, comes too late for the first line.
+/// [`host_runtime::reportln`] drops a line that the log refuses, so a commit waits for no log, and for that thread's
+/// start only where the start here is refused. A latch that the same call sets behind the commit's end, at the cleanup
+/// of a refused ingest, comes too late for the first line.
 pub(super) fn observed(store: KernelStore) -> KernelStore {
     host_runtime::start_stderr_writer();
     store.observe_refused_commits(|transition, latched| {
