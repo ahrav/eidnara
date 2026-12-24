@@ -34935,7 +34935,7 @@ mod tests {
         );
     }
 
-    /// Beside a lookup for a session whose row names a project whose file system does not answer, the store serves every other caller: a note call for a session with no cache state, a note call for a session proven in this process and a transform's start each answer inside 8 s, and four note calls on a runtime of four threads, the daemon's count, leave it a thread for a task that asks no store. The hold is 30 s on each link read of the second project's root, which `strace` delays at the call's entry and records there; the held session's own call stays held until the test ends strace, and is then refused as lineage on another root. The calls run on threads of the test's own, so that one held on its thread holds no other.
+    /// Beside a lookup for a session whose row names a project whose file system does not answer, the store serves every other caller: a note call for a session with no cache state, a note call for a session proven in this process and a transform's start each answer inside 8 s, and four note calls on a runtime of four threads, the daemon's count, leave it a thread for a task that asks no store. A note call for a session whose proof the store alone holds, which asks for its session's rows as the held call does, begins with the first three and answers inside 8 s as well; it is judged behind the other checks. The hold is 30 s on each link read of the second project's root, which `strace` delays at the call's entry and records there; the held session's own call stays held until the test ends strace, and is then refused as lineage on another root. The calls run on threads of the test's own, so that one held on its thread holds no other.
     #[cfg(target_os = "linux")]
     #[ignore = "needs strace and leave to attach to this process, which the CI does not set up: cargo test --locked -p daemon --all-features --lib -- --ignored a_lookup_held_on_a_second_project_keeps_the_store_from_no_other_caller --nocapture"]
     #[test]
@@ -34950,6 +34950,8 @@ mod tests {
             (TRANSFORM, 11),
         ];
         const ON_FOUR_THREADS: std::ops::Range<u16> = 12..16;
+        const STORED: u16 = ON_FOUR_THREADS.end;
+        const PROVEN_BY_THE_STORE: &str = "a note call for a session proven by the store alone";
         fn on_this_thread<F: Future>(call: F) -> F::Output {
             tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -34971,13 +34973,21 @@ mod tests {
         let project = dir.path().join("healthy-project");
         std::fs::create_dir_all(&project).unwrap();
         bind_ses(&handler, 8, &project);
-        for channel in 9..ON_FOUR_THREADS.end {
+        let bind = |channel: u16| {
             let session = format!("ses-{channel}");
             let root = project.to_str().unwrap();
             let binding = binding_with_harness(root, OPENCODE_HARNESS, &session);
             handler.bind_route(test_route(channel), binding);
-        }
+        };
+        (9..=STORED).for_each(&bind);
         on_this_thread(pass(&handler, 9));
+        // The close of this session's route leaves the proof of its pass to the store, as the held session's is.
+        let (stored_session, healthy) = (format!("ses-{STORED}"), canonical_root(&project));
+        on_this_thread(pass(&handler, STORED));
+        assert!(handler.module_knows_transform_session(&stored_session, &healthy));
+        handler.unbind_route(test_route(STORED));
+        assert!(!handler.module_knows_transform_session(&stored_session, &healthy));
+        bind(STORED);
         let handler = Arc::new(handler);
 
         let delay = HOLD.as_micros();
@@ -35013,6 +35023,13 @@ mod tests {
                 let _ = answers.send((name, served, began.elapsed()));
             });
         }
+        // This call asks the store for its session's rows, as the held call does. It begins with the others and is judged behind them.
+        let (proof, proven) = mpsc::channel();
+        let asking = Arc::clone(&handler);
+        std::thread::spawn(move || {
+            let served = on_this_thread(note(&asking, STORED));
+            proof.send((served, began.elapsed()))
+        });
         let mut waiting = BESIDE.map(|(name, _)| name).to_vec();
         while !waiting.is_empty()
             && let Ok((name, served, took)) =
@@ -35055,6 +35072,19 @@ mod tests {
         for call in calls {
             assert!(!tool_is_error(four.block_on(call).unwrap()));
         }
+        let (served, took) = proven
+            .recv_timeout(OWED.saturating_sub(began.elapsed()))
+            .unwrap_or_else(|error| {
+                panic!(
+                    "beside a lookup held on a second project: no answer in {OWED:?} from \
+                     {PROVEN_BY_THE_STORE}: {error}"
+                )
+            });
+        println!("{PROVEN_BY_THE_STORE} answered in {took:?}");
+        assert!(took <= OWED, "{PROVEN_BY_THE_STORE} answered in {took:?}");
+        assert!(!tool_is_error(served));
+        // The store's answer alone gives this process the proof again.
+        assert!(handler.module_knows_transform_session(&stored_session, &healthy));
         assert!(!held.is_finished(), "the lookup on {at} ended");
         assert!(asked.elapsed() < HOLD, "its first link read may have ended");
         drop(strace);
