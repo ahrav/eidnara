@@ -157,7 +157,8 @@ kernel interrupt. Each of the work's waits for a pooled reader polls that
 interrupt, and so do the statements of the reads on the kernel's limited reader:
 the tip, a page's chunks, a read by ids, scope terms, the decision payload sizes
 and the decisions, the gate's outbox lag and the lookup. The daemon's
-[`kernel_routes::blocking`][daemon-blocking] is a bare `spawn_blocking` whose
+[`kernel_routes::blocking`][daemon-blocking] spawns on the process tracker
+`STORE_JOBS`, which the daemon's shutdown waits for, and its
 `JoinError` maps to an unavailable store; it enters neither ledger and raises
 no redaction guard, and on the tree of pull request #1376 its 24 call sites in 11 files
 (`commit.rs`, `egress.rs`, `eligibility.rs` and `ingest.rs` of the kernel
@@ -218,10 +219,10 @@ exclusion.
 [cancel-join]: ../../../../crates/host-runtime/src/dispatch.rs#L1194
 [close-gate-live]: ../../../../crates/host-runtime/src/dispatch.rs#L1466-L1649
 [close-fallback]: ../../../../crates/host-runtime/src/dispatch.rs#L1524-L1592
-[daemon-blocking]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L514-L520
-[read-unit]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L537-L562
+[daemon-blocking]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L523-L534
+[read-unit]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L551-L576
 [ingest-detached]: ../../../../crates/daemon/src/kernel_routes/ingest.rs#L809-L812
-[t-hold]: ../../../../crates/host-runtime/tests/support/mod.rs#L653-L701
+[t-hold]: ../../../../crates/host-runtime/tests/support/mod.rs#L660-L708
 [t-cancel]: ../../../../crates/host-runtime/tests/dispatch.rs#L748-L800
 [t-close]: ../../../../crates/host-runtime/tests/dispatch.rs#L804-L836
 [t-detached]: ../../../../crates/host-runtime/tests/dispatch.rs#L840-L868
