@@ -23,8 +23,10 @@ interface NotificationSocketOptions {
     /** The socket re-reads the active session ID to follow session switches. */
     getSessionId: () => string | null;
     /** The callback returns `true` only after the notification is fully consumed and can be acknowledged.
-     * Dialog handlers await, so `onNotification` may return a Promise. */
+     * The status dialog loads what it shows, so `onNotification` may return a Promise. */
     onNotification: (notification: SocketNotification) => boolean | Promise<boolean>;
+    /** True while a dialog is open. An answer is not shown then, since it would take the place of what the user is at. */
+    isDialogOpen?: () => boolean;
     /** Runs on every socket open, so RPC-backed preferences can be (re)loaded once the server is reachable.
      * Notifications from that connection, the hello backlog included, are handled only after the returned promise settles. */
     onConnected?: () => void | Promise<void>;
@@ -48,6 +50,10 @@ let sessionWatchTimer: ReturnType<typeof setInterval> | undefined;
 let reconnectAttempt = 0;
 let closed = false;
 let helloedSession: string | null = null;
+/** A frame of this terminal's session was not shown, for its route or an open dialog. A hello brings an answer again. */
+let declined = false;
+/** Counts the stops, so that what a handler showed before one is not remembered behind it. */
+let stops = 0;
 let opts: NotificationSocketOptions | null = null;
 let activeToken: string | null = null;
 /* */
@@ -99,6 +105,8 @@ export function startNotificationSocket(options: NotificationSocketOptions): voi
 /* */
 export function stopNotificationSocket(): void {
     closed = true;
+    stops += 1;
+    declined = false;
     nextAttemptId += 1;
     inFlightAttemptId = null;
     if (reconnectTimer) {
@@ -127,7 +135,7 @@ export function stopNotificationSocket(): void {
     handledNotificationIdOrder.length = 0;
     legacyUnconsumedIdsByCursor.clear();
     legacyConsumedIdsByCursor.clear();
-    // The chain is kept: a handler still awaiting a dialog must finish before a replacement socket's handler opens another one. Its later generation checks stop only the acknowledgement.
+    // The chain is kept: a handler still at work must finish before a replacement socket's handler opens a dialog. Its later generation checks stop only the acknowledgement.
 }
 
 function scheduleReconnect(): void {
@@ -230,6 +238,7 @@ async function connect(): Promise<void> {
 function sendHello(ws: WebSocket, token: string | null): void {
     const sessionId = opts?.getSessionId() ?? undefined;
     helloedSession = sessionId ?? null;
+    declined = false;
     ws.send(
         JSON.stringify({
             type: "hello",
@@ -303,10 +312,17 @@ function queueNotification(ws: WebSocket, notification: SocketNotification): voi
     const deliveryInstanceId = activeInstanceId ?? LEGACY_INSTANCE_ID;
     const deliveryMode = notificationProtocolMode;
     if (deliveryMode === null) return;
-    // A single promise chain prevents dialog actions from replacing each other's UI while either handler awaits user input.
+    // A single promise chain lets each handler see whether the one before it opened a dialog.
     notificationHandlingChain = notificationHandlingChain
         .then(() => handleNotification(ws, notification, deliveryInstanceId, deliveryMode))
         .catch(() => {});
+}
+
+/** Whether the terminal shows another session than the frame's, or a dialog that an answer would replace. */
+function cannotShow({ sessionId, payload }: SocketNotification): boolean {
+    if (sessionId === undefined) return false;
+    if (sessionId !== (opts?.getSessionId() ?? null)) return true;
+    return payload?.answer === true && opts?.isDialogOpen?.() === true;
 }
 
 async function handleNotification(
@@ -326,7 +342,10 @@ async function handleNotification(
     // Client-side session filtering uses the session active at delivery time.
     // Global notifications bypass session filtering.
     const active = opts?.getSessionId() ?? null;
-    if (notification.sessionId !== undefined && notification.sessionId !== active) return;
+    if (notification.sessionId !== undefined && notification.sessionId !== active) {
+        declined = true;
+        return;
+    }
 
     if (deliveryMode === "legacy") markLegacyUnconsumed(notification);
     if (handledNotificationIds.has(notificationDedupKey(notification.id, deliveryInstanceId))) {
@@ -335,13 +354,24 @@ async function handleNotification(
         return;
     }
 
+    if (cannotShow(notification)) {
+        declined = true;
+        return;
+    }
+
+    const startedAt = stops;
     let consumed = false;
     try {
         consumed = await Promise.resolve(opts?.onNotification(notification) ?? false);
     } catch {
         consumed = false;
     }
-    // A dispose, reconnect, or epoch correction while a dialog awaits invalidates the notification delivery.
+    // What was shown stays shown when the socket went down meanwhile: its replacement gets the frame
+    // again and acknowledges it without a second look.
+    if (consumed && stops === startedAt && activeInstanceId === deliveryInstanceId) {
+        rememberHandledId(notification.id, deliveryInstanceId);
+    }
+    // A dispose, reconnect, or epoch correction while a handler awaits invalidates the notification delivery.
     if (
         socket !== ws ||
         getRpcGeneration() !== connectGeneration ||
@@ -350,8 +380,8 @@ async function handleNotification(
     ) {
         return;
     }
+    if (!consumed && cannotShow(notification)) declined = true;
     if (consumed) {
-        rememberHandledId(notification.id, deliveryInstanceId);
         if (deliveryMode === "legacy") {
             markLegacyConsumed(notification);
         } else {
@@ -484,6 +514,7 @@ function watchSession(): void {
     }
     if (socket.readyState !== WebSocket.OPEN) return;
     const current = opts?.getSessionId() ?? null;
-    if (current === helloedSession) return;
+    const again = declined && opts?.isDialogOpen?.() !== true;
+    if (current === helloedSession && !again) return;
     sendHello(socket, activeToken);
 }

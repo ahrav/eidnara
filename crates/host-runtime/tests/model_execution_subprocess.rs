@@ -18,11 +18,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use host_runtime::CancellationToken;
 use host_runtime::harness_closure::{
     ClosureCandidate, ClosureManifest, ClosureNode, DESCRIPTOR_PATHS_ARE_FILE_LIKE,
     HarnessClosureStore, NodeKind,
 };
+use host_runtime::model_execution::ModelExecutionComponent;
 use host_runtime::model_execution::aws_profile::{AdmissionError, GraphIdentity, RootIdentity};
 use host_runtime::model_execution::aws_refresh::{
     AwsDispatch, EXPIRY_SKEW, OwnerClock, Refresh, RefreshFuture, RefreshRequest, SourceOwner,
@@ -54,6 +54,7 @@ use host_runtime::model_execution::subprocess::{
     CleanupFailure, EnvSnapshot, PrivateDir, SubprocessLimits, merge_cleanup,
 };
 use host_runtime::model_execution::supervisor::{SessionKey, Supervisor};
+use host_runtime::{CancellationToken, CompositeComponent};
 use sha2::{Digest, Sha256};
 
 const FIXTURE_MODE_ENV: &str = "EIDNARA_MODEL_EXECUTION_FIXTURE_MODE";
@@ -65,6 +66,8 @@ const BEHAVIOR_ENV: &str = "EIDNARA_FIXTURE_BEHAVIOR";
 const RETRY_PAUSE_MS_ENV: &str = "EIDNARA_FIXTURE_RETRY_PAUSE_MS";
 const RETRY_ANNOUNCE_MS_ENV: &str = "EIDNARA_FIXTURE_RETRY_ANNOUNCE_MS";
 const SECRET_ENV: &str = "EIDNARA_FIXTURE_SECRET";
+/// The error text with which the fixture answers a request that carries a temperature.
+const REFUSAL_ENV: &str = "EIDNARA_FIXTURE_REFUSAL";
 const SABOTAGE_ENV: &str = "EIDNARA_FIXTURE_SABOTAGE_CLEANUP";
 const SABOTAGE_RECORD_ENV: &str = "EIDNARA_FIXTURE_SABOTAGE_RECORD";
 const GROUP_PID_ENV: &str = "EIDNARA_FIXTURE_GROUP_PID";
@@ -173,6 +176,14 @@ fn main() {
         (
             "pi_rejected_temperature_retries_without_temperature",
             pi_rejected_temperature_retries_without_temperature,
+        ),
+        (
+            "pi_error_that_only_names_the_temperature_ends_after_one_retry",
+            pi_error_that_only_names_the_temperature_ends_after_one_retry,
+        ),
+        (
+            "pi_other_errors_get_no_request_without_the_temperature",
+            pi_other_errors_get_no_request_without_the_temperature,
         ),
         (
             "pi_remembered_alias_refusal_keeps_temperature_for_canonical_provider",
@@ -398,6 +409,10 @@ fn main() {
             "a_day_of_rotations_and_an_external_login_reuses_one_adapter_and_owner",
             a_day_of_rotations_and_an_external_login_reuses_one_adapter_and_owner,
         ),
+        (
+            "a_first_run_in_a_moment_with_no_new_thread_fails_and_later_runs_complete",
+            a_first_run_in_a_moment_with_no_new_thread_fails_and_later_runs_complete,
+        ),
     ];
     // cargo-nextest requires each `--list --format terse` output line to end in `: test`.
     // It lists ignored tests with a second `--ignored` call; this suite has none, and a
@@ -491,6 +506,16 @@ mod fixture {
             "harness" => harness(),
             "grandchild" => grandchild(),
             "record_group" => record_group(),
+            "thread_shortage" => {
+                // The child's own bound, past its three runs' time limits: its parent waits for its end.
+                std::thread::spawn(|| {
+                    std::thread::sleep(Duration::from_secs(120));
+                    eprintln!("the child outlasted its bound");
+                    std::process::exit(1);
+                });
+                runs_in_and_behind_a_moment_with_no_new_thread();
+                remove_process_fixtures();
+            }
             other => {
                 eprintln!("unknown fixture mode {other}");
                 std::process::exit(70);
@@ -700,12 +725,22 @@ mod fixture {
         std::process::exit(0);
     }
 
-    /// The provider refuses any request that carries a temperature and answers one without it.
-    fn temperature_rejected(out: PathBuf) -> ! {
+    /// The provider answers a request that carries a temperature with the error text of `REFUSAL_ENV`, and one without
+    /// it with an answer, or, for `always`, with the same error. Each attempt appends the temperature that it was sent
+    /// to `temperature-attempts`.
+    fn temperature_rejected(out: PathBuf, always: bool) -> ! {
+        let refusal = std::env::var(REFUSAL_ENV).expect("refusal text");
+        let temperature = std::env::var(MODEL_EXECUTION_TEMPERATURE_ENV).ok();
+        let mut attempts = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(out.join("temperature-attempts"))
+            .expect("open temperature attempts");
+        writeln!(attempts, "{}", temperature.as_deref().unwrap_or("absent"))
+            .expect("append temperature attempt");
         let session = serde_json::json!({"type": "session", "id": "s", "version": "1", "timestamp": 1, "cwd": "/"});
-        let end = if std::env::var_os("EIDNARA_MODEL_EXECUTION_TEMPERATURE").is_some() {
-            fs::write(out.join("temperature-attempted"), b"1").expect("write temperature marker");
-            serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "error", "errorMessage": "The model returned the following errors: `temperature` is deprecated for this model.", "content": []}})
+        let end = if always || temperature.is_some() {
+            serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "error", "errorMessage": refusal, "content": []}})
         } else {
             serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "stop", "content": [{"type": "text", "text": "native decoding answer"}]}})
         };
@@ -924,8 +959,11 @@ mod fixture {
             Ok("alias_auth_retry_lingering") => {
                 alias_auth_retry_lingering(out.expect("alias fixture needs an out dir"));
             }
-            Ok("temperature_rejected") => {
-                temperature_rejected(out.expect("temperature fixture needs an out dir"));
+            Ok(behavior @ ("temperature_rejected" | "temperature_always_rejected")) => {
+                temperature_rejected(
+                    out.expect("temperature fixture needs an out dir"),
+                    behavior == "temperature_always_rejected",
+                );
             }
             Ok("alias_refuses_temperature") => {
                 alias_refuses_temperature(out.expect("alias temperature fixture needs an out dir"));
@@ -3694,58 +3732,127 @@ fn pi_google_credential_failure_runs_once_as_google() {
     }
 }
 
-/// A provider that refuses the temperature for the model gets the request once more without it.
-fn pi_rejected_temperature_retries_without_temperature() {
-    let setup = RunSetup::new();
-    let backend = pi_backend(
-        &setup,
-        &[(BEHAVIOR_ENV, "temperature_rejected")],
+/// What providers answer to a temperature: Bedrock for a Claude model without and with thinking, Bedrock for its GPT and
+/// Grok models, and a wording that nobody has seen.
+const TEMPERATURE_REFUSALS: [&str; 4] = [
+    "The model returned the following errors: `temperature` is deprecated for this model.",
+    "The model returned the following errors: `temperature` may only be set to 1 when thinking is enabled or in adaptive mode. Please consult our documentation at https://platform.claude.com/docs/en/build-with-claude/extended-thinking",
+    "This model doesn't support the temperature field. Remove temperature and try again.",
+    "Sampling is fixed here: leave Temperature alone",
+];
+
+fn temperature_backend(setup: &RunSetup, behavior: &str, refusal: &str) -> PiBackend {
+    pi_backend(
+        setup,
+        &[(BEHAVIOR_ENV, behavior), (REFUSAL_ENV, refusal)],
         Vec::new(),
         None,
-    );
-    let (terminal, events) = execute(
-        &backend,
-        request(setup.project.path(), Harness::Pi, "anthropic/m", None),
-    );
-    assert!(
-        matches!(terminal, BackendTerminal::Completed { .. }),
-        "{terminal:?}"
-    );
-    assert!(events.iter().any(
-        |event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "native decoding answer")
-    ));
-    assert!(setup.out.path().join("temperature-attempted").exists());
+    )
 }
 
-/// After a temperature refusal, later requests to that model ref run with native decoding; each distinct model ref first receives the requested temperature.
-fn pi_remembered_temperature_refusal_skips_the_refused_attempt() {
-    let setup = RunSetup::new();
-    let backend = pi_backend(
-        &setup,
-        &[(BEHAVIOR_ENV, "temperature_rejected")],
-        Vec::new(),
-        None,
-    );
-    let marker = setup.out.path().join("temperature-attempted");
-    for (model, refused_attempt) in [
-        ("anthropic/m", true),
-        ("anthropic/m", false),
-        ("anthropic/other", true),
-        ("anthropic/other", false),
-    ] {
-        let _ = fs::remove_file(&marker);
+/// The temperature of each attempt since the last look, `absent` for one that carried none.
+fn take_temperature_attempts(setup: &RunSetup) -> Vec<String> {
+    let path = setup.out.path().join("temperature-attempts");
+    let attempts = fs::read_to_string(&path).expect("temperature attempts");
+    fs::remove_file(&path).expect("clear temperature attempts");
+    attempts.lines().map(ToOwned::to_owned).collect()
+}
+
+/// A provider that refuses the temperature, in any wording, gets the request once more without it.
+fn pi_rejected_temperature_retries_without_temperature() {
+    for refusal in TEMPERATURE_REFUSALS {
+        let setup = RunSetup::new();
+        let backend = temperature_backend(&setup, "temperature_rejected", refusal);
         let (terminal, events) = execute(
             &backend,
-            request(setup.project.path(), Harness::Pi, model, None),
+            request(setup.project.path(), Harness::Pi, "anthropic/m", None),
         );
         assert!(
             matches!(terminal, BackendTerminal::Completed { .. }),
-            "{model}: {terminal:?}"
+            "{refusal}: {terminal:?}"
         );
         assert!(events.iter().any(
             |event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "native decoding answer")
         ));
-        assert_eq!(marker.exists(), refused_attempt, "{model}");
+        assert_eq!(
+            take_temperature_attempts(&setup),
+            ["0.25", "absent"],
+            "{refusal}"
+        );
+    }
+}
+
+/// An error that names the temperature for another cause costs one request more, and then ends the call as itself.
+fn pi_error_that_only_names_the_temperature_ends_after_one_retry() {
+    let setup = RunSetup::new();
+    let backend = temperature_backend(
+        &setup,
+        "temperature_always_rejected",
+        "no model of this account has a temperature",
+    );
+    for attempts in [&["0.25", "absent"][..], &["absent"][..]] {
+        let (terminal, _) = execute(
+            &backend,
+            request(setup.project.path(), Harness::Pi, "anthropic/m", None),
+        );
+        let error = failed(&terminal);
+        assert_eq!(error.class, ErrorClass::Permanent);
+        assert_eq!(error.message, "pi assistant stopped with reason \"error\"");
+        assert_eq!(take_temperature_attempts(&setup), attempts);
+    }
+}
+
+/// An error that names another field alone, and one that keeps a class of its own, end the call at its first request.
+fn pi_other_errors_get_no_request_without_the_temperature() {
+    for (text, class) in [
+        (
+            "`top_p` may only be set to 1 when thinking is enabled",
+            ErrorClass::Permanent,
+        ),
+        (
+            "Rate limit exceeded for requests with a temperature, try again later",
+            ErrorClass::Transient,
+        ),
+    ] {
+        let setup = RunSetup::new();
+        let backend = temperature_backend(&setup, "temperature_rejected", text);
+        let (terminal, _) = execute(
+            &backend,
+            request(setup.project.path(), Harness::Pi, "anthropic/m", None),
+        );
+        assert_eq!(failed(&terminal).class, class, "{text}");
+        assert_eq!(take_temperature_attempts(&setup), ["0.25"], "{text}");
+    }
+}
+
+/// After a temperature refusal, later requests to that model ref run with native decoding; each distinct model ref first receives the requested temperature.
+fn pi_remembered_temperature_refusal_skips_the_refused_attempt() {
+    for refusal in TEMPERATURE_REFUSALS {
+        let setup = RunSetup::new();
+        let backend = temperature_backend(&setup, "temperature_rejected", refusal);
+        for (model, attempts) in [
+            ("anthropic/m", &["0.25", "absent"][..]),
+            ("anthropic/m", &["absent"][..]),
+            ("anthropic/other", &["0.25", "absent"][..]),
+            ("anthropic/other", &["absent"][..]),
+        ] {
+            let (terminal, events) = execute(
+                &backend,
+                request(setup.project.path(), Harness::Pi, model, None),
+            );
+            assert!(
+                matches!(terminal, BackendTerminal::Completed { .. }),
+                "{refusal}, {model}: {terminal:?}"
+            );
+            assert!(events.iter().any(
+                |event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "native decoding answer")
+            ));
+            assert_eq!(
+                take_temperature_attempts(&setup),
+                attempts,
+                "{refusal}, {model}"
+            );
+        }
     }
 }
 
@@ -5564,6 +5671,120 @@ fn a_cancelled_run_waiting_on_the_source_starts_no_child() {
     );
     assert!(!setup.out.path().join("argv.json").exists());
     release.notify_one();
+}
+
+/// The process's first model run and its first dropped private directory fall in a moment in which the
+/// system gives it no new thread, so neither the spawner nor the cleanup thread starts. The run fails as
+/// transient, and the directory stays and is counted for the shutdown's report. Behind the moment two runs
+/// complete and a dropped directory is removed. The process's limit and its two threads are the subject,
+/// so this binary runs again as a child. Where either start panics, the child ends there.
+fn a_first_run_in_a_moment_with_no_new_thread_fails_and_later_runs_complete() {
+    let data = tempfile::tempdir().expect("the child's data root");
+    let output = std::process::Command::new(std::env::current_exe().expect("current exe"))
+        .env(FIXTURE_MODE_ENV, "thread_shortage")
+        .env(STATE_ROOT_ENV, data.path())
+        .output()
+        .expect("the child runs");
+    let said = String::from_utf8_lossy(&output.stdout);
+    print!("{said}");
+    assert!(
+        output.status.success(),
+        "{}: {}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// The child of the test above.
+fn runs_in_and_behind_a_moment_with_no_new_thread() {
+    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+    let setup = RunSetup::new();
+    let transcript = write_transcript(
+        setup.scratch.path(),
+        "t.ndjson",
+        &opencode_success_lines("answer"),
+    );
+    let transcript = transcript.to_string_lossy();
+    let backend = Arc::new(opencode_backend(
+        &setup,
+        &[(TRANSCRIPT_FILE_ENV, &transcript)],
+    ));
+    let asked = || {
+        request(
+            setup.project.path(),
+            Harness::OpenCode,
+            "anthropic/claude-test",
+            None,
+        )
+    };
+    let private_dir =
+        || PrivateDir::create(&state_root(), "model_execution-test").expect("private dir");
+    let runtime = rt();
+    // The blocking pool holds idle threads, as a running host's does, so the run gets as far as the spawner.
+    let together = Arc::new(std::sync::Barrier::new(8));
+    runtime.block_on(async {
+        let idle = [(); 8].map(|()| {
+            let together = Arc::clone(&together);
+            tokio::task::spawn_blocking(move || together.wait())
+        });
+        for thread in idle {
+            thread.await.expect("a thread of the pool");
+        }
+    });
+    let dropped = private_dir();
+    let left = dropped.path().to_owned();
+
+    let whole = getrlimit(Resource::Nproc);
+    let short = Rlimit {
+        current: Some(1),
+        maximum: whole.maximum,
+    };
+    setrlimit(Resource::Nproc, short).expect("the soft limit lowers");
+    let refused = std::thread::Builder::new().spawn(|| {}).is_err();
+    let (sink, _) = collecting_sink();
+    let inside = runtime.block_on(backend.execute(asked(), sink, CancellationToken::new()));
+    drop(dropped);
+    setrlimit(Resource::Nproc, whole).expect("the soft limit rises back");
+    if !refused {
+        // The limit does not bind root or a process that holds CAP_SYS_RESOURCE or CAP_SYS_ADMIN.
+        let unbound = "the lowered limit refused no thread, so this run shows nothing";
+        assert!(std::env::var_os("CI").is_none(), "{unbound}");
+        println!("{unbound}");
+        return;
+    }
+
+    let refusal = failed(&inside);
+    assert_eq!(refusal.class, ErrorClass::Transient, "{inside:?}");
+    // No run came ahead of this one, so the start that is refused is the spawner's.
+    let at_the_start = format!("could not start ({})", std::io::ErrorKind::WouldBlock);
+    assert!(refusal.message.contains(&at_the_start), "{inside:?}");
+    assert!(left.is_dir(), "no thread removed the dropped directory");
+    for _ in 0..2 {
+        let (terminal, _) = execute(&*backend, asked());
+        assert!(
+            matches!(terminal, BackendTerminal::Completed { .. }),
+            "{terminal:?}"
+        );
+    }
+    let dropped = private_dir();
+    let removed = dropped.path().to_owned();
+    drop(dropped);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while removed.exists() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!removed.exists(), "the cleanup thread starts and removes");
+    assert!(left.is_dir(), "the refused removal is not made up for");
+    let component = ModelExecutionComponent::new(backend, state_root());
+    let failure = runtime
+        .block_on(CompositeComponent::shutdown(&component))
+        .expect_err("the directory that stays is reported");
+    assert!(
+        failure
+            .0
+            .starts_with("1 run(s) could not remove their private run files"),
+        "{failure}"
+    );
 }
 
 /// The 24-hour auth soak on a shifted wall clock: 48 Bedrock runs, one every 1,760 s of wall

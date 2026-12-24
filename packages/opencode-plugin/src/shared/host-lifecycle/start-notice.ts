@@ -128,6 +128,10 @@ function harnessHint(env: Readonly<Record<string, string | undefined>>): string 
 }
 
 export const START_NOTICE_REMEDY = "Run `eidnara doctor` for details.";
+/** Names the stop and not doctor, which asks the daemon that runs how it is, and finds nothing wrong with one of another install. */
+export const OTHER_INSTALL_REMEDY =
+    "Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again. " +
+    "If this comes back and you use two harnesses, install the same release for both.";
 
 export const STORAGE_UNAVAILABLE_NOTICE =
     "Eidnara is off in this process: its daemon is running, but its memory store did not open (storage_unavailable). " +
@@ -144,17 +148,35 @@ export const KERNEL_UNSUPPORTED_NOTICE =
     "https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md describes backup, restore, " +
     "and how to begin again with an empty store.";
 
+/**
+ * What to do where a start was refused by a daemon that runs and is not confirmed as this install's, as
+ * behind an upgrade without `eidnara daemon stop`; `undefined` where none is. The pair proves no more: a
+ * damaged package at hand and a damaged generation of the daemon that runs answer it too. The stop comes
+ * first, since a reinstall alone meets the same daemon, and the advice of the result stays behind it.
+ * That is so of a start alone. A restart answers the same pair where the package at hand is damaged.
+ */
+export function unconfirmedDaemon(state: string | undefined, reason: string): string | undefined {
+    const unconfirmed = reason === "native_payload_invalid" || reason === "incompatible_daemon";
+    return state === "running" && unconfirmed
+        ? `The daemon that runs is not confirmed as this install's. It can be from before an upgrade. ${OTHER_INSTALL_REMEDY}`
+        : undefined;
+}
+
 export function managedStartNotice(
     reason: string,
     remediation: string | null,
     env: Readonly<Record<string, string | undefined>>,
     attempts = 1,
+    state?: string,
 ): string {
+    const suggested = remediation ? `Suggested fix: ${remediation.replaceAll("_", " ")}.` : "";
+    const unconfirmed = unconfirmedDaemon(state, reason);
+    if (unconfirmed)
+        return `Eidnara is off in this process (${reason}). ${unconfirmed} ${suggested}`.trimEnd();
     const lead =
         attempts > 1
             ? `Eidnara is off in this process: its daemon did not start or gave no answer in ${attempts} attempts (${reason}).`
             : `Eidnara is off in this process: its daemon did not start (${reason}).`;
-    const suggested = remediation ? `Suggested fix: ${remediation.replaceAll("_", " ")}.` : "";
     const hint =
         reason === "harness_unavailable"
             ? suggested || harnessHint(env)
@@ -190,7 +212,12 @@ export function createStartRefusalAnnouncer(
     };
     return {
         /** Refusals that share an `attempt` came from one native start or probe and count once. */
-        refused(reason: string, remediation: string | null, attempt?: object): void {
+        refused(
+            reason: string,
+            remediation: string | null,
+            attempt?: object,
+            state?: string,
+        ): void {
             if (announced.has(reason)) return;
             let attempts = 1;
             if (RETRIED_TIMEOUT_REASONS.has(reason)) {
@@ -205,7 +232,7 @@ export function createStartRefusalAnnouncer(
                 return;
             }
             announced.add(reason);
-            emit(managedStartNotice(reason, remediation, env(), attempts));
+            emit(managedStartNotice(reason, remediation, env(), attempts, state));
         },
         storageUnavailable(): void {
             if (storageAnnounced) return;

@@ -754,16 +754,7 @@ async fn a_record_needs_a_primary_pi_session_with_capture_and_a_typed_message() 
 async fn a_pass_observed_before_a_deletion_writes_no_record() {
     let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
     handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
-    let said = format!("Read {NOTES} first.");
-    let observe = |session: &str| {
-        let binding = session_binding(&project, session);
-        let mut messages = vec![ck(&format!("{session}-u1"), 1, &said)];
-        messages.extend(read("a1", 2, NOTES));
-        let observed = handler
-            .observe_named_files(&binding, &window(session, &messages))
-            .expect("the window shows a use");
-        (binding, observed)
-    };
+    let observe = |session: &str| observed_use(&handler, &project, session);
     let keep = |binding: &SessionBinding, observed: &named_files::Observed| {
         handler.named_files.keep(
             &binding.kernel_project,
@@ -810,6 +801,111 @@ async fn a_pass_observed_before_a_deletion_writes_no_record() {
     let (binding, observed) = observe("s2");
     let record = keep(&binding, &observed).expect("the file exists");
     assert_eq!(write(&handler, record), 1);
+}
+
+/// The record's write takes a gate that an earlier holder's panic poisoned, holds it while its commit waits for
+/// the Kernel's writer, and is kept. Where it panics at that gate or gives it up nobody holds the gate. The gate
+/// keeps the id of a session deleted ahead of the panic, and its poison lifts no fence: the record of a pass
+/// observed ahead of a deletion over its route still writes nothing.
+#[tokio::test]
+async fn a_file_is_recorded_behind_a_panic_under_the_capture_commit_gate() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    poison_the_gate_behind_a_deletion(&handler, &project).await;
+    let (binding, observed) = observed_use(&handler, &project, "s1");
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let (release, holder) = memory_auto_delivery_tests::hold_writer(&kernel);
+    handler.keep_named_files(&binding, &observed, now_ms());
+    until_the_gate_is_held(&handler).await;
+    drop(release);
+    holder.join().unwrap();
+    settle(&handler).await;
+    assert_eq!(stored_records(&handler, &project).len(), 1);
+    assert_the_gate_kept_the_deleted_session(&handler).await;
+
+    handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+    let (binding, observed) = observed_use(&handler, &project, "writer");
+    let record = handler
+        .named_files
+        .keep(
+            &binding.kernel_project,
+            &binding.session,
+            &observed,
+            now_ms(),
+        )
+        .expect("the file exists");
+    let request = json!({"method": "session.delete", "session_id": "writer"});
+    let deleted = handler
+        .core
+        .handle_session_delete_value(test_route(WRITER), &request)
+        .await;
+    assert_eq!(tool_body(deleted)["ok"], json!(true));
+    assert!(handler.capture_commit_gate.is_poisoned());
+    assert_eq!(write(&handler, record), 0);
+    assert_eq!(stored_records(&handler, &project).len(), 1);
+}
+
+/// The binding of `session`, and what the daemon observes of a pass of it that used [`NOTES`].
+fn observed_use(
+    handler: &Handler,
+    project: &Path,
+    session: &str,
+) -> (SessionBinding, named_files::Observed) {
+    let binding = session_binding(project, session);
+    let said = format!("Read {NOTES} first.");
+    let mut messages = vec![ck(&format!("{session}-u1"), 1, &said)];
+    messages.extend(read("a1", 2, NOTES));
+    let observed = handler
+        .observe_named_files(&binding, &window(session, &messages))
+        .expect("the window shows a use");
+    (binding, observed)
+}
+
+/// A pass that runs while a deletion waits for a memo, its store commit behind it, records no file and stores no
+/// text. A pass behind the deletion records. Where the count advances ahead of the wait, the record is written, and
+/// where the deletion takes the checkpoints' memo first, the checkpoint stores the deleted session's text.
+#[tokio::test]
+async fn a_pass_beside_a_delete_that_waits_for_a_memo_writes_nothing() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+    let keep = |binding: &SessionBinding, observed: &named_files::Observed| {
+        handler
+            .named_files
+            .keep(
+                &binding.kernel_project,
+                &binding.session,
+                observed,
+                now_ms(),
+            )
+            .expect("the file exists")
+    };
+    let messages = [capture_ingress(
+        "m1",
+        "assistant",
+        "Production listens on 8080.",
+        1,
+    )];
+    let beside = async {
+        let (binding, observed) = observed_use(&handler, &project, "writer");
+        let checkpoint = handler
+            .capture_checkpoint(
+                handler.store().unwrap(),
+                &binding,
+                &capture_transform_request(&messages),
+                1,
+                &metered_decode::unbounded_reserve(),
+            )
+            .expect("an unseen fragment needs the store");
+        (keep(&binding, &observed), checkpoint)
+    };
+    let behind = async |(record, checkpoint): (_, crate::memory_capture::CaptureCheckpoint)| {
+        assert_eq!(write(&handler, record), 0);
+        assert!(stored_records(&handler, &project).is_empty());
+        assert_eq!(checkpoint.run().await, 0);
+    };
+    let deleted = (WRITER, project.as_path(), "writer");
+    around_a_delete_at_the_native_memo(&handler, deleted, beside, behind).await;
+    let (binding, observed) = observed_use(&handler, &project, "writer");
+    assert_eq!(write(&handler, keep(&binding, &observed)), 1);
 }
 
 /// A `session.delete` that ends between its Kernel step and its memory-store step fences

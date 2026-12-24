@@ -6006,6 +6006,24 @@ const _: () = {
     assert!((Sensitivity::Sensitive as u8) < (Sensitivity::Secret as u8));
 };
 
+// `FromStr` for each `string_enum` through its `TryFrom<&str>`, placed here so cited lines above keep their numbers.
+macro_rules! string_enum_from_str {
+    ($($name:ident),+ $(,)?) => {$(
+        impl std::str::FromStr for $name {
+            type Err = KernelError;
+
+            fn from_str(value: &str) -> Result<Self, Self::Err> {
+                Self::try_from(value)
+            }
+        }
+    )+};
+}
+
+string_enum_from_str! {
+    Maturity, SourceClass, TaintClass, Disposition, EventKind,
+    VisibilityRow, Surface, SurfaceVisibility, Outcome,
+}
+
 #[cfg(test)]
 mod tests {
     use sha2::{Digest, Sha256};

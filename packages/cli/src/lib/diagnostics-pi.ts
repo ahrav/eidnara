@@ -333,7 +333,8 @@ function getProjectConfigPath(cwd: string): string {
  * The Pi loader reads its candidate files with a blocking `readFileSync`, so a
  * FIFO at any of them would stall diagnostics until a writer appeared. The
  * candidates are checked first and the loader is skipped when one is not a
- * regular file.
+ * regular file. The text of a load that throws, as for an unknown key, stands
+ * among the warnings, so that the rest of the report is made.
  */
 function loadPiConfigUnlessBlocking(cwd: string): {
     loadedFromPaths: string[];
@@ -354,7 +355,14 @@ function loadPiConfigUnlessBlocking(cwd: string): {
             return false;
         }
     });
-    if (blocking.length === 0) return loadPiConfig({ cwd });
+    if (blocking.length === 0) {
+        try {
+            return loadPiConfig({ cwd });
+        } catch (error) {
+            const refusal = error instanceof Error ? error.message : String(error);
+            return { loadedFromPaths: [], warnings: [refusal] };
+        }
+    }
     return {
         loadedFromPaths: [],
         warnings: blocking.map(

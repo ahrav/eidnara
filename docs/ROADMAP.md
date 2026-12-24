@@ -49,6 +49,20 @@ these hold on `main`:
 - 2026-12-24: the error of a failed Pi child run is redacted where it is shown (#1578).
 - 2026-12-24: Gemini models run through the daemon on Pi 1.10.0 (#1582). In OpenCode the sidebar, the status dialog and
   the toasts work with `HTTP_PROXY` set (#1569).
+- 2026-12-24: one harness process keeps one connection to the daemon (#1613), and five OpenCode and Pi processes share
+  one daemon with their memory tools working (#1625). A connection file that the user names is read again when its
+  daemon was replaced (#1649).
+- 2026-12-24: a start checks the installed payload by its file sizes and stages nothing twice (#1623, #1615), and the
+  first pass of a process has three seconds (#1623). OpenCode's plugin starts two seconds sooner (#1676).
+- 2026-12-24: a session's first block survives a restart of the daemon while its memory is unchanged (#1653). Pi's
+  eviction stays with the pass that was published last (#1624).
+- 2026-12-24: the answers of Eidnara's commands in OpenCode are no messages of the session (#1647).
+- 2026-12-24: a memory search of more than sixteen words is answered by its first sixteen (#1650).
+- 2026-12-24: a model call on Pi that is refused for its temperature is asked again without it (#1635).
+- 2026-12-24: setup for Pi keeps the user's choices, and setup offers a summarizer of the daemon's own providers alone
+  (#1662). Doctor says whether pasted blocks can be kept (#1668), and a start names the daemon of another install
+  (#1634).
+- 2026-12-24: Oh My Pi is no harness of Eidnara (#1633).
 
 ## Next, in order
 

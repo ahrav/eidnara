@@ -8,7 +8,7 @@ is the independent enabling-state assertion that proves the fault or state
 was constructed before the safety check fired; per METHOD's coverage-check
 rules it asserts preconditions, never the violation, and fires on a correct
 implementation. Marker names are constant and unique (`FA-FM01` to
-`FA-FM51`, with gaps where a group needed fewer rows). A green safety
+`FA-FM52`, with gaps where a group needed fewer rows). A green safety
 assertion without its marker is not coverage.
 
 The repository has no campaign runtime. The one `sometimes` record (FA-E06)
@@ -74,7 +74,9 @@ changes' line offsets onto other code.
 
 ## Knowledge delivery rows (#1060)
 
-`file:line` is at `07ea883b5`. FA-FM39's output-shape assertion and
+`file:line` is at `07ea883b5`, except FA-FM52 and FA-FM44's #1565 witness,
+which are at the head of the change that adds KD-E05; that
+witness has the same line in the #1565 merge `2bf7439e1`. FA-FM39's output-shape assertion and
 FA-FM17's native emergency-pressure state are no longer missing: #1068's
 `crates/daemon/src/pi_native_serving_tests.rs:652` asserts the output shape
 under a native binding and constructs the 96 percent native pass (FA-FM43).
@@ -82,11 +84,12 @@ under a native binding and constructs the 96 percent native pass (FA-FM43).
 | Marker | Fault or enabling state | Occurrence marker (assert before the check) | Observed | Records |
 | --- | --- | --- | --- | --- |
 | FA-FM43 | A native binding with a live chain at or above 95 percent pressure, on a window an Eidnara binding folds | The binding's `model_chain` is non-empty and `compaction_enabled` is false (`pi_native_serving_tests.rs:489-497`), and the request's usage is 48,000 of 50,000 tokens | `crates/daemon/src/pi_native_serving_tests.rs:652`, `:710`, #1068 | FA-N05, KD-P11 |
-| FA-FM44 | A canonical memory write and a state-sync epoch bump between native passes | A verified memory is committed through the kernel before the next pass, and `project_memory_epoch_pending` is true before the pass that follows the bump | `crates/daemon/src/pi_native_serving_tests.rs:843`, #1068 | KD-E02 |
+| FA-FM44 | A canonical memory write and a state-sync epoch bump between native passes | A verified memory is committed through the kernel before the next pass, and `project_memory_epoch_pending` is true before the pass that follows the bump | `crates/daemon/src/pi_native_serving_tests.rs:843`, #1068 (historical); `crates/daemon/src/pi_native_serving_tests.rs:868`, #1565 | KD-E02 (historical), KD-E05 |
 | FA-FM45 | A repeat with retained output, with new usage, and with the retained output gone | The test client holds the prior applied output, or holds none for the retention-lost arm, before the repeat | `crates/daemon/src/pi_native_serving_tests.rs:778`, #1068 | KD-E01 |
 | FA-FM46 | A compaction-off Pi process whose session runs in a folding project, with boundary-carrying replies | The boot cwd's configuration is unresolved while the session's project resolves a chain, and every pass reports `tool_present: false` | `packages/pi-plugin/src/transform/pi-delivery.test.ts:324`, #1069 | KD-P04 |
 | FA-FM47 | A cold native window one block past half the cap, with and without a leading Pi compaction summary | The host holds `HALF_CAP_BLOCKS + 1` single-block rows before the first pass and no anchor exists | `packages/pi-plugin/src/transform/pi-delivery.test.ts:341`, #1069; `packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts:1417`, #1070 | KD-P06, KD-E03, KD-P08 |
 | FA-FM48 | A daemon-error decline (`invalid_params`, `queue_full`) on a first pass and after a prior success | The daemon mock is set to fail before the pass, and for the repeat a prior pass applied | `packages/pi-plugin/src/transform/pi-delivery.test.ts:449` (the two daemon-error arms), #1069; `packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts:1496`, #1070 | KD-P07 |
-| FA-FM49 | A stored verified memory, a memory written mid-session, and one Pi compaction against the fixture | The first `memory-seed` reports `verified` and `automatic` before the session opens (`pi-rust-delivery.test.ts:145-149`); the mid-session seed's admission result is not asserted (`:178`), so that precondition is uninstrumented and the memory's appearance on turn three doubles as the safety assertion | `packages/e2e-tests/tests/pi-rust-delivery.test.ts:109`, `packages/e2e-tests/tests/rust-native-delivery.test.ts:13`, #1071 | KD-P11, KD-P12, KD-P10 |
+| FA-FM49 | A stored verified memory, a memory written mid-session, and one Pi compaction against the fixture | The first `memory-seed` reports `verified` and `automatic` before the session opens (`pi-rust-delivery.test.ts:145-149`); at `07ea883b5` the mid-session seed's admission result is not asserted (`:178`), so that precondition is uninstrumented and the memory's appearance on turn three doubles as the safety assertion. Since #1565 the test asserts that admission (`pi-rust-delivery.test.ts:180` at the head of the change that adds KD-E05) and the memory's absence from m0 on turns three and four, the hold of KD-E05 | `packages/e2e-tests/tests/pi-rust-delivery.test.ts:109`, `packages/e2e-tests/tests/rust-native-delivery.test.ts:13`, #1071 | KD-P11, KD-P12, KD-P10 |
 | FA-FM50 | An invocation-budget decline of a successful oversized candidate, on a first pass and after a prior success | The daemon answers with an m0 whose size carries the candidate over the invocation budget computed from the context limit, before the client's local check | `packages/pi-plugin/src/transform/pi-delivery.test.ts:449` (the invocation arm), #1069; `packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts:1461`, #1070 | KD-P07 |
 | FA-FM51 | A capture-admission refusal before the client | The session's pass lease is held by the test before the pass, and released after it (`pi-delivery.test.ts:492-500`) | `packages/pi-plugin/src/transform/pi-delivery.test.ts:482`, #1069 | KD-P07 |
+| FA-FM52 | A kernel restore inside one read; a restore that keeps a statement's id and revision and changes its line; a daemon restart; other sessions' file uses; two paths the redactor rewrites side by side, between native passes | The restore runs at the cut after the read's facts or after its block-order marks, with a backup whose tip is at or above the pinned commit; the restored statement's id and source revision equal m0's by construction; the restarted handler reopens the same kernel; a second record names the listed path from another session on a later UTC day; a ninth record ranks above a listed one; a first file use dates a held statement; the redactor rewrites the two paths' JSON array and keeps each path alone | `crates/daemon/src/pi_native_serving_tests.rs:1723`, `:1866`, `:1600`, `:1692`, `:1808`, `:1914`, `:1778`, KD-E05's change | KD-E05 |

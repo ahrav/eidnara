@@ -37,6 +37,22 @@ fn run(data_root: &Path, args: &[&str], input: &[u8]) -> Output {
         .expect("eidnara-host gateway exits")
 }
 
+/// Copies the daemon's publication to its place under the data root `root`, with the modes discovery asks for, and
+/// returns the copy's path.
+fn copy_publication(daemon: &Daemon, root: &Path) -> PathBuf {
+    let published = daemon.fixture.connection_file();
+    let place = published.strip_prefix(daemon.fixture.root());
+    let copied = root.join(place.expect("the publication stands under the data root"));
+    let runtime = copied.parent().expect("a runtime directory");
+    std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700)
+        .create(runtime)
+        .expect("the copy's runtime directory");
+    std::fs::copy(&published, &copied).expect("a copied publication");
+    let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o600);
+    std::fs::set_permissions(&copied, owner_only).expect("the copy is owner-only");
+    copied
+}
+
 /// `place_marker` enables seeding in the fixture's managed directory and returns its path.
 pub(super) fn place_marker(daemon: &Daemon) -> PathBuf {
     let managed = daemon.fixture.root().join("eidnara");
@@ -349,7 +365,8 @@ async fn a_handle_of_one_process_is_denied_by_another() {
 }
 
 /// CF3 and K12: a statement without the seed flag is a usage error, status 2, and the flag without the marker file,
-/// or with no data root to hold one, refuses with status 1; neither writes, as the store's tip shows. With both, a
+/// or with no data root to hold one, refuses with status 1; neither writes, as the store's tip shows. The refusal for
+/// want of the marker names the marker's file, where nothing, a link or a directory stands at its name. With both, a
 /// put, a correct and a retire are written under the scope a Bind of the workspace returns, by any principal, and
 /// the mode answers no line of its standard input. The serving mode takes its scan bound from its arguments.
 #[tokio::test]
@@ -385,21 +402,28 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     let unmarked = run(root, &["--seed", &statement], b"");
     assert_eq!(unmarked.status.code(), Some(1), "{unmarked:?}");
     assert!(unmarked.stdout.is_empty());
-    let absent =
-        |output: &Output| String::from_utf8_lossy(&output.stderr).contains("seeding_marker_absent");
-    assert!(absent(&unmarked), "{unmarked:?}");
-    quiet(&unmarked);
-    assert_eq!(daemon.tip().await, tip, "a refused statement wrote");
     let marker = root.join("eidnara").join("portable-seeding.marker");
+    let absent = format!(
+        "eidnara-host gateway: seeding rejected (seeding_marker_absent); nothing was written\n\
+         eidnara-host gateway: the marker file {} is absent or is not a regular file\n",
+        marker.display()
+    );
+    assert_eq!(String::from_utf8_lossy(&unmarked.stderr), absent);
+    assert_eq!(daemon.tip().await, tip, "a refused statement wrote");
     let target = root.join("a-regular-file");
     std::fs::write(&target, b"").expect("a file to link to");
     std::os::unix::fs::symlink(&target, &marker).expect("a link at the marker's name");
     let linked = run(root, &["--seed", &statement], b"");
     assert_eq!(linked.status.code(), Some(1), "{linked:?}");
-    assert!(absent(&linked), "{linked:?}");
-    quiet(&linked);
+    assert_eq!(String::from_utf8_lossy(&linked.stderr), absent);
     assert_eq!(daemon.tip().await, tip, "a link counted as the marker");
     std::fs::remove_file(&marker).expect("the link is removed");
+    std::fs::create_dir(&marker).expect("a directory at the marker's name");
+    let directory = run(root, &["--seed", &statement], b"");
+    assert_eq!(directory.status.code(), Some(1), "{directory:?}");
+    assert_eq!(String::from_utf8_lossy(&directory.stderr), absent);
+    assert_eq!(daemon.tip().await, tip, "a directory counted as the marker");
+    std::fs::remove_dir(&marker).expect("the directory is removed");
 
     place_marker(&daemon);
     let mut words = vec!["--seed"];
@@ -431,10 +455,7 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     assert!(unpublished.stdout.is_empty(), "{unpublished:?}");
     assert!(foreign(&unpublished), "{unpublished:?}");
     quiet(&unpublished);
-    let copied = runtime.join("connection.json");
-    std::fs::copy(daemon.fixture.connection_file(), &copied).expect("a copied publication");
-    let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o600);
-    std::fs::set_permissions(&copied, owner_only).expect("the copy is owner-only");
+    copy_publication(&daemon, elsewhere.path());
     daemon.await_live_connections(1).await;
     let misplaced = run(elsewhere.path(), &["--seed", &statement], b"");
     assert_eq!(misplaced.status.code(), Some(1), "{misplaced:?}");
@@ -598,6 +619,15 @@ fn the_drivers_drop_signals_only_a_child_that_may_still_run() {
     assert!(signals_child(&unread(libc::EINTR)));
 }
 
+/// A signal sent by the id of a process whose status was taken can reach another process of that id.
+#[test]
+#[should_panic(expected = "the process ended ahead of the signal")]
+fn the_driver_sends_no_signal_to_a_process_that_has_ended() {
+    let mut process = Process::spawn(Command::new("true"));
+    process.wait_for_exit("`true` never exited");
+    process.signal(rustix::process::Signal::CONT);
+}
+
 /// CF3 and K12: a statement that names an existing project is written under the scope of a Bind mapped to that
 /// project, with each of its five values as the statement gave it: that Bind reads the memory, and a Bind of the
 /// same workspace id with no mapping answers `missing`. A correct's values, another category among them, are stored
@@ -705,10 +735,10 @@ fn an_unknown_gateway_argument_is_a_usage_error() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.code(), Some(2), "{args:?}: {stderr}");
         assert!(output.stdout.is_empty());
+        let seed_line = "gateway --seed <statement-json> [--seed <rest of it>]...";
         assert!(
-            stderr.contains(
-                "| gateway [--scan-bound <rows>] | gateway --seed <statement-json> [--seed <rest of it>]... (the parts joined as given, with nothing between them) |"
-            )
+            stderr.lines().any(|line| line.trim_start() == seed_line),
+            "{stderr}"
         );
         assert!(
             ["ws-", "zebra", "verbose", "extra"]
@@ -716,6 +746,150 @@ fn an_unknown_gateway_argument_is_a_usage_error() {
                 .all(|text| !stderr.contains(text)),
             "{stderr}"
         );
+    }
+}
+
+/// `--help` and `-h` of the binary and of `gateway` print the usage in lines on standard output and exit 0. Every
+/// command the binary takes starts a line of it. A wrong command, and `--help` behind another command or ahead of an
+/// argument, exit 2 with their reason and the same lines on standard error. A standard output that takes no write
+/// ends `--help` with 1.
+#[test]
+fn help_exits_0_with_the_usage_in_lines() {
+    let ran = |args: &[&str]| {
+        let output = Command::new(BIN)
+            .args(args)
+            .env_clear()
+            .stdin(Stdio::null())
+            .output()
+            .expect("eidnara-host runs");
+        let code = output.status.code().expect("an exit code");
+        let [stdout, stderr] = [output.stdout, output.stderr]
+            .map(|bytes| String::from_utf8(bytes).expect("UTF-8 output"));
+        (code, stdout, stderr)
+    };
+    let (_, usage, _) = ran(&["--help"]);
+    for args in [
+        &["--help"][..],
+        &["-h"],
+        &["gateway", "--help"],
+        &["gateway", "-h"],
+    ] {
+        assert_eq!(ran(args), (0, usage.clone(), String::new()), "{args:?}");
+    }
+    assert!(usage.lines().count() >= 8, "{usage}");
+    assert!(usage.lines().all(|line| line.len() <= 110), "{usage}");
+    let named = |command: &str| {
+        let starts = |line: &&str| {
+            let rest = line.trim_start().strip_prefix(command);
+            rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+        };
+        usage.lines().filter(starts).count()
+    };
+    for command in ["start", "stop", "status", "gateway [--scan-bound <rows>]"] {
+        assert_eq!(named(command), 1, "{command}: {usage}");
+    }
+    // Every command of the parser but `gateway`, written here by hand: a usage that lost the line of one fails, and
+    // so does a parser that takes `--help` behind one as its help.
+    for command in [
+        "serve",
+        "start",
+        "stop",
+        "restart",
+        "status",
+        "probe",
+        "release-info",
+        "input-lock-digest",
+        "build-profile",
+        "install-search-admission",
+        "search",
+        "--version",
+        "--help",
+    ] {
+        assert!(named(command) >= 1, "{command}: {usage}");
+        let (code, stdout, stderr) = ran(&[command, "--help"]);
+        assert_eq!((code, stdout.as_str()), (2, ""), "{command} --help");
+        let lines = format!("\n{usage}");
+        assert!(stderr.ends_with(&lines), "{command} --help: {stderr}");
+    }
+    for (args, reason) in [
+        (&["zebra"][..], "unknown command: zebra"),
+        (&["status", "--help"], "unexpected argument: --help"),
+        (&["--help", "extra"], "unexpected argument: extra"),
+        (
+            &["gateway", "--help", "extra"],
+            "gateway takes --scan-bound <rows> or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them",
+        ),
+        (
+            &["search", "--help"],
+            "search takes status, rebuild, disable, recover --authorization <ref>, or abandon --operator <id> --reason <text>",
+        ),
+    ] {
+        let refused = format!("eidnara-host: {reason}\n{usage}");
+        assert_eq!(ran(args), (2, String::new(), refused), "{args:?}");
+    }
+    let full = std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .expect("a device whose every write fails");
+    let unprinted = Command::new(BIN)
+        .arg("--help")
+        .env_clear()
+        .stdout(full)
+        .stderr(Stdio::piped())
+        .output()
+        .expect("eidnara-host runs");
+    assert_eq!(unprinted.status.code(), Some(1), "{unprinted:?}");
+    assert!(unprinted.stderr.is_empty(), "{unprinted:?}");
+}
+
+/// I3: a wrong seeding statement is a usage error whose first line names the member at fault by its path in the
+/// statement's form and the rule it broke, and neither stream holds a word of the statement: every value and every
+/// name the form does not list holds one marked word. The decoder's own message would print an unlisted name.
+#[test]
+fn a_wrong_seed_statement_names_the_member_at_fault_and_no_word_of_it() {
+    let root = tempfile::tempdir().expect("a data root");
+    let memory = json!({"category": "zebrine-1", "summary": "zebrine-2", "rationale": "zebrine-3",
+        "source_kind": "zebrine-4", "lineage": "zebrine-5"});
+    let put = |memory: &Value| {
+        let put = json!({"name": "zebrine-6", "memory": memory});
+        json!({"workspace": "zebrine-ws", "write": {"put": put}})
+    };
+    let mut short = memory.clone();
+    short.as_object_mut().unwrap().remove("lineage");
+    let mut mistyped = memory.clone();
+    mistyped["summary"] = json!(["zebrine-2"]);
+    let mut unlisted = memory.clone();
+    unlisted["zebrine-name"] = json!("zebrine-7");
+    let mut unlisted_at_top = put(&memory);
+    unlisted_at_top["zebrine-name"] = json!("zebrine-7");
+    let mut two_writes = put(&memory);
+    two_writes["write"]["retire"] = json!({"memory": {"object_id": "zebrine-8", "revision": 1}});
+    for (statement, fault) in [
+        (
+            put(&short),
+            "write.put.memory.lineage is required and missing",
+        ),
+        (put(&mistyped), "write.put.memory.summary is not a string"),
+        (
+            unlisted_at_top,
+            "the statement holds a member its form does not list",
+        ),
+        (
+            put(&unlisted),
+            "write.put.memory holds a member its form does not list",
+        ),
+        (
+            two_writes,
+            "write holds not exactly one of put, correct and retire",
+        ),
+    ] {
+        let output = run(root.path(), &["--seed", &statement.to_string()], b"");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(2), "{fault}: {stderr}");
+        assert!(output.stdout.is_empty(), "{fault}: {output:?}");
+        let said = format!("eidnara-host: --seed: the statement does not decode: {fault}");
+        assert_eq!(stderr.lines().next(), Some(said.as_str()));
+        assert!(!stderr.contains("zebrine"), "{fault}: {stderr}");
     }
 }
 
@@ -752,6 +926,279 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
         .expect("the data root")
         .count();
     assert_eq!(entries, 0, "the process wrote under its data root");
+}
+
+/// A temporary directory that discovery accepts under any umask of the tests' caller.
+fn private_dir() -> tempfile::TempDir {
+    let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+    let made = tempfile::Builder::new().permissions(owner_only).tempdir();
+    made.expect("a private directory")
+}
+
+/// The `answered` lines of a gateway's log; each line of the log is JSON but a notice of the process's start.
+fn answered(log: &str) -> Vec<Value> {
+    log.lines()
+        .filter(|line| !line.starts_with("eidnara-host gateway: "))
+        .map(|line| serde_json::from_str::<Value>(line).expect("a JSON line"))
+        .filter(|note| note["event"] == "answered")
+        .collect()
+}
+
+/// The cause that the log of a Bind under `data_root`, refused with `daemon_unreachable`, names; the answer holds the
+/// refusal alone. The driver bounds the wait for the process.
+fn unreachable_cause(data_root: &Path) -> Value {
+    let mut gateway = Process::start(data_root, &[]);
+    gateway.send(bind("b-1", "ws-alone").to_string().as_bytes());
+    let (status, answers, log) = gateway.finish();
+    assert_eq!(status, 0, "{log}");
+    let refusal = r#"{"request_id":"b-1","refusal":"daemon_unreachable"}"#;
+    assert_eq!(answers, [refusal], "under {data_root:?}");
+    let notes = answered(&log);
+    assert_eq!(notes.len(), 1, "{log}");
+    assert_eq!(notes[0]["outcome"], "daemon_unreachable");
+    notes[0]["cause"].clone()
+}
+
+/// A process halted by a signal, which goes on once this is dropped, also where a test fails in between.
+struct Halted(rustix::process::Pid);
+
+impl Halted {
+    fn new(process: u32) -> Self {
+        let process = i32::try_from(process).ok();
+        let process = process.and_then(rustix::process::Pid::from_raw);
+        let process = process.expect("a process id");
+        rustix::process::kill_process(process, rustix::process::Signal::STOP)
+            .expect("the process is halted");
+        Self(process)
+    }
+}
+
+impl Drop for Halted {
+    fn drop(&mut self) {
+        let _ = rustix::process::kill_process(self.0, rustix::process::Signal::CONT);
+    }
+}
+
+/// A Bind that found no daemon logs why, in six situations that answer alike: `discovery_failed` where no publication
+/// of the root's own stands, which is where a host starts a daemon, and another word where one stands: beside a
+/// daemon that is halted and behind one that was killed. The copy of a running daemon's publication reads as an
+/// absent one, though a plain connect through it reaches that daemon. A gateway that logged the internal client's own
+/// word for the copy fails there, and one that logged one word for every failure fails at the halted daemon.
+#[tokio::test]
+async fn a_bind_that_found_no_daemon_logs_the_cause_in_each_of_six_situations() {
+    let empty = private_dir();
+    assert_eq!(
+        unreachable_cause(empty.path()),
+        "discovery_failed",
+        "never started"
+    );
+    assert_eq!(
+        unreachable_cause(Path::new("relative/root")),
+        "discovery_failed",
+        "relative"
+    );
+
+    let ended = private_dir();
+    let fixture = crate::support::direct_host::FixtureProcess::start_at(ended.path().to_owned());
+    assert!(
+        fixture.connection_file().exists(),
+        "the running daemon is published"
+    );
+    // The fixture's shutdown holds the daemon to withdrawing its publication.
+    fixture.shutdown();
+    assert_eq!(
+        unreachable_cause(ended.path()),
+        "discovery_failed",
+        "shut down"
+    );
+
+    let mut daemon = Daemon::start().await;
+    let copy = private_dir();
+    let copied = copy_publication(&daemon, copy.path());
+    assert_eq!(unreachable_cause(copy.path()), "discovery_failed", "copied");
+    let led = host_runtime::Client::connect(&copied).await;
+    led.expect("a plain connect through the copy reaches the daemon");
+
+    // The gateway waits the client's whole limit for a handshake here.
+    let halt = Halted::new(daemon.fixture.pid());
+    let halted = unreachable_cause(daemon.fixture.root());
+    drop(halt);
+    assert_eq!(halted, "handshake_timeout", "halted");
+
+    daemon.fixture.kill();
+    assert!(
+        daemon.fixture.connection_file().exists(),
+        "a killed daemon withdraws nothing"
+    );
+    assert_eq!(
+        unreachable_cause(daemon.fixture.root()),
+        "dial_failed",
+        "killed"
+    );
+}
+
+/// The cause is its own Bind's: a Bind refused for its versions behind one that found no daemon names none. A gateway
+/// that kept the cause of its latest open across Binds names `discovery_failed` twice.
+#[test]
+fn a_bind_refused_for_another_reason_logs_no_cause_of_an_earlier_one() {
+    let root = private_dir();
+    let mut unoffered = bind("b-2", "ws-alone");
+    unoffered["bind"]["versions"] = json!([99]);
+    let input = format!("{}\n{unoffered}\n", bind("b-1", "ws-alone"));
+    let output = run(root.path(), &[], input.as_bytes());
+    let [answers, log] =
+        [output.stdout, output.stderr].map(|bytes| String::from_utf8(bytes).unwrap());
+    let refusals = [
+        r#"{"request_id":"b-1","refusal":"daemon_unreachable"}"#,
+        r#"{"request_id":"b-2","refusal":"unsupported_version","versions":[1]}"#,
+        "",
+    ];
+    assert_eq!(answers, refusals.join("\n"));
+    let causes: Vec<Option<Value>> = answered(&log)
+        .iter()
+        .map(|note| note.get("cause").cloned())
+        .collect();
+    assert_eq!(causes, [Some(json!("discovery_failed")), None], "{log}");
+}
+
+/// Two Binds of one gateway that find no daemon for two reasons each log their own: the first under an empty data
+/// root, where no publication stands, and the second, sent behind the first one's answer, beside a runtime directory
+/// made meanwhile with a mode that discovery refuses. A gateway that kept the cause of its first failed open for
+/// every later `daemon_unreachable` names `discovery_failed` twice.
+#[test]
+fn two_binds_of_one_gateway_that_find_no_daemon_each_log_their_own_cause() {
+    let root = private_dir();
+    let mut gateway = Process::start(root.path(), &[]);
+    let unreachable = |id: &str| json!({"request_id": id, "refusal": "daemon_unreachable"});
+    assert_eq!(
+        gateway.exchange(&bind("b-1", "ws-alone")),
+        unreachable("b-1")
+    );
+    // Each mode is set behind the creation, so the caller's umask decides neither.
+    let managed = root.path().join("eidnara");
+    for (directory, mode) in [(&managed, 0o700), (&managed.join("run"), 0o755)] {
+        std::fs::create_dir(directory).expect("a directory");
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(mode);
+        std::fs::set_permissions(directory, mode).expect("its mode");
+    }
+    assert_eq!(
+        gateway.exchange(&bind("b-2", "ws-alone")),
+        unreachable("b-2")
+    );
+    let (status, left, log) = gateway.finish();
+    assert_eq!((status, left.len()), (0, 0), "{log}");
+    let causes: Vec<[Value; 2]> = answered(&log)
+        .iter()
+        .map(|note| [note["request_id"].clone(), note["cause"].clone()])
+        .collect();
+    let own = [
+        [json!("b-1"), json!("discovery_failed")],
+        [json!("b-2"), json!("discovery_insecure")],
+    ];
+    assert_eq!(causes, own, "{log}");
+}
+
+/// I3: no word a caller sent but a request id reaches the log or an answer with the cause of a refusal. Eighteen
+/// refused lines hold one marked word in every other place a caller writes: a value, a member no table lists, the
+/// operation's name, a candidate, a line that is not UTF-8 and one too long to be read twice. The Bind behind them
+/// holds it in its workspace, principal, session and directory and finds no daemon under a data root whose path holds
+/// it. The log names each line's fault, read off the line by hand, and the Bind's cause, so it was not silent. A
+/// decoder that named the member a line holds, or quoted its own error, fails.
+#[test]
+fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
+    let word = "heliotrope";
+    let parent = private_dir();
+    let root = parent.path().join(word);
+    std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700)
+        .create(&root)
+        .expect("a data root");
+    let bind_with = |member: &str, value: Value| {
+        let mut line = bind("m", word);
+        line["bind"][member] = value;
+        line.to_string().into_bytes()
+    };
+    let find_with = |query: &str, member: &str, value: Value| {
+        let mut line = find("m", word, query);
+        line["find"][member] = value;
+        line.to_string().into_bytes()
+    };
+    let candidates = |candidate: Value| find_with(word, "candidates", json!([candidate]));
+    let mut unprincipled = bind("m", word);
+    unprincipled["bind"]
+        .as_object_mut()
+        .unwrap()
+        .remove("principal");
+    let mut unknown_operation = find("m", word, word);
+    unknown_operation[word] = unknown_operation["find"].take();
+    unknown_operation.as_object_mut().unwrap().remove("find");
+    let twice = format!(r#"{{"read":{{"request_id":"m","handle":"{word}","handle":"{word}"}}}}"#);
+    #[rustfmt::skip]
+    let rows = [
+        (bind_with("versions", json!(word)), "wrong_type", Some("versions")),
+        (unprincipled.to_string().into_bytes(), "missing_member", Some("principal")),
+        (bind_with("sources", json!([format!("{word}-1")])), "out_of_range", Some("sources")),
+        (bind_with("operations", json!([word, word])), "out_of_range", Some("operations")),
+        (bind_with("directory", json!(word)), "out_of_range", Some("directory")),
+        (bind_with(word, json!(1)), "unknown_member", None),
+        (find_with(word, "limit", json!(word)), "wrong_type", Some("limit")),
+        (find_with(word, "sources", json!({word: word})), "wrong_type", Some("sources")),
+        (twice.into_bytes(), "repeated_member", Some("handle")),
+        (read("m", word, word, u64::MAX).to_string().into_bytes(), "out_of_range", Some("revision")),
+        (unknown_operation.to_string().into_bytes(), "no_operation", None),
+        (json!([word]).to_string().into_bytes(), "no_operation", None),
+        (candidates(json!({"source": word, "key": word, "revision": 1, "fields": [word]})), "out_of_range", Some("candidates")),
+        (candidates(json!({"source": word, word: word})), "unknown_member", None),
+        (candidates(json!({"source": "memory", "key": word, "revision": 1, "fields": [word]})), "not_served", Some("candidates")),
+        (word.as_bytes().to_vec(), "not_json", None),
+        ([word.as_bytes(), b"\xff"].concat(), "unread", None),
+        (find_with(&word.repeat(7000), "limit", json!(word)), "wrong_type", None),
+    ];
+    assert_eq!(rows.len(), 18);
+    // The list, the bare word and the line that is not UTF-8 yield no request id.
+    let unnamed = [11, 15, 16];
+    let mut input = Vec::new();
+    for (line, ..) in &rows {
+        let holds = line
+            .windows(word.len())
+            .any(|bytes| bytes == word.as_bytes());
+        assert!(holds, "{}", String::from_utf8_lossy(line));
+        input.extend_from_slice(line);
+        input.push(b'\n');
+    }
+    let mut unreachable = bind("b-1", word);
+    unreachable["bind"]["principal"] = json!(word);
+    unreachable["bind"]["host_session"] = json!(word);
+    unreachable["bind"]["directory"] = json!(format!("/{word}"));
+    input.extend_from_slice(unreachable.to_string().as_bytes());
+
+    let output = run(&root, &[], &input);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let [answers, log] =
+        [output.stdout, output.stderr].map(|bytes| String::from_utf8(bytes).unwrap());
+    let refusals: String = (0..rows.len())
+        .map(|row| match unnamed.contains(&row) {
+            true => "{\"refusal\":\"malformed_request\"}\n",
+            false => "{\"request_id\":\"m\",\"refusal\":\"malformed_request\"}\n",
+        })
+        .chain(["{\"request_id\":\"b-1\",\"refusal\":\"daemon_unreachable\"}\n"])
+        .collect();
+    assert_eq!(answers, refusals, "an answer is the refusal alone");
+    assert!(!log.contains(word), "{log}");
+    let mut faults: Vec<Value> = (log.lines())
+        .map(|line| serde_json::from_str(line).expect("a JSON line"))
+        .collect();
+    assert_eq!(faults.pop(), Some(json!({"event": "input_ended"})));
+    let cause = faults.pop().expect("the Bind's line");
+    assert_eq!(cause["cause"], "discovery_failed", "{cause}");
+    assert_eq!(faults.len(), rows.len(), "{log}");
+    for ((line, what, member), note) in rows.iter().zip(&faults) {
+        let mut fault = json!({"what": what});
+        if let Some(member) = member {
+            fault["member"] = json!(member);
+        }
+        let line = String::from_utf8_lossy(&line[..line.len().min(200)]);
+        assert_eq!(note["fault"], fault, "{line}");
+    }
 }
 
 /// Under a data root that is refused, as too long or as insecure, Bind answers `daemon_unreachable`, and the first line
@@ -1194,8 +1641,10 @@ async fn a_publication_of_another_data_root_binds_no_gateway() {
         note.remove("duration_us");
         note.remove("wait_us");
     }
-    let noted =
-        |id: &str| json!({"event": "answered", "request_id": id, "outcome": "daemon_unreachable"});
+    let noted = |id: &str| {
+        json!({"event": "answered", "request_id": id, "outcome": "daemon_unreachable",
+            "cause": "discovery_failed"})
+    };
     assert_eq!(
         log,
         [noted("b-1"), noted("b-2"), json!({"event": "input_ended"})],

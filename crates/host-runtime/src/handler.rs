@@ -790,7 +790,7 @@ pub trait HostHandler: Send + Sync + 'static {
 
     /// `shutdown` drains handler-owned work and releases handler-owned resources.
     /// The host awaits `shutdown` before releasing the single-instance fence.
-    /// Awaiting `shutdown` prevents a successor from starting while handler-owned work remains.
+    /// Awaiting `shutdown` prevents a successor from starting while handler-owned work remains; a `shutdown` that panics or is cancelled leaves the fence held until the process exits.
     ///
     /// `shutdown` runs at most once per incarnation and may run against a partially initialized handler.
     /// `shutdown` may run after `initialize` is interrupted.

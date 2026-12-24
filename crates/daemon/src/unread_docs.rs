@@ -83,7 +83,7 @@ pub(crate) fn lines(
     };
     let borrowed: Vec<&str> = paths.iter().map(String::as_str).collect();
     let found = changes::last_changes(
-        changes::History::shared(),
+        changes::History::shared,
         project.root(),
         opened.as_fd(),
         &borrowed,
@@ -339,7 +339,7 @@ mod tests {
             || {
                 assert_eq!(
                     changes::last_changes(
-                        changes::History::shared(),
+                        changes::History::shared,
                         project.root(),
                         root.as_fd(),
                         &["docs/Details.md"],

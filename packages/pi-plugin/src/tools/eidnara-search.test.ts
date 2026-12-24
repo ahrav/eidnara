@@ -41,19 +41,43 @@ describe("createEidnaraSearchTool", () => {
         expect(sources).toEqual(["memory"]);
     });
 
-    it("rejects an over-cap query with the native isError envelope before any work", async () => {
+    it("rejects oversized queries and ID lists before any work", async () => {
         const tool = harness();
         const byteResult = await tool.execute({ query: "a".repeat(16 * 1024 + 1) }, "call-overcap");
         expect(byteResult.isError).toBe(true);
         expect(textOf(byteResult)).toStartWith("Error: query is too large:");
 
-        const atomResult = await tool.execute(
-            { query: Array.from({ length: 65 }, (_, index) => `a${index}`).join(" ") },
-            "call-overcap-atoms",
+        const ids = Array.from(
+            { length: 17 },
+            (_, index) => `mem_${String(index).padStart(32, "0")}`,
         );
-        expect(atomResult.isError).toBe(true);
-        expect(textOf(atomResult)).toStartWith("Error: query is too complex:");
+        const idResult = await tool.execute({ query: ids.join(",") }, "call-overcap-ids");
+        expect(idResult.isError).toBe(true);
+        expect(textOf(idResult)).toStartWith("Error: query is too complex:");
         expect(tool.transport.calls).toHaveLength(0);
+    });
+
+    it("reports the word cap on a successful long snapshot search", async () => {
+        const tool = harness();
+        tool.kernel.seedDecision({
+            object_id: OBJECT_A,
+            decision_kind: "CONSTRAINTS",
+            summary: "Cache must stay offline.",
+        });
+        tool.kernel.seedDecision({
+            object_id: OBJECT_B,
+            decision_kind: "NAMING",
+            summary: "tailword",
+        });
+        const filler = Array.from({ length: 15 }, (_, index) => `term${index}`);
+        const result = await tool.execute({ query: ["cache", ...filler, "tailword"].join(" ") });
+        expect(result.isError).toBeUndefined();
+        expect(textOf(result)).toContain(
+            "searched 16 of 17 words; ask again with fewer words for the rest",
+        );
+        expect(textOf(result)).toContain(`id=${OBJECT_A}`);
+        expect(textOf(result)).not.toContain(`id=${OBJECT_B}`);
+        expect(tool.transport.methods()).toEqual(["kernel.read"]);
     });
 
     it("ranks text queries over memory rows served by the fake kernel", async () => {

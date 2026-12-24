@@ -365,7 +365,7 @@ Six, recorded because each is held by discipline rather than by a build step.
    literals.** `client.rs:129-131` mints `not_sent`, `outcome_unknown`, and
    `terminal`; `packages/plugin/src/shared/host-client/errors.ts:12` restates
    them as a `readonly string[]` and `:38` as a union type, and the TypeScript
-   retry policy branches on them (`host-client/client.ts:323`, `:331`).
+   retry policy branches on them (`host-client/client.ts:325`, `:333`).
    `client.rs:126` calls the spellings "Stable spelling used by cross-language
    recovery policy". Two definitions, no cross-check.
    `outcome_spellings_are_exact` (`:3993`) pins the Rust half only, and it never
