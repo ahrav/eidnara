@@ -1188,6 +1188,9 @@ enum Rule {
     ClampsFindDeadline(End),
     /// A Read's deadline past this end of its range served at that end.
     ClampsReadDeadline(End),
+    /// A put behind a retirement stored under the retired memory's key, on a provider that serves `memory` alone, as a
+    /// build of release 1 does: the cases of the derived source that hold such a put are not served on it.
+    ReusesARetiredKey,
 }
 
 /// An end of a value's range.
@@ -1236,8 +1239,12 @@ struct Broken {
 
 impl Broken {
     fn new(rule: Rule) -> Self {
+        let inner = match rule {
+            Rule::ReusesARetiredKey => ScriptedProvider::memory_only(),
+            _ => ScriptedProvider::new(),
+        };
         Self {
-            inner: ScriptedProvider::new(),
+            inner,
             rule,
             revisions: HashMap::new(),
             latest: None,
@@ -1313,7 +1320,12 @@ impl Provider for Broken {
             _ => None,
         };
         let statement = latest.as_ref().unwrap_or(statement);
-        let stored = self.inner.seed(statement)?;
+        let mut stored = self.inner.seed(statement)?;
+        if let (Rule::ReusesARetiredKey, Statement::Put { .. }, Some(stored), Some(key)) =
+            (self.rule, statement, &mut stored, self.retired.last())
+        {
+            stored.key.clone_from(key);
+        }
         if let Some(Stored { key, revision }) = &stored {
             self.latest.clone_from(&stored);
             self.revisions
@@ -1705,6 +1717,12 @@ fn a_provider_that_breaks_a_rule_fails_the_case_file_that_holds_it_at_the_step_t
             "out-of-range.json",
             8,
             "a malformed Read is answered",
+        ),
+        (
+            Rule::ReusesARetiredKey,
+            "read-missing.json",
+            14,
+            "the provider stored the memory under another memory's key",
         ),
     ];
     for (rule, file, step, words) in held {
