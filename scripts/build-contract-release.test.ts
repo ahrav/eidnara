@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,17 +15,22 @@ const WORKFLOW = ".github/workflows/ci.yml";
 const PREDECESSOR = ["m", "ctx"].join("");
 const RETIRED = ["mirror", "row"].join("_");
 
-/** `readelf -W --version-info` as binutils prints it, for a program whose highest glibc symbol version is `highest`. */
+/**
+ * `readelf -W --version-info` as binutils prints it, for a program whose highest glibc symbol version is `highest`.
+ * 2.4 stands above 2.28 where versions are ordered as text.
+ */
 function versionInfo(highest: string): string {
     return [
-        "Version symbols section '.gnu.version' contains 2 entries:",
+        "Version symbols section '.gnu.version' contains 3 entries:",
         " Addr: 0x0000000000003ef0  Offset: 0x003ef0  Link: 4 (.dynsym)",
         `  000:   0 (*local*)       2 (GLIBC_2.2.5)   3 (GLIBC_${highest})   4 (GCC_3.0)`,
+        "  004:   5 (GLIBC_2.4)",
         "",
         "Version needs section '.gnu.version_r' contains 1 entry:",
-        "  000000: Version: 1  File: libc.so.6  Cnt: 2",
+        "  000000: Version: 1  File: libc.so.6  Cnt: 3",
         "  0x0010:   Name: GLIBC_2.2.5  Flags: none  Version: 2",
         `  0x0020:   Name: GLIBC_${highest}  Flags: none  Version: 3`,
+        "  0x0030:   Name: GLIBC_2.4  Flags: none  Version: 5",
         "",
     ].join("\n");
 }
@@ -52,6 +58,7 @@ describe.skipIf(process.platform !== "linux")("build-contract-release", () => {
     let root: string;
     let bin: string;
     let env: Record<string, string | undefined>;
+    let lock: string;
 
     const tool = (name: string, body: string) => {
         writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
@@ -59,6 +66,20 @@ describe.skipIf(process.platform !== "linux")("build-contract-release", () => {
     };
     const said = (name: string, text: string) => tool(name, `cat <<'EOF'\n${text}\nEOF`);
     const zigbuild = (version: string) => writeFileSync(join(tmp, "cargo-zigbuild.version"), `cargo-zigbuild ${version}\n`);
+    /** What the built launcher answers for the production-inputs lock it was built from and for its build profile. */
+    const launcherSays = (lockDigest: string, profile: string) => {
+        writeFileSync(join(tmp, "launcher.lock"), `${lockDigest}\n`);
+        writeFileSync(join(tmp, "launcher.profile"), `${profile}\n`);
+    };
+    /** The bytes the built reference client holds behind its first line. */
+    const clientHolds = (more: string | Uint8Array) => writeFileSync(join(tmp, "client.more"), more);
+    const sound = () => {
+        said("zig", "0.15.2");
+        zigbuild("0.24.1");
+        said("readelf", versionInfo("2.28"));
+        launcherSays(lock, "release");
+        clientHolds("");
+    };
 
     /** A checkout with the release files and stand-ins for the tools that compile; tar, xz and base32 are the host's. */
     beforeAll(() => {
@@ -73,13 +94,13 @@ describe.skipIf(process.platform !== "linux")("build-contract-release", () => {
         for (const file of [`${PAYLOAD_TARGET.dir}/package.json`, WORKFLOW]) cpSync(join(rootDir, file), join(root, file));
         writeFileSync(join(root, RELEASE_MANIFEST), '{"contract_version": "1", "not_served": ["kept"], "build": {}}');
         const contract = join(root, "release/host-release.json");
-        const lock = sha256Hex(readFileSync(join(root, "release/production-inputs.lock.json")));
+        lock = sha256Hex(readFileSync(join(root, "release/production-inputs.lock.json")));
         const launcher = [
             "#!/bin/sh",
             'case "$1" in',
             `release-info) cat '${contract}'; echo ;;`,
-            `input-lock-digest) echo ${lock} ;;`,
-            "build-profile) echo release ;;",
+            `input-lock-digest) cat '${join(tmp, "launcher.lock")}' ;;`,
+            `build-profile) cat '${join(tmp, "launcher.profile")}' ;;`,
             "esac",
         ].join("\n");
         // The stand-in for cargo writes both programs with a mode and a time of the moment, and the build's variables.
@@ -93,6 +114,7 @@ for dir in "$CARGO_TARGET_DIR" "$XDG_CACHE_HOME"; do
 done
 cat > "$out/eidnara-host" <<'EOF'\n${launcher}\nEOF
 echo client > "$out/examples/reference_client"
+cat '${join(tmp, "client.more")}' >> "$out/examples/reference_client"
 chmod 700 "$out/eidnara-host"`,
         );
         tool("strip", `for file; do [ "$file" = --version ] || echo '# stripped' >> "$file"; done`);
@@ -101,9 +123,7 @@ chmod 700 "$out/eidnara-host"`,
     });
 
     test("the build packs in a fixed form that decodes to the two programs and the payload manifest", () => {
-        said("zig", "0.15.2");
-        zigbuild("0.24.1");
-        said("readelf", versionInfo("2.28"));
+        sound();
         rmSync(join(tmp, "cargo.log"), { force: true });
         const built = buildContract(root, env);
         const umask = process.umask(0o077);
@@ -136,12 +156,54 @@ chmod 700 "$out/eidnara-host"`,
         expect([manifest.mode, manifest.launcher]).toEqual(["production", "payload/bin/eidnara-host"]);
         expect(host.toString()).toEndWith("esac\n# stripped\n");
         expect(readFileSync(join(tmp, "build/reference_client"), "utf8")).toBe("client\n# stripped\n");
+
+        const archive = join(tmp, "built.tar.xz");
+        expect(spawnSync("sh", ["-c", 'base32 -d "$0" > "$1"', file, archive]).status).toBe(0);
+        // POSIX ustar: a header holds the magic `ustar` with a NUL at offset 257 and the version `00` behind it.
+        const tar = spawnSync("xz", ["-dc", archive]).stdout;
+        expect(tar.subarray(257, 265).toString("latin1")).toBe("ustar\u000000");
+        // One thread writes one block whose header holds neither size (`--`); more threads write both (`cu`).
+        const listed = spawnSync("xz", ["--robot", "--list", "-vv", archive], { encoding: "utf8" }).stdout.split("\n");
+        expect(listed.filter((line) => line.startsWith("block\t")).map((line) => line.split("\t")[12])).toEqual(["--"]);
+    });
+
+    test("an archive of any length gets whole units of xz stream padding up to a multiple of five bytes", () => {
+        sound();
+        const paddings = new Set<number>();
+        let more = Buffer.alloc(0);
+        for (let n = 0; paddings.size < 5 && n < 40; n++) {
+            more = Buffer.concat([more, Buffer.from(sha256Hex(String(n)), "hex")]);
+            clientHolds(more);
+            const { text, archiveBytes } = buildContract(root, env);
+            const archive = spawnSync("base32", ["-d"], { input: text }).stdout;
+            // A stream ends with its footer's magic `YZ`, so each zero byte behind it is padding.
+            let padding = 0;
+            while (archive[archive.length - 1 - padding] === 0) padding++;
+            // A stream of 5k + r bytes takes r units of four zero bytes to hold 5(k + r).
+            expect([archive.length, archive.length % 5, padding]).toEqual([archiveBytes, 0, 4 * ((archive.length - padding) % 5)]);
+            paddings.add(padding);
+        }
+        expect([...paddings].sort((a, b) => a - b)).toEqual([0, 4, 8, 12, 16]);
+    });
+
+    test("an archive over 16 MB stops the build", () => {
+        sound();
+        // 16.1 MB of random bytes, which no compressor shortens.
+        clientHolds(randomBytes(16_100_000));
+        expect(() => buildContract(root, env)).toThrow(/the archive holds 161\d{5} bytes, over 16000000/);
+    }, 120_000);
+
+    test("a launcher built from another production-inputs lock or in the debug profile stops the build", () => {
+        sound();
+        launcherSays("0".repeat(64), "release");
+        expect(() => buildContract(root, env)).toThrow("was built from a different release/production-inputs.lock.json");
+        launcherSays(lock, "debug");
+        expect(() => buildContract(root, env)).toThrow("production payload requires a release eidnara-host");
     });
 
     test("another tool version or a glibc symbol above the floor stops the build", () => {
+        sound();
         said("zig", "0.15.1");
-        zigbuild("0.24.1");
-        said("readelf", versionInfo("2.28"));
         expect(() => buildContract(root, env)).toThrow("zig must report 0.15.2; this one reports 0.15.1");
         said("zig", "0.15.2");
         zigbuild("0.24.2");
@@ -158,10 +220,10 @@ chmod 700 "$out/eidnara-host"`,
     });
 
     test("a cargo configuration file outside the checkout stops the build ahead of a compilation", () => {
-        said("zig", "0.15.2");
-        zigbuild("0.24.1");
-        for (const dir of [join(tmp, "a home"), tmp]) {
-            const config = join(dir, ".cargo", "config.toml");
+        sound();
+        // cargo reads `config.toml` and the older name `config`, in its home and in `.cargo` of each directory above.
+        const above = join(tmp, ".cargo");
+        for (const config of [join(tmp, "a home", ".cargo", "config.toml"), join(above, "config.toml"), join(above, "config")]) {
             mkdirSync(dirname(config), { recursive: true });
             writeFileSync(config, "[profile.release]\nopt-level = 0\n");
             rmSync(join(tmp, "cargo.log"), { force: true });
@@ -215,6 +277,9 @@ chmod 700 "$out/eidnara-host"`,
         proveAgainstGates(rootDir, tracked);
         expect(readFileSync(tracked, "latin1")).toMatch(/^[A-Z2-7]+$/);
         expect(entriesOf(tracked)).toEqual(ENTRIES);
+        // Git shows no diff of the file and converts no line ending in it.
+        const attribute = spawnSync("git", ["check-attr", "binary", "--", BUILD_FILE], { cwd: rootDir, encoding: "utf8" });
+        expect(attribute.stdout).toBe(`${BUILD_FILE}: binary: set\n`);
     }, 60_000);
 
     test("the proof refuses a file it cannot open and a workflow whose scans it cannot read", () => {
@@ -238,6 +303,41 @@ chmod 700 "$out/eidnara-host"`,
         refused([head, scan, first, "true; then", last].join(""), '"Retired memory-plane identifiers" no longer has the form');
         refused(text.replace('git show ":$file"', "true"), "holds 1 whole-file scans");
         writeFileSync(workflow, text);
+    });
+
+    test("the script writes the release and reports its sizes, and --check builds again, compares and writes nothing", () => {
+        sound();
+        for (const file of ["build-contract-release.ts", "build-host-payload.ts", "host-inputs.ts"]) {
+            cpSync(join(rootDir, "scripts", file), join(root, "scripts", file));
+        }
+        const script = (...args: string[]) =>
+            spawnSync(process.execPath, [join(root, "scripts/build-contract-release.ts"), ...args], {
+                env: { ...env, TMPDIR: tmp },
+                encoding: "utf8",
+            });
+        const files = [join(root, BUILD_FILE), join(root, RELEASE_MANIFEST)];
+        // A rename gives a path another inode, so an equal file written anew shows too.
+        const state = () => [readdirSync(join(root, "release")), ...files.map((file) => [readFileSync(file, "utf8"), statSync(file).ino])];
+
+        const wrote = script();
+        expect([wrote.status, wrote.stderr]).toEqual([0, ""]);
+        const text = readFileSync(join(root, BUILD_FILE), "utf8");
+        const sum = sha256Hex(text);
+        expect(JSON.parse(readFileSync(join(root, RELEASE_MANIFEST), "utf8")).build.sha256).toBe(sum);
+        // Eight letters of base32 hold five bytes.
+        expect(wrote.stdout).toContain(`archive: ${(text.length / 8) * 5} bytes of at most 16000000\n`);
+        expect(wrote.stdout).toContain(`encoded build: ${text.length} bytes of at most 25600000, sha256 ${sum}\n`);
+        expect(wrote.stdout).toContain("eidnara-host: highest glibc symbol version 2.28\nreference_client: highest glibc symbol version 2.28\n");
+        const written = state();
+
+        const same = script("--check");
+        expect([same.status, same.stderr, state()]).toEqual([0, "", written]);
+        expect(same.stdout).toEndWith(`equal to ${BUILD_FILE}\n`);
+        clientHolds("one more byte");
+        const other = script("--check");
+        expect([other.status, other.stderr, state()]).toEqual([1, `contract release: ${BUILD_FILE} has the sha256 ${sum}: another build\n`, written]);
+        const unknown = script("--chek");
+        expect([unknown.status, unknown.stderr, state()]).toEqual([2, "usage: bun scripts/build-contract-release.ts [--check]\n", written]);
     });
 
     afterAll(() => rmSync(tmp, { recursive: true, force: true }));
