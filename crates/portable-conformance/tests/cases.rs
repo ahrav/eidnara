@@ -96,7 +96,7 @@ fn count(dir: &Path) -> Result<usize, CaseError> {
     load_cases(dir).map(|loaded| loaded.len())
 }
 
-/// Rejects a loader that takes every entry of a directory, and one that drops the entries past the bound and loads
+/// Rejects a loader that loads every entry of a directory, and one that drops the entries past the bound and loads
 /// the rest.
 #[test]
 fn a_directory_of_1024_case_files_loads_and_one_entry_more_refuses_the_directory() {

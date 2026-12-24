@@ -1944,15 +1944,15 @@ fn each_row_has_the_verdict_of_the_rule_on_the_loader_and_on_the_reference_provi
 }
 
 /// Rule 5 holds a hide, a retirement and a correction of a memory both Finds exclude: each changes the records
-/// ranked, and the contract promises equal order for equal records ranked alone, so a right provider may order the
-/// memories the Finds do not name another way behind it. The reference provider answers both Finds alike. Rejects a
+/// ranked, and the contract promises equal order for equal records ranked alone, so a right provider may order `kept`
+/// and `third`, which both match the query, another way behind it. The reference provider answers both Finds alike. Rejects a
 /// loader that reads one of the three as it reads a caution, which changes no record ranked and loads.
 #[test]
 fn equal_finds_join_across_no_write_of_a_memory_they_exclude_but_a_caution() {
     let across = |write: Value| {
         case(steps(&[
             put("other", 0),
-            put("third", 0),
+            put("third", 2),
             find(
                 5,
                 json!({"name": "x", "expect": {"includes": ["kept"], "excludes": ["other"]}}),

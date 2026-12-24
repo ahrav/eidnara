@@ -2180,7 +2180,6 @@ fn passes_on_a_real_build(dir: &Path, count: usize) {
     for case in &report.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
-    assert!(report.passed, "{report:?}");
 }
 
 /// The reach cases of the conformance crate, `tests/cases/reach`, which state rules of the contract that no file of

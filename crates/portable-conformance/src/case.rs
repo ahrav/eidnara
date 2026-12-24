@@ -483,7 +483,8 @@ impl std::error::Error for CaseError {}
 /// first file that fails or that holds a second case of one name. A directory that cannot be read, holds no case
 /// file or more than 1,024 entries, or holds a link or anything else but a regular `.json` file of at most
 /// 1,048,576 bytes is refused. `CaseError.file` names `dir` when listing fails, yields no entries or passes the
-/// bound, and names the entry otherwise.
+/// bound, and names the entry otherwise. The bounds hold what is read and not what a case costs to check, and `dir`
+/// itself is followed where it is a link.
 pub fn load_cases(dir: &Path) -> Result<Vec<Case>, CaseError> {
     let refuse = |file: &Path, reason: String| CaseError {
         file: file.to_path_buf(),
@@ -529,12 +530,13 @@ fn load_case(file: &Path) -> Result<Case, String> {
 }
 
 /// Reads a case file through one handle. The entry is examined without following a link, and on Unix an opened file
-/// other than that entry, as where a link took its place since, is refused unread.
+/// other than that entry, as where a link took its place since, is refused unread. A named pipe that takes its place
+/// holds the open until a writer comes.
 fn read_case(file: &Path) -> Result<Vec<u8>, String> {
     let failed = |error: std::io::Error| error.to_string();
     let entry = std::fs::symlink_metadata(file).map_err(failed)?;
     if !entry.is_file() || file.extension().is_none_or(|extension| extension != "json") {
-        return Err("a case directory holds `.json` files alone".into());
+        return Err("a case directory holds regular `.json` files alone, and no link".into());
     }
     let opened = std::fs::File::open(file).map_err(failed)?;
     #[cfg(unix)]
