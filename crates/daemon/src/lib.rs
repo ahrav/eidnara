@@ -2834,7 +2834,15 @@ type OpenLoad = (Arc<DaemonConfig>, kernel_routes::ProjectBinding);
 #[derive(Clone)]
 struct RunningLoad {
     began: Instant,
-    answer: watch::Receiver<Option<OpenLoad>>,
+    answer: watch::Receiver<Option<LoadAnswer>>,
+}
+
+/// What a load answers: when it began to read, when it was done, and what it read, which is `None` where it panicked.
+#[derive(Clone)]
+struct LoadAnswer {
+    reads_from: Instant,
+    done: Instant,
+    loaded: Option<OpenLoad>,
 }
 
 /// `Handler` is the Eidnara host primary. It owns one store lease and full-handle route state.
@@ -5344,23 +5352,27 @@ impl HandlerCore {
     /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it, and then for one that began behind the open, so that it binds with what stood when it came, such as an edit that turned memory off; opens that wait together share that load. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
     async fn load_for_open(&self, project_root: &Path) -> Option<OpenLoad> {
         let (arrived, bound) = (Instant::now(), self.open_load_bound);
+        let deadline = arrived + bound;
         let began = loop {
             let mut load = self.running_load(project_root);
-            if load.began.elapsed() >= bound {
+            if arrived.saturating_duration_since(load.began) >= bound {
                 break load.began;
             }
-            let left = bound.saturating_sub(arrived.elapsed());
             let answer = load.answer.wait_for(Option::is_some);
-            let Ok(loaded) = tokio::time::timeout(left, answer).await else {
+            let Ok(answer) = tokio::time::timeout_at(deadline.into(), answer).await else {
                 break load.began;
             };
-            let loaded = loaded.expect("an open's load does not panic").clone();
-            // The runtime can poll the open late, with both the answer and the time behind it.
-            if arrived.elapsed() >= bound {
+            let answer = answer.expect("a load answers").clone().expect("an answer");
+            // The answer's own time decides, whenever the runtime polls the open.
+            if answer.done > deadline {
                 break load.began;
             }
-            if load.began >= arrived {
-                return loaded;
+            let loaded = answer.loaded.expect("an open's load does not panic");
+            if answer.reads_from >= arrived {
+                return Some(loaded);
+            }
+            if Instant::now() >= deadline {
+                break load.began;
             }
         };
         // No directory: the log keeps a line past the binding, and the client sent the root.
@@ -5386,6 +5398,7 @@ impl HandlerCore {
         let (load_config, root) = (self.config_loader(), project_root.to_owned());
         let open_loads = Arc::clone(&self.open_loads);
         tokio::task::spawn_blocking(move || {
+            let reads_from = Instant::now();
             let load = || {
                 (
                     load_config(&root),
@@ -5400,10 +5413,12 @@ impl HandlerCore {
                 .lock()
                 .expect("open loads mutex")
                 .remove(root.as_os_str());
-            // A load that panicked answers no open that waits for it, which ends the host, as a panic in the bind callback does.
-            if let Ok(loaded) = loaded {
-                let _ = answer.send(Some(loaded));
-            }
+            // A panic inside the bound of an open that waits ends the host, as one in the bind callback does.
+            let _ = answer.send(Some(LoadAnswer {
+                reads_from,
+                done: Instant::now(),
+                loaded: loaded.ok(),
+            }));
         });
         running
     }

@@ -42,7 +42,7 @@ pub struct StartOptions {
     pub claim_sources: bool,
     /// Runs ahead of each tier read of a config load; see `Handler::with_tier_read_hook_for_test`.
     pub before_tier_read: Option<BeforeTierRead>,
-    /// Shortens how long a route's open waits for its load.
+    /// How long a route's open waits for its load, in place of the daemon's own bound.
     pub open_load_bound: Option<Duration>,
 }
 
