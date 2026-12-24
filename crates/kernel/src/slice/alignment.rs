@@ -133,7 +133,7 @@ pub(crate) fn rebuild_alignment_tx(tx: &Transaction<'_>) -> Result<AlignmentRebu
             [],
             |row| row.get::<_, i64>(0),
         )
-        .map_err(|_| KernelError::Io)?;
+        .map_err(crate::map_sqlite_to_io)?;
     if tip == 0 {
         return Ok(AlignmentRebuild {
             built_through_commit_seq: 0,

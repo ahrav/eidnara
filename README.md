@@ -98,6 +98,19 @@ sessions, and a long session keeps working inside its context window.
 The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. Node.js 24.15 or newer is
 required.
 
+In a container the daemon and its store are inside it, under `$XDG_DATA_HOME`, which is `~/.local/share` where it is not
+set. A container that is removed or built anew takes the memory with it, so keep that directory on a volume that the
+container's user owns. Eidnara tells projects apart by their path: two projects that are each mounted at `/work` have
+one memory in one volume. Mount each at a path of its own, or give each a volume. Run one container at a time on a
+volume, since a second one can join the daemon of the first, which reads the project files in its own container. An
+image with musl, such as Alpine, is not supported.
+
+Outside a container too the path is what counts. A project that is moved or renamed, or whose home directory has another
+name on a new machine, begins without its statements; they stay in the store, no command moves them, and a link at the
+old path does not bring them back. To take the memory to another machine, run `eidnara daemon stop` on both, remove
+`$XDG_DATA_HOME/eidnara/context` there, and put a whole copy of the one here in its place, made with `cp -a` or the
+like. A file of the former store that stays beside the copy can damage it.
+
 ## Install
 
 The packages are at version 0.1.0 and are installed from tarballs built from this repository. They are not on the
@@ -353,6 +366,17 @@ Measured on public coding-agent histories, replayed through the real Pi agent lo
 - The same probes on the ten projects of more than 1,000 turns: 73% with Eidnara.
 - A pasted log with a sentence that names an identifier is the main loss: the turn is stored for 11% of such
   probes.
+
+`memory.pasted_text.enabled` is off by default. With it set to true in your user file, a summarizer
+configured (`eidnara setup` asks for one), and `memory.enabled`, `memory.auto_promote` and
+`memory.auto_capture` on, as they are by default, Eidnara can save a fenced block of your message
+with the paragraph before it, up to 1,024 bytes in all, for `eidnara_search`. A block with no paragraph
+before it is not saved. Nor is a pasted block saved from a message that the plugins split because it
+exceeds 16 KiB. It takes out the secrets that it recognizes;
+one that it does not know stays. A saved block is not put into a request by itself. It has no end date, it
+stays when its session is deleted, and no command erases a single one; setting the key to false stops
+new ones. The 11% is for fenced pastes, which is all that these sets hold. In a small sample of real
+messages most pastes had no fence.
 
 `docs/ROADMAP.md` ranks the remaining losses.
 
