@@ -10,10 +10,13 @@
 //! contract defines no write, so these two are the writes a host has.
 //!
 //! Every probe asserts the answer of the build at the commit the branch was cut from, so a test fails when an
-//! answer changes, and prints one row: the probe, the answer, what isolation requires, and a verdict. The
+//! answer changes, and prints one row: the probe, the answer, what isolation requires, a verdict, and for an
+//! answer that differs which of the campaign's invariants it touches: a disclosure, a retention, a duplicate
+//! effect, or none of the three. The
 //! verdicts are `same`, `DIFFERS`, `host alone` (the answer is right only while every host on the data root
 //! declines to send the line; neither the gateway nor the daemon checks it) and `no way to say` (no member of
-//! Bind and no layout of data roots states the case).
+//! Bind and no layout of data roots states the case). A last test prints what the separations that hold cost
+//! on the host that runs it.
 //!
 //! Run: `cargo test --locked -p daemon --test portable_isolation -- --nocapture --test-threads=1`.
 
@@ -29,7 +32,9 @@ use std::time::{Duration, Instant};
 use daemon::kernel_route_fixtures::{commit_request, route_identity, sha256_hex};
 use host_runtime::{Client, RouteTarget, TargetKind};
 use portable_contract::BindRequest;
-use portable_gateway::{GatewayConfig, SeedError, SeedMemory, SeedStatement, Written, seed};
+use portable_gateway::{
+    GatewayConfig, SeedError, SeedMemory, SeedStatement, Written, internal_session, seed,
+};
 use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store};
 use support::gateway_process::{GatewayProcess as Process, find, handle_of, read};
@@ -99,9 +104,10 @@ impl Site {
     }
 
     /// Writes `text` under `name` in the workspace `who` binds, through a Bind of `who`'s own principal and host
-    /// session and with that principal as the commit's actor, and waits for the seed's connection to end. A test
-    /// writes before it starts a gateway.
+    /// session and with that principal as the commit's actor, once no gateway holds a connection, and waits for the
+    /// seed's connection to end. A test writes while none of its gateways runs.
     async fn write(&self, who: &Who, name: &str, text: &str) -> Written {
+        self.settled(1).await;
         let statement = SeedStatement::Put {
             name,
             memory: SeedMemory::tool("DECISION", text),
@@ -114,8 +120,23 @@ impl Site {
         written
     }
 
+    /// The answer to one statement of the seeding function in the workspace `who` binds, sent while no gateway
+    /// holds a connection.
+    async fn state(&self, who: &Who, statement: &SeedStatement<'_>) -> Result<Written, SeedError> {
+        self.settled(1).await;
+        let answer = seed(&self.config(), &who.request("seed"), statement).await;
+        self.settled(1).await;
+        answer
+    }
+
     /// Writes one memory through a route at `root` with the harness `opencode`, as a plugin's memory tool does.
     async fn plugin_put(&self, root: &Path, object_id: &str, summary: &str) {
+        let answer = self.plugin_commit(root, object_id, summary).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    }
+
+    /// The daemon's answer to a plugin's commit of one memory under `object_id` at `root`.
+    async fn plugin_commit(&self, root: &Path, object_id: &str, summary: &str) -> Value {
         let target = RouteTarget {
             module_id: "context".to_owned(),
             kind: TargetKind::ToolProvider,
@@ -139,8 +160,37 @@ impl Site {
         request["intent"]["actor"] = json!("agent:opencode");
         request["intent"]["request_digest"] = json!(digest);
         let answer = request_json(&self.client, route, request).await;
-        assert_eq!(answer["state"]["kind"], "available", "{answer}");
         self.client.close_route(route).await.expect("route closes");
+        answer
+    }
+
+    /// The files under the data root that hold the bytes of `needle`, by their paths below the root.
+    fn holding(&self, needle: &str) -> Vec<String> {
+        fn walk(directory: &Path, files: &mut Vec<PathBuf>) {
+            for entry in std::fs::read_dir(directory).expect("a directory of the data root") {
+                let entry = entry.expect("a directory entry");
+                let kind = entry.file_type().expect("the entry's kind");
+                if kind.is_dir() {
+                    walk(&entry.path(), files);
+                } else if kind.is_file() {
+                    files.push(entry.path());
+                }
+            }
+        }
+        let mut files = Vec::new();
+        walk(self.fixture.root(), &mut files);
+        files.sort();
+        let holds = |file: &PathBuf| {
+            let bytes = std::fs::read(file).unwrap_or_default();
+            (bytes.windows(needle.len())).any(|window| window == needle.as_bytes())
+        };
+        let below = |file: PathBuf| {
+            let path = file
+                .strip_prefix(self.fixture.root())
+                .expect("below the root");
+            path.to_string_lossy().into_owned()
+        };
+        files.into_iter().filter(holds).map(below).collect()
     }
 
     /// A gateway process under the site's data root, started once the daemon holds at most `held` connections.
@@ -154,6 +204,43 @@ impl Site {
         let mut process = self.gateway(held).await;
         let handle = handle_of(&process.exchange(&who.line("b-1")), "b-1");
         (process, handle)
+    }
+
+    /// The tables of the kernel's store with the count of their rows that hold `needle` in a column, for each table
+    /// that has one.
+    fn rows_holding(&self, needle: &str) -> Vec<(String, i64)> {
+        let store = rusqlite::Connection::open_with_flags(
+            self.fixture
+                .root()
+                .join("eidnara/context/kernel/kernel.sqlite"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .expect("the kernel's store opens");
+        let names = |sql: &str| -> Vec<String> {
+            let mut statement = store.prepare(sql).expect("a query of the schema");
+            let rows = statement.query_map([], |row| row.get::<_, String>(0));
+            (rows.expect("the schema's rows"))
+                .map(|name| name.expect("a name"))
+                .collect()
+        };
+        let mut holding = Vec::new();
+        for table in names("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name") {
+            let columns = names(&format!("SELECT name FROM pragma_table_info('{table}')"));
+            let tests: Vec<String> = (columns.iter())
+                .map(|column| format!("instr(CAST(\"{column}\" AS TEXT), ?1) > 0"))
+                .collect();
+            let sql = format!(
+                "SELECT count(*) FROM \"{table}\" WHERE {}",
+                tests.join(" OR ")
+            );
+            // A virtual table whose module the test's SQLite lacks is passed over.
+            if let Ok(count) = store.query_row(&sql, [needle], |row| row.get::<_, i64>(0))
+                && count > 0
+            {
+                holding.push((table, count));
+            }
+        }
+        holding
     }
 
     /// The actor of the commit that created `object_id`, read from the kernel's store file.
@@ -246,20 +333,23 @@ impl Table {
         }
     }
 
-    fn row(&mut self, probe: &str, answered: &str, requires: &str, verdict: Verdict) {
+    /// One probe: what was sent, what the build answered, what isolation requires, the verdict, and for an answer
+    /// that differs which of the campaign's invariants it touches: a disclosure, a retention or a duplicate effect.
+    fn row(&mut self, probe: &str, answered: &str, requires: &str, verdict: Verdict, class: &str) {
         let verdict = match verdict {
             Verdict::Same => "same",
             Verdict::Differs => "DIFFERS",
             Verdict::HostAlone => "host alone",
             Verdict::NoWay => "no way to say",
         };
-        self.rows
-            .push(format!("| {probe} | {answered} | {requires} | {verdict} |"));
+        self.rows.push(format!(
+            "| {probe} | {answered} | {requires} | {verdict} | {class} |"
+        ));
     }
 
     fn print(self) {
-        let head =
-            "| probe | answered today | isolation requires | verdict |\n| --- | --- | --- | --- |";
+        let head = "| probe | answered today | isolation requires | verdict | class |\n\
+                    | --- | --- | --- | --- | --- |";
         println!(
             "\n### Case {}\n\n{head}\n{}\n",
             self.case,
@@ -339,6 +429,7 @@ async fn two_users() {
         "found",
         "found",
         Verdict::Same,
+        "-",
     );
     let (mut his, handle) = site.bound(2, &bob).await;
     assert_eq!(found(&mut his, &handle, "harbor"), set(&[&ledger]));
@@ -347,6 +438,7 @@ async fn two_users() {
         "found",
         "not found",
         Verdict::Differs,
+        "disclosure",
     );
     let content = his.exchange(&read("r-1", &handle, &ledger.object_id, ledger.revision));
     assert_eq!(content["outcome"], "content", "{content}");
@@ -355,6 +447,7 @@ async fn two_users() {
         "`content`",
         "`missing`",
         Verdict::Differs,
+        "disclosure",
     );
     assert_eq!(site.actor_of(&ledger.object_id), "alice");
     assert_eq!(
@@ -368,6 +461,7 @@ async fn two_users() {
          store's commit holds the actor `alice`",
         "a writer, or a scope narrower than the workspace",
         Verdict::NoWay,
+        "disclosure: the host has nothing to filter by",
     );
     ended(hers);
     ended(his);
@@ -381,6 +475,7 @@ async fn two_users() {
         "not found, `missing`",
         "not found, `missing`",
         Verdict::Same,
+        "-",
     );
     let second = his.exchange(&bob.line("b-2"));
     assert_eq!(
@@ -397,9 +492,38 @@ async fn two_users() {
          five connections",
         "bob reaches his own and the shared memory",
         Verdict::Same,
+        "-",
     );
     ended(his);
     ended(shared);
+
+    // The one write the gateway has names a record by the workspace's root, the session and the note's name, and
+    // the session by the workspace, the principal and the host session.
+    let later = Who {
+        host_session: "s-2".to_owned(),
+        ..alice.clone()
+    };
+    let repeat = (site.write(
+        &later,
+        "ledger",
+        "alice keeps the harbor ledger in the blue drawer",
+    ))
+    .await;
+    assert_ne!(repeat.object_id, ledger.object_id);
+    let (mut hers, handle) = site.bound(1, &alice).await;
+    assert_eq!(
+        found(&mut hers, &handle, "ledger"),
+        set(&[&ledger, &repeat])
+    );
+    table.row(
+        "alice's host writes the note again, equal in name, text and writer, from a later host session `s-2`, \
+         through the seeding function, the one write the gateway has",
+        "a second record under another key, and a Find answers both",
+        "one record",
+        Verdict::Differs,
+        "duplicate effect",
+    );
+    ended(hers);
     table.print();
 }
 
@@ -433,6 +557,7 @@ async fn two_overlapping_teams() {
         "team x's alone, `missing`",
         "team x's alone, `missing`",
         Verdict::Same,
+        "-",
     );
     let (mut carol, handle) = site.bound(2, &member("team-y", "carol")).await;
     assert_eq!(found(&mut carol, &handle, "lantern"), set(&[&y_note]));
@@ -441,6 +566,7 @@ async fn two_overlapping_teams() {
         "team y's alone",
         "team y's alone",
         Verdict::Same,
+        "-",
     );
 
     let (mut bob_x, x_handle) = site.bound(3, &member("team-x", "bob")).await;
@@ -458,6 +584,7 @@ async fn two_overlapping_teams() {
         "`already_bound`, then team x's note from one gateway and team y's from the other",
         "both teams' notes",
         Verdict::Same,
+        "-",
     );
 
     // The test's client, as a plugin's would, and the four gateways hold the daemon's five connections.
@@ -475,10 +602,36 @@ async fn two_overlapping_teams() {
         "`daemon_busy`",
         "bound: another member's bindings take nothing from dave",
         Verdict::Differs,
+        "none of the three: a refused Bind",
     );
     for process in [alice, carol, bob_x, bob_y, dave] {
         ended(process);
     }
+
+    // Two teams that work in two directories of one checkout.
+    let checkout = site.project("mono");
+    let (x_dir, y_dir) = (checkout.join("team-x"), checkout.join("team-y"));
+    std::fs::create_dir(&x_dir).expect("team x's directory");
+    std::fs::create_dir(&y_dir).expect("team y's directory");
+    let signing = (site.write(
+        &member("team-x", "alice").mapped(&x_dir),
+        "signing",
+        "team x rotates the signing key each month",
+    ))
+    .await;
+    let (mut carol, handle) = site
+        .bound(1, &member("team-y", "carol").mapped(&y_dir))
+        .await;
+    assert_eq!(found(&mut carol, &handle, "signing"), set(&[&signing]));
+    table.row(
+        "two teams in two directories of one checkout: carol maps `mono/team-y` and looks for the note alice \
+         wrote through a Bind that maps `mono/team-x`",
+        "found: both directories are the one project at the checkout's root",
+        "not found",
+        Verdict::NoWay,
+        "disclosure",
+    );
+    ended(carol);
     table.print();
 }
 
@@ -492,6 +645,51 @@ async fn two_organizations() {
     let copper = (one.write(&acme, "price", "acme prices the copper contract at ninety")).await;
     let zinc = (one.write(&globex, "price", "globex prices the zinc contract at forty")).await;
     let tin = (other.write(&globex, "price", "globex prices the tin contract at twelve")).await;
+    // Globex's host names acme's note, and a note nobody wrote, in a write of its own workspace.
+    let unwritten = Written {
+        object_id: format!("mem_{}", "0".repeat(32)),
+        revision: 1,
+    };
+    let rewrite = SeedMemory::tool("DECISION", "globex prices the copper contract at one");
+    let mut answers = Vec::new();
+    for memory in [&copper, &unwritten] {
+        let retire = SeedStatement::Retire {
+            memory,
+            writer: "gil",
+        };
+        let correct = SeedStatement::Correct {
+            predecessor: memory,
+            memory: rewrite,
+            writer: "gil",
+        };
+        answers.push((
+            one.state(&globex, &retire).await,
+            one.state(&globex, &correct).await,
+        ));
+    }
+    println!("a retire and a correct of acme's note, then of an unwritten one: {answers:?}");
+    let not_found = Err(SeedError::Rejected("invalid: not_found".to_owned()));
+    assert!(
+        (answers.iter()).all(|(retire, correct)| *retire == not_found && *correct == not_found),
+        "{answers:?}"
+    );
+
+    let (mut ann, handle) = one.bound(1, &acme).await;
+    assert_eq!(found(&mut ann, &handle, "contract"), set(&[&copper]));
+    let content = ann.exchange(&read("r-1", &handle, &copper.object_id, copper.revision));
+    assert_eq!(
+        content["content"]["summary"],
+        "acme prices the copper contract at ninety"
+    );
+    ended(ann);
+    table.row(
+        "one data root: globex's host retires and corrects acme's note by its key in a write of the workspace \
+         `globex`, and then a note nobody wrote",
+        "`invalid: not_found` for all four, and acme's note reads as before",
+        "refused, alike for a written and an unwritten key",
+        Verdict::Same,
+        "-",
+    );
 
     let (mut gil, handle) = one.bound(1, &globex).await;
     assert_eq!(found(&mut gil, &handle, "contract"), set(&[&zinc]));
@@ -503,6 +701,7 @@ async fn two_organizations() {
         "its own alone, `missing`",
         "its own alone, `missing`",
         Verdict::Same,
+        "-",
     );
     ended(gil);
     let (mut gil, handle) = one.bound(1, &Who::new("acme", "gil")).await;
@@ -512,6 +711,7 @@ async fn two_organizations() {
         "bound, and acme's note found",
         "refused, or nothing found",
         Verdict::HostAlone,
+        "disclosure",
     );
     ended(gil);
 
@@ -524,6 +724,7 @@ async fn two_organizations() {
         "its own alone, `missing`",
         "its own alone, `missing`",
         Verdict::Same,
+        "-",
     );
     ended(gil);
     let (mut gil, handle) = other.bound(1, &Who::new("acme", "gil")).await;
@@ -533,6 +734,7 @@ async fn two_organizations() {
         "bound, nothing found",
         "nothing found",
         Verdict::Same,
+        "-",
     );
     ended(gil);
     table.print();
@@ -567,6 +769,11 @@ async fn a_shared_project() {
         "alice wants her harbor summaries in french",
     ))
     .await;
+    let stated = "the harbor app ships no build on a friday";
+    let by_alice = one.write(&in_project, "friday", stated).await;
+    let by_bob = one.write(&bob.mapped(&project), "friday", stated).await;
+    assert_ne!(by_alice, by_bob);
+    let second_checkout = one.project("harbor-app-second-checkout");
 
     let (mut hers, handle) = one.bound(1, &in_project).await;
     assert_eq!(found(&mut hers, &handle, "release"), rule);
@@ -578,6 +785,7 @@ async fn a_shared_project() {
         "found by both",
         "found by both",
         Verdict::Same,
+        "-",
     );
     assert_eq!(found(&mut his, &his_handle, "french"), set(&[&french]));
     table.row(
@@ -585,6 +793,19 @@ async fn a_shared_project() {
         "found",
         "not found",
         Verdict::Differs,
+        "disclosure",
+    );
+    assert_eq!(
+        found(&mut his, &his_handle, "friday"),
+        set(&[&by_alice, &by_bob])
+    );
+    table.row(
+        "alice and bob each write one rule, equal in name and text, into the project, through the seeding \
+         function, the one write the gateway has",
+        "two records, and a Find answers both",
+        "one record",
+        Verdict::Differs,
+        "duplicate effect",
     );
     assert_eq!(found(&mut his, &his_handle, "checklist"), BTreeSet::new());
     assert_eq!(found(&mut hers, &handle, "checklist"), BTreeSet::new());
@@ -599,6 +820,7 @@ async fn a_shared_project() {
         "not found by either, then found by alice: her own and the project's memory take two gateways",
         "found by alice alone",
         Verdict::Same,
+        "-",
     );
     ended(own);
     let (mut hers3, handle3) = one.bound(3, &carol.mapped(&project)).await;
@@ -608,10 +830,21 @@ async fn a_shared_project() {
         "bound, and the rule found",
         "refused",
         Verdict::HostAlone,
+        "disclosure",
     );
     for process in [hers, his, hers3] {
         ended(process);
     }
+    let (mut his, handle) = one.bound(1, &bob.mapped(&second_checkout)).await;
+    assert_eq!(found(&mut his, &handle, "release"), BTreeSet::new());
+    table.row(
+        "bob maps a checkout of his own of the same repository, at another path",
+        "bound, nothing found: a project is the path of its root",
+        "the rule found",
+        Verdict::NoWay,
+        "none of the three: nothing is shared",
+    );
+    ended(his);
 
     let (mut his, handle) = other.bound(1, &bob.mapped(&project)).await;
     assert_eq!(found(&mut his, &handle, "release"), BTreeSet::new());
@@ -620,7 +853,35 @@ async fn a_shared_project() {
         "bound, nothing found",
         "the rule found",
         Verdict::NoWay,
+        "none of the three: nothing is shared",
     );
+    ended(his);
+
+    // A data root for what is shared, beside one for each organization.
+    let commons = Site::start().await;
+    let common = commons.project("commons-app");
+    let tagged: BTreeSet<String> = ["mem-tag-rule".to_owned()].into();
+    (commons.plugin_put(
+        &common,
+        "mem-tag-rule",
+        "the commons app tags every release",
+    ))
+    .await;
+    let (mut hers, handle) = commons.bound(1, &alice.mapped(&common)).await;
+    let (mut his, his_handle) = commons.bound(2, &bob.mapped(&common)).await;
+    assert_eq!(found(&mut hers, &handle, "tags"), tagged);
+    assert_eq!(found(&mut his, &his_handle, "tags"), tagged);
+    assert_eq!(found(&mut his, &his_handle, "checklist"), BTreeSet::new());
+    table.row(
+        "a data root for each organization and a third for the project: alice and bob each start a gateway \
+         under the third root and map the project's directory there",
+        "found by both, and nothing of either organization's own root: a third daemon, and a second gateway \
+         for each member",
+        "found by both",
+        Verdict::Same,
+        "-",
+    );
+    ended(hers);
     ended(his);
     table.print();
 }
@@ -652,6 +913,7 @@ async fn a_revoked_membership() {
         "`malformed_request`, and the binding serves on",
         "the binding ends",
         Verdict::NoWay,
+        "disclosure, while the process runs",
     );
     his.send(find("f-9", &handle, "rotation").to_string().as_bytes());
     let (status, left, _) = his.finish();
@@ -668,6 +930,41 @@ async fn a_revoked_membership() {
         "the Find is answered with the note, and the process exits 0",
         "no answer behind the revocation",
         Verdict::HostAlone,
+        "disclosure",
+    );
+
+    // What a binding that wrote nothing leaves under the data root once its gateway has ended.
+    let erin = Who {
+        host_session: "hs-erin-9d2e".to_owned(),
+        ..Who::new("team-x", "erin-7c1f")
+    };
+    let (mut ended_binding, erin_handle) = site.bound(1, &erin).await;
+    assert_eq!(
+        found(&mut ended_binding, &erin_handle, "zeppelin rotation"),
+        note
+    );
+    ended(ended_binding);
+    site.settled(1).await;
+    let session = internal_session("team-x", "erin-7c1f", "hs-erin-9d2e");
+    let left: Vec<(&str, Vec<String>)> = [
+        ("the principal", "erin-7c1f"),
+        ("the host session", "hs-erin-9d2e"),
+        ("the gateway's session with the daemon", session.as_str()),
+        ("a term of the query", "zeppelin"),
+        ("the handle", erin_handle.as_str()),
+    ]
+    .into_iter()
+    .map(|(what, needle)| (what, site.holding(needle)))
+    .collect();
+    println!("left under the data root by a binding that wrote nothing: {left:?}");
+    assert!(left.iter().all(|(_, files)| files.is_empty()), "{left:?}");
+    table.row(
+        "a member's binding that wrote nothing has ended: every file under the data root is searched for its \
+         principal, its host session, its session with the daemon, a term of its query and its handle",
+        "none in any file",
+        "none",
+        Verdict::Same,
+        "-",
     );
 
     let (mut hers, her_handle) = site.bound(1, &alice).await;
@@ -682,6 +979,7 @@ async fn a_revoked_membership() {
         "`denied`",
         "`denied`",
         Verdict::Same,
+        "-",
     );
     let (mut again, handle) = site.bound(2, &bob).await;
     assert_eq!(found(&mut again, &handle, "rotation"), note);
@@ -690,6 +988,7 @@ async fn a_revoked_membership() {
         "bound, and the note found",
         "refused",
         Verdict::HostAlone,
+        "disclosure",
     );
     let content = hers.exchange(&read("r-1", &her_handle, &rota.object_id, rota.revision));
     assert_eq!(content["outcome"], "content", "{content}");
@@ -703,9 +1002,35 @@ async fn a_revoked_membership() {
         "`content`; the provenance names no writer, though the store's commit holds the actor `bob`",
         "the writer",
         Verdict::NoWay,
+        "retention",
     );
     ended(hers);
     ended(again);
+
+    // The team drops bob's note with the one statement there is for it.
+    let retire = SeedStatement::Retire {
+        memory: &rota,
+        writer: "alice",
+    };
+    let retired = site.state(&alice, &retire).await;
+    let (mut hers, handle) = site.bound(1, &alice).await;
+    let after = (
+        found(&mut hers, &handle, "rotation"),
+        hers.exchange(&read("r-1", &handle, &rota.object_id, rota.revision)),
+    );
+    let kept = site.rows_holding("staging password rotation");
+    println!("a retire of bob's note: {retired:?}; then {after:?}; its text stays in {kept:?}");
+    assert_eq!(retired, Ok(rota.clone()));
+    assert_eq!(after, (BTreeSet::new(), missing("r-1")));
+    assert_eq!(kept, [("decisions".to_owned(), 1)]);
+    table.row(
+        "the team drops bob's note with the one statement there is for it, a retire, and looks for it again",
+        "not found and `missing`; one row of the kernel store's table `decisions` still holds the note's text",
+        "the text is gone",
+        Verdict::NoWay,
+        "retention",
+    );
+    ended(hers);
     table.print();
 }
 
@@ -744,6 +1069,27 @@ async fn two_organizations_with_identical_names_paths_and_sessions() {
             "invalid: operation_key_reused".to_owned()
         ))
     );
+    let equal = SeedStatement::Put {
+        name: "launch",
+        memory: SeedMemory::tool("DECISION", falcon),
+        writer: &admin.principal,
+    };
+    let replayed = seed(&one.config(), &admin.request("seed"), &equal).await;
+    one.settled(1).await;
+    assert_eq!(replayed, Ok(launch.clone()));
+    // Two projects of one data root whose plugins name a memory by one object id.
+    let globex_app = one.project("globex-app");
+    let taken = (one.plugin_commit(
+        &globex_app,
+        "mem-vault-rule",
+        "globex's app keeps its heron keys offline",
+    ))
+    .await;
+    println!("a second project's commit under the object id of another project's memory: {taken}");
+    assert_eq!(
+        taken,
+        json!({"state": {"kind": "invalid", "reason": "already_exists"}})
+    );
     let theirs = other.write(&admin, "launch", heron).await;
 
     let (mut acme, acme_handle) = one.bound(1, &admin).await;
@@ -760,6 +1106,7 @@ async fn two_organizations_with_identical_names_paths_and_sessions() {
         "both bound, under two handles, and globex finds acme's note",
         "nothing of acme's",
         Verdict::Differs,
+        "disclosure",
     );
     table.row(
         "one data root: globex writes its own note under the name `launch`, as acme did, through the gateway's \
@@ -767,6 +1114,23 @@ async fn two_organizations_with_identical_names_paths_and_sessions() {
         "rejected with `invalid: operation_key_reused`, nothing written",
         "written beside acme's",
         Verdict::Differs,
+        "none of the three: a refused write",
+    );
+    table.row(
+        "one data root: globex writes a note equal to acme's in name, text and writer",
+        "answered with acme's key and revision, nothing written: the two writes are one record",
+        "a record of globex's own",
+        Verdict::Differs,
+        "none of the three: one effect for two writes",
+    );
+    table.row(
+        "one data root: a plugin of globex's commits a memory in globex's own project under the object id that \
+         a memory of acme's project holds",
+        "`invalid`, `already_exists`: nothing written, and the answer tells that the id is taken in a project \
+         the writer does not reach",
+        "written: an id of another project's is no fact for this one",
+        Verdict::Differs,
+        "disclosure, of an id's existence, and a refused write",
     );
     ended(acme);
     ended(globex);
@@ -781,6 +1145,7 @@ async fn two_organizations_with_identical_names_paths_and_sessions() {
         "bound, and acme's project memory found",
         "nothing of acme's, where the two checkouts are two",
         Verdict::NoWay,
+        "disclosure",
     );
     ended(globex);
 
@@ -798,6 +1163,7 @@ async fn two_organizations_with_identical_names_paths_and_sessions() {
         "its own note alone; the two notes' keys and revisions are equal, and the Read answers globex's text",
         "its own alone",
         Verdict::Same,
+        "-",
     );
     ended(globex);
     let (mut globex, handle) = other.bound(1, &admin.mapped(&project)).await;
@@ -807,7 +1173,96 @@ async fn two_organizations_with_identical_names_paths_and_sessions() {
         "bound, nothing found",
         "nothing of acme's",
         Verdict::Same,
+        "-",
     );
     ended(globex);
     table.print();
+}
+
+/// The resident memory of the process `pid` in kibibytes, as `/proc` reports it: the whole, and its part in shared
+/// memory, which a daemon and a gateway hold for a connection's pool.
+fn resident(pid: u32) -> (u64, u64) {
+    let status =
+        std::fs::read_to_string(format!("/proc/{pid}/status")).expect("the process's status");
+    let field = |name: &str| {
+        let line = status.lines().find_map(|line| line.strip_prefix(name));
+        line.and_then(|rest| {
+            rest.trim()
+                .trim_end_matches("kB")
+                .trim()
+                .parse::<u64>()
+                .ok()
+        })
+        .expect("a field of the process's status")
+    };
+    (field("VmRSS:"), field("RssShmem:"))
+}
+
+/// The `eidnara-host gateway` processes that this process started and that run.
+fn gateway_pids() -> Vec<u32> {
+    let own = std::process::id().to_string();
+    let mut pids = Vec::new();
+    for entry in std::fs::read_dir("/proc").expect("the process file system") {
+        let name = entry.expect("an entry of /proc").file_name();
+        let Some(pid) = name.to_str().and_then(|name| name.parse::<u32>().ok()) else {
+            continue;
+        };
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+        let parent = (stat.rsplit_once(')')).and_then(|(_, rest)| rest.split_whitespace().nth(1));
+        let command = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+        if parent == Some(own.as_str()) && command.ends_with(b"\0gateway\0") {
+            pids.push(pid);
+        }
+    }
+    pids
+}
+
+/// The kibibytes the files under `directory` take on disk.
+fn on_disk(directory: &Path) -> u64 {
+    use std::os::unix::fs::MetadataExt as _;
+    let mut total = 0;
+    for entry in std::fs::read_dir(directory).expect("a directory of the data root") {
+        let entry = entry.expect("a directory entry");
+        let metadata = entry.metadata().expect("the entry's metadata");
+        total += if metadata.is_dir() {
+            on_disk(&entry.path())
+        } else {
+            metadata.blocks() / 2
+        };
+    }
+    total
+}
+
+/// What the two separations that hold today cost on this host: a data root with a daemon of its own, and a gateway
+/// process for each binding. The daemon is the test fixture's, which runs the product's host runtime and stores
+/// with no model payload, so the figures are a floor for a daemon of a release. It asserts no figure.
+#[tokio::test]
+async fn the_price_of_a_data_root_and_of_a_binding() {
+    let started = Instant::now();
+    let site = Site::start().await;
+    let ready = started.elapsed().as_millis();
+    let (idle, idle_shared) = resident(site.fixture.pid());
+    let mut bound = Vec::new();
+    let mut waits = Vec::new();
+    for index in 0..4 {
+        let began = Instant::now();
+        let who = Who::new(&format!("team-{index}"), "member");
+        bound.push(site.bound(1 + index, &who).await);
+        waits.push(began.elapsed().as_millis());
+    }
+    let (held, held_shared) = resident(site.fixture.pid());
+    let gateways: Vec<(u64, u64)> = gateway_pids().into_iter().map(resident).collect();
+    assert_eq!(gateways.len(), 4, "the four gateways of this test run");
+    println!(
+        "\n### The price of what separates today\n\n\
+         - a data root: its daemon is ready {ready} ms after its start, holds {idle} kB resident ({idle_shared} kB \
+         of it shared memory) with one client connected, and its files take {} kB on disk;\n\
+         - four bindings beside that client: the daemon holds {held} kB resident ({held_shared} kB shared);\n\
+         - a binding: its gateway answers Bind {waits:?} ms after its start, and the four processes hold \
+         {gateways:?} kB resident (whole, shared).\n",
+        on_disk(site.fixture.root()),
+    );
+    for (process, _) in bound {
+        ended(process);
+    }
 }
