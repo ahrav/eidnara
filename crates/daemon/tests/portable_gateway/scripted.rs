@@ -1324,9 +1324,9 @@ async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
     assert_eq!(found, answer(vec![], partial("read_interrupted")));
     assert_eq!(fixture.calls().len(), 1);
-    // A truncated page that holds rows and answers no position leaves the scan nothing to read on from either: its
-    // rows are ranked, and the report is `partial` with `read_interrupted`, whatever its last row's commit is, and
-    // also where the scan bound leaves a row of the page uncounted.
+    // A truncated page that holds rows and answers no position leaves the scan nothing to read on from either: the
+    // rows counted are ranked, and the report is `partial` with `read_interrupted`, whatever its last row's commit
+    // is, and also where the scan bound leaves a row of the page uncounted.
     for (scan_bound, limit) in [(usize::MAX, 1), (1, 1), (1, 2)] {
         let (fixture, handle) = Fixture::bound(scan_bound).await;
         let rows = vec![memory(9, "m-9", "alpha"), memory(8, "m-8", "alpha")];
