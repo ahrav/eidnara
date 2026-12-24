@@ -114,9 +114,8 @@ export function sendCtxStatusMessage(
 }
 
 /**
- * Answers a command in the session it was given in. Oh My Pi draws no entry of an extension's, so
- * there the text goes into a notification, and no entry is stored that nobody would see. The same holds
- * where a host has the method and the registration of our renderer failed.
+ * Answers a command in the session it was given in. Where Pi did not register our renderer, the text
+ * goes into a notification, and no entry is stored that nobody would see.
  */
 export function answerCommand(
     host: { pi: PiMessageSender; drawsEntries: boolean },

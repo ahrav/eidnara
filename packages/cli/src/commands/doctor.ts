@@ -9,7 +9,6 @@ import {
     observeDaemonStorage,
     type runDaemonDoctor,
 } from "./daemon";
-import { runDoctor as runOmpDoctor } from "./doctor-omp";
 import { runDoctor as runOpenCodeDoctor } from "./doctor-opencode";
 import { runDoctor as runPiDoctor } from "./doctor-pi";
 
@@ -58,11 +57,6 @@ async function dispatchDoctor(
         case "pi":
             return runPiDoctor({
                 force: options.force,
-                issue: options.issue,
-                daemonStorage,
-            });
-        case "omp":
-            return runOmpDoctor({
                 issue: options.issue,
                 daemonStorage,
             });
