@@ -40,6 +40,7 @@ import {
 } from "@eidnara/opencode/hooks/context/module-transport";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
 import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
+import { OVER_LIMIT_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import { setHarness } from "@eidnara/opencode/shared/harness";
@@ -255,8 +256,9 @@ function clearPiEidnaraActive(): void {
  * acknowledged rendered boundary when that boundary's end entry is on the branch. Without an
  * eviction it cancels, so no Pi LLM summary hides the boundary, unless `handBack` is set.
  * Compaction-off mode lets Pi's native compaction proceed. `handBack` is set for an overflow,
- * whose request the provider already refused, and after a declined pass sent Pi's own array for
- * a session with no Eidnara compaction: Pi's compaction is then that session's only recovery.
+ * whose request the provider already refused, and, for a session with no Eidnara compaction, after
+ * a pass that was declined or let grow past the limit: Pi's compaction is then that session's only
+ * recovery.
  */
 export async function handlePiSessionBeforeCompact(args: {
     compactionOff: boolean;
@@ -296,6 +298,9 @@ function notifyUnusedCompactInstructions(ctx: Pick<ExtensionContext, "ui" | "has
         warn("unused /compact instructions notice not shown:", error);
     }
 }
+
+/** How an answer ends by itself, and the one end that is the user's own. */
+const ANSWERS: ReadonlySet<string> = new Set(["stop", "toolUse", "aborted"]);
 
 export function canonicalPiModelKey(provider: string, model: string): string {
     return piModelRefToCanonical(`${provider}/${model}`);
@@ -855,6 +860,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     });
     // Sessions whose latest pass sent tool_present under fold authority: only those hold tags.
     const taggedSessions = new Set<string>();
+    const overLimitNoticed = new Set<string>();
     // Pi shares these options across before_agent_start handlers. Read the override flag only
     // after the last handler, and keep no prompt text while the run continues.
     const runPromptModes = new WeakMap<
@@ -908,6 +914,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 // array, so an additive pass omits no host message.
                 eidnaraFolds,
                 contextLimit: geometry?.usableSoft,
+                routed: model !== undefined && isVirtualModel(model),
                 fields: (messages, completedAtMs) =>
                     (sent = piPassFields({
                         config: deps.config,
@@ -929,6 +936,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                             : undefined,
                     })),
             });
+            const outcome = result.outcome;
+            if (outcome?.kind === "declined" && outcome.overLimit && ctx.hasUI) {
+                if (!overLimitNoticed.has(sessionId)) ctx.ui.notify(OVER_LIMIT_NOTICE, "warning");
+                overLimitNoticed.add(sessionId);
+            }
             if (!result.messages) return undefined;
             // These messages have no project memory; the notice shows at the turn's end.
             if (result.outcome?.kind === "applied" && result.outcome.kernelStoreRefused)
@@ -1683,8 +1695,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 compactionOff ||
                 (!ownEviction && !isCompactionEnabled(resolveCurrentProjectDeps(ctx).config)),
             // An overflow proceeds whether or not the last pass folded: the provider refused
-            // the served array, so Pi shrinks it to fit the window. After a declined pass a
-            // threshold compaction proceeds only for a session with no Eidnara compaction; over
+            // the served array, so Pi shrinks it to fit the window. After a pass that did not fold,
+            // a threshold compaction proceeds only for a session with no Eidnara compaction; over
             // one it cancels, so the fail-open array keeps m0.
             handBack:
                 !compactionOff &&
@@ -1759,6 +1771,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 | undefined;
             const sessionId = sm?.getSessionId?.();
             if (typeof sessionId !== "string" || sessionId.length === 0) return;
+            if (event.message.role === "assistant")
+                piTransform.settle(sessionId, ANSWERS.has(event.message.stopReason));
             capturePiTodowriteMessageIfCompatible({
                 sessionId,
                 message: event.message,
@@ -1788,6 +1802,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         branchIndexes.delete(sessionId);
         piTransform.clearSession(sessionId);
         taggedSessions.delete(sessionId);
+        overLimitNoticed.delete(sessionId);
         offered.delete(sessionId);
         refusals.delete(sessionId);
         clearPiSystemPromptSession(sessionId);

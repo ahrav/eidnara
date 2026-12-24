@@ -23,7 +23,7 @@ local serving distinctions. Test form belongs to `/testing:test-strategy`.
 | Hint selection and fragment truncation | Default-on history lookup needs a new eligible tail, two matching terms, and a discriminating term in fewer than half the candidate rows. Add distractors rather than lower gates. | hints, omission, situations |
 | Whole hint fragment dropped after compression | `transform.rs:8609-8620` drops a formatted line when `line.len() <= 2` bytes. With the `- ` prefix, this means empty normalized content, not every one- or two-character snippet. If every line drops, no hint is returned. | hints, omission, situations |
 | Memory eligibility and budget negatives | Pinned canonical read and route tests support candidate, scope, quarantine, withholding, and budget controls. Add the separate explicitly rejected admission pair. | memory, omission, situations |
-| Invalid recipe, base, or boundary | Plugin tests retain raw input. Capture actual fallback and record unexercised compression rather than infer success from the answer. | credit, situations |
+| Invalid recipe, base, or boundary | Plugin tests retain the raw input or the last applied output. Capture the actual fallback and record unexercised compression rather than infer success from the answer. | credit, situations |
 | Missing or unrelated capture | Helpers can return `[]` or zero. Reject these before absence/size assertions; retain raw request captures before helper reset. | credit, situations |
 | Warm replay | Existing m0/m1 byte-replay tests exist. Join a warm provider request to the same published case and retained semantics. | tier, memory, hints, credit, situations |
 | Missing or mismatched fixture receipt | Consume `cf-fixture-script-qualification` from evaluation; even a valid initial receipt cannot qualify a later raw fallback or unrelated capture. | credit, situations |
@@ -112,8 +112,9 @@ unexercised and report its last reached stage. Do not skip it as successful CI.
   cache stability. This is no global 105% allowance.
 - Preserve OpenCode's existing final-array policy: its heuristic adds 25%
   headroom and declines a known-limit candidate only when over limit and growing
-  in bytes. `limit_unknown` and `shrinks` can accept. The verified
-  [charge/validation rules](../../../../packages/opencode-plugin/src/hooks/context/invocation-budget.ts#L44-L71)
+  in bytes, by more than `small_growth` allows. `limit_unknown` and `shrinks`
+  can accept. The verified
+  [charge/validation rules](../../../../packages/opencode-plugin/src/hooks/context/invocation-budget.ts#L53-L130)
   are not an absolute whole-context cap. Measure body, wrapped slice, and full
   provider invocation separately. Do not assume additive token estimates or
   combine Rust and TypeScript token counts. Full-invocation measurement and
