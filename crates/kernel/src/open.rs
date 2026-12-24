@@ -1016,7 +1016,11 @@ impl CutFirstOpen {
             return None;
         }
         (&journal).take(8_192).read_to_end(&mut bytes).ok()?;
-        if !matches!(classify_header(&page), Ok(HeaderState::Kernel)) {
+        // A journal that ends in the magic names another file, which SQLite follows and removes. A first open's names
+        // none; page 1's last bytes and the record's checksum could still spell one inside the switch's journal.
+        if !matches!(classify_header(&page), Ok(HeaderState::Kernel))
+            || bytes.ends_with(JOURNAL_MAGIC)
+        {
             return None;
         }
         // A page cut short counts as a page, as SQLite counts it, so it makes the file longer than the journal says.
@@ -1073,8 +1077,9 @@ impl CutFirstOpen {
 /// The journal that a transaction of the first open writes, with the nonce of `journal`: SQLite's header in a sector
 /// of zeros, and for the switch to WAL, which finds a main file of `pages` pages, the record of page 1. `page` is the
 /// main file's page 1, which the record equals outside the fields that the switch writes; those it holds as the
-/// schema's transaction, the database's first, left them. A journal equal to this names no other file, and its record
-/// writes back nothing but those fields.
+/// schema's transaction, the database's first, left them. The record of a journal equal to this writes back nothing
+/// but those fields. Such a journal names another file only where its last bytes, which are page 1's and the
+/// checksum's, spell the magic behind a name; [`CutFirstOpen::find`] refuses that one.
 fn first_open_journal(journal: &[u8], pages: u32, page: Option<[u8; PAGE_BYTES]>) -> Vec<u8> {
     let nonce = journal.get(12..16).and_then(|nonce| nonce.try_into().ok());
     let nonce = nonce.map_or(0, u32::from_be_bytes);

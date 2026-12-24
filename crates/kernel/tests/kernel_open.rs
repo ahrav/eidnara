@@ -1094,30 +1094,83 @@ fn a_foreign_database_beside_a_journal_of_no_page_keeps_its_bytes() {
 }
 
 /// SQLite follows a super-journal's name at a journal's end, in any directory, and removes the file it names once the
-/// rollback is done. A first open writes no such name, so a journal that ends in one is left alone with that file.
+/// rollback is done. A first open writes no such name, so a journal that ends in one is left alone with that file,
+/// whether the name stands behind the journal or inside the record of the switch's, as the last bytes of page 1.
 #[test]
 fn a_journal_that_names_another_file_is_not_rolled_back() {
+    // The name's record: the name, its length, the sum of its bytes, and the journal's magic.
+    fn naming(outside: &Path) -> Vec<u8> {
+        let name = outside.to_str().unwrap().as_bytes();
+        let sum: u32 = name.iter().map(|byte| u32::from(*byte)).sum();
+        let mut record = name.to_vec();
+        record.extend_from_slice(&u32::try_from(name.len()).unwrap().to_be_bytes());
+        record.extend_from_slice(&sum.to_be_bytes());
+        record.extend_from_slice(&[0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7]);
+        record
+    }
     for journal in [no_page as Journal, first_page] {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("kernel");
         lay(&root, first_open_schema, journal);
         let outside = dir.path().join("outside");
         fs::write(&outside, b"kept").unwrap();
-        // The record: a page number that no page has, the name, its length, the sum of its bytes, and the magic.
-        let name = outside.to_str().unwrap().as_bytes();
-        let sum: u32 = name.iter().map(|byte| u32::from(*byte)).sum();
+        // Ahead of the name stands a page number that no page has.
         let mut bytes = fs::read(family_path(&root, "-journal")).unwrap();
         bytes.extend_from_slice(&u32::MAX.to_be_bytes());
-        bytes.extend_from_slice(name);
-        bytes.extend_from_slice(&u32::try_from(name.len()).unwrap().to_be_bytes());
-        bytes.extend_from_slice(&sum.to_be_bytes());
-        bytes.extend_from_within(..8);
+        bytes.extend_from_slice(&naming(&outside));
         fs::write(family_path(&root, "-journal"), bytes).unwrap();
 
         let answer = open_over(&root);
         assert_eq!(fs::read(&outside).ok().as_deref(), Some(&b"kept"[..]));
         assert_eq!(answer, (Some(KernelError::Inconclusive), true));
     }
+
+    // Inside the switch's record: page 1 ends in the name's record up to the first half of the magic, in a free
+    // block that the page's cells make room for, and the journal's nonce makes the record's checksum the other half.
+    // The main file is still this build's unused schema, and the journal still equals what the switch writes.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("kernel");
+    lay(&root, first_open_schema, first_page);
+    let outside = dir.path().join("outside");
+    fs::write(&outside, b"kept").unwrap();
+    let record = naming(&outside);
+    let (tail, block) = (&record[..record.len() - 4], record.len());
+    let mut main = fs::read(core_path(&root)).unwrap();
+    let read = |page: &[u8], at: usize| usize::from(u16::from_be_bytes([page[at], page[at + 1]]));
+    let write = |page: &mut [u8], at: usize, value: usize| {
+        page[at..at + 2].copy_from_slice(&u16::try_from(value).unwrap().to_be_bytes());
+    };
+    // Page 1's tree header stands behind the file's, at byte 100: the first free block, the count of cells and the
+    // start of their content, then the cells' offsets, behind four more bytes where the page is no leaf.
+    let offsets = if main[100] == 5 { 112 } else { 108 };
+    let (count, content) = (read(&main, 103), read(&main, 105));
+    assert_eq!(read(&main, 101), 0);
+    assert!(offsets + 2 * count + block <= content);
+    main.copy_within(content..4096, content - block);
+    for offset in (offsets..offsets + 2 * count).step_by(2) {
+        let moved = read(&main, offset) - block;
+        write(&mut main, offset, moved);
+    }
+    write(&mut main, 105, content - block);
+    write(&mut main, 101, 4096 - block);
+    write(&mut main, 4096 - block, 0);
+    write(&mut main, 4096 - block + 2, block);
+    main[4096 - tail.len()..4096].copy_from_slice(tail);
+    fs::write(core_path(&root), &main).unwrap();
+    let mut journal = first_page(&main);
+    let (nonce, checksum) = (12..16, journal.len() - 4..journal.len());
+    let word = |bytes: &[u8]| u32::from_be_bytes(bytes.try_into().unwrap());
+    let second_half = word(&record[record.len() - 4..]);
+    let moved = second_half.wrapping_sub(word(&journal[checksum.clone()]));
+    let turned = word(&journal[nonce.clone()]).wrapping_add(moved);
+    journal[nonce].copy_from_slice(&turned.to_be_bytes());
+    journal[checksum].copy_from_slice(&second_half.to_be_bytes());
+    assert!(journal.ends_with(&record[record.len() - 8..]));
+    fs::write(family_path(&root, "-journal"), journal).unwrap();
+
+    let answer = open_over(&root);
+    assert_eq!(fs::read(&outside).ok().as_deref(), Some(&b"kept"[..]));
+    assert_eq!(answer, (Some(KernelError::Inconclusive), true));
 }
 
 /// The rollback writes to the main file, so it runs under the writer's lease: behind another holder's lease the
