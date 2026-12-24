@@ -7,6 +7,7 @@
 //! enqueue, an abandoned one once it has passed since the abandonment.
 
 use std::io::Write;
+use std::sync::LazyLock;
 use std::sync::atomic::Ordering;
 
 use rusqlite::{OptionalExtension, params};
@@ -37,6 +38,9 @@ pub const CAPTURE_HARNESSES: [&str; 2] = ["opencode", "pi"];
 /// duration, then becomes dispatchable with a fresh failure allowance.
 /// Reopening the store clears the pause early.
 pub const CAPTURE_FAILURE_PAUSE_MS: i64 = 6 * 60 * 60 * 1000;
+/// The longest wait a dispatch or a failure stores in `retry_at_ms`: the cap of the daemon's
+/// `capture_retry_delay_ms`, which the daemon holds equal to this.
+pub const MAX_CAPTURE_RETRY_WAIT_MS: i64 = 128_000;
 /// How long a completed source keeps its replay identity, measured from its first
 /// enqueue, and an abandoned one, measured from its abandonment: text dropped late
 /// is not queued anew when its transcript is offered again. A pending source is
@@ -60,6 +64,13 @@ const CAPTURE_EXPIRY_MAX_STEP_MS: i64 = CAPTURE_PRUNE_INTERVAL_MS + 60 * 60 * 10
 /// The sources one prune expires at most.
 const MAX_CAPTURE_EXPIRY_BATCH: i64 = 256;
 
+/// A stored wait has ended at `?3` when the reader's clock has passed it, or when it lies further ahead of
+/// that clock than its writer could have set it: a clock that was ahead wrote such a stamp, and the wait the
+/// writer asked for is over by the time the longest one would be. The two bounds are
+/// [`MAX_CAPTURE_RETRY_WAIT_MS`] and [`CAPTURE_FAILURE_PAUSE_MS`], which a test holds to these words.
+const RETRY_ENDED_SQL: &str = "(retry_at_ms<=?3 OR retry_at_ms>?3+128000)";
+const PAUSE_ENDED_SQL: &str = "(paused_until_ms<=?3 OR paused_until_ms>?3+21600000)";
+
 /// `pending` excludes abandoned jobs; they still count as failed.
 const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_at_ms IS NULL),0),COALESCE(SUM(prepared_json IS NOT NULL),0),COALESCE(SUM(commit_seq IS NOT NULL),0),COALESCE(SUM(commit_seq IS NULL AND last_error IS NOT NULL),0) FROM memory_capture_jobs WHERE project=?1";
 /// The frozen-plan window: the oldest 32 ripe jobs that hold a frozen plan.
@@ -67,10 +78,18 @@ const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_a
 /// needs no sorter. The `NULL` test is a top-level term ahead of the deadline
 /// term, so SQLite decides a row of the other window from its record header
 /// and reads no plan bytes for it.
-const PENDING_PLANS_SQL: &str = "SELECT job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures,rowid FROM memory_capture_jobs WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NOT NULL AND retry_at_ms<=?3 ORDER BY created_at_ms,rowid LIMIT 32";
+static PENDING_PLANS_SQL: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "SELECT job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures,rowid FROM memory_capture_jobs WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NOT NULL AND {RETRY_ENDED_SQL} ORDER BY created_at_ms,rowid LIMIT 32"
+    )
+});
 /// The extraction window: the oldest 32 ripe sources that hold no plan and
 /// whose model-failure pause has ended.
-const PENDING_SOURCES_SQL: &str = "SELECT job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures,rowid FROM memory_capture_jobs WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND retry_at_ms<=?3 AND paused_until_ms<=?3 ORDER BY created_at_ms,rowid LIMIT 32";
+static PENDING_SOURCES_SQL: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "SELECT job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures,rowid FROM memory_capture_jobs WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND {RETRY_ENDED_SQL} AND {PAUSE_ENDED_SQL} ORDER BY created_at_ms,rowid LIMIT 32"
+    )
+});
 const AWAITS_EXTRACTION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL)";
 const QUEUED_ROWIDS_SQL: &str = "SELECT rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 /// Without statistics the planner prefers the covering project index, which
@@ -456,7 +475,8 @@ impl MemoryStore {
         self.inner
             .with_conn(|conn| {
                 let mut jobs = Vec::new();
-                for (prepared, sql) in [(true, PENDING_PLANS_SQL), (false, PENDING_SOURCES_SQL)] {
+                for (prepared, sql) in [(true, &*PENDING_PLANS_SQL), (false, &*PENDING_SOURCES_SQL)]
+                {
                     let mut statement = conn.prepare_cached(sql)?;
                     let rows = statement.query_map(params![project, harness, now_ms], |row| {
                         Ok(CaptureJob {
@@ -1642,7 +1662,7 @@ mod tests {
                 .any(|step| step.contains("SCAN memory_capture_jobs")),
             "{status:?}"
         );
-        for window in [PENDING_PLANS_SQL, PENDING_SOURCES_SQL] {
+        for window in [&*PENDING_PLANS_SQL, &*PENDING_SOURCES_SQL] {
             assert_eq!(
                 plan(window, &["", "pi", "0"]),
                 [
@@ -1892,6 +1912,18 @@ mod tests {
         assert_eq!(waiting(), (257, 768));
         accepted(offer("later-4", now + 2 * HOUR_MS));
         assert_eq!(waiting(), (513, 512));
+    }
+
+    #[test]
+    fn the_bound_of_each_stored_wait_is_the_longest_wait_its_writer_stores() {
+        assert_eq!(
+            RETRY_ENDED_SQL,
+            format!("(retry_at_ms<=?3 OR retry_at_ms>?3+{MAX_CAPTURE_RETRY_WAIT_MS})")
+        );
+        assert_eq!(
+            PAUSE_ENDED_SQL,
+            format!("(paused_until_ms<=?3 OR paused_until_ms>?3+{CAPTURE_FAILURE_PAUSE_MS})")
+        );
     }
 
     #[test]
