@@ -114,15 +114,17 @@ export class RingLink {
     }
 }
 
-/** What this process holds: open descriptors, and the addon's open channels. */
+/** What this process holds: open descriptors, threads, and the addon's open channels. */
 export interface Census {
     descriptors: number;
+    threads: number;
     nativeChannels: number;
 }
 
 export function census(): Census {
     return {
         descriptors: readdirSync("/proc/self/fd").length,
+        threads: readdirSync("/proc/self/task").length,
         nativeChannels: activeNativeChannels(),
     };
 }

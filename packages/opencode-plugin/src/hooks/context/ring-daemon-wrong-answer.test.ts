@@ -206,7 +206,7 @@ describe.skipIf(!NATIVE)("a transform over a real ring whose daemon answers wron
         });
     }
 
-    test("twelve answers in a row that never come leave no ring and no descriptor behind", async () => {
+    test("twelve answers in a row that never come leave no ring, descriptor or thread behind", async () => {
         daemon.script = (request) => (isRouted(request) ? "handled" : undefined);
         // One turnover first, so the count below starts from a process that has had one.
         expect(await call("transform", 150)).toEqual(EXPIRED);
@@ -218,7 +218,7 @@ describe.skipIf(!NATIVE)("a transform over a real ring whose daemon answers wron
         await daemon.until(() => daemon.reap() === 0);
         expect(daemon.links).toHaveLength(13);
         expect(daemon.clients.every((client) => client.isClosed)).toBe(true);
-        // Every abandoned connection gave its ring pair and its doorbells back.
+        // Every abandoned connection gave its ring pair and its doorbells back, and left no thread.
         expect(census()).toEqual(settled);
     }, 30_000);
 
