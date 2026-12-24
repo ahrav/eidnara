@@ -162,6 +162,14 @@
             ]
         },
         {
+            "path": "tests/pi-capture-emptied-project-file.test.ts",
+            "tier": "pi-rust",
+            "rationale": "what the daemon queues for capture from a Pi RPC session started beside the project config file against the direct-host fixture: with no file the typed message is queued, with a whole file that sets memory.enabled to false nothing is, and with the file left at 0 bytes by a refused write of that document nothing is to be queued either",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/pi-emptied-project-file.test.ts",
             "tier": "pi-rust",
             "rationale": "a Pi session started beside the project config file against the direct-host fixture: with no file the stored project memory is in the request, with a whole file that sets memory.enabled to false it is not, with the file left at 0 bytes by a refused write of that document it is to be absent too, and so it is with the whole file held aside by a save while the first prompt runs, where the extension's own memory tool refuses in the same session",
