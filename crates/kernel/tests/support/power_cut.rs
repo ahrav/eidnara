@@ -318,6 +318,12 @@ impl Reader<'_> {
             .is_some_and(|rest| rest.starts_with('/'))
     }
 
+    /// Whether the path the trace gives a descriptor is one a file of the record can stand at: below the scratch
+    /// directory, or that directory itself, whose sync holds the names made in it.
+    fn held_at(&self, path: &str) -> bool {
+        self.inside(path) || path == self.scratch
+    }
+
     /// The directory's inode and the last name of a path whose directory the record holds.
     fn slot(&self, path: &str) -> Option<(Ino, String)> {
         let (dir, name) = path.rsplit_once('/')?;
@@ -329,7 +335,7 @@ impl Reader<'_> {
     fn file(&mut self, descriptor_arg: &str) -> Option<Ino> {
         let (fd, path) = descriptor(descriptor_arg);
         match self.handles.get(&fd?) {
-            Some(Handle::File { ino, .. }) if self.inside(&path) => Some(*ino),
+            Some(Handle::File { ino, .. }) if self.held_at(&path) => Some(*ino),
             Some(Handle::File { .. }) => None,
             _ => {
                 if self.inside(&path) {
@@ -438,7 +444,7 @@ impl Reader<'_> {
         };
         let held = match self.handles.get(&fd).copied() {
             Some(Handle::Acks) if path == self.acks => Some(Handle::Acks),
-            Some(handle @ Handle::File { .. }) if self.inside(&path) => Some(handle),
+            Some(handle @ Handle::File { .. }) if self.held_at(&path) => Some(handle),
             _ => None,
         };
         if held.is_none() {
