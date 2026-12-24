@@ -9,8 +9,8 @@ use std::collections::{BinaryHeap, HashMap};
 
 use kernel::applicability::EvalBudget;
 use kernel::{
-    ChunkRow, DecisionContent, DecisionRow, KernelError, KernelStore, ServingPosition, Surface,
-    VisibleRow,
+    ChunkRow, DecisionContent, DecisionRow, KernelError, KernelStore, ScopeListSlot,
+    ServingPosition, Surface, VisibleRow,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -570,7 +570,8 @@ impl Matching {
 /// The kernel walks the decisions after `before` under the project's scopes, newest commit first, and tests each
 /// stored payload with the query's terms; a walk tests at most [`MAX_READ_ROWS`] decisions, the rows a plain page
 /// holds, past which it tests only a first commit that alone holds more, goes on to no further commit once their
-/// payloads pass [`MAX_WALK_BYTES`], and ends between two commits. The candidates it keeps are read by id through [`read_visible_page`], so
+/// payloads pass [`MAX_WALK_BYTES`], and ends between two commits. The walk and the reads by id take the scopes they read by from
+/// `lists`, the route's slot. The candidates it keeps are read by id through [`read_visible_page`], so
 /// each row served passes every check a plain page's row passes, at the page's snapshot; a candidate of another
 /// domain is left out there. The reads by id count the candidates' stored payload sizes as one read of them all
 /// would, so the page ends where one such read would: at `max_rows` served rows, where the payload sizes pass the
@@ -585,6 +586,7 @@ impl Matching {
 /// once the text of a page of two rows or more passes the budget: the encoder cuts such a page. So a page holds of
 /// these texts the budget, one such batch and one row at most, and beside them the object ids of the walk's candidates and the ids
 /// of its rows' approvals.
+#[allow(clippy::too_many_arguments)] // The page's position travels with its query, its route's lists and its budget.
 fn matching_page(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -592,6 +594,7 @@ fn matching_page(
     as_of: Option<i64>,
     before: Option<ReadCursor>,
     matching: &Matching,
+    lists: &ScopeListSlot,
     budget: &EvalBudget,
 ) -> Result<(Page, Option<ReadCursor>), KernelError> {
     let requested = match as_of {
@@ -604,6 +607,7 @@ fn matching_page(
         project.scope_term(),
         project.scope(),
         Some(&project.scope_id()),
+        lists,
         kernel::WalkBounds {
             decisions: MAX_READ_ROWS,
             payload_bytes: MAX_WALK_BYTES,
@@ -659,6 +663,7 @@ fn matching_page(
             (room, usize::try_from(budget_left).unwrap_or(usize::MAX)),
             rows.is_empty(),
             Some(budget),
+            Some(lists),
         )?;
         let cut = response.truncated;
         for (row, decision) in Page::from(response).rows {
@@ -745,7 +750,7 @@ pub(crate) fn read_visible_within(
     caps: (usize, usize),
 ) -> Result<ReadResponse, KernelError> {
     read_visible_page(
-        store, project, surface, as_of, selection, None, caps, false, None,
+        store, project, surface, as_of, selection, None, caps, false, None, None,
     )
 }
 
@@ -753,7 +758,8 @@ pub(crate) fn read_visible_within(
 /// order when `before` is set. With `keeps_first_row`, the cut by payload bytes keeps the first row whatever it weighs, as a page of
 /// `kernel.read` does; at that route's caps no payload the commit writes today passes the budget alone (two texts of 512 KiB,
 /// each escaped at most six bytes to one, store about 6 MiB), so the rule guards a store whose bounds grow. With a `budget`, each wait for a pooled reader ends at its deadline or interrupt, and a read by ids ends
-/// there inside its statement, as do the decision payload-size and decision reads, which run on the limited reader.
+/// there inside its statement, as do the decision payload-size and decision reads, which run on the limited reader. A read by ids
+/// under a `budget` takes the scopes it reads by from `lists`, its route's slot.
 #[allow(clippy::too_many_arguments)] // The page's position and caps travel with the read's budget.
 pub(crate) fn read_visible_page(
     store: &KernelStore,
@@ -765,6 +771,7 @@ pub(crate) fn read_visible_page(
     (max_rows, max_row_bytes): (usize, usize),
     keeps_first_row: bool,
     budget: Option<&EvalBudget>,
+    lists: Option<&ScopeListSlot>,
 ) -> Result<ReadResponse, KernelError> {
     let requested = match (as_of, budget) {
         (Some(as_of), _) => as_of,
@@ -790,6 +797,7 @@ pub(crate) fn read_visible_page(
                 requested,
                 Some(ids),
                 Some(scope),
+                lists,
                 budget,
             )?,
         (RowSelection::Objects(ids) | RowSelection::DomainObjects(ids, ..), None) => {
@@ -1152,6 +1160,7 @@ impl HandlerCore {
             .then(|| (parsed.clock_ms(), self.kernel.unserved_consumers()));
         let store = scope.store;
         let project = scope.project;
+        let lists = scope.scope_lists;
         let object_ids = parsed.object_ids;
         let before = parsed.before;
         let gated = parsed.gated;
@@ -1192,11 +1201,12 @@ impl HandlerCore {
                         caps,
                         keeps_first_row,
                         Some(budget),
+                        Some(&lists),
                     )
                     .map(|response| encode_page(&Page::from(response), gated))
                 }
                 (None, Some(matching)) => matching_page(
-                    &store, &project, surface, as_of, before, matching, budget,
+                    &store, &project, surface, as_of, before, matching, &lists, budget,
                 )
                 .map(|(page, next)| {
                     let next = next.as_ref().map(ReadCursor::position);
@@ -2054,6 +2064,7 @@ mod tests {
                     None,
                     before.take(),
                     &matching,
+                    &ScopeListSlot::default(),
                     &EvalBudget::unbounded(),
                 )
                 .unwrap();
@@ -2163,6 +2174,7 @@ mod tests {
                 None,
                 None,
                 &matching,
+                &ScopeListSlot::default(),
                 &EvalBudget::unbounded(),
             )
             .unwrap();
@@ -2283,6 +2295,7 @@ mod tests {
             caps,
             true,
             None,
+            None,
         )
         .unwrap();
         let other = read_visible_within(
@@ -2343,6 +2356,7 @@ mod tests {
                 None,
                 caps,
                 true,
+                None,
                 None,
             )
             .map(|read| (read.rows.len(), read.truncated))
@@ -2462,8 +2476,17 @@ mod tests {
                     .map(|page| (page.rows.len(), page.truncated))
             };
             let found = |before| {
-                matching_page(&store, &project, surface, None, before, &matching, &budget)
-                    .map(|(page, next)| (page.rows.len(), next))
+                matching_page(
+                    &store,
+                    &project,
+                    surface,
+                    None,
+                    before,
+                    &matching,
+                    &ScopeListSlot::default(),
+                    &budget,
+                )
+                .map(|(page, next)| (page.rows.len(), next))
             };
             if past == 0 {
                 let behind = found(newer()).map(|(rows, next)| (rows, next.is_some()));
