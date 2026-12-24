@@ -1994,6 +1994,39 @@ fn reads_of_a_corrected_memory_across_the_loss_pass_on_a_provider_that_follows_n
     );
 }
 
+/// Either of two Reads linked by `equal_to` can state the outcome `unavailable` for both, whatever write of the
+/// memory stands between them. Rejects a loader that asks the later Read alone for its outcome, and one that lets a
+/// caution alone stand between them.
+#[test]
+fn unavailable_reads_joined_across_a_write_pass_on_a_provider_that_follows_no_correction() {
+    let correct = r#", {"correct": {"memory": "m", "summary": "q2", "rationale": "r2"}}"#;
+    let caution =
+        |label: &str| format!(r#", {{"caution": {{"memory": "m", "label": "{label}"}}}}"#);
+    let read = |rest: &str| read_of("g", "memory", r#"{"latest": "m"}"#, rest);
+    let writes = [
+        caution("disputed"),
+        correct.to_owned(),
+        r#", {"hide": {"memory": "m"}}"#.to_owned(),
+        r#", {"retire": {"memory": "m"}}"#.to_owned(),
+    ];
+    for write in &writes {
+        for (earlier, later) in [
+            ("", r#", "outcome": "unavailable""#),
+            (r#""outcome": "unavailable""#, ""),
+        ] {
+            let case = with_memory(&format!(
+                "{correct}, {BIND}{}{}{write}{}",
+                caution("outdated"),
+                read(&format!(r#""name": "x", "expect": {{{earlier}}}"#)),
+                read(&format!(r#""expect": {{"equal_to": "x"{later}}}"#))
+            ));
+            let mut bounded = Stub::new(cautioned);
+            bounded.fault = Some(Fault::FollowsNoCorrection);
+            assert_eq!(alone(&mut bounded, &case), CaseResult::Pass, "{case}");
+        }
+    }
+}
+
 #[test]
 fn a_malformed_read_refused_with_another_word_fails_where_its_case_states_no_outcome() {
     let malformed = |rest: &str| {

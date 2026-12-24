@@ -364,8 +364,8 @@ describe("boundary discovery", () => {
         const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
         await transform.run(sessionId, { messages: [...host] });
         expect(cursors).toEqual([undefined, 80]);
-        // Discovery carries the transform deadline class, within its share of the pass.
-        for (const timeout of timeouts) expect(timeout).toBeLessThanOrEqual(1_000);
+        // Discovery carries the transform deadline class, within its share of a first pass.
+        for (const timeout of timeouts) expect(timeout).toBeLessThanOrEqual(3_000);
         expect(bodies[0]?.boundary).toEqual({ mid: "m-3", sequence: 12 });
         expect(bodies[0]?.native_messages).toEqual(host.slice(3));
     });
@@ -591,21 +591,44 @@ describe("boundary discovery", () => {
         });
     }
 
+    it("gives the first walk of a session three seconds and a later one a single second", async () => {
+        const sessionId = `discovery-first-${Date.now()}`;
+        const { client, bodies, timeouts } = fakeDaemon({
+            pages: (_before, index) => {
+                if (index === 0) throw new Error("managed startup waiter detached: deadline");
+                return { anchors: [] };
+            },
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        await transform.run(sessionId, { messages: hostArray(sessionId, 3) });
+        expect(bodies).toHaveLength(0);
+        await transform.run(sessionId, { messages: hostArray(sessionId, 3) });
+        expect(bodies).toHaveLength(1);
+
+        expect(timeouts).toHaveLength(2);
+        expect(timeouts[0]).toBeGreaterThan(2_000);
+        expect(timeouts[0]).toBeLessThanOrEqual(3_000);
+        expect(timeouts[1]).toBeLessThanOrEqual(1_000);
+    });
+
     it("declines when the time budget fires with no null submission", async () => {
         const sessionId = `discovery-budget-${Date.now()}`;
         let sequence = 1_000_000;
         const { client, bodies, cursors } = fakeDaemon({
-            pages: async () => {
+            pages: async (_before, index) => {
+                // The first pass of the session ends here, so the walk under test has a later pass's second.
+                if (index === 0) throw new Error("no daemon yet");
                 await Bun.sleep(300);
                 sequence -= 1;
                 return { anchors: [{ mid: `gone-${sequence}`, sequence }] };
             },
         });
         const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        await transform.run(sessionId, { messages: hostArray(sessionId, 3) });
         const output = { messages: hostArray(sessionId, 3) as unknown[] };
         await transform.run(sessionId, output);
         // Enabling state: the walk passed page one before the budget fired.
-        expect(cursors.length).toBeGreaterThan(1);
+        expect(cursors.length).toBeGreaterThan(2);
         expect(bodies).toHaveLength(0);
     });
 
