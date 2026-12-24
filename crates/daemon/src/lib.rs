@@ -292,7 +292,7 @@ impl SessionBinding {
     }
 }
 
-/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation and grants nothing.
+/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation and grants nothing. It also withholds the project's memory where a configuration file could not be read whole ([`DaemonConfig::tier_unread`]).
 pub const OBSERVATIONAL_HARNESS: &str = "cli";
 
 #[derive(Default)]
@@ -5379,13 +5379,8 @@ impl HandlerCore {
                     return Some(loaded);
                 }
                 reads_behind = answer.done + config::REMOVAL_WAIT;
-                let wait = tokio::time::sleep_until(reads_behind.into());
-                if tokio::time::timeout_at(deadline.into(), wait)
-                    .await
-                    .is_err()
-                {
-                    break load.began;
-                }
+                // Past the bound this ends at the deadline, where the check below refuses the open.
+                tokio::time::sleep_until(reads_behind.min(deadline).into()).await;
             }
             if Instant::now() >= deadline {
                 break load.began;

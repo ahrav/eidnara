@@ -1,6 +1,7 @@
 //! A Bind made in the instant of a fault in the daemon's read of a configuration file. The daemon reads
-//! `memory.enabled` once, when the binding is made, and the binding keeps what that one read gave until it ends
-//! (`memory_off.rs`). Each test here holds a tier whose file sets `memory.enabled` to `false` in every whole version
+//! `memory.enabled` when the binding is made, and the binding keeps what that gave until it ends (`memory_off.rs`).
+//! Each test that goes through [`a_binding_made_inside`] holds a tier whose file sets `memory.enabled` to `false` in
+//! every whole version
 //! it ever has, makes a binding while a save of that file is under way or the file refuses its reader, lets the
 //! fault end, and asks the binding. The contract gives the expected answers: where the configuration sets
 //! `memory.enabled` to `false` when the binding is made, the binding reaches none of the project's memory, and so does

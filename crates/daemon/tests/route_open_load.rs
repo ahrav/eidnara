@@ -528,31 +528,36 @@ async fn an_open_that_waits_on_two_loads_has_one_bound() {
     daemon.handler().shutdown().await.unwrap();
 }
 
-/// The open's first load answers at half the bound and found no file under a held document that turns memory off, so a second one is due, and its read is held. The open is refused at the one bound from its arrival; a bound for each load would refuse it at half the bound, the wait and a whole bound more.
+/// The open's first load found no file under a held document that turns memory off, so a second one is due. Where the first answered at half the bound, the second one's read is held; where it answered with less than the wait left, no second one begins. Either way the open is refused at the one bound from its arrival. A bound for each load would refuse it at half the bound, the wait and a whole bound more, and an open that binds with its first load where the wait does not fit is not refused.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_open_that_looks_twice_for_a_missing_file_has_one_bound() {
-    let (daemon, mut gate) = Gate::close(is_held_project, Some(BOUND)).await;
-    let held = project(&daemon, "held");
-    turn_memory_off(&held.join(".eidnara"));
-    gate.let_pass(1);
-    bound(open(&daemon, 21, &held).await.unwrap());
-    gate.reached().await;
-    std::fs::remove_file(held.join(".eidnara/eidnara.jsonc")).unwrap();
-    let began = Instant::now();
-    let opened = open(&daemon, 22, &held);
-    gate.reached().await;
-    while began.elapsed() < BOUND / 2 {
-        standing_route_is_served(&daemon).await;
+    for (answers, looks_twice) in [(BOUND / 2, true), (BOUND - daemon::REMOVAL_WAIT / 2, false)] {
+        let (daemon, mut gate) = Gate::close(is_held_project, Some(BOUND)).await;
+        let held = project(&daemon, "held");
+        turn_memory_off(&held.join(".eidnara"));
+        gate.let_pass(1);
+        bound(open(&daemon, 21, &held).await.unwrap());
+        gate.reached().await;
+        std::fs::remove_file(held.join(".eidnara/eidnara.jsonc")).unwrap();
+        let began = Instant::now();
+        let opened = open(&daemon, 22, &held);
+        gate.reached().await;
+        while began.elapsed() < answers {
+            standing_route_is_served(&daemon).await;
+        }
+        gate.let_pass(1);
+        if looks_twice {
+            gate.reached().await;
+        }
+        let took = refused(opened.await.unwrap());
+        assert!(
+            (BOUND..BOUND * 5 / 4).contains(&took),
+            "refused after {took:?}"
+        );
+        assert!(gate.read.try_recv().is_err(), "no further read began");
+        gate.release();
+        daemon.handler().shutdown().await.unwrap();
     }
-    gate.let_pass(1);
-    gate.reached().await;
-    let took = refused(opened.await.unwrap());
-    assert!(
-        (BOUND..BOUND * 5 / 4).contains(&took),
-        "refused after {took:?}"
-    );
-    gate.release();
-    daemon.handler().shutdown().await.unwrap();
 }
 
 /// The blocking threads of [`on_a_small_pool`].

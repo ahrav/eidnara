@@ -68,9 +68,13 @@ fn put_back(file: &Path) {
 }
 
 impl Fixture {
-    /// Opens a route before `tier` holds `text`, which turns memory off, and one after: the controls that the memory
-    /// is there to read and that the document is held.
+    /// Opens a route before the `eidnara.jsonc` of `tier` holds `text`, which turns memory off, and one after: the
+    /// controls that the memory is there to read and that the document is held.
     async fn holding(tier: Tier, text: &str) -> Self {
+        Self::holding_in("eidnara.jsonc", tier, text).await
+    }
+
+    async fn holding_in(name: &str, tier: Tier, text: &str) -> Self {
         let script = Arc::new(Mutex::new(Script {
             lookups: [0; 2],
             act: Box::new(|_, _| {}),
@@ -98,7 +102,7 @@ impl Fixture {
         let fixture = Self {
             daemon,
             script,
-            file: dir.join("eidnara.jsonc"),
+            file: dir.join(name),
         };
         assert!(fixture.bind(20, PLUGIN, |_, _| {}).await.0);
         std::fs::write(&fixture.file, text).unwrap();
@@ -161,12 +165,16 @@ async fn a_users_file_aside_at_the_first_lookup_and_back_at_the_second_reads_off
     }
 }
 
+/// Where neither file stands, discovery names the `eidnara.jsonc`, so a held `eidnara.json` is missed under another
+/// path than its own.
 #[tokio::test]
 async fn a_projects_file_aside_at_the_first_lookup_and_back_at_the_second_reads_off() {
     if alone("a_projects_file_aside_at_the_first_lookup_and_back_at_the_second_reads_off") {
-        let fixture = Fixture::holding(Tier::Project, OFF).await;
-        let made = fixture.bind_in_a_gap(22, PLUGIN, Tier::Project, put_back);
-        assert_eq!(made.await, (false, [2, 2]));
+        for name in ["eidnara.jsonc", "eidnara.json"] {
+            let fixture = Fixture::holding_in(name, Tier::Project, OFF).await;
+            let made = fixture.bind_in_a_gap(22, PLUGIN, Tier::Project, put_back);
+            assert_eq!(made.await, (false, [2, 2]), "{name}");
+        }
     }
 }
 
@@ -198,8 +206,7 @@ async fn a_file_still_gone_at_the_second_lookup_is_removed_at_that_bind() {
 ///
 /// A file that breaks behind the transform still reads off, so the transform admitted no absence. Where the file stays
 /// aside past the constant, the next Bind's own first lookup admits the absence, and it looks once more all the same: a
-/// Bind that waits only where its load was answered from the held document reads on. A memo of the transform's answer
-/// would leave that Bind at one lookup.
+/// Bind that waits only where its load was answered from the held document reads on.
 #[tokio::test]
 async fn a_transform_in_the_gap_answers_from_the_held_document_and_admits_nothing() {
     const OFF_WITH_A_MODEL: &str =

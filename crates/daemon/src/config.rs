@@ -21,8 +21,8 @@
 //! excluded with a warning. An unresolved configuration keeps the last admitted tier documents,
 //! or a rejected tier's settings outside `history_summarizer` and `compaction` when none was
 //! admitted, and leaves folding to the host's native compaction. A rejected tier that reads
-//! `memory.enabled` as off keeps memory off in either case. A route's load does not take a file that
-//! turned memory off for removed until it has been gone for [`REMOVAL_WAIT`].
+//! `memory.enabled` as off keeps memory off in either case. A route's load takes a file that turned
+//! memory off for removed only where two lookups at least [`REMOVAL_WAIT`] apart found none.
 
 use std::fs;
 use std::io;
@@ -475,7 +475,7 @@ pub struct TierConfig {
     value: Option<Value>,
     /// Records an unreadable file or malformed JSONC. A missing file records nothing.
     warning: Option<String>,
-    /// When a route's load first found the file of this held document gone; see [`Admitted::stands_in`].
+    /// When a route's load first found the file of this held document gone; see [`Admitted::misses_file`].
     missed: Option<Instant>,
 }
 
@@ -516,8 +516,8 @@ impl Admitted {
             && (load > self.at || (changed(tier), load) >= (changed(&self.tier), self.load))
     }
 
-    /// Whether a load that began its lookup at `looked` found no file where this document was read, and the document turns memory off. It then stands in for what the load read, until a lookup finds the file still gone [`REMOVAL_WAIT`] behind the first that did. A load that finds the file forgets the earlier miss.
-    fn stands_in(&mut self, (_, read): &mut TierRead, looked: Instant) -> bool {
+    /// Whether a load that began its lookup at `looked` found no file where this document was read, and the document turns memory off. The document then stands in for what the load read, unless an earlier load missed the file at least [`REMOVAL_WAIT`] before: then the absence stays as read, for the load to admit. A load that finds the file forgets the earlier miss.
+    fn misses_file(&mut self, (_, read): &mut TierRead, looked: Instant) -> bool {
         if self.tier.value.as_ref().and_then(memory_enabled_at) != Some(false) {
             return false;
         }
@@ -776,7 +776,7 @@ impl MergedConfig {
 
 impl ConfigCache {
     /// Loads user config from the platform path and project config below `project_root`.
-    /// Warnings go to stderr. `read` runs with `cache` unlocked, and the user document is admitted ahead of the project read, so a project file that does not answer hides it from no other root; the merge reads the user's guidance override under the lock. Only these loads let a held document stand in for its missing file ([`Admitted::stands_in`]).
+    /// Warnings go to stderr. `read` runs with `cache` unlocked, and the user document is admitted ahead of the project read, so a project file that does not answer hides it from no other root; the merge reads the user's guidance override under the lock. Only these loads let a held document stand in for its missing file ([`Admitted::misses_file`]).
     pub fn effective_for_project(
         cache: &Mutex<Self>,
         read: &TierReader,
@@ -787,7 +787,7 @@ impl ConfigCache {
         let mut user = read(None, &user);
         let mut admitting = cache.lock().expect("config mutex");
         let mut missing = match (&mut admitting.admitted_user, &mut user) {
-            (Some(held), Some(user)) => held.stands_in(user, looked),
+            (Some(held), Some(user)) => held.misses_file(user, looked),
             _ => false,
         };
         admitting.admit_user(load, user.as_ref());
@@ -797,7 +797,7 @@ impl ConfigCache {
         let mut cache = cache.lock().expect("config mutex");
         let mut admitted = cache.admitted_projects.iter_mut();
         if let Some((_, held)) = admitted.find(|(root, _)| root == project_root) {
-            missing |= held.stands_in(&mut project, looked);
+            missing |= held.misses_file(&mut project, looked);
         }
         let (mut effective, warnings, unread) = cache.merge_load(load, user, project, project_root);
         if missing || unread {
@@ -5445,6 +5445,33 @@ mod memory_switch {
             Some(_) => read_tier(project_root, held),
             None => Some(read_source(None, discover_tier(user.clone()), held)),
         }
+    }
+
+    /// A second miss inside the wait leaves the document standing, and one behind it gives the document up. The lookups' times are given, so nothing here waits. A loader that takes any second miss for a removal fails the second row.
+    #[test]
+    fn a_second_miss_inside_the_wait_leaves_the_document_standing() {
+        let path = Path::new("eidnara.jsonc");
+        let tier = |value| {
+            Arc::new(TierConfig {
+                path: path.to_path_buf(),
+                value,
+                ..TierConfig::default()
+            })
+        };
+        let mut held = Admitted {
+            load: 1,
+            at: 1,
+            tier: tier(Some(parse_tier(OFF).unwrap())),
+        };
+        let mut stands = |looked| {
+            let mut read = (SourceIdentity::of(path), tier(None));
+            assert!(held.misses_file(&mut read, looked));
+            (read.1.value.is_some(), held.tier.missed.unwrap())
+        };
+        let (first, missed) = stands(Instant::now());
+        assert!(first);
+        assert!(stands(missed + REMOVAL_WAIT - Duration::from_millis(1)).0);
+        assert!(!stands(missed + REMOVAL_WAIT).0);
     }
 
     /// A settled file that parses is one whose merge the cache keeps, and the next load is answered from it.
