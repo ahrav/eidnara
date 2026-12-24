@@ -499,6 +499,30 @@ pub fn ignore_sigpipe() {
     }
 }
 
+/// While the standard library holds the handlers of `SIGSEGV` and `SIGBUS`, which print its stack-overflow message, it maps a signal stack of 12 KiB for every thread it starts and ends the process where that mapping is refused: a thread started in a moment with no new memory then ends the daemon, where a refused thread or a refused ring is answered. It takes the handlers only where it finds the default disposition at its own start, ahead of `main`, so this entry of the image's initializers runs ahead of that and leaves both signals ignored, and [`default_fault_signals`] puts the default back first thing in `main`. A fault of the process's own ends it either way, since the kernel delivers a `SIGSEGV` or `SIGBUS` that a fault raised under the default action whatever the disposition; the stack-overflow message is what goes.
+#[cfg(not(test))]
+#[used]
+#[unsafe(link_section = ".init_array")]
+static NO_SIGNAL_STACK_FOR_A_THREAD: extern "C" fn() = {
+    extern "C" fn ahead_of_the_standard_library() {
+        // SAFETY: `SIG_IGN` is valid for both signals and does not access Rust memory.
+        unsafe {
+            libc::signal(libc::SIGSEGV, libc::SIG_IGN);
+            libc::signal(libc::SIGBUS, libc::SIG_IGN);
+        }
+    }
+    ahead_of_the_standard_library
+};
+
+/// Puts back the default disposition of `SIGSEGV` and `SIGBUS`, which [`NO_SIGNAL_STACK_FOR_A_THREAD`] left ignored for the standard library's start, so that a child inherits the default and a signal sent from outside ends the process as before.
+pub fn default_fault_signals() {
+    // SAFETY: `SIG_DFL` is valid for both signals and does not access Rust memory.
+    unsafe {
+        libc::signal(libc::SIGSEGV, libc::SIG_DFL);
+        libc::signal(libc::SIGBUS, libc::SIG_DFL);
+    }
+}
+
 /// Every subcommand ignores `SIGXFSZ` so a write or a truncation that a file-size limit refuses returns `EFBIG` instead of ending the process.
 /// The launcher resets every disposition in the daemon it starts, so the daemon's own start makes this call.
 /// Any other program that the process starts inherits the ignored signal across `exec`.

@@ -2642,6 +2642,7 @@ fn emit(result: DaemonResult) -> i32 {
 }
 
 fn real_main() -> i32 {
+    spawn::default_fault_signals();
     spawn::ignore_sigxfsz();
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     // Helper mode runs before any host, runtime, or storage initialization.
