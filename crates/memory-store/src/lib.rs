@@ -72,7 +72,23 @@ static NEXT_TAG_CACHE_NAMESPACE: AtomicU64 = AtomicU64::new(1);
 /// instead of turning canonicalization into a request failure.
 pub fn canonical_root(path: impl AsRef<Path>) -> PathBuf {
     let path = path.as_ref();
+    #[cfg(test)]
+    BEFORE_ROOT_RESOLUTION.with_borrow_mut(|observer| {
+        if let Some(observe) = observer {
+            observe(path);
+        }
+    });
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+#[cfg(test)]
+type RootResolutionObserver = Box<dyn FnMut(&Path)>;
+
+#[cfg(test)]
+thread_local! {
+    /// A test's observer of this thread's root resolutions, called with each path ahead of its file-system call.
+    static BEFORE_ROOT_RESOLUTION: std::cell::RefCell<Option<RootResolutionObserver>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,7 +119,8 @@ pub struct MessageOrigin {
 }
 
 /// One conversation message in CK wire form. Serialization walks the typed fields, so
-/// unknown envelope fields are discarded on decode and every edit reaches the wire.
+/// unknown envelope fields are discarded on decode and every edit but one of
+/// [`WireBlock::not_typed`] reaches the wire.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WireMessage {
     pub role: String,
@@ -161,12 +178,26 @@ impl WireMessage {
 }
 
 /// One content block. Equality covers the typed payload and provider extras.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Eq, Serialize, Deserialize)]
 pub struct WireBlock {
     /// Private so every block is built through [`WireBlock::bare`], [`WireBlock::with_provider_extras`], or decoded.
     kind: BlockKind,
     #[serde(default, skip_serializing_if = "ProviderExtras::is_empty")]
     pub provider_extras: ProviderExtras,
+    /// The adapter's native row carries a mark that keeps this block's text from being read as words the user typed. The codec that decodes the row sets it. It is never serialized and takes no part in equality, so a block built or decoded from JSON is unmarked, and its text can be read as the user's.
+    #[serde(skip)]
+    pub not_typed: bool,
+}
+
+impl PartialEq for WireBlock {
+    fn eq(&self, other: &Self) -> bool {
+        let Self {
+            kind,
+            provider_extras,
+            not_typed: _,
+        } = self;
+        *kind == other.kind && *provider_extras == other.provider_extras
+    }
 }
 
 impl WireBlock {
@@ -175,6 +206,7 @@ impl WireBlock {
         Self {
             kind,
             provider_extras: ProviderExtras::new(),
+            not_typed: false,
         }
     }
 
@@ -183,6 +215,7 @@ impl WireBlock {
         Self {
             kind,
             provider_extras,
+            not_typed: false,
         }
     }
 
@@ -989,7 +1022,7 @@ impl MemoryStore {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PendingPublication {
     pub validated_json: String,
-    /// The frozen alias table the accepted facts cite, as the daemon serializes it; the reservation's subject is rebuilt from it.
+    /// The frozen alias table the accepted facts cite, as the daemon serializes it with every `user_text` empty; the reservation's subject is rebuilt from it.
     pub aliases_json: String,
     pub chunk_transcript: String,
     pub boundary_dates: BTreeMap<String, String>,
@@ -8434,7 +8467,9 @@ impl MemoryStore {
         project_root: &str,
     ) -> Result<bool, MemoryStoreError> {
         let candidate = canonical_root(project_root);
-        self.any_committed_transform_session_root(session_id, |root| root == candidate)
+        self.any_committed_transform_session_root(session_id, |root| {
+            canonical_root(root) == candidate
+        })
     }
 
     pub fn knows_transform_session_root_other_than(
@@ -8443,34 +8478,36 @@ impl MemoryStore {
         project_root: &Path,
     ) -> Result<bool, MemoryStoreError> {
         let candidate = canonical_root(project_root);
-        self.any_committed_transform_session_root(session_id, |root| root != candidate)
+        self.any_committed_transform_session_root(session_id, |root| {
+            canonical_root(root) != candidate
+        })
     }
 
     fn any_committed_transform_session_root(
         &self,
         session_id: &str,
-        mut accept: impl FnMut(&Path) -> bool,
+        mut accept: impl FnMut(&str) -> bool,
     ) -> Result<bool, MemoryStoreError> {
-        self.inner
-            .with_conn(|conn| {
-                // Older stores may contain symlink spellings. Load the tiny per-session set and
-                // canonicalize both sides in Rust rather than relying on SQL string equality;
-                // this keeps migration compatibility without changing the durable schema.
-                let mut statement = conn.prepare_cached(
+        let stored: Vec<rusqlite::Result<String>> = self.inner.with_conn(|conn| {
+            Ok(conn
+                .prepare_cached(
                     "SELECT project_root
                        FROM transform_session_roots
                       WHERE session_id = ?1",
-                )?;
-                let rows =
-                    statement.query_map(params![session_id], |row| row.get::<_, String>(0))?;
-                for row in rows {
-                    if accept(&canonical_root(row?)) {
-                        return Ok(true);
-                    }
-                }
-                Ok(false)
-            })
-            .map_err(Into::into)
+                )?
+                .query_map(params![session_id], |row| row.get(0))?
+                .collect())
+        })?;
+        // Older stores may contain symlink spellings. A caller can invoke `canonical_root` on a
+        // stored root in `accept`, which can block on that root's file system. The loop therefore
+        // runs outside `with_conn`, where the connection is free for other callers of the store.
+        for root in stored {
+            // The first match ends root resolution and takes precedence over later row errors.
+            if accept(&root.map_err(|error| StoreError::Backend(error.to_string()))?) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Execute a command-aware facade mutation in one fenced transaction. The operation callback
@@ -23673,6 +23710,13 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+        let changed = || {
+            store
+                .inner
+                .with_conn(|conn| Ok(conn.total_changes()))
+                .unwrap()
+        };
+        let written = changed();
         assert!(
             store
                 .knows_transform_session_root("legacy-row", target_text)
@@ -23683,6 +23727,17 @@ mod tests {
                 .knows_transform_session_root("legacy-row", link_text)
                 .unwrap()
         );
+        assert!(
+            !store
+                .knows_transform_session_root_other_than("legacy-row", Path::new(target_text))
+                .unwrap()
+        );
+        assert!(
+            store
+                .knows_transform_session_root_other_than("legacy-row", dir.path())
+                .unwrap()
+        );
+        assert_eq!(changed(), written, "a lookup writes nothing");
 
         let missing = dir.path().join("gone");
         assert_eq!(canonical_root(&missing), missing);
@@ -23711,6 +23766,86 @@ mod tests {
                 .knows_transform_session_root("missing-root", "/another/gone")
                 .unwrap()
         );
+    }
+
+    fn insert_stored_roots(store: &MemoryStore, roots: &[&dyn rusqlite::ToSql]) {
+        store
+            .inner
+            .with_conn_unfenced(|conn| {
+                for root in roots {
+                    conn.execute(
+                        "INSERT INTO transform_session_roots
+                             (session_id, project_root, observed_at)
+                         VALUES ('ses', ?1, 1)",
+                        params![root],
+                    )?;
+                }
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    /// `has_cache_state` fails when the calling thread holds the connection. The distinct spellings `.` and `./.` test whether the closure receives each root exactly as stored.
+    #[test]
+    fn a_sessions_stored_roots_are_compared_with_the_connection_released() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let [first, second] = [".", "./."].map(|end| format!("{}/{end}", dir.path().display()));
+        insert_stored_roots(&store, &[&first, &second]);
+        let ask = |accepts: bool| {
+            let (mut answers, mut given) = (Vec::new(), Vec::new());
+            let known = store.any_committed_transform_session_root("ses", |root| {
+                answers.push(store.has_cache_state("ses").is_ok());
+                given.push(std::ffi::OsString::from(root));
+                accepts
+            });
+            assert_eq!(known.unwrap(), accepts);
+            (answers, given)
+        };
+        let (answers, _) = ask(true);
+        assert_eq!(answers, [true], "the store answers beside the one match");
+        let (answers, given) = ask(false);
+        assert_eq!(answers, [true, true], "the store answers beside each root");
+        assert_eq!(given, [first.as_str(), second.as_str()]);
+    }
+
+    /// Each lookup resolves the root it is asked about and every stored root it compares with the connection released: ahead of each resolution the store answers `has_cache_state`, which fails on a thread that holds the connection, as the last resolution shows, which this test makes under the connection. The first lookup is asked about a directory beneath a stored root, which that root does not prove, so it resolves both stored roots; the second stops at the first stored root, which is another.
+    #[test]
+    fn each_lookup_resolves_every_root_with_the_connection_released() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = std::rc::Rc::new(MemoryStore::open(&descriptor(dir.path())).unwrap());
+        let [a, b, beneath_a] =
+            ["a", "b", "a/beneath"].map(|end| format!("{}/{end}", dir.path().display()));
+        insert_stored_roots(&store, &[&a, &b]);
+        let resolved = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let (asked, seen) = (store.clone(), resolved.clone());
+        BEFORE_ROOT_RESOLUTION.set(Some(Box::new(move |root: &Path| {
+            let free = asked.has_cache_state("ses").is_ok();
+            seen.borrow_mut().push((root.to_owned(), free));
+        })));
+        let proven = store.knows_transform_session_root("ses", &beneath_a);
+        let other = store.knows_transform_session_root_other_than("ses", Path::new(&b));
+        let held = store.inner.with_conn(|_| Ok(canonical_root(&a)));
+        BEFORE_ROOT_RESOLUTION.set(None);
+        assert_eq!((proven.unwrap(), other.unwrap()), (false, true));
+        assert!(held.is_ok());
+        let released = [&beneath_a, &a, &b, &b, &a].map(|root| (PathBuf::from(root), true));
+        let expected = [&released[..], &[(PathBuf::from(&a), false)]].concat();
+        assert_eq!(*resolved.borrow(), expected);
+    }
+
+    #[test]
+    fn an_unreadable_stored_root_fails_only_a_lookup_with_no_match_ahead_of_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        // SQLite stores a blob unconverted in a TEXT column and sorts it after every text value.
+        insert_stored_roots(&store, &[&"/readable", &b"/a-blob".as_slice()]);
+        let known = |root| store.knows_transform_session_root("ses", root);
+        let other = |root| store.knows_transform_session_root_other_than("ses", Path::new(root));
+        assert!(known("/readable").unwrap());
+        assert!(other("/another").unwrap());
+        assert!(known("/another").is_err());
+        assert!(other("/readable").is_err());
     }
 
     #[test]

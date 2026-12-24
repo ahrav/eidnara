@@ -1351,3 +1351,130 @@ fn a_family_created_under_the_previous_baseline_is_refused_untouched() {
     assert_family_bytes_unchanged(dir.path(), &before_main, &before_wal, "prior baseline");
     assert_refusal_left_only_open_scaffolding(dir.path());
 }
+
+/// The one lease file of the store at `root`.
+fn lease_file(root: &Path) -> PathBuf {
+    fs::read_dir(root.join("leases"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.extension().is_some_and(|end| end == "lease"))
+        .expect("the lease file")
+}
+
+/// A power cut can leave a lease file that an earlier build made a name with no bytes: that build never synced it,
+/// and the syncs of the root's other entries make the name durable. The durable fence is the floor the open already
+/// raises the lease above where its epoch does not exceed it, as behind a lease directory that was lost. An
+/// open that reads the file's epoch before it has read that fence refuses this root at every open from then on.
+#[test]
+fn a_lease_file_left_empty_reopens_above_the_durable_fence() {
+    let dir = tempfile::tempdir().unwrap();
+    // Behind a fence of 1, a second epoch issued with no floor would be 2 and pass.
+    drop(KernelStore::open(dir.path()).unwrap());
+    let first = KernelStore::open(dir.path()).unwrap();
+    let first_epoch = first.lease_epoch();
+    drop(first);
+
+    let lease = lease_file(dir.path());
+    fs::write(&lease, b"").unwrap();
+
+    let second = KernelStore::open(dir.path()).expect("open behind an empty lease file");
+    assert!(second.lease_epoch() > first_epoch);
+    assert_eq!(
+        inspect(dir.path(), |conn| conn.query_row(
+            "SELECT writer_epoch FROM writer_fence WHERE id=0",
+            [],
+            |row| row.get::<_, i64>(0)
+        ))
+        .unwrap(),
+        i64::try_from(second.lease_epoch()).unwrap()
+    );
+}
+
+#[cfg(target_os = "linux")]
+const LOCKED_ROOT_ENV: &str = "EIDNARA_TEST_KERNEL_LOCKED_ROOT";
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "child role; the parent test launches it"]
+fn a_process_opens_a_kernel_store_and_keeps_it() {
+    let root = std::env::var_os(LOCKED_ROOT_ENV).expect("the root");
+    std::mem::forget(KernelStore::open(root).expect("the open"));
+    std::process::exit(0);
+}
+
+/// The open keeps its writer, its artifact census and its restore decision from ahead of the fence's read. An open
+/// that lets the lease go to take it again above the fence leaves a moment in which another opener writes or
+/// restores the root, and none of the three is looked at again.
+#[cfg(target_os = "linux")]
+#[test]
+fn an_open_behind_an_empty_lease_file_never_lets_its_lock_go() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(KernelStore::open(dir.path()).unwrap());
+    let lease = lease_file(dir.path());
+    fs::write(&lease, b"").unwrap();
+
+    let scratch = tempfile::tempdir().unwrap();
+    let calls = scratch.path().join("calls.strace");
+    let status = std::process::Command::new("strace")
+        .args([
+            "-f",
+            "-y",
+            "-qq",
+            "-e",
+            "signal=none",
+            "-e",
+            "trace=flock,close",
+            "-o",
+        ])
+        .arg(&calls)
+        .arg(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "--test-threads=1",
+            "a_process_opens_a_kernel_store_and_keeps_it",
+        ])
+        .env(LOCKED_ROOT_ENV, dir.path())
+        .stdout(std::process::Stdio::null())
+        .status()
+        .expect("the test needs `strace` on the PATH");
+    let calls = fs::read_to_string(&calls).unwrap_or_default();
+    let locks: Vec<_> = calls
+        .lines()
+        .filter(|call| call.contains(".lease>"))
+        .collect();
+    assert!(
+        locks.len() == 1 && locks[0].contains("LOCK_EX") && locks[0].ends_with(" = 0"),
+        "{status:?}; the locks and closes of the lease file: {locks:?}"
+    );
+    assert!(status.success(), "the child: {status:?}");
+}
+
+/// A fence at the last epoch a row can hold has no successor. An open that raises its lease first writes an epoch
+/// into the lease file that no row can hold, and refuses the store behind a repaired row too.
+#[test]
+fn an_exhausted_fence_is_refused_ahead_of_the_lease_and_its_repair_reopens() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(KernelStore::open(dir.path()).unwrap());
+    let fence = |epoch: i64| {
+        let conn = rusqlite::Connection::open(dir.path().join("kernel.sqlite")).unwrap();
+        conn.execute(
+            "UPDATE writer_fence SET writer_epoch=?1 WHERE id=0",
+            [epoch],
+        )
+        .unwrap();
+    };
+    let lease = lease_file(dir.path());
+    fs::write(&lease, b"").unwrap();
+    fence(i64::MAX);
+    let refused = KernelStore::open(dir.path()).err();
+    assert_eq!(refused, Some(KernelError::IdentityMismatch));
+    assert_eq!(fs::read(&lease).unwrap(), b"00000000000000000001");
+    fence(41);
+    let repaired = KernelStore::open(dir.path()).expect("the open behind the repaired fence");
+    assert_eq!(repaired.lease_epoch(), 42);
+    drop(repaired);
+    fence(i64::MAX - 1);
+    let last = KernelStore::open(dir.path()).expect("the last epoch a row can hold");
+    assert_eq!(last.lease_epoch(), i64::MAX as u64);
+}

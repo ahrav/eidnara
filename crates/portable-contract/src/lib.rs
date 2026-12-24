@@ -21,13 +21,15 @@
 //! tests, the conformance crate's scripted provider and a test of the gateway's scan call them. The gateway applies
 //! [`expired`], counts a query's terms with a [`TermMatcher`], which answers the reference count of
 //! [`matched_terms`], and orders with [`rank_counted`]; the conformance crate's test stub and the TypeScript plugins
-//! rank with their own code.
+//! rank with their own code. The daemon's matching page of `kernel.read` asks a [`TermMatcher`] whether a
+//! decision's text holds a term at all, to choose the candidates it reads, as the host wire document defines.
 
 #![forbid(unsafe_code)]
 
 mod answer;
 mod client;
 mod expiry;
+mod held;
 mod json;
 mod rank;
 mod request;
@@ -39,6 +41,7 @@ pub use answer::{
 };
 pub use client::{BindReply, Canceller, Client, Reply};
 pub use expiry::{REJECTED_APPROACH, expired};
+pub use held::HeldContent;
 pub use rank::{Counted, RankEntry, TermMatcher, matched_terms, query_terms, rank, rank_counted};
 pub use request::{
     BindRequest, Candidate, FindRequest, Malformed, Operation, ReadRequest, Request, decode_request,

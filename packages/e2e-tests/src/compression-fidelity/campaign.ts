@@ -13,7 +13,7 @@
  * history budget.
  */
 
-import { waitFor } from "../harness-primitives";
+import { DEFAULT_MOCK_RESPONSE, waitFor } from "../harness-primitives";
 import { type RetainedCapture, type RustPassLine, RustTestHarness } from "../rust-harness";
 import type { ScriptMessage, ScriptSource, ScriptStatus } from "../rust-runner/hermetic-host";
 import type { FidelityCase, FidelityScenario, ServedTier } from "./corpus";
@@ -51,8 +51,13 @@ const QUEUE_DEPTH = SPARE_FILLERS.length + 1;
  * baseline prompts only the few turns that move them out of that tail.
  */
 const BASELINE_TURNS = 12;
-/** Low-usage turns after a seeded source: enough tokens to make its chunk worth a firing. */
-const TRAILING_TURNS = 4;
+/**
+ * Short turns seeded right behind the case source. The summarizer leaves the last row of an answer
+ * to a later firing unless more than two messages of its chunk follow that row, and the proactive
+ * trigger needs twelve messages outside the protected tail. The lead-in turn, the shortest corpus
+ * source of four messages, and three turns make twelve.
+ */
+const LOOKAHEAD_TURNS = 3;
 /** Synthetic message pairs an aging step seeds at least, so its chunk is worth a firing. */
 const MIN_AGING_PAIRS = 8;
 /** Turns allowed to bring a fire-ready summarizer pass before the campaign fails. */
@@ -113,6 +118,28 @@ export function eidnaraConfig(
 }
 
 /**
+ * Prompts until Eidnara applies the pass of the newest prompt. A new OpenCode connects to the
+ * daemon during its first pass and declines a pass that runs out of time for it, so without this a
+ * case could lose its lead-in turns or its observation to the connection. Each prompt has a session
+ * of its own, because the log can get the pass line of an earlier prompt after a later one was sent.
+ */
+async function awaitConnection(h: RustTestHarness): Promise<void> {
+    h.mock.setDefault(DEFAULT_MOCK_RESPONSE);
+    const deadline = Date.now() + WAIT_MS;
+    await waitFor(
+        "Eidnara to apply a pass",
+        async () => {
+            const sessionId = await h.createSession();
+            await h.sendPrompt(sessionId, "connection turn", { timeoutMs: deadline - Date.now() });
+            await Bun.sleep(PASS_LOG_FLUSH_MS);
+            return sessionPasses(h, sessionId).some((pass) => pass.applied) ? true : undefined;
+        },
+        WAIT_MS,
+        () => h.diagnosticLog().slice(-4_000),
+    );
+}
+
+/**
  * Runs `drive` against its own OpenCode, direct host, and mock provider, started under `serving`,
  * and disposes of them afterward. A case that owns its stack inherits no serving config, session,
  * or capture from another case, so cases can run concurrently.
@@ -126,6 +153,7 @@ export async function withCaseHarness(
         eidnaraConfig: eidnaraConfig(serving),
     });
     try {
+        await awaitConnection(h);
         await drive(h);
     } finally {
         await h.dispose();
@@ -328,6 +356,7 @@ export class CaseDriver {
     ): Promise<void> {
         this.config = config;
         await this.h.restart({ eidnaraConfig: eidnaraConfig(config, extra) });
+        await awaitConnection(this.h);
     }
 
     private async fireUntilConsumed(label: string): Promise<ScriptStatus> {
@@ -374,25 +403,27 @@ export class CaseDriver {
         );
         for (let i = BASELINE_TURNS + 1; i <= BASELINE_TURNS + 20; i += 1) {
             await this.send(`baseline turn ${i}: ${this.h.ballast(40)}`, FIRE_USAGE);
-            if ((await publishedCount(this.h, this.sessionId)) > 0) break;
+            if ((await publishedCount(this.h, this.sessionId)) > 0) return;
         }
-        await waitFor(
-            "the baseline to publish",
-            async () => ((await publishedCount(this.h, this.sessionId)) > 0 ? true : undefined),
-            WAIT_MS,
-            this.diagnostics,
-        );
+        // Each turn waited until no firing was live, so only another turn could publish now.
+        throw new Error(`the baseline did not publish: ${String((await this.status()).summary)}`);
     }
 
     /**
-     * Seeds the case source after the baseline, and adds low-usage turns that move the source out
-     * of the protected tail without firing.
+     * Seeds the case source, the short turns its row needs behind it, and two ballast turns, which
+     * put the start of the protected tail at the first of them. Nothing is prompted here, so no
+     * baseline filler takes the source, and what follows the source has the same size on whatever
+     * turn the baseline published.
      */
     async seed(): Promise<ScriptSource> {
         const source = await this.h.host.scriptSource(this.scenario.id);
-        await seedSource(this.h, this.sessionId, source);
-        for (let i = 1; i <= TRAILING_TURNS; i += 1) {
-            await this.send(`trailing turn ${i}: ${this.h.ballast(2_000)}`, QUIET_USAGE);
+        for (const seeded of [
+            source,
+            syntheticSource(LOOKAHEAD_TURNS, "lookahead", (k) => `lookahead turn ${k}`),
+            ballastTurn(this.h, "case ballast 1"),
+            ballastTurn(this.h, "case ballast 2"),
+        ]) {
+            await seedSource(this.h, this.sessionId, seeded);
         }
         this.source = source;
         return source;
@@ -410,9 +441,12 @@ export class CaseDriver {
             throw new Error(`${entry} bound but did not publish`);
         }
         // The case answer adds the lead-in and the case; only spare rows are newer.
+        if (added - spares !== 2) {
+            throw new Error(`${entry} published ${added - spares} rows, not its lead-in and case`);
+        }
         this.newerRows.length = 0;
         this.newerRows.push(...Array<number>(spares).fill(this.fillerImportance));
-        this.olderRows = rowsBefore + (added - spares) - 1;
+        this.olderRows = rowsBefore + 1;
     }
 
     async newer(): Promise<number> {

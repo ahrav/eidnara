@@ -93,10 +93,22 @@ sessions, and a long session keeps working inside its context window.
 |---|---|---|
 | Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0 | `@eidnara/pi` | supported |
 | OpenCode 1.19.6 | `@eidnara/opencode` | supported |
-| Oh My Pi | `@eidnara/pi` | not supported in this release |
 
 The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. Node.js 24.15 or newer is
 required.
+
+In a container the daemon and its store are inside it, under `$XDG_DATA_HOME`, which is `~/.local/share` where it is not
+set. A container that is removed or built anew takes the memory with it, so keep that directory on a volume that the
+container's user owns. Eidnara tells projects apart by their path: two projects that are each mounted at `/work` have
+one memory in one volume. Mount each at a path of its own, or give each a volume. Run one container at a time on a
+volume, since a second one can join the daemon of the first, which reads the project files in its own container. An
+image with musl, such as Alpine, is not supported.
+
+Outside a container too the path is what counts. A project that is moved or renamed, or whose home directory has another
+name on a new machine, begins without its statements; they stay in the store, no command moves them, and a link at the
+old path does not bring them back. To take the memory to another machine, run `eidnara daemon stop` on both, remove
+`$XDG_DATA_HOME/eidnara/context` there, and put a whole copy of the one here in its place, made with `cp -a` or the
+like. A file of the former store that stays beside the copy can damage it.
 
 ## Install
 
@@ -165,6 +177,10 @@ pi install "$PWD/node_modules/@eidnara/pi"
 eidnara doctor --harness pi --force
 ```
 
+The daemon's own Pi model calls run from a verified copy of Pi 1.10.0 installed with
+`npm install -g @earendil-works/pi-coding-agent@1.10.0` and run by Node.js 24.24.0; a Pi session from another
+install reaches the daemon without that copy, and the plugin log names the reason.
+
 For OpenCode, install the pinned release with npm (`npm install -g opencode-ai@1.19.6`): the daemon runs model calls
 with that package's `bin/opencode.exe`, whose SHA-256 the harness closure pins. `eidnara setup --harness opencode`
 registers the plugin by the `file://` URL of the `@eidnara/opencode` package installed beside the CLI, writes the
@@ -185,14 +201,16 @@ model, and a verified copy of the harness it runs model calls with.
 
 The gateway of the [portable contract](docs/portable-contract.md), `eidnara-host gateway`, connects to a daemon that
 runs and never starts one. On a machine where a harness runs the product, let the harness make the first start. A
-daemon started by hand with no harness, as `eidnara daemon start` starts one, leaves a later harness session on the
-managed connection, the connection file under `$XDG_DATA_HOME/eidnara`, with the product off until that daemon is
-stopped; this is how the current release behaves.
+running daemon keeps the harness closures it started with, and a daemon started by hand, as `eidnara daemon start`
+starts one, holds none. A later session of a harness the daemon does not hold, with the same API keys and AWS
+profile, joins it with the product on, and that harness's daemon-side model calls stay off until the daemon is
+stopped and a session of that harness starts it. A session with other API keys or another AWS profile is refused
+with `harness_unavailable` and runs with the product off until the daemon is stopped.
 
 What a fresh install does:
 
 - Memory is on. A later session can receive a statement once background capture has saved it, if its block
-  [takes it](#what-it-does). Capture waits for a summarizer model. A statement typed beside another block of text (a second paragraph, a code fence, or what Pi puts into the prompt: a file named on its command line, the result of `/eidnara-aug`) is kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. It is not delivered as a statement of its own and replaces no earlier one, so type a rule alone or on lines with no blank line between them.
+  [takes it](#what-it-does). Capture waits for a summarizer model. A statement typed beside another block of text (a second paragraph, a code fence, or a file that Pi puts into the prompt from its command line) is kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. It is not delivered as a statement of its own and replaces no earlier one, so type a rule alone or on lines with no blank line between them. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
 - A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
   project only when the user configuration sets `"allow_home_project": true`; a project configuration cannot set
   it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its
@@ -243,13 +261,11 @@ conflict dialog made these changes:
   `compaction.auto` set to `true` while Eidnara was on with its compaction off; and, while Eidnara was on, a
   `@tarquinen/opencode-dcp` plugin entry removed and `context-window-monitor`, `preemptive-compaction`, and
   `anthropic-context-window-limit-recovery` added to oh-my-opencode's `disabled_hooks`.
-- Oh My Pi: this release changes nothing there. `eidnara doctor --harness omp` names the commands that turn OMP's own
-  compaction and memory on again, where a setup of an earlier release turned them off.
 
-Then check the host's effective configuration with `opencode debug config` or `omp config get <key> --json`, run in
-the directory and environment the harness starts with, since environment overrides such as `OPENCODE_DISABLE_PRUNE`
-apply. Other layers a host supports, such as managed, organization, remote, or launch-flag configs, can set the same
-keys. The oh-my-opencode hooks live in oh-my-opencode's own config files, which those checks do not read.
+Then check OpenCode's effective configuration with `opencode debug config`, run in the directory and environment it
+starts with, since environment overrides such as `OPENCODE_DISABLE_PRUNE` apply. Other layers it supports, such as
+managed, organization, remote, or launch-flag configs, can set the same keys. The oh-my-opencode hooks live in
+oh-my-opencode's own config files, which that command does not read.
 
 `enabled: false` leaves a running daemon up. `eidnara daemon stop` stops the managed daemon of the data root it
 resolves from its environment, so run it with the harness's `HOME` and `XDG_DATA_HOME`; a daemon reached through
@@ -261,8 +277,8 @@ The user configuration is `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc`; its schema i
 [`assets/eidnara.schema.json`](assets/eidnara.schema.json). The defaults are the measured configuration. A setting that
 the file does not name follows the default of each release, unless the project's own configuration sets it; a project
 may set some keys alone, and a few of them in one direction. A file that `eidnara doctor --force` of an earlier release
-wrote for Pi or OMP sets most keys to that release's defaults: delete the keys you did not choose. The keys a user is
-most likely to change:
+wrote sets most keys to that release's defaults: delete the keys you did not choose. The keys a user is most likely to
+change:
 
 | Key | Default | Effect |
 |---|---|---|
@@ -304,6 +320,24 @@ too, and a headless run has it there alone; with `memory.auto_inject.enabled` of
 [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) describes backup, restore, and how to begin
 again with an empty store.
 
+In a long session a whole request can be estimated over the model's usable input. What Eidnara adds on balance, the
+memory block with the project documents, may then take up to a quarter of that input. A larger addition is left out, the
+memory block with it, and a notice says so once while the session is open: document files near the 128 KiB cap can be
+too large. The addition is also left out at that point with fewer than 48,000 usable tokens, under a virtual model of
+Pi's, in a turn that you begin with more than about 20,000 tokens of text, such as a long pasted log (images do not
+count), in a run that goes on behind a compaction with no message of yours left in it, and from one request that
+delivers a note.
+
+When such a request gets no complete answer, whatever the error says and unless you stopped it, requests over the
+estimate go out without the addition until one is under the estimate behind a later compaction or fold. A rate limit or
+a lost connection has that effect too, and in a session whose images keep it over the estimate the block stays out. Pi
+compacts and asks again after an error that it takes for a refusal for length, and so does OpenCode where its own
+compaction is on. Where the provider's words tell them nothing of the length, where Eidnara folds for OpenCode, or where
+Pi has nothing to compact, the turn ends in the provider's error. Your message is still in the session then: refer to it
+in a short one, or go back before it and send a shorter one, since a second copy of a long text makes the next request
+longer. A compaction or fold comes earlier by the size of that addition. With the harness's compaction turned off and no
+summarizer for Eidnara, nothing makes room, and a session meets the end of the window earlier by that size.
+
 ## Model calls Eidnara adds
 
 | Call | When | Model |
@@ -329,6 +363,17 @@ Measured on public coding-agent histories, replayed through the real Pi agent lo
 - The same probes on the ten projects of more than 1,000 turns: 73% with Eidnara.
 - A pasted log with a sentence that names an identifier is the main loss: the turn is stored for 11% of such
   probes.
+
+`memory.pasted_text.enabled` is off by default. With it set to true in your user file, a summarizer
+configured (`eidnara setup` asks for one), and `memory.enabled`, `memory.auto_promote` and
+`memory.auto_capture` on, as they are by default, Eidnara can save a fenced block of your message
+with the paragraph before it, up to 1,024 bytes in all, for `eidnara_search`. A block with no paragraph
+before it is not saved. Nor is a pasted block saved from a message that the plugins split because it
+exceeds 16 KiB. It takes out the secrets that it recognizes;
+one that it does not know stays. A saved block is not put into a request by itself. It has no end date, it
+stays when its session is deleted, and no command erases a single one; setting the key to false stops
+new ones. The 11% is for fenced pastes, which is all that these sets hold. In a small sample of real
+messages most pastes had no fence.
 
 `docs/ROADMAP.md` ranks the remaining losses.
 

@@ -90,6 +90,8 @@ pub use runtime::{HostError, run, run_with_publish_hook};
 /// returns at once, and [`reportln`] names where a line is dropped or cut.
 pub use dispatch::stderr_line;
 
+pub use dispatch::start_stderr_writer;
+
 /// Runs `callback` with panic diagnostics redacted on the current thread, as every handler
 /// callback runs. A worker thread a handler spawns enters it, so the worker's panics stay
 /// redacted too.

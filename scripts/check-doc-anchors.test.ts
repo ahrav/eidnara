@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 
 import {
     checkAnchors,
+    type Entry,
     type FileChange,
     findAnchors,
     gitRepository,
@@ -164,6 +165,35 @@ describe("checkAnchors", () => {
         expect(messages(checkAnchors(repo).findings)).toEqual([
             "docs/p/catalog.md:2: src/a.rs:20-21 cites lines that moved to src/a.rs:22-23",
         ]);
+    });
+
+    test("reports the drift of a bare anchor kept in a pinned document as a notice, and fails its link and its added anchor", () => {
+        const kept = "Check: `src/a.rs:20-21` and [a](../../src/a.rs#L30) hold.";
+        const report = (head: string) =>
+            checkAnchors(
+                repository(
+                    { "docs/p/catalog.md": `${head}${kept}\nNew: \`src/a.rs:90\`.\n`, "src/a.rs": SOURCE },
+                    { "docs/p/catalog.md": modified("docs/p/catalog.md"), "src/a.rs": modified("src/a.rs") },
+                    {
+                        "docs/p/catalog.md": parseHunks(`@@ -${head.split("\n").length},0 +${head.split("\n").length + 1} @@\n`),
+                        "src/a.rs": parseHunks("@@ -1,0 +2,2 @@\n"),
+                    },
+                ),
+            );
+        const tails = (entries: Entry[]) => entries.map((entry) => entry.message);
+        const moved = "src/a.rs:20-21 cites lines that moved to src/a.rs:22-23";
+        const link = "](../../src/a.rs#L30) cites lines that moved to src/a.rs:32-32";
+        const past = "src/a.rs:90 cites past the end of src/a.rs (40 lines)";
+
+        const pinned = report("# Catalog\n\n<!-- line anchors: pinned -->\n");
+        expect(tails(pinned.notices)).toEqual([moved]);
+        expect(tails(pinned.findings).sort()).toEqual([link, past].sort());
+
+        for (const head of ["# Catalog\n\n", "# Catalog\n\n```\n<!-- line anchors: pinned -->\n```\n", "<!-- line anchors: pinned -->\n"]) {
+            const plain = report(head);
+            expect(plain.notices).toEqual([]);
+            expect(tails(plain.findings).sort()).toEqual([moved, link, past].sort());
+        }
     });
 
     test("reports the same drift in an untouched document as a notice", () => {

@@ -429,6 +429,9 @@ const server: Plugin = async (ctx) => {
         "tool.execute.after": async (input, _output) => {
             await eidnara?.["tool.execute.after"]?.(input);
         },
+        "experimental.session.compacting": async (input) => {
+            await eidnara?.["experimental.session.compacting"]?.(input);
+        },
         "experimental.text.complete": async (input, output) => {
             await eidnara?.["experimental.text.complete"]?.(input, output);
         },

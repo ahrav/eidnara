@@ -40,6 +40,7 @@ import {
 } from "@eidnara/opencode/hooks/context/module-transport";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
 import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
+import { OVER_LIMIT_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import { setHarness } from "@eidnara/opencode/shared/harness";
@@ -91,11 +92,7 @@ import { createPiRustToolBackends } from "./rust-tool-backends";
 import { registerStatusLine } from "./status-line";
 import { stripStreamedTags } from "./stream-tag-strip";
 import { stripTagPrefixFromAssistantMessage } from "./strip-tag-prefix";
-import {
-    configurePiSubagentExtensions,
-    EIDNARA_PI_SUBAGENT_ENV,
-    isOmpHostProcess,
-} from "./subagent-runner";
+import { configurePiSubagentExtensions, EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 import { clearPiSystemPromptSession, observePiSystemPrompt } from "./system-prompt";
 import { hostKeepsTool, registerEidnaraTools } from "./tools";
 import {
@@ -142,7 +139,7 @@ export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasU
     }
 }
 
-const PI_RELOAD_RETRY = "Run /reload after fixing the file (/reload-plugins in OMP).";
+const PI_RELOAD_RETRY = "Run /reload after fixing the file.";
 const PI_RESTART_RETRY = "Restart Pi after fixing the file to retry loading it.";
 const PI_RERUN_RETRY = "Run the command again after fixing the file to retry loading it.";
 
@@ -163,15 +160,13 @@ function announceConfigRefusal(
     pi.on("session_start", (_event, ctx) => {
         showPendingStartNotices(ctx);
         if (reported) return;
-        // `ctx.mode` evaluates to `undefined` in OMP.
-        const mode: ExtensionContext["mode"] | undefined = ctx.mode;
         if (ctx.hasUI) {
             reported = true;
             ctx.ui.notify(
-                `${refusal} ${mode === "rpc" ? PI_RESTART_RETRY : PI_RELOAD_RETRY}`,
+                `${refusal} ${ctx.mode === "rpc" ? PI_RESTART_RETRY : PI_RELOAD_RETRY}`,
                 "warning",
             );
-        } else if (firstFactoryRun && (mode === "print" || mode === "json" || mode === undefined)) {
+        } else if (firstFactoryRun && (ctx.mode === "print" || ctx.mode === "json")) {
             // stdout carries print output and the JSON event stream.
             reported = true;
             console.error(`[eidnara] ${refusal} ${PI_RERUN_RETRY}`);
@@ -255,8 +250,9 @@ function clearPiEidnaraActive(): void {
  * acknowledged rendered boundary when that boundary's end entry is on the branch. Without an
  * eviction it cancels, so no Pi LLM summary hides the boundary, unless `handBack` is set.
  * Compaction-off mode lets Pi's native compaction proceed. `handBack` is set for an overflow,
- * whose request the provider already refused, and after a declined pass sent Pi's own array for
- * a session with no Eidnara compaction: Pi's compaction is then that session's only recovery.
+ * whose request the provider already refused, and, for a session with no Eidnara compaction, after
+ * a pass that was declined or let grow past the limit: Pi's compaction is then that session's only
+ * recovery.
  */
 export async function handlePiSessionBeforeCompact(args: {
     compactionOff: boolean;
@@ -296,6 +292,9 @@ function notifyUnusedCompactInstructions(ctx: Pick<ExtensionContext, "ui" | "has
         warn("unused /compact instructions notice not shown:", error);
     }
 }
+
+/** How an answer ends by itself, and the one end that is the user's own. */
+const ANSWERS: ReadonlySet<string> = new Set(["stop", "toolUse", "aborted"]);
 
 export function canonicalPiModelKey(provider: string, model: string): string {
     return piModelRefToCanonical(`${provider}/${model}`);
@@ -650,16 +649,19 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     );
 
     /**
-     * What the user typed, read from Pi's `input` event: Pi fires it with the submitted text and
-     * its source before it expands a skill or a prompt template into the message it stores. The
-     * sources `interactive` and `rpc` type where the session has an interface (`hasUI`), as does
-     * a text the product's own `/eidnara-aug` sends; no other `extension` text does. An event older
+     * What counts as typed, read from Pi's `input` event or, for the text the product's own
+     * `/eidnara-aug` sends, from the prompt the command was given: Pi fires the event with the
+     * submitted text and its source before it expands a skill or a prompt template into the message
+     * it stores. The sources `interactive` and `rpc` type where the session has an interface
+     * (`hasUI`), as does a text `/eidnara-aug` sends; no other `extension` text does. An event older
      * than a settling run goes where Pi's queue is empty; `MAX_WAITING_INPUTS` wait, oldest dropped.
      * The state lives until the session's runtime shuts down, so a switch that another extension
      * cancels, or whose run ends after it, keeps its events.
      */
     interface TypingEvent {
         text: string;
+        /** The prompt given to `/eidnara-aug`, which sent `text`: offered in its place where `typed`. */
+        prompt?: string;
         typed: boolean;
         at: number;
         /** Its place among the session's events, which a step of the wall clock cannot reorder. */
@@ -688,8 +690,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         paired: BoundedSessionMap<string | null>;
         /** Records not yet written, one write having failed; tried again at the next pairing. */
         unwritten: PiTypedRecordData[];
-        /** Texts `/eidnara-aug` is sending, whose `extension` events count as typing. */
-        own: string[];
+        /**
+         * What `/eidnara-aug` is sending: Pi's `extension` event of `text` has a typing source, and
+         * the adapter keeps `prompt` beside it.
+         */
+        own: { text: string; prompt: string }[];
         /**
          * The events `waiting` dropped for its length since the mark was set: the earliest time
          * among them, which floors a read of the branch whose cursor it no longer holds, and the
@@ -728,7 +733,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const MAX_OWN_SENDS = 8;
     const MAX_PAIRED_ENTRIES = 1024;
     const typingBySession = new Map<string, SessionTyping>();
-    const ompHost = isOmpHostProcess();
     /**
      * The early offers of `context` still in flight, by session: the run's end, a switch and the
      * shutdown await them before they read the branch or close the session's routes.
@@ -762,11 +766,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     registerCtxAugCommand(
         pi,
         (ctx) => resolveCurrentProjectDeps(ctx).context_researcherConfig,
-        (text, ctx) => {
+        (text, prompt, ctx) => {
             const sessionId = sessionIdFromContext(ctx);
-            if (!sessionId || ompHost) return;
+            if (!sessionId) return;
             const own = typingOf(sessionId, ctx.sessionManager).own;
-            own.push(text);
+            own.push({ text, prompt });
             if (own.length > MAX_OWN_SENDS) own.shift();
         },
     );
@@ -851,10 +855,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         moduleClient,
         branchOf,
         typedFor,
-        marksUserRows: !ompHost,
     });
     // Sessions whose latest pass sent tool_present under fold authority: only those hold tags.
     const taggedSessions = new Set<string>();
+    const overLimitNoticed = new Set<string>();
     // Pi shares these options across before_agent_start handlers. Read the override flag only
     // after the last handler, and keep no prompt text while the run continues.
     const runPromptModes = new WeakMap<
@@ -908,6 +912,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 // array, so an additive pass omits no host message.
                 eidnaraFolds,
                 contextLimit: geometry?.usableSoft,
+                routed: model !== undefined && isVirtualModel(model),
                 fields: (messages, completedAtMs) =>
                     (sent = piPassFields({
                         config: deps.config,
@@ -929,6 +934,23 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                             : undefined,
                     })),
             });
+            const outcome = result.outcome;
+            if (
+                outcome?.kind === "declined" &&
+                outcome.overLimit &&
+                !overLimitNoticed.has(sessionId)
+            ) {
+                // Pi throws on a context it has replaced. The notice waits for the next pass that
+                // is over the limit, and this one goes on.
+                try {
+                    if (ctx.hasUI) {
+                        ctx.ui.notify(OVER_LIMIT_NOTICE, "warning");
+                        overLimitNoticed.add(sessionId);
+                    }
+                } catch (error) {
+                    warn("notice not shown:", error);
+                }
+            }
             if (!result.messages) return undefined;
             // These messages have no project memory; the notice shows at the turn's end.
             if (result.outcome?.kind === "applied" && result.outcome.kernelStoreRefused)
@@ -1021,16 +1043,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * the record. The parent's session file, which Pi names in the fork's start and writes one JSON
      * entry a line, is read and never written: each record in it that names an entry of the fork's
      * branch is written again, in the file's order, where the branch held no record for that entry
-     * when the read began; a line that does not parse is skipped. OMP pairs no typed input, so its
-     * forks carry nothing. A failure is logged and stops the carry; the fork keeps what it holds.
-     * Without the record the entry's transform row carries no `userTyped: false`, so the daemon
-     * would admit its body as the user's words. The adapter parses the file itself: Pi's package is
-     * an optional peer the built adapter imports no value from. A parent file past the bound of
-     * bytes is not read, and the fork stands as before the carry.
+     * when the read began; a line that does not parse is skipped. A failure is logged and stops the
+     * carry; the fork keeps what it holds. Without the record the entry's transform row carries no
+     * `userTyped: false`, so the daemon would admit its body as the user's words. The adapter parses
+     * the file itself: Pi's package is an optional peer the built adapter imports no value from. A
+     * parent file past the bound of bytes is not read, and the fork stands as before the carry.
      */
     const MAX_CARRIED_PARENT_BYTES = 128 * 1024 * 1024;
     function carryTypedRecords(parentFile: unknown, sessionId: string, reader: PiBranchReader) {
-        if (ompHost || typeof parentFile !== "string") return;
+        if (typeof parentFile !== "string") return;
         try {
             const size = statSync(parentFile).size;
             if (size > MAX_CARRIED_PARENT_BYTES) {
@@ -1095,8 +1116,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return { entries: entries.reverse(), leaf: branch.idAt(branch.length - 1) };
     }
     pi.on("input", (event, ctx) => {
-        // OMP bypasses per-session `input` tracking because it fires `input` for every editor line.
-        if (ompHost) return;
         try {
             const sessionId = sessionIdFromContext(ctx);
             if (!sessionId) return;
@@ -1105,15 +1124,19 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // come, the entries already on the branch predate this event.
             if (typing.waiting.length + typing.spent.length === 0 && typing.lost === undefined)
                 typing.readLeaf = ctx.sessionManager.getLeafId() ?? typing.readLeaf;
-            const ownIndex = event.source === "extension" ? typing.own.indexOf(event.text) : -1;
-            if (ownIndex >= 0) typing.own.splice(ownIndex, 1);
+            const own =
+                event.source === "extension"
+                    ? typing.own.find(({ text }) => text === event.text)
+                    : undefined;
+            if (own) typing.own.splice(typing.own.indexOf(own), 1);
             // Pi gives every prompt that names no source the source `interactive`, a print-mode prompt,
             // piped input and a brief to a session with no interface among them; `hasUI` says only that
             // a dialog can be answered, and no session without one counts as typed.
             const source =
-                event.source === "interactive" || event.source === "rpc" || ownIndex >= 0;
+                event.source === "interactive" || event.source === "rpc" || own !== undefined;
             typing.waiting.push({
                 text: event.text,
+                prompt: own?.prompt,
                 typed: ctx.hasUI === true && source,
                 at: Date.now(),
                 seq: typing.nextSeq++,
@@ -1160,7 +1183,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * between a typed line's input and its entry times the entry below its own event. An entry
      * left over takes its candidate by age only where it has exactly one, that event is not
      * marked, and no loss mark stands. An entry that takes an
-     * event is offered the event's text where the event counts as typing, and nothing otherwise.
+     * event is offered the prompt the event carries, else the event's text, where the event counts
+     * as typing, and nothing otherwise.
      * An entry left over with no candidate, where no loss mark stands, is left unpaired: a later
      * read offers what the latest record on the branch that names it holds, where that is not its
      * stored text, else its stored text. An entry left over takes no event by age and is not left
@@ -1229,7 +1253,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const offers = new Map<SessionMessageEntry, string | null>();
         const take = (entry: SessionMessageEntry, input: TypingEvent) => {
             typing.waiting.splice(typing.waiting.indexOf(input), 1);
-            offers.set(entry, input.typed ? input.text : null);
+            offers.set(entry, input.typed ? (input.prompt ?? input.text) : null);
         };
         // The events taken by age have a bound of their own, so that no take by age drops an
         // event taken by its text: the oldest kept event of the same kind goes.
@@ -1343,7 +1367,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * that a run that never ends still has its typed text captured. The offer does not wait for
      * the daemon; the run's end, a switch and the shutdown await it before they read the branch
      * or close the session's routes, and the checkpoint's receipts then skip the same message.
-     * An OMP host remembers no event, so it is sent no early offer.
      */
     function prepareTypedOffer(sessionId: string, ctx: ExtensionContext): (() => void) | undefined {
         const entries = pairTypedSafely(sessionId, ctx.sessionManager);
@@ -1683,8 +1706,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 compactionOff ||
                 (!ownEviction && !isCompactionEnabled(resolveCurrentProjectDeps(ctx).config)),
             // An overflow proceeds whether or not the last pass folded: the provider refused
-            // the served array, so Pi shrinks it to fit the window. After a declined pass a
-            // threshold compaction proceeds only for a session with no Eidnara compaction; over
+            // the served array, so Pi shrinks it to fit the window. After a pass that did not fold,
+            // a threshold compaction proceeds only for a session with no Eidnara compaction; over
             // one it cancels, so the fail-open array keeps m0.
             handBack:
                 !compactionOff &&
@@ -1706,7 +1729,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             if (sessionId) unusedInstructions.delete(sessionId);
             // Pi hands on whatever a caller of its `compact()` passed, on an event other extensions
-            // can change. OMP gives no reason. A compaction Pi starts itself has no instructions.
+            // can change. A compaction Pi starts itself has no instructions.
             const given: unknown = event.customInstructions;
             const interrupted = event.signal?.aborted === true;
             if (answer && !interrupted && typeof given === "string" && given.trim() !== "") {
@@ -1759,6 +1782,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 | undefined;
             const sessionId = sm?.getSessionId?.();
             if (typeof sessionId !== "string" || sessionId.length === 0) return;
+            if (event.message.role === "assistant")
+                piTransform.settle(sessionId, ANSWERS.has(event.message.stopReason));
             capturePiTodowriteMessageIfCompatible({
                 sessionId,
                 message: event.message,
@@ -1788,6 +1813,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         branchIndexes.delete(sessionId);
         piTransform.clearSession(sessionId);
         taggedSessions.delete(sessionId);
+        overLimitNoticed.delete(sessionId);
         offered.delete(sessionId);
         refusals.delete(sessionId);
         clearPiSystemPromptSession(sessionId);

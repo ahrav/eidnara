@@ -100,7 +100,7 @@ pub(super) enum BlockRule {
 }
 
 impl BlockRule {
-    fn as_str(self) -> &'static str {
+    pub(super) fn as_str(self) -> &'static str {
         match self {
             Self::Block => "block",
             Self::Span => "span",

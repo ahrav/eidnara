@@ -7,7 +7,7 @@ use std::sync::PoisonError;
 use super::MAX_TEXT_FIELD_BYTES;
 use super::{ArtifactError, ArtifactErrorKind, is_artifact_digest};
 use crate::durable_fs::{
-    StorageError, append_and_sync, classify_errno, classify_io, durable_unlink,
+    StorageError, append_and_sync, classify_errno, classify_io, classify_open, durable_unlink,
 };
 use crate::envelope::{
     CommitIntent, ObjectRow, PendingChange, Sensitivity, check_fence, commit_with_writer,
@@ -620,7 +620,7 @@ impl KernelStore {
 
     pub(super) fn sweep_digest_temps(&self, digest: &str) -> Result<(), StorageError> {
         let tmp = &self.tmp_directory;
-        for entry in rfs::Dir::read_from(tmp).map_err(classify_errno)? {
+        for entry in rfs::Dir::read_from(tmp).map_err(classify_open)? {
             let entry = entry.map_err(classify_errno)?;
             let Some(name) = entry.file_name().to_str().ok().map(str::to_owned) else {
                 continue;
@@ -645,7 +645,7 @@ impl KernelStore {
     /// the ingest that created it reached.
     pub(super) fn digests_with_staging_temps(&self) -> Result<BTreeSet<String>, StorageError> {
         let mut digests = BTreeSet::new();
-        for entry in rfs::Dir::read_from(&self.tmp_directory).map_err(classify_errno)? {
+        for entry in rfs::Dir::read_from(&self.tmp_directory).map_err(classify_open)? {
             let entry = entry.map_err(classify_errno)?;
             if let Some(digest) = entry.file_name().to_str().ok().and_then(staged_temp_digest) {
                 digests.insert(digest.to_owned());

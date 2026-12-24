@@ -129,12 +129,13 @@ fn id_bytes(message: &serde_json::Value) -> usize {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+    use std::sync::Arc;
 
     use serde::Deserialize;
     use serde_json::{Value, json};
 
     use crate::injection::build_synthetic_todo_pair;
-    use crate::wire::WireMessage;
+    use crate::wire::{IngressMessage, WireBlock, WireMessage};
 
     use super::pi::{decode_pi_rows, encode_pi_rows, retained_rows_of};
     use super::{decode_opencode, encode_opencode, encode_opencode_with_session};
@@ -384,6 +385,63 @@ mod tests {
             unresolved.is_empty(),
             "codec golden neither covers nor records missing classes: {unresolved:?}"
         );
+    }
+
+    /// A text part or row the adapter says nobody typed carries the mark on its decoded block,
+    /// and the block keeps the bytes and the hash it has without the mark. A block decoded from
+    /// JSON carries none.
+    #[test]
+    fn a_block_nobody_typed_is_marked_and_keeps_its_bytes_and_hash() {
+        let opencode = |rows: &[Arc<Value>]| super::opencode::derive_opencode_window(rows).unwrap();
+        let pi = |rows: &[Arc<Value>]| super::pi::derive_pi_window(rows).unwrap();
+        let parts = |parts: Value| json!({ "info": { "id": "m", "role": "user" }, "parts": parts });
+        let said = json!({ "type": "text", "text": "said" });
+        let set = json!({ "type": "text", "text": "set" });
+        let synthetic = json!({ "type": "text", "text": "set", "synthetic": true });
+        let row = json!({ "id": "m", "type": "message", "parentId": null, "message": {
+            "role": "user", "timestamp": 1, "content": [said, set]
+        } });
+        let user_typed = |value: Value| {
+            let mut marked = row.clone();
+            marked["userTyped"] = value;
+            pi(&[Arc::new(marked)])
+        };
+        let unmarked_parts = opencode(&[Arc::new(parts(json!([said, set])))]);
+        let unmarked_row = pi(&[Arc::new(row.clone())]);
+        let cases = [
+            (unmarked_parts.clone(), &unmarked_parts, [false, false]),
+            (
+                opencode(&[Arc::new(parts(json!([said, synthetic])))]),
+                &unmarked_parts,
+                [false, true],
+            ),
+            (unmarked_row.clone(), &unmarked_row, [false, false]),
+            (user_typed(json!(false)), &unmarked_row, [true, true]),
+            (user_typed(json!(true)), &unmarked_row, [true, true]),
+            (user_typed(json!(null)), &unmarked_row, [true, true]),
+        ];
+        let hashes = |messages: &[IngressMessage]| {
+            let shared: Vec<_> = messages.iter().cloned().map(Arc::new).collect();
+            let blocks = crate::wire::project_messages(&shared).unwrap().blocks;
+            blocks
+                .iter()
+                .map(|block| block.content_hash)
+                .collect::<Vec<_>>()
+        };
+        for (decoded, unmarked, marks) in cases {
+            let content = decoded[0].ck.content();
+            assert_eq!([0, 1].map(|at| content[at].not_typed), marks);
+            assert_eq!(
+                serde_json::to_string(content).unwrap(),
+                r#"[{"kind":{"type":"text","text":"said"}},{"kind":{"type":"text","text":"set"}}]"#
+            );
+            assert_eq!(&decoded, unmarked);
+            assert_eq!(hashes(&decoded), hashes(unmarked));
+            // A codec that reads the member would take this one.
+            let mut json = serde_json::to_value(&content[1]).unwrap();
+            json["not_typed"] = json!(true);
+            assert!(!serde_json::from_value::<WireBlock>(json).unwrap().not_typed);
+        }
     }
 
     fn strip_opencode_compaction(mut messages: Vec<Value>) -> Vec<Value> {
