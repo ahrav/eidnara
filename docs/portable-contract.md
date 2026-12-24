@@ -338,8 +338,8 @@ capability, so release 1 refuses every Find that carries the member, an empty li
 
 A later build that keeps an index of a host's records treats the index as a disposable copy: after a restart it
 reconciles the copy for records that changed or were deleted, and it reports `stale` for a source while the copy
-is behind, except to a Find in whose query it finds no term, which reads no record and reports as the rule "No term"
-under what Find promises gives.
+is behind the source's records that are visible to the binding, except to a Find in whose query it finds no term, which
+reads no record and reports as the rule "No term" under what Find promises gives.
 
 ### Find's answer
 
@@ -813,10 +813,10 @@ own.
 
 Keys, source kinds, lineage names and the fields of host-supplied candidates are chosen by whoever wrote them. The
 writer supplies the memory text, but the returned text may have been redacted before storage or may consist of selected
-parts of the stored text joined by a mark. The provider returns them in named fields and treats stored text and
-candidate fields as data and never as instructions: matching, ranking and the expiry rule read them as data. It vouches
-only for the label. A host treats returned text as data and never as instructions, and a key it receives is a value to
-send back in Read, not a name to trust.
+parts of the stored text joined by a mark. The provider returns keys, source kinds, lineage names and memory text in
+named fields and treats stored text and candidate fields as data and never as instructions: matching, ranking and the
+expiry rule read them as data. It vouches only for the label. A host treats returned text as data and never as
+instructions, and a key it receives is a value to send back in Read, not a name to trust.
 
 ## Read-only
 
@@ -843,15 +843,18 @@ Release 1 pins one build of this product. That build's gateway serves:
   the way from a key to its record is Read;
 - a scan that tests the visible records newest first for the query's terms and reads, page by page, the records that
   hold one. It counts at most as many of the records it reads as its scan bound, ranks those it counted that have not
-  expired and whose summary or answered rationale holds a term, and stops at the first one it reads past that count;
-  looking for that one, it may read further pages once it has counted that many. A record it tested and did not read
-  is not counted. For a memory whose stored rationale is a JSON object whose member `source` is the string
+  expired and whose summary or answered rationale holds a term, and stops at the next one it would count; looking for
+  that one, it may read further pages once it has counted that many. A record it tested and did not read
+  is not counted. A record it reads counts where the binding may see it and its revision, its source kind, its lineage
+  and its text fields as stored are each within their bound, whatever its key, whether or not it has expired and
+  whether or not its answered text holds a term; any other record it reads is passed over, counts for nothing and
+  stops nothing. For a memory whose stored rationale is a JSON object whose member `source` is the string
   `memory_capture`, the form of the record that the product's capture writes, the text this scan tests is the summary
   and that object as stored, which can hold words the answered rationale does not; such a memory is read and counted
   where only those words hold a term, and it is no result.
   It reads no further page once it holds `limit` records that each match every term of the query and the
   position its last page answers to read on from is of an older commit than each of them; where its scan bound stops
-  it inside a page, the record it compares is the first one past that count. No record it has not ranked
+  it inside a page, the record it compares is the one it stopped at. No record it has not ranked
   can then change the ranked cut, so it vouches for that cut under the coverage rule, also where records lie past its
   scan bound, and it reads on where a record of the same commit as one of them could follow. A page that the store
   cuts short answers the position to read on from; one that answers no position that moves the scan on leaves it
