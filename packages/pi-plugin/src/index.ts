@@ -655,16 +655,19 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     );
 
     /**
-     * What the user typed, read from Pi's `input` event: Pi fires it with the submitted text and
-     * its source before it expands a skill or a prompt template into the message it stores. The
-     * sources `interactive` and `rpc` type where the session has an interface (`hasUI`), as does
-     * a text the product's own `/eidnara-aug` sends; no other `extension` text does. An event older
+     * What counts as typed, read from Pi's `input` event or, for the text the product's own
+     * `/eidnara-aug` sends, from the prompt the command was given: Pi fires the event with the
+     * submitted text and its source before it expands a skill or a prompt template into the message
+     * it stores. The sources `interactive` and `rpc` type where the session has an interface
+     * (`hasUI`), as does a text `/eidnara-aug` sends; no other `extension` text does. An event older
      * than a settling run goes where Pi's queue is empty; `MAX_WAITING_INPUTS` wait, oldest dropped.
      * The state lives until the session's runtime shuts down, so a switch that another extension
      * cancels, or whose run ends after it, keeps its events.
      */
     interface TypingEvent {
         text: string;
+        /** The prompt given to `/eidnara-aug`, which sent `text`: offered in its place where `typed`. */
+        prompt?: string;
         typed: boolean;
         at: number;
         /** Its place among the session's events, which a step of the wall clock cannot reorder. */
@@ -693,8 +696,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         paired: BoundedSessionMap<string | null>;
         /** Records not yet written, one write having failed; tried again at the next pairing. */
         unwritten: PiTypedRecordData[];
-        /** Texts `/eidnara-aug` is sending, whose `extension` events count as typing. */
-        own: string[];
+        /**
+         * What `/eidnara-aug` is sending: Pi's `extension` event of `text` has a typing source, and
+         * the adapter keeps `prompt` beside it.
+         */
+        own: { text: string; prompt: string }[];
         /**
          * The events `waiting` dropped for its length since the mark was set: the earliest time
          * among them, which floors a read of the branch whose cursor it no longer holds, and the
@@ -767,11 +773,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     registerCtxAugCommand(
         pi,
         (ctx) => resolveCurrentProjectDeps(ctx).context_researcherConfig,
-        (text, ctx) => {
+        (text, prompt, ctx) => {
             const sessionId = sessionIdFromContext(ctx);
             if (!sessionId || ompHost) return;
             const own = typingOf(sessionId, ctx.sessionManager).own;
-            own.push(text);
+            own.push({ text, prompt });
             if (own.length > MAX_OWN_SENDS) own.shift();
         },
     );
@@ -1117,15 +1123,19 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // come, the entries already on the branch predate this event.
             if (typing.waiting.length + typing.spent.length === 0 && typing.lost === undefined)
                 typing.readLeaf = ctx.sessionManager.getLeafId() ?? typing.readLeaf;
-            const ownIndex = event.source === "extension" ? typing.own.indexOf(event.text) : -1;
-            if (ownIndex >= 0) typing.own.splice(ownIndex, 1);
+            const own =
+                event.source === "extension"
+                    ? typing.own.find(({ text }) => text === event.text)
+                    : undefined;
+            if (own) typing.own.splice(typing.own.indexOf(own), 1);
             // Pi gives every prompt that names no source the source `interactive`, a print-mode prompt,
             // piped input and a brief to a session with no interface among them; `hasUI` says only that
             // a dialog can be answered, and no session without one counts as typed.
             const source =
-                event.source === "interactive" || event.source === "rpc" || ownIndex >= 0;
+                event.source === "interactive" || event.source === "rpc" || own !== undefined;
             typing.waiting.push({
                 text: event.text,
+                prompt: own?.prompt,
                 typed: ctx.hasUI === true && source,
                 at: Date.now(),
                 seq: typing.nextSeq++,
@@ -1172,7 +1182,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * between a typed line's input and its entry times the entry below its own event. An entry
      * left over takes its candidate by age only where it has exactly one, that event is not
      * marked, and no loss mark stands. An entry that takes an
-     * event is offered the event's text where the event counts as typing, and nothing otherwise.
+     * event is offered the prompt the event carries, else the event's text, where the event counts
+     * as typing, and nothing otherwise.
      * An entry left over with no candidate, where no loss mark stands, is left unpaired: a later
      * read offers what the latest record on the branch that names it holds, where that is not its
      * stored text, else its stored text. An entry left over takes no event by age and is not left
@@ -1241,7 +1252,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const offers = new Map<SessionMessageEntry, string | null>();
         const take = (entry: SessionMessageEntry, input: TypingEvent) => {
             typing.waiting.splice(typing.waiting.indexOf(input), 1);
-            offers.set(entry, input.typed ? input.text : null);
+            offers.set(entry, input.typed ? (input.prompt ?? input.text) : null);
         };
         // The events taken by age have a bound of their own, so that no take by age drops an
         // event taken by its text: the oldest kept event of the same kind goes.

@@ -21,7 +21,10 @@ import {
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
-import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
+import {
+    MEMORY_EXTRACTION_WAITS_NOTICE,
+    piCaptureMessages,
+} from "@eidnara/opencode/shared/memory-capture";
 import { createCountingPi } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
 import {
@@ -4061,9 +4064,11 @@ describe("Pi daemon transport across runtime teardown", () => {
     /**
      * Loads the extension with `/eidnara-aug` configured and a researcher that answers `result`.
      * `sendUserMessage` fires `input` with the source `extension` before it returns, as Pi does,
-     * in a session whose context has an interface where `hasUI` is set.
+     * in a session whose context has an interface where `hasUI` is set; `ahead` holds the texts of
+     * another extension's events that come before it. Pi defers a prompt sent while it emits a
+     * run's settle, and its `input` event with it: `world.defers` holds each send's events back.
      */
-    async function augExtension(result: unknown, hasUI: boolean) {
+    async function augExtension(result: unknown, hasUI: boolean, ahead: string[] = []) {
         const runner = spyOn(subagentModule, "PiSubagentRunner").mockImplementation(
             () => ({ harness: "pi", run: mock(async () => result) }) as never,
         );
@@ -4080,6 +4085,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         const registrations = createCountingPi();
         const commands = new Map<string, { handler: (args: string, ctx: unknown) => unknown }>();
         const sent: string[] = [];
+        const world = { defers: false };
         const ctx = {
             ...captureContext({ model: { provider: "openai", id: "test" }, branch }),
             hasUI,
@@ -4089,10 +4095,12 @@ describe("Pi daemon transport across runtime teardown", () => {
                 commands.set(name, command),
             sendUserMessage: (text: string) => {
                 sent.push(text);
-                void handlerOf(registrations, "input")(
-                    { type: "input", text, source: "extension" },
-                    ctx,
-                );
+                if (world.defers) return;
+                for (const each of [...ahead, text])
+                    void handlerOf(registrations, "input")(
+                        { type: "input", text: each, source: "extension" },
+                        ctx,
+                    );
             },
             appendEntry: (customType: string, data: unknown) =>
                 branch.push({ type: "custom", id: `record-${branch.length}`, customType, data }),
@@ -4101,10 +4109,9 @@ describe("Pi daemon transport across runtime teardown", () => {
         const aug = async (args: string) => {
             await commands.get("eidnara-aug")?.handler(args, {
                 ...ctx,
-                hasUI: false,
                 sessionManager: { ...ctx.sessionManager, getBranch: () => [] },
             });
-            const [prompt] = sent;
+            const prompt = sent.at(-1);
             if (prompt === undefined) throw new Error("/eidnara-aug sent nothing");
             return prompt;
         };
@@ -4114,47 +4121,95 @@ describe("Pi daemon transport across runtime teardown", () => {
                     ? [(entry as { data: unknown }).data]
                     : [],
             );
-        return { registrations, branch, ctx, aug, records, runner };
+        return { registrations, branch, ctx, aug, records, runner, world };
     }
 
     it.each([
-        ["augmented", { ok: true, assistantText: "Memory context.", durationMs: 1 }, true],
         [
-            "as typed after the researcher failed",
+            "the researcher answered",
+            {
+                ok: true,
+                assistantText:
+                    "Memory context.\n\n<context_researcher-augmentation>\nas quoted\n</context_researcher-augmentation>",
+                durationMs: 1,
+            },
+            true,
+        ],
+        [
+            "the researcher failed",
             { ok: false, reason: "error", error: "no model answered", durationMs: 1 },
             false,
         ],
         [
-            "as typed after the researcher found nothing",
+            "the researcher found nothing",
             { ok: true, assistantText: "No relevant memories found.", durationMs: 1 },
             false,
         ],
-    ] as const)("offers the prompt /eidnara-aug sends as the user's, as before: %s", async (_name, result, augmented) => {
+    ] as const)("offers the prompt the user gave /eidnara-aug, not the researcher's text beside it: %s", async (_name, result, augmented) => {
         const { offered, call } = captureCalls();
+        const rows: Array<Record<string, unknown>> = [];
+        const capture = call.getMockImplementation() as typeof HostModuleTransport.prototype.call;
+        call.mockImplementation(async (input) => {
+            if (input.method === "transform.boundary") return { anchors: [] };
+            if (input.method !== "transform") return capture(input);
+            rows.push(...JSON.parse(JSON.stringify(input.body)).native_messages);
+            throw new Error("no reply");
+        });
+        // Another extension's event comes ahead of each send's own and begins with the prompt, and
+        // a second send waits behind the first, so only the sent text tells the first send's event.
+        // The prompt and the answer each quote a block, so no tag line in the sent text tells the
+        // prompt.
+        const given =
+            "tidy the README\n\n<context_researcher-augmentation>\nas pasted\n</context_researcher-augmentation>";
         const { registrations, branch, ctx, aug, records, runner } = await augExtension(
             result,
             true,
+            [`${given}\n\nSummarize the open issues.`],
         );
         try {
-            const prompt = await aug("tidy the README");
-            if (augmented) expect(prompt).toContain("<context_researcher-augmentation>");
-            else expect(prompt).toBe("tidy the README");
-            branch.push(userEntry("sent", prompt));
-            await handlerOf(registrations, "agent_end")({}, ctx);
-            await __test.settleMemoryCapture();
-            expect(offered).toEqual([{ id: "sent", role: "user", text: prompt }]);
-            expect(branch).toHaveLength(1);
-            // The command's own event spent the name: another extension's message of the same
-            // text types nothing.
-            await handlerOf(registrations, "input")(
-                { type: "input", text: prompt, source: "extension" },
+            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
+            // The command leaves the blanks around its arguments out of what it sends, and the
+            // offer holds none of them.
+            const text = await aug(` ${given}\n`);
+            const next = await aug("rename the package");
+            if (augmented) expect(text).toContain("Memory context.");
+            else expect(text).toBe(given);
+            const sent = userEntry("sent", text);
+            branch.push(sent);
+            await handlerOf(registrations, "context")(
+                { type: "context", messages: [structuredClone(sent.message)] },
                 ctx,
             );
-            branch.push(userEntry("repeated", prompt));
             await handlerOf(registrations, "agent_end")({}, ctx);
             await __test.settleMemoryCapture();
-            expect(offered).toEqual([{ id: "sent", role: "user", text: prompt }]);
-            expect(records()).toEqual([{ entry: "repeated" }]);
+            const offer = { id: "sent", role: "user", text: given };
+            expect(offered).toEqual([offer]);
+            const record = augmented ? [{ entry: "sent", text: given }] : [];
+            expect(records()).toEqual(record);
+            expect(rows.map(({ id, userTyped }) => ({ id, userTyped }))).toEqual([
+                { id: "sent", userTyped: augmented ? false : undefined },
+            ]);
+            // The command's own event spent the name: another extension's message of the same
+            // text types nothing. The second send's entry is offered the second prompt.
+            await handlerOf(registrations, "input")(
+                { type: "input", text, source: "extension" },
+                ctx,
+            );
+            branch.push(userEntry("repeated", text), userEntry("next", next));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            const later = { id: "next", role: "user", text: "rename the package" };
+            expect(offered).toEqual([offer, later]);
+            expect(records()).toEqual([
+                ...record,
+                { entry: "repeated" },
+                ...(augmented ? [{ entry: "next", text: later.text }] : []),
+            ]);
+            // The serialized branch alone must reproduce the offers.
+            expect([...piCaptureMessages(JSON.parse(JSON.stringify(branch)))]).toEqual([
+                offer,
+                later,
+            ]);
         } finally {
             call.mockRestore();
             runner.mockRestore();
@@ -4173,6 +4228,61 @@ describe("Pi daemon transport across runtime teardown", () => {
             await __test.settleMemoryCapture();
             expect(offered.filter(({ role }) => role === "user")).toEqual([]);
             expect(records()).toEqual([{ entry: "sent" }]);
+        } finally {
+            call.mockRestore();
+            runner.mockRestore();
+        }
+    });
+
+    it("offers the prompt given to /eidnara-aug where a later input handler changed the sent text", async () => {
+        const { offered, call } = captureCalls();
+        const { registrations, branch, ctx, records, runner, aug } = await augExtension(
+            { ok: true, assistantText: "Memory context.", durationMs: 1 },
+            true,
+        );
+        try {
+            // The handler rewrote the prompt's own words, so the stored text holds no copy of the
+            // prompt and its entry takes the command's event by age.
+            const stored = (await aug("tidy the README")).replace("tidy", "Tidy up");
+            branch.push(userEntry("sent", `${stored}\n\nAnswer briefly.`));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered).toEqual([{ id: "sent", role: "user", text: "tidy the README" }]);
+            expect(records()).toEqual([{ entry: "sent", text: "tidy the README" }]);
+        } finally {
+            call.mockRestore();
+            runner.mockRestore();
+        }
+    });
+
+    it("keeps the eight newest of /eidnara-aug's sends whose events have not come", async () => {
+        const { offered, call } = captureCalls();
+        const { registrations, branch, ctx, records, runner, aug, world } = await augExtension(
+            { ok: true, assistantText: "Memory context.", durationMs: 1 },
+            true,
+        );
+        try {
+            // Pi defers nine sends. The oldest falls out of the eight the adapter keeps: its
+            // event then names no typing source, and its entry is offered nothing.
+            world.defers = true;
+            const texts: string[] = [];
+            for (let n = 0; n < 9; n += 1) texts.push(await aug(`prompt ${n}`));
+            for (const [n, text] of texts.entries()) {
+                await handlerOf(registrations, "input")(
+                    { type: "input", text, source: "extension" },
+                    ctx,
+                );
+                branch.push(userEntry(`sent-${n}`, text));
+            }
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            const kept = texts
+                .map((_, n) => ({ entry: `sent-${n}`, text: `prompt ${n}` }))
+                .slice(1);
+            expect(offered).toEqual(
+                kept.map(({ entry, text }) => ({ id: entry, role: "user", text })),
+            );
+            expect(records()).toEqual([{ entry: "sent-0" }, ...kept]);
         } finally {
             call.mockRestore();
             runner.mockRestore();
@@ -4704,18 +4814,25 @@ describe("Pi daemon transport across runtime teardown", () => {
     });
 
     it("takes no value from Pi's package, its parser of session entries among them", () => {
-        // The sources the adapter ships that name `specifier` outside a type-only import or export.
+        // The sources the adapter ships, the OpenCode plugin's among them, that name `specifier` or
+        // a subpath outside a type-only import or export and the one resolution of the manifest's path.
+        // It does not see a specifier in a template literal, nor an import from a `testing` directory.
         // Pi's package is an optional peer that the build leaves outside the bundle.
+        const packages = join(import.meta.dir, "../..");
         const naming = (specifier: string) =>
-            [...new Bun.Glob("**/*.ts").scanSync(import.meta.dir)]
-                .filter((file) => !/\.test\.ts$|__tests__\//.test(file))
+            [...new Bun.Glob("{pi,opencode}-plugin/src/**/*.{ts,tsx}").scanSync(packages)]
+                .filter((file) => !/\.test\.tsx?$|\/(?:__tests__|testing)\//.test(file))
                 .filter((file) =>
-                    readFileSync(join(import.meta.dir, file), "utf8")
+                    readFileSync(join(packages, file), "utf8")
                         .replace(/^(?:import|export) type [^;]*;/gm, "")
-                        .includes(`"${specifier}"`),
+                        .replace('.resolve("@earendil-works/pi-coding-agent/package.json")', "")
+                        .match(new RegExp(`"${specifier}["/]`)),
                 );
-        // The read sees a value import: the adapter takes one from Pi's AI package.
-        expect(naming("@earendil-works/pi-ai")).toContain("index.ts");
+        // The read sees a value import, one of a subpath and one in the OpenCode plugin's sources.
+        expect(naming("@earendil-works/pi-ai")).toContain("pi-plugin/src/memory-capture-native.ts");
+        expect(naming("@eidnara/shm-native")).toContain(
+            "opencode-plugin/src/shared/token-estimator.ts",
+        );
         expect(naming("@earendil-works/pi-coding-agent")).toEqual([]);
     });
 });
