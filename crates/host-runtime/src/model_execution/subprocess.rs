@@ -2839,7 +2839,7 @@ pub mod group_registry {
             return Ok(0);
         };
         // A record from a different boot is removed without signaling because its PIDs may be reused. The boot line is trusted only when the record's checksum verifies, so a corrupted boot line cannot masquerade as a stale record.
-        // A record of no bytes is also from a different boot: a host publishes a record only once it is whole, and only a power cut takes its bytes.
+        // A record of no bytes names no boot, group or owner, and it is retired without signaling. A host publishes a record only once it is whole, so the expected source is an earlier build whose unsynced record a power cut emptied.
         if text.is_empty()
             || Entry::verified_body(&text)
                 .and_then(|body| body.lines().nth(1))
