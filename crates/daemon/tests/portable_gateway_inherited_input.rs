@@ -96,6 +96,10 @@ fn the_first_gateway_ends_at_its_inputs_close(inherits: bool) -> bool {
     std::fs::create_dir(&root).expect("the data root");
     let (first, first_input) = first_gateway(&root);
     let (second, _second_input) = second_gateway(&root, &first_input, inherits);
+    let (input_of_first, third_of_second) = (
+        format!("/proc/{}/fd/0", first.id()),
+        format!("/proc/{}/fd/3", second.id()),
+    );
     let mut children = Children(vec![first, second]);
     // The shell has become the second gateway once it reads its input; half a second covers its two steps.
     std::thread::sleep(Duration::from_millis(500));
@@ -106,6 +110,14 @@ fn the_first_gateway_ends_at_its_inputs_close(inherits: bool) -> bool {
             "a gateway ended ahead of the close: {status:?}"
         );
     }
+    // A shell that closes its descriptors above 2 at `exec` would start the second gateway without the first one's
+    // input, and the first would then end for that reason alone. Both names read `pipe:[<the pipe's number>]`.
+    let pipe = std::fs::read_link(&input_of_first).expect("the first gateway's input");
+    assert_eq!(
+        std::fs::read_link(&third_of_second).ok().as_ref() == Some(&pipe),
+        inherits,
+        "whether the second gateway's descriptor 3 is the first one's input"
+    );
     drop(first_input);
     let closed = Instant::now();
     while closed.elapsed() < ENDS_WITHIN {
