@@ -41,7 +41,7 @@ use host_runtime::model_execution::opencode::{
 };
 use host_runtime::model_execution::pi::{
     EIDNARA_PI_SUBAGENT_ENV, MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV,
-    MODEL_EXECUTION_PLAIN_SYSTEM_ENV, MODEL_EXECUTION_TEMPERATURE_ENV,
+    MODEL_EXECUTION_PLAIN_SYSTEM_ENV, MODEL_EXECUTION_TEMPERATURE_ENV, PI_CHILD_RUNTIME_ENV,
     PI_MODEL_EXECUTION_EXTENSION_BYTES, PI_MODEL_EXECUTION_EXTENSION_FILE, PiBackend,
     PiRuntimeDescriptor, pi_model_ref,
 };
@@ -1512,11 +1512,11 @@ fn opencode_argv_env_stdin_contract() {
         !private_dir.exists(),
         "the private dir must be cleaned up after the run"
     );
-    assert_eq!(
-        env.get("OPENCODE_DISABLE_PROJECT_CONFIG")
-            .map(String::as_str),
-        Some("1")
-    );
+    // No project config is read, and no config may publish the run's session.
+    for name in ["OPENCODE_DISABLE_PROJECT_CONFIG", "OPENCODE_DISABLE_SHARE"] {
+        let value = env.get(name).map(String::as_str);
+        assert_eq!(value, Some("1"), "{name}");
+    }
     assert_eq!(
         env.get(EIDNARA_MODEL_EXECUTION_CHILD_ENV)
             .map(String::as_str),
@@ -1969,6 +1969,21 @@ fn pi_project_pi_resources_ignored() {
         setup.env().get(EIDNARA_PI_SUBAGENT_ENV).map(String::as_str),
         Some("1")
     );
+    // Every Pi child turns off jiti's transpile cache, Node's compile cache and the bundled `ws` lookup of the
+    // optional native `bufferutil`; the literal pairs here are the oracle for the production constant.
+    let switches = [
+        ("JITI_FS_CACHE", "false"),
+        ("NODE_DISABLE_COMPILE_CACHE", "1"),
+        ("WS_NO_BUFFER_UTIL", "1"),
+    ];
+    assert_eq!(PI_CHILD_RUNTIME_ENV, switches);
+    for (name, value) in switches {
+        assert_eq!(
+            setup.env().get(name).map(String::as_str),
+            Some(value),
+            "{name}"
+        );
+    }
 }
 
 /// Runs `driver` with the bundled hook imported as `hook` and returns its standard output.

@@ -7,10 +7,8 @@ import {
     detectOmpBinary,
     getOmpCommandInvocation,
     getOmpFallbackCandidates,
-    getOmpSetting,
     getOmpVersion,
     listOmpPlugins,
-    parseOmpModelsOutput,
     runOmpCommand,
 } from "./omp-helpers";
 
@@ -174,32 +172,6 @@ describe("OMP fallback discovery", () => {
     });
 });
 
-describe("OMP model discovery", () => {
-    it("parses model selectors without flattening scoped or nested IDs", () => {
-        const output = JSON.stringify({
-            models: [
-                {
-                    provider: "anthropic",
-                    id: "claude-opus",
-                    selector: "anthropic/claude-opus",
-                },
-                {
-                    provider: "modal",
-                    id: "@modal/qwen/model-v1",
-                    selector: "modal/@modal/qwen/model-v1",
-                },
-                { provider: "openai", id: "fallback/model" },
-            ],
-        });
-
-        expect(parseOmpModelsOutput(output)).toEqual([
-            "anthropic/claude-opus",
-            "modal/@modal/qwen/model-v1",
-            "openai/fallback/model",
-        ]);
-    });
-});
-
 describe("OMP command execution", () => {
     it("preserves spawn timeout errors when stderr is empty", () => {
         const result = runOmpCommand(process.execPath, ["-e", "while (true) {}"], 10);
@@ -263,37 +235,5 @@ describe("OMP version probe", () => {
         writeFileSync(noisy, "#!/bin/sh\necho 'Node 24.15.0 is deprecated'\n");
         chmodSync(noisy, 0o755);
         expect(getOmpVersion(noisy)).toBeNull();
-    });
-});
-
-describe.if(process.platform !== "win32")("getOmpSetting", () => {
-    function fakeOmp(valuesByKey: Record<string, string>): string {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-settings-"));
-        roots.push(root);
-        const omp = join(root, "omp");
-        const cases = Object.entries(valuesByKey)
-            .map(([key, json]) => `  ${key}) printf '%s' '${json}' ;;`)
-            .join("\n");
-        writeFileSync(omp, `#!/bin/sh\ncase "$3" in\n${cases}\nesac\n`);
-        chmodSync(omp, 0o755);
-        return omp;
-    }
-
-    it("returns only the type each key declares", () => {
-        const omp = fakeOmp({
-            "compaction.enabled": '{"value":false}',
-            "memory.backend": '{"value":"sqlite"}',
-        });
-        expect(getOmpSetting(omp, "compaction.enabled")).toBe(false);
-        expect(getOmpSetting(omp, "memory.backend")).toBe("sqlite");
-    });
-
-    it("rejects a value of the other primitive type", () => {
-        const omp = fakeOmp({
-            "compaction.enabled": '{"value":"false"}',
-            "memory.backend": '{"value":true}',
-        });
-        expect(getOmpSetting(omp, "compaction.enabled")).toBeNull();
-        expect(getOmpSetting(omp, "memory.backend")).toBeNull();
     });
 });

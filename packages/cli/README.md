@@ -1,7 +1,7 @@
 # Eidnara CLI
 
 `@eidnara/cli` installs as the `eidnara` command. It configures the Eidnara
-plugin for OpenCode, Pi, and Oh My Pi (OMP), checks those configurations, and
+plugin for OpenCode and Pi, checks those configurations, and
 controls the shared `eidnara-host` daemon. It requires Node.js 24.15 or newer,
 the same floor as the plugins it bundles; `doctor --issue` reads the OpenCode
 session database through `node:sqlite`, which older Node releases lack or gate
@@ -22,8 +22,9 @@ eidnara --help
 
 `doctor` targets every installed harness by default. `setup` configures one
 harness per run: it uses the only installed harness, or asks which one when
-several are installed. Add `--harness opencode`, `--harness pi`, or
-`--harness omp` to either command to name the harness yourself.
+several are installed. Add `--harness opencode` or `--harness pi` to either
+command to name the harness yourself. Oh My Pi (OMP) is not supported in this
+release: `setup --harness omp` says so and changes nothing.
 
 ## Setup
 
@@ -44,27 +45,26 @@ writes:
   are. With `enabled: false`, setup leaves both fields as they are;
   [Turning Eidnara off](../../README.md#turning-eidnara-off) lists the
   settings Eidnara changes.
-- Pi: the `npm:@eidnara/pi` package entry in `settings.json`.
-- OMP: the plugin enabled through `omp`. So that two context managers do not
-  run at once, setup turns off `compaction.enabled` while Eidnara compaction
-  is on and sets `memory.backend` to `off` while Eidnara memory is on, with
-  both modes read from the shared user config, each after you confirm it, and
-  leaves each as found otherwise. Declining either prompt stops setup before
-  it enables the plugin or writes the user config. Setup also stops before it
-  enables the plugin or runs `omp config set` when `PI_CONFIG_FILES` names any
-  file or `.omp/config.yml` exists in the current directory; its model
-  discovery runs `omp models --json` before that check. A project
-  `.omp/settings.json` is not among the files setup checks, so its values can
-  override the global write.
-- All three: the user configuration at
+- Pi: the package entry in `settings.json`: the path of the `@eidnara/pi`
+  package installed beside the CLI. A local entry that Pi loads is kept as it
+  is. An `npm:@eidnara/pi` entry and one whose directory is gone are replaced:
+  the package is not published to the npm registry, and Pi passes over a
+  directory that is not there without a word. Of several such entries the first
+  with filters gives its place and its filters, and the others are removed. An
+  entry that the system refuses to look up stays as it is, and setup names it.
+  Setup looks for the package ahead of its first question and stops without it.
+  When a later step fails, setup puts `settings.json` back as it was, unless
+  another program has saved the file since; then it leaves the file and says
+  which entry to take out.
+- Both: the user configuration at
   `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc` with its `$schema` URL.
 
-Setup reads only local files and the harness binaries. It makes no network
-requests itself, with one exception: when OMP does not yet have `@eidnara/pi`
-installed, setup runs `omp plugin install @eidnara/pi`, and OMP fetches the
-package and its dependencies from the npm registry. On a host without registry
-access, install the package through `omp` by another route first, or run setup
-for the other harnesses only.
+Setup reads local files and makes no network request itself. It asks the harness
+for its models, in a dry run too. Pi is started offline for that, so it installs
+no package that its settings name. OpenCode is started without its plugins where
+its configuration names `@eidnara/opencode` by package name, since it would fetch
+that package first; models that another plugin adds are then not in the list.
+What else OpenCode fetches when it starts is its own.
 
 ## Doctor
 
@@ -72,7 +72,9 @@ for the other harnesses only.
 project configuration, configuration conflicts, the log file, history_summarizer
 dumps, and the `readiness.storage` check of the managed daemon for the CLI's
 data directory. That line appears only when the daemon answers its readiness
-probe, so a missing line means storage was not checked. A failing check makes
+probe. For a daemon that runs and gives no report in five seconds a warning
+stands in its place, `readiness.transport` with `host_status_unobserved`; with
+neither line, storage was not checked. A failing check makes
 doctor exit 1, and a harness configured with `host.connection_file` reports the
 check as not run. One `doctor` run observes the daemon once for every harness.
 It writes nothing. `doctor --force` repairs
@@ -90,16 +92,13 @@ configuration only, and what it repairs depends on the harness:
   DCP, or disable OMO hooks; turning `compaction.auto` back on under native
   folds still runs. With `enabled: false`, doctor runs no conflict detection
   and `--force` changes none of these settings.
-- Pi: adds the missing `npm:@eidnara/pi` package entry and writes a missing
-  default `eidnara.jsonc`.
-- OMP: enables the plugin when OMP has it installed but disabled, writes a
-  missing default `eidnara.jsonc`, and turns off `compaction.enabled` while
-  Eidnara compaction is on and `memory.backend` while Eidnara memory is on.
-  `--force` leaves both as found on an OMP without a version or older than
-  17.1.7, under the same `PI_CONFIG_FILES` and `.omp/config.yml` check setup
-  uses, and when the plugin is not enabled with a verified extension manifest.
-  A plugin that is not installed is reported; install it
-  with `omp plugin install @eidnara/pi`.
+- Pi: registers the installed `@eidnara/pi` package as setup does, where no
+  entry loads it or an entry cannot be loaded, and writes a missing
+  `eidnara.jsonc`, which names no setting.
+- OMP: repairs nothing and starts no `omp`. `doctor --harness omp` fails, since
+  OMP is not supported in this release. It names the commands that turn OMP's
+  own compaction and memory on again, since a setup of an earlier release may
+  have turned them off.
 
 `doctor --issue` writes `eidnara-issue-*.md`,
 `eidnara-pi-issue-*.md`, or `eidnara-omp-issue-*.md` in the current directory
@@ -130,10 +129,15 @@ not signal a publication PID.
 The gateway of the [portable contract](../../docs/portable-contract.md),
 `eidnara-host gateway`, connects to a daemon that runs and never starts one. On
 a machine where a harness runs the product, let the harness make the first
-start. A daemon started by hand with no harness, as `eidnara daemon start`
-starts one, leaves a later harness session on the managed connection, the
-connection file under `$XDG_DATA_HOME/eidnara`, with the product off until that
-daemon is stopped; this is how the current release behaves.
+start. A running daemon keeps the harness closures it started with, and a
+daemon started by hand, as `eidnara daemon start` starts one, holds none. A
+`start` from a later session of a harness the daemon does not hold, with the
+same API keys and AWS profile, answers `already_running` and copies nothing;
+the session runs with the product on, and that harness's daemon-side model
+calls stay off until the daemon is stopped and a session of that harness
+starts it. A `start` with other API keys or another AWS profile answers
+`harness_unavailable`, and that session runs with the product off until the
+daemon is stopped.
 
 `start` waits for another lifecycle transaction to finish within its existing
 60-second startup budget. Waiting does not reset that budget. The wait stops
@@ -147,6 +151,31 @@ policy.
 Exit code `0` means the v1 result has `ok: true`. Exit code `1` means an
 operational lifecycle failure. Exit code `2` means invalid CLI arguments and
 does not invoke lifecycle policy.
+
+While the daemon runs, `status` and `doctor` ask it for its own report. When none
+comes in five seconds they print `running (no report)` and the warning
+`host_status_unobserved`, and the exit code stays `0`: the daemon holds its
+locks, and nothing more is known. With `--json` the object keeps `ok: true` and
+`reason: "healthy"`, which then rest on the locks and the lifecycle record alone.
+A script that needs the daemon's own report looks in `checks` for
+`readiness.transport` with status `warn` and reason `host_status_unobserved`.
+
+A daemon that works can miss the question too, when it is busy or when its
+clients hold all five of its connections. Run the command again, and check
+whether your sessions still get answers from Eidnara. If they do, close one
+harness and try once more.
+
+If no session gets an answer, quit the harnesses and run `eidnara daemon stop`.
+It asks the daemon itself, so with one that hangs it can fail with
+`shutdown_timeout`, and Eidnara has no other command that ends it. To end the
+process by hand, find the process that holds the lock on
+`.eidnara-coordination/lifetime.lock` under the data directory. On Linux,
+`lslocks --notruncate --output PID,TYPE,MODE,PATH` lists it as the `FLOCK` row
+with mode `WRITE` and that path. Confirm that its command line is
+`eidnara-host serve`. A daemon of another data directory has the same command
+line, and neither that line nor its environment names the directory. Do not go by
+the `pid` in `eidnara/run/host-lifecycle.json` alone: the daemon wrote it
+earlier, and the number can belong to another process by now.
 
 ## Review inspection
 

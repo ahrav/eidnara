@@ -345,6 +345,17 @@ describe("Rust mode transform request", () => {
             {
                 decision: "SOFT+",
                 served_from: "cache",
+                project_memory_epoch: "held",
+                timings: {
+                    handler_total: 3,
+                    total: 2,
+                    native_cache_reused_messages: 1,
+                },
+            },
+            {
+                decision: "SOFT+",
+                served_from: "cache",
+                project_memory_epoch: "held now",
                 timings: {
                     handler_total: 3,
                     total: 2,
@@ -360,13 +371,18 @@ describe("Rust mode transform request", () => {
             const transform = createRustModeTransform(makeDeps(), {
                 moduleClient: client,
             });
-            for (let index = 0; index < 2; index += 1) {
+            for (let index = 0; index < 3; index += 1) {
                 const messages = makeMessages(sessionId);
                 await transform.run(sessionId, { messages: [...messages] });
             }
             const logged = sessionLogs(logSpy, sessionId);
             const passLines = logged.filter((message) => message.startsWith("rust pass:"));
-            expect(passLines).toHaveLength(2);
+            expect(passLines).toHaveLength(3);
+            for (const [index, epoch] of ["none", "held", "none"].entries()) {
+                const fields = passLines[index]?.split(" ");
+                expect(fields).toContain("applied=true");
+                expect(fields).toContain(`project_memory_epoch=${epoch}`);
+            }
             expect(passLines[0]).toContain("decision=HARD");
             expect(passLines[0]).toContain("served_from=transform");
             expect(passLines[0]).toContain("emergency_wait=1234.5");
@@ -384,6 +400,42 @@ describe("Rust mode transform request", () => {
         } finally {
             logSpy.mockRestore();
         }
+    });
+
+    it("says of an applied pass alone that the daemon refused its Kernel store", async () => {
+        const sessionId = `rust-kernel-refused-${Date.now()}`;
+        installRawRows(sessionId, rawRows(1));
+        const memories = [
+            { kind: "withheld", state: "unavailable:store_starting" },
+            { kind: "withheld", state: "unavailable:store_unsupported" },
+            { kind: "canonical", known_as_of: 1, truncated: false, revision: 7 },
+        ];
+        // The daemon leaves the member out where memory is off.
+        const answers = [...memories.map((project_memory) => ({ project_memory })), {}];
+        const { client, calls } = recordingClient((request, index) => ({
+            ...recipeResponse(request, makeMessages(sessionId), answers[index % answers.length]),
+            // The second round's recipes are for another array, so none of them is applied.
+            ...(index < answers.length ? {} : { base_revision: "another-array" }),
+        }));
+        const captureAdmission = new TransformCaptureAdmission();
+        const transform = createRustModeTransform(makeDeps(), {
+            moduleClient: client,
+            captureAdmission,
+        });
+        const pass = () => transform.run(sessionId, { messages: [...makeMessages(sessionId)] });
+        const outcomes: unknown[] = [];
+        for (let index = 0; index < answers.length * 2; index += 1) {
+            const outcome = await pass();
+            outcomes.push(outcome?.kind === "applied" ? outcome.kernelStoreRefused : outcome?.kind);
+        }
+        expect(outcomes).toEqual([
+            ...[undefined, true, undefined, undefined],
+            ...["declined", "declined", "declined", "declined"],
+        ]);
+        spyOn(captureAdmission, "admit").mockReturnValue({ declined: "pass_count" });
+        expect(await pass()).toBeUndefined();
+        // The plugin learns it from the answers it gets anyway.
+        expect(new Set(calls.map((call) => call.method))).toEqual(new Set(["transform"]));
     });
 
     it("hands every listener one pass ledger per pass with the daemon ledger it carried", async () => {
@@ -772,6 +824,59 @@ describe("Rust mode transform request", () => {
             limitSpy.mockRestore();
         }
         expect(output.messages).toEqual(candidate);
+    });
+
+    it("publishes a small addition to a window that tool metadata puts over the limit", async () => {
+        const sessionId = `rust-invocation-small-growth-${Date.now()}`;
+        installAvailabilityDb(sessionId, {});
+        installRawRows(sessionId, rawRows(1));
+        // OpenCode's bash part carries its output twice, as the model reads it and in its metadata.
+        const output = "x".repeat(100_000);
+        const messages = [
+            ...gatedMessages(sessionId),
+            {
+                info: { id: "m-tool", role: "assistant", sessionID: sessionId, ...GATED_MODEL },
+                parts: [
+                    {
+                        type: "tool",
+                        tool: "bash",
+                        callID: "c1",
+                        state: {
+                            status: "completed",
+                            input: { command: "ls" },
+                            output,
+                            metadata: { output },
+                        },
+                    },
+                ],
+            },
+        ];
+        const front = {
+            info: { id: "eidnara:synthetic:m0", role: "user", sessionID: sessionId },
+            parts: [{ type: "text", text: "the memory block" }],
+        };
+        const { client } = recordingClient((request) => ({
+            ...recipeResponse(request, []),
+            operations: [
+                { op: "insert", values: [front] },
+                { op: "keep", source: "input", start: 0, count: messages.length },
+            ],
+        }));
+        // The model reads the output once, about 29,000 tokens; the array is charged about 72,000.
+        const limitSpy = trustContextLimit(50_000);
+        const debugSpy = spyOn(logger.sessionLog, "debug");
+        const target = { messages: [...messages] as unknown[] };
+        try {
+            const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+            await transform.run(sessionId, target);
+            expect(
+                sessionLogs(debugSpy, sessionId).find((line) => line.startsWith("rust pass:")),
+            ).toContain("admission=small_growth ");
+        } finally {
+            debugSpy.mockRestore();
+            limitSpy.mockRestore();
+        }
+        expect(target.messages).toEqual([front, ...messages]);
     });
 
     it("gates nothing for a model models.dev cannot name, although its usage sample inverts to the 128k default", async () => {

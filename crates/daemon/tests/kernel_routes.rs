@@ -1792,9 +1792,10 @@ async fn a_route_bound_through_a_symlink_stays_on_the_project_it_was_bound_to() 
     assert_state(&daemon.call(route, through_link).await, "available", None);
     let bound_scope = daemon.project_scope_id().await;
 
-    // Retargeting the link moves the spelling, not the binding: requests
-    // through the link now name another project, and the bound project's
-    // spelling still passes.
+    // Retargeting the link moves what the path names, not the route: a request
+    // in the bound spelling, or in its resolved form, is served under the
+    // project the bind resolved, and only a new open follows the link.
+    let bound_root = daemon.project.canonicalize().unwrap();
     let other = daemon._data.path().join("other");
     fs::create_dir_all(&other).unwrap();
     fs::remove_file(&link).unwrap();
@@ -1807,17 +1808,164 @@ async fn a_route_bound_through_a_symlink_stays_on_the_project_it_was_bound_to() 
         vec![],
     );
     retargeted["session_id"] = json!("session-c");
-    assert_state(
-        &daemon.call(route, retargeted).await,
-        "invalid",
-        Some("project_mismatch"),
+    assert_state(&daemon.call(route, retargeted).await, "available", None);
+
+    let fresh = RouteHandle {
+        channel: 13,
+        epoch: 1,
+    };
+    assert!(matches!(
+        daemon
+            .handler
+            .bind(fresh, route_identity(&link, "test", "session-b"))
+            .await,
+        BindOutcome::Accept
+    ));
+    let mut through_fresh = commit_request(
+        &link,
+        SESSION,
+        "via-fresh",
+        vec![insert_decision(3)],
+        vec![],
     );
-    let mut direct = read_request(&daemon.project, SESSION, "explicit_search", None);
-    direct["session_id"] = json!("session-c");
-    let read = daemon.call(route, direct).await;
-    assert_state(&read, "available", None);
-    assert_eq!(object_ids(&read), ["decision-object-1"]);
-    assert_eq!(read["rows"][0]["scope_id"], bound_scope);
+    through_fresh["session_id"] = json!("session-b");
+    assert_state(&daemon.call(fresh, through_fresh).await, "available", None);
+
+    // The scope of each directory's rows, worked from its real path's bytes.
+    let scope_of = |root: &Path| {
+        use sha2::Digest as _;
+        let root = root.canonicalize().unwrap();
+        let digest = sha2::Sha256::digest(root.as_os_str().as_bytes());
+        format!("project:{digest:x}")
+    };
+    assert_eq!(bound_scope, scope_of(&daemon.project));
+    let ids = [
+        "decision-object-1",
+        "decision-object-2",
+        "decision-object-3",
+    ];
+    for (channel, session, spelling, served, named) in [
+        (route, "session-c", &link, &ids[..2], &daemon.project),
+        (route, "session-c", &bound_root, &ids[..2], &daemon.project),
+        (fresh, "session-b", &link, &ids[2..], &other),
+    ] {
+        let search = read_request(spelling, session, "explicit_search", None);
+        // The keys name the first row of each project: the bound project's second row stays out.
+        let mut by_key = search.clone();
+        by_key["object_ids"] = json!([ids[0], ids[2]]);
+        for (request, rows) in [(search, served), (by_key, &served[..1])] {
+            let read = daemon.call(channel, request).await;
+            assert_state(&read, "available", None);
+            assert_eq!(object_ids(&read), rows);
+            for row in read["rows"].as_array().unwrap() {
+                assert_eq!(row["scope_id"], scope_of(named), "{row}");
+            }
+        }
+        let chain = daemon
+            .call(channel, chain_request(spelling, session, &ids))
+            .await;
+        assert_state(&chain, "available", None);
+        let states: Vec<&Value> = (chain["chains"].as_array().unwrap().iter())
+            .map(|entry| &entry["state"])
+            .collect();
+        let expected = ids.map(|id| match served.contains(&id) {
+            true => "resolved",
+            false => "absent",
+        });
+        assert_eq!(states, expected);
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// Both callers of the binding's check take the two spellings the route holds and refuse every other,
+/// each with its own refusal: a third spelling of the same directory, the empty string, and bytes
+/// that name another directory.
+#[tokio::test]
+async fn a_third_spelling_of_the_bound_root_is_refused() {
+    let daemon = Daemon::start().await;
+    let real = daemon.project.canonicalize().unwrap();
+    let link = daemon._data.path().join("link");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    // A root that is not UTF-8 has a lossy string that names no directory.
+    let not_utf8 = real.with_file_name(std::ffi::OsStr::from_bytes(b"project-\xff"));
+    fs::create_dir(&not_utf8).unwrap();
+    let link_to_bytes = daemon._data.path().join("link-to-bytes");
+    std::os::unix::fs::symlink(&not_utf8, &link_to_bytes).unwrap();
+    let with_separator = |root: &Path| PathBuf::from(format!("{}/", root.display()));
+    // The root with the case of its last name changed names another directory.
+    let other_case = real.with_file_name(real.file_name().unwrap().to_ascii_uppercase());
+    assert_ne!(other_case, real);
+    for (channel, opened, accepted, refused) in [
+        (
+            12,
+            &real,
+            vec![real.clone()],
+            vec![
+                link.clone(),
+                with_separator(&real),
+                PathBuf::new(),
+                other_case,
+            ],
+        ),
+        (
+            13,
+            &link,
+            vec![link.clone(), real.clone()],
+            vec![with_separator(&link), with_separator(&real)],
+        ),
+        (
+            15,
+            &with_separator(&link),
+            vec![with_separator(&link), real.clone()],
+            vec![link.clone(), with_separator(&real)],
+        ),
+        (
+            14,
+            &link_to_bytes,
+            vec![link_to_bytes.clone()],
+            vec![PathBuf::from(not_utf8.to_string_lossy().into_owned())],
+        ),
+    ] {
+        let route = RouteHandle { channel, epoch: 1 };
+        assert!(matches!(
+            daemon
+                .handler
+                .bind(route, route_identity(opened, "test", "session-c"))
+                .await,
+            BindOutcome::Accept
+        ));
+        let spellings = (accepted.iter().map(|root| (root, true)))
+            .chain(refused.iter().map(|root| (root, false)));
+        for (spelling, accepts) in spellings {
+            let read = read_request(spelling, "session-c", "explicit_search", None);
+            let read = daemon.call(route, read).await;
+            if accepts {
+                assert_state(&read, "available", None);
+            } else {
+                assert_state(&read, "invalid", Some("project_mismatch"));
+            }
+            for mut request in [
+                json!({"method": "memory.capture.status"}),
+                json!({"method": "memory.review.classify.next", "classifier": "test/classifier"}),
+            ] {
+                request["session_id"] = json!("session-c");
+                request["project_root"] = json!(spelling);
+                let outcome = daemon
+                    .handler
+                    .dispatch_value_for_test(route, request.clone())
+                    .await;
+                match outcome {
+                    PreparedOutcome::Response(_) => assert!(accepts, "{request}"),
+                    PreparedOutcome::Error { code, message } => {
+                        assert!(!accepts, "{request}: {message}");
+                        assert_eq!(code, "invalid_params");
+                        assert!(message.ends_with("project does not match the route"));
+                    }
+                    PreparedOutcome::Streamed => panic!("{request} streamed"),
+                }
+            }
+        }
+    }
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -4705,6 +4853,11 @@ async fn assert_disposition_approval_scope(chain: ApprovalChain) {
     for (approval, scope) in approvals {
         seed_approval(&daemon, approval, scope);
     }
+    // A model learns no more of another project's approval than of an unknown id.
+    let foreign = vec![disposition("approval-foreign", "quarantine")];
+    daemon
+        .assert_refused_without_writing("foreign-subject", foreign, "not_found")
+        .await;
 
     for (index, (root_approval, scope)) in (1..).zip(approvals) {
         let approval = match chain {
@@ -4787,7 +4940,10 @@ async fn assert_disposition_approval_scope(chain: ApprovalChain) {
         };
         let approval = approval.as_str();
         let classes = (SourceClass::ModelInference, TaintClass::AssistantInference);
-        for (case_index, case) in (0..).zip(["explicit", "inherited", "cached", "override"]) {
+        for (case_index, case) in
+            (0..).zip(["explicit", "inherited", "cached", "override", "by_model"])
+        {
+            let unprotected = matches!(case, "explicit" | "by_model");
             let subject_index = index * 10 + case_index;
             let subject = format!("store-decision-object-{subject_index}");
             let key = format!("relax-{index}-{case}");
@@ -4795,7 +4951,7 @@ async fn assert_disposition_approval_scope(chain: ApprovalChain) {
                 .store()
                 .commit(intent(&format!("quarantine-{key}")), |envelope| {
                     envelope.insert_decision(store_decision(subject_index, &scope_id, &subject))?;
-                    if case != "explicit" {
+                    if !unprotected {
                         let mut request = admission(&subject, EventKind::Verify, None, classes);
                         request.event.approval_object_id = Some(approval.to_string());
                         let decision = envelope.record_admission(request)?;
@@ -4821,7 +4977,7 @@ async fn assert_disposition_approval_scope(chain: ApprovalChain) {
                 .unwrap();
             assert_eq!(
                 stored_approval.as_deref(),
-                (case != "explicit").then_some(approval)
+                (!unprotected).then_some(approval)
             );
             assert_eq!(stored_disposition(&daemon, &subject), "quarantined");
             let admission_rows = admission_row_count(&daemon);
@@ -4839,11 +4995,24 @@ async fn assert_disposition_approval_scope(chain: ApprovalChain) {
                 ));
             }
             operations.push(match case {
-                "explicit" => disposition_with_approval(&subject, "mark_stale", approval),
+                _ if unprotected => disposition_with_approval(&subject, "mark_stale", approval),
                 "override" => disposition_with_approval(&subject, "mark_stale", "approval-local"),
                 _ => disposition(&subject, "mark_stale"),
             });
-            let response = daemon.commit(&key, operations, vec![]).await;
+            if !unprotected {
+                let key = format!("{key}-as-model");
+                let dispositions = operations[1..].to_vec();
+                daemon
+                    .assert_refused_without_writing(&key, dispositions, "admission_policy")
+                    .await;
+                let behind_an_insert = daemon.commit(&key, operations.clone(), vec![]).await;
+                assert_state(&behind_an_insert, "invalid", Some("admission_policy"));
+            }
+            let response = if case == "by_model" {
+                daemon.commit(&key, operations, vec![]).await
+            } else {
+                daemon.commit_by_user(&key, operations, false).await
+            };
 
             if scope == Some(scope_id.as_str()) || case == "override" {
                 assert_state(&response, "available", None);
@@ -4940,16 +5109,22 @@ async fn a_disposition_needs_a_live_admitted_decision() {
             Ok(String::new())
         })
         .unwrap();
+    seed_approval(&daemon, "approval-retired", Some(&scope_id));
+    daemon
+        .store()
+        .commit(intent("retire-approval"), |envelope| {
+            envelope.retire_decision("approval-retired")?;
+            Ok(String::new())
+        })
+        .unwrap();
     let rows = admission_row_count(&daemon);
 
-    let retired = daemon
-        .commit(
-            "dispose-retired",
-            vec![disposition("decision-object-2", "quarantine")],
-            vec![],
-        )
-        .await;
-    assert_state(&retired, "invalid", Some("not_found"));
+    for retired in ["decision-object-2", "approval-retired"] {
+        let operations = vec![disposition(retired, "quarantine")];
+        daemon
+            .assert_refused_without_writing(retired, operations, "not_found")
+            .await;
+    }
     let unadmitted = daemon
         .commit(
             "dispose-unadmitted",
@@ -5547,6 +5722,7 @@ async fn a_disposition_preview_refuses_an_operation_whose_authority_an_earlier_o
         operations.clone(),
         vec![],
     );
+    request["source_kind"] = json!("user");
     request["preview"] = json!(true);
     let refused = daemon
         .handler
@@ -5563,7 +5739,7 @@ async fn a_disposition_preview_refuses_an_operation_whose_authority_an_earlier_o
     // Each operation previews alone; the relaxation is granted while the
     // approval still holds.
     let alone = daemon
-        .preview("approval-alone", vec![operations[0].clone()])
+        .commit_by_user("approval-alone", vec![operations[0].clone()], true)
         .await;
     assert_state(&alone, "available", None);
     assert_eq!(
@@ -5571,13 +5747,13 @@ async fn a_disposition_preview_refuses_an_operation_whose_authority_an_earlier_o
         "{alone}"
     );
     let alone = daemon
-        .preview("relax-alone", vec![operations[1].clone()])
+        .commit_by_user("relax-alone", vec![operations[1].clone()], true)
         .await;
     assert_state(&alone, "available", None);
     assert_eq!(alone["previews"][0]["denied"], false, "{alone}");
     assert_eq!(alone["previews"][0]["disposition"], "stale", "{alone}");
 
-    let applied = daemon.commit("coupled", operations, vec![]).await;
+    let applied = daemon.commit_by_user("coupled", operations, false).await;
     assert_state(&applied, "available", None);
     assert_eq!(
         applied["dispositions"][1],
@@ -5591,6 +5767,7 @@ async fn a_disposition_preview_refuses_an_operation_whose_authority_an_earlier_o
         }),
         "the commit denies the relaxation the preview declined to judge: {applied}"
     );
+    assert_eq!(stored_disposition(&daemon, "approval-1"), "quarantined");
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -5699,6 +5876,13 @@ impl Daemon {
             request["preview"] = json!(true);
         }
         self.call(self.route, request).await
+    }
+
+    /// A commit, or a preview, as the user's command sends it.
+    async fn commit_by_user(&self, key: &str, operations: Vec<Value>, preview: bool) -> Value {
+        let cause = "/eidnara-memory-mark";
+        self.commit_as(key, operations, "user", "user:opencode", cause, preview)
+            .await
     }
 
     /// Ingests one evidence artifact and cites it from a decision of the bound
@@ -6216,7 +6400,8 @@ async fn a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_s
 /// demotes its dependents in the same commit; each `approval_revoked` row the
 /// cascade writes carries the dispute's reason under its own subject, and the
 /// disputed approval keeps its historical maturity while its effective
-/// support falls to `candidate`.
+/// support falls to `candidate`. A model's source kind is refused the same
+/// dispute, and an event on the dependent that names the approval.
 #[tokio::test]
 async fn a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents() {
     let daemon = Daemon::start().await;
@@ -6247,12 +6432,16 @@ async fn a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_depende
     assert_ne!(approval_prior.maturity, "candidate");
     let evidence = daemon.project_evidence("cited", 9).await;
 
+    let operations = vec![dispute("approval", "mark_disputed", cites_id(&evidence))];
+    daemon
+        .assert_refused_without_writing("dispute-approval", operations.clone(), "admission_policy")
+        .await;
+    let on_dependent = disposition_with_approval("decision-object-1", "mark_stale", "approval");
+    daemon
+        .assert_refused_without_writing("on-dependent", vec![on_dependent], "admission_policy")
+        .await;
     let disputed = daemon
-        .commit(
-            "dispute-approval",
-            vec![dispute("approval", "mark_disputed", cites_id(&evidence))],
-            vec![],
-        )
+        .commit_by_user("dispute-approval", operations, false)
         .await;
     assert_state(&disputed, "available", None);
     let approval = latest_admission(&daemon, "approval");
@@ -6271,6 +6460,10 @@ async fn a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_depende
         (None, None, None),
         "a cascade row is not a dispute"
     );
+    let behind_cascade = vec![disposition("decision-object-1", "mark_stale")];
+    daemon
+        .assert_refused_without_writing("behind-cascade", behind_cascade, "admission_policy")
+        .await;
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -9752,3 +9945,6 @@ async fn a_latched_artifact_store_samples_the_recorded_latched_block() {
     }
     daemon.handler.shutdown().await.unwrap();
 }
+
+#[path = "kernel_routes/matching_pages.rs"]
+mod matching_pages;

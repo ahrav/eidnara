@@ -99,7 +99,7 @@ function expectCredited(delivery: Delivery, tier: ServedTier): void {
     expect(refusals).toEqual([]);
     expect(delivery.pass.applied).toBe(true);
     expect(delivery.pass.servedFrom).toBe("transform");
-    expect(["fits", "shrinks", "limit_unknown"]).toContain(delivery.pass.admission);
+    expect(["fits", "shrinks", "small_growth", "limit_unknown"]).toContain(delivery.pass.admission);
     expect(delivery.pass.invocationCharged).toBeGreaterThan(0);
 }
 

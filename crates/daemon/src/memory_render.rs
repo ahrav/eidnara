@@ -1362,4 +1362,35 @@ mod tests {
             delivered_memory_frame_for(RowHandle::ObjectId)
         );
     }
+
+    /// Pi's plugin cuts this block out of what a fold writes into Pi's session, and its test reads
+    /// the same file.
+    #[test]
+    fn delivered_memory_golden_matches_the_renderer() {
+        let golden: serde_json::Value =
+            serde_json::from_str(include_str!("../testdata/delivered-memory-golden.json")).unwrap();
+        let cases = golden["cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 2);
+        for case in cases {
+            let handle = match case["handle"].as_str().unwrap() {
+                "number" => RowHandle::Number,
+                _ => RowHandle::ObjectId,
+            };
+            let text = |row: &serde_json::Value, key: &str| row[key].as_str().unwrap().to_owned();
+            let rows: Vec<CanonicalMemory> = case["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|row| CanonicalMemory {
+                    object_id: text(row, "object_id"),
+                    category: text(row, "category"),
+                    content: text(row, "content"),
+                })
+                .collect();
+            assert_eq!(
+                render_delivered_memory_block_with(&rows, handle),
+                case["rendered_block"].as_str().unwrap()
+            );
+        }
+    }
 }

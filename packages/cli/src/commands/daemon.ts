@@ -123,6 +123,11 @@ function renderDaemonCheck(check: DaemonResultV1["checks"][number]): string {
     return `${check.id}: ${check.status} (${check.reason})${remediation}`;
 }
 
+/** The warning for a daemon that runs, by its lock and its record, and gave no report of its own. */
+function isMissingReport(check: DaemonResultV1["checks"][number]): boolean {
+    return check.reason === "host_status_unobserved";
+}
+
 export interface DaemonStorageCheck {
     status: "pass" | "warn" | "fail" | "info";
     message: string;
@@ -134,8 +139,9 @@ export function runDaemonDoctor(): Promise<DaemonResultV1> {
 }
 
 /**
+ * The storage check of the daemon's report, or the warning that a running daemon gave none.
  * `daemonStorageCheck` resolves to `undefined` if `doctor()` throws, its promise rejects, or its
- * result omits `readiness.storage`.
+ * result has neither.
  */
 export async function daemonStorageCheck(
     doctor: () => Promise<DaemonResultV1> = runDaemonDoctor,
@@ -146,11 +152,14 @@ export async function daemonStorageCheck(
     } catch {
         return undefined;
     }
-    const check = result.checks.find((entry) => entry.id === "readiness.storage");
+    const check =
+        result.checks.find((entry) => entry.id === "readiness.storage") ??
+        result.checks.find(isMissingReport);
     if (check === undefined) return undefined;
+    const lead = isMissingReport(check) ? "The daemon runs but gave no report. " : "";
     return {
         status: check.status === "skip" ? "info" : check.status,
-        message: `Daemon check ${renderDaemonCheck(check)}`,
+        message: `${lead}Daemon check ${renderDaemonCheck(check)}`,
     };
 }
 
@@ -181,7 +190,12 @@ export function harnessStorageCheck(
 }
 
 export function renderDaemonHuman(result: DaemonResultV1): string {
-    const lines = [`Daemon ${result.command}: ${result.state} (${result.reason})`];
+    // Without the daemon's own report nothing vouches for `healthy`.
+    const reason =
+        result.reason === "healthy" && result.checks.some(isMissingReport)
+            ? "no report"
+            : result.reason;
+    const lines = [`Daemon ${result.command}: ${result.state} (${reason})`];
     if (result.remediation !== null) {
         lines.push(`Remediation: ${result.remediation}`);
     }

@@ -14,7 +14,7 @@ from the live message array and then the DB ([availability at
 1054-1066][avail]). The `todowrite` verdict then combines the frozen map verdict
 with a live permission read: [`resolveCombinedTodowriteVerdict`][combined]
 seeds `permissionDenied` from [`cachedToolPermissionDenied`][cached] and, when
-`deps.client` is present (it is in production, [hook.ts:138-139][hookclient]),
+`deps.client` is present (it is in production, [hook.ts:144-145][hookclient]),
 awaits [`resolveToolPermissionDenied`][permdenied], which issues
 `app.agents()` and `session.get()` in parallel, evaluates
 [`permissionDisabled`][permdisabled] over agent rules then session rules, and
@@ -23,9 +23,9 @@ writes the result into `permissionDeniedBySession` (a 2000-entry
 [`HOST_SDK_READ_TIMEOUT_MS = 2000`][timeout]; a rejection or timeout is logged
 and the seeded value stands ([:97-104][combinedcatch]). The same cache is also
 written and read by the `tool.execute.before` capture hook
-([hook-handlers.ts:270-292][capture]). The only explicit invalidation is
+([hook-handlers.ts:270-292][capture]). A deletion clears the session's verdict:
 [`clearToolPermissionDenied`][clearperm] on `session.deleted`
-([hook.ts:375][hookclear]); the plugin subscribes to no `permission.*` event
+([event-handler.ts:361][hookclear]); the plugin subscribes to no `permission.*` event
 (the event handler dispatches `session.created`, `session.error`,
 `message.updated`, `message.removed`, `session.compacted`, `session.deleted`,
 and `server.instance.disposed` only). The host consumes `todo_tool_present`
@@ -88,9 +88,9 @@ stored `true` for `(todowrite, session)`, then a pass whose `app.agents()` or
 availability.callable` must hold and `compactionOff` must be false, or the
 function returns before the read.
 Reachability: default-production - `deps.client` is the plugin SDK client
-([hook.ts:138-139][hookclient]), so the read runs on every production pass;
+([hook.ts:144-145][hookclient]), so the read runs on every production pass;
 SDK timeouts under a slow OpenCode server are plausible and not verified here.
-Existing check: [rust-mode-transform.test.ts:466][t466] and
+Existing check: [rust-mode-transform.test.ts:502][t466] and
 [hook-handlers.test.ts:119][t119] both exercise a hung read with an empty
 cache and assert the fail-open outcome (`todo_tool_present: true`, capture
 forwarded). Neither constructs a cached deny first. None found for the
@@ -282,7 +282,7 @@ Required faults and enabling state: A body whose `JSON.stringify` length is
 within a few bytes of 512 KiB and whose numeric fields render longer under
 `serde_json`.
 Reachability: default-production - paging engages on large sessions;
-[rust-mode-transform.test.ts:532][t532] shows the paged path is ordinary.
+[rust-mode-transform.test.ts:568][t532] shows the paged path is ordinary.
 Whether a real body can cross the boundary is unresolved.
 Existing check: [module-wire.test.ts:1391][t1391] pins the pageable field
 list against the Rust literal. None found for the byte-measure boundary.
@@ -358,8 +358,8 @@ Open questions: None.
 | Check | Source condition | Status |
 | --- | --- | --- |
 | [rust-mode-transform.test.ts:377][t377] | provisional availability sends `tool_present: false` and `todo_tool_present: false` | unaudited |
-| [rust-mode-transform.test.ts:440][t440] | agent `deny` rule through the SDK yields `todo_tool_present: false`; `app.agents` called once | unaudited |
-| [rust-mode-transform.test.ts:466][t466] | hung `app.agents()` with an empty cache yields `todo_tool_present: true` after about 2 s | unaudited |
+| [rust-mode-transform.test.ts:476][t440] | agent `deny` rule through the SDK yields `todo_tool_present: false`; `app.agents` called once | unaudited |
+| [rust-mode-transform.test.ts:502][t466] | hung `app.agents()` with an empty cache yields `todo_tool_present: true` after about 2 s | unaudited |
 | [hook-handlers.test.ts:119][t119] | hung permission read in the capture hook forwards the snapshot after about 2 s | unaudited |
 | [eidnara-reduce-availability.test.ts:238-343][tperm] | `permissionDisabled` last-match semantics, session overlay after agent rules, wildcard escaping, agent input changes the answer | unaudited |
 | [eidnara-reduce-availability.test.ts:26-122][tavaildb] | DB-derived frozen verdicts: fail-open freeze, tie by id, malformed JSON row | unaudited |
@@ -372,9 +372,9 @@ Open questions: None.
 | [module-wire.test.ts:1308][t1308] | unpaged `bytes` equals a later `JSON.stringify` length | unaudited |
 | [module-wire.test.ts:1371][t1371] | each paged `bytes` equals a later `JSON.stringify` length | unaudited |
 | [module-wire.test.ts:1391][t1391] | pageable array field list matches the daemon's Rust literal | unaudited |
-| [rust-mode-transform.test.ts:532, 570, 609][tpaged] | paged series re-pages after `need_full_sync`; restarts on attempt mismatch and reconnect | unaudited |
+| [rust-mode-transform.test.ts:568, 570, 609][tpaged] | paged series re-pages after `need_full_sync`; restarts on attempt mismatch and reconnect | unaudited |
 | [frame-channel.test.ts:181, 193][t181] | declared byte length equals written bytes for lone surrogates, including across a segment boundary | unaudited |
-| [rust-mode-transform.test.ts:1441, 1577][tinplace] | in-place mutation of an older message forces a full send; recovery after repeated rejection | unaudited |
+| [rust-mode-transform.test.ts:1477, 1577][tinplace] | in-place mutation of an older message forces a full send; recovery after repeated rejection | unaudited |
 | [rust-mode-transform.test.ts:244][t244] | `rust pass:` and `rust module stages:` lines are emitted per pass (spy on `sessionLog`) | unaudited |
 | [logger.test.ts:358][t358] | control characters removed; entry size bounded; no forged fourth line | unaudited |
 | [logger.test.ts:381][t381] | default log is `0600` under `0700` dirs; planted symlink is not followed | unaudited |
@@ -460,8 +460,8 @@ call site. `messageCacheSignature` is defined at 363-368; 1152, 1264, and
 [doc57]: ../../../../../packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.ts#L57-L58
 [capture]: ../../../../../packages/opencode-plugin/src/hooks/context/hook-handlers.ts#L270-L292
 [agentset]: ../../../../../packages/opencode-plugin/src/hooks/context/hook-handlers.ts#L133-L135
-[hookclient]: ../../../../../packages/opencode-plugin/src/hooks/context/hook.ts#L138-L139
-[hookclear]: ../../../../../packages/opencode-plugin/src/hooks/context/hook.ts#L375
+[hookclient]: ../../../../../packages/opencode-plugin/src/hooks/context/hook.ts#L144-L145
+[hookclear]: ../../../../../packages/opencode-plugin/src/hooks/context/event-handler.ts#L361
 [timeout]: ../../../../../packages/opencode-plugin/src/shared/with-timeout.ts#L2
 [ismidturn]: ../../../../../packages/opencode-plugin/src/hooks/context/read-session-db.ts#L73-L82
 [dbcache]: ../../../../../packages/opencode-plugin/src/hooks/context/read-session-db.ts#L37-L67
@@ -473,8 +473,8 @@ call site. `messageCacheSignature` is defined at 363-368; 1152, 1264, and
 [pagemax]: https://github.com/ahrav/eidnara/blob/913234433ae36a80a6e22c6aac14c7f9aab74386/packages/opencode-plugin/src/hooks/context/module-wire.ts#L9-L10
 [pagecontract]: https://github.com/ahrav/eidnara/blob/913234433ae36a80a6e22c6aac14c7f9aab74386/packages/opencode-plugin/src/hooks/context/module-wire.ts#L629-L633
 [numbers]: https://github.com/ahrav/eidnara/blob/913234433ae36a80a6e22c6aac14c7f9aab74386/packages/opencode-plugin/src/hooks/context/module-wire.ts#L57-L109
-[bodyvalid]: ../../../../../packages/opencode-plugin/src/hooks/context/module-transport.ts#L541-L548
-[transportcall]: ../../../../../packages/opencode-plugin/src/hooks/context/module-transport.ts#L880-L899
+[bodyvalid]: ../../../../../packages/opencode-plugin/src/hooks/context/module-transport.ts#L585-L592
+[transportcall]: ../../../../../packages/opencode-plugin/src/hooks/context/module-transport.ts#L924-L943
 [request]: https://github.com/ahrav/eidnara/blob/913234433ae36a80a6e22c6aac14c7f9aab74386/packages/opencode-plugin/src/shared/host-client/client.ts#L534-L549
 [encodebody]: https://github.com/ahrav/eidnara/blob/913234433ae36a80a6e22c6aac14c7f9aab74386/packages/opencode-plugin/src/shared/host-client/client.ts#L1515-L1520
 [utf8len]: ../../../../../packages/opencode-plugin/src/shared/host-client/frame-channel.ts#L184-L193
@@ -492,12 +492,12 @@ call site. `messageCacheSignature` is defined at 363-368; 1152, 1264, and
 [hostpage]: ../../../../../crates/daemon/src/lib.rs#L739-L740
 [hostpagecheck]: ../../../../../crates/daemon/src/lib.rs#L9411-L9417
 [t377]: ../../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L377
-[t440]: ../../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L440
-[t466]: ../../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L466
-[t532]: ../../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L532
-[tpaged]: ../../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L532
+[t440]: ../../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L476
+[t466]: ../../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L502
+[t532]: ../../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L568
+[tpaged]: ../../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L568
 [t244]: ../../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L244
-[tinplace]: ../../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L1441
+[tinplace]: ../../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L1477
 [t119]: ../../../../../packages/opencode-plugin/src/hooks/context/hook-handlers.test.ts#L119
 [t318]: ../../../../../packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.test.ts#L318
 [tperm]: ../../../../../packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.test.ts#L238

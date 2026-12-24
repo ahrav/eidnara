@@ -179,7 +179,7 @@ fn log_line(stage: &'static str, reason: Count, count: usize) -> String {
 }
 
 fn log(stage: &'static str, reason: Count, count: usize) {
-    eprintln!("{}", log_line(stage, reason, count));
+    reportln!("{}", log_line(stage, reason, count));
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -728,7 +728,7 @@ impl CaptureHandoff {
     pub(crate) fn into_job(
         self,
         kernel: Arc<KernelOpenCoordinator>,
-        commit_gate: Arc<Mutex<()>>,
+        commit_gate: Arc<crate::memory_capture::CommitGate>,
         cancel: CancellationToken,
     ) -> Option<CaptureJob> {
         let Ok(permit) = Arc::clone(&self.capture.slot).try_acquire_owned() else {
@@ -777,7 +777,7 @@ pub(crate) struct CaptureJob {
     budget: EvalBudget,
     interrupt: Arc<AtomicBool>,
     kernel: Arc<KernelOpenCoordinator>,
-    commit_gate: Arc<Mutex<()>>,
+    commit_gate: Arc<crate::memory_capture::CommitGate>,
     cancel: CancellationToken,
     _retained: RetainedCharge,
     /// Declared after the charge, so an unwinding job releases its charge before the slot it holds frees.

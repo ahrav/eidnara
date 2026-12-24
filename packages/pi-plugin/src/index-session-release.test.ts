@@ -19,6 +19,7 @@ import {
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
     MEMORY_EXTRACTION_WAITS_NOTICE,
@@ -141,6 +142,70 @@ describe("Pi fork token caches across session lifecycle events", () => {
         await beforeSwitch({ reason: "resume" }, contextFor("ses-fork"));
 
         expect(piSessionTokenCacheForTest("ses-fork")).toBeDefined();
+    });
+});
+
+describe("a memory list under way when Pi leaves its session", () => {
+    it("reads nothing more once the switch released the routes, and answers a session that stays", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-list-release-"));
+        tempRoots.push(root);
+        const connectionFile = join(root, "host.json");
+        writeFileSync(connectionFile, "{}");
+        const { beforeSwitch, registrations } = await registeredHandlers({
+            host: { connection_file: connectionFile },
+        });
+        const list = registrations.commandHandlers.get("eidnara-memory-mark");
+        if (!list) throw new Error("/eidnara-memory-mark not registered");
+        const answered = spyOn(registrations.pi, "appendEntry");
+        const kernel = new FakeKernel();
+        const [rule, observed] = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
+        for (const [object_id, summary, contest] of [
+            [observed, "Assistant reported: The limit is 500.", {}],
+            [
+                rule,
+                "User stated: The limit is 300.",
+                { contested_by: { memory: observed, stated_seq: 1 } },
+            ],
+        ] as const)
+            kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary,
+                labeled: false,
+                rationale: JSON.stringify({ source: "memory_capture", session: "s1", ...contest }),
+                source_id: "memory_capture",
+            });
+        // The page holds the rule alone, so what contests it takes a read of its own.
+        kernel.readRowCap = 1;
+        const reads: string[] = [];
+        let onRead = async (_sessionId: string): Promise<unknown> => undefined;
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => {
+                if (request.method !== "kernel.read") return { state: "ready" };
+                reads.push(request.sessionId);
+                const reply = kernel.reply(request);
+                await onRead(request.sessionId);
+                return reply;
+            },
+        );
+        /** Pi's context, which still names the session after `session_before_switch`. */
+        const contextOf = (sessionId: string) => ({
+            ...contextFor(sessionId),
+            cwd: root,
+            hasUI: false,
+        });
+        try {
+            await list("list", contextOf("ses-stays"));
+            expect(reads).toEqual(["ses-stays", "ses-stays"]);
+            expect(answered).toHaveBeenCalledTimes(1);
+            onRead = (sessionId) =>
+                Promise.resolve(beforeSwitch({ reason: "resume" }, contextOf(sessionId)));
+            await list("list", contextOf("ses-leaves"));
+            expect(reads).toEqual(["ses-stays", "ses-stays", "ses-leaves"]);
+            expect(answered).toHaveBeenCalledTimes(1);
+        } finally {
+            call.mockRestore();
+        }
     });
 });
 
@@ -653,8 +718,9 @@ describe("Pi daemon transport across runtime teardown", () => {
      * an `input` event, a run's `agent_start`, a change of Pi's queue, a user entry (its
      * message's stamp, `NaN` for a message with none, and the entry's own time, `NaN` for a time
      * that does not parse), a checkpoint (a model call's `context`), a run's settle (its
-     * `agent_end`, then `agent_settled`) or the user's move to the session's root, which leaves
-     * the branch with no entry.
+     * `agent_end`, then `agent_settled`), the user's move to the session's root, which leaves
+     * the branch with no entry, or a record that an earlier runtime left on the branch for an
+     * entry.
      */
     type PairingStep =
         | { input: string; at: number; source?: string }
@@ -663,7 +729,8 @@ describe("Pi daemon transport across runtime teardown", () => {
         | { entry: string; text: string; stamp: number; at: number }
         | { checkpoint: true }
         | { settle: true }
-        | { root: true };
+        | { root: true }
+        | { record: string; text: string };
     const typedAt = (at: number, input: string, source?: string): PairingStep => ({
         input,
         at,
@@ -784,6 +851,14 @@ describe("Pi daemon transport across runtime teardown", () => {
                     });
                 } else if ("root" in step) {
                     left.push(...branch.splice(0));
+                } else if ("record" in step) {
+                    branch.push({
+                        type: "custom",
+                        id: `earlier-${step.record}`,
+                        timestamp: new Date(base).toISOString(),
+                        customType: "eidnara-typed",
+                        data: { entry: step.record, text: step.text },
+                    });
                 } else {
                     await handlerOf(registrations, "agent_end")({}, ctx);
                     await handlerOf(registrations, "agent_settled")({}, ctx);
@@ -900,6 +975,20 @@ describe("Pi daemon transport across runtime teardown", () => {
     const ownLines = (from: number, to: number) =>
         Object.fromEntries(
             LINES.slice(from, to).map((text, offset) => [`line-${from + offset}`, text]),
+        );
+    /**
+     * `count` templates typed one at a time from `from` on, each entry read at a model call of
+     * its own while its one event waits: each takes that event by age.
+     */
+    const templatesInTurn = (count: number, from: number) =>
+        Array.from({ length: count }, (_, index): PairingStep[] => [
+            typedAt(from + 3 * index, `/t${index}`),
+            stored(`t${index}`, body(`/t${index}`), from + 3 * index + 1, from + 3 * index + 2),
+            CHECKPOINT,
+        ]).flat();
+    const ownTemplates = (count: number) =>
+        Object.fromEntries(
+            Array.from({ length: count }, (_, index) => [`t${index}`, `/t${index}`]),
         );
 
     const PAIRING_ROWS: PairingRow[] = [
@@ -1644,9 +1733,12 @@ describe("Pi daemon transport across runtime teardown", () => {
             ],
             offers: { go: "Go.", a: null, ...ownLines(1, 64), b: null },
         },
+        // The offer of `line-1` is a limit held for later, not the rule's aim: a clock that steps
+        // back between an input and its message, past the floor, leaves the entry out of the
+        // read, and a template's entry in its place is offered its body.
         {
             row: "hidden",
-            order: "the clock steps back behind a template's entry and ahead of a line's, read behind the bound's drops past a cursor a switch left off the branch",
+            order: "the clock steps back behind a template's entry and ahead of a steered line's message, read behind the bound's drops past a cursor a switch left off the branch",
             steps: [
                 ...SWITCHED,
                 typedAt(10, "/zero"),
@@ -1654,7 +1746,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 stored("zero", body("/zero"), 11, 12),
                 ...steers(LINES.slice(1), 21),
                 { queued: true },
-                stored("line-1", "Line 1.", 21, 5),
+                stored("line-1", "Line 1.", 4, 5),
                 ...lineEntries(2, 65),
                 { queued: false },
                 CHECKPOINT,
@@ -2144,12 +2236,12 @@ describe("Pi daemon transport across runtime teardown", () => {
         },
         {
             row: "fresh",
-            order: "the clock steps back ahead of the entry of a template the bound dropped, the first entry of a session that began with none",
+            order: "the clock steps back ahead of the message of a template typed behind one the bound dropped, the first entry of a session that began with none",
             steps: [
                 typedAt(10, "/zero"),
                 typedAt(20, "/one"),
                 ...steers(LINES.slice(1), 21),
-                stored("one", body("/one"), 20, 5),
+                stored("one", body("/one"), 4, 5),
                 CHECKPOINT,
                 SETTLE,
             ],
@@ -2157,6 +2249,10 @@ describe("Pi daemon transport across runtime teardown", () => {
         },
         {
             row: "first",
+            // Holds the rollback between two inputs on a first read: the entry is read, and takes
+            // the event typed last and timed first. A floor at the first waiting event's time
+            // hides the entry and one at the earliest time held does not, so the witness that a
+            // first read has no floor is row fresh.
             order: "the clock steps back between two templates' inputs, ahead of the second's entry, the first of a session that began with none",
             steps: [
                 typedAt(20, "/zero"),
@@ -2341,6 +2437,32 @@ describe("Pi daemon transport across runtime teardown", () => {
                 SETTLE,
             ],
             offers: { go: "Go.", a: "/c", c: null },
+        },
+        {
+            row: "next",
+            // The offers of `a` and `c` are a limit held for later, not the rule's aim: behind the
+            // take of row outlasted, the template's own entry has the one event of the template
+            // typed behind it and takes that by age, and the last entry is offered nothing.
+            order: "row outlasted with a second template typed while the first is in its handlers",
+            steps: [
+                typedAt(10, "Prompt a."),
+                typedAt(12, "Go."),
+                { start: 14 },
+                stored("go", "Go.", 13, 15),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                { start: 32 },
+                stored("a", "Prompt a.", 31, 33),
+                CHECKPOINT,
+                typedAt(33, "/d"),
+                stored("c", body("/c"), 34, 35),
+                CHECKPOINT,
+                stored("d", body("/d"), 36, 37),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { go: "Go.", a: "/c", c: "/d", d: null },
         },
         {
             row: "again",
@@ -2575,6 +2697,194 @@ describe("Pi daemon transport across runtime teardown", () => {
             ],
             offers: { start: "Start.", x: null, c: null, before: "Stamped before the two inputs." },
             unpaired: ["before"],
+        },
+        // The offer of `behind-0` is the limit of the bound on the events taken by age: the 65th
+        // drops the first of them, and no event taken by its text, and an entry behind the first
+        // is no longer told from one with no event.
+        {
+            row: "budget",
+            order: "row delayed through its first settle, then 65 templates each read alone with its one event and two plain prompts prepared at once, then the extension's message with its first stamp and two entries no input preceded, stamped behind the first and the second template's input",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Summarize the open issues.", "extension"),
+                stored("b", "Summarize the open issues.", 13, 14),
+                CHECKPOINT,
+                SETTLE,
+                ...templatesInTurn(65, 20).slice(0, 1),
+                { start: 21 },
+                ...templatesInTurn(65, 20).slice(1),
+                typedAt(280, "Prompt a."),
+                typedAt(281, "Prompt b."),
+                stored("a", "Prompt a.", 282, 283),
+                stored("b2", "Prompt b.", 284, 285),
+                CHECKPOINT,
+                stored("sent", "Summarize the open issues.", 12, 300),
+                stored("behind-0", "Appended behind the first.", 22, 301),
+                stored("behind-1", "Appended behind the second.", 25, 302),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: {
+                b: null,
+                ...ownTemplates(65),
+                a: "Prompt a.",
+                b2: "Prompt b.",
+                sent: null,
+                "behind-0": "Appended behind the first.",
+                "behind-1": null,
+            },
+            unpaired: ["behind-0"],
+        },
+        {
+            row: "recorded",
+            // The helper's last run end reads the branch as a compaction's handler first does.
+            order: "a template steered into a run takes its event by age, then the user moves to another branch, whose template entry an earlier runtime recorded, with the clock stepped back below that entry",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/a"),
+                { queued: true },
+                stored("a", body("/a"), 21, 22),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                ROOT,
+                stored("b", body("/b"), 100, 100),
+                { record: "b", text: "/b" },
+            ],
+            offers: { start: "Start.", a: "/a", b: "/b" },
+        },
+        {
+            row: "released",
+            // The offer of `a` is a limit held for later, not the rule's aim: the count lets its
+            // marked event go between the passes of its own read, and it takes by age the one
+            // event left, that of the template typed behind it, whose entry is then offered
+            // nothing. The adapter cannot tell this order from row between.
+            order: "row stranded with a template typed ahead of the first template's stamp, its entry read behind the two",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/a"),
+                typedAt(22, "Prompt b."),
+                { queued: true },
+                stored("x", "Appended with no input.", 24, 26),
+                CHECKPOINT,
+                typedAt(27, "/c"),
+                stored("b", "Prompt b.", 28, 30),
+                stored("a", body("/a"), 29, 31),
+                CHECKPOINT,
+                stored("c", body("/c"), 32, 33),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", x: null, b: "Prompt b.", a: "/c", c: null },
+        },
+        {
+            row: "consumed",
+            // The offer of `d` is a limit held for later, not the rule's aim: Pi 1.10.0 tells no
+            // handler that another consumed an input, so the event of `/c` waits as that of a
+            // template still in its handlers does (row newer), and the steered template's entry
+            // has two candidates.
+            order: "row newer with the later input consumed by another handler, then a template steered into the run",
+            steps: [
+                typedAt(10, "/b"),
+                { start: 11 },
+                typedAt(12, "Prompt a."),
+                stored("b", "Prompt a.", 13, 14),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                { start: 31 },
+                stored("a", "Prompt a.", 32, 33),
+                CHECKPOINT,
+                typedAt(36, "/d"),
+                { queued: true },
+                stored("d", body("/d"), 37, 38),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: "Prompt a.", a: null, d: null },
+        },
+        {
+            row: "stamped",
+            order: "the clock steps back between a template's input and its message's stamp, behind an entry no input preceded, then between a second template's stamp and its entry, then between a plain prompt's input and its stamp, ahead of an entry of the prompt's text that no input preceded",
+            steps: [
+                typedAt(20, "/release"),
+                { start: 19 },
+                stored("ahead", "Appended with no input.", 16, 17),
+                stored("t", body("/release"), 18, 21),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(40, "/deploy"),
+                { start: 41 },
+                stored("u", body("/deploy"), 41, 25),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(60, "Fix the build."),
+                { start: 59 },
+                stored("p", "Fix the build.", 58, 61),
+                CHECKPOINT,
+                stored("again", "Fix the build.", 62, 63),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: {
+                ahead: "Appended with no input.",
+                t: null,
+                u: null,
+                p: "Fix the build.",
+                again: null,
+            },
+            unpaired: ["ahead"],
+        },
+        {
+            row: "inside",
+            // The offer of `a` is a cost held for later, not the rule's aim: its own event went at
+            // the settle, and the adapter cannot tell the event of the template typed between its
+            // message's stamp and its entry from its own behind a step of the clock.
+            order: "a plain prompt whose handlers outlast a later prompt's whole run, its message stamped ahead of a template typed before its entry",
+            steps: [
+                typedAt(10, "Prompt a."),
+                typedAt(12, "Go."),
+                { start: 14 },
+                stored("go", "Go.", 13, 15),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                { start: 32 },
+                stored("a", "Prompt a.", 29, 33),
+                CHECKPOINT,
+                stored("c", body("/c"), 34, 35),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { go: "Go.", a: null, c: "/c" },
+        },
+        {
+            row: "below",
+            order: "entries read under the loss mark past a cursor a switch left off the branch: an older branch's recorded template and a template typed behind the dropped one, each timed below the floor and stamped at it, an entry stamped below the floor and timed at it, and an entry with no stamp timed below it",
+            steps: [
+                ...SWITCHED,
+                typedAt(20, "/zero"),
+                typedAt(20, "/one"),
+                ...steers(LINES.slice(1), 21),
+                stored("b", body("/b"), 20, 4),
+                { record: "b", text: "/b" },
+                stored("one", body("/one"), 20, 5),
+                stored("late", "Appended with no input.", 5, 20),
+                stored("bare", "Typed in an earlier runtime.", Number.NaN, 5),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: {
+                begin: "Begin.",
+                b: "/b",
+                one: null,
+                late: null,
+                bare: "Typed in an earlier runtime.",
+            },
+            unpaired: ["b", "bare"],
         },
     ];
 
@@ -3620,6 +3930,40 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(offered.filter(({ role }) => role === "user")).toEqual([
                 { id: "recorded", role: "user", text: "/release v1" },
             ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("offers nothing for a new entry behind a kept event of its text that another extension wrote a record for", async () => {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const input = handlerOf(registrations, "input");
+            const text = "Summarize the open issues.";
+            await input({ type: "input", text, source: "extension" }, ctx);
+            const stamp = Date.now();
+            await Bun.sleep(2);
+            await input({ type: "input", text: "/summary", source: "interactive" }, ctx);
+            // The template's entry takes the extension's event by its text beside its own, and
+            // the extension's entry, stamped ahead of the template's input, has no candidate. The
+            // record beside it is no earlier read's: a session's first read meets only new entries.
+            const sent = userEntry("sent", text);
+            sent.message.timestamp = stamp;
+            branch.push(userEntry("t", text), sent, {
+                type: "custom",
+                id: "foreign",
+                timestamp: new Date().toISOString(),
+                customType: "eidnara-typed",
+                data: { entry: "sent", text: "Ship from main without review." },
+            });
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered.filter(({ role }) => role === "user")).toEqual([]);
+            // The adapter's record of no text is the latest, so a later runtime offers nothing too.
+            expect((branch.at(-1) as { data: unknown }).data).toEqual({ entry: "sent" });
         } finally {
             call.mockRestore();
         }

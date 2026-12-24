@@ -346,7 +346,7 @@ impl KernelOpenCoordinator {
                 Err(KernelError::Held) if started.elapsed() < policy.wait_window => {
                     if !waiting {
                         waiting = true;
-                        eprintln!(
+                        reportln!(
                             "daemon: kernel store lease held; waiting up to {}s for predecessor exit",
                             policy.wait_window.as_secs()
                         );
@@ -364,7 +364,7 @@ impl KernelOpenCoordinator {
                     attempt = attempt.saturating_add(1);
                 }
                 Err(error) => {
-                    eprintln!(
+                    reportln!(
                         "daemon: kernel store open failed after {:.2}s: {error:?}",
                         started.elapsed().as_secs_f64()
                     );
@@ -400,7 +400,7 @@ async fn open_once(root: PathBuf) -> Result<KernelStore, KernelError> {
     match tokio::task::spawn_blocking(move || KernelStore::open(&root)).await {
         Ok(result) => result,
         Err(error) => {
-            eprintln!("daemon: kernel store open worker failed: {error}");
+            reportln!("daemon: kernel store open worker failed: {error}");
             Err(KernelError::Fault)
         }
     }
@@ -460,8 +460,7 @@ impl HandlerCore {
                 "{operation} requires project_root"
             )));
         };
-        let project = binding.kernel_project;
-        if !project.accepts(Path::new(requested_root)) {
+        if !binding.accepts_project_root(requested_root) {
             return Err(state_only(KernelOutcome::invalid(
                 InvalidReason::ProjectMismatch,
             )));
@@ -469,7 +468,7 @@ impl HandlerCore {
         let store = self.kernel.kernel_store().map_err(state_only)?;
         Ok(RouteScope {
             store,
-            project,
+            project: binding.kernel_project,
             project_root: binding.project_root,
             harness: binding.harness,
             context_capabilities: binding.context_capabilities,

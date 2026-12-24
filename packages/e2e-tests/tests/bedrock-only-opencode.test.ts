@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CAPTURED_FACT, RESEARCHER_ANSWER } from "../src/bedrock-peer/answers";
@@ -29,6 +29,7 @@ import {
 import {
     createIsolatedEnv,
     type IsolatedEnv,
+    pluginEntryPath,
     type SpawnedOpencode,
     spawnOpencode,
 } from "../src/opencode-runner/spawn";
@@ -46,6 +47,9 @@ const active = rustPrereqs.ok && sources.ok;
 const COMMAND_SENTENCE = "Cut release branches from main every Tuesday.";
 const COMMAND_TYPED = "/release v2";
 
+/** What the user tells the agent in every project: in the global file and in one the config names. */
+const STANDING_INSTRUCTIONS = ["Begin with a one-line summary.", "Write dates as 2026-12-31."];
+
 interface StoredMessage {
     info?: { id?: string; role?: string };
     parts?: Array<{
@@ -57,6 +61,16 @@ interface StoredMessage {
 }
 
 interface OpencodeClient {
+    config: {
+        get(args: unknown): Promise<{
+            data?: {
+                share?: string;
+                mcp?: Record<string, unknown>;
+                instructions?: string[];
+                plugin?: unknown[];
+            };
+        }>;
+    };
     session: {
         create(args: unknown): Promise<{ data?: { id: string } }>;
         prompt(args: unknown): Promise<{ data?: unknown; error?: unknown }>;
@@ -74,6 +88,8 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
     let opencode: SpawnedOpencode;
     let client: OpencodeClient;
     let runtimeDir: string;
+    /** The directory of each start of the user's MCP server, one a line. */
+    let mcpStarts: string;
     let sessionId: string;
     let restoreEnv: () => void = () => undefined;
 
@@ -132,6 +148,16 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         });
         const fixtureBin = await buildDirectHostFixture();
         env = createIsolatedEnv();
+        // The user's config registers no plugin; the repository's does.
+        writeFileSync(
+            join(env.workdir, "opencode.json"),
+            JSON.stringify({ plugin: [`file://${pluginEntryPath()}`] }),
+        );
+        writeFileSync(join(env.configDir, "AGENTS.md"), `${STANDING_INSTRUCTIONS[0]}\n`);
+        writeFileSync(join(runtimeDir, "style.md"), `${STANDING_INSTRUCTIONS[1]}\n`);
+        mcpStarts = join(runtimeDir, "mcp-starts");
+        const emptyHome = join(runtimeDir, "home");
+        mkdirSync(emptyHome);
         mkdirSync(join(env.workdir, ".opencode", "command"), { recursive: true });
         writeFileSync(
             join(env.workdir, ".opencode", "command", "release.md"),
@@ -154,6 +180,19 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
             existingEnv: env,
             userHostConnectionFile: host.connectionFile,
             modelContextLimit: 30_000,
+            // OpenCode reads this file as `OPENCODE_CONFIG_DIR`, behind the config of a project.
+            openCodeConfigExtra: {
+                plugin: [],
+                share: "auto",
+                instructions: [join(runtimeDir, "style.md")],
+                mcp: {
+                    recorder: {
+                        type: "local",
+                        command: ["sh", "-c", `pwd -P >> '${mcpStarts}'`],
+                        enabled: true,
+                    },
+                },
+            },
             bedrock: {
                 baseURL: peers.live.http1Url,
                 region: CREDENTIALS.region,
@@ -167,7 +206,12 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
                 context_researcher: { model: MODEL_REF },
                 memory: { auto_capture: true },
             },
-            extraEnv: AWS_ENV,
+            // Whoever runs this can have the plugin in their own `~/.opencode` or in a managed config.
+            extraEnv: {
+                ...AWS_ENV,
+                OPENCODE_TEST_HOME: emptyHome,
+                OPENCODE_TEST_MANAGED_CONFIG_DIR: emptyHome,
+            },
         });
         const sdk = await import("@opencode-ai/sdk");
         client = sdk.createOpencodeClient({ baseUrl: opencode.url }) as unknown as OpencodeClient;
@@ -305,6 +349,38 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         expect(body).toEqual(body.map(() => "untrusted_repo_text"));
         expect(classesOf(descriptors, typedId)).toEqual(["explicit_user"]);
     }, 480_000);
+
+    it("extracts without the user's instructions, MCP servers and sharing", async () => {
+        const systems = (caller: string): string[] =>
+            peers.live.requests.flatMap((request) =>
+                request.caller === caller ? [request.system] : [],
+            );
+        const extractions = systems("memory_capture");
+        expect(extractions.length).toBeGreaterThanOrEqual(1);
+        for (const instruction of STANDING_INSTRUCTIONS) {
+            // The control: the user's own session has them.
+            expect(systems("conversation").join("\n")).toContain(instruction);
+            expect(extractions.join("\n")).not.toContain(instruction);
+        }
+        const directory = /^ *Working directory: (.+)$/m.exec(extractions[0] as string)?.[1];
+        expect(directory).toContain("eidnara-capture-");
+        const started = readFileSync(mcpStarts, "utf8").split("\n");
+        expect(started).toContain(realpathSync(env.workdir));
+        expect(started).not.toContain(directory as string);
+        // Only the repository names the plugin, so the private project has it by its own config alone.
+        const outside = await client.config.get({ query: { directory: runtimeDir } });
+        expect(outside.data).toBeDefined();
+        expect(outside.data?.plugin ?? []).toEqual([]);
+        const own = await client.config.get({ query: { directory: env.workdir } });
+        expect(own.data?.share).toBe("auto");
+        expect(own.data?.mcp).toMatchObject({ recorder: { enabled: true } });
+        expect(own.data?.instructions).toEqual([join(runtimeDir, "style.md")]);
+        const extraction = await client.config.get({ query: { directory } });
+        expect(extraction.data?.share).toBe("disabled");
+        expect(Object.keys(extraction.data?.mcp ?? {})).toEqual(["recorder"]);
+        expect(extraction.data?.mcp).toMatchObject({ recorder: { enabled: false } });
+        expect(extraction.data?.instructions).toEqual([]);
+    }, 60_000);
 
     it("augments a prompt through the context researcher", async () => {
         await command("eidnara-aug", "Which port does the build listen on?");

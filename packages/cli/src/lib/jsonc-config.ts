@@ -1,3 +1,6 @@
+import { randomBytes } from "node:crypto";
+import fs from "node:fs";
+import { dirname } from "node:path";
 import {
     isCommentJsonObjectRoot,
     parseJsoncTree,
@@ -57,6 +60,8 @@ type JsoncDocumentResult =
           plain: Record<string, unknown>;
           /** `true` when a number lost precision in parsing, so serializing `tree` would alter it. */
           rewriteHazard: string | null;
+          /** The text that `tree` was parsed from, a leading BOM included. */
+          content: string;
       }
     | { kind: "parse-error"; error: ConfigParseError };
 
@@ -153,6 +158,7 @@ function readJsoncDocument(path: string): JsoncDocumentResult {
             tree: document.tree,
             plain: document.plain,
             rewriteHazard: rewriteHazard(document.text, document.root),
+            content,
         };
     } catch (error) {
         return { kind: "parse-error", error: new ConfigParseError(path, content, error) };
@@ -212,8 +218,16 @@ export function readJsoncConfig(path: string): JsoncReadResult {
  * duplicate property of which only one value survives.
  */
 export function readJsoncConfigForUpdate(path: string): Record<string, unknown> {
+    return readJsoncTextForUpdate(path).value;
+}
+
+/** `readJsoncConfigForUpdate` with the text it parsed, `null` for a missing file, so that a caller can put it back. */
+export function readJsoncTextForUpdate(path: string): {
+    text: string | null;
+    value: Record<string, unknown>;
+} {
     const result = readJsoncDocument(path);
-    if (result.kind === "missing") return {};
+    if (result.kind === "missing") return { text: null, value: {} };
     if (result.kind === "parse-error") throw result.error;
     if (result.rewriteHazard !== null) {
         throw new ConfigParseError(
@@ -222,7 +236,32 @@ export function readJsoncConfigForUpdate(path: string): Record<string, unknown> 
             new Error(`${result.rewriteHazard} would not survive a rewrite`),
         );
     }
-    return result.tree;
+    return { text: result.content, value: result.tree };
+}
+
+/**
+ * Creates the user configuration of a user who has none: the schema line and no setting. It throws
+ * where anything stands at `path`, a dangling link included, and leaves that as it is: a file that
+ * another process saved since the caller looked is the user's. It does not look for the `.json` file
+ * that the loaders read when there is no `.jsonc`. The name appears with the whole text or not at all:
+ * the text goes to a sibling, which is then linked to `path`, and a link replaces and follows nothing.
+ * A sibling that cannot be removed stays, and the file is written all the same.
+ */
+export function writeEmptyUserConfig(path: string): void {
+    const $schema =
+        "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json";
+    fs.mkdirSync(dirname(path), { recursive: true });
+    const staged = `${path}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+    try {
+        fs.writeFileSync(staged, `${JSON.stringify({ $schema }, null, 2)}\n`, { flag: "wx" });
+        fs.linkSync(staged, path);
+    } finally {
+        try {
+            fs.rmSync(staged, { force: true });
+        } catch {
+            // best-effort
+        }
+    }
 }
 
 export function assertJsoncConfigsParseable(paths: readonly string[]): void {

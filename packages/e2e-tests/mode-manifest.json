@@ -111,6 +111,22 @@
             ]
         },
         {
+            "path": "tests/memory-epoch-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "OpenCode under native authority: a control tool call shows OpenCode replaying a tool-use turn's signed thinking; a project memory admitted while the next tool call runs leaves the follow-up's m0 unchanged, so a mock provider that binds signed thinking to its prefix with the error behavior accepts the follow-up, which replays the in-flight signed block and the issued call byte for byte with its exact result, and the next turn, which keeps every signed block and an m0 without the memory",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/memory-epoch-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "Pi under native authority: a control tool call shows Pi replaying a tool-use turn's signed thinking; a project memory admitted while the next tool call runs leaves the follow-up's m0 unchanged, so a mock provider that binds signed thinking to its prefix with the error behavior accepts the follow-up, which replays the in-flight signed block and the issued call byte for byte with its exact result, and the next turn, which keeps every signed block and an m0 without the memory",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/payload-fused-search.test.ts",
             "tier": "pi-rust",
             "rationale": "OpenCode and the Pi RPC process dial the daemon of the built payload package that EIDNARA_E2E_PAYLOAD_DIR names: before admission both eidnara_search tools label the snapshot fallback, and after the fixture admission pair is installed both rank a memory created before activation and one created after it through the fused route's dense lane for queries whose words are disjoint from theirs, and rank the later memory through the exact lane for its bare identifier and for that identifier beside prose; the suite skips when EIDNARA_E2E_PAYLOAD_DIR is unset and fails when the payload, OpenCode, or Pi is missing",
@@ -132,7 +148,7 @@
         {
             "path": "tests/pi-rust-delivery.test.ts",
             "tier": "pi-rust",
-            "rationale": "Pi knowledge delivery under native authority against the direct-host fixture: a compaction-off Pi session with a stored project memory gets it in m0 exactly once per request across turns and one Pi compaction, a memory written mid-session reaches the next pass, Pi's compaction requests carry no project-memory block or session-history shell, the provider sees one request per completed turn, and the fixture reports no summarizer firing",
+            "rationale": "Pi knowledge delivery under native authority against the direct-host fixture: a compaction-off Pi session with a stored project memory gets it in m0 exactly once per request across turns and one Pi compaction, a memory written mid-session waits for the session's next HARD and stays out of m0 across turns and Pi's compaction, Pi's compaction requests carry no project-memory block or session-history shell, the provider sees one request per completed turn, and the fixture reports no summarizer firing",
             "contract_refs": [
                 "U5-PORT"
             ]

@@ -3,7 +3,7 @@ import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { pinnedOpencodeOnPath } from "../bedrock-peer/harness-runtime";
+import { ensurePiInstall, pinnedOpencodeOnPath } from "../bedrock-peer/harness-runtime";
 import { armSpec } from "./arms";
 import { stopOwnedTree } from "./procs";
 import {
@@ -45,12 +45,13 @@ describe("sandbox keep list", () => {
             const piOff = sharedKeep([armSpec("pi-off")]);
             const ocOff = sharedKeep([armSpec("oc-off")]);
             const ocOn = sharedKeep([armSpec("oc-on")]);
-            expect(piOff.some((p) => p.includes("eidnara-e2e-pi-install"))).toBe(true);
+            const piInstall = ensurePiInstall();
+            expect(piOff).toContain(piInstall);
             expect(piOff).not.toContain(opencodeKeepRoot(opencodeBinary()));
             expect(ocOff).toContain(opencodeKeepRoot(opencodeBinary()));
-            expect(ocOff.some((p) => p.includes("eidnara-e2e-pi-install"))).toBe(false);
+            expect(ocOff).not.toContain(piInstall);
             // An Eidnara arm materializes both harness closures.
-            expect(ocOn.some((p) => p.includes("eidnara-e2e-pi-install"))).toBe(true);
+            expect(ocOn).toContain(piInstall);
             expect(ocOff).not.toContain(nodeRoot());
             expect(piOff).toContain(nodeRoot());
         },

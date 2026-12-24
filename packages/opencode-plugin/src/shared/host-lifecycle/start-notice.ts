@@ -136,6 +136,14 @@ export const STORAGE_UNAVAILABLE_NOTICE =
     "https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md applies to a store created under " +
     "an earlier baseline and discards the Memory Store's stored memories for every project.";
 
+export const KERNEL_UNSUPPORTED_NOTICE =
+    "Eidnara's project memory is off: the daemon runs, but this build cannot use the Kernel store that holds " +
+    "stored statements (kernel_unavailable: store_unsupported), so this session starts without them. " +
+    "`eidnara daemon doctor` shows the store's state, and the `kernel store open failed` line in " +
+    "<data home>/.eidnara-coordination/eidnara.log has the cause. Section 5 of " +
+    "https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md describes backup, restore, " +
+    "and how to begin again with an empty store.";
+
 export function managedStartNotice(
     reason: string,
     remediation: string | null,
@@ -144,14 +152,14 @@ export function managedStartNotice(
 ): string {
     const lead =
         attempts > 1
-            ? `Eidnara is off in this process: its daemon did not start in ${attempts} attempts (${reason}).`
+            ? `Eidnara is off in this process: its daemon did not start or gave no answer in ${attempts} attempts (${reason}).`
             : `Eidnara is off in this process: its daemon did not start (${reason}).`;
     const suggested = remediation ? `Suggested fix: ${remediation.replaceAll("_", " ")}.` : "";
     const hint =
         reason === "harness_unavailable"
             ? suggested || harnessHint(env)
             : reason === "unsupported_install_layout"
-              ? "The daemon payload resolves from an npm install of the Eidnara package; install it with npm or `eidnara setup`."
+              ? "The daemon payload has to lie in the node_modules directory that Eidnara is installed in; install the tarballs of the release into one directory, as the README describes."
               : suggested;
     return [lead, hint, START_NOTICE_REMEDY].filter(Boolean).join(" ");
 }
@@ -170,8 +178,14 @@ export function createStartRefusalAnnouncer(
     const pending: string[] = [];
     let deliver: ((notice: string) => void) | undefined;
     let storageAnnounced = false;
+    let kernelAnnounced = false;
+    // A listener that throws or rejects costs its notice and nothing else: a rejection nobody catches
+    // would end the harness, and a throw would fail the daemon demand that raised the notice.
+    const hand = (listener: (notice: string) => void, notice: string): void => {
+        void (async () => listener(notice))().catch(() => undefined);
+    };
     const emit = (notice: string): void => {
-        if (deliver) deliver(notice);
+        if (deliver) hand(deliver, notice);
         else pending.push(notice);
     };
     return {
@@ -198,9 +212,14 @@ export function createStartRefusalAnnouncer(
             storageAnnounced = true;
             emit(STORAGE_UNAVAILABLE_NOTICE);
         },
+        kernelUnsupported(): void {
+            if (kernelAnnounced) return;
+            kernelAnnounced = true;
+            emit(KERNEL_UNSUPPORTED_NOTICE);
+        },
         listen(listener: (notice: string) => void): void {
             deliver = listener;
-            for (const notice of pending.splice(0)) listener(notice);
+            for (const notice of pending.splice(0)) hand(listener, notice);
         },
     };
 }

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
+    chmodSync,
     existsSync,
     mkdirSync,
     mkdtempSync,
@@ -12,9 +13,12 @@ import {
 import os, { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
+import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
+import { loadPiConfig } from "@eidnara/pi/config";
 import { parse as parseJsonc } from "comment-json";
 import type { PiDiagnosticReport } from "../lib/diagnostics-pi";
-import { PI_MINIMUM_VERSION } from "../lib/pi-helpers";
+import { installedPiPackage, PI_MINIMUM_VERSION } from "../lib/pi-helpers";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
 import { EXPLICIT_CONNECTION_STORAGE, observeDaemonStorage } from "./daemon";
 import { type RunDoctorOptions, runDoctor } from "./doctor-pi";
@@ -94,11 +98,21 @@ function setEnv(root: string, cwd: string): string {
     return process.env.PI_CODING_AGENT_DIR;
 }
 
+/** Where `pi install` finds the package a user installed, relative to the settings file as it writes it. */
+const INSTALLED_ENTRY = "../../eidnara-install/node_modules/@eidnara/pi";
+
+function installPiPackage(agentDir: string): void {
+    const dir = join(agentDir, INSTALLED_ENTRY);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "@eidnara/pi" }));
+}
+
 function writeHealthyFiles(agentDir: string, cwd: string): void {
+    installPiPackage(agentDir);
     writeFileSync(
         join(agentDir, "settings.json"),
         JSON.stringify({
-            packages: ["npm:@eidnara/pi", "npm:other-pi-extension"],
+            packages: [INSTALLED_ENTRY, "npm:other-pi-extension"],
         }),
     );
     const configHome = process.env.XDG_CONFIG_HOME ?? join(process.env.HOME ?? "", ".config");
@@ -216,7 +230,7 @@ describe("Pi doctor", () => {
         });
 
         expect(reads).toBe(1);
-        expect(run.output).toContain("Added npm:@eidnara/pi");
+        expect(run.output).toContain(`Added ${installedPiPackage()} to`);
         expect(run.output.split(FAILING_STORAGE_LINE)).toHaveLength(3);
         expect(run.summary).toEndWith("FAIL 1");
         expect(run.code).toBe(1);
@@ -289,7 +303,10 @@ describe("Pi doctor", () => {
         expect(code).toBe(0);
         const output = prompts.messages.join("\n");
         expect(output).toContain("PASS Pi 1.10.0 detected");
-        expect(output).toContain("PASS npm:@eidnara/pi is registered");
+        expect(output).toContain(
+            "INFO Gemini (google/...) models do not run through the daemon on Pi in this release",
+        );
+        expect(output).toContain("PASS @eidnara/pi is registered at ");
         expect(output).toContain("PASS No conflicting Eidnara entries in Pi packages[]");
         expect(output).toContain("INFO Other Pi extensions registered: npm:other-pi-extension");
         expect(output).toContain("Summary: PASS");
@@ -318,14 +335,75 @@ describe("Pi doctor", () => {
         const settings = parseJsonc(readFileSync(join(agentDir, "settings.json"), "utf-8")) as {
             packages?: string[];
         };
-        expect(settings.packages).toContain("npm:@eidnara/pi");
-        expect(existsSync(join(root, ".config", "eidnara", "eidnara.jsonc"))).toBe(true);
+        expect(settings.packages).toEqual([installedPiPackage()]);
+        const userConfig = join(root, ".config", "eidnara", "eidnara.jsonc");
+        expect(Object.keys(JSON.parse(readFileSync(userConfig, "utf-8")))).toEqual(["$schema"]);
         const output = prompts.messages.join("\n");
-        expect(output).toContain("Added npm:@eidnara/pi");
+        expect(output).toContain(`Added ${installedPiPackage()} to`);
         expect(output).toContain("Wrote default Eidnara config");
         expect(output).toContain("Repair attempted; 2 item(s) changed");
         expect(output).toContain(`PASS Pi ${version} detected`);
         expect(output).toContain(`PASS Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
+    });
+
+    it("writes a user config that both plugins resolve like the defaults the schema writes out, and that keeps a project opt-out in Pi", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [] }));
+        const userConfig = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const resolved = () => ({
+            pi: loadPiConfig({ cwd }),
+            openCode: loadPluginConfigDetailed(cwd).config,
+        });
+
+        await runDoctor({ ...baseOptions(root, cwd, new MockPrompts()), force: true });
+        const written = resolved();
+        // A project's opt-out beside a value that Pi refuses holds where the user's file does not name
+        // the key. A user's file that names it takes the whole key back.
+        const project = join(cwd, ".eidnara", "eidnara.jsonc");
+        const todowriteUnderProject = () => {
+            writeFileSync(
+                project,
+                JSON.stringify({ todowrite: { enabled: false, overlay: "off" } }),
+            );
+            const { enabled } = loadPiConfig({ cwd }).config.todowrite;
+            rmSync(project);
+            return enabled;
+        };
+        expect(todowriteUnderProject()).toBe(false);
+        const schemaLine = JSON.parse(readFileSync(userConfig, "utf-8"));
+        writeFileSync(
+            userConfig,
+            JSON.stringify({ ...schemaLine, ...EidnaraConfigSchema.parse({}) }),
+        );
+
+        expect(written.pi.warnings).toEqual([]);
+        expect(written).toEqual(resolved());
+        expect(todowriteUnderProject()).toBe(true);
+    });
+
+    it("leaves a user config that is a dangling link as it is, and says that the repair failed", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [] }));
+        const userConfig = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const target = join(root, "dotfiles.jsonc");
+        symlinkSync(target, userConfig);
+        const prompts = new MockPrompts();
+        const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+        try {
+            const code = await runDoctor({ ...baseOptions(root, cwd, prompts), force: true });
+            expect(code).toBe(1);
+            expect(errorSpy.mock.calls.flat().join("\n")).toContain(
+                `FAIL Could not write ${userConfig}: `,
+            );
+        } finally {
+            errorSpy.mockRestore();
+        }
+        expect(existsSync(target)).toBe(false);
+        expect(prompts.messages.join("\n")).not.toContain("Wrote default Eidnara config");
     });
 
     for (const [label, override] of [
@@ -369,7 +447,7 @@ describe("Pi doctor", () => {
             // The config repair does not depend on the host and still runs.
             expect(existsSync(join(root, ".config", "eidnara", "eidnara.jsonc"))).toBe(true);
             expect(stderr.join("\n")).toContain("FAIL Leaving Pi packages[] untouched");
-            expect(prompts.messages.join("\n")).not.toContain("Added npm:@eidnara/pi");
+            expect(prompts.messages.join("\n")).not.toContain("Added ");
         });
     }
 
@@ -1313,7 +1391,7 @@ describe("Pi doctor", () => {
         for (const forbidden of ["\u202e", "\u001b", "[2K"]) expect(line).not.toContain(forbidden);
     });
 
-    it("treats a local checkout of @eidnara/pi as registered and does not add the npm entry", async () => {
+    it("treats a local checkout of @eidnara/pi as registered and adds nothing beside it", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         const agentDir = setEnv(root, cwd);
@@ -1332,12 +1410,118 @@ describe("Pi doctor", () => {
         };
         expect(settings.packages).toEqual([checkout]);
         const output = prompts.messages.join("\n");
-        expect(output).toContain("PASS npm:@eidnara/pi is registered in packages[]");
+        expect(output).toContain(`PASS @eidnara/pi is registered at ${checkout}`);
         expect(output).toContain("PASS No conflicting Eidnara entries in Pi packages[]");
-        expect(output).not.toContain("Added npm:@eidnara/pi");
+        expect(output).not.toContain("Added ");
     });
 
-    it("fails when both a local checkout and the npm entry are registered", async () => {
+    it("names a package entry whose directory is gone, and --force registers the installed package in its place", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeHealthyFiles(agentDir, cwd);
+        rmSync(join(root, "eidnara-install"), { recursive: true });
+        const settingsPath = join(agentDir, "settings.json");
+        const before = JSON.stringify({
+            packages: ["npm:first", { source: INSTALLED_ENTRY, skills: [] }, "npm:last"],
+        });
+        writeFileSync(settingsPath, before);
+        const prompts = new MockPrompts();
+
+        const looked = await runCapturing({ ...baseOptions(root, cwd, prompts), prompts });
+
+        expect(looked.code).toBe(1);
+        expect(looked.output).toContain(
+            `FAIL packages[] names ${join(root, "eidnara-install", "node_modules", "@eidnara", "pi")}, which is not there`,
+        );
+        expect(looked.output).toContain("Other Pi extensions registered: npm:first, npm:last");
+        expect(readFileSync(settingsPath, "utf-8")).toBe(before);
+
+        const repairing = new MockPrompts();
+        const repaired = await runCapturing({
+            ...baseOptions(root, cwd, repairing),
+            prompts: repairing,
+            force: true,
+        });
+
+        expect(repaired.code).toBe(0);
+        expect(repaired.output).toContain(
+            `PASS @eidnara/pi is registered at ${installedPiPackage()}`,
+        );
+        expect(JSON.parse(readFileSync(settingsPath, "utf-8")).packages).toEqual([
+            "npm:first",
+            { source: installedPiPackage(), skills: [] },
+            "npm:last",
+        ]);
+    });
+
+    it.if(process.platform !== "win32" && process.getuid?.() !== 0)(
+        "names an entry that it may not look up, and --force leaves it with its filters",
+        async () => {
+            const root = makeTempRoot();
+            const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+            const agentDir = setEnv(root, cwd);
+            writeHealthyFiles(agentDir, cwd);
+            const settingsPath = join(agentDir, "settings.json");
+            const install = join(root, "eidnara-install");
+            const where = join(install, "node_modules", "@eidnara", "pi");
+            const checkout = join(root, "eidnara-pi-checkout");
+            mkdirSync(checkout);
+            writeFileSync(join(checkout, "package.json"), JSON.stringify({ name: "@eidnara/pi" }));
+            const filtered = { source: INSTALLED_ENTRY, extensions: [] };
+            const forced = async (packages: unknown[]) => {
+                const before = JSON.stringify({ packages });
+                writeFileSync(settingsPath, before);
+                const prompts = new MockPrompts();
+                const options = { ...baseOptions(root, cwd, prompts), prompts, force: true };
+                const { code, output } = await runCapturing(options);
+                expect(readFileSync(settingsPath, "utf-8")).toBe(before);
+                return { code, output };
+            };
+            const named = `packages[] names ${where}, which cannot be looked up (EACCES)`;
+            chmodSync(install, 0o000);
+            try {
+                const alone = await forced([filtered]);
+                expect(alone.code).toBe(1);
+                expect(alone.output).toContain(`FAIL ${named}`);
+                expect(alone.output).not.toContain("is missing from packages[]");
+
+                const beside = await forced([filtered, checkout]);
+                expect(beside.code).toBe(0);
+                expect(beside.output).toContain(`WARN ${named}`);
+                expect(beside.output).toContain(`PASS @eidnara/pi is registered at ${checkout}`);
+            } finally {
+                chmodSync(install, 0o755);
+            }
+        },
+    );
+
+    it("fails an npm entry, which Pi cannot load, and --force removes it beside a local one", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeHealthyFiles(agentDir, cwd);
+        const settingsPath = join(agentDir, "settings.json");
+        const dead =
+            "FAIL packages[] names npm:@eidnara/pi, but this release is not published to the npm registry";
+        const check = async (packages: unknown[], force: boolean) => {
+            writeFileSync(settingsPath, JSON.stringify({ packages }));
+            const prompts = new MockPrompts();
+            return runCapturing({ ...baseOptions(root, cwd, prompts), prompts, force });
+        };
+
+        const alone = await check(["npm:@eidnara/pi"], false);
+        expect(alone.code).toBe(1);
+        expect(alone.output).toContain(dead);
+        expect(alone.output).not.toContain("PASS @eidnara/pi is registered");
+
+        const beside = await check([INSTALLED_ENTRY, "npm:@eidnara/pi"], true);
+        expect(beside.code).toBe(0);
+        expect(beside.output).toContain(dead);
+        expect(JSON.parse(readFileSync(settingsPath, "utf-8")).packages).toEqual([INSTALLED_ENTRY]);
+    });
+
+    it("fails when two local packages are registered", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         const agentDir = setEnv(root, cwd);
@@ -1347,7 +1531,7 @@ describe("Pi doctor", () => {
         writeFileSync(join(checkout, "package.json"), JSON.stringify({ name: "@eidnara/pi" }));
         writeFileSync(
             join(agentDir, "settings.json"),
-            JSON.stringify({ packages: [checkout, "npm:@eidnara/pi"] }),
+            JSON.stringify({ packages: [checkout, INSTALLED_ENTRY] }),
         );
         const prompts = new MockPrompts();
         const originalConsoleError = console.error;
@@ -1364,7 +1548,10 @@ describe("Pi doctor", () => {
         }
 
         expect(code).toBe(1);
-        expect(stderr.join("\n")).toContain("Multiple Eidnara entries in Pi packages[]");
+        expect(stderr.join("\n")).toContain(
+            `Multiple Eidnara entries in Pi packages[]: ${checkout}, ${join(agentDir, INSTALLED_ENTRY)}. Pi runs the first of them`,
+        );
+        expect(stderr.join("\n")).toContain("pi remove <path>");
     });
 
     it("exits non-zero when --force cannot write the default user config", async () => {
@@ -1373,8 +1560,9 @@ describe("Pi doctor", () => {
         const agentDir = setEnv(root, cwd);
         writeFileSync(
             join(agentDir, "settings.json"),
-            JSON.stringify({ packages: ["npm:@eidnara/pi"] }),
+            JSON.stringify({ packages: [INSTALLED_ENTRY] }),
         );
+        installPiPackage(agentDir);
         writeFileSync(join(cwd, ".eidnara", "eidnara.jsonc"), JSON.stringify({ enabled: true }));
         // A regular file where the config directory belongs makes `mkdirSync` fail.
         const configDir = join(root, ".config", "eidnara");

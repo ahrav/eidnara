@@ -69,7 +69,9 @@ import {
     type RustModeModuleClient,
     type TransformBoundary,
     type TransformHostView,
+    type TransformPassOutcome,
     type TransformPassSource,
+    type TransformSessionClient,
     type TransformSessionState,
 } from "./transform-session-client";
 import { openCodeSlotSizes } from "./window-cap";
@@ -183,6 +185,35 @@ function isSyntheticUserMessage(message: MessageLike | undefined): boolean {
             (part) => isRecord(part) && (part.synthetic === true || part.ignored === true),
         )
     );
+}
+
+/**
+ * The text of one host row for `TransformPassSource.userBytesAt`. OpenCode writes user rows of its
+ * own, to carry on after a compaction or to mark one; a file the user attached is text of theirs.
+ * No getter runs: a row with a field that is no plain data can hold any length of text. Neither is
+ * there a share behind a row without an id, since the ids tell the answer's row from older ones.
+ */
+function openCodeUserBytes(row: unknown): number | null | undefined {
+    if (messageId(row) === undefined) return Number.POSITIVE_INFINITY;
+    const role = readOwnDataProperty(readOwnDataProperty(row, "info"), "role");
+    if (role === "assistant") return null;
+    if (typeof role !== "string") return Number.POSITIVE_INFINITY;
+    if (role !== "user") return undefined;
+    const parts = readOwnDataProperty(row, "parts");
+    const count = readOwnDataProperty(parts, "length");
+    if (typeof count !== "number") return Number.POSITIVE_INFINITY;
+    let typed = false;
+    let bytes = 0;
+    for (let index = 0; index < count; index += 1) {
+        const part = readOwnDataProperty(parts, index);
+        if (readOwnDataProperty(part, "ignored") === true) continue;
+        const type = readOwnDataProperty(part, "type");
+        typed ||= readOwnDataProperty(part, "synthetic") !== true && type !== "compaction";
+        const text = readOwnDataProperty(part, "text");
+        if (typeof text === "string") bytes += Buffer.byteLength(text);
+        else if (typeof type !== "string" || type === "text") return Number.POSITIVE_INFINITY;
+    }
+    return typed ? bytes : undefined;
 }
 
 function observeSyntheticTurn(state: SyntheticTurnState, messages: MessageLike[]): boolean {
@@ -329,7 +360,16 @@ export function createRustModeTransform(
     deps: RustModeTransformDeps,
     options: RustModeTransformOptions,
 ): {
-    run: (sessionId: string, output: { messages: unknown[] }) => Promise<void>;
+    /** Resolves with the pass's outcome, or `undefined` for one declined before it was sent. */
+    run: (
+        sessionId: string,
+        output: { messages: unknown[] },
+    ) => Promise<TransformPassOutcome | undefined>;
+    settle: TransformSessionClient["settle"];
+    /** OpenCode is about to summarize the session: the next array it hands over is for that call. */
+    compacting: (sessionId: string) => void;
+    /** No compaction is under way, so a mark that no array has taken is void. */
+    compactionOver: (sessionId: string) => void;
     clearSession: (sessionId: string) => void;
     getState: (sessionId: string) => Readonly<RustSessionState>;
 } {
@@ -340,6 +380,8 @@ export function createRustModeTransform(
         unpagedTransformMaxBytes: options.unpagedTransformMaxBytes,
     });
     const turns = new Map<string, SyntheticTurnState>();
+    /** Sessions whose next array is the head that OpenCode is about to summarize. */
+    const summarizing = new Set<string>();
     const captureAdmission = options.captureAdmission ?? defaultTransformCaptureAdmission;
     const turnState = (sessionId: string): SyntheticTurnState => {
         let state = turns.get(sessionId);
@@ -359,6 +401,7 @@ export function createRustModeTransform(
         sessionId: string,
         output: { messages: unknown[] },
         target: unknown[],
+        summarizes: boolean,
     ): TransformPassSource => {
         let model: { providerID: string; modelID: string } | undefined;
         let preflightError: unknown;
@@ -367,6 +410,7 @@ export function createRustModeTransform(
         return {
             serializerProfile: "opencode-aisdk",
             invocationProfile: "opencode-heuristic",
+            summarizes,
             host: openCodeHostView(target),
             async preflight() {
                 // The root's own `then` and the built-in prototypes are refused before any await.
@@ -400,6 +444,7 @@ export function createRustModeTransform(
                 target.length === end
                     ? copyWindow(target, start, end)
                     : undefined,
+            userBytesAt: (index) => openCodeUserBytes(readOwnDataProperty(target, index)),
             contextLimit(members) {
                 // Each attempt resolves afresh; a rediscovery rerun calls this again.
                 preflightError = undefined;
@@ -544,7 +589,11 @@ export function createRustModeTransform(
         };
     };
 
-    const run = (sessionId: string, output: { messages: unknown[] }): Promise<void> => {
+    const run = async (
+        sessionId: string,
+        output: { messages: unknown[] },
+    ): Promise<TransformPassOutcome | undefined> => {
+        const summarizes = summarizing.delete(sessionId);
         const admission = captureAdmission.admit(sessionId);
         if ("declined" in admission) {
             // Global count exhaustion is a saturation signal; a same-session supersession is routine.
@@ -552,7 +601,7 @@ export function createRustModeTransform(
                 sessionId,
                 `rust transform declined before dispatch: ${admission.declined}`,
             );
-            return Promise.resolve();
+            return undefined;
         }
         const lease = admission.lease;
         const target = readOwnDataProperty(output, "messages") as unknown[];
@@ -563,13 +612,20 @@ export function createRustModeTransform(
                 `rust transform declined before dispatch: host_container ${hostRejection}`,
             );
             lease.release();
-            return Promise.resolve();
+            return undefined;
         }
-        return client.run(sessionId, lease, passSource(sessionId, output, target)).then(() => {});
+        return client.run(sessionId, lease, passSource(sessionId, output, target, summarizes));
     };
 
     return {
         run,
+        settle: client.settle,
+        compacting(sessionId) {
+            summarizing.add(sessionId);
+        },
+        compactionOver(sessionId) {
+            summarizing.delete(sessionId);
+        },
         clearSession(sessionId: string): void {
             // Without a `routeRoot`, the fallback is the root `run` would have used, so the daemon's durable state is still addressed.
             const projectRoot =
@@ -577,6 +633,7 @@ export function createRustModeTransform(
                 options.projectRoot ??
                 knownSessionDirectory(deps, sessionId);
             turns.delete(sessionId);
+            summarizing.delete(sessionId);
             captureAdmission.requestCancel(sessionId, `rust session ${sessionId} cleared`);
             // Route close asks the host to settle active work within its close budget before deletion acquires the lane; cleanup closes the replacement route.
             options.moduleClient.closeSession?.(sessionId);

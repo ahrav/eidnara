@@ -341,6 +341,40 @@ describe("daemon command contract", () => {
         expect(await daemonStorageCheck(async () => noStorage)).toBeUndefined();
     });
 
+    test("a running daemon that gave no report is not called healthy", async () => {
+        const silent = (command: LifecycleCommand) =>
+            result(command, {
+                checks: [
+                    {
+                        id: "lifecycle.publication",
+                        status: "pass",
+                        reason: "healthy",
+                        remediation: null,
+                    },
+                    {
+                        id: "readiness.transport",
+                        status: "warn",
+                        reason: "host_status_unobserved",
+                        remediation: "inspect_daemon_process",
+                    },
+                ],
+            });
+        for (const command of ["status", "doctor"] as const) {
+            const h = harness(silent);
+            expect(await runDaemonCommand([command], h.dependencies)).toBe(0);
+            const lines = (h.stdout[0] ?? "").split("\n");
+            expect(lines[0]).toBe(`Daemon ${command}: running (no report)`);
+            expect(lines).toContain(
+                "Check readiness.transport: warn (host_status_unobserved) remediation=inspect_daemon_process",
+            );
+        }
+        expect(await daemonStorageCheck(async () => silent("doctor"))).toEqual({
+            status: "warn",
+            message:
+                "The daemon runs but gave no report. Daemon check readiness.transport: warn (host_status_unobserved) remediation=inspect_daemon_process",
+        });
+    });
+
     test("the production storage reader runs one observational doctor for the CLI", async () => {
         const doctor = mock(async () =>
             result("doctor", {

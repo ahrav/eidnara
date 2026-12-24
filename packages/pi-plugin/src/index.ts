@@ -39,7 +39,10 @@ import {
     type HostModuleClient,
 } from "@eidnara/opencode/hooks/context/module-transport";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
+import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
+import { OVER_LIMIT_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
+import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { createStartRefusalAnnouncer } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
@@ -95,7 +98,7 @@ import {
     isOmpHostProcess,
 } from "./subagent-runner";
 import { clearPiSystemPromptSession, observePiSystemPrompt } from "./system-prompt";
-import { registerEidnaraTools } from "./tools";
+import { hostKeepsTool, registerEidnaraTools } from "./tools";
 import {
     parseTodos,
     registerTodoOverlay,
@@ -104,7 +107,7 @@ import {
     setTodoSnapshot,
 } from "./tools/todo-view-pi";
 import { PiBranchIndex, type PiBranchReader } from "./transform/pi-branch";
-import { piPassFields, projectRelativeDirectory } from "./transform/pi-pass-inputs";
+import { cacheWarmedAt, piPassFields, projectRelativeDirectory } from "./transform/pi-pass-inputs";
 import { createPiTransform, type PiEviction } from "./transform/pi-transform";
 
 const PREFIX = "[eidnara][pi]";
@@ -129,7 +132,15 @@ const managedDemandStart = createLazyManagedDemandStart({
 /** Daemon start refusals stay queued through hooks without a UI and show at the first hook that has one. */
 export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasUI">): void {
     if (!ctx.hasUI || pendingStartNotices.length === 0) return;
-    for (const notice of pendingStartNotices.splice(0)) ctx.ui.notify(notice, "warning");
+    try {
+        while (pendingStartNotices.length > 0) {
+            ctx.ui.notify(pendingStartNotices[0] as string, "warning");
+            pendingStartNotices.shift();
+        }
+    } catch (error) {
+        // Pi throws on a context it has replaced. The notice waits for the next one, and the hook goes on.
+        warn("notice not shown:", error);
+    }
 }
 
 const PI_RELOAD_RETRY = "Run /reload after fixing the file (/reload-plugins in OMP).";
@@ -245,8 +256,9 @@ function clearPiEidnaraActive(): void {
  * acknowledged rendered boundary when that boundary's end entry is on the branch. Without an
  * eviction it cancels, so no Pi LLM summary hides the boundary, unless `handBack` is set.
  * Compaction-off mode lets Pi's native compaction proceed. `handBack` is set for an overflow,
- * whose request the provider already refused, and after a declined pass sent Pi's own array for
- * a session with no Eidnara compaction: Pi's compaction is then that session's only recovery.
+ * whose request the provider already refused, and, for a session with no Eidnara compaction, after
+ * a pass that was declined or let grow past the limit: Pi's compaction is then that session's only
+ * recovery.
  */
 export async function handlePiSessionBeforeCompact(args: {
     compactionOff: boolean;
@@ -269,6 +281,26 @@ export async function handlePiSessionBeforeCompact(args: {
     info("session_before_compact: cancelling — no acknowledged boundary on the branch");
     return { cancel: true };
 }
+
+const COMPACT_INSTRUCTIONS_UNUSED_NOTICE =
+    "Eidnara manages this session's context, so the instructions you gave /compact were not used.";
+
+/**
+ * Tells the user that the instructions given to `/compact` were not used: neither an eviction nor
+ * a cancel reads them. A failure is logged and never thrown, since Pi drops the answer of a hook
+ * that throws and compacts by itself.
+ */
+function notifyUnusedCompactInstructions(ctx: Pick<ExtensionContext, "ui" | "hasUI">): void {
+    info("the instructions given to /compact were not used");
+    try {
+        if (ctx.hasUI) ctx.ui.notify(COMPACT_INSTRUCTIONS_UNUSED_NOTICE, "warning");
+    } catch (error) {
+        warn("unused /compact instructions notice not shown:", error);
+    }
+}
+
+/** How an answer ends by itself, and the one end that is the user's own. */
+const ANSWERS: ReadonlySet<string> = new Set(["stop", "toolUse", "aborted"]);
 
 export function canonicalPiModelKey(provider: string, model: string): string {
     return piModelRefToCanonical(`${provider}/${model}`);
@@ -693,11 +725,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          */
         silenced: number;
         /**
-         * The events an entry took by its text beside another candidate or under the loss mark,
-         * whose dropped event counts as one: the taker may hold the event of a later entry that
-         * stores the same text. A settle drops them as it drops the waiting; the oldest goes past
-         * `MAX_WAITING_INPUTS`. An event taken by age is kept with them, with no `takenSeq`: the
-         * taker may be an entry no input preceded, and the event that of a later entry.
+         * The events an entry took by its text beside another candidate, under the loss mark,
+         * whose dropped event counts as one, or with no candidate of its own, inside the later of
+         * its two times: the taker may hold the event of a later entry that
+         * stores the same text. A settle drops them as it drops the waiting. An event taken by age
+         * is kept with them, with no `takenSeq`: the taker may be an entry no input preceded, and
+         * the event that of a later entry. `MAX_WAITING_INPUTS` of each of the two kinds are kept,
+         * and past it the oldest of the kind goes.
          */
         spent: TypingEvent[];
     }
@@ -801,7 +835,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     registerCtxWrapupCommand(pi, daemonSessionDeps);
     info("registered /eidnara-wrapup");
 
-    registerEidnaraMemoryMarkCommand(pi, { kernelClient });
+    const commandLifetimes = createCommandLifetimes();
+    registerEidnaraMemoryMarkCommand(pi, {
+        drawsEntries: statusEntryRendererAvailable,
+        kernelClient,
+        lifetimes: commandLifetimes,
+        projectRoot: (ctx) => {
+            const { projectDir: root, projectIdentity: identity } = resolveCurrentProjectDeps(ctx);
+            return identity ? root : undefined;
+        },
+        memoryNotice: (ctx) => memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config),
+    });
     info("registered /eidnara-memory-mark");
 
     // Memory capture and the transform read one branch index per session.
@@ -820,9 +864,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         typedFor,
         marksUserRows: !ompHost,
     });
-    // Sessions whose latest context pass served daemon messages under fold authority, the only
-    // passes that tag blocks; any other turn's answer streams and saves as written.
+    // Sessions whose latest pass sent tool_present under fold authority: only those hold tags.
     const taggedSessions = new Set<string>();
+    const overLimitNoticed = new Set<string>();
     // Pi shares these options across before_agent_start handlers. Read the override flag only
     // after the last handler, and keep no prompt text while the run continues.
     const runPromptModes = new WeakMap<
@@ -865,6 +909,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                           ),
                 forced ? undefined : () => branchOf(sessionId).systemPromptRevision(reader),
             );
+            let sent: Record<string, unknown> = {};
             const result = await piTransform.run({
                 sessionId,
                 messages: event.messages as unknown as Record<string, unknown>[],
@@ -875,29 +920,39 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 // array, so an additive pass omits no host message.
                 eidnaraFolds,
                 contextLimit: geometry?.usableSoft,
+                routed: model !== undefined && isVirtualModel(model),
                 fields: (messages, completedAtMs) =>
-                    piPassFields({
+                    (sent = piPassFields({
                         config: deps.config,
                         promptSurface,
                         geometry,
                         providerId: model?.provider ?? null,
                         modelKey,
                         systemPromptHash,
-                        // `eidnara_reduce` registration is process-wide and latched at boot.
-                        reduceRegistered: !compactionOff,
-                        todowriteRegistered: todowriteEnabled,
+                        reduceRegistered: !compactionOff && hostKeepsTool(pi, "eidnara_reduce"),
+                        todowriteRegistered: todowriteEnabled && hostKeepsTool(pi, "todowrite"),
                         messages,
                         completedAtMs,
                         now: Date.now(),
+                        cacheWarmedAtMs: cacheWarmedAt(ctx.sessionManager),
                         // A session with no project identity records no named file, so its
                         // passes carry no working directory.
                         workingDirectory: deps.projectIdentity
                             ? projectRelativeDirectory(deps.projectDir, ctx.cwd)
                             : undefined,
-                    }),
+                    })),
             });
+            const outcome = result.outcome;
+            if (outcome?.kind === "declined" && outcome.overLimit && ctx.hasUI) {
+                if (!overLimitNoticed.has(sessionId)) ctx.ui.notify(OVER_LIMIT_NOTICE, "warning");
+                overLimitNoticed.add(sessionId);
+            }
             if (!result.messages) return undefined;
-            if (piTransform.nativeAuthority(sessionId) !== true) taggedSessions.add(sessionId);
+            // These messages have no project memory; the notice shows at the turn's end.
+            if (result.outcome?.kind === "applied" && result.outcome.kernelStoreRefused)
+                startRefusals.kernelUnsupported();
+            if (sent.tool_present === true && piTransform.nativeAuthority(sessionId) !== true)
+                taggedSessions.add(sessionId);
             return { messages: result.messages as unknown as typeof event.messages };
         } catch (error) {
             warn("context transform declined:", error);
@@ -939,8 +994,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // A settle with no start known, or with a message in Pi's queue, drops and clears nothing.
         // A prompt whose handlers outlast a whole run of a later prompt loses its event here and
         // is offered its stored text, or the line of a lone event that waits when its entry is
-        // read, whose own entry is then offered nothing: the stated limit of #1477, since a mark
-        // at every drop would silence each run behind an input another handler consumed.
+        // read, or nothing while an input typed between its message's stamp and its entry waits.
+        // The lone event's own entry is then offered nothing where no event waits when it is
+        // read, and where one waits, the waiting event's line: the stated limit of #1477, since
+        // a mark at every drop would silence each run behind an input another handler consumed.
         if (started === undefined || ctx.hasPendingMessages()) return;
         dropWaiting(typing, (input) => input.seq < started);
         typing.spent = typing.spent.filter((input) => input.seq >= started);
@@ -1027,8 +1084,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /**
      * The entries of the branch after `leaf`, read from the end through the session's branch
      * index; where `leaf` is not on the branch, the read stops at the first entry older than
-     * `notBefore`, or with `past` leaves each such entry out and reads on: a clock that stepped
-     * back times a later entry below an earlier one.
+     * `notBefore` by its own time and by its message's stamp, or with `past` leaves each such
+     * entry out and reads on: a clock that stepped back times a later entry below an earlier one,
+     * and one that stepped back behind a message's stamp times the entry below the stamp.
      */
     function entriesAfter(
         sessionId: string,
@@ -1045,7 +1103,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const entry = reader.getEntry(branch.idAt(index) as string);
             if (!entry) break;
             const time = typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : NaN;
-            if (stop < 0 && time < notBefore) {
+            const stamp = entry.type === "message" ? Number(entry.message.timestamp) : NaN;
+            if (stop < 0 && time < notBefore && !(stamp >= notBefore)) {
                 if (past) continue;
                 break;
             }
@@ -1118,8 +1177,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * waiting events not later than the earlier of its message's stamp, which Pi sets when it
      * creates or queues the message, and the entry's own time, which alone bounds a message with
      * no stamp; an entry whose time does not parse has none. Each entry first takes its newest
-     * candidate whose text it stores. An entry left over takes its candidate by age only where it
-     * has exactly one, that event is not marked, and no loss mark stands. An entry that takes an
+     * candidate whose text it stores; one with no candidate takes the newest waiting event of its
+     * text that is not later than the later of those two times, since a clock that stepped back
+     * between a typed line's input and its entry times the entry below its own event. An entry
+     * left over takes its candidate by age only where it has exactly one, that event is not
+     * marked, and no loss mark stands. An entry that takes an
      * event is offered the prompt the event carries, else the event's text, where the event counts
      * as typing, and nothing otherwise.
      * An entry left over with no candidate, where no loss mark stands, is left unpaired: a later
@@ -1128,8 +1190,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * unpaired where it stores the text of an event, not later than it, that another entry took
      * beside a second candidate or a loss mark: it may be its own. Nor is an entry with no
      * candidate left unpaired behind an event, not later than it, that another entry took by age
-     * or that the count let go in this read: that event may be its own. An entry left over that
-     * takes no event and is not left unpaired is one that no rule could pair, and is offered
+     * or that the count let go in this read: that event may be its own. Nor while an event waits
+     * that is not later than the later of the entry's two times: it may be the entry's own behind
+     * such a step of the clock, or an input typed between the message's stamp and the entry. On
+     * a read whose cursor the branch no longer holds, an entry with no candidate that the branch
+     * holds a record for is left unpaired all the same, also under a loss mark: an earlier read
+     * paired it, and the record stands. An entry left over that takes no event and is not left
+     * unpaired is one that no rule could pair, and is offered
      * nothing: Pi makes no entry for some events and appends entries out of their events' order,
      * so no rule can tell which of its candidates is its own, and under a loss mark an entry that
      * takes no event by its text may be one whose event the bound dropped, its stored text a
@@ -1159,19 +1226,24 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 ? Number.NEGATIVE_INFINITY
                 : Math.min(lost?.at ?? Number.POSITIVE_INFINITY, ...held.map((input) => input.at));
         const { entries, leaf } = entriesAfter(sessionId, reader, typing.readLeaf, notBefore, true);
+        const branch = branchOf(sessionId);
+        // A cursor that the branch no longer holds. A read with none yet is taken to meet only new
+        // entries, where a record is another writer's.
+        const rescan =
+            typing.readLeaf !== undefined && branch.indexOf(typing.readLeaf) === undefined;
         const users = entries.filter(
             (entry): entry is SessionMessageEntry =>
                 entry.type === "message" &&
                 entry.message.role === "user" &&
                 !typing.paired.has(entry.id),
         );
-        const candidates = (entry: SessionMessageEntry, among = typing.waiting): TypingEvent[] => {
+        const candidates = (entry: SessionMessageEntry, among = typing.waiting, by = Math.min) => {
             const appended =
                 typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : Number.NaN;
             const stamp = (entry.message as { timestamp?: unknown }).timestamp;
             const bound =
                 typeof stamp === "number" && Number.isFinite(stamp)
-                    ? Math.min(stamp, appended)
+                    ? by(stamp, appended)
                     : appended;
             return among.filter((input) => input.at <= bound);
         };
@@ -1182,18 +1254,27 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             typing.waiting.splice(typing.waiting.indexOf(input), 1);
             offers.set(entry, input.typed ? (input.prompt ?? input.text) : null);
         };
+        // The events taken by age have a bound of their own, so that no take by age drops an
+        // event taken by its text: the oldest kept event of the same kind goes.
         const keep = (input: TypingEvent) => {
+            const aged = input.takenSeq === undefined;
+            const alike = typing.spent.filter((kept) => (kept.takenSeq === undefined) === aged);
+            if (alike.length >= MAX_WAITING_INPUTS)
+                typing.spent.splice(typing.spent.indexOf(alike[0] as TypingEvent), 1);
             typing.spent.push(input);
-            if (typing.spent.length > MAX_WAITING_INPUTS) typing.spent.shift();
         };
         for (const entry of users) {
             const text = storedText(entry);
-            const found = candidates(entry);
+            // An entry with no candidate looks for its text among the waiting events not later
+            // than the later of its two times: a clock that stepped back between a typed line's
+            // input and its entry times the entry below its own event.
+            const early = candidates(entry);
+            const found = early.length > 0 ? early : candidates(entry, typing.waiting, Math.max);
             const same = found.filter((input) => input.text === text).at(-1);
             if (!same) continue;
             take(entry, same);
             same.takenSeq = Math.max(...found.map((input) => input.seq)) + 1;
-            if (found.length > 1 || lost !== undefined) keep(same);
+            if (found.length > 1 || found !== early || lost !== undefined) keep(same);
         }
         // The marked events go once the count of entries that no rule could pair reaches their
         // number: behind the takes by text, which leave fewer marked, and behind the entry that
@@ -1221,8 +1302,20 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const takes = kept.flatMap((input) =>
                 input.takenSeq !== undefined && input.text === text ? [input.takenSeq] : [],
             );
-            const shadowed = aged || takes.length > 0 || candidates(entry, gone).length > 0;
-            if (found.length === 0 && lost === undefined && !shadowed) continue;
+            // A clock that steps back between an input and its entry times the entry below its
+            // own event, and an input can be typed between a message's stamp and its entry: an
+            // entry with no candidate is not left unpaired either while an event waits that is
+            // not later than the later of the entry's two times.
+            const shadowed =
+                aged ||
+                takes.length > 0 ||
+                candidates(entry, gone).length > 0 ||
+                candidates(entry, typing.waiting, Math.max).length > 0;
+            // A read whose cursor the branch no longer holds meets entries that an earlier read
+            // paired: one with no candidate that the branch holds a record for is left unpaired
+            // whatever shadows it, also under a loss mark, and that record stands.
+            const recorded = rescan && branch.recordedTexts(entry.id).length > 0;
+            if (found.length === 0 && (recorded || (lost === undefined && !shadowed))) continue;
             const only = lost === undefined && found.length === 1 ? found[0] : undefined;
             if (only && !only.marked && takes.length === 0) {
                 take(entry, only);
@@ -1232,7 +1325,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             offers.set(entry, null);
             // An entry that stores a kept event's text leaves its candidates as they are where
             // each came behind the candidates of every taker of such an event: none is the event
-            // a taker left behind, and one may be that of a template still in its handlers.
+            // a taker left behind, and one may be that of a template still in its handlers. One
+            // may also be an input that another handler consumed, which Pi tells no handler: it
+            // then waits until a settle drops it, beside the event of a later entry.
             if (takes.length > 0 && found.every((input) => input.seq >= Math.max(...takes)))
                 continue;
             for (const input of found) input.marked = true;
@@ -1465,12 +1560,56 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      */
     const refusals = new Map<string, { count: number; skip: number }>();
     const MAX_REFUSAL_SKIP = 32;
+    /**
+     * Per session, the summary of an eviction that answered a `/compact` with instructions, until
+     * that compaction has ended.
+     */
+    const unusedInstructions = new Map<string, string>();
+    /** Per session, the timer of a notice that waits for Pi to end the compaction it is about. */
+    const compactNotices = new Map<string, ReturnType<typeof setTimeout>>();
+    const COMPACT_NOTICE_POLL_MS = 50;
+    /**
+     * Shows the notice once Pi has ended the compaction it has just committed. Pi's TUI clears the
+     * chat at that end, which comes behind every extension's handler of the commit. Where a queued
+     * message starts a run at once, the notice comes after that run.
+     */
+    function notifyAfterCompaction(sessionId: string, ctx: ExtensionContext, waitMs = 0): void {
+        clearTimeout(compactNotices.get(sessionId));
+        const timer = setTimeout(() => {
+            compactNotices.delete(sessionId);
+            let idle: boolean;
+            try {
+                idle = ctx.isIdle();
+            } catch {
+                // The session was replaced.
+                return;
+            }
+            if (idle) notifyUnusedCompactInstructions(ctx);
+            else notifyAfterCompaction(sessionId, ctx, COMPACT_NOTICE_POLL_MS);
+        }, waitMs);
+        compactNotices.set(sessionId, timer);
+    }
     pi.on("session_compact", async (event, ctx) => {
         const sessionId = sessionIdFromContext(ctx);
         if (!sessionId) return;
         offered.delete(sessionId);
         // An eviction Pi committed on its own path ends the scheduled call's backoff too.
         if (event.fromExtension) refusals.delete(sessionId);
+        const evicted = unusedInstructions.get(sessionId);
+        unusedInstructions.delete(sessionId);
+        // The event names the first entry that holds the summary, which an older eviction can be.
+        if (
+            evicted !== undefined &&
+            piTransform.committedEviction(sessionId, ctx.sessionManager) === evicted
+        )
+            notifyAfterCompaction(sessionId, ctx);
+    });
+    // A compaction that ended without a commit leaves its eviction free to be offered again.
+    pi.on("session_compact_failed", (_event, ctx) => {
+        const sessionId = sessionIdFromContext(ctx);
+        if (!sessionId) return;
+        offered.delete(sessionId);
+        unusedInstructions.delete(sessionId);
     });
     /**
      * The eviction runs once the agent is idle: `ctx.compact()` aborts a running turn, so it
@@ -1555,31 +1694,52 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // Pi's compaction proceeds wherever the context handler leaves folding to Pi, except
         // for the plugin's own eviction, which always commits the plugin's result or cancels.
         const ownEviction = sessionId !== undefined && evicting.has(sessionId);
+        // Other extensions can change the event, and a throw here loses the answer, so the two
+        // fields the answer needs are read as own data. Pi only displays the count.
+        const reason = readOwnDataProperty(event, "reason");
+        const tokens = readOwnDataProperty(
+            readOwnDataProperty(event, "preparation"),
+            "tokensBefore",
+        );
         const answer = await handlePiSessionBeforeCompact({
             compactionOff:
                 compactionOff ||
                 (!ownEviction && !isCompactionEnabled(resolveCurrentProjectDeps(ctx).config)),
             // An overflow proceeds whether or not the last pass folded: the provider refused
-            // the served array, so Pi shrinks it to fit the window. After a declined pass a
-            // threshold compaction proceeds only for a session with no Eidnara compaction; over
+            // the served array, so Pi shrinks it to fit the window. After a pass that did not fold,
+            // a threshold compaction proceeds only for a session with no Eidnara compaction; over
             // one it cancels, so the fail-open array keeps m0.
             handBack:
                 !compactionOff &&
                 !ownEviction &&
                 sessionId !== undefined &&
-                (event.reason === "overflow" ||
+                (reason === "overflow" ||
                     (piTransform.folds(sessionId) === false &&
-                        !piTransform.ownsCompaction(sessionId, ctx.sessionManager))),
+                        !piTransform.committedEviction(sessionId, ctx.sessionManager))),
             eviction: () =>
                 sessionId && !offered.has(sessionId)
                     ? piTransform.eviction(
                           sessionId,
                           ctx.sessionManager,
-                          event.preparation.tokensBefore,
+                          typeof tokens === "number" ? tokens : 0,
                       )
                     : undefined,
         });
         if (sessionId && answer && "compaction" in answer) offered.add(sessionId);
+        try {
+            if (sessionId) unusedInstructions.delete(sessionId);
+            // Pi hands on whatever a caller of its `compact()` passed, on an event other extensions
+            // can change. OMP gives no reason. A compaction Pi starts itself has no instructions.
+            const given: unknown = event.customInstructions;
+            const interrupted = event.signal?.aborted === true;
+            if (answer && !interrupted && typeof given === "string" && given.trim() !== "") {
+                if ("cancel" in answer) notifyUnusedCompactInstructions(ctx);
+                else if (sessionId) unusedInstructions.set(sessionId, answer.compaction.summary);
+            }
+        } catch (error) {
+            // Pi drops the answer of a hook that throws and compacts by itself.
+            warn("the instructions given to /compact could not be read:", error);
+        }
         return answer;
     });
 
@@ -1622,6 +1782,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 | undefined;
             const sessionId = sm?.getSessionId?.();
             if (typeof sessionId !== "string" || sessionId.length === 0) return;
+            if (event.message.role === "assistant")
+                piTransform.settle(sessionId, ANSWERS.has(event.message.stopReason));
             capturePiTodowriteMessageIfCompatible({
                 sessionId,
                 message: event.message,
@@ -1646,10 +1808,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Clears one session's prompt state and closes its routes on both daemon transports; a closed route reopens on the session's next call, so no durable state is lost.
     // The kernel transport is shared per connection file, and a session that `/cd`s across projects with distinct connection files holds routes on each, so every project config this process has resolved is released.
     function releaseSessionResources(sessionId: string): void {
+        commandLifetimes.end(sessionId);
         checkpointedLeafBySession.delete(sessionId);
         branchIndexes.delete(sessionId);
         piTransform.clearSession(sessionId);
         taggedSessions.delete(sessionId);
+        overLimitNoticed.delete(sessionId);
         offered.delete(sessionId);
         refusals.delete(sessionId);
         clearPiSystemPromptSession(sessionId);
@@ -1661,6 +1825,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     // `/reload` tears down extensions and re-runs the default export.
     pi.on("session_shutdown", async (event, ctx) => {
+        for (const timer of compactNotices.values()) clearTimeout(timer);
+        compactNotices.clear();
+        unusedInstructions.clear();
         // The transport disconnects below, so no drain starts here.
         // The checkpoint awaits the session's early offer; the runtime's typed input ends here.
         await checkpointMemory(ctx);

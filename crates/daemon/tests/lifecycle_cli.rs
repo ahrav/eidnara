@@ -16,8 +16,7 @@ use std::process::{Command, Stdio};
 // Each isolated data root lives under the per-user temporary directory.
 // On macOS, the per-user temporary directory resolves through `/var`.
 // Because `/var` is a symlink to `private/var`, `O_NOFOLLOW` rejects the root itself.
-// The read-only probe reports the root-symlink refusal as `wedged`/`wedged`.
-// Coordination-lock openers report the root-symlink refusal as `wedged`/`internal_error`.
+// Every lifecycle command reports the root-symlink refusal as `unavailable`/`data_dir_insecure`.
 // The root-symlink refusal overrides the state described by the root contents.
 //
 // Linux-gated tests require a published daemon or an observed lifecycle state; argument-parsing and version-metadata tests resolve no data root and remain portable.
@@ -44,9 +43,9 @@ const BUDGET: Duration = Duration::from_secs(30);
 /// Pinned digests of the committed release files, restated from `release_contract_tests` so the
 /// binary's metadata output is checked against an independent literal instead of the same embedded string.
 const RELEASE_CONTRACT_SHA256: &str =
-    "4b7e3ca844164f6fd9a933a2b533eecd6d4b6d0e33a9f899c77f2dae45a3aab1";
+    "f5ac7a0600783fedd0196bd6495e4f4723c6b38348af9ba5600ec7a0efb56744";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "6be38b8250c5e149d37addd9181085e155863b68d0192b4b57e46bf6ddc910c7";
+    "aa9a0906da98c4c0e9f2b4c2aac122bd6cc4dd431671cb78f90ad1bb464abfb1";
 
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::Digest as _;
@@ -1035,6 +1034,446 @@ fn selection_path(data: &Path) -> PathBuf {
         .join("active-selection.json")
 }
 
+/// The lock's closure digest for `harness`.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn locked_closure_digest(harness: &str) -> String {
+    let lock: Value = serde_json::from_str(daemon::production_inputs::PRODUCTION_INPUTS_LOCK_JSON)
+        .expect("production inputs lock");
+    lock["harnesses"][harness]["closure"]["sha256"]
+        .as_str()
+        .expect("locked closure digest")
+        .to_owned()
+}
+
+/// A running daemon whose selection lacks a harness answers a start that supplies a candidate for it with
+/// `already_running`, and keeps its daemon and its selection: the join withholds the candidate before any copy. Each
+/// candidate names the qualified digest over sources that hold none of the pinned bytes, as a fitting Pi package run
+/// by another Node binary presents it.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_join_withholds_a_harness_the_running_selection_lacks() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let pi_install = root.path().join("pi-install");
+    let other_node = root.path().join("other-node");
+    std::fs::create_dir_all(pi_install.join("node_modules")).expect("pi install");
+    std::fs::create_dir_all(&other_node).expect("other node dir");
+    std::fs::write(other_node.join("node"), b"#!/bin/sh\nexit 0\n").expect("other node");
+    std::fs::set_permissions(
+        other_node.join("node"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .expect("other node mode");
+    let credentials = serde_json::json!({"OPENAI_API_KEY": "owner-secret"});
+    let bare = serde_json::json!({"schema": 2, "credentials": credentials});
+    let with_pi = serde_json::json!({
+        "schema": 2,
+        "pi": {
+            "manifest_sha256": locked_closure_digest("pi"),
+            "source_roots": {"pi-install": pi_install, "runtime": other_node}
+        },
+        "credentials": credentials
+    });
+    let with_opencode = serde_json::json!({
+        "schema": 2,
+        "opencode": {
+            "manifest_sha256": locked_closure_digest("opencode"),
+            "source_roots": {"runtime": other_node}
+        },
+        "credentials": credentials
+    });
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let started = run_with_envelope(&data, &["start", "--payload-dir", payload_arg], Some(&bare));
+    janitor.active = true;
+    assert_eq!(
+        started.code, 0,
+        "start failed: {} {}",
+        started.stdout, started.stderr
+    );
+    let first_id = daemon_id(&data);
+    let before = std::fs::read(selection_path(&data)).expect("active selection");
+    for envelope in [&with_pi, &with_opencode] {
+        let joined = run_with_envelope(&data, &["start"], Some(envelope));
+        assert_eq!(
+            joined.code, 0,
+            "join failed: {} {}",
+            joined.stdout, joined.stderr
+        );
+        assert_result(&joined.json(), "start", true, "running", "already_running");
+        assert_eq!(
+            daemon_id(&data),
+            first_id,
+            "a join never replaces the daemon"
+        );
+        assert_eq!(
+            std::fs::read(selection_path(&data)).expect("active selection after the join"),
+            before,
+            "a join keeps the running selection"
+        );
+    }
+    let stopped = run(&data, &["stop"]);
+    assert_eq!(stopped.code, 0);
+    janitor.active = false;
+}
+
+/// Pi and OpenCode share one daemon in either start order. The first harness's start selects its closure; the other
+/// harness's start joins with `already_running`, copies nothing, and leaves the selection as it stands, and a
+/// retained copy of the withheld digest survives the join. A fresh start with the fitting Pi selects its closure.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+#[ignore = "requires EIDNARA_PI_CLOSURE_INSTALL_ROOT, EIDNARA_PI_CLOSURE_RUNTIME_ROOT and \
+            EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
+fn pi_and_opencode_share_a_daemon_in_either_start_order() {
+    use host_runtime::harness_closure::{ClosureCandidate, ClosureManifest, HarnessClosureStore};
+    use std::collections::{BTreeMap, BTreeSet};
+    require_debug_build();
+    let root_of = |name: &str| {
+        PathBuf::from(std::env::var(name).unwrap_or_else(|_| panic!("{name} names a closure root")))
+    };
+    let pi_install = root_of("EIDNARA_PI_CLOSURE_INSTALL_ROOT");
+    let pi_runtime = root_of("EIDNARA_PI_CLOSURE_RUNTIME_ROOT");
+    let opencode_runtime = root_of("EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT");
+    let pi_digest = locked_closure_digest("pi");
+    let opencode_digest = locked_closure_digest("opencode");
+    let credentials = serde_json::json!({"OPENAI_API_KEY": "owner-secret"});
+    let with_pi = serde_json::json!({
+        "schema": 2,
+        "pi": {
+            "manifest_sha256": pi_digest,
+            "source_roots": {"pi-install": pi_install, "runtime": pi_runtime}
+        },
+        "credentials": credentials
+    });
+    let with_opencode = serde_json::json!({
+        "schema": 2,
+        "opencode": {
+            "manifest_sha256": opencode_digest,
+            "source_roots": {"runtime": opencode_runtime}
+        },
+        "credentials": credentials
+    });
+    let selected = |data: &Path| -> Value {
+        serde_json::from_slice(&std::fs::read(selection_path(data)).expect("active selection"))
+            .expect("selection json")
+    };
+    let tree = |data: &Path, digest: &str| {
+        selection_path(data)
+            .parent()
+            .expect("closure root")
+            .join(digest)
+            .is_dir()
+    };
+    for (first, first_digest, second, second_digest, second_name) in [
+        (&with_opencode, &opencode_digest, &with_pi, &pi_digest, "pi"),
+        (
+            &with_pi,
+            &pi_digest,
+            &with_opencode,
+            &opencode_digest,
+            "opencode",
+        ),
+    ] {
+        let root = tempfile::tempdir().expect("root");
+        let data = root.path().join("data");
+        let payload = root.path().join("payload");
+        write_payload(&payload);
+        let mut janitor = DaemonJanitor {
+            root: data.clone(),
+            active: false,
+        };
+        let started = run_with_envelope(
+            &data,
+            &[
+                "start",
+                "--payload-dir",
+                payload.to_str().expect("payload path"),
+            ],
+            Some(first),
+        );
+        janitor.active = true;
+        assert_eq!(
+            started.code, 0,
+            "start failed: {} {}",
+            started.stdout, started.stderr
+        );
+        let first_id = daemon_id(&data);
+        let committed = selected(&data);
+        assert!(
+            committed
+                .as_object()
+                .expect("selection object")
+                .values()
+                .any(|value| value.as_str() == Some(first_digest.as_str())),
+            "the first start selects its closure: {committed}"
+        );
+        assert!(committed.get(second_name).is_none(), "{committed}");
+        let before = std::fs::read(selection_path(&data)).expect("active selection");
+        let join = |data: &Path| {
+            let joined = run_with_envelope(data, &["start"], Some(second));
+            assert_eq!(
+                joined.code, 0,
+                "join failed: {} {}",
+                joined.stdout, joined.stderr
+            );
+            assert_result(&joined.json(), "start", true, "running", "already_running");
+            assert_eq!(
+                daemon_id(data),
+                first_id,
+                "a join never replaces the daemon"
+            );
+            assert_eq!(
+                std::fs::read(selection_path(data)).expect("selection after the join"),
+                before,
+                "a join keeps the running selection"
+            );
+        };
+        join(&data);
+        assert!(
+            !tree(&data, second_digest),
+            "the join copies no closure for {second_name}"
+        );
+        if second_name == "pi" {
+            // A copy of the withheld digest that the store already holds stays through the join's prune.
+            let manifest_path = format!(
+                "{}/../../release/harness-closures/pi-linux-x64-1.10.0-node-24.24.0.json",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let manifest: ClosureManifest = serde_json::from_str(
+                &std::fs::read_to_string(manifest_path).expect("Pi closure manifest"),
+            )
+            .expect("decode Pi closure manifest");
+            HarnessClosureStore::open(selection_path(&data).parent().expect("closure root"))
+                .expect("closure store")
+                .materialize(
+                    &ClosureCandidate {
+                        manifest,
+                        source_roots: BTreeMap::from([
+                            ("pi-install".to_owned(), pi_install.clone()),
+                            ("runtime".to_owned(), pi_runtime.clone()),
+                        ]),
+                    },
+                    &BTreeSet::new(),
+                )
+                .expect("retain a copy of the Pi closure");
+            join(&data);
+            assert!(
+                tree(&data, second_digest),
+                "the join keeps a retained copy of the withheld digest"
+            );
+        }
+        let stopped = run(&data, &["stop"]);
+        assert_eq!(stopped.code, 0);
+        janitor.active = false;
+    }
+}
+
+/// A launcher starts or restarts into a retained generation only when the generation records the launcher's own
+/// production inputs lock. Another build's generation, with this binary as its launcher and another lock, is
+/// refused before the incumbent stops, and a start finds it refused with no daemon.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_retained_generation_of_another_inputs_lock_is_refused() {
+    use host_runtime::generation::{CurrentProfile, GenerationStore, SourceSpec, StageMeta};
+    use std::collections::BTreeSet;
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let started = run(&data, &["start", "--payload-dir", payload_arg]);
+    janitor.active = true;
+    assert_eq!(
+        started.code, 0,
+        "start failed: {} {}",
+        started.stdout, started.stderr
+    );
+    let first_id = daemon_id(&data);
+    {
+        let _transaction = host_runtime::LifecycleTransactionLock::acquire_exclusive(Some(&data))
+            .expect("lifecycle transaction");
+        let store = GenerationStore::open(Some(&data)).expect("generation store");
+        let mut protected = BTreeSet::new();
+        if let Ok(CurrentProfile::Current(current)) = store.read_current() {
+            protected.insert(current);
+        }
+        store
+            .stage_and_promote(
+                &[SourceSpec {
+                    rel_path: "payload/bin/eidnara-host".to_owned(),
+                    source: PathBuf::from(BIN),
+                    executable: true,
+                    expected_size: None,
+                    expected_sha256: None,
+                }],
+                &StageMeta {
+                    target: "linux-x64-gnu".to_owned(),
+                    release_contract_sha256: daemon::release_contract::release_contract_sha256()
+                        .to_owned(),
+                    inputs_lock_sha256: "b".repeat(64),
+                    source_payload_manifest_sha256: "c".repeat(64),
+                },
+                &protected,
+            )
+            .expect("stage another build's generation");
+    }
+    let restarted = run(&data, &["restart"]);
+    assert_eq!(
+        restarted.code, 1,
+        "restart over another lock's generation: {} {}",
+        restarted.stdout, restarted.stderr
+    );
+    let value = restarted.json();
+    assert_result(
+        &value,
+        "restart",
+        false,
+        "running",
+        "native_payload_invalid",
+    );
+    assert_eq!(effects(&value), (false, false));
+    assert_eq!(daemon_id(&data), first_id, "the incumbent keeps serving");
+    let stopped = run(&data, &["stop"]);
+    assert_eq!(stopped.code, 0);
+    // A closure the store retains and the bare start offers no candidate for: a start that prepared its envelope
+    // first would prune it before the generation check refused the start.
+    let retained = {
+        use host_runtime::harness_closure::{
+            ClosureCandidate, ClosureManifest, ClosureNode, HarnessClosureStore, NodeKind,
+        };
+        use std::collections::BTreeMap;
+        let source = root.path().join("retained-source");
+        std::fs::create_dir_all(source.join("bin")).expect("retained source");
+        std::fs::write(source.join("bin/tool"), b"#retained").expect("retained tool");
+        std::fs::set_permissions(
+            source.join("bin/tool"),
+            std::fs::Permissions::from_mode(0o700),
+        )
+        .expect("retained tool mode");
+        let store =
+            HarnessClosureStore::open(selection_path(&data).parent().expect("closure root"))
+                .expect("closure store");
+        let digest = store
+            .materialize(
+                &ClosureCandidate {
+                    manifest: ClosureManifest {
+                        schema: "eidnara.host-harness-closure/v1".to_owned(),
+                        harness: "opencode".to_owned(),
+                        package: "fixture".to_owned(),
+                        version: "1.0.0".to_owned(),
+                        argument_variant: "run_prompt".to_owned(),
+                        source_roots: vec!["install".to_owned()],
+                        executable: Some("bin/tool".to_owned()),
+                        interpreter: None,
+                        entrypoint: None,
+                        extensions: Vec::new(),
+                        nodes: vec![ClosureNode {
+                            path: "bin/tool".to_owned(),
+                            source_root: "install".to_owned(),
+                            source_path: "bin/tool".to_owned(),
+                            kind: NodeKind::Executable,
+                            mode: 0o700,
+                            size_bytes: 9,
+                            sha256: sha256_hex(b"#retained"),
+                            dependencies: Vec::new(),
+                        }],
+                    },
+                    source_roots: BTreeMap::from([("install".to_owned(), source)]),
+                },
+                &BTreeSet::new(),
+            )
+            .expect("retain a closure")
+            .digest()
+            .to_owned();
+        (store, digest)
+    };
+    let start = run(&data, &["start"]);
+    assert_eq!(start.code, 1, "{} {}", start.stdout, start.stderr);
+    let refused = start.json();
+    assert_result(
+        &refused,
+        "start",
+        false,
+        "stopped",
+        "native_payload_invalid",
+    );
+    assert!(
+        refused["checks"]
+            .as_array()
+            .expect("checks")
+            .iter()
+            .any(|check| check["id"] == "artifact.current_generation"
+                && check["status"] == "fail"
+                && check["reason"] == "native_payload_invalid"),
+        "the refused start reports the failing generation check: {refused}"
+    );
+    janitor.active = false;
+    assert!(
+        retained.0.validate(&retained.1).is_ok(),
+        "a start refused for its generation keeps every retained closure"
+    );
+}
+
+/// Serve refuses a Ready snapshot whose digest this build does not qualify before it publishes, for either harness,
+/// and its log names the harness and the reason ahead of the stable startup error.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn serve_logs_why_it_refuses_an_unqualified_ready_snapshot() {
+    use host_runtime::generation::{CurrentProfile, GenerationStore};
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let started = run(
+        &data,
+        &[
+            "start",
+            "--payload-dir",
+            payload.to_str().expect("payload path"),
+        ],
+    );
+    assert_result(&started.json(), "start", true, "running", "started");
+    let stopped = run(&data, &["stop"]);
+    assert_eq!(stopped.code, 0);
+    janitor.active = false;
+    let store = GenerationStore::open_probe(Some(&data)).expect("store");
+    let Ok(CurrentProfile::Current(digest)) = store.expect("a staged generation").read_current()
+    else {
+        panic!("the start selected no generation");
+    };
+    for harness in ["opencode", "pi"] {
+        let mut envelope =
+            serde_json::json!({"schema": 3, "data_dir": data, "payload_manifest_digest": digest});
+        envelope[harness] =
+            serde_json::json!({"state": "ready", "manifest_sha256": "a".repeat(64)});
+        let served = run_with_envelope(&data, &["serve"], Some(&envelope));
+        assert_eq!(served.code, 1, "{}", served.stderr);
+        assert_eq!(
+            served.stderr,
+            format!(
+                "eidnara-host serve: ready {harness} harness closure refused: descriptor_invalid\n\
+                 eidnara-host serve: ready harness closure failed revalidation\n"
+            )
+        );
+    }
+}
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn credentialed_start_and_restart_refuse_changed_or_merged_credentials() {
@@ -1473,6 +1912,677 @@ fn spawn_failures_name_their_cause_on_stderr() {
         run(&data, &["probe"]).json()["state"],
         "stopped",
         "a spawn failure before fork leaves no daemon"
+    );
+}
+
+/// A daemon that runs under the default data root of a new home directory below `root`: the installed product's
+/// stand-in, which a launch whose `XDG_DATA_HOME` is no absolute path must leave alone. The janitor holds that root.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn daemon_under_home(root: &Path) -> (PathBuf, DaemonJanitor) {
+    require_debug_build();
+    let home = root.join("home");
+    let payload = root.join("payload");
+    write_payload(&payload);
+    let janitor = DaemonJanitor {
+        root: home.join(".local").join("share"),
+        active: true,
+    };
+    let payload_arg = payload.to_str().expect("payload path");
+    let started = run(&janitor.root, &["start", "--payload-dir", payload_arg]);
+    assert_result(&started.json(), "start", true, "running", "started");
+    (home, janitor)
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory() {
+    use support::gateway_process::{GatewayProcess, bind, gateway_command};
+
+    let root = tempfile::tempdir().expect("root");
+    let (home, _janitor) = daemon_under_home(root.path());
+    let launch = |args: &[&str]| {
+        let mut command = gateway_command(Path::new("pinned-data"), args);
+        command.env("HOME", &home).current_dir(root.path());
+        command
+    };
+
+    let mut gateway = GatewayProcess::spawn(launch(&[]));
+    assert_eq!(
+        gateway.exchange(&bind("b-1", "ws-relative")),
+        serde_json::json!({"request_id": "b-1", "refusal": "daemon_unreachable"}),
+        "a gateway given the data root `pinned-data` answered through the daemon under the home directory"
+    );
+    let (status, left, log) = gateway.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()), "{log}");
+    assert_eq!(
+        log.lines().next(),
+        Some(
+            r#"eidnara-host gateway: no data directory (XDG_DATA_HOME="pinned-data" is not an absolute path), so Bind answers daemon_unreachable"#
+        )
+    );
+
+    let statement = support::gateway_process::put("ws-relative", "name", "summary");
+    let seeded = launch(&["--seed", &statement]).output().expect("seeding");
+    assert_eq!(seeded.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&seeded.stderr),
+        "eidnara-host gateway: no data directory\n"
+    );
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_daemon_running() {
+    use std::os::unix::ffi::OsStrExt as _;
+
+    let root = tempfile::tempdir().expect("root");
+    let (home, janitor) = daemon_under_home(root.path());
+    let incumbent = daemon_id(&janitor.root);
+    let cwd = root.path().join("cwd");
+    std::fs::create_dir(&cwd).expect("working directory");
+
+    for (value, quoted) in [
+        (&b"pinned-data"[..], r#""pinned-data""#),
+        (b"", r#""""#),
+        // Not UTF-8, so a read as UTF-8 would take it for absent; its line break stays escaped.
+        (b"pinned\n\xff", r#""pinned\n\xFF""#),
+    ] {
+        let launch = |args: &[&str]| {
+            Command::new(BIN)
+                .args(args)
+                .env_clear()
+                .env("XDG_DATA_HOME", std::ffi::OsStr::from_bytes(value))
+                .env("HOME", &home)
+                .current_dir(&cwd)
+                .output()
+                .expect("eidnara-host runs")
+        };
+        for command in ["status", "probe", "start", "restart", "stop"] {
+            let out = launch(&[command]);
+            assert_eq!(out.status.code(), Some(1), "{command} {quoted}: {out:?}");
+            let answer: Value = serde_json::from_slice(&out.stdout).expect("one result line");
+            let answered = if command == "probe" {
+                "status"
+            } else {
+                command
+            };
+            assert_result(&answer, answered, false, "unavailable", "no_data_dir");
+            assert_eq!(answer["remediation"], "set_data_directory");
+            if command == "restart" {
+                assert_eq!(effects(&answer), (false, false));
+            }
+            assert_eq!(
+                String::from_utf8_lossy(&out.stderr),
+                format!("eidnara-host: XDG_DATA_HOME={quoted} is not an absolute path\n"),
+                "{command}"
+            );
+        }
+        // A value that is set and not absolute is refused in the resolution's own words, as for the commands above.
+        let refused = format!("XDG_DATA_HOME={quoted} is not an absolute path");
+        for (args, refusal) in [
+            (
+                &["search", "status"][..],
+                format!("eidnara-host: search search.lifecycle.status: {refused}\n"),
+            ),
+            (
+                &["install-search-admission", "manifest", "campaign"],
+                format!("eidnara-host: search admission not installed: {refused}\n"),
+            ),
+        ] {
+            let out = launch(args);
+            assert_eq!(out.status.code(), Some(1), "{args:?} {quoted}: {out:?}");
+            assert!(out.stdout.is_empty(), "{args:?} {quoted}: {out:?}");
+            assert_eq!(String::from_utf8_lossy(&out.stderr), refusal, "{quoted}");
+        }
+    }
+
+    // The control: with the variable absent, the home directory alone leads to that daemon.
+    let observed = Command::new(BIN)
+        .arg("status")
+        .env_clear()
+        .env("HOME", &home)
+        .output()
+        .expect("eidnara-host runs");
+    let observed: Value = serde_json::from_slice(&observed.stdout).expect("one result line");
+    assert_result(&observed, "status", true, "running", "healthy");
+    assert_eq!(
+        daemon_id(&janitor.root),
+        incumbent,
+        "the daemon was replaced"
+    );
+    let made = std::fs::read_dir(&cwd).expect("working directory").count();
+    assert_eq!(made, 0, "a refused launch wrote in its working directory");
+}
+
+/// The closed words cannot say which directory a root was refused for, so standard error must.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_refused_data_root_is_named_on_stderr_beside_its_closed_words() {
+    let root = tempfile::tempdir().expect("root");
+    let link = root.path().join("link");
+    std::os::unix::fs::symlink(root.path(), &link).expect("a link to the root");
+
+    let out = run(&link, &["status"]);
+    assert_eq!(out.code, 1);
+    assert_result(
+        &out.json(),
+        "status",
+        false,
+        "unavailable",
+        "data_dir_insecure",
+    );
+    assert!(
+        out.stderr.starts_with("eidnara-host: ")
+            && out.stderr.contains(link.to_str().expect("link path")),
+        "standard error names no directory: {:?}",
+        out.stderr
+    );
+
+    let rootless = Command::new(BIN)
+        .arg("status")
+        .env_clear()
+        .env("HOME", "relative-home")
+        .output()
+        .expect("eidnara-host runs");
+    let answer: Value = serde_json::from_slice(&rootless.stdout).expect("one result line");
+    assert_result(&answer, "status", false, "unavailable", "no_data_dir");
+    assert_eq!(
+        String::from_utf8_lossy(&rootless.stderr),
+        "eidnara-host: no data directory: set XDG_DATA_HOME or HOME to an absolute path\n"
+    );
+
+    let (reader, writer) = std::io::pipe().expect("a pipe");
+    drop(reader);
+    let unread = Command::new(BIN)
+        .arg("status")
+        .env_clear()
+        .env("XDG_DATA_HOME", &link)
+        .stderr(writer)
+        .output()
+        .expect("eidnara-host runs");
+    assert_eq!(
+        String::from_utf8_lossy(&unread.stdout),
+        out.stdout,
+        "a closed standard error cost the command its result"
+    );
+
+    // A root that cannot be made and a lock that another command holds keep their closed words and gain their line.
+    // The superuser makes a directory below one of mode 0500, so there is no unmade data root to provoke.
+    if !rustix::process::geteuid().is_root() {
+        let sealed = root.path().join("sealed");
+        std::fs::create_dir(&sealed).expect("a directory");
+        std::fs::set_permissions(&sealed, std::fs::Permissions::from_mode(0o500))
+            .expect("mode 0500");
+        let unmade = sealed.join("data");
+        let out = run(&unmade, &["stop"]);
+        assert_eq!(out.code, 1);
+        assert_result(&out.json(), "stop", false, "wedged", "internal_error");
+        assert!(
+            out.stderr.starts_with("eidnara-host: ")
+                && out.stderr.contains(unmade.to_str().expect("root path")),
+            "standard error names no root: {:?}",
+            out.stderr
+        );
+    }
+
+    let held = root.path().join("held");
+    std::fs::create_dir(&held).expect("data root");
+    let _lock = host_runtime::LifecycleTransactionLock::acquire_exclusive(Some(&held))
+        .expect("the lifecycle lock");
+    let out = run(&held, &["stop"]);
+    assert_eq!(out.code, 1);
+    assert_result(&out.json(), "stop", false, "stopped", "lifecycle_busy");
+    assert_eq!(
+        out.stderr,
+        "eidnara-host: another eidnara-host instance holds the lock\n"
+    );
+}
+
+/// A standard error that is full and that nobody reads costs a command neither its result nor its exit. `stop` maps
+/// this error with the lifecycle lock held, so a command that waited for the reader would keep every other one out.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
+    use rustix::fs::{OFlags, fcntl_setfl};
+
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    std::fs::create_dir(&data).expect("data root");
+    std::os::unix::fs::symlink(root.path(), data.join("eidnara")).expect("a linked managed tree");
+    let read = run(&data, &["stop"]);
+    assert_result(&read.json(), "stop", false, "wedged", "wedged");
+    assert!(read.stderr.starts_with("eidnara-host: "), "{}", read.stderr);
+    assert!(coordination_dir(&data).join("transaction.lock").exists());
+
+    let (_unread, mut writer) = std::io::pipe().expect("a pipe");
+    fcntl_setfl(&writer, OFlags::NONBLOCK).expect("a writer that does not wait");
+    while writer.write(&[b'.'; 4096]).is_ok() {}
+    fcntl_setfl(&writer, OFlags::empty()).expect("a writer that waits");
+    let mut child = Command::new(BIN)
+        .arg("stop")
+        .env_clear()
+        .env("XDG_DATA_HOME", &data)
+        .stdout(Stdio::piped())
+        .stderr(writer)
+        .spawn()
+        .expect("eidnara-host spawns");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while child.try_wait().expect("the command's status").is_none() {
+        if Instant::now() >= deadline {
+            child.kill().expect("the command ends");
+            child.wait().expect("the command is reaped");
+            panic!("the command waited for a reader of its standard error");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let out = child.wait_with_output().expect("standard output");
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(String::from_utf8_lossy(&out.stdout), read.stdout);
+}
+
+/// A path of `bytes` bytes below `root`, which is not created.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn data_root_of(root: &Path, bytes: usize) -> PathBuf {
+    let base = root.join("d");
+    let base = base.to_str().expect("a UTF-8 temporary path");
+    assert!(
+        base.len() <= bytes,
+        "the temporary directory leaves no room for a data root of {bytes} bytes: {base}"
+    );
+    PathBuf::from(format!("{base}{}", "x".repeat(bytes - base.len())))
+}
+
+/// `serve` under `root` with the startup envelope of a launcher that selected the generation `digest`.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn serve(root: &Path, digest: &str) -> CliOutput {
+    let envelope =
+        serde_json::json!({"schema": 3, "data_dir": root, "payload_manifest_digest": digest});
+    run_with_envelope(root, &["serve"], Some(&envelope))
+}
+
+/// The daemon binds its setup socket at `<data root>/eidnara/run/setup.sock`, 23 bytes past the data root, and a Unix
+/// socket address holds a path of at most 107 bytes: 84 bytes are the most a data root may take. Under one of 85 every
+/// command that resolves the root says so at once and leaves nothing behind. The daemon of the next test runs at 84.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_data_root_too_long_for_the_setup_socket_is_refused_before_anything_is_written() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let too_long = data_root_of(root.path(), 85);
+    let cause = format!(
+        "data directory {too_long:?} is 85 bytes long; the daemon's setup socket allows at most 84 bytes\n"
+    );
+
+    for args in [
+        &["start", "--payload-dir", payload_arg][..],
+        &["restart", "--payload-dir", payload_arg],
+        &["status"],
+        &["stop"],
+    ] {
+        let asked = Instant::now();
+        let refused = run(&too_long, args);
+        let took = asked.elapsed();
+        assert!(took < Duration::from_secs(1), "{args:?} took {took:?}");
+        assert_eq!(refused.code, 1, "{args:?}");
+        let answer = refused.json();
+        assert_result(&answer, args[0], false, "unavailable", "data_dir_too_long");
+        assert_eq!(answer["remediation"], "set_data_directory");
+        if args[0] == "restart" {
+            assert_eq!(effects(&answer), (false, false));
+        }
+        assert_eq!(refused.stderr, format!("eidnara-host: {cause}"), "{args:?}");
+    }
+
+    // A caller that keeps its end of standard input open gets the same answer: no launcher envelope is waited for.
+    for command in ["start", "restart"] {
+        let asked = Instant::now();
+        let mut child = Command::new(BIN)
+            .arg(command)
+            .env_clear()
+            .env("XDG_DATA_HOME", &too_long)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("eidnara-host spawns");
+        let held = child.stdin.take();
+        let output = child.wait_with_output().expect("eidnara-host exits");
+        let took = asked.elapsed();
+        drop(held);
+        assert!(took < Duration::from_secs(1), "{command} took {took:?}");
+        assert_eq!(output.status.code(), Some(1), "{command}");
+        let answer: Value = serde_json::from_slice(&output.stdout).expect("one result line");
+        assert_result(&answer, command, false, "unavailable", "data_dir_too_long");
+        assert_eq!(answer["remediation"], "set_data_directory");
+    }
+
+    let served = serve(&too_long, &"a".repeat(64));
+    assert_eq!(served.code, 1);
+    assert_eq!(
+        served.stderr,
+        format!("eidnara-host serve: {cause}eidnara-host serve: generation store probe failed\n")
+    );
+    let statement = support::gateway_process::put("ws-long", "name", "summary");
+    for (args, told) in [
+        (
+            &["gateway", "--seed", &statement][..],
+            "eidnara-host gateway",
+        ),
+        (
+            &["search", "status"],
+            "eidnara-host: search search.lifecycle.status",
+        ),
+        (
+            &["install-search-admission", "m", "c"],
+            "eidnara-host: search admission not installed",
+        ),
+    ] {
+        let refused = run(&too_long, args);
+        assert_eq!(refused.code, 1, "{args:?}");
+        assert_eq!(refused.stderr, format!("{told}: {cause}"));
+    }
+
+    // The default root is 13 bytes past the home directory, so a home directory of 71 bytes is the longest that serves.
+    let home = data_root_of(root.path(), 72);
+    let refused = Command::new(BIN)
+        .arg("status")
+        .env_clear()
+        .env("HOME", &home)
+        .output()
+        .expect("eidnara-host runs");
+    let answer: Value = serde_json::from_slice(&refused.stdout).expect("one result line");
+    assert_result(&answer, "status", false, "unavailable", "data_dir_too_long");
+    assert_eq!(refused.status.code(), Some(1));
+    let default_root = home.join(".local/share");
+    assert_eq!(
+        String::from_utf8_lossy(&refused.stderr),
+        format!(
+            "eidnara-host: data directory {default_root:?} is 85 bytes long; the daemon's setup socket allows at most 84 bytes\n"
+        )
+    );
+    assert!(
+        !too_long.exists() && !home.exists(),
+        "a refused data root was created"
+    );
+}
+
+/// The answer a data root gets that the rule of owner, mode and link refuses at `directory`.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn assert_insecure_root(refused: &CliOutput, command: &str, directory: &Path) {
+    assert_eq!(refused.code, 1, "{command}: {}", refused.stdout);
+    let answer = refused.json();
+    assert_result(&answer, command, false, "unavailable", "data_dir_insecure");
+    assert_eq!(answer["remediation"], "secure_data_directory");
+    if command == "restart" {
+        assert_eq!(effects(&answer), (false, false));
+    }
+    let named = format!(" at {}: ", directory.display());
+    assert!(
+        refused.stderr.contains(&named),
+        "{command} names no refused directory: {:?}",
+        refused.stderr
+    );
+}
+
+/// A directory that its group may write, until the value is dropped: ahead of a janitor declared before it, whose `stop`
+/// would be refused under that directory.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+struct GroupWrites<'a>(&'a Path);
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+impl<'a> GroupWrites<'a> {
+    fn start(directory: &'a Path) -> Self {
+        let mode = std::fs::Permissions::from_mode(0o775);
+        std::fs::set_permissions(directory, mode).expect("the directory's mode");
+        Self(directory)
+    }
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+impl Drop for GroupWrites<'_> {
+    fn drop(&mut self) {
+        let _ = std::fs::set_permissions(self.0, std::fs::Permissions::from_mode(0o700));
+    }
+}
+
+/// A daemon under the longest data root there is. A second `serve` loses the instance lock to it and leaves the
+/// runtime's own error in the log. While the root's parent is writable by its group, every command answers the refused
+/// root, not the daemon; with the mode put back, the daemon is reached again, also by a gateway that started meanwhile.
+/// Behind its stop a `serve` that finds the socket's name taken ends the runtime by another error, and leaves that one too.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_root() {
+    use host_runtime::generation::{CurrentProfile, GenerationStore};
+    use support::gateway_process::{GatewayProcess, bind, handle_of};
+
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let data = data_root_of(root.path(), 84);
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let started = run(&data, &["start", "--payload-dir", payload_arg]);
+    assert_result(&started.json(), "start", true, "running", "started");
+    let incumbent = daemon_id(&data);
+    let separated = run(&data.join(""), &["status"]);
+    assert_result(&separated.json(), "status", true, "running", "healthy");
+
+    let store = GenerationStore::open_probe(Some(&data)).expect("store");
+    let Ok(CurrentProfile::Current(digest)) = store.expect("a staged generation").read_current()
+    else {
+        panic!("the start selected no generation");
+    };
+    let second = serve(&data, &digest);
+    assert_eq!(second.code, 1);
+    assert_eq!(
+        second.stderr,
+        "eidnara-host serve: instance startup failed: another eidnara-host instance holds the lock\n\
+         eidnara-host serve: host runtime exited with an error\n"
+    );
+
+    let group_writes = GroupWrites::start(root.path());
+    for command in ["status", "stop", "start", "restart"] {
+        assert_insecure_root(&run(&data, &[command]), command, root.path());
+    }
+    let mut gateway = GatewayProcess::start(&data, &[]);
+    assert_eq!(
+        gateway.exchange(&bind("b-1", "ws-refused")),
+        serde_json::json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+    );
+    drop(group_writes);
+    handle_of(&gateway.exchange(&bind("b-2", "ws-refused")), "b-2");
+    let (status, _, log) = gateway.finish();
+    assert_eq!(status, 0, "{log}");
+    // The gateway started while the root's parent was refused, so the first line of its log names that directory.
+    let notice = format!(
+        "eidnara-host gateway: refused data directory (refusing insecure managed directory ancestor at {}: \
+         wrong type, owner, mode, or link count), so Bind answers daemon_unreachable",
+        root.path().display()
+    );
+    assert_eq!(log.lines().next(), Some(&*notice), "{log}");
+    assert_eq!(daemon_id(&data), incumbent, "the daemon was replaced");
+    let stopped = run(&data, &["stop"]);
+    assert_result(&stopped.json(), "stop", true, "stopped", "stopped");
+    janitor.active = false;
+
+    // An end of the runtime that is no instance error: a directory holds the socket's name, so the bind is refused.
+    // A log that kept the instance's errors alone would hold the static reason and nothing ahead of it.
+    std::fs::create_dir(data.join("eidnara/run/setup.sock"))
+        .expect("an occupant of the socket's name");
+    let third = serve(&data, &digest);
+    assert_eq!(third.code, 1);
+    assert_eq!(
+        third.stderr,
+        "eidnara-host serve: host I/O failure: refusing insecure setup socket occupant\n\
+         eidnara-host serve: host runtime exited with an error\n"
+    );
+}
+
+/// A data root its group may write is refused with words of its own, and nothing is written there. Insecure evidence
+/// beneath the root, a root spelled with `..` and a root that is not UTF-8 keep their words; standard error names the
+/// path that each was refused for.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
+    use std::os::unix::ffi::OsStrExt as _;
+
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let start = ["start", "--payload-dir", payload.to_str().expect("payload")];
+    let make = |path: &Path, mode| {
+        std::fs::create_dir(path).expect("directory");
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("its mode");
+    };
+
+    let shared = root.path().join("shared");
+    make(&shared, 0o775);
+    assert_insecure_root(&run(&shared, &start), "start", &shared);
+    assert_insecure_root(&run(&shared, &["status"]), "status", &shared);
+    let left = std::fs::read_dir(&shared).expect("data root").count();
+    assert_eq!(left, 0, "a refused data root was written to");
+
+    let beneath = root.path().join("beneath");
+    let lifecycle = beneath.join("eidnara").join("lifecycle");
+    make(&beneath, 0o700);
+    make(&beneath.join("eidnara"), 0o700);
+    make(&lifecycle, 0o755);
+    let dotted = beneath.join("..").join("dotted");
+    let bytes = [root.path().as_os_str().as_bytes(), b"/d\xff"].concat();
+    let not_utf8 = PathBuf::from(std::ffi::OsStr::from_bytes(&bytes));
+    for (data, state, reason, cause) in [
+        (
+            &beneath,
+            "wedged",
+            "wedged",
+            format!(" at {}: ", lifecycle.display()),
+        ),
+        (
+            &dotted,
+            "wedged",
+            "wedged",
+            format!(" at {}", dotted.display()),
+        ),
+        (
+            &not_utf8,
+            "stopped",
+            "internal_error",
+            format!("{not_utf8:?}: path contains invalid UTF-8 characters"),
+        ),
+    ] {
+        let failed = run(data, &start);
+        assert_eq!(failed.code, 1);
+        assert_result(&failed.json(), "start", false, state, reason);
+        assert!(failed.stderr.contains(&cause), "{:?}", failed.stderr);
+    }
+}
+
+/// A caller that keeps its end of standard input open is refused an insecure data root as a caller that hands the
+/// command no input is: `start` and `restart` wait for no launcher envelope and answer the root's reason and
+/// remediation, with the directory in the one line of standard error. A command that looks at the root only behind
+/// the envelope answers `internal_error` after the five seconds it waits for one.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_once() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let shared = root.path().join("shared");
+    std::fs::create_dir(&shared).expect("directory");
+    std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o775)).expect("its mode");
+
+    for command in ["start", "restart"] {
+        let asked = Instant::now();
+        let mut child = Command::new(BIN)
+            .arg(command)
+            .env_clear()
+            .env("XDG_DATA_HOME", &shared)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("eidnara-host spawns");
+        let held = child.stdin.take();
+        let output = child.wait_with_output().expect("eidnara-host exits");
+        let took = asked.elapsed();
+        drop(held);
+        let refused = CliOutput {
+            code: output.status.code().expect("an exit code"),
+            stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
+            stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
+        };
+        assert_insecure_root(&refused, command, &shared);
+        assert_eq!(refused.stderr.lines().count(), 1, "{:?}", refused.stderr);
+        // An envelope is waited for five seconds, so half a second less tells the two answers apart under any load.
+        assert!(
+            took < Duration::from_millis(4500),
+            "{command} took {took:?}"
+        );
+    }
+    let left = std::fs::read_dir(&shared).expect("data root").count();
+    assert_eq!(left, 0, "a refused data root was written to");
+}
+
+/// The seeding mode refuses a data root that the rule of owner, mode and link refuses, and names the directory: a
+/// root with a group's write bit, with and without the seeding marker in its managed directory, and a link to a
+/// marked root. A seeding mode that takes no look at the root says of the first that the marker is absent and of the
+/// other two that the publication is foreign. Nothing is written under any of them.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn the_seeding_mode_refuses_an_insecure_data_root_and_names_it() {
+    let root = tempfile::tempdir().expect("root");
+    let mark = |data: &Path| {
+        std::fs::create_dir_all(data.join("eidnara")).expect("managed directory");
+        std::fs::write(data.join("eidnara/portable-seeding.marker"), b"").expect("marker");
+    };
+    let widen = |data: &Path| {
+        std::fs::set_permissions(data, std::fs::Permissions::from_mode(0o775)).expect("its mode");
+    };
+    let unmarked = root.path().join("unmarked");
+    std::fs::create_dir(&unmarked).expect("directory");
+    widen(&unmarked);
+    let marked = root.path().join("marked");
+    mark(&marked);
+    widen(&marked);
+    let target = root.path().join("target");
+    mark(&target);
+    let link = root.path().join("link");
+    std::os::unix::fs::symlink(&target, &link).expect("link");
+
+    let statement = support::gateway_process::put("ws-insecure", "name", "summary");
+    for data in [&unmarked, &marked, &link] {
+        let refused = run(data, &["gateway", "--seed", &statement]);
+        assert_eq!(refused.code, 1, "{}", data.display());
+        assert_eq!(refused.stdout, "", "{}", data.display());
+        let named = format!(" at {}: ", data.display());
+        assert!(
+            refused
+                .stderr
+                .starts_with("eidnara-host gateway: refusing insecure ")
+                && refused.stderr.contains(&named)
+                && refused.stderr.lines().count() == 1,
+            "{}: {:?}",
+            data.display(),
+            refused.stderr
+        );
+    }
+    let entries = |path: &Path| std::fs::read_dir(path).expect("a directory").count();
+    assert_eq!(
+        [
+            &unmarked,
+            &marked,
+            &marked.join("eidnara"),
+            &target.join("eidnara")
+        ]
+        .map(|path| entries(path)),
+        [0, 1, 1, 1]
     );
 }
 

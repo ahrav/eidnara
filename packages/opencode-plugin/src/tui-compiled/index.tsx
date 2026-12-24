@@ -25,6 +25,7 @@ import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../shared/with-timeout";
 import { compactionOffSidebarRows, nativeCompactionContextLabel } from "./compaction-off";
 import { startNotificationSocket, stopNotificationSocket } from "./data/notification-socket";
 import { closeRpc, getRpcGeneration, hasLiveEndpoint, initRpcClient, loadStatusDetail, loadToastDurationMs } from "./data/session-rpc";
+import { ResultDialog } from "./result-dialog";
 import { createSidebarContentSlot, kickRecompProgressRefresh, refreshSidebarSnapshot } from "./slots/sidebar-content";
 const DEFAULT_TOAST_DURATION_MS = 5000;
 let unifiedToastDurationMs = DEFAULT_TOAST_DURATION_MS;
@@ -1163,10 +1164,10 @@ async function showStatusDialog(api, targetSessionId = getSessionId(api)) {
 }
 function showResultDialog(api, title, message) {
   return new Promise(resolve => {
-    api.ui.dialog.replace(() => _$createComponent(api.ui.DialogAlert, {
+    api.ui.dialog.replace(() => _$createComponent(ResultDialog, {
+      api: api,
       title: title,
-      message: message,
-      onConfirm: () => {}
+      message: message
     }), () => resolve(true));
   });
 }

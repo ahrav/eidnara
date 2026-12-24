@@ -30,7 +30,7 @@ import {
     getPiUserExtensionsPath,
     hasPiAgentDir,
 } from "./paths";
-import { detectPiBinary, getPiVersion, isEidnaraPiPackageEntry } from "./pi-helpers";
+import { detectPiBinary, eidnaraPiPackageEntry, getPiVersion } from "./pi-helpers";
 import { standaloneVersion } from "./semver";
 
 /** Pi-named aliases of the shared history_summarizer-dump shapes. */
@@ -601,7 +601,7 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<PiDiagnos
     const loaded = loadPiConfigUnlessBlocking(cwd);
     const logFile = statLogFile(getEidnaraLogPath("pi"));
     const otherPiExtensions = packages
-        .filter((entry) => agentDir === null || !isEidnaraPiPackageEntry(entry, agentDir))
+        .filter((entry) => agentDir === null || eidnaraPiPackageEntry(entry, agentDir) === null)
         .map(describePackageEntry);
     const discovery: PiSessionDiscovery =
         agentDir === null
@@ -629,7 +629,7 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<PiDiagnos
                 : {}),
             hasEidnaraPackage:
                 agentDir !== null &&
-                packages.some((entry) => isEidnaraPiPackageEntry(entry, agentDir)),
+                packages.some((entry) => eidnaraPiPackageEntry(entry, agentDir)?.state === "loads"),
             packages: sanitizeValue(packages) as unknown[],
         },
         configPaths: {

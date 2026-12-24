@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import os, { tmpdir } from "node:os";
 import { join } from "node:path";
+import { OMP_UNSUPPORTED } from "../lib/omp-helpers";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
 import { EXPLICIT_CONNECTION_STORAGE, observeDaemonStorage } from "./daemon";
 import { runDoctor } from "./doctor-omp";
@@ -74,40 +75,26 @@ afterEach(() => {
 });
 
 describe("OMP doctor", () => {
-    it("prints a running daemon's storage check and exits 1 when it fails", async () => {
+    it("prints a running daemon's storage check", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-"));
         roots.push(root);
         const agentDir = join(root, ".omp", "agent");
-        const pluginDir = join(root, "plugin");
         mkdirSync(agentDir, { recursive: true });
-        mkdirSync(pluginDir, { recursive: true });
         mkdirSync(join(root, ".config", "eidnara"), { recursive: true });
-        writeFileSync(
-            join(pluginDir, "package.json"),
-            JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
-        );
         const userConfig = join(root, ".config", "eidnara", "eidnara.jsonc");
         writeFileSync(userConfig, FOLDING_USER_TIER);
         process.env.HOME = root;
         process.env.PI_CODING_AGENT_DIR = agentDir;
         process.env.XDG_CONFIG_HOME = join(root, ".config");
         process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        const run = async (daemon: unknown, force = false) => {
+        const run = async (daemon: unknown) => {
             const prompts = new MockPrompts();
             let reads = 0;
             const code = await runDoctor({
                 cwd: root,
                 prompts,
-                force,
                 deps: {
                     detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                    getOmpVersion: () => "17.1.7",
-                    listOmpPlugins: () => [
-                        { name: "@eidnara/pi", version: "0.33.0", enabled: true, path: pluginDir },
-                    ],
-                    getOmpSetting: ((_path: string, key: string) =>
-                        key === "compaction.enabled" ? false : "off") as never,
-                    runOmpCommand: () => ({ ok: true, stdout: `${agentDir}/./`, stderr: "" }),
                 },
                 daemonStorage: observeDaemonStorage(async () => {
                     reads += 1;
@@ -132,11 +119,10 @@ describe("OMP doctor", () => {
         const stopped = await run({ state: "stopped", checks: [] });
         const healthy = await run(storage("pass", "healthy", null));
         const failing = await run(storage("fail", "storage_unavailable", "inspect_storage"));
-        const forced = await run(storage("fail", "storage_unavailable", "inspect_storage"), true);
 
-        expect(stopped.code).toBe(0);
+        expect(stopped.code).toBe(1);
         expect(stopped.output).not.toContain("Daemon check");
-        expect(healthy.code).toBe(0);
+        expect(healthy.code).toBe(1);
         expect(healthy.output).toContain(
             "success:PASS Daemon check readiness.storage: pass (healthy)",
         );
@@ -144,11 +130,7 @@ describe("OMP doctor", () => {
         expect(passes(healthy.summary)).toBe(passes(stopped.summary) + 1);
         expect(failing.code).toBe(1);
         expect(failing.output).toContain(failingLine);
-        expect(failing.summary).toEndWith("FAIL 1");
-        expect(forced.code).toBe(1);
-        expect(forced.reads).toBe(1);
-        expect(forced.output).toContain(failingLine);
-        expect(forced.output).not.toContain("re-checking");
+        expect(failing.summary).toEndWith("FAIL 2");
 
         writeFileSync(
             userConfig,
@@ -160,53 +142,45 @@ describe("OMP doctor", () => {
         const explicit = await run(storage("fail", "storage_unavailable", "inspect_storage"));
         expect(explicit.reads).toBe(0);
         expect(explicit.output).toContain(`info:INFO ${EXPLICIT_CONNECTION_STORAGE.message}`);
-        expect(explicit.code).toBe(0);
+        expect(explicit.code).toBe(1);
     });
 
-    it("accepts a healthy OMP installation", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-"));
-        roots.push(root);
-        const agentDir = join(root, ".omp", "agent");
-        const pluginDir = join(root, "plugin");
-        const configDir = join(root, ".config", "eidnara");
-        mkdirSync(agentDir, { recursive: true });
-        mkdirSync(pluginDir, { recursive: true });
-        mkdirSync(configDir, { recursive: true });
-        writeFileSync(
-            join(pluginDir, "package.json"),
-            JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
-        );
-        writeFileSync(join(configDir, "eidnara.jsonc"), FOLDING_USER_TIER);
-        process.env.HOME = root;
-        process.env.PI_CODING_AGENT_DIR = agentDir;
-        process.env.XDG_CONFIG_HOME = join(root, ".config");
-        process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        const prompts = new MockPrompts();
+    it.if(process.platform !== "win32")(
+        "says that OMP is not supported and names the two commands without starting omp",
+        async () => {
+            const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-"));
+            roots.push(root);
+            const configDir = join(root, ".config", "eidnara");
+            mkdirSync(configDir, { recursive: true });
+            writeFileSync(join(configDir, "eidnara.jsonc"), FOLDING_USER_TIER);
+            const starts = join(root, "starts.log");
+            const omp = join(root, "omp");
+            writeFileSync(omp, `#!/bin/sh\necho "$*" >> "${starts}"\n`, { mode: 0o755 });
+            process.env.HOME = root;
+            process.env.PI_CODING_AGENT_DIR = join(root, ".omp", "agent");
+            process.env.XDG_CONFIG_HOME = join(root, ".config");
+            process.env.XDG_DATA_HOME = join(root, ".local", "share");
+            const prompts = new MockPrompts();
 
-        const code = await runDoctor({
-            cwd: root,
-            prompts,
-            deps: {
-                detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7",
-                listOmpPlugins: () => [
-                    {
-                        name: "@eidnara/pi",
-                        version: "0.33.0",
-                        enabled: true,
-                        path: pluginDir,
-                    },
-                ],
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? false : "off") as never,
-                runOmpCommand: () => ({ ok: true, stdout: `${agentDir}/./`, stderr: "" }),
-            },
-        });
+            const code = await runDoctor({
+                cwd: root,
+                prompts,
+                deps: { detectOmpBinary: () => ({ path: omp, source: "path" }) },
+            });
 
-        expect(code).toBe(0);
-        expect(prompts.messages.join("\n")).toContain("OMP 17.1.7 detected");
-        expect(prompts.messages.join("\n")).toContain("FAIL 0");
-    });
+            expect(code).toBe(1);
+            const output = prompts.messages.join("\n");
+            expect(output).toContain(`success:PASS OMP found at ${omp}`);
+            expect(output).toContain(`error:FAIL ${OMP_UNSUPPORTED}`);
+            expect(output).toContain("omp config set compaction.enabled true");
+            expect(output).toContain("omp config set memory.backend <backend>");
+            expect(output).toContain("FAIL 1");
+            expect(existsSync(starts)).toBe(false);
+            // The launcher does record a start, so its silence above says that there was none.
+            execFileSync(omp, ["config", "get", "memory.backend"]);
+            expect(readFileSync(starts, "utf-8")).toBe("config get memory.backend\n");
+        },
+    );
 
     it.if(process.platform !== "win32")(
         "reports a FIFO user config as a load warning instead of blocking",
@@ -230,13 +204,6 @@ describe("OMP doctor", () => {
                 prompts,
                 deps: {
                     detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                    getOmpVersion: () => "17.1.7",
-                    listOmpPlugins: () => [
-                        { name: "@eidnara/pi", version: "0.33.0", enabled: true, path: root },
-                    ],
-                    getOmpSetting: ((_path: string, key: string) =>
-                        key === "compaction.enabled" ? false : "off") as never,
-                    runOmpCommand: () => ({ ok: true, stdout: `${agentDir}/./`, stderr: "" }),
                 },
             });
 
@@ -276,17 +243,6 @@ describe("OMP doctor", () => {
                     prompts,
                     deps: {
                         detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                        getOmpVersion: () => "17.1.7",
-                        listOmpPlugins: () => [
-                            { name: "@eidnara/pi", version: "0.33.0", enabled: true, path: root },
-                        ],
-                        getOmpSetting: ((_path: string, key: string) =>
-                            key === "compaction.enabled" ? false : "off") as never,
-                        runOmpCommand: () => ({
-                            ok: true,
-                            stdout: "/somewhere/.omp/agent",
-                            stderr: "",
-                        }),
                     },
                 });
             } finally {
@@ -296,12 +252,9 @@ describe("OMP doctor", () => {
 
             expect(code).toBe(1);
             const output = prompts.messages.join("\n");
-            expect(output).toContain("OMP 17.1.7 detected");
-            expect(output).toContain(
-                "Could not verify OMP active agent directory: no home directory",
-            );
+            expect(output).toContain("OMP found at /fake/omp");
             expect(output).toContain("FAIL OMP user-level paths are unavailable");
-            expect(output).toContain("FAIL 2");
+            expect(output).toContain("FAIL 3");
             expect(existsSync(join(root, ".omp"))).toBe(false);
         },
     );
@@ -328,13 +281,6 @@ describe("OMP doctor", () => {
             prompts,
             deps: {
                 detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7",
-                listOmpPlugins: () => [
-                    { name: "@eidnara/pi", version: "0.33.0", enabled: true, path: root },
-                ],
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? false : "off") as never,
-                runOmpCommand: () => ({ ok: true, stdout: `${agentDir}/./`, stderr: "" }),
             },
         });
 
@@ -342,120 +288,6 @@ describe("OMP doctor", () => {
         expect(prompts.messages.join("\n")).toContain(
             `FAIL Pi-compatible runtime log ${logDir} exists but could not be read: not a regular file`,
         );
-    });
-
-    it("repairs a missing config when it is the only health finding", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-config-only-"));
-        roots.push(root);
-        const agentDir = join(root, ".omp", "agent");
-        const pluginDir = join(root, "plugin");
-        mkdirSync(agentDir, { recursive: true });
-        mkdirSync(pluginDir, { recursive: true });
-        writeFileSync(
-            join(pluginDir, "package.json"),
-            JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
-        );
-        process.env.HOME = root;
-        process.env.PI_CODING_AGENT_DIR = agentDir;
-        process.env.XDG_CONFIG_HOME = join(root, ".config");
-        process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        const prompts = new MockPrompts();
-
-        const code = await runDoctor({
-            cwd: root,
-            force: true,
-            prompts,
-            deps: {
-                detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7",
-                listOmpPlugins: () => [
-                    {
-                        name: "@eidnara/pi",
-                        version: "0.35.1",
-                        enabled: true,
-                        path: pluginDir,
-                    },
-                ],
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? false : "off") as never,
-                runOmpCommand: () => ({ ok: true, stdout: agentDir, stderr: "" }),
-            },
-        });
-
-        expect(code).toBe(0);
-        expect(existsSync(join(root, ".config", "eidnara", "eidnara.jsonc"))).toBe(true);
-        expect(prompts.messages.join("\n")).toContain("Wrote default Eidnara config");
-    });
-
-    it("writes an independent default config even when OMP is missing", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-no-bin-"));
-        roots.push(root);
-        process.env.HOME = root;
-        process.env.XDG_CONFIG_HOME = join(root, ".config");
-        process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        delete process.env.PI_CODING_AGENT_DIR;
-        const prompts = new MockPrompts();
-
-        const code = await runDoctor({
-            cwd: root,
-            force: true,
-            prompts,
-            deps: { detectOmpBinary: () => null },
-        });
-
-        expect(code).toBe(1);
-        expect(existsSync(join(root, ".config", "eidnara", "eidnara.jsonc"))).toBe(true);
-        expect(prompts.messages.join("\n")).toContain("Wrote default Eidnara config");
-    });
-
-    it("does not repair global settings through a project config override", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-project-"));
-        roots.push(root);
-        const agentDir = join(root, ".omp", "agent");
-        const pluginDir = join(root, "plugin");
-        mkdirSync(join(root, ".omp"), { recursive: true });
-        mkdirSync(agentDir, { recursive: true });
-        mkdirSync(pluginDir, { recursive: true });
-        mkdirSync(join(root, ".config", "eidnara"), { recursive: true });
-        writeFileSync(join(root, ".omp", "config.yml"), "compaction:\n  enabled: true\n");
-        writeFileSync(
-            join(pluginDir, "package.json"),
-            JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
-        );
-        writeFileSync(join(root, ".config", "eidnara", "eidnara.jsonc"), FOLDING_USER_TIER);
-        process.env.HOME = root;
-        process.env.PI_CODING_AGENT_DIR = agentDir;
-        process.env.XDG_CONFIG_HOME = join(root, ".config");
-        const calls: string[][] = [];
-        const prompts = new MockPrompts();
-
-        const code = await runDoctor({
-            cwd: root,
-            force: true,
-            prompts,
-            deps: {
-                detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7",
-                listOmpPlugins: () => [
-                    {
-                        name: "@eidnara/pi",
-                        version: "0.33.0",
-                        enabled: true,
-                        path: pluginDir,
-                    },
-                ],
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? true : "mnemopi") as never,
-                runOmpCommand: (_path, args) => {
-                    calls.push(args);
-                    return { ok: true, stdout: agentDir, stderr: "" };
-                },
-            },
-        });
-
-        expect(code).toBe(1);
-        expect(calls.some((args) => args[0] === "config" && args[1] === "set")).toBe(false);
-        expect(prompts.messages.join("\n")).toContain("automatic global repair is disabled");
     });
 
     it("rejects an array at the Eidnara config root", async () => {
@@ -477,46 +309,14 @@ describe("OMP doctor", () => {
         expect(prompts.messages.join("\n")).toContain("Invalid Eidnara user config");
     });
 
-    it("does not write a default eidnara.jsonc over an existing eidnara.json in --force mode", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-json-"));
-        roots.push(root);
-        const configDir = join(root, ".config", "eidnara");
-        mkdirSync(configDir, { recursive: true });
-        writeFileSync(join(configDir, "eidnara.json"), JSON.stringify({ enabled: false }));
-        process.env.HOME = root;
-        process.env.XDG_CONFIG_HOME = join(root, ".config");
-        process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        const prompts = new MockPrompts();
-
-        const code = await runDoctor({
-            cwd: root,
-            force: true,
-            prompts,
-            deps: { detectOmpBinary: () => null },
-        });
-
-        expect(code).toBe(1);
-        expect(existsSync(join(configDir, "eidnara.jsonc"))).toBe(false);
-        const output = prompts.messages.join("\n");
-        expect(output).toContain("Eidnara user config parses: eidnara.json");
-        expect(output).not.toContain("No Eidnara user config");
-        expect(output).not.toContain("Wrote default Eidnara config");
-    });
-
     it("fails when the project config is malformed even though the loader recovers", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-project-bad-"));
         roots.push(root);
         const agentDir = join(root, ".omp", "agent");
-        const pluginDir = join(root, "plugin");
         const configDir = join(root, ".config", "eidnara");
         mkdirSync(agentDir, { recursive: true });
-        mkdirSync(pluginDir, { recursive: true });
         mkdirSync(configDir, { recursive: true });
         mkdirSync(join(root, ".eidnara"), { recursive: true });
-        writeFileSync(
-            join(pluginDir, "package.json"),
-            JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
-        );
         writeFileSync(join(configDir, "eidnara.jsonc"), FOLDING_USER_TIER);
         writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), MALFORMED_PROJECT);
         process.env.HOME = root;
@@ -530,18 +330,6 @@ describe("OMP doctor", () => {
             prompts,
             deps: {
                 detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7",
-                listOmpPlugins: () => [
-                    {
-                        name: "@eidnara/pi",
-                        version: "0.33.0",
-                        enabled: true,
-                        path: pluginDir,
-                    },
-                ],
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? false : "off") as never,
-                runOmpCommand: () => ({ ok: true, stdout: agentDir, stderr: "" }),
             },
         });
 
@@ -592,81 +380,6 @@ describe("OMP doctor", () => {
         expect(report).not.toContain("\u001b");
     });
 
-    it("reports an uninstalled plugin with the install command and does not try to repair it", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-uninstalled-"));
-        roots.push(root);
-        const agentDir = join(root, ".omp", "agent");
-        mkdirSync(agentDir, { recursive: true });
-        mkdirSync(join(root, ".config", "eidnara"), { recursive: true });
-        writeFileSync(join(root, ".config", "eidnara", "eidnara.jsonc"), FOLDING_USER_TIER);
-        process.env.HOME = root;
-        process.env.PI_CODING_AGENT_DIR = agentDir;
-        process.env.XDG_CONFIG_HOME = join(root, ".config");
-        process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        const calls: string[][] = [];
-        const prompts = new MockPrompts();
-
-        const code = await runDoctor({
-            cwd: root,
-            force: true,
-            prompts,
-            deps: {
-                detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7",
-                listOmpPlugins: () => [],
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? false : "off") as never,
-                runOmpCommand: (_path, args) => {
-                    calls.push(args);
-                    return { ok: true, stdout: agentDir, stderr: "" };
-                },
-            },
-        });
-
-        expect(code).toBe(1);
-        const output = prompts.messages.join("\n");
-        expect(output).toContain("is not installed in OMP. Run `omp plugin install @eidnara/pi`");
-        expect(output).not.toContain("Failed to configure OMP");
-        expect(calls.some((args) => args[0] === "plugin")).toBe(false);
-    });
-
-    it("fails when the installed plugin declares an empty extension manifest", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-empty-manifest-"));
-        roots.push(root);
-        const agentDir = join(root, ".omp", "agent");
-        const pluginDir = join(root, "plugin");
-        mkdirSync(agentDir, { recursive: true });
-        mkdirSync(pluginDir, { recursive: true });
-        mkdirSync(join(root, ".config", "eidnara"), { recursive: true });
-        writeFileSync(join(pluginDir, "package.json"), JSON.stringify({ omp: { extensions: [] } }));
-        writeFileSync(join(root, ".config", "eidnara", "eidnara.jsonc"), FOLDING_USER_TIER);
-        process.env.HOME = root;
-        process.env.PI_CODING_AGENT_DIR = agentDir;
-        process.env.XDG_CONFIG_HOME = join(root, ".config");
-        process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        const prompts = new MockPrompts();
-
-        const code = await runDoctor({
-            cwd: root,
-            prompts,
-            deps: {
-                detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7",
-                listOmpPlugins: () => [
-                    { name: "@eidnara/pi", version: "0.33.0", enabled: true, path: pluginDir },
-                ],
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? false : "off") as never,
-                runOmpCommand: () => ({ ok: true, stdout: agentDir, stderr: "" }),
-            },
-        });
-
-        expect(code).toBe(1);
-        expect(prompts.messages.join("\n")).toContain(
-            "Installed plugin has no OMP/Pi extension manifest",
-        );
-    });
-
     it("caps the issue body at GitHub's limit before writing it", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-cap-"));
         roots.push(root);
@@ -699,307 +412,14 @@ describe("OMP doctor", () => {
         expect(statSync(reportPath).size).toBeLessThanOrEqual(60_000 + 1);
     });
 
-    it("keeps OMP compaction and memory on when the effective Eidnara config turns them off", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-modes-"));
-        roots.push(root);
-        const agentDir = join(root, ".omp", "agent");
-        const pluginDir = join(root, "plugin");
-        const configDir = join(root, ".config", "eidnara");
-        mkdirSync(agentDir, { recursive: true });
-        mkdirSync(pluginDir, { recursive: true });
-        mkdirSync(configDir, { recursive: true });
-        writeFileSync(
-            join(pluginDir, "package.json"),
-            JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
-        );
-        writeFileSync(
-            join(configDir, "eidnara.jsonc"),
-            JSON.stringify({ compaction: { enabled: false }, memory: { enabled: false } }),
-        );
-        process.env.HOME = root;
-        process.env.PI_CODING_AGENT_DIR = agentDir;
-        process.env.XDG_CONFIG_HOME = join(root, ".config");
-        process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        const calls: string[][] = [];
-        const prompts = new MockPrompts();
-
-        const code = await runDoctor({
-            cwd: root,
-            force: true,
-            prompts,
-            deps: {
-                detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7",
-                listOmpPlugins: () => [
-                    { name: "@eidnara/pi", version: "0.33.0", enabled: true, path: pluginDir },
-                ],
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? true : "mnemopi") as never,
-                runOmpCommand: (_path, args) => {
-                    calls.push(args);
-                    return { ok: true, stdout: agentDir, stderr: "" };
-                },
-            },
-        });
-
-        expect(code).toBe(0);
-        const output = prompts.messages.join("\n");
-        expect(output).toContain(
-            "OMP native compaction stays enabled because Eidnara compaction is off",
-        );
-        expect(output).toContain(
-            "OMP memory.backend=mnemopi stays enabled because Eidnara memory is off",
-        );
-        expect(output).not.toContain("conflicts with Eidnara");
-        expect(calls.some((args) => args[0] === "config" && args[1] === "set")).toBe(false);
-    });
-
-    it("plans the memory repair from the shared config when a project turns memory off", async () => {
-        for (const projectText of [
-            JSON.stringify({ memory: { enabled: false } }),
-            `{"constructor":{},"memory":{"enabled":false}}`,
-        ]) {
-            const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-project-memory-"));
-            roots.push(root);
-            const agentDir = join(root, ".omp", "agent");
-            const pluginDir = join(root, "plugin");
-            mkdirSync(agentDir, { recursive: true });
-            mkdirSync(pluginDir, { recursive: true });
-            mkdirSync(join(root, ".config", "eidnara"), { recursive: true });
-            mkdirSync(join(root, ".eidnara"), { recursive: true });
-            writeFileSync(
-                join(pluginDir, "package.json"),
-                JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
-            );
-            writeFileSync(join(root, ".config", "eidnara", "eidnara.jsonc"), FOLDING_USER_TIER);
-            writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), projectText);
-            process.env.HOME = root;
-            process.env.PI_CODING_AGENT_DIR = agentDir;
-            process.env.XDG_CONFIG_HOME = join(root, ".config");
-            process.env.XDG_DATA_HOME = join(root, ".local", "share");
-            const prompts = new MockPrompts();
-
-            await runDoctor({
-                cwd: root,
-                prompts,
-                deps: {
-                    detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                    getOmpVersion: () => "17.1.7",
-                    listOmpPlugins: () => [
-                        { name: "@eidnara/pi", version: "0.33.0", enabled: true, path: pluginDir },
-                    ],
-                    getOmpSetting: ((_path: string, key: string) =>
-                        key === "compaction.enabled" ? false : "mnemopi") as never,
-                    runOmpCommand: () => ({ ok: true, stdout: agentDir, stderr: "" }),
-                },
-            });
-
-            const output = prompts.messages.join("\n");
-            expect([
-                projectText,
-                output.includes("warn:WARN Project config overrides memory.enabled: false;"),
-            ]).toEqual([projectText, true]);
-            expect(output).toContain(
-                "error:FAIL OMP memory.backend=mnemopi duplicates Eidnara memory injection",
-            );
-            expect(output).not.toContain("stays enabled because Eidnara memory is off");
-        }
-    });
-
-    it("keeps OMP memory on when the shared config's memory false survives a failed recovery of its own command", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-recovered-"));
-        roots.push(root);
-        const agentDir = join(root, ".omp", "agent");
-        const pluginDir = join(root, "plugin");
-        const configDir = join(root, ".config", "eidnara");
-        mkdirSync(agentDir, { recursive: true });
-        mkdirSync(pluginDir, { recursive: true });
-        mkdirSync(configDir, { recursive: true });
-        writeFileSync(
-            join(pluginDir, "package.json"),
-            JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
-        );
-        writeFileSync(
-            join(configDir, "eidnara.jsonc"),
-            JSON.stringify({
-                history_summarizer: { model: "anthropic/claude-haiku-4-5" },
-                memory: { enabled: false },
-                command: { review: { template: 7 } },
-            }),
-        );
-        process.env.HOME = root;
-        process.env.PI_CODING_AGENT_DIR = agentDir;
-        process.env.XDG_CONFIG_HOME = join(root, ".config");
-        process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        const calls: string[][] = [];
-        const prompts = new MockPrompts();
-
-        await runDoctor({
-            cwd: root,
-            force: true,
-            prompts,
-            deps: {
-                detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7",
-                listOmpPlugins: () => [
-                    { name: "@eidnara/pi", version: "0.33.0", enabled: true, path: pluginDir },
-                ],
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? false : "mnemopi") as never,
-                runOmpCommand: (_path, args) => {
-                    calls.push(args);
-                    return { ok: true, stdout: agentDir, stderr: "" };
-                },
-            },
-        });
-
-        expect(prompts.messages.join("\n")).toContain(
-            "OMP memory.backend=mnemopi stays enabled because Eidnara memory is off",
-        );
-        expect(calls.some((args) => args.includes("memory.backend"))).toBe(false);
-    });
-
-    it("treats enabled: false as turning both Eidnara managers off", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-disabled-"));
-        roots.push(root);
-        const agentDir = join(root, ".omp", "agent");
-        const pluginDir = join(root, "plugin");
-        const configDir = join(root, ".config", "eidnara");
-        mkdirSync(agentDir, { recursive: true });
-        mkdirSync(pluginDir, { recursive: true });
-        mkdirSync(configDir, { recursive: true });
-        writeFileSync(
-            join(pluginDir, "package.json"),
-            JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
-        );
-        writeFileSync(join(configDir, "eidnara.jsonc"), JSON.stringify({ enabled: false }));
-        process.env.HOME = root;
-        process.env.PI_CODING_AGENT_DIR = agentDir;
-        process.env.XDG_CONFIG_HOME = join(root, ".config");
-        process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        const calls: string[][] = [];
-        const prompts = new MockPrompts();
-
-        const code = await runDoctor({
-            cwd: root,
-            force: true,
-            prompts,
-            deps: {
-                detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7",
-                listOmpPlugins: () => [
-                    { name: "@eidnara/pi", version: "0.33.0", enabled: true, path: pluginDir },
-                ],
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? true : "mnemopi") as never,
-                runOmpCommand: (_path, args) => {
-                    calls.push(args);
-                    return { ok: true, stdout: agentDir, stderr: "" };
-                },
-            },
-        });
-
-        expect(code).toBe(0);
-        expect(calls.some((args) => args[0] === "config" && args[1] === "set")).toBe(false);
-    });
-
-    it("does not turn off OMP compaction or memory while the plugin is not enabled", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-gate-"));
-        roots.push(root);
-        const agentDir = join(root, ".omp", "agent");
-        const pluginDir = join(root, "plugin");
-        const configDir = join(root, ".config", "eidnara");
-        mkdirSync(agentDir, { recursive: true });
-        mkdirSync(pluginDir, { recursive: true });
-        mkdirSync(configDir, { recursive: true });
-        writeFileSync(
-            join(pluginDir, "package.json"),
-            JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
-        );
-        writeFileSync(join(configDir, "eidnara.jsonc"), FOLDING_USER_TIER);
-        process.env.HOME = root;
-        process.env.PI_CODING_AGENT_DIR = agentDir;
-        process.env.XDG_CONFIG_HOME = join(root, ".config");
-        process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        const calls: string[][] = [];
-        const prompts = new MockPrompts();
-
-        const code = await runDoctor({
-            cwd: root,
-            force: true,
-            prompts,
-            deps: {
-                detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7",
-                // The plugin is absent, so nothing could replace the native managers.
-                listOmpPlugins: () => [],
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? true : "mnemopi") as never,
-                runOmpCommand: (_path, args) => {
-                    calls.push(args);
-                    return { ok: true, stdout: agentDir, stderr: "" };
-                },
-            },
-        });
-
-        expect(code).toBe(1);
-        expect(calls.some((args) => args[0] === "config" && args[1] === "set")).toBe(false);
-        expect(prompts.messages.join("\n")).toContain(
-            "Leaving OMP native compaction and memory on: @eidnara/pi is not enabled in OMP",
-        );
-    });
-
-    it("does not turn off OMP managers when the enabled plugin has no verifiable manifest", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-gate-manifest-"));
-        roots.push(root);
-        const agentDir = join(root, ".omp", "agent");
-        const configDir = join(root, ".config", "eidnara");
-        mkdirSync(agentDir, { recursive: true });
-        mkdirSync(configDir, { recursive: true });
-        writeFileSync(join(configDir, "eidnara.jsonc"), FOLDING_USER_TIER);
-        process.env.HOME = root;
-        process.env.PI_CODING_AGENT_DIR = agentDir;
-        process.env.XDG_CONFIG_HOME = join(root, ".config");
-        process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        const calls: string[][] = [];
-        const prompts = new MockPrompts();
-
-        const code = await runDoctor({
-            cwd: root,
-            force: true,
-            prompts,
-            deps: {
-                detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7",
-                // Enabled, but OMP reports no install path, so the manifest cannot be read.
-                listOmpPlugins: () => [{ name: "@eidnara/pi", version: "0.33.0", enabled: true }],
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? true : "mnemopi") as never,
-                runOmpCommand: (_path, args) => {
-                    calls.push(args);
-                    return { ok: true, stdout: agentDir, stderr: "" };
-                },
-            },
-        });
-
-        expect(code).toBe(1);
-        expect(calls.some((args) => args[0] === "config" && args[1] === "set")).toBe(false);
-    });
-
     it("reports history_summarizer dumps for recent OMP sessions", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-dumps-"));
         roots.push(root);
         const agentDir = join(root, ".omp", "agent");
-        const pluginDir = join(root, "plugin");
         const configDir = join(root, ".config", "eidnara");
         const project = join(root, "project");
         mkdirSync(agentDir, { recursive: true });
-        mkdirSync(pluginDir, { recursive: true });
         mkdirSync(configDir, { recursive: true });
-        writeFileSync(
-            join(pluginDir, "package.json"),
-            JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
-        );
         writeFileSync(join(configDir, "eidnara.jsonc"), FOLDING_USER_TIER);
         // One OMP session whose header names the project; the project holds one dump.
         const slugDir = join(agentDir, "sessions", "--tmp-omp-project--");
@@ -1022,418 +442,14 @@ describe("OMP doctor", () => {
             prompts,
             deps: {
                 detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7",
-                listOmpPlugins: () => [
-                    { name: "@eidnara/pi", version: "0.33.0", enabled: true, path: pluginDir },
-                ],
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? false : "off") as never,
-                runOmpCommand: () => ({ ok: true, stdout: agentDir, stderr: "" }),
             },
         });
 
-        expect(code).toBe(0);
+        expect(code).toBe(1);
         const output = prompts.messages.join("\n");
         expect(output).toContain("HistorySummarizer debug dumps: 1 file(s) across 1 project(s)");
         expect(output).toContain(`[${project}] 1 file(s)`);
         expect(output).toContain("dump-001.xml");
-    });
-
-    it("treats an OMP prerelease of the minimum as older than the minimum", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-prerelease-"));
-        roots.push(root);
-        const agentDir = join(root, ".omp", "agent");
-        const pluginDir = join(root, "plugin");
-        const configDir = join(root, ".config", "eidnara");
-        mkdirSync(agentDir, { recursive: true });
-        mkdirSync(pluginDir, { recursive: true });
-        mkdirSync(configDir, { recursive: true });
-        writeFileSync(
-            join(pluginDir, "package.json"),
-            JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
-        );
-        writeFileSync(join(configDir, "eidnara.jsonc"), FOLDING_USER_TIER);
-        process.env.HOME = root;
-        process.env.PI_CODING_AGENT_DIR = agentDir;
-        process.env.XDG_CONFIG_HOME = join(root, ".config");
-        process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        const prompts = new MockPrompts();
-
-        const code = await runDoctor({
-            cwd: root,
-            prompts,
-            deps: {
-                detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7-beta.1",
-                listOmpPlugins: () => [
-                    { name: "@eidnara/pi", version: "0.33.0", enabled: true, path: pluginDir },
-                ],
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? false : "off") as never,
-                runOmpCommand: () => ({ ok: true, stdout: agentDir, stderr: "" }),
-            },
-        });
-
-        expect(code).toBe(1);
-        expect(prompts.messages.join("\n")).toContain(
-            "OMP 17.1.7-beta.1 is older than tested minimum 17.1.7",
-        );
-    });
-
-    it("restores a manager already turned off when a later manager repair fails", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-restore-"));
-        roots.push(root);
-        const agentDir = join(root, ".omp", "agent");
-        const pluginDir = join(root, "plugin");
-        const configDir = join(root, ".config", "eidnara");
-        mkdirSync(agentDir, { recursive: true });
-        mkdirSync(pluginDir, { recursive: true });
-        mkdirSync(configDir, { recursive: true });
-        writeFileSync(
-            join(pluginDir, "package.json"),
-            JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
-        );
-        writeFileSync(join(configDir, "eidnara.jsonc"), FOLDING_USER_TIER);
-        process.env.HOME = root;
-        process.env.PI_CODING_AGENT_DIR = agentDir;
-        process.env.XDG_CONFIG_HOME = join(root, ".config");
-        process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        const prompts = new MockPrompts();
-        let enabled = false;
-        const calls: string[][] = [];
-
-        const code = await runDoctor({
-            cwd: root,
-            force: true,
-            prompts,
-            deps: {
-                detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7",
-                ensurePluginEntry: async () => {
-                    enabled = true;
-                    return { ok: true, action: "updated", message: "Enabled", configPath: "" };
-                },
-                listOmpPlugins: () => [
-                    { name: "@eidnara/pi", version: "0.33.0", enabled, path: pluginDir },
-                ],
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? true : "mnemopi") as never,
-                runOmpCommand: (_path, args) => {
-                    calls.push(args);
-                    if (args[0] === "config" && args[1] === "set" && args[2] === "memory.backend") {
-                        if (args[3] === "off") {
-                            return { ok: false, stdout: "", stderr: "memory backend locked" };
-                        }
-                    }
-                    if (args[0] === "plugin" && args[1] === "disable") enabled = false;
-                    return { ok: true, stdout: agentDir, stderr: "" };
-                },
-            },
-        });
-
-        expect(code).toBe(1);
-        const sets = calls.filter((args) => args[0] === "config" && args[1] === "set");
-        expect(sets).toEqual([
-            ["config", "set", "compaction.enabled", "false"],
-            ["config", "set", "memory.backend", "off"],
-            ["config", "set", "compaction.enabled", "true"],
-        ]);
-        expect(calls).toContainEqual(["plugin", "disable", "@eidnara/pi"]);
-        const output = prompts.messages.join("\n");
-        expect(output).toContain(
-            "Restored OMP compaction.enabled=true: setting memory.backend failed afterwards",
-        );
-        expect(output).toContain("Applied 0 repair(s)");
-    });
-
-    it("disables @eidnara/pi again when it cannot be seen enabled after the enable step", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-probe-"));
-        roots.push(root);
-        const agentDir = join(root, ".omp", "agent");
-        const pluginDir = join(root, "plugin");
-        const configDir = join(root, ".config", "eidnara");
-        mkdirSync(agentDir, { recursive: true });
-        mkdirSync(pluginDir, { recursive: true });
-        mkdirSync(configDir, { recursive: true });
-        writeFileSync(
-            join(pluginDir, "package.json"),
-            JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
-        );
-        writeFileSync(join(configDir, "eidnara.jsonc"), FOLDING_USER_TIER);
-        process.env.HOME = root;
-        process.env.PI_CODING_AGENT_DIR = agentDir;
-        process.env.XDG_CONFIG_HOME = join(root, ".config");
-        process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        const prompts = new MockPrompts();
-        let listCalls = 0;
-        const calls: string[][] = [];
-
-        const code = await runDoctor({
-            cwd: root,
-            force: true,
-            prompts,
-            deps: {
-                detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7",
-                ensurePluginEntry: async () => ({
-                    ok: true,
-                    action: "updated",
-                    message: "Enabled",
-                    configPath: "",
-                }),
-                // The list right after the enable step fails; every other list
-                // shows the plugin installed but disabled.
-                listOmpPlugins: () => {
-                    listCalls += 1;
-                    if (listCalls === 3) return null;
-                    return [
-                        { name: "@eidnara/pi", version: "0.33.0", enabled: false, path: pluginDir },
-                    ];
-                },
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? true : "off") as never,
-                runOmpCommand: (_path, args) => {
-                    calls.push(args);
-                    return { ok: true, stdout: agentDir, stderr: "" };
-                },
-            },
-        });
-
-        expect(code).toBe(1);
-        expect(calls).toContainEqual(["plugin", "disable", "@eidnara/pi"]);
-        expect(calls.some((args) => args[0] === "config" && args[1] === "set")).toBe(false);
-        expect(prompts.messages.join("\n")).toContain(
-            "Disabled @eidnara/pi again: its enabled state could not be verified afterwards",
-        );
-    });
-
-    it("reports an unwritable default config instead of aborting the repair", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-unwritable-config-"));
-        roots.push(root);
-        const agentDir = join(root, ".omp", "agent");
-        mkdirSync(agentDir, { recursive: true });
-        mkdirSync(join(root, ".config"), { recursive: true });
-        // A regular file where the config directory belongs makes mkdir fail.
-        writeFileSync(join(root, ".config", "eidnara"), "not a directory\n");
-        process.env.HOME = root;
-        process.env.PI_CODING_AGENT_DIR = agentDir;
-        process.env.XDG_CONFIG_HOME = join(root, ".config");
-        process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        const prompts = new MockPrompts();
-
-        const code = await runDoctor({
-            cwd: root,
-            force: true,
-            prompts,
-            deps: {
-                detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7",
-                listOmpPlugins: () => [],
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? false : "off") as never,
-                runOmpCommand: () => ({ ok: true, stdout: agentDir, stderr: "" }),
-            },
-        });
-
-        expect(code).toBe(1);
-        const output = prompts.messages.join("\n");
-        expect(output).toContain("Could not write default Eidnara config to");
-        expect(output).toContain("re-checking");
-    });
-
-    it("does not enable @eidnara/pi under --force when its install has no extension manifest", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-no-manifest-enable-"));
-        roots.push(root);
-        const agentDir = join(root, ".omp", "agent");
-        const pluginDir = join(root, "plugin");
-        const configDir = join(root, ".config", "eidnara");
-        mkdirSync(agentDir, { recursive: true });
-        mkdirSync(pluginDir, { recursive: true });
-        mkdirSync(configDir, { recursive: true });
-        writeFileSync(join(configDir, "eidnara.jsonc"), FOLDING_USER_TIER);
-        process.env.HOME = root;
-        process.env.PI_CODING_AGENT_DIR = agentDir;
-        process.env.XDG_CONFIG_HOME = join(root, ".config");
-        process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        const prompts = new MockPrompts();
-        let enableCalls = 0;
-
-        const code = await runDoctor({
-            cwd: root,
-            force: true,
-            prompts,
-            deps: {
-                detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7",
-                ensurePluginEntry: async () => {
-                    enableCalls += 1;
-                    return { ok: true, action: "updated", message: "Enabled", configPath: "" };
-                },
-                listOmpPlugins: () => [
-                    { name: "@eidnara/pi", version: "0.33.0", enabled: false, path: pluginDir },
-                ],
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? false : "off") as never,
-                runOmpCommand: () => ({ ok: true, stdout: agentDir, stderr: "" }),
-            },
-        });
-
-        expect(code).toBe(1);
-        expect(enableCalls).toBe(0);
-        expect(prompts.messages.join("\n")).toContain(
-            `Leaving @eidnara/pi disabled: its install at ${pluginDir} has no verifiable OMP/Pi extension manifest`,
-        );
-    });
-
-    it("disables @eidnara/pi again when a native-manager repair fails after enabling it", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-rollback-"));
-        roots.push(root);
-        const agentDir = join(root, ".omp", "agent");
-        const pluginDir = join(root, "plugin");
-        const configDir = join(root, ".config", "eidnara");
-        mkdirSync(agentDir, { recursive: true });
-        mkdirSync(pluginDir, { recursive: true });
-        mkdirSync(configDir, { recursive: true });
-        writeFileSync(
-            join(pluginDir, "package.json"),
-            JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
-        );
-        writeFileSync(join(configDir, "eidnara.jsonc"), FOLDING_USER_TIER);
-        process.env.HOME = root;
-        process.env.PI_CODING_AGENT_DIR = agentDir;
-        process.env.XDG_CONFIG_HOME = join(root, ".config");
-        process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        const prompts = new MockPrompts();
-        let enabled = false;
-        const calls: string[][] = [];
-
-        const code = await runDoctor({
-            cwd: root,
-            force: true,
-            prompts,
-            deps: {
-                detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.1.7",
-                ensurePluginEntry: async () => {
-                    enabled = true;
-                    return { ok: true, action: "updated", message: "Enabled", configPath: "" };
-                },
-                listOmpPlugins: () => [
-                    { name: "@eidnara/pi", version: "0.33.0", enabled, path: pluginDir },
-                ],
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? true : "off") as never,
-                runOmpCommand: (_path, args) => {
-                    calls.push(args);
-                    if (args[0] === "config" && args[1] === "set") {
-                        return { ok: false, stdout: "", stderr: "settings file is read-only" };
-                    }
-                    if (args[0] === "plugin" && args[1] === "disable") enabled = false;
-                    return { ok: true, stdout: agentDir, stderr: "" };
-                },
-            },
-        });
-
-        expect(code).toBe(1);
-        expect(calls).toContainEqual(["plugin", "disable", "@eidnara/pi"]);
-        const output = prompts.messages.join("\n");
-        expect(output).toContain("settings file is read-only");
-        expect(output).toContain(
-            "Disabled @eidnara/pi again: OMP compaction.enabled could not be turned off",
-        );
-    });
-
-    it("does not enable @eidnara/pi under --force when OMP is below the minimum", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-old-host-enable-"));
-        roots.push(root);
-        const agentDir = join(root, ".omp", "agent");
-        const pluginDir = join(root, "plugin");
-        const configDir = join(root, ".config", "eidnara");
-        mkdirSync(agentDir, { recursive: true });
-        mkdirSync(pluginDir, { recursive: true });
-        mkdirSync(configDir, { recursive: true });
-        writeFileSync(
-            join(pluginDir, "package.json"),
-            JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
-        );
-        writeFileSync(join(configDir, "eidnara.jsonc"), FOLDING_USER_TIER);
-        process.env.HOME = root;
-        process.env.PI_CODING_AGENT_DIR = agentDir;
-        process.env.XDG_CONFIG_HOME = join(root, ".config");
-        process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        const prompts = new MockPrompts();
-
-        const code = await runDoctor({
-            cwd: root,
-            force: true,
-            prompts,
-            deps: {
-                detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.0.0",
-                listOmpPlugins: () => [
-                    { name: "@eidnara/pi", version: "0.33.0", enabled: false, path: pluginDir },
-                ],
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? false : "off") as never,
-                runOmpCommand: () => ({ ok: true, stdout: agentDir, stderr: "" }),
-            },
-        });
-
-        expect(code).toBe(1);
-        const output = prompts.messages.join("\n");
-        expect(output).toContain(
-            "Leaving @eidnara/pi and OMP native compaction and memory as they are: this OMP is missing a version or older than 17.1.7",
-        );
-        // The adapter reports a missing binary when it runs; its absence shows it never ran.
-        expect(output).not.toContain("OMP binary not found");
-        expect(output).not.toContain("Enabled @eidnara/pi");
-    });
-
-    it("does not turn off OMP managers under --force when OMP is below the minimum", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-old-host-"));
-        roots.push(root);
-        const agentDir = join(root, ".omp", "agent");
-        const pluginDir = join(root, "plugin");
-        const configDir = join(root, ".config", "eidnara");
-        mkdirSync(agentDir, { recursive: true });
-        mkdirSync(pluginDir, { recursive: true });
-        mkdirSync(configDir, { recursive: true });
-        writeFileSync(
-            join(pluginDir, "package.json"),
-            JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
-        );
-        writeFileSync(join(configDir, "eidnara.jsonc"), FOLDING_USER_TIER);
-        process.env.HOME = root;
-        process.env.PI_CODING_AGENT_DIR = agentDir;
-        process.env.XDG_CONFIG_HOME = join(root, ".config");
-        process.env.XDG_DATA_HOME = join(root, ".local", "share");
-        const calls: string[][] = [];
-        const prompts = new MockPrompts();
-
-        const code = await runDoctor({
-            cwd: root,
-            force: true,
-            prompts,
-            deps: {
-                detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
-                getOmpVersion: () => "17.0.0",
-                listOmpPlugins: () => [
-                    { name: "@eidnara/pi", version: "0.33.0", enabled: true, path: pluginDir },
-                ],
-                getOmpSetting: ((_path: string, key: string) =>
-                    key === "compaction.enabled" ? true : "mnemopi") as never,
-                runOmpCommand: (_path, args) => {
-                    calls.push(args);
-                    return { ok: true, stdout: agentDir, stderr: "" };
-                },
-            },
-        });
-
-        expect(code).toBe(1);
-        expect(calls.some((args) => args[0] === "config" && args[1] === "set")).toBe(false);
-        expect(prompts.messages.join("\n")).toContain(
-            "Leaving @eidnara/pi and OMP native compaction and memory as they are: this OMP is missing a version or older than 17.1.7",
-        );
     });
 
     it("sanitizes the issue title before passing it to gh issue create", async () => {

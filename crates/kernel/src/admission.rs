@@ -238,6 +238,47 @@ impl ServingPosition<'_> {
     }
 }
 
+/// The candidates of a [`KernelStore::matching_decisions_within_budget`] walk, the commit its bound ended it before,
+/// and the form it took.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MatchingDecisions {
+    /// The tip of the walk's read.
+    pub tip: i64,
+    /// Each decision the test kept or whose payload is too long to be tested, in serving order.
+    pub candidates: Vec<MatchingCandidate>,
+    /// The newest commit that holds a decision the walk would test and did not, where its bound ended it before the
+    /// oldest; the walk tested every decision it would test of each newer commit it reached.
+    pub cut: Option<i64>,
+    /// `true` where the walk read one scope's decisions through the scope index and no row of another scope.
+    pub by_scope: bool,
+}
+
+/// A decision a matching walk's test kept, or whose payload is too long to be tested.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MatchingCandidate {
+    pub created_commit_seq: i64,
+    pub object_id: String,
+    /// The bytes of its stored payload, as a read's cut on payload sizes counts them.
+    pub payload_bytes: u64,
+    /// The bytes of the other stored texts a page holds for its row: its kind, its scope, and its registry row's id,
+    /// kind, domain, source kind and lineage.
+    pub text_bytes: u64,
+    /// The bytes of the ids a read by id holds for it and serves in no row: its decision's, proposition's, anchor's
+    /// and evidence's, and its decision's own copies of the object's and scope's. Its approvals' ids are not counted.
+    pub unserved_bytes: u64,
+}
+
+/// The bounds of a [`KernelStore::matching_decisions_within_budget`] walk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WalkBounds {
+    /// The most decisions it tests, where its first commit alone holds no more.
+    pub decisions: usize,
+    /// The stored payload bytes past which it goes on to no further commit.
+    pub payload_bytes: u64,
+    /// The bytes of the longest stored payload it reads.
+    pub largest_payload: u64,
+}
+
 /// Consecutive visible rows of one surface in serving order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VisibleChunk {
@@ -3517,6 +3558,151 @@ impl KernelStore {
         })
     }
 
+    /// The decisions created at or before `requested`, whose rows the snapshot still holds, that follow `after` in
+    /// serving order under a scope that names `project`, tested newest commit first, and of those the ones whose
+    /// stored payload `keeps` admits: the candidates of a read by ids.
+    ///
+    /// The walk reads the table `decisions` alone, and of a candidate the lengths of its registry texts, so a
+    /// decision costs its step and the caller's test of its payload, and no join of the served read.
+    /// It tests no visibility and no snapshot bound beyond the creating
+    /// and the invalidating commit: a candidate is a row to read by id, and that read decides what a surface
+    /// serves, at the snapshot.
+    /// It tests the decisions of each commit it reaches whole, and ends before the first commit that would bring
+    /// the decisions it tested past `bounds.decisions`, or that follows once their stored payloads pass
+    /// `bounds.payload_bytes`; it names that commit as [`MatchingDecisions::cut`]. A first commit that alone holds
+    /// more is tested whole, so each call goes on past `after`. A payload longer than `bounds.largest_payload` is
+    /// not copied or tested: its decision is a candidate whatever it holds, so the read by id judges it, and it counts
+    /// toward both bounds.
+    ///
+    /// A decision is tested only under a scope that names `project` as a route's scope filter judges it: of the
+    /// scopes the scope terms' statement keeps for the project's term `scope`, the walk loads each one's terms in
+    /// its own transaction and judges them once, where it meets the scope's first decision in a commit it reaches.
+    /// So no payload of another project's scope is read, and a kept scope whose terms do not load fails the walk
+    /// that meets one of its decisions, whatever that decision's text holds. Where exactly one scope
+    /// can match the term, the walk reads that scope's decisions through the scope index, newest row first, and
+    /// reads no row of another scope, so its cost follows the scope's own decisions. That form rests on the rows
+    /// of the table standing in the order of their commits, which the one writer keeps by appending. The walk
+    /// checks that the commits of the rows it reads do not grow as their rowids fall, and that the scope's newest
+    /// row, where its rowid passes the walk's first row, is newer than the walk's newest commit; on a row out of
+    /// order there it walks the commit index instead. Otherwise the walk reads the commit index and passes over
+    /// each decision of another scope, and each scope id that is not UTF-8, before its payload is read.
+    ///
+    /// `own_scope` names the caller's own scope, which the walk checks first, in its own read transaction, as
+    /// [`Self::visible_chunk_as_of_in_scope`] checks it.
+    ///
+    /// `keeps` runs while the walk holds a pooled reader and its transaction: it does bounded work in memory and calls back into no
+    /// store. `budget` stops the walk's statements between steps and cannot interrupt `keeps`. The walk asks it before each payload
+    /// it reads: once it sees the budget's end it hands `keeps` no further payload; a payload already past that look can still reach `keeps`.
+    #[allow(clippy::too_many_arguments)] // The walk's position, bound and scopes travel with its test and budget.
+    pub fn matching_decisions_within_budget(
+        &self,
+        requested: i64,
+        after: Option<ServingPosition<'_>>,
+        scope: ScopeTermFilter<'_>,
+        project: &crate::ProjectScope,
+        own_scope: Option<&str>,
+        bounds: WalkBounds,
+        keeps: &mut dyn FnMut(&[u8]) -> bool,
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<MatchingDecisions, KernelError> {
+        const PAYLOAD_SQL: &str = "SELECT decision_payload FROM decisions WHERE rowid=:rowid";
+        const TEXT_SQL: &str =
+            "SELECT octet_length(dec.decision_kind)+COALESCE(octet_length(dec.scope_id),0)
+                +COALESCE(octet_length(obj.object_id)+octet_length(obj.object_kind)
+                    +octet_length(obj.domain_id)+octet_length(obj.source_kind)
+                    +octet_length(obj.source_id),0),
+                octet_length(dec.decision_id)+COALESCE(octet_length(dec.proposition_id),0)
+                +COALESCE(octet_length(dec.anchor_id),0)+COALESCE(octet_length(dec.evidence_id),0)
+                +octet_length(dec.object_id)+COALESCE(octet_length(dec.scope_id),0)
+             FROM decisions dec LEFT JOIN object_registry obj ON obj.object_id=dec.object_id
+             WHERE dec.rowid=:rowid";
+        let read = |tx: &Transaction<'_>, tip| {
+            if let Some(own_scope) = own_scope {
+                crate::scope::check_scope_at(tx, own_scope, requested, Some(scope))?;
+            }
+            // A list that does not decode as text ids is judged scope by scope.
+            let matching_scope_ids: Option<BTreeSet<String>> = matching_scopes(tx, scope)
+                .map_err(map_sqlite)?
+                .and_then(|scopes| serde_json::from_slice::<Vec<String>>(&scopes.0).ok())
+                .map(|scopes| scopes.into_iter().collect());
+            let mut judge = ScopeJudge {
+                tx,
+                project,
+                term: scope,
+                matching: matching_scope_ids.as_ref(),
+                verdicts: HashMap::new(),
+            };
+            let new_walk = || MatchingWalk::new(after, requested, bounds);
+            let only = matching_scope_ids
+                .as_ref()
+                .filter(|ids| ids.len() == 1)
+                .and_then(|ids| ids.first());
+            let by_scope = match only {
+                Some(scope_id) => walk_one_scope(tx, new_walk(), scope_id, &mut judge)?,
+                None => None,
+            };
+            let (walk, by_scope) = match by_scope {
+                Some(walk) => (walk, true),
+                None => {
+                    let mut walk = new_walk();
+                    // With no scope that can match, no decision is tested.
+                    if !matching_scope_ids.as_ref().is_some_and(BTreeSet::is_empty) {
+                        walk_commits(tx, &mut walk, &mut judge)?;
+                    }
+                    (walk, false)
+                }
+            };
+            let MatchingWalk {
+                mut listed, cut, ..
+            } = walk;
+            listed.sort_unstable_by(|left, right| {
+                right
+                    .created
+                    .cmp(&left.created)
+                    .then_with(|| left.object_id.cmp(&right.object_id))
+            });
+            let mut statement = tx.prepare_cached(PAYLOAD_SQL).map_err(map_sqlite)?;
+            let mut candidates = Vec::new();
+            for row in listed {
+                // The progress handler asks the budget once in a thousand steps of a statement, and a payload's
+                // lookup takes few, so the walk asks it here, before each payload it reads.
+                if budget.is_exhausted() {
+                    return Err(KernelError::Deadline);
+                }
+                let kept = row.payload_bytes > bounds.largest_payload
+                    || statement
+                        .query_row(rusqlite::named_params! {":rowid": row.rowid}, |stored| {
+                            Ok(keeps(bytes_column(stored, 0)?.unwrap_or_default()))
+                        })
+                        .map_err(map_sqlite)?;
+                if kept {
+                    let (text_bytes, unserved_bytes): (i64, i64) = tx
+                        .query_row_cached(
+                            TEXT_SQL,
+                            rusqlite::named_params! {":rowid": row.rowid},
+                            |stored| Ok((stored.get(0)?, stored.get(1)?)),
+                        )
+                        .map_err(map_sqlite)?;
+                    candidates.push(MatchingCandidate {
+                        created_commit_seq: row.created,
+                        object_id: row.object_id,
+                        payload_bytes: row.payload_bytes,
+                        text_bytes: text_bytes.max(0) as u64,
+                        unserved_bytes: unserved_bytes.max(0) as u64,
+                    });
+                }
+            }
+            Ok(MatchingDecisions {
+                tip,
+                candidates,
+                cut,
+                by_scope,
+            })
+        };
+        self.read_snapshot_with(requested, SnapshotReader::Limited(budget), read)
+            .map(|(_, found)| found)
+    }
+
     /// Everything a dispatch decision for `candidates` needs, read in one
     /// snapshot at the tip: each object's state, the sensitivity the serving
     /// view folds onto it from its admission history, and the egress facts of
@@ -3587,6 +3773,276 @@ impl KernelStore {
             value,
         ))
     }
+}
+
+/// A decision a matching walk lists to test.
+struct ListedDecision {
+    created: i64,
+    object_id: String,
+    rowid: i64,
+    payload_bytes: u64,
+}
+
+/// The decisions a matching walk lists to test, in commits whole, and the commit it ends before.
+struct MatchingWalk<'a> {
+    after: Option<ServingPosition<'a>>,
+    /// The snapshot: a decision row it no longer holds is no candidate.
+    requested: i64,
+    /// The newest commit the walk reads.
+    from: i64,
+    bounds: WalkBounds,
+    listed: Vec<ListedDecision>,
+    /// The payload bytes of the decisions in `listed`.
+    listed_bytes: u64,
+    /// The decisions listed of the commit the walk is in.
+    commit: Vec<ListedDecision>,
+    current: Option<i64>,
+    cut: Option<i64>,
+}
+
+impl<'a> MatchingWalk<'a> {
+    fn new(after: Option<ServingPosition<'a>>, requested: i64, bounds: WalkBounds) -> Self {
+        Self {
+            after,
+            requested,
+            from: after.map_or(requested, |after| after.created_commit_seq.min(requested)),
+            bounds,
+            listed: Vec::new(),
+            listed_bytes: 0,
+            commit: Vec::new(),
+            current: None,
+            cut: None,
+        }
+    }
+
+    /// Whether the walk goes on to a decision of commit `created`. A decision of another commit than the one the
+    /// walk is in ends that one, as [`Self::close`] does.
+    fn enters(&mut self, created: i64) -> bool {
+        if self.current != Some(created) {
+            if !self.close() {
+                return false;
+            }
+            self.current = Some(created);
+        }
+        true
+    }
+
+    /// Ends the commit the walk is in, and answers whether the walk goes on. Its decisions are listed, unless they
+    /// would bring the decisions listed before them past the bound, or the payloads of those before them have passed
+    /// theirs, where the walk ends before that commit; a commit with no decision to list ends no walk.
+    fn close(&mut self) -> bool {
+        if !self.commit.is_empty()
+            && !self.listed.is_empty()
+            && (self.listed.len() + self.commit.len() > self.bounds.decisions
+                || self.listed_bytes > self.bounds.payload_bytes)
+        {
+            self.cut = self.current;
+            return false;
+        }
+        self.listed_bytes += self.commit.iter().map(|row| row.payload_bytes).sum::<u64>();
+        self.listed.append(&mut self.commit);
+        true
+    }
+
+    /// Whether a decision stands at or before the walk's position, which the walk passes over before it judges the
+    /// decision's scope, so a scope met only there loads nothing. It compares the stored id's bytes, as a text id
+    /// orders, so an id it passes over is never decoded.
+    fn passed(&self, created: i64, object_id: Option<&[u8]>) -> bool {
+        self.after.is_some_and(|after| {
+            created == after.created_commit_seq
+                && object_id.is_some_and(|object_id| object_id <= after.object_id.as_bytes())
+        })
+    }
+
+    /// Lists the decision of a row of either form's statement, of the commit the walk is in.
+    fn list(&mut self, row: &rusqlite::Row<'_>) -> rusqlite::Result<()> {
+        if let Some(object_id) = text_column(row, 1)? {
+            self.commit.push(ListedDecision {
+                created: row.get(0)?,
+                object_id: object_id.to_owned(),
+                rowid: row.get(2)?,
+                payload_bytes: row.get::<_, i64>(3)?.max(0) as u64,
+            });
+        }
+        Ok(())
+    }
+}
+
+/// Which scopes a matching walk tests the decisions of: those the scope terms' statement keeps for the term and
+/// whose terms, loaded in the walk's transaction, name the project, each scope judged once.
+struct ScopeJudge<'a, 't> {
+    tx: &'a Transaction<'t>,
+    project: &'a crate::ProjectScope,
+    term: ScopeTermFilter<'a>,
+    /// The scopes the statement keeps, or `None` where they are found scope by scope.
+    matching: Option<&'a BTreeSet<String>>,
+    verdicts: HashMap<String, bool>,
+}
+
+impl ScopeJudge<'_, '_> {
+    fn admits(&mut self, scope_id: &str) -> Result<bool, KernelError> {
+        static KEPT_SQL: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "SELECT EXISTS(SELECT 1 FROM ({}) WHERE scope_id=:scope_id)",
+                matching_scopes_sql()
+            )
+        });
+        if let Some(verdict) = self.verdicts.get(scope_id) {
+            return Ok(*verdict);
+        }
+        let kept = match self.matching {
+            Some(ids) => ids.contains(scope_id),
+            None => self
+                .tx
+                .query_row_cached(
+                    &KEPT_SQL,
+                    rusqlite::named_params! {
+                        ":scope_dimension": self.term.dimension.as_str(),
+                        ":scope_value": self.term.value,
+                        ":scope_id": scope_id,
+                    },
+                    |row| row.get(0),
+                )
+                .map_err(map_sqlite)?,
+        };
+        let verdict = kept
+            && self
+                .project
+                .names_project(crate::scope::load_scope_terms(self.tx, scope_id)?.as_deref());
+        self.verdicts.insert(scope_id.to_owned(), verdict);
+        Ok(verdict)
+    }
+}
+
+/// Walks the decisions of `scope_id` through the scope index, newest row first, behind the last row of the newest
+/// commit the walk reads, where `judge` admits the scope when the walk meets its first decision. Answers `None`,
+/// for the walk to be made by the commit index, where a row stands out of the order of the commits: a row whose
+/// commit is newer than that of a row of a higher rowid or than the walk's newest commit, or the scope's newest
+/// row standing at a rowid past that commit's last row while created at or before it.
+fn walk_one_scope<'a>(
+    tx: &Transaction<'_>,
+    mut walk: MatchingWalk<'a>,
+    scope_id: &str,
+    judge: &mut ScopeJudge<'_, '_>,
+) -> Result<Option<MatchingWalk<'a>>, KernelError> {
+    const NEWEST_COMMIT_SQL: &str = "SELECT created_commit_seq
+         FROM decisions INDEXED BY idx_decisions_known_as_of
+         WHERE created_commit_seq<=:from ORDER BY created_commit_seq DESC LIMIT 1";
+    const LAST_ROW_SQL: &str = "SELECT MAX(rowid)
+         FROM decisions INDEXED BY idx_decisions_known_as_of WHERE created_commit_seq=:commit";
+    const NEWEST_ROW_SQL: &str = "SELECT rowid,created_commit_seq
+         FROM decisions INDEXED BY idx_decisions_scope_fk
+         WHERE scope_id=:scope ORDER BY rowid DESC LIMIT 1";
+    const ROWS_SQL: &str = "SELECT created_commit_seq,object_id,rowid,length(decision_payload)
+         FROM decisions INDEXED BY idx_decisions_scope_fk
+         WHERE scope_id=:scope AND rowid<=:last_row
+           AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
+         ORDER BY rowid DESC";
+    let newest: Option<i64> = tx
+        .query_row_cached(
+            NEWEST_COMMIT_SQL,
+            rusqlite::named_params! {":from": walk.from},
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(map_sqlite)?;
+    let Some(newest) = newest else {
+        return Ok(Some(walk));
+    };
+    let last_row: i64 = tx
+        .query_row_cached(
+            LAST_ROW_SQL,
+            rusqlite::named_params! {":commit": newest},
+            |row| row.get(0),
+        )
+        .map_err(map_sqlite)?;
+    let newest_row: Option<(i64, i64)> = tx
+        .query_row_cached(
+            NEWEST_ROW_SQL,
+            rusqlite::named_params! {":scope": scope_id},
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(map_sqlite)?;
+    if newest_row.is_some_and(|(rowid, created)| rowid > last_row && created <= walk.from) {
+        return Ok(None);
+    }
+    let mut statement = tx.prepare_cached(ROWS_SQL).map_err(map_sqlite)?;
+    let mut rows = statement
+        .query(rusqlite::named_params! {
+            ":scope": scope_id,
+            ":last_row": last_row,
+            ":requested": walk.requested,
+        })
+        .map_err(map_sqlite)?;
+    while let Some(row) = rows.next().map_err(map_sqlite)? {
+        let created: i64 = row.get(0).map_err(map_sqlite)?;
+        if created > walk.from || walk.current.is_some_and(|current| created > current) {
+            return Ok(None);
+        }
+        if walk.passed(
+            created,
+            row.get_ref(1)
+                .map_err(map_sqlite)?
+                .as_bytes_or_null()
+                .ok()
+                .flatten(),
+        ) {
+            continue;
+        }
+        if !judge.admits(scope_id)? {
+            return Ok(Some(walk));
+        }
+        if !walk.enters(created) {
+            return Ok(Some(walk));
+        }
+        walk.list(row).map_err(map_sqlite)?;
+    }
+    walk.close();
+    Ok(Some(walk))
+}
+
+/// Walks every decision through the commit index, newest commit first, and lists those of a scope `judge` admits.
+fn walk_commits(
+    tx: &Transaction<'_>,
+    walk: &mut MatchingWalk<'_>,
+    judge: &mut ScopeJudge<'_, '_>,
+) -> Result<(), KernelError> {
+    const ROWS_SQL: &str =
+        "SELECT created_commit_seq,object_id,rowid,length(decision_payload),scope_id
+         FROM decisions INDEXED BY idx_decisions_known_as_of
+         WHERE created_commit_seq<=:from
+           AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
+         ORDER BY created_commit_seq DESC";
+    let mut statement = tx.prepare_cached(ROWS_SQL).map_err(map_sqlite)?;
+    let mut rows = statement
+        .query(rusqlite::named_params! {":from": walk.from, ":requested": walk.requested})
+        .map_err(map_sqlite)?;
+    while let Some(row) = rows.next().map_err(map_sqlite)? {
+        let created: i64 = row.get(0).map_err(map_sqlite)?;
+        if !walk.enters(created) {
+            return Ok(());
+        }
+        // A scope id that is null or not UTF-8 names no scope the walk can judge, so its decision is passed over.
+        let Ok(Some(scope_id)) = row.get_ref(4).map_err(map_sqlite)?.as_str_or_null() else {
+            continue;
+        };
+        if walk.passed(
+            created,
+            row.get_ref(1)
+                .map_err(map_sqlite)?
+                .as_bytes_or_null()
+                .ok()
+                .flatten(),
+        ) {
+            continue;
+        }
+        if judge.admits(scope_id)? {
+            walk.list(row).map_err(map_sqlite)?;
+        }
+    }
+    walk.close();
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

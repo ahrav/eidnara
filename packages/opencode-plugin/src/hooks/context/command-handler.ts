@@ -5,6 +5,7 @@ import { runContextResearcher } from "../../features/context/context-researcher/
 import type { PluginContext } from "../../plugin/types";
 import { sessionLog } from "../../shared";
 import { formatSearchAdmission } from "../../shared/admission-status";
+import { type CommandLifetimes, createCommandLifetimes } from "../../shared/command-lifetimes";
 import {
     formatCompactionTimingLines,
     summarizeCompactionTiming,
@@ -15,8 +16,14 @@ import {
     reportFoldAuthority,
     withDiskAuthority,
 } from "../../shared/fold-authority-status";
-import type { KernelClientResolver } from "../../shared/kernel-client";
+import { type KernelClientResolver, renderToolStateText } from "../../shared/kernel-client";
 import { markOpenCodeCommandParts } from "../../shared/memory-capture";
+import {
+    MEMORY_LIST_TITLE,
+    type MemoryListRequest,
+    parseMemoryListArgs,
+    renderMemoryList,
+} from "../../shared/memory-list";
 import {
     formatMemoryMarkOutcome,
     MEMORY_MARK_COMMAND,
@@ -24,7 +31,7 @@ import {
     parseMemoryMarkArgs,
     runMemoryMarkCommand,
 } from "../../shared/memory-mark-command";
-import { isTuiConnected, pushNotification } from "../../shared/rpc-notifications";
+import { isTuiConnected, pushNotification, showAnswerDialog } from "../../shared/rpc-notifications";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../../shared/source-health";
 import {
     formatTailHygiene,
@@ -35,7 +42,7 @@ import { formatWindowDerivationLine } from "../../shared/window-geometry";
 import { TimeoutError } from "../../shared/with-timeout";
 import { resolveContextWindowGeometry } from "./event-resolvers";
 import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
-import type { NotificationParams } from "./send-session-notification";
+import type { NotificationParams, TuiToast } from "./send-session-notification";
 import { sendUserPrompt } from "./send-session-notification";
 import type { RustModeModuleClient } from "./transform-session-client";
 
@@ -126,6 +133,9 @@ const HTTP_SERVER_RESPONSE_TYPE_ID = "~effect/http/HttpServerResponse";
 const HTTP_COOKIES_TYPE_ID = "~effect/http/Cookies";
 const HTTP_BODY_TYPE_ID = "~effect/http/HttpBody";
 const ERROR_REPORTER_IGNORE = "~effect/ErrorReporter/ignore";
+const ANSWER_CONTENT_TYPE = "text/plain; charset=utf-8";
+/** The usual ids of this many memories show at once in our dialog on a terminal of 24 lines. */
+const DIALOG_PAGE_ROWS = 3;
 
 /** The 204 response prevents OpenCode from forwarding the handled command to the LLM.
  *
@@ -139,18 +149,67 @@ const ERROR_REPORTER_IGNORE = "~effect/ErrorReporter/ignore";
  * Response.toWeb's empty-body path requires status, statusText, headers, cookies.cookies, and body._tag.
  *
  * The shim duck-types an Effect HTTP response because the command hook has no handled, cancel, or no-reply result.
+ *
+ * With an `answer` the response is a 400 that holds the text: the web app, an editor and `opencode run`
+ * show it as what became of the command. The text stays out of the error's message and stack, which
+ * OpenCode puts into the traces it exports.
  * */
-function throwSentinel(command: string): never {
+function throwSentinel(command: string, answer?: string): never {
     const sentinel = new Error(`${SENTINEL_PREFIX}${command.toUpperCase()}_HANDLED__`) as Error &
         Record<string, unknown>;
     sentinel[HTTP_SERVER_RESPONSE_TYPE_ID] = HTTP_SERVER_RESPONSE_TYPE_ID;
     sentinel[ERROR_REPORTER_IGNORE] = true;
-    sentinel.status = 204;
+    sentinel.status = answer === undefined ? 204 : 400;
     sentinel.statusText = undefined;
-    sentinel.headers = {};
+    sentinel.headers = answer === undefined ? {} : { "content-type": ANSWER_CONTENT_TYPE };
     sentinel.cookies = { [HTTP_COOKIES_TYPE_ID]: HTTP_COOKIES_TYPE_ID, cookies: {} };
-    sentinel.body = { [HTTP_BODY_TYPE_ID]: HTTP_BODY_TYPE_ID, _tag: "Empty" };
+    sentinel.body = { [HTTP_BODY_TYPE_ID]: HTTP_BODY_TYPE_ID, ...responseBody(answer) };
     throw sentinel;
+}
+
+function responseBody(answer: string | undefined): Record<string, unknown> {
+    if (answer === undefined) return { _tag: "Empty" };
+    const body = new TextEncoder().encode(answer);
+    return {
+        _tag: "Uint8Array",
+        body,
+        contentType: ANSWER_CONTENT_TYPE,
+        contentLength: body.length,
+    };
+}
+
+/** Stops OpenCode from sending a command the plugin has already answered. */
+export function stopHandledCommand(command: string, answer?: string): never {
+    throwSentinel(command, answer);
+}
+
+/**
+ * Ends a command with a text for its user and writes nothing into the session. A row of the session
+ * would take OpenCode's prompt road, where an undo that still waits becomes final and the first row
+ * of an untitled session waits for its title.
+ *
+ * The request carries the whole text in every case, since nothing in it says which client sent it. A
+ * TUI of ours that names the session opens the text in its dialog besides. OpenCode's own terminal,
+ * read at 1.19.6, ignores what its request is answered with, so where no TUI of ours takes the text,
+ * OpenCode's toast says that the command was answered, under the outcome. That toast reaches every
+ * terminal of the OpenCode server, also one in another project, and so it quotes nothing of the text,
+ * and it names no cause, since none is known.
+ */
+function answerCommand(
+    deps: { showToast?: (toast: TuiToast) => void },
+    target: { command: string; sessionId: string },
+    title: string,
+    message: string,
+): never {
+    const { command, sessionId } = target;
+    showAnswerDialog({ title, message }, sessionId, () =>
+        deps.showToast?.({
+            title,
+            message: `/${command} was answered, but its text could not be shown in a terminal. To check Eidnara's plugin, run:\neidnara doctor`,
+            variant: "info",
+        }),
+    );
+    throwSentinel(command, `${title}\n\n${message}`);
 }
 
 class SessionDeletedDuringCommandError extends Error {}
@@ -400,9 +459,11 @@ async function executeMemoryMark(
     },
     sessionId: string,
     rawArguments: string,
+    /** Ends when the session is deleted. */
+    signal: AbortSignal,
 ): Promise<string> {
     const parsed = parseMemoryMarkArgs(rawArguments);
-    if (!parsed.ok) return `## Eidnara Memory — Invalid Arguments\n\n${parsed.message}`;
+    if (!parsed.ok) return `## Eidnara Memory: Invalid Arguments\n\n${parsed.message}`;
     if (!deps.kernelClient) {
         return formatMemoryMarkOutcome(
             { kind: "refused", step: "preview", state: { kind: "disabled" } },
@@ -410,18 +471,42 @@ async function executeMemoryMark(
         );
     }
     const projectRoot = (await deps.resolveProjectRoot?.(sessionId)) ?? process.cwd();
-    const isSessionDeleted = () => deps.isSessionDeleted?.(sessionId) === true;
+    const isSessionDeleted = () => signal.aborted || deps.isSessionDeleted?.(sessionId) === true;
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
     const outcome = await runMemoryMarkCommand({
         client: deps.kernelClient({ sessionId, projectRoot }),
         operationId: memoryMarkOperationId(sessionId, parsed.args),
+        repeats: true,
         actor: MEMORY_MARK_ACTOR,
         args: parsed.args,
         isCancelled: isSessionDeleted,
+        signal,
     });
     // A session deleted mid-command gets no notification, which would recreate daemon state for it.
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
     return formatMemoryMarkOutcome(outcome, parsed.args);
+}
+
+async function executeMemoryList(
+    deps: Parameters<typeof executeMemoryMark>[0] & { memoryNotice?: string },
+    sessionId: string,
+    request: MemoryListRequest,
+    signal: AbortSignal,
+): Promise<string> {
+    if (!deps.kernelClient) return renderToolStateText({ kind: "disabled" });
+    const projectRoot = (await deps.resolveProjectRoot?.(sessionId)) ?? process.cwd();
+    const isSessionDeleted = () => signal.aborted || deps.isSessionDeleted?.(sessionId) === true;
+    if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
+    const text = await renderMemoryList({
+        client: deps.kernelClient({ sessionId, projectRoot }),
+        projectRoot,
+        request,
+        memoryNotice: deps.memoryNotice,
+        pageRows: DIALOG_PAGE_ROWS,
+        signal,
+    });
+    if (text === undefined || isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
+    return text;
 }
 
 export function createEidnaraCommandHandler(deps: {
@@ -434,7 +519,13 @@ export function createEidnaraCommandHandler(deps: {
     isSubagentSession: (sessionId: string) => boolean | Promise<boolean>;
     /** Prevents a command whose route lookup lost to session deletion from recreating daemon state. */
     isSessionDeleted?: (sessionId: string) => boolean;
+    /** Ended by the owner of the session's routes, so that a memory command under way opens none again. */
+    lifetimes?: CommandLifetimes;
     onFlush?: (sessionId: string) => void;
+    /** OpenCode's own toast, which reaches a terminal that has no TUI plugin of Eidnara's. */
+    showToast?: (toast: TuiToast) => void;
+    /** Takes the typed line of a command that runs in a subagent, whose message cannot carry it. */
+    offerCommandLine?: (sessionId: string, line: string) => void;
     sendNotification: (
         sessionId: string,
         text: string,
@@ -453,6 +544,7 @@ export function createEidnaraCommandHandler(deps: {
         language?: string;
     };
 }) {
+    const lifetimes = deps.lifetimes ?? createCommandLifetimes();
     // The notification wrapper swallows delivery failures so `throwSentinel` prevents OpenCode from forwarding the raw command to the LLM.
     const rawSendNotification = deps.sendNotification;
     deps.sendNotification = async (sessionId, text, params) => {
@@ -509,7 +601,12 @@ export function createEidnaraCommandHandler(deps: {
             if (!isStatus && !isFlush && !isRecomp && !isWrapup && !isAug && !isMemoryMark) {
                 // The parts hold the command's body, which the user did not type; capture reads
                 // the mark as the message's text.
-                markOpenCodeCommandParts(input.command, input.arguments, output.parts ?? []);
+                const line = markOpenCodeCommandParts(
+                    input.command,
+                    input.arguments,
+                    output.parts ?? [],
+                );
+                if (line !== undefined) deps.offerCommandLine?.(input.sessionID, line);
                 return;
             }
 
@@ -532,7 +629,19 @@ export function createEidnaraCommandHandler(deps: {
             }
 
             if (isMemoryMark) {
-                result = await executeMemoryMark(deps, sessionId, input.arguments);
+                const listed = parseMemoryListArgs(input.arguments);
+                const target = { command: input.command, sessionId };
+                if (listed) {
+                    const list = await lifetimes.run(sessionId, (signal) =>
+                        executeMemoryList(deps, sessionId, listed, signal),
+                    );
+                    answerCommand(deps, target, MEMORY_LIST_TITLE, list);
+                }
+                const reply = await lifetimes.run(sessionId, (signal) =>
+                    executeMemoryMark(deps, sessionId, input.arguments, signal),
+                );
+                const [heading = "", ...body] = reply.split("\n\n");
+                answerCommand(deps, target, heading.replace(/^## /, ""), body.join("\n\n"));
             }
 
             if (isFlush) {

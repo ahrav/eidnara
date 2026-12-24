@@ -20,6 +20,7 @@ import type { NativeStartupEnvelope } from "./native-launcher";
 import {
     aggregateForTarget,
     HostLifecyclePolicy,
+    OBSERVATION_HARD_BUDGET_MS,
     OUTER_AGGREGATE_MS,
     STORAGE_HARD_BUDGET_MS,
     type StorageReadiness,
@@ -36,6 +37,14 @@ function authenticatedPeerAt(daemonVer: string) {
 }
 
 let counter = 0;
+
+/** What `status` and `doctor` add for a daemon that runs and gave no report. */
+const NO_REPORT = {
+    id: "readiness.transport",
+    status: "warn",
+    reason: "host_status_unobserved",
+    remediation: "inspect_daemon_process",
+} as const;
 
 function startResultJson(command: string): string {
     const mutating = command === "start" || command === "restart";
@@ -870,7 +879,7 @@ describe("native invocation mapping", () => {
         }
     });
 
-    test("a failing readiness probe keeps the observation it already proved", async () => {
+    test("a failing readiness probe keeps the observation it already proved and says it got no report", async () => {
         // The native probe child already answered and was validated, so a
         // readiness failure on top of it must not be reported as an internal
         // error for a daemon this call verifiably observed. Same rule the
@@ -889,13 +898,13 @@ describe("native invocation mapping", () => {
                 expect(result.ok).toBe(true);
                 expect(result.state).toBe("running");
                 expect(result.reason).not.toBe("internal_error");
-                // The native result's own readiness survives untouched, and no
-                // probe-derived component is invented on top of it.
+                // The native result's own readiness survives untouched, and the only
+                // probe-derived check is the warning that the daemon gave no report.
                 expect(result.readiness?.storage).toBeUndefined();
                 expect(result.readiness?.local_embeddings).toBeUndefined();
-                expect(result.checks.some((check) => check.id.startsWith("readiness."))).toBe(
-                    false,
-                );
+                const added = result.checks.filter(({ id }) => id.startsWith("readiness."));
+                expect(added).toEqual([NO_REPORT]);
+                expect(() => parseDaemonResult(JSON.stringify(result))).not.toThrow();
             }
         } finally {
             rmSync(root, { recursive: true, force: true });
@@ -909,7 +918,8 @@ describe("native invocation mapping", () => {
         // would start a probe that can only fail.
         const root = tempDir("eidnara-policy-readiness-residual-");
         const CHILD_MS = 1_000;
-        const AGGREGATE_MS = 20_000;
+        // Under the probe's own bound plus the child's runtime, so that the residual decides.
+        const AGGREGATE_MS = 5_500;
         const { binary } = fakeBinary(root, { sleepSeconds: CHILD_MS / 1_000 });
         const budgets: number[] = [];
         try {
@@ -934,6 +944,28 @@ describe("native invocation mapping", () => {
             expect(budgets[0]).toBeLessThan(AGGREGATE_MS - CHILD_MS + 1);
             // And a real budget was handed over, not the old 1ms floor.
             expect(budgets[0]).toBeGreaterThan(1);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    }, 20_000);
+
+    test("the readiness probe of a silent daemon gets its own bound, not the whole aggregate", async () => {
+        const root = tempDir("eidnara-policy-readiness-bound-");
+        const { binary } = fakeBinary(root);
+        const budgets: number[] = [];
+        try {
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                outerAggregateMs: 60_000,
+                readinessProbe: async (budgetMs) => {
+                    budgets.push(budgetMs);
+                    throw new Error("no answer");
+                },
+            });
+            await policy.status();
+            await policy.doctor();
+            expect(budgets).toEqual([OBSERVATION_HARD_BUDGET_MS, OBSERVATION_HARD_BUDGET_MS]);
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
@@ -1007,7 +1039,8 @@ describe("native invocation mapping", () => {
                 const elapsed = performance.now() - startedAt;
                 // The aggregate deadline drops only readiness; native status remains healthy.
                 expect(elapsed).toBeLessThan(750 + 500);
-                expect(result).toEqual(await unprobed[command]());
+                const native = await unprobed[command]();
+                expect(result).toEqual({ ...native, checks: [...native.checks, NO_REPORT] });
                 expect(result.ok).toBe(true);
                 expect(result.reason).toBe("healthy");
             }
@@ -1838,6 +1871,62 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
             rmSync(root, { recursive: true, force: true });
         }
     }, 20_000);
+
+    test.each([
+        ["data_dir_insecure", "secure_data_directory"],
+        ["data_dir_too_long", "set_data_directory"],
+        ["no_data_dir", "set_data_directory"],
+    ] as const)(
+        "a stop that a refused data root ended does not invalidate a pending probe: %s",
+        async (reason, remediation) => {
+            const root = tempDir("eidnara-policy-probe-refused-root-");
+            const invocationLog = path.join(root, "refused-root-invocations.log");
+            const binary = path.join(root, "refused-root-eidnara-host.sh");
+            const refusedStop = JSON.stringify({
+                ...JSON.parse(startResultJson("stop")),
+                ok: false,
+                state: "unavailable",
+                reason,
+                remediation,
+                readiness: null,
+            });
+            writeFileSync(
+                binary,
+                `#!/bin/sh\necho "$1" >> ${invocationLog}\n` +
+                    `if [ "$1" = "stop" ]; then echo '${refusedStop}'; exit 1; fi\n` +
+                    `echo '${startResultJson("start")}'\nexit 0\n`,
+            );
+            chmodSync(binary, 0o700);
+            let release: (() => void) | undefined;
+            try {
+                const policy = policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: { kind: "test-binary", path: binary },
+                    compatibilityProbe: () =>
+                        new Promise((resolve) => {
+                            release = () => resolve(compatibleObservation());
+                        }),
+                });
+                const demand = policy.demandStart({
+                    origin: "managed-default",
+                    capability: "context",
+                });
+                while (release === undefined)
+                    await new Promise((resolve) => setTimeout(resolve, 10));
+                const stopped = await policy.stop();
+                expect(stopped.reason).toBe(reason);
+                expect(stopped.effects).toBeNull();
+
+                release();
+                const outcome = await demand;
+                expect(outcome.result.reason).toBe("started");
+                expect(invocations(invocationLog)).toEqual(["start", "stop"]);
+            } finally {
+                rmSync(root, { recursive: true, force: true });
+            }
+        },
+        20_000,
+    );
 
     test("a fallback lookup that exhausts the budget after a found payload is a timeout", async () => {
         const root = tempDir("eidnara-policy-fallback-exhausts-");

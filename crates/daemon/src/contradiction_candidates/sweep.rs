@@ -86,7 +86,7 @@ impl CandidateSweep {
         {
             Ok(page) => page,
             Err(error) => {
-                eprintln!("daemon: contradiction candidate sweep read failed: {error}");
+                reportln!("daemon: contradiction candidate sweep read failed: {error}");
                 counts.add(Count::StoreUnavailable, 1);
                 return;
             }
@@ -151,7 +151,7 @@ impl CandidateSweep {
             Ok(())
         });
         if let Err(error) = refreshed {
-            eprintln!("daemon: contradiction candidate sweep delete or gauge read failed: {error}");
+            reportln!("daemon: contradiction candidate sweep delete or gauge read failed: {error}");
             counts.add(Count::StoreUnavailable, 1);
         }
     }

@@ -8,14 +8,16 @@
 //! that judgement its own request: fixed instructions, which a provider
 //! caches, and the message as the only variable input.
 //!
-//! The reading's answer is a proposal like the extractor's. The statements
+//! The reading's answer is a proposal like the extractor's. In a message of
+//! one block the statements
 //! it attributes to the user join the memories the extractor's proposals
 //! settle into ([`super::native::join_read_statements`]): one whose words a
 //! delivered memory holds adds nothing, one whose quotation an unlinked
 //! memory of its category stores gives that memory its judgement, and any
 //! other is a memory of its own. Speaker agreement, grounding, and approval
 //! judge them as they judge any proposal, and the extractor's proposals are
-//! settled as they are with the reading off. The words it attributes to another source are speaker
+//! settled as they are with the reading off. The words it attributes to another source, and
+//! every statement it names in a message that is not one block, are speaker
 //! evidence and are stored nowhere.
 
 use std::collections::HashMap;
@@ -259,7 +261,7 @@ const MAX_HELD_READINGS: usize = 8192;
 /// The bytes the held readings' statements may hold together.
 const MAX_HELD_READING_BYTES: usize = 4 * 1024 * 1024;
 /// The bytes one held source is charged beside its statements' text: its
-/// job id, its map entry, and its state.
+/// map entry and its state.
 const HELD_READING_OVERHEAD_BYTES: usize = 256;
 /// The bytes one held statement is charged beside its text: the fixed
 /// part of a proposal.
@@ -454,7 +456,8 @@ fn session_key(session_id: &str) -> u64 {
     hasher.finish()
 }
 
-/// The readings of queued sources, by capture job id. They are
+/// The readings of queued sources, by the row a source is queued in: a message
+/// queued again under its old job id has another row, and is read again. They are
 /// process-local like the leases, so a pending source is read again after
 /// a restart. The store is bounded by [`MAX_HELD_READINGS`] sources and
 /// [`MAX_HELD_READING_BYTES`] of statement text. A source that finds no
@@ -462,7 +465,7 @@ fn session_key(session_id: &str) -> u64 {
 /// that finds no room for its text is held as naming no statement.
 #[derive(Default)]
 pub(crate) struct Readings {
-    held: HashMap<String, Held>,
+    held: HashMap<i64, Held>,
     /// The bytes the held statements are charged ([`charge`]).
     bytes: usize,
 }
@@ -487,8 +490,8 @@ fn charge(statements: &[CapturedMemory]) -> usize {
 impl Readings {
     /// Whether the source's reading is settled: an answer is recorded, or
     /// the reading was issued [`MAX_READING_ISSUES`] times.
-    pub(super) fn settled(&self, job_id: &str) -> bool {
-        match self.held.get(job_id).map(|held| &held.reading) {
+    pub(super) fn settled(&self, rowid: i64) -> bool {
+        match self.held.get(&rowid).map(|held| &held.reading) {
             Some(Reading::Read(_)) => true,
             Some(Reading::Issued(issues)) => *issues >= MAX_READING_ISSUES,
             None => false,
@@ -502,10 +505,10 @@ impl Readings {
     }
 
     /// Releases what is held for the sources of `queue` that `due` rejects.
-    pub(super) fn reclaim(&mut self, queue: u64, due: &dyn Fn(&str) -> bool) {
+    pub(super) fn reclaim(&mut self, queue: u64, due: &dyn Fn(i64) -> bool) {
         let mut freed = 0;
-        self.held.retain(|job_id, held| {
-            let keep = held.queue != queue || due(job_id);
+        self.held.retain(|rowid, held| {
+            let keep = held.queue != queue || due(*rowid);
             if !keep {
                 freed += held.bytes();
             }
@@ -516,15 +519,15 @@ impl Readings {
 
     /// Holds a slot for the source's reading. `false` when the store holds
     /// [`MAX_HELD_READINGS`] other sources: the source gets no reading.
-    pub(super) fn reserve(&mut self, job_id: &str, queue: u64, session_id: &str) -> bool {
-        if self.held.contains_key(job_id) {
+    pub(super) fn reserve(&mut self, rowid: i64, queue: u64, session_id: &str) -> bool {
+        if self.held.contains_key(&rowid) {
             return true;
         }
         if self.held.len() >= MAX_HELD_READINGS {
             return false;
         }
         self.held.insert(
-            job_id.to_owned(),
+            rowid,
             Held {
                 queue,
                 session: session_key(session_id),
@@ -537,11 +540,11 @@ impl Readings {
     }
 
     /// Counts one more issue of the reading of a source that holds a slot.
-    pub(super) fn issue(&mut self, job_id: &str) {
+    pub(super) fn issue(&mut self, rowid: i64) {
         if let Some(Held {
             reading: Reading::Issued(issues),
             ..
-        }) = self.held.get_mut(job_id)
+        }) = self.held.get_mut(&rowid)
         {
             *issues = issues.saturating_add(1);
         }
@@ -550,8 +553,8 @@ impl Readings {
     /// Records the statements the reading named for a source that holds a
     /// slot. Statements that pass [`MAX_HELD_READING_BYTES`] together with
     /// the ones held are dropped, and the reading is settled with none.
-    pub(super) fn record(&mut self, job_id: &str, mut statements: Vec<CapturedMemory>) {
-        let Some(held) = self.held.get_mut(job_id) else {
+    pub(super) fn record(&mut self, rowid: i64, mut statements: Vec<CapturedMemory>) {
+        let Some(held) = self.held.get_mut(&rowid) else {
             return;
         };
         // The charge counts lengths, so the held text holds no spare capacity.
@@ -579,21 +582,21 @@ impl Readings {
     /// Whether the source awaits its change reading: its reading is
     /// settled and its change reading was issued fewer than
     /// [`MAX_READING_ISSUES`] times with no answer.
-    pub(super) fn awaits_changes(&self, job_id: &str) -> bool {
-        self.settled(job_id)
+    pub(super) fn awaits_changes(&self, rowid: i64) -> bool {
+        self.settled(rowid)
             && self
                 .held
-                .get(job_id)
+                .get(&rowid)
                 .and_then(|held| held.change_issues)
                 .is_some_and(|issues| issues < MAX_READING_ISSUES)
     }
 
     /// Counts one more issue of the source's change reading.
-    pub(super) fn issue_changes(&mut self, job_id: &str) {
+    pub(super) fn issue_changes(&mut self, rowid: i64) {
         if let Some(Held {
             change_issues: Some(issues),
             ..
-        }) = self.held.get_mut(job_id)
+        }) = self.held.get_mut(&rowid)
         {
             *issues = issues.saturating_add(1);
         }
@@ -603,8 +606,8 @@ impl Readings {
     /// changes it named; a failed request and a source with no delivered
     /// statement to compare with settle it with none. Changes that pass
     /// [`MAX_HELD_READING_BYTES`] together with what is held are dropped.
-    pub(super) fn settle_changes(&mut self, job_id: &str, mut changes: Vec<CapturedMemory>) {
-        let Some(held) = self.held.get_mut(job_id) else {
+    pub(super) fn settle_changes(&mut self, rowid: i64, mut changes: Vec<CapturedMemory>) {
+        let Some(held) = self.held.get_mut(&rowid) else {
             return;
         };
         held.change_issues = None;
@@ -630,11 +633,11 @@ impl Readings {
     /// the extractor make of them.
     pub(super) fn statements(
         &self,
-        job_id: &str,
+        rowid: i64,
         text: &str,
         served: Option<&dyn Fn(&str) -> bool>,
     ) -> Vec<CapturedMemory> {
-        let Some(held) = self.held.get(job_id) else {
+        let Some(held) = self.held.get(&rowid) else {
             return Vec::new();
         };
         let mut statements = match &held.reading {
@@ -687,8 +690,8 @@ impl Readings {
     }
 
     /// Releases what is held for a source that completed.
-    pub(super) fn forget(&mut self, job_id: &str) {
-        if let Some(held) = self.held.remove(job_id) {
+    pub(super) fn forget(&mut self, rowid: i64) {
+        if let Some(held) = self.held.remove(&rowid) {
             self.bytes -= held.bytes();
         }
     }
@@ -1249,43 +1252,40 @@ mod tests {
     #[test]
     fn a_sources_changes_are_held_beside_its_read_statements() {
         let mut readings = Readings::default();
-        assert!(!readings.awaits_changes("job"), "a source is read first");
-        assert!(readings.reserve("job", 0, "ses"));
-        readings.issue("job");
-        assert!(!readings.awaits_changes("job"));
+        assert!(!readings.awaits_changes(1), "a source is read first");
+        assert!(readings.reserve(1, 0, "ses"));
+        readings.issue(1);
+        assert!(!readings.awaits_changes(1));
         readings.record(
-            "job",
+            1,
             vec![proposal(
                 "we target Go 1.22",
                 Some(Lifetime::Lasting),
                 Speaker::User,
             )],
         );
-        assert!(readings.awaits_changes("job"));
-        readings.issue_changes("job");
-        assert!(readings.awaits_changes("job"));
+        assert!(readings.awaits_changes(1));
+        readings.issue_changes(1);
+        assert!(readings.awaits_changes(1));
         let before = readings.bytes;
         let contest = CapturedMemory {
             replaces: None,
             contests: vec!["mem_rules".to_owned()],
             ..change("House rules:", "")
         };
-        readings.settle_changes(
-            "job",
-            vec![change("- we target Go 1.22", "mem_go"), contest],
-        );
-        assert!(!readings.awaits_changes("job"));
+        readings.settle_changes(1, vec![change("- we target Go 1.22", "mem_go"), contest]);
+        assert!(!readings.awaits_changes(1));
         assert_eq!(
             readings.bytes - before,
-            charge(&readings.held["job"].changes),
+            charge(&readings.held[&1].changes),
             "the held changes are charged"
         );
         // A route with its change reading off applies the read statements
         // alone; one with it on joins the changes to them.
-        let plain = readings.statements("job", MESSAGE, None);
+        let plain = readings.statements(1, MESSAGE, None);
         assert_eq!(plain.len(), 1);
         assert_eq!(plain[0].replaces, None);
-        let joined = readings.statements("job", MESSAGE, Some(&|_| true));
+        let joined = readings.statements(1, MESSAGE, Some(&|_| true));
         let links: Vec<_> = joined
             .iter()
             .map(|statement| {
@@ -1307,7 +1307,7 @@ mod tests {
         );
         // A change that names a memory the extraction does not carry is
         // left out whole: its link and its words.
-        let current = readings.statements("job", MESSAGE, Some(&|target| target == "mem_go"));
+        let current = readings.statements(1, MESSAGE, Some(&|target| target == "mem_go"));
         assert_eq!(
             current
                 .iter()
@@ -1315,43 +1315,31 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["- we target Go 1.22", "we target Go 1.22"]
         );
-        let stale = readings.statements("job", MESSAGE, Some(&|_| false));
+        let stale = readings.statements(1, MESSAGE, Some(&|_| false));
         assert_eq!(stale.len(), 1);
         assert_eq!(stale[0].replaces, None);
         // A second settlement replaces the first and its charge.
         let held = readings.bytes;
-        readings.settle_changes("job", vec![change("- we target Go 1.22", "mem_go")]);
+        readings.settle_changes(1, vec![change("- we target Go 1.22", "mem_go")]);
         assert!(readings.bytes < held);
-        assert_eq!(
-            readings.statements("job", MESSAGE, Some(&|_| true)).len(),
-            2
-        );
-        readings.forget("job");
+        assert_eq!(readings.statements(1, MESSAGE, Some(&|_| true)).len(), 2);
+        readings.forget(1);
         assert_eq!(readings.bytes, 0);
-        assert!(
-            readings
-                .statements("job", MESSAGE, Some(&|_| true))
-                .is_empty()
-        );
+        assert!(readings.statements(1, MESSAGE, Some(&|_| true)).is_empty());
 
         // A change reading issued twice with no answer is given up, and a
         // reading with no answer takes the changes as the source's
         // statements.
-        assert!(readings.reserve("unanswered", 0, "ses"));
-        readings.issue("unanswered");
-        readings.issue("unanswered");
-        assert!(readings.awaits_changes("unanswered"));
-        readings.issue_changes("unanswered");
-        readings.issue_changes("unanswered");
-        assert!(!readings.awaits_changes("unanswered"));
-        readings.settle_changes("unanswered", vec![change("Thanks!", "mem_go")]);
-        assert_eq!(
-            readings
-                .statements("unanswered", MESSAGE, Some(&|_| true))
-                .len(),
-            1
-        );
-        assert!(readings.statements("unanswered", MESSAGE, None).is_empty());
+        assert!(readings.reserve(2, 0, "ses"));
+        readings.issue(2);
+        readings.issue(2);
+        assert!(readings.awaits_changes(2));
+        readings.issue_changes(2);
+        readings.issue_changes(2);
+        assert!(!readings.awaits_changes(2));
+        readings.settle_changes(2, vec![change("Thanks!", "mem_go")]);
+        assert_eq!(readings.statements(2, MESSAGE, Some(&|_| true)).len(), 1);
+        assert!(readings.statements(2, MESSAGE, None).is_empty());
 
         // Changes that pass the byte bound with what is held are dropped,
         // and the change reading is settled.
@@ -1359,13 +1347,12 @@ mod tests {
         let big = |n: usize| vec![change(&"x".repeat(MAX_CAPTURE_MEMORY_BYTES), "mem_go"); n];
         let mut held = 0;
         loop {
-            let job = format!("job-{held}");
-            assert!(readings.reserve(&job, 0, "ses"));
-            readings.record(&job, Vec::new());
-            readings.settle_changes(&job, big(MAX_READ_STATEMENTS));
-            assert!(!readings.awaits_changes(&job));
+            assert!(readings.reserve(held, 0, "ses"));
+            readings.record(held, Vec::new());
+            readings.settle_changes(held, big(MAX_READ_STATEMENTS));
+            assert!(!readings.awaits_changes(held));
             if readings
-                .statements(&job, MESSAGE, Some(&|_| true))
+                .statements(held, MESSAGE, Some(&|_| true))
                 .is_empty()
             {
                 break;
@@ -1379,56 +1366,52 @@ mod tests {
     #[test]
     fn a_source_is_read_until_an_answer_or_its_issue_count() {
         let mut readings = Readings::default();
-        assert!(!readings.settled("job"));
+        assert!(!readings.settled(1));
         // A source with no slot counts no issue and records no answer.
-        readings.issue("job");
-        readings.record("job", vec![proposal("x", None, Speaker::User)]);
-        assert!(!readings.settled("job"));
-        assert!(readings.reserve("job", 1, "ses"));
-        readings.issue("job");
-        assert!(!readings.settled("job"));
-        assert!(readings.statements("job", MESSAGE, None).is_empty());
-        readings.issue("job");
+        readings.issue(1);
+        readings.record(1, vec![proposal("x", None, Speaker::User)]);
+        assert!(!readings.settled(1));
+        assert!(readings.reserve(1, 1, "ses"));
+        readings.issue(1);
+        assert!(!readings.settled(1));
+        assert!(readings.statements(1, MESSAGE, None).is_empty());
+        readings.issue(1);
         assert!(
-            readings.settled("job"),
+            readings.settled(1),
             "a reading issued twice with no answer leaves its source to extraction"
         );
-        readings.record("job", vec![proposal("x", None, Speaker::User)]);
-        readings.issue("job");
-        assert!(readings.settled("job"));
-        assert_eq!(readings.statements("job", MESSAGE, None).len(), 1);
+        readings.record(1, vec![proposal("x", None, Speaker::User)]);
+        readings.issue(1);
+        assert!(readings.settled(1));
+        assert_eq!(readings.statements(1, MESSAGE, None).len(), 1);
         assert!(readings.bytes > 0);
-        readings.forget("job");
-        assert!(!readings.settled("job"));
+        readings.forget(1);
+        assert!(!readings.settled(1));
         assert_eq!(readings.bytes, 0);
     }
 
     #[test]
     fn the_held_readings_stay_within_their_source_and_byte_bounds() {
         let mut readings = Readings::default();
-        for n in 0..MAX_HELD_READINGS {
-            assert!(readings.reserve(
-                &format!("job-{n}"),
-                (n % 2) as u64,
-                if n < 4 { "old" } else { "ses" }
-            ));
+        for n in 0..MAX_HELD_READINGS as i64 {
+            assert!(readings.reserve(n, (n % 2) as u64, if n < 4 { "old" } else { "ses" }));
         }
         // A full store gives no further source a slot and keeps the ones it
         // holds, so each of them stays within its own issue count.
-        assert!(!readings.reserve("one-more", 0, "ses"));
-        assert!(readings.reserve("job-0", 0, "ses"));
+        assert!(!readings.reserve(-1, 0, "ses"));
+        assert!(readings.reserve(0, 0, "ses"));
         assert_eq!(readings.held.len(), MAX_HELD_READINGS);
         assert!(readings.crowded());
         // The sources of one queue that left it free their slots.
-        readings.reclaim(0, &|job_id| job_id == "job-0");
+        readings.reclaim(0, &|rowid| rowid == 0);
         assert_eq!(readings.held.len(), MAX_HELD_READINGS / 2 + 1);
-        assert!(readings.reserve("one-more", 0, "ses"));
+        assert!(readings.reserve(-1, 0, "ses"));
         // The sources of a deleted session free theirs, with their text.
-        readings.record("job-1", vec![proposal("x", None, Speaker::User)]);
+        readings.record(1, vec![proposal("x", None, Speaker::User)]);
         assert!(readings.bytes > 0);
         let held = readings.held.len();
         readings.forget_session("old");
-        assert_eq!(readings.held.len(), held - 3, "job-0, job-1, and job-3");
+        assert_eq!(readings.held.len(), held - 3, "rows 0, 1, and 3");
         assert_eq!(readings.bytes, 0);
 
         // An answer that passes the byte bound is held as naming nothing.
@@ -1437,12 +1420,11 @@ mod tests {
             vec![proposal(&"x".repeat(MAX_CAPTURE_MEMORY_BYTES), None, Speaker::User,); n]
         };
         let mut held = 0;
-        for n in 0.. {
-            let job = format!("job-{n}");
-            assert!(readings.reserve(&job, 0, "ses"));
-            readings.record(&job, big(MAX_READ_STATEMENTS));
-            if readings.statements(&job, MESSAGE, None).is_empty() {
-                assert!(readings.settled(&job));
+        for rowid in 0.. {
+            assert!(readings.reserve(rowid, 0, "ses"));
+            readings.record(rowid, big(MAX_READ_STATEMENTS));
+            if readings.statements(rowid, MESSAGE, None).is_empty() {
+                assert!(readings.settled(rowid));
                 break;
             }
             held += 1;
