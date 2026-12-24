@@ -48,8 +48,8 @@ interface Source {
     open: boolean;
 }
 
-/** The user's capture sources the daemon queued for `sessionId`, in the queue's order. */
-function typedRows(dataDir: string, sessionId: string): Source[] {
+/** The user's capture sources the daemon queued, for `sessionId` or for every session, in the queue's order. */
+function typedRows(dataDir: string, sessionId: string | null): Source[] {
     for (const name of readdirSync(dataDir, { recursive: true, encoding: "utf8" })) {
         if (!/\.(db|sqlite|sqlite3)$/.test(name)) continue;
         const db = new Database(join(dataDir, name), { readonly: true });
@@ -61,8 +61,8 @@ function typedRows(dataDir: string, sessionId: string): Source[] {
                 .get();
             if (!table) continue;
             return db
-                .query<{ text: string; open: number }, [string]>(
-                    "SELECT text, commit_seq IS NULL AND abandoned_at_ms IS NULL AS open FROM memory_capture_jobs WHERE session_id = ? AND role = 'user' ORDER BY created_at_ms, rowid",
+                .query<{ text: string; open: number }, [string | null]>(
+                    "SELECT text, commit_seq IS NULL AND abandoned_at_ms IS NULL AS open FROM memory_capture_jobs WHERE (?1 IS NULL OR session_id = ?1) AND role = 'user' ORDER BY created_at_ms, rowid",
                 )
                 .all(sessionId)
                 .map((row) => ({ text: row.text, open: row.open === 1 }));
@@ -281,6 +281,38 @@ describe.skipIf(!prereqs.ok)("a Pi session whose daemon ends and comes back", ()
         const block = await laterSessionBlock(true);
         expect(block).toContain(`User stated: ${BEHIND}`);
         expect(block).not.toContain(WHILE_AWAY);
+    }, 600_000);
+
+    // Fails today: a statement the daemon did not take is offered again by its own session alone,
+    // at a later checkpoint of the same process or once the user resumes that session. A session
+    // that ends while the daemon is away leaves the statement in Pi's session file, and no later
+    // session of the project offers it.
+    it("queues a statement typed while no daemon ran where its session ended before the daemon was back", async () => {
+        const run = await open(false);
+        const asked = "Which port does the staging server use?";
+        try {
+            await run.h.sendPrompt(BEFORE, { timeoutMs: 120_000 });
+            await run.stack.crashHost();
+            await run.h.sendPrompt(WHILE_AWAY, { timeoutMs: 120_000 });
+            // The user quits Pi, the daemon comes back, and the user opens the project again.
+            await run.h.dispose();
+            await run.stack.restartHost();
+            await awaitStore(run.stack, run.env.workdir);
+            run.h = await pi(run.env, run.stack, false);
+            await run.h.sendPrompt(asked, { timeoutMs: 120_000 });
+            const texts = () => typedRows(run.dataDir, null).map((row) => row.text);
+            await waitFor(
+                "the later session's own source",
+                () => (texts().includes(asked) ? true : undefined),
+                60_000,
+                () => JSON.stringify(texts()),
+            );
+            // A later offer would come with the later session's checkpoint, which has run by now.
+            await Bun.sleep(3_000);
+            expect([...texts()].sort()).toEqual([BEFORE, WHILE_AWAY, asked].sort());
+        } finally {
+            await close(run);
+        }
     }, 600_000);
 });
 
