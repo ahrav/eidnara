@@ -795,7 +795,8 @@ fn a_find_with_candidates_is_answered_exactly_where_a_bind_lists_them_for_its_so
         alone(&mut Stub::new(in_three_entries), &find("notes", found)),
         CaseResult::Pass
     );
-    // A source listed as taking candidates with no Find fails the Bind answer, which passes without the check.
+    // A source listed as taking candidates with no Find in any of its entries fails the Bind answer, which passes
+    // without the check, and in a run that passes over a source of two entries or lets the last source decide.
     fn without_find(_bind: usize) -> Vec<Capability> {
         let mut notes = capability("notes");
         (notes.operations, notes.candidates) = (vec![Operation::Read], true);
@@ -2520,6 +2521,65 @@ fn a_result_of_memory_at_a_revision_its_memory_never_held_or_held_past_a_bound_f
         matches!(&result, CaseResult::Fail { step: Some(6), reason } if reason.contains("past a field's bound")),
         "{result:?}"
     );
+}
+
+#[test]
+fn the_results_of_memory_in_one_answer_are_all_of_the_records_or_all_of_the_copy_behind_them() {
+    // Two memories put ahead of the copy and corrected behind it, and a Find that states a count alone.
+    let correct = |memory: &str| {
+        format!(r#", {{"correct": {{"memory": "{memory}", "summary": "q2", "rationale": "r2"}}}}"#)
+    };
+    let find = |expect: &str| {
+        let expect = format!(r#""expect": {{{expect}}}"#);
+        find_of("g", r#"["memory"]"#, 5, &expect)
+    };
+    let put = put_as("n", "q");
+    let behind = r#"{"store": {"behind": {"source": "memory"}}}"#;
+    let case = |steps: String| {
+        with_memory(&steps).replacen(
+            '{',
+            r#"{"capability": {"source": "memory", "operation": "find"}, "#,
+            1,
+        )
+    };
+    let (m, n) = (correct("m"), correct("n"));
+    let both = case(format!(
+        ", {put}, {BIND}, {behind}{m}{n}{}",
+        find(r#""count": 2"#)
+    ));
+    assert_eq!(alone(&mut Stub::new(memory_only), &both), CaseResult::Pass);
+    assert_eq!(
+        alone(&mut faulty(Fault::ResultsAtPut), &both),
+        CaseResult::Pass
+    );
+    let mixed = |result: CaseResult| {
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(7), reason } if reason.contains("neither all from its records nor all from the copy")),
+            "{result:?}"
+        );
+    };
+    // `m` at the copy's revision beside `n` at its correction: a run that judges each result alone passes the stub.
+    mixed(alone(&mut faulty(Fault::FirstAtPut), &both));
+    // Where the mixed answer also breaks a join the case states, the join is the reason: the first Find's one result
+    // is of the records.
+    let first = find(r#""count": 1"#).replace(r#""limit": 5"#, r#""name": "x", "limit": 1"#);
+    let joined = case(format!(
+        ", {put}, {BIND}, {behind}{m}{n}{first}{}",
+        find(r#""equal_to": "x""#)
+    ));
+    let result = alone(&mut faulty(Fault::FirstAtPut), &joined);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(8), reason } if reason.contains("differs from the answer of")),
+        "{result:?}"
+    );
+    // A memory put behind the copy is of the records alone, and an unchanged one, `n` here, is of either: a run that
+    // takes the late memory for one of the copy passes the stub, and one that takes `n` for one of the copy alone fails
+    // the right answer. `m` matches both terms and ranks first, so a run whose last result decides passes the stub too.
+    let late = put_as("late", "q");
+    let find = find(r#""includes": ["n"]"#).replace(r#""query": "q""#, r#""query": "q 2""#);
+    let late = case(format!(", {put}, {BIND}, {behind}{m}, {late}{find}"));
+    assert_eq!(alone(&mut Stub::new(memory_only), &late), CaseResult::Pass);
+    mixed(alone(&mut faulty(Fault::ResultsAtPut), &late));
 }
 
 #[test]

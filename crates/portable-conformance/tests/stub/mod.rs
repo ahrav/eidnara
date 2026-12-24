@@ -161,6 +161,8 @@ pub enum Fault {
     CandidateRekeyed,
     /// Each result of a bounded or unbounded scan at the revision its row's put returned.
     ResultsAtPut,
+    /// `ResultsAtPut` for the row of the first put alone.
+    FirstAtPut,
     /// `ResultsAtPut`, with the lag of the source behind on every other source's report in place of its own.
     LagElsewhere,
 }
@@ -929,7 +931,10 @@ impl Stub {
                 let result = FindResult {
                     source: source.into(),
                     key: row.key.clone(),
-                    revision: if self.is(Fault::ResultsAtPut) || self.is(Fault::LagElsewhere) {
+                    revision: if self.is(Fault::ResultsAtPut)
+                        || self.is(Fault::LagElsewhere)
+                        || self.is(Fault::FirstAtPut) && number == 0
+                    {
                         row.put_revision
                     } else {
                         row.revision + u64::from(ahead)

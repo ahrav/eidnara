@@ -1849,22 +1849,27 @@ fn each_row_has_the_verdict_of_the_rule_on_the_loader_and_on_the_reference_provi
 /// Rejects a run that takes a result at the revision a copy of `memory` holds whatever the answer reports.
 #[test]
 fn a_superseded_revision_of_memory_beside_a_report_of_current_fails_a_case_that_states_a_count() {
-    // The Find states no `sources`, so the report alone tells the copy's revision from one the records hold.
-    let count = json!({"expect": {"count": 1}});
-    let case = case(steps(&[behind(), correct("kept", 3), find(5, count)]));
-    let case: Case = serde_json::from_value(case).unwrap();
-    let run = |miscalls_copy: bool| {
-        let mut provider = Reference::new();
-        provider.miscalls_copy = miscalls_copy;
-        let report = crate::suite::run(&mut provider, std::slice::from_ref(&case), "t");
-        report.cases[0].result.clone()
-    };
-    assert_eq!(run(false), CaseResult::Pass);
-    let failed = CaseResult::Fail {
-        step: Some(5),
-        reason: "a result of memory names a revision its memory never held, or one it no longer holds in its records or in the copy of memory the Find may read".into(),
-    };
-    assert_eq!(run(true), failed);
+    // The Find states no `sources`, so the report alone tells the copy's revision from one the records hold. In the
+    // second case a memory the copy holds at its latest revision ranks behind the superseded one: a run whose last
+    // result decides passes the fault there.
+    let count = |count: usize| find(5, json!({"expect": {"count": count}}));
+    let one = steps(&[behind(), correct("kept", 3), count(1)]);
+    let two = steps(&[put("other", 1), behind(), correct("kept", 3), count(2)]);
+    for (steps, step) in [(one, 5), (two, 6)] {
+        let case: Case = serde_json::from_value(case(steps)).unwrap();
+        let run = |miscalls_copy: bool| {
+            let mut provider = Reference::new();
+            provider.miscalls_copy = miscalls_copy;
+            let report = crate::suite::run(&mut provider, std::slice::from_ref(&case), "t");
+            report.cases[0].result.clone()
+        };
+        assert_eq!(run(false), CaseResult::Pass);
+        let failed = CaseResult::Fail {
+            step: Some(step),
+            reason: "a result of memory names a revision its memory never held, or one it no longer holds in its records or in the copy of memory the Find may read".into(),
+        };
+        assert_eq!(run(true), failed);
+    }
 }
 
 /// Rejects a scripted provider that finds the memory of a caution or a hide by its key alone.

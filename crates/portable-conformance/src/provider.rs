@@ -47,7 +47,7 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// one whose head lies past a field's bound, or one of a workspace the binding does not reach, out of every source by
 /// that key. It takes any other result of `memory` only at a revision whose text lies within those bounds: the memory's
 /// latest or, only where the answer reports `memory` as `stale`, the one it held when a store state last put a copy of
-/// `memory` behind.
+/// `memory` behind. Such results in one answer are all from the records, or all from that copy.
 pub trait Provider {
     /// The identity of the build behind this provider, which the report names.
     fn build_identity(&self) -> String;

@@ -826,10 +826,12 @@ impl Run<'_> {
         // answers from them alone, and any other result names a key a put returned, of a memory the binding reaches,
         // that no hide or retirement named and whose head lies within its fields' bounds. The memory source returns
         // it with the returned revision within those bounds too, at its latest revision or, only where the answer reports
-        // `memory` as `stale`, at the revision it held when a copy of `memory` last fell behind: the contract's one state
-        // is the records or the copy, and `current` says that the state searched is not behind the records. That last rule
-        // is judged behind `found`, whose named expectations give the sharper reason where a case states one.
-        let mut unheld = false;
+        // `memory` as `stale`, at the revision it held when a copy of `memory` last fell behind. All such results are of
+        // the records, or all are of that copy, which `StoreState::Behind` keeps as the records stood: the run takes no
+        // state between the two. `current` says that the state searched is not behind the records visible to the binding.
+        // Which revision a result holds is judged behind `found`, and the one state last, behind the joins, so an answer
+        // that fails an expectation judged ahead of either rule keeps that reason.
+        let (mut unheld, mut of_records, mut of_copy) = (false, true, true);
         if let FindBody::Found { results, sources } = &answer.body {
             let stale = sources.iter().any(|report| match &report.coverage {
                 Coverage::Complete { freshness } | Coverage::Partial { freshness, .. } => {
@@ -862,11 +864,14 @@ impl Run<'_> {
                     Some(memory) if barred(memory) => {
                         return Err("a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach".into());
                     }
-                    Some(memory) => {
-                        let held = result.revision == memory.latest
-                            || stale && memory.copied == Some(result.revision);
-                        unheld |= on_memory && !held;
+                    Some(memory) if on_memory => {
+                        let latest = memory.latest == result.revision;
+                        let copied = stale && memory.copied == Some(result.revision);
+                        unheld |= !(latest || copied);
+                        of_records &= latest;
+                        of_copy &= copied;
                     }
+                    Some(_) => {}
                 }
             }
         }
@@ -886,6 +891,9 @@ impl Run<'_> {
             && state.finds[earlier] != answer.body
         {
             return Err(format!("the answer differs from the answer of {earlier:?}"));
+        }
+        if !(of_records || of_copy) {
+            return Err("the results of memory are neither all from its records nor all from the copy of memory behind them".into());
         }
         if let Some(name) = &find.name {
             state.finds.insert(name.clone(), answer.body);
