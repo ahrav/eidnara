@@ -115,6 +115,52 @@ fn a_deleted_sessions_text_leaves_the_database_family_at_the_next_checkpoint() {
     assert_eq!(family_counts(dir.path(), KEPT), (0, 0, 0));
 }
 
+/// A reader of another connection that stands at the log's end holds the truncation off though every
+/// frame has moved into the database file: the call is an error and the log keeps the text until the
+/// reader ends. It fails a method that takes the checkpoint for done where every frame was moved; the
+/// pragma's busy column alone says that the log was not truncated. The call waits the store's 5 s.
+#[test]
+fn a_reader_at_the_logs_end_holds_the_truncation_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "held-off-truncation");
+    store
+        .replace_history_segments("deleted", &summaries(DELETED, 8, 40))
+        .unwrap();
+    assert!(store.delete_session("deleted", "/project").unwrap() > 0);
+    // The log's last commit: its text in the database file shows that every frame was moved.
+    store
+        .replace_history_segments("kept", &summaries(KEPT, 9, 40))
+        .unwrap();
+    assert_eq!(
+        family_counts(dir.path(), KEPT).0,
+        0,
+        "no checkpoint has run ahead of the reader"
+    );
+    let reader = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
+    reader.execute_batch("BEGIN").unwrap();
+    let rows: i64 = reader
+        .query_row("SELECT COUNT(*) FROM history_segments", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(rows, 9, "the reader's snapshot holds the last commit");
+
+    store
+        .truncate_write_ahead_log()
+        .expect_err("the reader holds the truncation off");
+    assert!(
+        family_counts(dir.path(), KEPT).0 > 0,
+        "the last commit's frames have moved into the database file"
+    );
+    let (database, log, _) = family_counts(dir.path(), DELETED);
+    assert_eq!(database, 0, "the database file holds the deletion");
+    assert!(log > 0, "the log keeps the text while the reader stands");
+
+    reader.execute_batch("ROLLBACK").unwrap();
+    store.truncate_write_ahead_log().unwrap();
+    assert_text_gone(dir.path(), "behind the truncation that nothing holds off");
+}
+
 /// The limit of the test above. SQLite's page balancing copies rows to a neighboring page and does not
 /// zero the space they leave, which is no row's and so is out of a later deletion's reach. A later
 /// write of such a page carries the copy into the log again. Behind the checkpoint itself, the log
