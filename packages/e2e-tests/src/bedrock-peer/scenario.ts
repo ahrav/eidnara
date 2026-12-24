@@ -69,7 +69,7 @@ export { waitFor } from "../harness-primitives";
 /** The rounds a completed `/eidnara-wrapup` result reports; a Partial, Skipped, Failed, starting, or nothing-to-compact result reports none. */
 export function completedWrapupRounds(text: string): number | undefined {
     const match =
-        /^## Eidnara Wrapup\s+(?![\s—]|Starting wrapup|Nothing to compact)[^#]*?\((\d+) rounds?\)/.exec(
+        /^## Eidnara Wrapup(?:: Completed)?\s+(?![\s\u2014]|Starting wrapup|Nothing to compact)[^#]*?\((\d+) rounds?\)/.exec(
             text,
         );
     return match ? Number(match[1]) : undefined;

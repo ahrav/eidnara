@@ -343,11 +343,11 @@ candidate was not committed and has no immutable source revision.
 [ryu-bound]: https://docs.rs/ryu/1.0.23/ryu/raw/fn.format64.html
 [unpaged-regression]: ../../../../../packages/opencode-plugin/src/hooks/context/module-wire.test.ts#L1509
 [carrier]: ../../../../../packages/opencode-plugin/src/shared/host-client/serialized-json-body.ts#L1-L26
-[carrier-encoder]: ../../../../../packages/opencode-plugin/src/shared/host-client/client.ts#L1516-L1521
+[carrier-encoder]: ../../../../../packages/opencode-plugin/src/shared/host-client/client.ts#L1567-L1572
 [growth-bound]: ../../../../../packages/opencode-plugin/src/hooks/context/module-wire.ts#L637-L676
 [snapshot-test]: ../../../../../packages/opencode-plugin/src/hooks/context/module-wire-frame.test.ts#L97
 [pager-spy]: ../../../../../packages/opencode-plugin/src/hooks/context/module-wire.test.ts#L1427
-[carrier-hook]: ../../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L1850
+[carrier-hook]: ../../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L4443
 [carrier-corpus]: ../../../../../packages/opencode-plugin/src/hooks/context/__tests__/serialized-transform-corpus.ts
 [writer-test]: ../../../../../packages/opencode-plugin/src/hooks/context/module-wire-frame.test.ts#L55
 [host-runner]: ../../../../../packages/e2e-tests/scripts/verify-serialized-transform-pages.ts

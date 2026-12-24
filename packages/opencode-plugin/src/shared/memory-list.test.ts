@@ -33,13 +33,15 @@ function harness(enabled = true) {
             rationale: JSON.stringify({ source: "memory_capture", session: "s1", ...rationale }),
             source_id: "memory_capture",
         });
-    const list = async (args = "", memoryNotice?: string, more: Partial<ListInput> = {}) => {
+    const answer = async (args = "", memoryNotice?: string, more: Partial<ListInput> = {}) => {
         const request = parseMemoryListArgs(args);
         if (!request) throw new Error(`not a list: ${args}`);
         const input = { client, projectRoot: PROJECT, request, memoryNotice, ...more };
-        return (await renderMemoryList(input)) ?? "cancelled";
+        return renderMemoryList(input);
     };
-    return { kernel, transport, capture, list };
+    const list = async (...asked: Parameters<typeof answer>) =>
+        (await answer(...asked))?.text ?? "cancelled";
+    return { kernel, transport, capture, answer, list };
 }
 
 /** The listed ids, in order. */
@@ -395,14 +397,19 @@ describe("renderMemoryList", () => {
     test("answers with the state when memory is off or the daemon is away", async () => {
         const off = harness(false);
         off.capture(1, "User stated: Always run clippy.", false);
-        expect(await off.list()).toBe(
-            "Memory is disabled by configuration (memory.enabled = false). (disabled)",
-        );
+        const title = "Eidnara Memory: Unavailable";
+        expect(await off.answer()).toEqual({
+            title,
+            text: "Memory is disabled by configuration (memory.enabled = false). (disabled)",
+        });
         const away = harness();
         away.transport.fileExists = false;
-        expect(await away.list()).toBe(
-            "Memory is unavailable because the daemon is not running. (unavailable:daemon_absent)",
-        );
+        expect(await away.answer()).toEqual({
+            title,
+            text: "Memory is unavailable because the daemon is not running. (unavailable:daemon_absent)",
+        });
+        // An empty list was read, so its heading says nothing of a failure.
+        expect((await harness().answer())?.title).toBe("Eidnara Memory");
     });
 
     test("lists the stored rows while the search index lags", async () => {

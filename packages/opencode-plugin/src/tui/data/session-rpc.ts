@@ -150,47 +150,13 @@ export async function loadSidebarSnapshot(
     }
 }
 
-/* */
+/** Answers `undefined` where the details could not be read: no server, an error answer or no answer in time. */
 export async function loadStatusDetail(
     sessionId: string,
     directory: string,
     modelKey?: string,
-): Promise<StatusDetail> {
-    const emptyDetail: StatusDetail = {
-        ...EMPTY_SNAPSHOT,
-        sessionId,
-        tagCounter: 0,
-        activeTags: 0,
-        droppedTags: 0,
-        totalTags: 0,
-        activeBytes: 0,
-        lastResponseTime: 0,
-        lastNudgeTokens: 0,
-        lastTransformError: null,
-        isSubagent: false,
-        pendingOps: [],
-        contextLimit: 0,
-        cacheTtlMs: 0,
-        cacheRemainingMs: 0,
-        cacheExpired: false,
-        cacheNeverExpires: false,
-        executeThreshold: 65,
-        executeThresholdMode: "percentage",
-        protectedTagCount: 20,
-        historyBudgetPercentage: 0.15,
-        historyBlockTokens: 0,
-        compressionBudget: null,
-        compressionUsage: null,
-        toastDurationMs: 5000,
-        loggerDiagnostics: {
-            swallowedWriteCount: 0,
-            lastErrorMessage: null,
-            lastErrorTime: null,
-        },
-        awsCredentials: "unknown",
-    };
-
-    if (!rpcClient) return emptyDetail;
+): Promise<StatusDetail | undefined> {
+    if (!rpcClient) return undefined;
     try {
         const result = await rpcClient.call<StatusDetail>("status-detail", {
             sessionId,
@@ -198,11 +164,11 @@ export async function loadStatusDetail(
             modelKey,
         });
         if (isRpcError(result)) {
-            return emptyDetail;
+            return undefined;
         }
         return result;
     } catch {
-        return emptyDetail;
+        return undefined;
     }
 }
 

@@ -37,8 +37,8 @@ source, and package contents are equal across the three #859 slices.
   `:197-204`; tests `conflict-detector.test.ts:578-623`).
 - Consumers: server boot branches on the disposition and clears
   `pluginConfig.enabled` only on `disable`
-  (`packages/opencode-plugin/src/index.ts:144-155`);
-  the Desktop warning uses it (`index.ts:217-225`;
+  (`packages/opencode-plugin/src/index.ts:200-207`);
+  the Desktop warning uses it (`index.ts:281-287`;
   `plugin/conflict-warning-hook.ts:290`);
   TUI startup shows the dialog for any non-`none` result and returns only on
   `disable` (`tui/index.tsx:1106-1116`, dialog wording `:86`); setup
@@ -84,8 +84,9 @@ or absent observation reports native compaction as active when nothing folds.
 
 ## Timing windows and dependencies
 
-Boot reads the host's resolved configuration through `resolveCompactionForBoot`;
-if that fetch fails the file-based check runs (`index.ts:137-147`). The TUI
+Boot goes by the configuration files. The TUI reads the host's resolved
+configuration through `resolveCompactionForBoot`; if that fetch fails the
+file-based check runs. The TUI
 re-detects against the files after a repair (`tui/index.tsx:1111-1114`).
 
 ## What a test must construct
