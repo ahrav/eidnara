@@ -1,0 +1,189 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { BUILD_FILE, buildContract, proveAgainstGates, RELEASE_MANIFEST, writeRelease } from "./build-contract-release";
+import { PAYLOAD_TARGET, sha256Hex } from "./build-host-payload";
+
+const rootDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+const WORKFLOW = ".github/workflows/ci.yml";
+/** Spelled in halves, since the gates scan this file too. */
+const PREDECESSOR = ["m", "ctx"].join("");
+const RETIRED = ["mirror", "row"].join("_");
+
+/** `readelf -W --version-info` as binutils prints it, for a program whose highest glibc symbol version is `highest`. */
+function versionInfo(highest: string): string {
+    return [
+        "Version symbols section '.gnu.version' contains 2 entries:",
+        " Addr: 0x0000000000003ef0  Offset: 0x003ef0  Link: 4 (.dynsym)",
+        `  000:   0 (*local*)       2 (GLIBC_2.2.5)   3 (GLIBC_${highest})   4 (GCC_3.0)`,
+        "",
+        "Version needs section '.gnu.version_r' contains 1 entry:",
+        "  000000: Version: 1  File: libc.so.6  Cnt: 2",
+        "  0x0010:   Name: GLIBC_2.2.5  Flags: none  Version: 2",
+        `  0x0020:   Name: GLIBC_${highest}  Flags: none  Version: 3`,
+        "",
+    ].join("\n");
+}
+
+describe.skipIf(process.platform !== "linux")("build-contract-release", () => {
+    let tmp: string;
+    let root: string;
+    let bin: string;
+    let env: Record<string, string | undefined>;
+
+    const tool = (name: string, body: string) => {
+        writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
+        chmodSync(join(bin, name), 0o755);
+    };
+    const said = (name: string, text: string) => tool(name, `cat <<'EOF'\n${text}\nEOF`);
+    const zigbuild = (version: string) => writeFileSync(join(tmp, "cargo-zigbuild.version"), `cargo-zigbuild ${version}\n`);
+
+    /** A checkout with the release files and stand-ins for the tools that compile; tar, xz and base32 are the host's. */
+    beforeAll(() => {
+        tmp = mkdtempSync(join(tmpdir(), "eidnara-contract-"));
+        root = join(tmp, "checkout");
+        bin = join(tmp, "bin");
+        for (const dir of ["release", PAYLOAD_TARGET.dir, dirname(WORKFLOW)]) mkdirSync(join(root, dir), { recursive: true });
+        mkdirSync(bin);
+        for (const file of ["host-release.json", "production-inputs.lock.json"]) {
+            cpSync(join(rootDir, "release", file), join(root, "release", file));
+        }
+        for (const file of [`${PAYLOAD_TARGET.dir}/package.json`, WORKFLOW]) cpSync(join(rootDir, file), join(root, file));
+        writeFileSync(join(root, RELEASE_MANIFEST), '{"contract_version": "1", "not_served": ["kept"], "build": {}}');
+        const contract = join(root, "release/host-release.json");
+        const lock = sha256Hex(readFileSync(join(root, "release/production-inputs.lock.json")));
+        const launcher = [
+            "#!/bin/sh",
+            'case "$1" in',
+            `release-info) cat '${contract}'; echo ;;`,
+            `input-lock-digest) echo ${lock} ;;`,
+            "build-profile) echo release ;;",
+            "esac",
+        ].join("\n");
+        // The stand-in for cargo writes both programs with a mode and a time of the moment, and the build's variables.
+        tool(
+            "cargo-zigbuild",
+            `[ "$1" = --version ] && exec cat '${join(tmp, "cargo-zigbuild.version")}'
+out="$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/release"; mkdir -p "$out/examples"
+printf '%s\\n' "$*" "$RUSTFLAGS" "$SOURCE_DATE_EPOCH" "python=\${CARGO_ZIGBUILD_PYTHON_PATH-unset}." >> '${join(tmp, "cargo.log")}'
+for dir in "$CARGO_TARGET_DIR" "$XDG_CACHE_HOME"; do
+  case "$dir" in "$TMPDIR"/*) ;; *) echo "not this build's own: $dir" >> '${join(tmp, "cargo.log")}' ;; esac
+done
+cat > "$out/eidnara-host" <<'EOF'\n${launcher}\nEOF
+echo client > "$out/examples/reference_client"
+chmod 700 "$out/eidnara-host"`,
+        );
+        tool("strip", "exit 0");
+        said("rustc", "rustc 1.98.1");
+        env = { PATH: `${bin}:${process.env.PATH}`, HOME: join(tmp, "home") };
+    });
+
+    test("the build packs in a fixed form that decodes to the two programs and the payload manifest", () => {
+        said("zig", "0.15.2");
+        zigbuild("0.24.1");
+        said("readelf", versionInfo("2.28"));
+        const built = buildContract(root, env);
+        const umask = process.umask(0o077);
+        const again = buildContract(root, { ...env, XZ_OPT: "-0", TAR_OPTIONS: "--mtime=@9", RUSTFLAGS: "-Cdebuginfo=2" });
+        process.umask(umask);
+        expect(again.text).toBe(built.text);
+        expect(built.glibc).toEqual({ "eidnara-host": "2.28", reference_client: "2.28" });
+        expect(built.text).toMatch(/^[A-Z2-7]+$/);
+
+        const calls = readFileSync(join(tmp, "cargo.log"), "utf8").trimEnd().split("\n");
+        const target = "zigbuild --release --locked --target x86_64-unknown-linux-gnu.2.28";
+        const flags = [`--remap-path-prefix=${join(tmp, "home", ".cargo")}=/cargo`, "0", "python=."];
+        const one = [
+            `${target} -p daemon --bin eidnara-host`,
+            ...flags,
+            `${target} -p portable-conformance --example reference_client`,
+            ...flags,
+        ];
+        expect(calls).toEqual([...one, ...one]);
+
+        const file = join(tmp, "built.b32");
+        writeFileSync(file, built.text);
+        const list = spawnSync("sh", ["-c", 'base32 -d "$0" | tar -tvJf - --numeric-owner --full-time', file], {
+            encoding: "utf8",
+            env: { ...process.env, TZ: "UTC" },
+        });
+        expect(list.status).toBe(0);
+        const entries = list.stdout.trim().split("\n").map((line) => line.replace(/\s+\d+ 1970-01-01 00:00:00 /, " "));
+        expect(entries).toEqual([
+            "drwxr-xr-x 0/0 build/",
+            "drwxr-xr-x 0/0 build/payload/",
+            "drwxr-xr-x 0/0 build/payload/bin/",
+            "-rwxr-xr-x 0/0 build/payload/bin/eidnara-host",
+            "-rw-r--r-- 0/0 build/payload-manifest.json",
+            "-rwxr-xr-x 0/0 build/reference_client",
+        ]);
+        spawnSync("sh", ["-c", 'base32 -d "$0" | tar -xJf - -C "$1"', file, tmp]);
+        const manifest = JSON.parse(readFileSync(join(tmp, "build/payload-manifest.json"), "utf8"));
+        const host = readFileSync(join(tmp, "build/payload/bin/eidnara-host"));
+        expect(manifest.files).toEqual([
+            { path: "payload/bin/eidnara-host", type: "file", size: host.length, mode: "755", sha256: sha256Hex(host) },
+        ]);
+        expect([manifest.mode, manifest.launcher]).toEqual(["production", "payload/bin/eidnara-host"]);
+    });
+
+    test("another tool version or a glibc symbol above the floor stops the build", () => {
+        said("zig", "0.15.1");
+        zigbuild("0.24.1");
+        said("readelf", versionInfo("2.28"));
+        expect(() => buildContract(root, env)).toThrow("zig must report 0.15.2; this one reports 0.15.1");
+        said("zig", "0.15.2");
+        zigbuild("0.24.2");
+        expect(() => buildContract(root, env)).toThrow("must report cargo-zigbuild 0.24.1; this one reports cargo-zigbuild 0.24.2");
+        zigbuild("0.24.1");
+        for (const version of ["2.29", "2.28.1", "2.100", "3.0", "ABI_DT_RELR"]) {
+            said("readelf", versionInfo(version));
+            expect(() => buildContract(root, env)).toThrow(`needs glibc symbols above 2.28: GLIBC_${version}`);
+        }
+        tool("readelf", `case "$3" in */reference_client) v=2.29 ;; *) v=2.28 ;; esac; echo "  Name: GLIBC_$v  Flags: none"`);
+        expect(() => buildContract(root, env)).toThrow("reference_client needs glibc symbols above 2.28: GLIBC_2.29");
+        said("readelf", "There is no version information in this file.");
+        expect(() => buildContract(root, env)).toThrow("names no glibc symbol version");
+    });
+
+    test("the proof stops on a token at the start of a line, and the manifest keeps its pin", () => {
+        const before = readFileSync(join(root, RELEASE_MANIFEST), "utf8");
+        for (const [text, step, token] of [
+            [`${PREDECESSOR}\nABC`, "Predecessor tokens", PREDECESSOR],
+            [`ABC\n${PREDECESSOR.toUpperCase()}`, "Predecessor tokens", PREDECESSOR.toUpperCase()],
+            [`${RETIRED}ABC`, "Retired memory-plane identifiers", RETIRED],
+        ] as const) {
+            expect(() => writeRelease(root, text)).toThrow(`the gates step "${step}" finds the token "${token}"`);
+        }
+        expect(readFileSync(join(root, RELEASE_MANIFEST), "utf8")).toBe(before);
+        // In the middle of a line the same letters are no token of either step.
+        writeRelease(root, `ABC${PREDECESSOR.toUpperCase()}ABC`);
+        const manifest = JSON.parse(readFileSync(join(root, RELEASE_MANIFEST), "utf8"));
+        expect(manifest).toEqual({
+            contract_version: "1",
+            not_served: ["kept"],
+            build: {
+                path: BUILD_FILE,
+                sha256: sha256Hex(`ABC${PREDECESSOR.toUpperCase()}ABC`),
+                launcher: "build/payload/bin/eidnara-host",
+                payload_dir: "build",
+            },
+        });
+    });
+
+    test("the proof passes on the tracked build, and refuses a workflow whose steps it cannot read", () => {
+        const tracked = join(rootDir, BUILD_FILE);
+        expect(existsSync(tracked)).toBe(true);
+        proveAgainstGates(rootDir, tracked);
+        const workflow = join(root, WORKFLOW);
+        const text = readFileSync(workflow, "utf8");
+        writeFileSync(workflow, text.replace("name: Retired memory-plane identifiers", "name: Renamed"));
+        expect(() => proveAgainstGates(root, tracked)).toThrow('"Retired memory-plane identifiers" no longer has the form');
+        writeFileSync(workflow, text);
+    }, 60_000);
+
+    afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+});

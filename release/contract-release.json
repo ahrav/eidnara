@@ -1,0 +1,51 @@
+{
+  "contract_version": "1",
+  "contract": "docs/portable-contract.md",
+  "fixtures": "crates/portable-conformance/fixtures",
+  "reference_client": "crates/portable-conformance/examples/reference_client.rs",
+  "conformance_tests": "crates/portable-conformance",
+  "not_served": [
+    {
+      "case": "a source served from derived state answers stale once one of the binding's own records it copied is corrected",
+      "capability": {
+        "source": "derived",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "a source served from derived state answers stale once one of the binding's own records it copied is retired, and never returns that record",
+      "capability": {
+        "source": "derived",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "a source served from derived state that the scan bound cuts answers partial coverage, and stale once the binding's own records move on",
+      "capability": {
+        "source": "derived",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "a source served from derived state answers stale while it is behind the binding's own records, and a find over it and the memory source cuts once",
+      "capability": {
+        "source": "derived",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "a hidden memory is no result and takes no place, and its key reads as an unwritten key at each pair it held and at one ahead",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "a memory under a stated caution is found and read with its word until a correction makes it a fresh record",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    }
+  ]
+}
