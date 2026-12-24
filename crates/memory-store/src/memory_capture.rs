@@ -421,10 +421,10 @@ impl MemoryStore {
         let mut expired = 0;
         let enqueued = write.execute(&self.inner, |tx| {
             let tx = tx.tx();
-            if let Some(prune) = prune {
-                if prune.expires() {
-                    expired = expire_unprepared_captures(tx, now_ms)?;
-                }
+            // Both deletions read ages from stored stamps, so both wait for a second reading of the
+            // clock that stands a believable step from the first.
+            if prune.is_some_and(CapturePrune::expires) {
+                expired = expire_unprepared_captures(tx, now_ms)?;
                 prune_terminal_captures(tx, now_ms)?;
             }
             let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE job_id=?1)", [&job], |row| row.get(0))?;
@@ -1776,8 +1776,23 @@ mod tests {
         );
         assert_eq!(
             store.memory_capture_status("/project").unwrap().completed,
+            1,
+            "an enqueue whose clock stands 30 days from the last reading prunes nothing"
+        );
+        let mut an_hour_on = source("A project fact an hour on.");
+        an_hour_on.message_id = "native-3";
+        accepted(
+            store
+                .enqueue_memory_capture(
+                    an_hour_on,
+                    2 + CAPTURE_REPLAY_RETENTION_MS + CAPTURE_PRUNE_INTERVAL_MS,
+                )
+                .unwrap(),
+        );
+        assert_eq!(
+            store.memory_capture_status("/project").unwrap().completed,
             0,
-            "an enqueue past the window prunes the expired identity on its own"
+            "the next enqueue an interval on prunes the expired identity on its own"
         );
     }
 
