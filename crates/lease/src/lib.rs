@@ -814,7 +814,7 @@ impl FileLeaseStore {
     ///
     /// # Errors
     ///
-    /// Returns an I/O error for a guard of another lease file, from a listing that failed for a reason other than a denied permission, or from a removal that failed for a reason other than the file being absent.
+    /// Returns an I/O error for a guard of another lease file, from a listing that failed for a reason other than a denied permission, or from a look at a file or its removal that failed for a reason other than the file being absent.
     pub fn remove_interrupted_creations(&self, held: &HeldFileLease) -> std::io::Result<()> {
         let path = self.lease_path(&held.key);
         require_path_still_names(&held.file, &path)?;
@@ -827,20 +827,22 @@ impl FileLeaseStore {
             let entry = entry?;
             let name = entry.file_name();
             let suffix = name.to_str().and_then(|name| name.strip_prefix(&prefix));
-            // A database may have such a name too. One that holds anything is longer than an epoch.
-            if suffix.is_some_and(|suffix| {
+            if !suffix.is_some_and(|suffix| {
                 suffix.len() == CREATION_SUFFIX
                     && suffix.bytes().all(|byte| byte.is_ascii_alphanumeric())
-            }) && entry
-                .metadata()
-                .is_ok_and(|entry| entry.is_file() && entry.len() <= EPOCH_WIDTH as u64)
-            {
-                match std::fs::remove_file(entry.path()) {
-                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                        return Err(error);
-                    }
-                    _ => {}
+            }) {
+                continue;
+            }
+            // A database may have such a name too. One that holds anything is longer than an epoch.
+            let removed = entry.metadata().and_then(|found| {
+                if found.is_file() && found.len() <= EPOCH_WIDTH as u64 {
+                    std::fs::remove_file(entry.path())?;
                 }
+                Ok(())
+            });
+            match removed {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+                _ => {}
             }
         }
         Ok(())

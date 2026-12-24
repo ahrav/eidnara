@@ -46,10 +46,12 @@ fn a_process_removes_a_family() {
     delete_sqlite_family(&descriptor(&database)).expect("the removal");
 }
 
-/// The child role `role` over `database` under `strace` with `options`.
-fn traced(role: &str, database: &Path, options: &[&str]) -> ExitStatus {
-    Command::new("strace")
-        .args(["-f", "-qq", "-o", "/dev/null", "-e", "signal=none"])
+/// The child role `role` over `database` under `strace` with `options`, and the record of its calls.
+fn traced(role: &str, database: &Path, options: &[&str]) -> (ExitStatus, String) {
+    let calls = tempfile::NamedTempFile::new().expect("a file for the record");
+    let status = Command::new("strace")
+        .args(["-f", "-qq", "-e", "signal=none", "-o"])
+        .arg(calls.path())
         .args(options)
         .arg(std::env::current_exe().expect("this binary"))
         .args(["--ignored", "--exact", role])
@@ -57,7 +59,11 @@ fn traced(role: &str, database: &Path, options: &[&str]) -> ExitStatus {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
-        .expect("the test needs `strace` on the PATH")
+        .expect("the test needs `strace` on the PATH");
+    (
+        status,
+        std::fs::read_to_string(calls.path()).unwrap_or_default(),
+    )
 }
 
 /// Kills a first open of `database` at its first rename, which is the lease file's, and returns the file it left.
@@ -70,7 +76,7 @@ fn interrupt_the_first_open(database: &Path) -> PathBuf {
     };
     let before = entries();
     let kill = ["-e", "trace=/^rename", "-e", "inject=/^rename:signal=KILL"];
-    let status = traced(OPENS, database, &kill);
+    let (status, _) = traced(OPENS, database, &kill);
     assert_eq!(
         status.signal(),
         Some(9),
@@ -103,12 +109,17 @@ fn an_open_killed_while_it_recovers_an_empty_lease_file_leaves_it_to_the_next() 
         .expect("the lease file");
     let file = lease.to_str().expect("UTF-8");
 
-    let mut kills = 0;
     for write in 1..=2 {
         std::fs::write(&lease, b"").expect("an empty lease file");
         let kill = format!("inject=write:signal=KILL:when={write}");
-        let status = traced(OPENS, &database, &["-P", file, "-e", &kill]);
-        kills += u32::from(status.signal() == Some(9));
+        let (status, _) = traced(OPENS, &database, &["-P", file, "-e", &kill]);
+        // The recovery is one write, so the open that is to end at a second one ends by itself.
+        let ended = if write == 1 {
+            status.signal() == Some(9)
+        } else {
+            status.success()
+        };
+        assert!(ended, "the open that ends at write {write}: {status:?}");
         let next = open_sqlite(&descriptor(&database), "").expect("the open behind the kill");
         assert!(
             next.epoch() > epoch,
@@ -116,7 +127,6 @@ fn an_open_killed_while_it_recovers_an_empty_lease_file_leaves_it_to_the_next() 
         );
         epoch = next.epoch();
     }
-    assert!(kills > 0, "no write of the recovery was reached");
 }
 
 /// A cleanup that fails ends the removal. Behind the family's unlink it would leave the unlink with no sync.
@@ -128,13 +138,19 @@ fn a_removal_whose_cleanup_fails_leaves_the_family_whole() {
     drop(open_sqlite(&descriptor(&database), "").expect("the next open"));
     let before = std::fs::read(&database).expect("the database");
 
-    // `-P` holds the fault to calls that name this file.
-    let file = left.to_str().expect("UTF-8");
-    let refused = ["-P", file, "-e", "inject=/^unlink:error=EIO"];
-    let status = traced(REMOVES, &database, &refused);
-    assert_eq!(status.code(), Some(101), "the removal went on: {status:?}");
-    assert!(left.exists(), "the fault reached another file");
-    assert_eq!(std::fs::read(&database).expect("the database"), before);
+    // `-P` holds each fault to calls that name this file: its unlink by the whole path, and the look at it by its
+    // name in the directory. The record says that the fault reached it.
+    let name = left.file_name().expect("a name").to_str().expect("UTF-8");
+    for (path, fault) in [
+        (left.to_str().expect("UTF-8"), "inject=/^unlink:error=EIO"),
+        (name, "inject=statx:error=EIO"),
+    ] {
+        let (status, calls) = traced(REMOVES, &database, &["-P", path, "-e", fault]);
+        assert!(calls.contains("EIO"), "{fault} reached nothing: {calls}");
+        assert_eq!(status.code(), Some(101), "the removal went on: {fault}");
+        assert!(left.exists(), "the fault reached another file: {fault}");
+        assert_eq!(std::fs::read(&database).expect("the database"), before);
+    }
 }
 
 /// A database may hold any name, that of a temporary lease file among them. A removal that goes by the start of the
