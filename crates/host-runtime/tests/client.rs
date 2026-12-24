@@ -357,11 +357,30 @@ async fn close_rejects_new_sends() {
     host.shutdown_gracefully().await;
 }
 
-/// A writer channel closed under a live owner ends the generation. The client and its route are made on a runtime
-/// of their own, and that runtime is dropped, which closes the writer's queue while the owner keeps the client; a
-/// queue-full answer here would tell a gateway that the connection still lives.
+/// Runs `bind` on `runtime` and drops the runtime, and its tasks with it. A failure shuts the runtime down in the
+/// background ahead of its panic: a runtime that the panic drops would wait for a blocked discovery for good.
+fn bound_on_a_dropped_runtime<T, E: std::fmt::Debug>(
+    runtime: tokio::runtime::Runtime,
+    bind: impl Future<Output = Result<T, E>>,
+) -> T {
+    match runtime.block_on(bind) {
+        Ok(bound) => {
+            drop(runtime);
+            bound
+        }
+        Err(error) => {
+            runtime.shutdown_background();
+            panic!("the client is not bound: {error:?}");
+        }
+    }
+}
+
+/// A writer that ends under a live owner ends the generation. The client and its route are made on a runtime of
+/// their own, and that runtime is dropped, which ends the writer while the owner keeps the client; a queue-full
+/// answer here would tell a gateway that the connection still lives. The unpolled client's runtime runs nothing
+/// behind the connect, so its writer ends before its first poll.
 #[tokio::test]
-async fn a_call_after_the_runtime_of_the_clients_tasks_is_dropped_answers_connection_retired() {
+async fn a_call_after_the_runtime_of_the_clients_tasks_is_dropped_answers_client_closed() {
     let host = TestHost::start().await;
     let publication = host.publication_path();
     let (made, bound) = tokio::sync::oneshot::channel();
@@ -371,33 +390,42 @@ async fn a_call_after_the_runtime_of_the_clients_tasks_is_dropped_answers_connec
             .enable_all()
             .build()
             .expect("client runtime");
-        let bound_client = runtime.block_on(async {
+        let bound_client = bound_on_a_dropped_runtime(runtime, async {
             let client = Client::connect(&publication)
                 .await
-                .expect("client connects");
+                .map_err(|error| error.to_string())?;
             let route = client
                 .open_route(target(), identity("runtime-dropped"))
                 .await
-                .expect("route opens");
-            (client, route)
+                .map_err(|error| error.to_string())?;
+            Ok::<_, String>((client, route))
         });
-        drop(runtime);
-        let _ = made.send(bound_client);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("client runtime");
+        let unpolled = bound_on_a_dropped_runtime(runtime, Client::connect(&publication));
+        let _ = made.send((bound_client, unpolled));
     });
-    let (client, route) = bound
+    let ((client, route), unpolled) = bound
         .await
         .expect("the client thread hands the client over");
-    // The first call meets the closed channel and retires the generation; the next meets the recorded close, which
-    // every call that checks it answers `client_closed`. The gateway reads both as an ended connection.
-    for (call, code) in [("first", "connection_retired"), ("next", "client_closed")] {
+    // The writer retired the generation at its own end, so already the first request meets the recorded close.
+    for call in ["first", "next"] {
         let error = client
             .request(route, call.as_bytes().to_vec(), RequestOptions::default())
             .await
             .expect_err("a client whose writer is gone sends nothing");
         assert_eq!(error.outcome(), SendOutcome::NotSent, "the {call} call");
-        assert_eq!(error.code(), code, "the {call} call");
+        assert_eq!(error.code(), "client_closed", "the {call} call");
     }
-    drop(client);
+    let error = unpolled
+        .host_status()
+        .await
+        .expect_err("a client whose writer never ran sends nothing");
+    assert_eq!(error.outcome(), SendOutcome::NotSent, "the unpolled client");
+    assert_eq!(error.code(), "client_closed", "the unpolled client");
+    drop((client, unpolled));
     host.shutdown_gracefully().await;
 }
 

@@ -10150,3 +10150,125 @@ async fn others_are_served_beside(hold: Hold) {
 
 #[path = "kernel_routes/matching_pages.rs"]
 mod matching_pages;
+
+/// CS2 at the daemon: each health answer says what the open store says of its refused commits at that answer, over
+/// the sample it last took. A ready block carries the member set, with its cause, and cleared again with no new sample
+/// and no change of the health status; a block ahead of the first sample, a stale one and a failed sample's carry it as
+/// `true` alone, and a closed store's carries none. The daemon has given the store an observer, whose lines this does not
+/// read. A member read at the sample alone, or one that degrades the health, fails here.
+#[tokio::test]
+async fn each_health_answer_carries_a_refused_commit_over_the_last_sample() {
+    // SAFETY: this test binary registers, unregisters and frees no VFS, so SQLite's own VFSes stand under the
+    // built-in names for the life of the process.
+    unsafe { storage::log_sync_fault::install_log_sync_faults() };
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/kernel-health-blocks.json"
+    )))
+    .unwrap();
+    let daemon = Daemon::start().await;
+    let store = daemon.handler.kernel_store_for_test().unwrap();
+    daemon.register_caught_up_consumer("projector");
+    let acked = insert_domains(&store, 1, 1);
+    store.mark_outbox_published_through(2, 1).unwrap();
+    store.acknowledge_outbox("projector", acked, 1).unwrap();
+    let root = kernel_root(&daemon.descriptor);
+    let refuse = |cause: &str| {
+        let fail = match cause {
+            "no_space" => storage::log_sync_fault::fail_log_writes,
+            "io_error" => storage::log_sync_fault::fail_log_syncs,
+            _ => panic!("no fault gives {cause}"),
+        };
+        let fault = fail(&root, usize::MAX);
+        let refused = store.commit(intent("refused"), |_| Ok(String::new()));
+        assert_eq!(refused.map(|_| ()), Err(kernel::KernelError::Io));
+        drop(fault);
+    };
+    let land = |key: &str| {
+        let landed = store.commit(intent(key), |_| Ok(String::new())).unwrap();
+        assert!(!landed.replayed);
+    };
+    let members = |block: &serde_json::Value| {
+        ["commit_refused_for_storage", "commit_refusal_cause"].map(|name| block.get(name).cloned())
+    };
+    let set = |cause: &str| [Some(json!(true)), Some(json!(cause))];
+    // An answer over a block with no facts: its state, its sample's time as the daemon gives it, and the members.
+    let answered = async || {
+        let health = daemon.handler.health().await;
+        let block = sanitized_kernel_block(&health);
+        (
+            block["kernel_state"].clone(),
+            kernel_block(&health)["sampled_at_ms"].clone(),
+            members(&block),
+        )
+    };
+    // A store keeps its first observer, so one given to the installed store is told of a transition only where the
+    // daemon gave none.
+    let told = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let late = std::sync::Arc::clone(&told);
+    store.observe_refused_commits(move |_, _| {
+        late.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    });
+
+    // Ahead of the first sample.
+    refuse("io_error");
+    let starting = json!("starting");
+    assert_eq!(
+        answered().await,
+        (starting.clone(), json!(null), set("io_error"))
+    );
+    land("lands-unsampled");
+    assert_eq!(answered().await, (starting, json!(null), [None, None]));
+
+    // Over a ready sample.
+    daemon.handler.sample_kernel_health_for_test(now_ms()).await;
+    let healthy = daemon.handler.health().await;
+    refuse("no_space");
+    let answer = daemon.handler.health().await;
+    assert_eq!(answer.status, healthy.status);
+    let block = sanitized_kernel_block(&answer);
+    let name = "kernel_commit_refused_for_storage";
+    assert_matches_fixture(&block, &fixture[name], name);
+    let sampled_at = kernel_block(&healthy)["sampled_at_ms"].clone();
+    assert_eq!(block["sampled_at_ms"], sampled_at, "no new sample");
+    let request = json!({"method": "status", "session_id": "session-a"});
+    let status = daemon.call(daemon.route, request).await;
+    assert_eq!(members(&status["kernel"]), set("no_space"));
+    land("lands-sampled");
+    let block = sanitized_kernel_block(&daemon.handler.health().await);
+    assert_matches_fixture(&block, &fixture["healthy"], "healthy");
+
+    // Over a stale sample.
+    let unavailable = json!("unavailable");
+    daemon.handler.expire_kernel_health_for_test();
+    refuse("io_error");
+    assert_eq!(
+        answered().await,
+        (unavailable.clone(), sampled_at.clone(), set("io_error"))
+    );
+    land("lands-stale");
+    assert_eq!(
+        answered().await,
+        (unavailable.clone(), sampled_at, [None, None])
+    );
+
+    // Over a failed sample: the store refuses a time below zero ahead of any read.
+    daemon.handler.sample_kernel_health_for_test(-1).await;
+    refuse("no_space");
+    assert_eq!(
+        answered().await,
+        (unavailable.clone(), json!(-1), set("no_space"))
+    );
+    land("lands-failed");
+    assert_eq!(
+        answered().await,
+        (unavailable.clone(), json!(-1), [None, None])
+    );
+    assert_eq!(told.load(std::sync::atomic::Ordering::SeqCst), 0);
+
+    // A closed store.
+    refuse("no_space");
+    daemon.handler.shutdown().await.unwrap();
+    let (state, _, members) = answered().await;
+    assert_eq!((state, members), (unavailable, [None, None]));
+}

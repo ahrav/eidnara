@@ -264,7 +264,7 @@ impl KernelStore {
             let mut writer = self.lock_writer()?;
             let outcome = commit_with_writer(
                 &mut writer,
-                self.lease_epoch(),
+                self,
                 expiry_intent(class, now, &batch[0].0),
                 |envelope| {
                     let (evidence_id, evidence_object) = &batch[0];
@@ -327,7 +327,7 @@ impl KernelStore {
         let mut writer = self.lock_writer()?;
         commit_with_writer(
             &mut writer,
-            self.lease_epoch(),
+            self,
             CommitIntent {
                 producer: format!(
                     "{}{ABANDON_PRODUCER}",
@@ -742,7 +742,7 @@ mod tests {
         let mut writer = store.lock_writer().unwrap();
         commit_with_writer(
             &mut writer,
-            store.lease_epoch(),
+            &store,
             expiry_intent(&MEMORY_REVIEWER_CAPTURES, now, "cap"),
             |_| Ok("retired".to_string()),
             || Ok(()),
@@ -930,7 +930,7 @@ mod tests {
         for id in ["h0", "h2"] {
             commit_with_writer(
                 &mut writer,
-                store.lease_epoch(),
+                &store,
                 expiry_intent(&HARNESS_CAPTURES, NOW, id),
                 |_| Ok("retired".to_string()),
                 || Ok(()),

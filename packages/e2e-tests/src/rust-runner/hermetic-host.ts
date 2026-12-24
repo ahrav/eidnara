@@ -1330,10 +1330,14 @@ export class HermeticHostStack {
         );
     }
 
-    /** `contextRequest` sends `body` on a Context route bound to `identity`. */
+    /**
+     * `contextRequest` sends `body` on a Context route bound to `identity` and waits `timeoutMs` for
+     * the answer, or as long as the client does by default.
+     */
     async contextRequest(
         identity: BindIdentity,
         body: Record<string, unknown>,
+        timeoutMs?: number,
     ): Promise<Record<string, unknown>> {
         const client = await this.ensureStatusClient(identity);
         let route: Awaited<ReturnType<HostClient["routeOpen"]>> | null = null;
@@ -1342,7 +1346,7 @@ export class HermeticHostStack {
                 { kind: "tool_provider", module_id: "context" },
                 identity,
             );
-            const response = await client.request(route, body);
+            const response = await client.request(route, body, { timeoutMs });
             return record(response) ?? {};
         } catch (error) {
             if (this.statusClient === client) this.statusClient = null;

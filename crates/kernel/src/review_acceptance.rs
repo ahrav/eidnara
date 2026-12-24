@@ -260,7 +260,7 @@ impl KernelStore {
         let mut applied = None;
         let receipt = commit_intent_with_writer(
             &mut writer,
-            self.lease_epoch(),
+            self,
             caller,
             |envelope| {
                 let (recorded, encoded) = apply(envelope, acceptance, &settlement_key, &settlement)
