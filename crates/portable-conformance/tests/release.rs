@@ -181,6 +181,11 @@ fn a_manifest_with_one_fault_fails_the_check() {
     let dropped = one_less.as_array_mut().expect("a list").pop();
     let mut one_more = sound["not_served"].clone();
     (one_more.as_array_mut().expect("a list")).push(dropped.expect("a case that is not served"));
+    // Two lists of the report's own length: one names another case, one another capability for the same case.
+    let mut another_case = sound["not_served"].clone();
+    another_case[0]["case"] = json!("a case the set does not hold");
+    let mut another_capability = sound["not_served"].clone();
+    another_capability[0]["capability"]["source"] = json!("memory");
     for (pointer, value, fault) in [
         (
             "/contract_version",
@@ -234,6 +239,8 @@ fn a_manifest_with_one_fault_fails_the_check() {
         ),
         ("/not_served", one_less, "not_served is not"),
         ("/not_served", one_more, "not_served is not"),
+        ("/not_served", another_case, "not_served is not"),
+        ("/not_served", another_capability, "not_served is not"),
     ] {
         let named = with(pointer, value.clone());
         assert!(
@@ -290,6 +297,7 @@ fn a_release_whose_build_file_has_another_sum_gives_no_provider() {
     let absolute = outside.to_str().expect("a UTF-8 path");
     for (path, sum, fault) in [
         ("build.b32", "0".repeat(64), "not its pin"),
+        ("build.b32", String::new(), "not its pin"),
         ("../outside", sum.clone(), "leaves the repository"),
         (absolute, sum.clone(), "leaves the repository"),
         ("link", sum, "leaves the repository"),
