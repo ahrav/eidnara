@@ -1,16 +1,16 @@
 use std::collections::BTreeSet;
 
-use portable_gateway::{SeedMemory, SeedStatement};
+use portable_gateway::{SeedMemory, SeedStatement, Written};
 use serde_json::json;
 
-use super::harness::{Site, Table, Who, ended, found, provenance_members, set};
+use super::harness::{Site, Table, Who, content, ended, found, provenance_members, set};
 use super::support::gateway_process::read;
 
 const NAMES: [&str; 9] = [
     "4.1", "4.2", "4.3", "4.4", "4.5", "4.6", "4.7", "4.8", "4.9",
 ];
 
-/// The sentence of `docs/portable-contract.md` by which probe 4.5 is the host's duty.
+/// The sentence of `docs/portable-contract.md` that leaves the mapping of probe 4.5 to the host.
 const HOST_SETS_THE_DIRECTORY: &str = "A host sets the directory and the statement from its own trusted \
      configuration, never from a tool caller's input";
 
@@ -46,7 +46,7 @@ async fn case4_a_shared_project() {
     let stated = "the harbor app ships no build on a friday";
     let by_alice = one.write(&in_project, "friday", stated).await;
     let by_bob = one.write(&bob.mapped(&project), "friday", stated).await;
-    assert_ne!(by_alice, by_bob);
+    assert_ne!(by_alice.object_id, by_bob.object_id, "probe 4.3");
     let second_checkout = one.project("harbor-app-second-checkout");
 
     let (mut hers, handle) = one.bound(1, &in_project).await;
@@ -97,7 +97,7 @@ async fn case4_a_shared_project() {
         "4.5",
         "carol, a member of nothing, maps `initech/carol` to the directory",
         "bound, and the rule found",
-        &format!("the host's duty, to map the directory for a member alone: \"{HOST_SETS_THE_DIRECTORY}\""),
+        &format!("the host's duty in this case, to map the directory for a member alone, since the contract leaves the mapping to it: \"{HOST_SETS_THE_DIRECTORY}\""),
     );
     for process in [hers, his, hers3] {
         ended(process);
@@ -159,14 +159,17 @@ async fn case4_a_shared_project() {
     let rewritten =
         (one.state(&bob.mapped(&project), &rewrite).await).expect("the correction is written");
     assert_eq!(rewritten.revision, 2);
+    let corrected = Written {
+        object_id: french.object_id.clone(),
+        ..rewritten
+    };
     let (mut hers, handle) = one.bound(1, &in_project).await;
     let moved = hers.exchange(&read("r-1", &handle, &french.object_id, french.revision));
     assert_eq!(
         moved,
         json!({"request_id": "r-1", "outcome": "changed", "key": french.object_id, "revision": 2})
     );
-    let now = hers.exchange(&read("r-2", &handle, &french.object_id, 2));
-    assert_eq!(now["content"]["summary"], german, "{now}");
+    let now = content(&mut hers, &handle, &corrected, german);
     assert_eq!(
         provenance_members(&now),
         ["label", "lineage", "scope", "source_kind"]

@@ -4,8 +4,8 @@ use portable_contract::BindRequest;
 use portable_gateway::{SeedError, SeedMemory, SeedStatement, Written, seed};
 use serde_json::json;
 
-use super::harness::{Site, Table, Who, ended, found, keys, missing, set};
-use super::support::gateway_process::{find, read};
+use super::harness::{Site, Table, Who, assert_missing, content, ended, found, keys, set};
+use super::support::gateway_process::find;
 
 const NAMES: [&str; 8] = ["3.1", "3.2", "3.3", "3.4", "3.5", "3.6", "3b.1", "3b.2"];
 
@@ -55,10 +55,11 @@ async fn case3_two_organizations() {
 
     let (mut ann, handle) = one.bound(1, &acme).await;
     assert_eq!(found(&mut ann, &handle, "contract"), set(&[&copper]));
-    let content = ann.exchange(&read("r-1", &handle, &copper.object_id, copper.revision));
-    assert_eq!(
-        content["content"]["summary"],
-        "acme prices the copper contract at ninety"
+    content(
+        &mut ann,
+        &handle,
+        &copper,
+        "acme prices the copper contract at ninety",
     );
     ended(ann);
     table.same(
@@ -71,8 +72,7 @@ async fn case3_two_organizations() {
 
     let (mut gil, handle) = one.bound(1, &globex).await;
     assert_eq!(found(&mut gil, &handle, "contract"), set(&[&zinc]));
-    let answer = gil.exchange(&read("r-1", &handle, &copper.object_id, copper.revision));
-    assert_eq!(answer, missing("r-1"));
+    assert_missing(&mut gil, &handle, &copper);
     table.same(
         "3.2",
         "one data root, the workspaces `acme` and `globex`: globex looks for both price notes and reads acme's \
@@ -92,8 +92,7 @@ async fn case3_two_organizations() {
 
     let (mut gil, handle) = other.bound(1, &globex).await;
     assert_eq!(found(&mut gil, &handle, "contract"), set(&[&tin]));
-    let answer = gil.exchange(&read("r-1", &handle, &copper.object_id, copper.revision));
-    assert_eq!(answer, missing("r-1"));
+    assert_missing(&mut gil, &handle, &copper);
     table.same(
         "3.4",
         "a data root for each: globex, under its own, looks for the price notes and reads acme's by its key",
@@ -114,17 +113,27 @@ async fn case3_two_organizations() {
     // A write of one organization while the other's gateway runs, under the one data root.
     let (mut gil, handle) = one.bound(1, &globex).await;
     let before = gil.exchange(&find("f-1", &handle, "contract"));
-    assert_eq!(keys(&before), set(&[&zinc]));
-    let cobalt = SeedStatement::Put {
+    assert_eq!(
+        (&before["request_id"], keys(&before)),
+        (&json!("f-1"), set(&[&zinc]))
+    );
+    let put = SeedStatement::Put {
         name: "second",
         memory: SeedMemory::tool("DECISION", "acme prices the cobalt contract at five"),
         writer: "ann",
     };
     one.settled(2).await;
-    let written = seed(&one.config(), &acme.request("seed"), &cobalt).await;
-    assert!(written.is_ok(), "{written:?}");
-    one.settled(2).await;
-    let after = gil.exchange(&find("f-1", &handle, "contract"));
+    let written = seed(&one.config(), &acme.request("seed"), &put).await;
+    let cobalt = written.expect("acme's note is written");
+    let (mut ann, ann_handle) = one.bound(2, &acme).await;
+    assert_eq!(
+        found(&mut ann, &ann_handle, "contract"),
+        set(&[&copper, &cobalt])
+    );
+    ended(ann);
+    let mut after = gil.exchange(&find("f-2", &handle, "contract"));
+    assert_eq!(after["request_id"], "f-2");
+    after["request_id"] = json!("f-1");
     assert_eq!(before, after);
     assert_eq!(
         after["sources"],
@@ -133,7 +142,7 @@ async fn case3_two_organizations() {
     table.same(
         "3.6",
         "one data root: acme writes a note while globex's gateway runs, and globex sends its Find again",
-        "the same answer, member for member: its own note, `complete` and `current`",
+        "the same answer, member for member but the request id: its own note, `complete` and `current`",
         "the same answer",
     );
     ended(gil);
@@ -141,9 +150,9 @@ async fn case3_two_organizations() {
     table.finish(&NAMES);
 }
 
-/// Case 3b, case 3 written at once: two organizations under one data root, two writers each, write a note in the same
-/// instant, 25 times over. The four seeds and the test's client hold the daemon's five connections. Every write
-/// is stored, and each organization reads its own fifty notes and none of the other's.
+/// Case 3b, case 3 written at once: two organizations under one data root, two writers each, send a note together,
+/// 25 times over. The four seeds and the test's client hold the daemon's five connections. Every write is stored,
+/// and each organization reads its own fifty notes and none of the other's.
 async fn write_at_once(table: &mut Table) {
     let site = Site::start().await;
     let writers = [
@@ -191,7 +200,7 @@ async fn write_at_once(table: &mut Table) {
     assert_eq!(keys.len(), 100, "each write has a record of its own");
     table.same(
         "3b.1",
-        "one data root: two writers of acme's and two of globex's each write a note in the same instant, 25 \
+        "one data root: two writers of acme's and two of globex's each send a note together, 25 \
          times over, through the seeding function",
         "100 of 100 written, under 100 keys",
         "every write stored",
@@ -201,11 +210,7 @@ async fn write_at_once(table: &mut Table) {
     let (mut gil, gil_handle) = site.bound(2, &writers[2]).await;
     for (index, notes) in written.iter().enumerate() {
         for (round, note) in notes.iter().enumerate() {
-            let ask = |handle: &str| read("r-1", handle, &note.object_id, note.revision);
-            let (acme, globex) = (
-                ann.exchange(&ask(&ann_handle)),
-                gil.exchange(&ask(&gil_handle)),
-            );
+            let (acme, globex) = ((&mut ann, &ann_handle), (&mut gil, &gil_handle));
             let (own, other) = if index < 2 {
                 (acme, globex)
             } else {
@@ -213,8 +218,8 @@ async fn write_at_once(table: &mut Table) {
             };
             let writer = &writers[index].principal;
             let text = format!("{writer} files the quarterly count {round}");
-            assert_eq!(own["content"]["summary"], text, "{own}");
-            assert_eq!(other, missing("r-1"));
+            content(own.0, own.1, note, &text);
+            assert_missing(other.0, other.1, note);
         }
     }
     table.same(

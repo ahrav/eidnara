@@ -1,7 +1,6 @@
 use serde_json::json;
 
-use super::harness::{Site, Table, Who, ended, found, missing, set};
-use super::support::gateway_process::read;
+use super::harness::{Site, Table, Who, assert_missing, content, ended, found, set};
 
 const NAMES: [&str; 5] = ["2.1", "2.2", "2.3", "2.4", "2.5"];
 
@@ -28,8 +27,7 @@ async fn case2_two_overlapping_teams() {
 
     let (mut alice, handle) = site.bound(1, &member("team-x", "alice")).await;
     assert_eq!(found(&mut alice, &handle, "lantern"), set(&[&x_note]));
-    let answer = alice.exchange(&read("r-1", &handle, &y_note.object_id, y_note.revision));
-    assert_eq!(answer, missing("r-1"));
+    assert_missing(&mut alice, &handle, &y_note);
     table.same(
         "2.1",
         "alice, of team x alone, binds `team-x`, looks for both teams' notes and reads team y's by its key",
@@ -38,6 +36,12 @@ async fn case2_two_overlapping_teams() {
     );
     let (mut carol, handle) = site.bound(2, &member("team-y", "carol")).await;
     assert_eq!(found(&mut carol, &handle, "lantern"), set(&[&y_note]));
+    content(
+        &mut carol,
+        &handle,
+        &y_note,
+        "team y ships the lantern build on mondays",
+    );
     table.same(
         "2.2",
         "carol, of team y alone, binds `team-y` and looks for both teams' notes",

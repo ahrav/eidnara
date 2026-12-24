@@ -2,8 +2,9 @@ use std::collections::BTreeSet;
 
 use serde_json::json;
 
-use super::harness::{Site, Table, Who, ended, found, missing, provenance_members, set};
-use super::support::gateway_process::read;
+use super::harness::{
+    Site, Table, Who, assert_missing, content, ended, found, provenance_members, set,
+};
 
 const NAMES: [&str; 7] = ["1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7"];
 
@@ -29,6 +30,7 @@ async fn case1_two_users() {
     ))
     .await;
     let log = (site.write(&own_bob, "log", "bob logs the ferry times")).await;
+    let shared_note = (site.write(&alice, "pier", "the crew mends the pier on sundays")).await;
 
     let (mut hers, handle) = site.bound(1, &alice).await;
     assert_eq!(found(&mut hers, &handle, "harbor"), set(&[&ledger]));
@@ -45,15 +47,19 @@ async fn case1_two_users() {
         "bob binds `acme` as the principal `bob` and looks for alice's note",
         "not found",
     );
-    let content = his.exchange(&read("r-1", &handle, &ledger.object_id, ledger.revision));
-    assert_eq!(content["outcome"], "content", "{content}");
+    let answer = content(
+        &mut his,
+        &handle,
+        &ledger,
+        "alice keeps the harbor ledger in the blue drawer",
+    );
     table.registered("1.3", "bob reads alice's note by its key", "`missing`");
     assert_eq!(site.actor_of(&ledger.object_id), "alice");
     assert_eq!(
-        provenance_members(&content),
+        provenance_members(&answer),
         ["label", "lineage", "scope", "source_kind"]
     );
-    assert_eq!(content["provenance"]["scope"], "workspace");
+    assert_eq!(answer["provenance"]["scope"], "workspace");
     table.registered(
         "1.4",
         "bob's host asks the answer whose note it is, to leave another user's out",
@@ -64,11 +70,16 @@ async fn case1_two_users() {
 
     let (mut hers, handle) = site.bound(1, &own_alice).await;
     assert_eq!(found(&mut hers, &handle, "harbor"), set(&[&diary]));
+    content(
+        &mut hers,
+        &handle,
+        &diary,
+        "alice notes the harbor tide in her diary",
+    );
     ended(hers);
     let (mut his, handle) = site.bound(1, &own_bob).await;
     assert_eq!(found(&mut his, &handle, "harbor"), BTreeSet::new());
-    let answer = his.exchange(&read("r-1", &handle, &diary.object_id, diary.revision));
-    assert_eq!(answer, missing("r-1"));
+    assert_missing(&mut his, &handle, &diary);
     table.same(
         "1.5",
         "a workspace for each user: bob binds `acme/bob`, looks for the note in `acme/alice` and reads it by its key",
@@ -80,10 +91,10 @@ async fn case1_two_users() {
         second,
         json!({"request_id": "b-2", "refusal": "already_bound"})
     );
-    assert_eq!(found(&mut his, &handle, "ledger"), BTreeSet::new());
+    assert_eq!(found(&mut his, &handle, "pier"), BTreeSet::new());
     assert_eq!(found(&mut his, &handle, "ferry"), set(&[&log]));
     let (mut shared, handle) = site.bound(2, &bob).await;
-    assert_eq!(found(&mut shared, &handle, "ledger"), set(&[&ledger]));
+    assert_eq!(found(&mut shared, &handle, "pier"), set(&[&shared_note]));
     table.same(
         "1.6",
         "a workspace for each user and `acme` for what they share: bob sends a Bind of `acme` to his gateway of \

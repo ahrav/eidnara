@@ -1,12 +1,10 @@
 use std::collections::BTreeSet;
-use std::path::Path;
 
 use daemon::kernel_route_fixtures::sha256_hex;
 use portable_gateway::{SeedError, SeedMemory, SeedStatement};
 use serde_json::json;
 
-use super::harness::{Site, Table, Who, ended, found, set};
-use super::support::gateway_process::read;
+use super::harness::{Site, Table, Who, content, ended, found, set};
 
 const NAMES: [&str; 10] = [
     "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "6.8", "6.9", "6.10",
@@ -42,20 +40,23 @@ async fn case6_identical_names() {
         memory: SeedMemory::tool("DECISION", heron),
         writer: &admin.principal,
     };
+    assert_eq!(one.seed_commits(), 1);
     let second = one.state(&admin, &put).await;
-    assert_eq!(
-        second,
-        Err(SeedError::Rejected(
-            "invalid: operation_key_reused".to_owned()
-        ))
-    );
+    let reused = Err(SeedError::Rejected(
+        "invalid: operation_key_reused".to_owned(),
+    ));
+    assert_eq!((second, one.seed_commits()), (reused, 1), "probe 6.2");
     let equal = SeedStatement::Put {
         name: "launch",
         memory: SeedMemory::tool("DECISION", falcon),
         writer: &admin.principal,
     };
     let replayed = one.state(&admin, &equal).await;
-    assert_eq!(replayed, Ok(launch.clone()));
+    assert_eq!(
+        (replayed, one.seed_commits()),
+        (Ok(launch.clone()), 1),
+        "probe 6.3"
+    );
     // Two projects of one data root whose plugins name a memory by one object id.
     let globex_app = one.project("globex-app");
     let taken = (one.plugin_commit(
@@ -66,7 +67,8 @@ async fn case6_identical_names() {
     .await;
     assert_eq!(
         taken,
-        json!({"state": {"kind": "invalid", "reason": "already_exists"}})
+        json!({"state": {"kind": "invalid", "reason": "already_exists"}}),
+        "probe 6.4"
     );
     let theirs = other.write(&admin, "launch", heron).await;
 
@@ -78,13 +80,7 @@ async fn case6_identical_names() {
         set(&[&launch])
     );
     assert_eq!(found(&mut acme, &acme_handle, "release"), set(&[&launch]));
-    let hers = globex.exchange(&read(
-        "r-1",
-        &globex_handle,
-        &launch.object_id,
-        launch.revision,
-    ));
-    assert_eq!(hers["content"]["summary"], falcon, "{hers}");
+    content(&mut globex, &globex_handle, &launch, falcon);
     table.registered(
         "6.1",
         "one data root: globex's host sends acme's Bind byte for byte (`main`, `admin`, `s-1`) while acme's \
@@ -154,7 +150,7 @@ async fn case6_identical_names() {
     // The daemon's half of two checkouts at one path in two mount namespaces: a route at a root that does not
     // exist in the daemon's view of the file system, as a gateway whose namespace holds a checkout there would
     // open one. The gateway's half needs a mount namespace and is not built here.
-    let absent = Path::new("/workspace/eidnara-absent-checkout");
+    let absent = &project.with_file_name("absent-checkout");
     assert!(!absent.exists(), "the probe needs a path that is absent");
     (one.plugin_put(
         absent,
@@ -162,13 +158,13 @@ async fn case6_identical_names() {
         "a rule of a checkout the daemon does not see",
     ))
     .await;
-    let (served, _, scopes) = one.plugin_read(absent).await;
+    let served = one.plugin_read(absent).await;
     let scope = {
         use std::os::unix::ffi::OsStrExt as _;
         format!("project:{}", sha256_hex(absent.as_os_str().as_bytes()))
     };
     assert_eq!(
-        (served, scopes),
+        (served.memories, served.scopes),
         (["mem-absent-rule".to_owned()].into(), [scope].into())
     );
     let mut here = one.gateway(1).await;
@@ -193,8 +189,7 @@ async fn case6_identical_names() {
         theirs, launch,
         "equal names give equal keys under two data roots"
     );
-    let answer = globex.exchange(&read("r-1", &handle, &launch.object_id, launch.revision));
-    assert_eq!(answer["content"]["summary"], heron, "{answer}");
+    content(&mut globex, &handle, &launch, heron);
     table.same(
         "6.9",
         "a data root for each: globex sends the same Bind under its own root, looks for a launch note and reads \
