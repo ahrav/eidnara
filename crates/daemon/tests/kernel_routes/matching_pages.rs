@@ -1824,8 +1824,9 @@ async fn a_page_that_answers_a_count_ends_where_its_walk_ends() {
     daemon.handler.shutdown().await.unwrap();
 }
 
-/// A page that cannot rank its rows ahead of its reads by id is the page asked without `top`: its rows whole behind
-/// one another, to `max_rows`, a position its last row holds, and neither count. Each case is a store of its own: no
+/// A page that cannot rank its rows ahead of its reads by id is the page asked without `top`: here, where each walk
+/// reaches the oldest decision, its rows whole behind one another, to `max_rows`, a position its last row holds, and
+/// neither count. Each case is a store of its own: no
 /// more candidates than `top`; a hidden candidate whose payload does not decode; a served row of two texts within the
 /// contract's bound whose payload is longer than it; a served row whose kind, longer than a commit takes one, passes
 /// that bound; and 17 rows whose payloads fit the byte budget and whose encodings do not. In the last three those rows

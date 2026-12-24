@@ -71,10 +71,11 @@ pub(crate) struct ReadRequest {
     max_rows: Option<u64>,
     /// The most rows a page read with `matching` holds of the rows it ranks, from 1 to [`MAX_READ_ROWS`]: the best
     /// of the rows a scan of the portable gateway counts among those its walk kept, whose count it answers. A page
-    /// that cannot rank them ahead of its reads by id ([`ranked_rows`]) is served as if the member were absent. A row
-    /// held can be an expired rejected approach, which a scan counts and then leaves out of its results: an asker that
-    /// leaves out a row it was given asks the page again without the member, since a row behind the best `top` may
-    /// stand in its place.
+    /// that cannot rank them ahead of its reads by id ([`ranked_rows`]) is served as if this member and `room` were
+    /// absent. A row held can be an expired rejected approach, which a scan counts and then leaves out of its results.
+    /// Where the page holds `top` rows and its count is higher, a row may stand behind them: an asker that leaves one of
+    /// them out asks the page again without this member and `room`, at the answer's `known_as_of` and the same `before`,
+    /// and takes that page in the place of this one.
     #[serde(default)]
     top: Option<u64>,
     /// A number of rows, from 0 to [`MAX_SAFE_INTEGER`], no greater than the asker can still count; it stands with `top`. A
@@ -525,19 +526,25 @@ const MAX_MATCHING_BYTES: usize = portable_contract::MAX_QUERY_BYTES;
 /// 512 KiB each a walk of [`MAX_READ_ROWS`] decisions would test gigabytes.
 const MAX_WALK_BYTES: u64 = 64 * 1024 * 1024;
 
-/// The candidates a matching page reads by id at once where it has fewer rows left to fill, so it reads past
-/// candidates its surface does not serve in few reads; their text can make a read smaller.
+/// The candidates a matching page with no count reads by id at once where it has fewer rows left to fill, so it reads past
+/// candidates its surface does not serve in few reads; their text can make a read smaller. The least number of
+/// [`MIN_BEST_BATCH`] grows to it.
 const MIN_CANDIDATE_BATCH: usize = 256;
 
-/// The most decisions a page that takes its count asks the serving view about in one statement, so a full walk
-/// of short texts is counted in eight. A statement also ends where the decisions' measured text ([`batch_len`]) passes the page's byte
+/// The most decisions a page that takes its count asks the serving view about in one statement: a working value, not a
+/// measured one, which bounds the rows a statement answers where their texts are short. So 8,192 candidates of short
+/// texts are counted in eight statements; a walk that keeps fewer takes fewer, and a first commit walked whole can take
+/// more. A statement also ends where the decisions' measured text ([`batch_len`]) passes the page's byte
 /// budget, since the rows it is answered hold the registry's part of that text; it names one decision at least.
 const COUNTED_PER_STATEMENT: usize = 1024;
 
-/// The fewest decisions a page that takes no count reads by id in its first read, where it has them: below a `top` of
-/// 16 it so reads past some that a scan does not count. Each later read takes four times as many at least, up to
+/// The least number of decisions a page that takes no count asks for in its first read by id, where it has them: below a
+/// `top` of 16 it so reads past some that a scan does not count. That number grows fourfold with each read, up to
 /// [`MIN_CANDIDATE_BATCH`], so a page short of a row reads few and one behind thousands of hidden decisions takes
-/// few reads. Either takes fewer where more would pass the byte budget.
+/// few reads; a page that still needs more rows than that asks for as many as it needs. A read takes fewer, though
+/// never fewer than the page needs, where more would weigh past what the rows held leave of the byte budget, or past
+/// [`MIN_CHUNK_TEXT_BYTES`] where that is more. So beside rows held close to the budget a read can weigh that much
+/// past it, and the rows the page keeps stay within it.
 const MIN_BEST_BATCH: usize = 16;
 
 /// How many of `candidates` one read by id takes: at most `most`, and of as much text as `budget` holds, one at least.
@@ -693,7 +700,7 @@ fn best_first<'a>(
 /// What a row weighs against the byte budget ahead of its read, which is no less than its encoding: its stored
 /// payload, which the encoder does not lengthen; six times its other stored texts and its object id once more, since
 /// the encoder writes the id twice and a byte as at most six; and 1 KiB, twice what the names and numbers of its
-/// members take. The ids the read holds for it and serves in no row are added, for what the page holds in memory.
+/// members take. The ids the read holds for it and serves in no row are added, for what that read holds in memory.
 fn weight(candidate: &MatchingCandidate) -> u64 {
     let texts = candidate.text_bytes + candidate.object_id.len() as u64;
     candidate.payload_bytes + 6 * texts + candidate.unserved_bytes + 1024
@@ -740,14 +747,15 @@ fn counted_ids<'a>(
 /// first, until it holds `top` rows a scan counts. Else it asks the serving view which of them a scan counts, which
 /// reads no payload and no decision, answers how many, and reads by id the rows it holds alone.
 ///
-/// `None` where the page cannot rank ahead of its reads, and is served as one asked without `top`, with rows whole
-/// behind one another and a position its last row holds:
+/// `None` where the page cannot rank ahead of its reads, and is served as one asked without `top`, with the rows and the
+/// next position that [`matching_page`] states for a page with no count:
 /// - the walk kept no more than `top` candidates, so there is nothing to choose;
 /// - a candidate has no count of terms: its payload is too long to be tested or does not decode;
 /// - the registry names another commit for a candidate than its decision does;
 /// - the stored text of a candidate to count and its unserved ids pass the byte budget alone;
 /// - the stored sizes of a served row that every other clause admits do not tell whether a scan counts it;
-/// - the rows held and those the page still needs could pass the byte budget by their [`weight`];
+/// - the rows the page still needs weigh more, by their [`weight`], than one read may, or a row it would hold brings
+///   those it holds past the byte budget;
 /// - a read by id, each in a transaction of its own, cut its rows or did not serve each row the serving view named.
 fn ranked_rows(
     matching: &Matching,
@@ -782,7 +790,7 @@ fn ranked_rows(
     let mut rest = &order[..];
     while rows.len() < top && !rest.is_empty() {
         let needed = (top - rows.len()).min(rest.len());
-        // One read holds at least this much, as in the page without `top`, so that rows held close to the budget do
+        // One read may weigh this much at least, as in the page without `top`, so that rows held close to the budget do
         // not have it read the candidates behind them one by one; what the page holds is asked at each row.
         let budget = (page_budget - held).max(MIN_CHUNK_TEXT_BYTES);
         let mut weighs = 0;
@@ -1354,7 +1362,7 @@ enum Pager<'a> {
 
 /// The body of [`encode_page`], with the members `next`, where a matching page leaves rows out, and `ranked` or
 /// `ranked_at_most`, where it ranked them, behind `known_as_of`. A page the byte budget cuts carries no count: with
-/// fewer rows than its count it is an error, since its rows are no run of consecutive rows and no position names where
+/// fewer rows than its count it is an error, since its rows need not be consecutive and no position is known to name where
 /// a reader goes on, and with as many it ends at the cut as any other. [`weight`] keeps [`ranked_rows`] from both.
 fn encode(page: &Page, pager: Pager<'_>) -> Result<Vec<u8>, serde_json::Error> {
     // A typical memory row encodes to about 1 KiB; the envelope is under 200 bytes.

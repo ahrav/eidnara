@@ -3565,8 +3565,9 @@ impl KernelStore {
     /// serving order under a scope that names `project`, and of those the ones whose stored payload `keeps` admits: the
     /// candidates of a read by ids. `keeps` is asked in no promised order.
     ///
-    /// The walk reads the table `decisions` alone, and of a candidate the lengths of its registry texts, so a
-    /// decision costs its step and the caller's test of its payload, and no join of the served read.
+    /// The walk reads the table `decisions` alone, and of a candidate the lengths of its registry texts and the commit
+    /// its registry row names, where it has one, so a decision costs its step and the caller's test of its payload, and
+    /// no join of the served read. It does not compare that commit with the decision's own.
     /// It tests no visibility and no snapshot bound beyond the creating
     /// and the invalidating commit: a candidate is a row to read by id, and that read decides what a surface
     /// serves, at the snapshot.

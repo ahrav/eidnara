@@ -47,13 +47,13 @@ arguments. Lens: resource boundaries; C6.
   answers a count (`ranked_rows`, `:751-834`) holds at most
   `top` rows, whatever `max_rows` says: the best of the rows a scan of the
   portable gateway counts among the decisions the walk kept (Section 7.13 of
-  the wire document), and no prefix of them. It chooses the ids of each such
+  the wire document), which need not be a prefix of them. It chooses the ids of each such
   call itself, best first, and gives it a cap of those ids and the whole
   budget; the rows it holds weigh within that budget together. Where it counts
   (`counted_ids`, `:703-730`), it asks `selected_rows` alone, with no row cap:
-  at most 1,024 ids to a statement, and no more than the budget holds of their
-  payloads, other stored texts and unserved ids, or a first id alone whose
-  payload, which this read does not take, passes it. It gives way ahead of an id
+  at most 1,024 ids to a statement, a working value, and no more than the budget holds of their
+  payloads, other stored texts and unserved ids, or a first id alone where the
+  three together pass it. This read takes no payload. It gives way ahead of an id
   whose texts and unserved ids alone pass the budget. In `selected_rows`
   (`:1061-1123`), which `read_visible_page` calls:
   - `:1073-1107` Kernel read with `project.scope_term()`.
