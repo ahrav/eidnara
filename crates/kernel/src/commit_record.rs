@@ -52,6 +52,20 @@ pub(crate) struct CommitRecord {
 }
 
 impl CommitRecord {
+    /// Removes the publication's name where it is a second link of the record's own file. A file system that takes no
+    /// rename without replacement publishes by a link and an unlink, and a cut between the two, or an unlink that
+    /// failed, leaves the record with two links, which no reader takes: every later open would refuse a store that
+    /// lost nothing. To be called under the lease ahead of the open's first look. Nothing else is removed: a second
+    /// link under any other name stays and refuses the store as before, and a file of its own under the publication's
+    /// name stays until the next publication.
+    pub(crate) fn clear_cut_publication(root: &File) {
+        let entry = |name: &str| crate::open::regular_entry_identity(root, name.as_ref()).ok();
+        let record = entry(COMMIT_RECORD_NAME);
+        if record.is_some() && record == entry(UNPUBLISHED_NAME) {
+            let _ = rfs::unlinkat(root, UNPUBLISHED_NAME, AtFlags::empty());
+        }
+    }
+
     /// The position recorded in `root`, or `None` where no record stands or it is of no bytes. A record that cannot be
     /// read or that holds no whole slot is [`KernelError::Inconclusive`]: absence alone lets a store open unguarded. A
     /// caller reads this ahead of the store's highest commit: the record trails the store, so a store that another

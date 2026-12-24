@@ -786,6 +786,66 @@ fn a_record_cut_in_one_slot_keeps_the_other_and_one_with_no_whole_slot_refuses_t
     assert_eq!(opened, Err(KernelError::IdentityMismatch));
 }
 
+/// A file system that takes no rename without replacement publishes the record by a link and an unlink. A cut between
+/// the two, or an unlink that failed, leaves the publication's name as a second link of the record, and a record of
+/// two links is one that no open reads. The open removes that one name, and the store, which lost nothing, opens with
+/// its commits. Nothing else is removed: a second link under another name still refuses the store, and a file of its
+/// own under the publication's name stays beside a record that stands.
+#[test]
+fn a_cut_publication_that_left_its_name_as_a_second_link_of_the_record_refuses_no_whole_store() {
+    use std::os::unix::fs::MetadataExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let written = dir.path().join("written");
+    commit_domain(&KernelStore::open(&written).unwrap(), "a").unwrap();
+    let unpublished = |root: &Path| root.join(".acknowledged-commits.tmp");
+    let links = |root: &Path| fs::metadata(record_path(root)).unwrap().nlink();
+
+    // The cut between the link and the unlink: the record of a closed store under both names.
+    let root = dir.path().join("cut");
+    copy_family(&written, &root);
+    fs::hard_link(record_path(&root), unpublished(&root)).unwrap();
+    let store = KernelStore::open(&root).unwrap();
+    assert!(!unpublished(&root).exists());
+    assert_eq!(links(&root), 1);
+    assert_eq!(highest_commit(&root), 1);
+    commit_domain(&store, "b").unwrap();
+    assert_eq!(recorded(&root), 2);
+    drop(store);
+
+    // The name that stays: it stands through a commit and a close of the store that made it, and the next open ends it.
+    let root = dir.path().join("stays");
+    copy_family(&written, &root);
+    let store = KernelStore::open(&root).unwrap();
+    fs::hard_link(record_path(&root), unpublished(&root)).unwrap();
+    commit_domain(&store, "b").unwrap();
+    drop(store);
+    assert_eq!(links(&root), 2);
+    drop(KernelStore::open(&root).unwrap());
+    assert!(!unpublished(&root).exists());
+    assert_eq!((links(&root), recorded(&root)), (1, 2));
+    assert_eq!(highest_commit(&root), 2);
+
+    // A second link under another name is no leftover of a publication: the store is refused and the link stays.
+    let root = dir.path().join("elsewhere");
+    copy_family(&written, &root);
+    fs::hard_link(record_path(&root), root.join("another-name")).unwrap();
+    let refused = Err(KernelError::Inconclusive);
+    assert_eq!(KernelStore::open(&root).map(drop), refused);
+    assert!(kernel::store_refused_by_its_record(&root).is_some());
+    assert_eq!(links(&root), 2);
+    // Nor is it one beside the publication's name where that name is a link of it too: only that name goes.
+    fs::hard_link(record_path(&root), unpublished(&root)).unwrap();
+    assert_eq!(KernelStore::open(&root).map(drop), refused);
+    assert!(!unpublished(&root).exists() && root.join("another-name").exists());
+
+    // A file of its own under the publication's name is not the record's link, and no open removes it by its name.
+    let root = dir.path().join("its own file");
+    copy_family(&written, &root);
+    fs::write(unpublished(&root), [7; 9]).unwrap();
+    drop(KernelStore::open(&root).unwrap());
+    assert_eq!(fs::read(unpublished(&root)).unwrap(), [7_u8; 9]);
+}
+
 /// I4: a commit that is durable and whose record's write failed is answered as a failed write, by the commit, by a
 /// repeat of it and by a preview that would replay its receipt; once the write passes, the repeat replays the one
 /// commit and has recorded it.

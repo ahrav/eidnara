@@ -356,6 +356,7 @@ impl KernelStore {
         // The database is opened by pathname below, so the root is checked once
         // more before the pathname is used for anything that could write.
         assert_root_unchanged(&root_directory, &root)?;
+        CommitRecord::clear_cut_publication(&root_directory);
         let recorded = CommitRecord::position(&root_directory);
         let header = inspect_header(&db_path)?;
         if matches!(header, HeaderState::Pristine) && recorded? > Some(0) {
@@ -1458,7 +1459,7 @@ pub enum OpenPhase {
 }
 
 /// The device and inode of the regular file `name` names in `directory`; a link or any other entry is an error.
-fn regular_entry_identity(
+pub(crate) fn regular_entry_identity(
     directory: &File,
     name: &std::ffi::OsStr,
 ) -> Result<(u64, u64), KernelError> {
