@@ -45,14 +45,16 @@ describe("countQueryAtoms", () => {
 });
 
 describe("prepareExplicitQuery", () => {
-    it("rejects a punctuation-joined term list that exceeds the atom cap without any whitespace", () => {
+    it("admits punctuation-joined prose over the raw atom boundary on the snapshot path", () => {
         const raw = Array.from({ length: MAX_QUERY_ATOMS + 1 }, (_, index) =>
             index.toString(36).padStart(2, "0"),
         ).join(",");
-        expect(estimateTokens(raw)).toBeLessThanOrEqual(MAX_QUERY_TOKENS);
-        const outcome = rejection(raw);
-        expect(outcome.violation).toBe("atoms");
-        expect(outcome.actual).toBe(MAX_QUERY_ATOMS + 1);
+        expect(prepareExplicitQuery(raw)).toEqual({
+            ok: true,
+            query: raw,
+            ids: null,
+            snapshotOnly: true,
+        });
     });
 
     it("admits a query at exactly the byte cap through byte preflight", () => {
@@ -84,14 +86,61 @@ describe("prepareExplicitQuery", () => {
         expect(outcome.violation).toBe("bytes");
     });
 
-    it("admits exactly the atom cap and rejects one atom over", () => {
-        // Every atom is the same word, so a counter that deduplicated atoms would admit the over-cap query.
-        const atCap = Array.from({ length: MAX_QUERY_ATOMS }, () => "w").join(" ");
-        expect(prepareExplicitQuery(atCap)).toEqual({ ok: true, query: atCap });
-        const overCap = `${atCap} extra`;
-        const outcome = rejection(overCap);
-        expect(outcome.violation).toBe("atoms");
-        expect(outcome.actual).toBe(MAX_QUERY_ATOMS + 1);
+    it("keeps duplicate operands in the legacy routing boundary", () => {
+        const atCap = Array.from({ length: MAX_QUERY_ATOMS }, () => "word").join(" ");
+        expect(prepareExplicitQuery(atCap)).toMatchObject({ ok: true, snapshotOnly: false });
+        expect(prepareExplicitQuery(`${atCap} word`)).toMatchObject({
+            ok: true,
+            snapshotOnly: true,
+        });
+    });
+
+    it("counts repeats and legacy commit suffixes toward the pure ID boundary", () => {
+        const id = `mem_${"a".repeat(32)}`;
+        const atCap = Array.from({ length: MAX_QUERY_ATOMS / 2 }, () => `${id}@3`).join(",");
+        expect(prepareExplicitQuery(atCap)).toMatchObject({
+            ok: true,
+            ids: [id],
+            snapshotOnly: false,
+        });
+        expect(rejection(`${atCap},${id}`)).toMatchObject({
+            violation: "atoms",
+            actual: MAX_QUERY_ATOMS + 1,
+        });
+    });
+
+    it("rejects a whole list of quoted selectors separated by commas and semicolons", () => {
+        const id = `mem_${"a".repeat(32)}`;
+        const query = Array.from({ length: 9 }, () => `id:"${id}"`).join(",;");
+        expect(rejection(query)).toMatchObject({ violation: "atoms", limit: 16, actual: 18 });
+    });
+
+    it("admits long prose that mentions an ID selector", () => {
+        const id = `mem_${"b".repeat(32)}`;
+        const query = `id:${id} ${"memory ".repeat(17).trim()}`;
+        expect(prepareExplicitQuery(query)).toMatchObject({
+            ok: true,
+            query,
+            ids: null,
+            snapshotOnly: true,
+        });
+    });
+
+    it("rejects over-byte prose even with many search words", () => {
+        const raw = "cat ".repeat(MAX_QUERY_BYTES / 4 + 1).trim();
+        expect(Buffer.byteLength(raw, "utf8")).toBeGreaterThan(MAX_QUERY_BYTES);
+        expect(countQueryAtoms(raw)).toBeGreaterThan(MAX_QUERY_ATOMS);
+        expect(rejection(raw)).toMatchObject({ violation: "bytes", limit: MAX_QUERY_BYTES });
+    });
+
+    it("rejects over-token prose on the newly admitted long-query path", () => {
+        const raw = Array.from({ length: 400 }, (_, i) => `term${String(i).padStart(4, "0")}`).join(
+            " ",
+        );
+        expect(Buffer.byteLength(raw, "utf8")).toBeLessThan(MAX_QUERY_BYTES);
+        expect(countQueryAtoms(raw)).toBeGreaterThan(MAX_QUERY_ATOMS);
+        expect(estimateTokens(raw)).toBeGreaterThan(MAX_QUERY_TOKENS);
+        expect(rejection(raw)).toMatchObject({ violation: "tokens", limit: MAX_QUERY_TOKENS });
     });
 
     it("rejects a token-cap overflow for a query under the byte and atom caps", () => {
@@ -110,12 +159,15 @@ describe("prepareExplicitQuery", () => {
         expect(prepareExplicitQuery("  hello bounded world  ")).toEqual({
             ok: true,
             query: "hello bounded world",
+            ids: null,
+            snapshotOnly: false,
         });
     });
 
     it("admits an empty query so the existing empty-query path still applies", () => {
-        expect(prepareExplicitQuery("")).toEqual({ ok: true, query: "" });
-        expect(prepareExplicitQuery("   ")).toEqual({ ok: true, query: "" });
+        const empty = { ok: true, query: "", ids: null, snapshotOnly: false };
+        expect(prepareExplicitQuery("")).toEqual(empty);
+        expect(prepareExplicitQuery("   ")).toEqual(empty);
     });
 });
 

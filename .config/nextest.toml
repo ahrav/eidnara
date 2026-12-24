@@ -54,3 +54,9 @@ threads-required = 'num-test-threads'
 [[profile.default.overrides]]
 filter = 'binary(portable_build) & (test(=the_reference_clients_gateway_logs_a_refused_bind_and_the_end_of_its_input) | test(=the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon))'
 threads-required = 'num-test-threads'
+
+# These two tests stop gateways inside a window of about one millisecond, at instants timed from Binds of the same run,
+# and beside other tests the stops can miss it in every sweep, which fails the test.
+[[profile.default.overrides]]
+filter = 'binary(portable_gateway_ended) & test(/^a_gateway_that_stalled_in_its_connect_/)'
+threads-required = 'num-test-threads'

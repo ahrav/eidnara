@@ -31,67 +31,87 @@ pub struct CanonicalMemory {
     pub content: String,
 }
 
-/// The facts, quoted contests and file lines one read's block renders, by object id, each fact
-/// with the source revision the read served it at. An additive HARD freezes it beside m0 as the
-/// `m0-inventory` unit, with `project` set to the digest of the project m0 was composed for and
-/// `history` to the stamp of the kernel history the read came from. An `oversized` inventory
-/// holds no item: the block's items did not fit the unit's bounds.
+/// The lines one read's block renders for a stored object, each by its `line_digest`. An additive
+/// HARD freezes it beside m0 as the `m0-inventory` unit, with `project` set to the digest of the
+/// project m0 was composed for. An `oversized` inventory holds no digest: the block's lines did not
+/// fit the unit's bounds. Parsing requires `lines`, so an inventory an earlier build stored reads
+/// as missing.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MemoryInventory {
     #[serde(default)]
     pub project: String,
     #[serde(default)]
-    pub history: u64,
-    #[serde(default)]
     pub oversized: bool,
-    pub facts: Vec<(String, i64)>,
-    pub contests: Vec<String>,
-    pub files: Vec<String>,
+    pub lines: Vec<u64>,
 }
 
 impl MemoryInventory {
-    /// The inventory of `project` and `history` that records a block too large to list.
-    pub fn oversized(project: String, history: u64) -> Self {
+    /// The inventory of `project` that records a block too large to list.
+    pub fn oversized(project: String) -> Self {
         Self {
             project,
-            history,
             oversized: true,
             ..Self::default()
         }
     }
 
-    /// Whether the block it stands for held kernel memory: an item, or items too many to list.
+    /// Whether the block it stands for held kernel memory: a line, or lines too many to list.
     pub fn holds_memory(&self) -> bool {
-        self.oversized
-            || !self.facts.is_empty()
-            || !self.contests.is_empty()
-            || !self.files.is_empty()
+        self.oversized || !self.lines.is_empty()
     }
 }
 
-/// The kernel commit and history an inventory check reads against: `read`, the pass's pinned
-/// commit; `history`, that read's [`history_stamp`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct InventoryReads {
-    pub read: i64,
-    pub history: u64,
+/// The first eight bytes of SHA-256 over a domain tag and each of `parts`, each framed by its
+/// length, so every process computes the same digest of the same parts.
+fn digest(parts: &[&str]) -> u64 {
+    use sha2::Digest as _;
+    let mut hasher = sha2::Sha256::new();
+    hasher.update(b"eidnara-m0-line-v1");
+    for part in parts {
+        hasher.update((part.len() as u64).to_le_bytes());
+        hasher.update(part.as_bytes());
+    }
+    let digest = hasher.finalize();
+    u64::from_le_bytes(digest[..8].try_into().expect("eight bytes"))
 }
 
-/// What an inventory check found: every item served, the ids of the items no longer served, or
-/// a read that failed or crossed into another kernel history and so proves nothing.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum InventoryCheck {
-    Served,
-    Withdrawn(Vec<String>),
-    Failed,
+/// The digest of `line`, a line the block can render for a stored object: its category, its
+/// object id and its [`proven_content`]. A `NAMED_FILES` line is the [`file_digest`] of the path
+/// it lists, so its session count, last-use day, last-change clause and record leave it as it is.
+fn line_digest(line: &CanonicalMemory) -> u64 {
+    if line.category == crate::memory_render::NAMED_FILES_SECTION {
+        return file_digest(crate::named_files::listed_path(&line.content));
+    }
+    let content = proven_content(&line.content);
+    digest(&["line", &line.category, &line.object_id, content])
 }
 
-/// A nonzero stamp of the kernel history `incarnation` names. A restore and a reopen each give
-/// the store a new incarnation, and so a new stamp.
-pub fn history_stamp(incarnation: kernel::CommitReadIncarnation) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    incarnation.hash(&mut hasher);
-    hasher.finish() | 1
+/// The digest of a `NAMED_FILES` line that lists `path`, under a tag of its own.
+fn file_digest(path: &str) -> u64 {
+    digest(&["file", path])
+}
+
+/// The content a line's digest covers: the line as the read hands it to the trim, with every mark
+/// and date in it, less each trailing ` [<minute>]` of a user statement. A statement's recorded
+/// minute is outside the proof: the mark is there only while the same read lists a file, and its
+/// value moves only with a restore. A statement whose own text ends in a minute therefore has one
+/// digest dated and undated, and a restore that changes only that minute keeps its digest.
+fn proven_content(content: &str) -> &str {
+    let statement = content
+        .strip_prefix(crate::memory_capture::USER_STATED)
+        .is_some_and(|rest| rest.starts_with(": "));
+    if !statement {
+        return content;
+    }
+    let mut line = content;
+    while let Some((rest, minute)) = line
+        .strip_suffix(']')
+        .and_then(|rest| rest.rsplit_once(" ["))
+        && crate::named_files::is_recorded_minute(minute)
+    {
+        line = rest;
+    }
+    line
 }
 
 /// The rows one kernel snapshot's block renders: the named files, most used
@@ -112,11 +132,11 @@ pub struct CanonicalMemorySnapshot {
     revision: u64,
     /// The served-set digest of [`Self::served_ids`]: the identity a use-outcome record of this composition carries.
     served_set_digest: String,
-    /// What `rows` renders by object id.
+    /// The digest of each line `rows` renders for a stored object.
     inventory: MemoryInventory,
-    /// The [`history_stamp`] of the kernel history the rows were read from; 0 for a snapshot
-    /// built from rows alone.
-    history: u64,
+    /// The digest of each line the read handed to the trim that chose `rows`, and of each other
+    /// file the read could list; empty for a snapshot built from rows alone.
+    shown: std::collections::HashSet<u64>,
 }
 
 impl CanonicalMemorySnapshot {
@@ -199,7 +219,7 @@ impl CanonicalMemorySnapshot {
             revision: hasher.finish(),
             served_set_digest,
             inventory: MemoryInventory::default(),
-            history: 0,
+            shown: std::collections::HashSet::new(),
         }
     }
 
@@ -241,7 +261,7 @@ impl CanonicalMemorySnapshot {
         self.revision
     }
 
-    /// The facts, quoted contests and file lines the block renders; empty for a snapshot built
+    /// The digest of each line the block renders for a stored object; empty for a snapshot built
     /// from rows alone.
     pub fn inventory(&self) -> &MemoryInventory {
         &self.inventory
@@ -253,28 +273,34 @@ impl CanonicalMemorySnapshot {
         self
     }
 
-    /// The [`history_stamp`] of the kernel history the rows were read from.
-    pub fn history(&self) -> u64 {
-        self.history
+    /// Whether the read shows every line `inventory` records: each digest is among those of the
+    /// lines the read handed to the trim and of the other files it could list.
+    pub fn shows(&self, inventory: &MemoryInventory) -> bool {
+        inventory.lines.iter().all(|line| self.shown.contains(line))
     }
 
-    /// The snapshot read from the kernel history `history` stamps.
-    pub(crate) fn with_history(mut self, history: u64) -> Self {
-        self.history = history;
+    /// The snapshot with what `other` renders and shows, for a test that compares the rows of
+    /// two reads.
+    #[cfg(test)]
+    fn rendering_as(mut self, other: &Self) -> Self {
+        self.inventory = other.inventory.clone();
+        self.shown = other.shown.clone();
         self
     }
 
-    /// The snapshot with each contest `contests` maps a rendered fact to among the quoted ones.
-    fn quoting(mut self, contests: &std::collections::HashMap<String, String>) -> Self {
-        let quoted = self
-            .inventory
-            .facts
-            .iter()
-            .filter_map(|(fact, _)| contests.get(fact).cloned());
-        let mut quoted: Vec<String> = quoted.collect();
-        quoted.sort_unstable();
-        quoted.dedup();
-        self.inventory.contests = quoted;
+    /// The snapshot of a read that handed its rows alone to the trim, which kept each of them.
+    #[cfg(test)]
+    pub(crate) fn showing_its_rows(mut self) -> Self {
+        let lines = object_rows(&self.rows).into_iter().map(line_digest);
+        self.inventory.lines = lines.collect();
+        self.shown = self.inventory.lines.iter().copied().collect();
+        self
+    }
+
+    /// The snapshot of a read that could also list the files at `paths`.
+    fn showing_files(mut self, paths: &[String]) -> Self {
+        self.shown
+            .extend(paths.iter().map(|path| file_digest(path)));
         self
     }
 
@@ -505,6 +531,61 @@ fn report_read(
     read
 }
 
+/// The name of a cut point of a read and what a test runs there once.
+#[cfg(test)]
+type ReadCut = (&'static str, Box<dyn FnOnce()>);
+
+#[cfg(test)]
+thread_local! {
+    /// The cut a test set on this thread at a named point of a read: `facts`, after the facts,
+    /// or `marks`, after the block-order marks, the read's last component read.
+    static READ_CUT: std::cell::RefCell<Option<ReadCut>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The row and byte caps a test set for the facts of each memory read of a project, by the
+/// project's digest.
+#[cfg(test)]
+static READ_CAPS: std::sync::Mutex<Vec<(String, (usize, usize))>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Sets the row and byte caps of the facts each later memory read of `project` reads.
+#[cfg(test)]
+pub(crate) fn cap_reads_for_test(project: &ProjectBinding, caps: (usize, usize)) {
+    let mut set = READ_CAPS.lock().unwrap();
+    set.retain(|(digest, _)| digest != project.digest());
+    set.push((project.digest().to_owned(), caps));
+}
+
+/// The row and byte caps of the facts a memory read of `project` reads: the caps a test set for
+/// that project, or the read caps.
+#[cfg(test)]
+fn read_caps(project: &ProjectBinding) -> (usize, usize) {
+    let set = READ_CAPS.lock().unwrap();
+    let caps = set.iter().find(|(digest, _)| digest == project.digest());
+    caps.map_or((MAX_READ_ROWS, MAX_READ_ROW_BYTES), |&(_, caps)| caps)
+}
+
+/// The row and byte caps of the facts each memory read reads: the read caps.
+#[cfg(not(test))]
+fn read_caps(_project: &ProjectBinding) -> (usize, usize) {
+    (MAX_READ_ROWS, MAX_READ_ROW_BYTES)
+}
+
+/// Runs `cut` once on this thread, at the cut point `point` of the next read that reaches it.
+#[cfg(test)]
+pub(crate) fn cut_read_for_test(point: &'static str, cut: impl FnOnce() + 'static) {
+    READ_CUT.with_borrow_mut(|slot| *slot = Some((point, Box::new(cut))));
+}
+
+/// Runs the cut a test set at `point`, outside the slot's borrow.
+#[cfg(test)]
+fn run_read_cut(point: &'static str) {
+    let due = READ_CUT.with_borrow(|slot| slot.as_ref().is_some_and(|(at, _)| *at == point));
+    if due && let Some((_, cut)) = READ_CUT.with_borrow_mut(Option::take) {
+        cut();
+    }
+}
+
 fn read_at_tip(
     kernel: &KernelOpenCoordinator,
     project: &ProjectBinding,
@@ -530,19 +611,22 @@ fn read_at_tip(
             project,
             &[Some(session_id)],
             tip,
-            (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
+            read_caps(project),
         )?;
+        #[cfg(test)]
+        run_read_cut("facts");
         // The two-span lines are written first, so each later step reads
         // and dates the line a session receives.
         show_leads(&mut response);
         let mut files = Vec::new();
+        let mut unlisted = Vec::new();
         let mut statements = Vec::new();
         // One history wait for the pass: the named-file ask and the
         // document listing's ask share it, and the second waits only for
         // what the first left.
         let history_wait = crate::named_files::changes::PassWait::default();
         if named_files {
-            let (lines, cut_short) = crate::named_files::delivered(
+            let (lines, others, cut_short) = crate::named_files::delivered(
                 &store,
                 project,
                 session_id,
@@ -558,15 +642,18 @@ fn read_at_tip(
                 statements = crate::named_files::user_statements(&response);
             }
             files = lines;
+            unlisted = others;
         }
         let unread = if named_files {
             crate::unread_docs::lines(&store, project, response.known_as_of, &history_wait)?
         } else {
             Vec::new()
         };
-        let contests = show_contests(&store, project, &mut response)?;
+        show_contests(&store, project, &mut response)?;
         crate::named_files::date_statements(&store, &mut response, &statements)?;
         let marks = crate::block_order::marks(&store, project, response.known_as_of)?;
+        #[cfg(test)]
+        run_read_cut("marks");
         let snapshot = injectable_snapshot_with(
             response,
             unread,
@@ -575,9 +662,10 @@ fn read_at_tip(
             memory_budget_tokens,
             row_handle,
         )
-        .quoting(&contests);
+        .showing_files(&unlisted);
+        // The marks are the read's last kernel query, so the check covers every component.
         store.require_incarnation(target.incarnation)?;
-        Ok(snapshot.with_history(history_stamp(target.incarnation)))
+        Ok(snapshot)
     };
     match read() {
         Ok(snapshot) => CanonicalMemoryRead::Available(snapshot),
@@ -622,105 +710,6 @@ pub(crate) fn delivered_rows(
         .iter()
         .filter_map(|row| Some((row.clone(), stored.get(&row.object_id)?.clone())))
         .collect())
-}
-
-/// Which items of `inventory` are no longer served in `project`, checked at the pass's pinned
-/// commit `reads.read` on the kernel history `reads.history` stamps.
-///
-/// A fact is served while the auto-inject surface shows it at the source revision it was served
-/// at, so a fact a correction replaced is withdrawn. A contest is served while it stays quotable,
-/// and a file record while explicit search shows it unhidden at normal sensitivity. A failed
-/// read, and a store whose history is not the one the pinned read came
-/// from, answer [`InventoryCheck::Failed`].
-pub(crate) fn inventory_served(
-    kernel: &KernelOpenCoordinator,
-    project: &ProjectBinding,
-    inventory: &MemoryInventory,
-    reads: InventoryReads,
-) -> InventoryCheck {
-    let withdrawn = kernel
-        .kernel_store()
-        .map_err(|outcome| outcome.state_key())
-        .and_then(|store| {
-            inventory_withdrawals(&store, project, inventory, reads)
-                .map_err(|error| format!("{error:?}"))
-        });
-    match withdrawn {
-        Ok(withdrawn) if withdrawn.is_empty() => InventoryCheck::Served,
-        Ok(withdrawn) => InventoryCheck::Withdrawn(withdrawn),
-        Err(error) => {
-            reportln!(
-                "daemon: project memory inventory read at {} failed: {error}",
-                reads.read
-            );
-            InventoryCheck::Failed
-        }
-    }
-}
-
-fn inventory_withdrawals(
-    store: &kernel::KernelStore,
-    project: &ProjectBinding,
-    inventory: &MemoryInventory,
-    reads: InventoryReads,
-) -> Result<Vec<String>, kernel::KernelError> {
-    let target = store.capture_commit_read_target()?;
-    if history_stamp(target.incarnation) != reads.history || target.through_commit < reads.read {
-        return Err(kernel::KernelError::InvalidInput);
-    }
-    let mut withdrawn = Vec::new();
-    let ids: Vec<String> = inventory.facts.iter().map(|(id, _)| id.clone()).collect();
-    let facts: std::collections::HashMap<String, _> =
-        served_objects(store, project, Surface::AutoInject, reads.read, &ids)?
-            .into_iter()
-            .map(|served| (served.0.object.object_id.clone(), served))
-            .collect();
-    for (id, revision) in &inventory.facts {
-        let shown = facts.get(id).is_some_and(|(row, decision)| {
-            shown_fact(row, decision.as_ref()) && row.object.source_revision == *revision
-        });
-        if !shown {
-            withdrawn.push(id.clone());
-        }
-    }
-    let quotable = quotable_observations(store, project, reads.read, &inventory.contests)?;
-    withdrawn.extend(
-        inventory
-            .contests
-            .iter()
-            .filter(|id| !quotable.contains_key(*id))
-            .cloned(),
-    );
-    let files: std::collections::HashSet<String> = served_objects(
-        store,
-        project,
-        Surface::ExplicitSearch,
-        reads.read,
-        &inventory.files,
-    )?
-    .into_iter()
-    .filter(|(row, _)| {
-        row.visibility != SurfaceVisibility::Hidden
-            && row.object.sensitivity == kernel::Sensitivity::Normal
-    })
-    .map(|(row, _)| row.object.object_id)
-    .collect();
-    withdrawn.extend(
-        inventory
-            .files
-            .iter()
-            .filter(|id| !files.contains(*id))
-            .cloned(),
-    );
-    store.require_incarnation(target.incarnation)?;
-    Ok(withdrawn)
-}
-
-/// Whether the auto-inject block shows `row`, read with `decision`: visible, with a decision of a
-/// positive memory category.
-fn shown_fact(row: &kernel::VisibleRow, decision: Option<&kernel::DecisionRow>) -> bool {
-    row.visibility == SurfaceVisibility::Visible
-        && decision.is_some_and(|decision| is_positive_memory_category(&decision.decision_kind))
 }
 
 /// The most payload pages one delivery walk loads. A page holds at most the
@@ -1096,10 +1085,10 @@ fn marked_line(
 ) -> Option<String> {
     let shown = mark.contest.as_ref().zip(observation);
     let (stated_seq, other_seq) = dated_commits(mark, shown.is_some())?;
-    let (stated_ms, other_ms) = (
-        times.get(&stated_seq).copied(),
-        times.get(&other_seq).copied(),
-    );
+    // A sequence past the commit that wrote the row reads as unknown, whatever commit later takes
+    // that sequence.
+    let recorded = |seq: i64| times.get(&seq).copied().filter(|_| seq <= mark.row_seq);
+    let (stated_ms, other_ms) = (recorded(stated_seq), recorded(other_seq));
     Some(match shown {
         Some((contest, text)) => {
             contested_line(summary, stated_ms, other_ms, &contest.memory, text)
@@ -1124,7 +1113,7 @@ fn show_contests(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
     response: &mut ReadResponse,
-) -> Result<std::collections::HashMap<String, String>, kernel::KernelError> {
+) -> Result<(), kernel::KernelError> {
     let marked = marked_statements(response);
     let mut ids: Vec<String> = marked
         .iter()
@@ -1143,7 +1132,6 @@ fn show_contests(
         .flat_map(|(stated_seq, other_seq)| [stated_seq, other_seq])
         .collect();
     let times = store.commits_recorded_at(&seqs)?;
-    let mut quoted = std::collections::HashMap::new();
     for mark in marked {
         let Some(decision) = response.decisions.get_mut(&mark.statement) else {
             continue;
@@ -1152,14 +1140,8 @@ fn show_contests(
         if let Some(line) = line {
             decision.payload.summary = line;
         }
-        if let Some(contest) = mark
-            .contest
-            .filter(|contest| observations.contains_key(&contest.memory))
-        {
-            quoted.insert(mark.statement, contest.memory);
-        }
     }
-    Ok(quoted)
+    Ok(())
 }
 
 /// The quotable observations among `ids` at commit `as_of`, by id: live, not hidden, of normal
@@ -1357,7 +1339,8 @@ fn injectable_snapshot(
 /// line when it leaves out neither. A second trim that admits no row keeps
 /// the rows of the first trim, with no line of the element. A file line the
 /// trim leaves out starts no second trim. The snapshot holds only rows the
-/// block renders, and it carries `row_handle`.
+/// block renders, and it carries `row_handle` and the [`line_digest`] of
+/// each line the trim was handed.
 fn injectable_snapshot_with(
     response: ReadResponse,
     unread_docs: Vec<CanonicalMemory>,
@@ -1373,9 +1356,6 @@ fn injectable_snapshot_with(
         decisions,
         ..
     } = response;
-    // The source revision of each row the block can render as a fact, read before the trim
-    // chooses what it renders.
-    let mut revisions = std::collections::HashMap::new();
     let mut lasting = Vec::new();
     let mut current_work = Vec::new();
     for row in rows
@@ -1388,7 +1368,6 @@ fn injectable_snapshot_with(
         if !is_positive_memory_category(&decision.decision_kind) {
             continue;
         }
-        revisions.insert(decision.object_id.clone(), row.object.source_revision);
         let work = crate::memory_capture::is_current_work(&row.object, decision);
         let memory = CanonicalMemory {
             object_id: decision.object_id.clone(),
@@ -1470,16 +1449,20 @@ fn injectable_snapshot_with(
             ));
         }
     }
-    let mut inventory = MemoryInventory::default();
-    for row in rows.iter().filter(|row| delivers_an_object(&row.category)) {
-        if row.category == crate::memory_render::NAMED_FILES_SECTION {
-            inventory.files.push(row.object_id.clone());
-        } else if let Some(revision) = revisions.get(&row.object_id) {
-            inventory.facts.push((row.object_id.clone(), *revision));
-        }
-    }
-    CanonicalMemorySnapshot::with_row_handle(known_as_of, truncated, rows, row_handle)
-        .with_inventory(inventory)
+    // The read shows each line it handed to the trim, and the inventory lists each line the trim
+    // kept for a stored object.
+    let handed = named_files.iter().chain(&lasting).chain(&current_work);
+    let shown = handed.map(line_digest).collect();
+    let kept = rows.iter().filter(|row| delivers_an_object(&row.category));
+    let inventory = MemoryInventory {
+        lines: kept.map(line_digest).collect(),
+        ..MemoryInventory::default()
+    };
+    let mut snapshot =
+        CanonicalMemorySnapshot::with_row_handle(known_as_of, truncated, rows, row_handle)
+            .with_inventory(inventory);
+    snapshot.shown = shown;
+    snapshot
 }
 
 #[cfg(test)]
@@ -1969,8 +1952,7 @@ mod tests {
         );
         assert_eq!(
             by_id,
-            CanonicalMemorySnapshot::new(7, false, by_id.rows().to_vec())
-                .with_inventory(by_id.inventory().clone())
+            CanonicalMemorySnapshot::new(7, false, by_id.rows().to_vec()).rendering_as(&by_id)
         );
         assert_eq!(
             by_id,
@@ -2224,6 +2206,8 @@ mod tests {
         let statement = |object_id: &str, rationale: serde_json::Value| {
             let mut row = visible_row(object_id, "decision", SurfaceVisibility::Visible);
             row.object.source_id = "memory_capture".to_string();
+            // The rows are written at the tip, after every commit the log holds.
+            row.object.created_commit_seq = second;
             let mut decision = decision(object_id, "PROJECT_RULES", "User stated: S.");
             decision.payload.rationale = rationale.to_string();
             (row, decision)
@@ -2276,6 +2260,101 @@ mod tests {
             })
         });
         assert_eq!(returned, Ok(true));
+    }
+
+    /// A sequence a row names past the commit that wrote the row reads as unknown: in the stated
+    /// and replaced days of its line, and as no minute on a statement. It stays so once a later
+    /// commit takes that sequence, so a read after an unrelated commit renders the same lines. A
+    /// sequence at the row's own commit keeps its days and its minute.
+    #[test]
+    fn a_sequence_past_its_rows_commit_stays_unknown_after_a_later_commit_takes_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = kernel::KernelStore::open(dir.path()).unwrap();
+        let commit = |name: &str| {
+            store
+                .commit(
+                    kernel::CommitIntent {
+                        producer: "canonical-memory-test".to_string(),
+                        operation_key: name.to_string(),
+                        request_digest: "a".repeat(64),
+                        actor: "test".to_string(),
+                        cause: "test".to_string(),
+                    },
+                    |envelope| {
+                        envelope.insert_domain(kernel::DomainSpec {
+                            domain_id: name.to_string(),
+                            object_id: format!("{name}-object"),
+                            name: name.to_string(),
+                            source_kind: "test".to_string(),
+                            source_id: name.to_string(),
+                            source_revision: 1,
+                            sensitivity: Sensitivity::Normal,
+                        })?;
+                        Ok(String::new())
+                    },
+                )
+                .unwrap();
+        };
+        commit("written");
+        let written = store.tip().unwrap();
+        let past = written + 1;
+        let statement = |object_id: String, rationale: serde_json::Value| {
+            let mut row = visible_row(&object_id, "decision", SurfaceVisibility::Visible);
+            row.object.source_id = "memory_capture".to_string();
+            row.object.created_commit_seq = written;
+            let mut decision = decision(&object_id, "PROJECT_RULES", "User stated: S.");
+            decision.payload.rationale = rationale.to_string();
+            (row, decision)
+        };
+        let project = project("/work/app");
+        // A read rewrites the replacements' lines, then dates the statements, as a pass does.
+        let lines = || {
+            let (rows, decisions): (Vec<_>, Vec<_>) = [written, past]
+                .into_iter()
+                .flat_map(|seq| {
+                    let replaced = serde_json::json!({
+                        "stated_seq": seq,
+                        "replaces_observation": {"recorded_seq": seq},
+                    });
+                    let stated = serde_json::json!({"stated_seq": seq});
+                    [
+                        statement(format!("replaced-{seq}"), replaced),
+                        statement(format!("stated-{seq}"), stated),
+                    ]
+                })
+                .unzip();
+            let mut read = response(rows, decisions);
+            let statements = crate::named_files::user_statements(&read);
+            show_contests(&store, &project, &mut read).unwrap();
+            crate::named_files::date_statements(&store, &mut read, &statements).unwrap();
+            read.decisions
+                .into_iter()
+                .map(|(id, decision)| (id, decision.payload.summary))
+                .collect::<HashMap<_, _>>()
+        };
+        let before = lines();
+        commit("unrelated");
+        assert_eq!(store.tip().unwrap(), past);
+        assert_eq!(lines(), before);
+        let at = store.commit_recorded_at(written).unwrap();
+        assert!(at.is_some());
+        assert_eq!(
+            before[&format!("replaced-{written}")],
+            replaced_line("User stated: S.", at, at)
+        );
+        assert_eq!(
+            before[&format!("replaced-{past}")],
+            replaced_line("User stated: S.", None, None)
+        );
+        let dated = &before[&format!("stated-{written}")];
+        let minute = dated
+            .strip_prefix("User stated: S. [")
+            .and_then(|rest| rest.strip_suffix(']'));
+        assert!(
+            minute.is_some_and(crate::named_files::is_recorded_minute),
+            "{dated}"
+        );
+        assert_eq!(before[&format!("stated-{past}")], "User stated: S.");
     }
 
     /// If the commit-time read fails, `show_contests` returns
@@ -3149,7 +3228,7 @@ mod tests {
             assert_eq!(
                 snapshot,
                 CanonicalMemorySnapshot::new(7, false, plain_trim(&whole, budget))
-                    .with_inventory(snapshot.inventory().clone()),
+                    .rendering_as(&snapshot),
                 "budget {budget}"
             );
             assert_eq!(snapshot.rows(), whole, "budget {budget}");
@@ -3220,7 +3299,7 @@ mod tests {
                             false,
                             plain_trim(&whole, f64::from(budget))
                         )
-                        .with_inventory(snapshot.inventory().clone()),
+                        .rendering_as(&snapshot),
                         "budget {budget}"
                     );
                     assert!(!block.contains(ALSO_IN_MEMORY_SECTION), "{block}");
@@ -3306,7 +3385,7 @@ mod tests {
         let with = |element: Vec<CanonicalMemory>| {
             let mut rows = delivered.clone();
             rows.extend(element);
-            CanonicalMemorySnapshot::new(7, false, rows).with_inventory(cut.inventory().clone())
+            CanonicalMemorySnapshot::new(7, false, rows).rendering_as(&cut)
         };
         let bare = with(Vec::new());
         assert_eq!(cut, with(also_in_memory_rows(true, true)));
@@ -3393,11 +3472,9 @@ mod tests {
             .expect("a budget under 4,000 tokens admits a row");
         let with_element = smallest_budget_with_element(&stored);
         for budget in 1..first_row {
-            assert_eq!(
-                snapshot_of(&stored, f64::from(budget)),
-                CanonicalMemorySnapshot::new(7, false, Vec::new()),
-                "budget {budget}"
-            );
+            let snapshot = snapshot_of(&stored, f64::from(budget));
+            let empty = CanonicalMemorySnapshot::new(7, false, Vec::new());
+            assert_eq!(snapshot, empty.rendering_as(&snapshot), "budget {budget}");
         }
         assert!(
             first_row < with_element,
@@ -3417,8 +3494,7 @@ mod tests {
             let snapshot = snapshot_of(&stored, f64::from(budget));
             assert_eq!(
                 snapshot,
-                CanonicalMemorySnapshot::new(7, false, plain)
-                    .with_inventory(snapshot.inventory().clone()),
+                CanonicalMemorySnapshot::new(7, false, plain).rendering_as(&snapshot),
                 "budget {budget}"
             );
         }
@@ -3638,8 +3714,8 @@ mod tests {
         assert_eq!(below.rows(), &snapshot.rows()[..1]);
     }
 
-    /// The inventory holds each fact the block renders with the source revision the read served
-    /// it at, and no row the block does not render as a fact.
+    /// The inventory holds the digest of each line the block renders for a stored object, whatever
+    /// the source revision the read served it at, and of no row the block does not render.
     #[test]
     fn the_inventory_holds_the_rendered_facts_only() {
         let mut revised = visible_row("mem_b", "decision", SurfaceVisibility::Visible);
@@ -3655,9 +3731,9 @@ mod tests {
             decision("mem_hidden", "PROJECT_RULES", "Hidden."),
         ];
         let snapshot = injectable_snapshot(response(rows, decisions), UNBOUNDED);
-        let mut facts = snapshot.inventory().facts.clone();
-        facts.sort();
-        assert_eq!(facts, [("mem_a".to_string(), 1), ("mem_b".to_string(), 4)]);
+        let lines: Vec<u64> = snapshot.rows().iter().map(line_digest).collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(snapshot.inventory().lines, lines);
     }
 
     /// A stored row whose id is the id of the block's `ALSO_IN_MEMORY` line enters the inventory
@@ -3691,50 +3767,143 @@ mod tests {
                 })
                 .expect("a budget renders the notice line");
             let snapshot = injectable_snapshot(response(rows, decisions), budget);
-            let rendered: Vec<&str> = snapshot
+            let rendered: Vec<u64> = snapshot
                 .rows()
                 .iter()
                 .filter(|row| row.category != ALSO_IN_MEMORY_SECTION)
-                .map(|row| row.object_id.as_str())
+                .map(line_digest)
                 .collect();
-            let facts: Vec<&str> = snapshot
-                .inventory()
-                .facts
-                .iter()
-                .map(|(id, _)| id.as_str())
-                .collect();
-            assert_eq!(facts, rendered, "{kind}");
+            assert_eq!(snapshot.inventory().lines, rendered, "{kind}");
         }
     }
 
-    /// A check on an open kernel reads nothing as proof when the store's history is not the one
-    /// the pinned read came from, or its tip is below the pinned commit.
+    /// A read shows each line it hands to the trim by the digest of the line's category, object id
+    /// and content, and each file line by its path. A file line the trim left out, that line with
+    /// another count and day, and a user statement with or without its recorded minute hold; a
+    /// hidden row, and a line that differs from a shown one in its category, its id, its text or
+    /// the text of the report it quotes alone, do not.
     #[test]
-    fn an_inventory_check_on_another_history_or_past_the_tip_fails() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = kernel::KernelStore::open(dir.path()).unwrap();
-        let target = store.capture_commit_read_target().unwrap();
-        let inventory = MemoryInventory::default();
-        let reads = InventoryReads {
-            read: target.through_commit,
-            history: history_stamp(target.incarnation),
+    fn a_read_shows_each_line_it_hands_the_trim_by_its_digest() {
+        let long =
+            |name: &str| format!("{name} {}", "keeps the block within its budget ".repeat(30));
+        let quoting = |text: &str, report: &str| {
+            let excerpt = contest_excerpt(report);
+            format!(
+                "{} (contested 2026-01-02 by mem_report: {excerpt})",
+                long(text)
+            )
         };
-        let project = project("/repo");
-        assert_eq!(
-            inventory_withdrawals(&store, &project, &inventory, reads),
-            Ok(Vec::new())
+        let (statement, out) = (
+            format!("User stated: {}", long("Kept")),
+            quoting("Out", "500."),
         );
-        for stale in [
-            InventoryReads {
-                history: reads.history ^ 2,
-                ..reads
-            },
-            InventoryReads {
-                read: reads.read + 1,
-                ..reads
-            },
+        let rows = vec![
+            visible_row("mem_kept", "decision", SurfaceVisibility::Visible),
+            visible_row("mem_out", "decision", SurfaceVisibility::Visible),
+            visible_row("mem_hidden", "decision", SurfaceVisibility::Hidden),
+        ];
+        let decisions = vec![
+            decision(
+                "mem_kept",
+                "PROJECT_RULES",
+                &format!("{statement} [2026-01-03T09:30Z]"),
+            ),
+            decision("mem_out", "PROJECT_RULES", &out),
+            decision("mem_hidden", "PROJECT_RULES", "Hidden."),
+        ];
+        let line = |category: &str, id: &str, content: &str| CanonicalMemory {
+            object_id: id.to_owned(),
+            category: category.to_owned(),
+            content: content.to_owned(),
+        };
+        let files = crate::memory_render::NAMED_FILES_SECTION;
+        let file = |uses: u8| {
+            let used = format!("{uses} earlier sessions, last on 2026-01-0{uses}");
+            line(
+                files,
+                &format!("nfu_{uses}"),
+                &format!("src/lib.rs (the agent used it in {used})"),
+            )
+        };
+        let read = |budget: f64| {
+            let response = response(rows.clone(), decisions.clone());
+            super::injectable_snapshot(response, vec![file(2)], &HashMap::new(), budget)
+        };
+        let trimmed = (1..4_000)
+            .map(f64::from)
+            .map(read)
+            .find(|read| read.inventory().lines.len() == 2)
+            .expect("a budget renders both facts and leaves the file line out");
+        let shows = |lines: &[CanonicalMemory]| {
+            let lines = lines.iter().map(line_digest).collect();
+            trimmed.shows(&MemoryInventory {
+                lines,
+                ..MemoryInventory::default()
+            })
+        };
+        assert!(trimmed.shows(read(UNBOUNDED).inventory()));
+        let kept = line("PROJECT_RULES", "mem_kept", &statement);
+        assert!(shows(&[
+            kept,
+            line("PROJECT_RULES", "mem_out", &out),
+            file(3)
+        ]));
+        for other in [
+            line("PROJECT_RULES", "mem_hidden", "Hidden."),
+            line("CONSTRAINTS", "mem_out", &out),
+            line("PROJECT_RULES", "mem_other", &out),
+            line("PROJECT_RULES", "mem_out", &quoting("Other", "500.")),
+            line("PROJECT_RULES", "mem_out", &quoting("Out", "300.")),
+            line(
+                "PROJECT_RULES",
+                "mem_kept",
+                &format!("{statement} [own words]"),
+            ),
+            line(
+                files,
+                "nfu_2",
+                "src/main.rs (the agent used it in 2 earlier sessions)",
+            ),
         ] {
-            assert!(inventory_withdrawals(&store, &project, &inventory, stale).is_err());
+            assert!(!shows(std::slice::from_ref(&other)), "{other:?}");
         }
+    }
+
+    /// The inventory lists each work row the block renders under `CURRENT_WORK`, and the read
+    /// shows it. A `CHANGED_DOCS` line the block renders names no stored object, so it is in
+    /// neither the inventory nor what the read shows.
+    #[test]
+    fn a_work_row_is_listed_and_shown_and_a_changed_document_is_neither() {
+        let (rows, decisions): (Vec<_>, Vec<_>) = rules_and_work().into_iter().unzip();
+        let document = CanonicalMemory {
+            object_id: "urd_notes".to_owned(),
+            category: crate::memory_render::UNREAD_DOCS_SECTION.to_owned(),
+            content: "docs/notes.md (changed 2026-01-02)".to_owned(),
+        };
+        let snapshot = injectable_snapshot_with(
+            response(rows, decisions),
+            vec![document.clone()],
+            Vec::new(),
+            &HashMap::new(),
+            UNBOUNDED,
+            RowHandle::ObjectId,
+        );
+        let rendered = snapshot.rows();
+        assert!(rendered.contains(&document), "{rendered:?}");
+        let work = rendered
+            .iter()
+            .filter(|row| row.category == CURRENT_WORK_SECTION);
+        assert_eq!(work.clone().count(), 2, "{rendered:?}");
+        let facts = rendered
+            .iter()
+            .filter(|row| row.category == "PROJECT_RULES");
+        let mut expected: Vec<u64> = facts.chain(work).map(line_digest).collect();
+        let mut listed = snapshot.inventory().lines.clone();
+        expected.sort_unstable();
+        listed.sort_unstable();
+        assert_eq!(listed, expected);
+        assert!(snapshot.shows(snapshot.inventory()));
+        let document = line_digest(&document);
+        assert!(!listed.contains(&document) && !snapshot.shown.contains(&document));
     }
 }

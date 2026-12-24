@@ -23,9 +23,10 @@ import {
 } from "./bounds";
 import {
     type KernelMemorySearchResult,
-    parseObjectIdQuery,
+    prepareSnapshotWords,
     readObjectRowsChunked,
     resolveContests,
+    type SnapshotWords,
     scanSnapshotForLexicalSearch,
     searchKernelMemoryRows,
 } from "./kernel-memory-search";
@@ -194,6 +195,9 @@ export async function executeEidnaraSearch(
     const pass: SearchPass = {
         client,
         query,
+        ids: preflight.ids,
+        snapshotQuery: preflight.ids === null ? prepareSnapshotWords(query) : query,
+        snapshotOnly: preflight.snapshotOnly,
         limit,
         toolContext,
         completeFrom,
@@ -212,6 +216,9 @@ export async function executeEidnaraSearch(
 interface SearchPass {
     client: KernelClient;
     query: string;
+    ids: readonly string[] | null;
+    snapshotQuery: string | SnapshotWords;
+    snapshotOnly: boolean;
     limit: number;
     toolContext: EidnaraSearchCallContext;
     completeFrom: (
@@ -221,49 +228,49 @@ interface SearchPass {
     routeDeadline: Deadline;
 }
 
-/** One pass of a search: the fused route, then the legacy snapshot scan when the route reports itself disabled or unavailable. */
+/** Short queries and ids try the fused route first; longer prose goes directly to the bounded snapshot scan. */
 async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
-    const { client, query, limit, toolContext, completeFrom } = pass;
+    const { client, query, ids, snapshotQuery, limit, toolContext, completeFrom } = pass;
     // The route's answer, the rows, and the contest read after them are one pass: the daemon connection they are read under is the same one.
     const connection = client.connectionIdentity();
     const diverged: EidnaraSearchExecution = {
         status: "invalid",
         text: `Error: ${renderToolStateText({ kind: "unavailable", reason: "snapshot_diverged" })}`,
     };
-    const routed = await searchThroughRoute({
-        client,
-        query,
-        limit,
-        deadline: pass.routeDeadline,
-        ...(toolContext.abort ? { signal: toolContext.abort } : {}),
-    });
-    if (routed.kind === "refused") return { status: "invalid", text: routed.text };
-    if (routed.kind === "ranked") {
+    const routed = pass.snapshotOnly
+        ? undefined
+        : await searchThroughRoute({
+              client,
+              query,
+              limit,
+              deadline: pass.routeDeadline,
+              ...(toolContext.abort ? { signal: toolContext.abort } : {}),
+          });
+    if (routed?.kind === "refused") return { status: "invalid", text: routed.text };
+    if (routed?.kind === "ranked") {
         return completeFrom(
             routed.results,
             routed.notes.length > 0 ? routed.notes.join("\n") : undefined,
         );
     }
 
-    // The connection that reported the route disabled or unavailable is the one the scan reads. After a turnover the pass is refused, and the search asks the live connection's route.
+    // The scan cannot cross a connection turnover, including one during an earlier route call.
     if (client.connectionIdentity() !== connection) return diverged;
-    // The legacy snapshot scan answers only when the route reports itself disabled or unavailable, and its result names that fallback. The snapshot read is gated on
-    // freshness, which the daemon judges by the consumers a search serves from: a lagging one answers `stale`. The scan ranks the canonical rows of the tip,
-    // which each commit writes itself, so the read is repeated ungated and the result carries the lag as a note (`canonicalTipNote`).
-    // An id query filters the read so a named object beyond the daemon's row cap still resolves; the chunked read splits a list over the client's filter bound into filtered requests and splits on byte-budget truncation, so every named id resolves or is reported unresolved by name.
-    const idQuery = parseObjectIdQuery(query);
+    // The snapshot read is gated on freshness. A consumer that serves search can report `stale`, but
+    // the canonical tip already has that commit, so the scan may read it ungated and note the lag.
+    // An id query filters the read so even objects beyond the daemon's row cap can resolve.
     // A deployment with none of those consumers registered (no admitted search projection)
     // answers `no_required_consumer`: it has no derived state that can lag behind the canonical
     // rows this read returns, so the same read is repeated ungated and the result says that
     // freshness was not judged, instead of the search failing for the deployment's lifetime.
     const readMemory = async (gated: boolean): Promise<MemoryRead> => {
         const signal = toolContext.abort ? { signal: toolContext.abort } : {};
-        if (idQuery) {
+        if (ids !== null) {
             const read = await readObjectRowsChunked({
                 client,
                 surface: "explicit_search",
                 gated,
-                objectIds: idQuery,
+                objectIds: ids,
                 ...signal,
             });
             return read.ok
@@ -280,7 +287,7 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
             client,
             surface: "explicit_search",
             gated,
-            query,
+            query: snapshotQuery,
             limit,
             ...signal,
         });
@@ -304,9 +311,17 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
         return { status: "invalid", text: `Error: ${renderToolStateText(memory.state)}` };
     }
     const { rows: memoryRows, truncated: memoryTruncated, unresolvedObjectIds } = memory;
-    const notes: string[] = [
-        `Memory: the fused search route is unavailable (${routed.reason}); results come from the legacy snapshot scan.`,
-    ];
+    const notes: string[] = [];
+    if (routed?.kind === "fallback") {
+        notes.push(
+            `Memory: the fused search route is unavailable (${routed.reason}); results come from the legacy snapshot scan.`,
+        );
+    }
+    if (typeof snapshotQuery !== "string" && snapshotQuery.total > snapshotQuery.terms.length) {
+        notes.push(
+            `Memory: searched ${snapshotQuery.terms.length} of ${snapshotQuery.total} words; ask again with fewer words for the rest.`,
+        );
+    }
     if (freshnessNote) notes.push(freshnessNote);
     if (unresolvedObjectIds.length > 0) {
         notes.push(
@@ -317,13 +332,7 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
     if (memoryTruncated) {
         notes.push("Memory: the memory read was truncated; older memories were not searched.");
     }
-    const hits =
-        searchKernelMemoryRows({
-            rows: memoryRows,
-            query,
-            limit,
-            excludeObjectIds: new Set(),
-        }) ?? [];
+    const hits = searchKernelMemoryRows({ rows: memoryRows, query: snapshotQuery, limit }) ?? [];
     const contestNote = await resolveContests({
         client,
         results: hits,
@@ -333,7 +342,7 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
     });
     if (client.connectionIdentity() !== connection) return diverged;
     if (contestNote) notes.push(contestNote);
-    return completeFrom(hits, notes.join("\n"));
+    return completeFrom(hits, notes.length > 0 ? notes.join("\n") : undefined);
 }
 
 /** The note for a gated read's state that leaves the canonical rows complete, so the scan may read them ungated: a consumer a search serves from lags, or none of them is registered. `undefined` for every other state, which the search reports as an error. */

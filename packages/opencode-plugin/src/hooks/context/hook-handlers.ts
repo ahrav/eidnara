@@ -77,30 +77,6 @@ export type DeferredMaterializationSessions = Set<string>;
 
 export type LastHeuristicsTurnId = Map<string, string>;
 
-export function getLiveNotificationParams(
-    sessionId: string,
-    liveModelBySession: LiveModelBySession,
-    variantBySession: VariantBySession,
-    agentBySession?: AgentBySession,
-    toastDurationMs?: number,
-): {
-    agent?: string;
-    variant?: string;
-    providerId?: string;
-    modelId?: string;
-    toastDurationMs?: number;
-} {
-    const model = liveModelBySession.get(sessionId);
-    const variant = variantBySession.get(sessionId);
-    const agent = agentBySession?.get(sessionId);
-    return {
-        ...(agent ? { agent } : {}),
-        ...(variant ? { variant } : {}),
-        ...(model ? { providerId: model.providerID, modelId: model.modelID } : {}),
-        ...(typeof toastDurationMs === "number" ? { toastDurationMs } : {}),
-    };
-}
-
 export function createChatMessageHook(args: {
     checkpointUser?: (sessionId: string, output: unknown) => void;
     liveModelBySession: LiveModelBySession;
