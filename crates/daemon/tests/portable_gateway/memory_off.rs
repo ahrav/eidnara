@@ -18,7 +18,7 @@ pub(super) const KEPT: &str = "kept-before-the-switch";
 
 /// The memory tool's answers on a route whose memory is on and on one whose memory is off.
 const TOOL_ON: &str = "memory reads are served";
-const TOOL_OFF: &str = "memory is disabled for this project";
+pub(super) const TOOL_OFF: &str = "memory is disabled for this project";
 
 /// The daemon's memory tool, as a plugin's session started at `root` reaches it behind a new route.
 async fn memory_tool(daemon: &Daemon, root: &Path) -> String {
