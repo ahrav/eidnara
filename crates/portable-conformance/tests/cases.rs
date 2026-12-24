@@ -151,6 +151,55 @@ fn a_case_file_of_1048576_bytes_loads_and_one_byte_more_is_refused() {
     assert!(error.reason.contains("1048576"), "{error}");
 }
 
+/// What `work` read and wrote through the system, with its result: the kernel's counts of bytes for this thread, so
+/// the read holds the text of the counts themselves, under 1,024 bytes.
+#[cfg(target_os = "linux")]
+fn metered<T>(work: impl FnOnce() -> T) -> (T, u64, u64) {
+    let counts = || {
+        let text = std::fs::read_to_string("/proc/thread-self/io").expect("the thread's counts");
+        ["rchar: ", "wchar: "].map(|name| {
+            let count = text.lines().find_map(|line| line.strip_prefix(name));
+            count.expect(name).parse::<u64>().expect(name)
+        })
+    };
+    let [read, written] = counts();
+    let result = work();
+    let [read_then, written_then] = counts();
+    (result, read_then - read, written_then - written)
+}
+
+/// Rejects a loader that reads a file whole and then refuses it for its length, and a loader that writes. The file
+/// past the bound is sixteen times the bound, as a hole. The test's own write shows that a write is counted, and
+/// the load of the file at the bound that a read is.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_load_reads_one_byte_past_the_bound_of_a_file_at_most_and_writes_nothing() {
+    const BOUND: u64 = 1_048_576;
+    let dir = scratch("cases-metered");
+    let file = dir.join("a.json");
+    let mut text = std::fs::read(cases("unknown-field").join("a-valid.json")).unwrap();
+    text.resize(1_048_576, b' ');
+    let ((), _, written) = metered(|| std::fs::write(&file, &text).unwrap());
+    assert!(written >= BOUND, "{written} bytes written by the test");
+    let (loaded, read, written) = metered(|| count(&dir));
+    assert_eq!(loaded, Ok(1));
+    assert!(
+        (BOUND..BOUND + 1024).contains(&read),
+        "{read} bytes read of a file at the bound"
+    );
+    assert_eq!(written, 0, "bytes written by a load");
+    let longer = std::fs::OpenOptions::new().write(true).open(&file).unwrap();
+    longer.set_len(16 * BOUND).unwrap();
+    let (loaded, read, written) = metered(|| count(&dir));
+    let error = loaded.expect_err("a file past the bound");
+    assert!(error.reason.contains("1048576"), "{error}");
+    assert!(
+        (BOUND + 1..BOUND + 1024).contains(&read),
+        "{read} bytes read of a file past the bound"
+    );
+    assert_eq!(written, 0, "bytes written by a refused load");
+}
+
 /// The link's target loads in its own directory, so the loader refuses the file for the link alone.
 #[cfg(unix)]
 #[test]
