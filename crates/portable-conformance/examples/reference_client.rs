@@ -6,11 +6,13 @@
 //! error. On `changed`, the client retries Read with the pair named in the reply, up to three times. The client
 //! exits with 0 when Bind succeeds, Find returns a result, Read returns content, and every attempted standard output
 //! write succeeds. A Find that names no result is said in one line on standard error. The client exits with 2 for a
-//! usage error and 1 otherwise.
+//! usage error and 1 otherwise. When its round trip ends, the client closes the gateway's input and waits up to 2
+//! seconds for the gateway's exit, so the gateway's log on standard error holds each answer's line.
 
 use std::ffi::OsString;
 use std::io::Write;
 use std::process::{Command, ExitCode};
+use std::time::Duration;
 
 use portable_contract::{
     BindBody, BindReply, BindRequest, CONTRACT_VERSION, Client, FindBody, FindRequest, ReadBody,
@@ -20,6 +22,9 @@ use serde::Serialize;
 
 /// The client's principal and host session.
 const NAME: &str = "reference-client";
+
+/// How long the client waits for its gateway to exit behind the end of its input; past it, the gateway is killed.
+const EXIT_WAIT: Duration = Duration::from_secs(2);
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
@@ -42,7 +47,12 @@ fn main() -> ExitCode {
                 "reference_client: the gateway did not start: {error}"
             )
         })
-        .is_ok_and(|mut client| round_trip(&mut client, workspace, query));
+        .is_ok_and(|mut client| {
+            let completed = round_trip(&mut client, workspace, query);
+            // The round trip alone decides what the client reports, however its gateway ends.
+            let _ = client.close(EXIT_WAIT);
+            completed
+        });
     if completed {
         ExitCode::SUCCESS
     } else {
