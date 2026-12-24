@@ -40,7 +40,8 @@ const PROMPT: Duration = Duration::from_secs(15);
 
 /// Holds the tier reads it names until it is released or dropped, and tells of each of them.
 struct Gate {
-    closed: Arc<(Mutex<bool>, Condvar)>,
+    /// How many of them may pass.
+    passes: Arc<(Mutex<usize>, Condvar)>,
     read: mpsc::UnboundedReceiver<()>,
 }
 
@@ -50,16 +51,18 @@ impl Gate {
         names: fn(Option<&Path>) -> bool,
         bound: Option<Duration>,
     ) -> (Arc<KernelDaemon>, Self) {
-        let closed = Arc::new((Mutex::new(false), Condvar::new()));
+        let passes = Arc::new((Mutex::new(usize::MAX), Condvar::new()));
         let (told, mut read) = mpsc::unbounded_channel();
-        let gate = Arc::clone(&closed);
+        let gate = Arc::clone(&passes);
         let daemon = KernelDaemon::start_with(StartOptions {
             before_tier_read: Some(Box::new(move |root| {
-                let (closed, released) = &*gate;
+                let (passes, released) = &*gate;
                 if names(root) {
-                    let closed = closed.lock().unwrap();
+                    let passes = passes.lock().unwrap();
                     let _ = told.send(());
-                    drop(released.wait_timeout_while(closed, HOLD, |closed| *closed));
+                    let held = released.wait_timeout_while(passes, HOLD, |passes| *passes == 0);
+                    let mut passes = held.unwrap().0;
+                    *passes = passes.saturating_sub(1);
                 }
             })),
             open_load_bound: bound,
@@ -68,8 +71,8 @@ impl Gate {
         .await;
         // The reads of the first route's open.
         while read.try_recv().is_ok() {}
-        *closed.0.lock().unwrap() = true;
-        (Arc::new(daemon), Self { closed, read })
+        *passes.0.lock().unwrap() = 0;
+        (Arc::new(daemon), Self { passes, read })
     }
 
     /// Waits until a load reaches a tier read it names.
@@ -79,8 +82,12 @@ impl Gate {
     }
 
     fn release(&self) {
-        *self.closed.0.lock().unwrap() = false;
-        self.closed.1.notify_all();
+        self.let_pass(usize::MAX);
+    }
+
+    fn let_pass(&self, reads: usize) {
+        *self.passes.0.lock().unwrap() = reads;
+        self.passes.1.notify_all();
     }
 }
 
@@ -285,9 +292,12 @@ async fn an_open_beside_a_running_load_binds_with_what_stood_when_it_came() {
         std::fs::write(user.join("eidnara.jsonc"), tier).unwrap();
         let (second, third, ()) = tokio::join!(biased; bind(22), bind(23), async {
             assert!(gate.read.try_recv().is_err(), "one load runs for the root");
+            // The load behind the first one is held until both later opens wait for it.
+            gate.let_pass(1);
+            gate.reached().await;
+            assert!(gate.read.try_recv().is_err(), "the later two share a load");
             gate.release();
         });
-        gate.reached().await;
         (second, third)
     });
     for (outcome, channel) in [(first, 21), (second, 22), (third, 23)] {
@@ -298,7 +308,7 @@ async fn an_open_beside_a_running_load_binds_with_what_stood_when_it_came() {
         let answer = daemon.call_on(route(channel), read).await;
         assert_eq!(state_kind(&answer), "available", "{session}: {answer}");
     }
-    assert!(gate.read.try_recv().is_err(), "the later two share a load");
+    assert!(gate.read.try_recv().is_err(), "two loads read for the root");
     daemon.handler().shutdown().await.unwrap();
 }
 
@@ -385,6 +395,28 @@ async fn the_handlers_shutdown_does_not_wait_for_a_held_load() {
     assert!(state.upgrade().is_none(), "the held load keeps the handler");
 }
 
+/// The runtime stalls past the bound while the load answers: the opens come late to the answer, and are refused as opens whose load did not answer.
+#[tokio::test]
+async fn an_answer_that_an_open_comes_to_behind_its_bound_binds_nothing() {
+    let (daemon, mut gate) = Gate::close(is_held_project, Some(BOUND)).await;
+    let held = project(&daemon, "held");
+    let bind = |channel| {
+        let identity = route_identity(&held, "pi", &format!("session-{channel}"));
+        daemon.handler().bind(route(channel), identity)
+    };
+    let (first, second, ()) = tokio::join!(biased; bind(21), bind(22), async {
+        gate.reached().await;
+        gate.release();
+        // The stall of the runtime's one thread.
+        std::thread::sleep(BOUND);
+    });
+    for outcome in [first, second] {
+        refused((outcome, BOUND));
+    }
+    assert!(gate.read.try_recv().is_err(), "a late open starts no load");
+    daemon.handler().shutdown().await.unwrap();
+}
+
 /// The two paths compare equal in Rust, and as they do not resolve, each is a project of its own.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn two_spellings_of_a_root_that_does_not_resolve_share_no_load() {
@@ -442,11 +474,12 @@ async fn an_opens_root_is_resolved_on_no_runtime_thread() {
     let root = Path::new("/proc/thread-self");
     let digest = |thread: &Path| sha256_hex(thread.as_os_str().as_encoded_bytes());
     let runtime = digest(&root.canonicalize().unwrap());
+    bound(open(&daemon, 21, root).await.unwrap());
+    // The pool keeps a thread for ten seconds behind its last work.
     let threads: Vec<String> = std::fs::read_dir(root.canonicalize().unwrap().parent().unwrap())
         .unwrap()
         .map(|thread| digest(&thread.unwrap().path()))
         .collect();
-    bound(open(&daemon, 21, root).await.unwrap());
     let resolved = daemon.handler().project_digest_for_test(route(21)).unwrap();
     assert_ne!(resolved, runtime, "the runtime's one thread resolved it");
     assert!(threads.contains(&resolved), "a thread of this process did");

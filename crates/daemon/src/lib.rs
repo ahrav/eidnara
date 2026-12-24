@@ -5355,6 +5355,10 @@ impl HandlerCore {
                 break load.began;
             };
             let loaded = loaded.expect("an open's load does not panic").clone();
+            // The runtime can poll the open late, with both the answer and the time behind it.
+            if arrived.elapsed() >= bound {
+                break load.began;
+            }
             if load.began >= arrived {
                 return loaded;
             }
