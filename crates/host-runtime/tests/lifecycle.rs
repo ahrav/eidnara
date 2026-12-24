@@ -1034,16 +1034,22 @@ fn a_runtime_dropped_under_a_blocking_job_keeps_the_instance_lock() {
     const PANICKED: &str = "a job beside a shutdown callback that panicked";
     const ABANDONED: &str = "a job beside an abandoned run whose shutdown callback panicked";
     const STARTUP: &str = "a job beside an initialization that missed its deadline";
+    const MISSED_START: &str = "a job beside a missed start whose shutdown callback panicked";
+    const FAILED_START: &str = "a job beside a failed start whose shutdown callback panicked";
     const DROPPED_RUN: &str = "a job under a run that the runtime drops";
     const DROPPED_OUTSIDE: &str = "a job under a run dropped outside a runtime";
+    const DROPPED_STARTING: &str = "a job under a starting run dropped outside a runtime";
     for case in [
         LATE_JOB,
         CALLBACK,
         PANICKED,
         ABANDONED,
         STARTUP,
+        MISSED_START,
+        FAILED_START,
         DROPPED_RUN,
         DROPPED_OUTSIDE,
+        DROPPED_STARTING,
     ] {
         let data_root = tempfile::tempdir().expect("temp root");
         let state = || {
@@ -1067,10 +1073,20 @@ fn a_runtime_dropped_under_a_blocking_job_keeps_the_instance_lock() {
         });
         let handler = TestHandler::new();
         handler.block_shutdown();
+        let (panicking, panicked) = std::sync::mpsc::channel();
         match case {
             CALLBACK => handler.hold_shutdown(job.take().expect("the job")),
-            PANICKED | ABANDONED => handler.hold_shutdown(|| panic!("the callback fails")),
-            STARTUP => handler.block_init(),
+            PANICKED | ABANDONED | MISSED_START | FAILED_START => {
+                handler.hold_shutdown(move || {
+                    let _ = panicking.send(());
+                    panic!("the callback fails");
+                });
+            }
+            _ => {}
+        }
+        match case {
+            STARTUP | MISSED_START | DROPPED_STARTING => handler.block_init(),
+            FAILED_START => handler.fail_init("the start fails"),
             _ => {}
         }
         let config = host_runtime::HostConfig {
@@ -1083,10 +1099,16 @@ fn a_runtime_dropped_under_a_blocking_job_keeps_the_instance_lock() {
         };
         let shutdown = host_runtime::CancellationToken::new();
         let mut host = Box::pin(host_runtime::run(handler, config, shutdown.clone()));
-        if case != STARTUP {
+        // The state that the run is polled to ahead of its end; a start that fails reaches none.
+        let polled_to = match case {
+            STARTUP | MISSED_START | FAILED_START => None,
+            DROPPED_STARTING => Some(host_runtime::LifecycleState::Starting),
+            _ => Some(host_runtime::LifecycleState::Running),
+        };
+        if let Some(polled_to) = polled_to {
             runtime.block_on(async {
                 let runs = tokio::time::timeout(BUDGET, async {
-                    while state() != host_runtime::LifecycleState::Running {
+                    while state() != polled_to {
                         tokio::time::sleep(Duration::from_millis(10)).await;
                     }
                 });
@@ -1097,13 +1119,14 @@ fn a_runtime_dropped_under_a_blocking_job_keeps_the_instance_lock() {
             });
         }
         let failure = match case {
-            ABANDONED | DROPPED_RUN | DROPPED_OUTSIDE => None,
+            ABANDONED | DROPPED_RUN | DROPPED_OUTSIDE | DROPPED_STARTING => None,
             PANICKED => Some("shutdown callback panicked"),
-            STARTUP => Some("initialize deadline expired"),
+            STARTUP | MISSED_START => Some("initialize deadline expired"),
+            FAILED_START => Some("bytes of detail redacted"),
             _ => Some("shutdown callback deadline expired"),
         };
         if let Some(failure) = failure {
-            if case != STARTUP {
+            if polled_to.is_some() {
                 shutdown.cancel();
             }
             let result = runtime.block_on(&mut host).expect_err(case).to_string();
@@ -1120,6 +1143,10 @@ fn a_runtime_dropped_under_a_blocking_job_keeps_the_instance_lock() {
             }
         } else {
             drop(host);
+        }
+        if case == MISSED_START {
+            // The cleanup task runs the callback behind the end of `run`; the watches follow its panic.
+            panicked.recv_timeout(BUDGET).expect(case);
         }
 
         let watch = |when: &str| {
@@ -1564,6 +1591,51 @@ async fn aborting_failed_initialization_cleanup_retains_lock_until_shutdown_stop
         "aborting cleanup must not invoke shutdown twice"
     );
     successor.shutdown_gracefully().await;
+}
+
+/// A run dropped while its failed start waits for the shutdown callback hands that wait to the startup cleanup's task.
+/// The instance lock stands once that callback panics.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_abandoned_failed_start_keeps_the_lock_behind_a_shutdown_callback_that_panics() {
+    let data_root = tempfile::tempdir().expect("temp root");
+    let handler = TestHandler::new();
+    handler.fail_init("secondary component failed to initialize");
+    let (entered, running) = std::sync::mpsc::channel();
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    handler.hold_shutdown(move || {
+        let _ = entered.send(());
+        let _ = held.recv();
+        panic!("the callback fails");
+    });
+    let config = host_runtime::HostConfig {
+        data_dir: Some(data_root.path().to_path_buf()),
+        ..Default::default()
+    };
+    let task = tokio::spawn(host_runtime::run(
+        handler,
+        config,
+        host_runtime::CancellationToken::new(),
+    ));
+
+    // The failed start waits for the callback, so the abort hands that wait over.
+    running
+        .recv_timeout(BUDGET)
+        .expect("the failed start runs the shutdown callback");
+    task.abort();
+    assert!(task.await.is_err(), "the run task was aborted");
+
+    drop(release);
+    let watched = tokio::time::Instant::now();
+    while watched.elapsed() < Duration::from_millis(500) {
+        let state = host_runtime::probe_lifecycle(
+            Some(data_root.path()),
+            &host_runtime::ProbeFreshness::default(),
+        )
+        .expect("probe")
+        .state;
+        assert_eq!(state, host_runtime::LifecycleState::Stopping);
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
 }
 
 /// A setup failure after successful initialization invokes the handler shutdown callback.

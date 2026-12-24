@@ -317,6 +317,34 @@ impl AbortRegistry {
     }
 }
 
+/// The instance guard of a cleanup that `run` does not wait for, held undropped beside the runtime that runs the cleanup.
+/// `HeldLock` owns the lock's rule for those cleanups: a cleanup releases the instance lock only once it has run to its end behind a handler shutdown callback that returned.
+/// The lock stands until the process exits where no runtime is current, where the runtime's drop cancels the cleanup, and behind a callback that panicked or was cancelled; a blocking job can still hold a store in each case.
+/// `PrePublicationCleanup::finish`, the one cleanup that `run` waits for, applies the same rule inline.
+struct HeldLock {
+    guard: std::mem::ManuallyDrop<InstanceGuard>,
+    runtime: tokio::runtime::Handle,
+}
+
+impl HeldLock {
+    /// `guard` is held undropped ahead of the look for a runtime; `None` means no runtime can run a cleanup.
+    fn hold(guard: InstanceGuard) -> Option<Self> {
+        let guard = std::mem::ManuallyDrop::new(guard);
+        let runtime = tokio::runtime::Handle::try_current().ok()?;
+        Some(Self { guard, runtime })
+    }
+
+    /// Runs `cleanup`, which resolves to whether the shutdown callback returned, and releases the lock only behind `true`.
+    fn release_behind(self, cleanup: impl Future<Output = bool> + Send + 'static) {
+        let Self { guard, runtime } = self;
+        runtime.spawn(async move {
+            if cleanup.await {
+                drop(std::mem::ManuallyDrop::into_inner(guard));
+            }
+        });
+    }
+}
+
 /// The instance lock remains held until every tracked task finishes.
 /// Abort-exempt lifecycle callbacks can retain the handler.
 /// The cleanup task runs handler shutdown and waits without blocking `run`'s return.
@@ -325,9 +353,8 @@ impl AbortRegistry {
 /// Dropping the runtime cancels the cleanup task while a blocking job of that runtime can still hold a store.
 /// A cancelled cleanup task leaves `guard` undropped, so the instance lock stays held until the process exits.
 fn retain_lock_until_drained<H: HostHandler>(shared: Arc<HostShared<H>>, guard: InstanceGuard) {
-    let guard = std::mem::ManuallyDrop::new(guard);
-    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-        runtime.spawn(async move {
+    if let Some(lock) = HeldLock::hold(guard) {
+        lock.release_behind(async move {
             shared.tracker.wait().await;
             // A dispatch task that outlived the forced-close deadline left its route without
             // route-gone; every task has stopped now, so the sweep completes those routes.
@@ -339,7 +366,7 @@ fn retain_lock_until_drained<H: HostHandler>(shared: Arc<HostShared<H>>, guard: 
             shared.tracker.wait().await;
             shared.shutdown_callback_returned.cancelled().await;
             drop(shared);
-            drop(std::mem::ManuallyDrop::into_inner(guard));
+            true
         });
     }
 }
@@ -416,9 +443,14 @@ impl<H: HostHandler> PrePublicationCleanup<H> {
             self.handler.take().expect("armed startup cleanup"),
         ));
         let shutdown = self.shutdown.as_mut().expect("started startup cleanup");
-        let _ = shutdown.await;
+        let returned = shutdown.await.is_ok();
         drop(self.shutdown.take());
-        drop(self.guard.take());
+        // `HeldLock`'s rule, inline because `run` waits for this cleanup: a callback that panicked or was cancelled keeps the lock.
+        if returned {
+            drop(self.guard.take());
+        } else {
+            std::mem::forget(self.guard.take());
+        }
     }
 
     fn disarm(mut self) -> (InstanceGuard, Arc<H>) {
@@ -436,26 +468,18 @@ impl<H: HostHandler> Drop for PrePublicationCleanup<H> {
         };
         // Unwinding demotes the phase before draining shutdown.
         guard.begin_stopping();
-        let guard = std::mem::ManuallyDrop::new(guard);
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+        // `HeldLock` frees the lock only behind a shutdown callback that returned, as it does behind publication.
+        if let Some(lock) = HeldLock::hold(guard) {
             let init = self.init.take();
             let shutdown = self.shutdown.take();
             let handler = self.handler.take();
-            runtime.spawn(async move {
+            lock.release_behind(async move {
                 if let Some(init) = init {
                     init.abort();
                     let _ = init.await;
                 }
-                match shutdown {
-                    Some(shutdown) => {
-                        let _ = shutdown.await;
-                    }
-                    None => {
-                        let _ =
-                            spawn_handler_shutdown(handler.expect("armed startup cleanup")).await;
-                    }
-                }
-                drop(std::mem::ManuallyDrop::into_inner(guard));
+                let spawn = || spawn_handler_shutdown(handler.expect("armed startup cleanup"));
+                shutdown.unwrap_or_else(spawn).await.is_ok()
             });
         }
     }
@@ -501,9 +525,8 @@ impl<H: HostHandler> Drop for AbandonGuard<H> {
         // `force_close_all_routes` completes route-gone callbacks before the handler drops.
         // `AbandonGuard` moves `InstanceGuard` into the cleanup task so the lock releases after route-gone callbacks.
         // If runtime shutdown cancels the cleanup task, `guard` keeps the instance lock held while blocking jobs run.
-        let guard = std::mem::ManuallyDrop::new(guard);
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            runtime.spawn(async move {
+        if let Some(lock) = HeldLock::hold(guard) {
+            lock.release_behind(async move {
                 force_close_all_routes(&shared).await;
                 shared.tracker.close();
                 // `tracker.wait()` has no deadline because releasing the lock while an abort-exempt callback owns the handler permits concurrent initialization.
@@ -514,7 +537,7 @@ impl<H: HostHandler> Drop for AbandonGuard<H> {
                 shared.tracker.wait().await;
                 shared.shutdown_callback_returned.cancelled().await;
                 drop(shared);
-                drop(std::mem::ManuallyDrop::into_inner(guard));
+                true
             });
         }
     }
