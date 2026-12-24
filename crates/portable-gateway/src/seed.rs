@@ -2,6 +2,7 @@
 //! producer and domain and the memory each statement names. It is no operation of the contract, which defines no
 //! write.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use host_runtime::{Client, ConnectionInfo};
 use portable_contract::{BindRequest, CONTRACT_VERSION, MAX_REVISION, Refusal};
 use serde::Deserialize;
+use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -426,6 +428,199 @@ fn worded(text: &str) -> String {
 mod tests {
     use super::*;
 
+    /// Every value below `value`, by its JSON pointer.
+    fn pointers(value: &Value, at: &str, found: &mut Vec<String>) {
+        for (name, inner) in value.as_object().into_iter().flatten() {
+            let pointer = format!("{at}/{name}");
+            pointers(inner, &pointer, found);
+            found.push(pointer);
+        }
+    }
+
+    /// The form that names a fault agrees with the decoder that judges: for each write, a whole statement written by
+    /// hand decodes and holds no fault, and each of its members, once left out, null or a negative number, is the
+    /// fault of a refused statement. The two members Bind takes as optional decode when left out. An object with an
+    /// unlisted member beside its own is refused and named without it. The decoder takes an object's members as an
+    /// array too, each value as the member of its place, and the form reads the array as that object: a fault is the
+    /// member the decoder refused, never the array it took, and the form's members stand in the order of the type's.
+    #[test]
+    fn the_form_of_a_statement_names_what_the_decoder_refuses() {
+        let memory = json!({"category": "c", "summary": "s", "rationale": "r", "source_kind": "k",
+            "lineage": "l"});
+        let written = json!({"object_id": "o", "revision": 1});
+        let refusal = |statement: &Value| SeedLine::parse(&statement.to_string()).err();
+        let said = |fault: String| Some(format!("the statement does not decode: {fault}"));
+        for write in [
+            json!({"put": {"name": "n", "memory": memory}}),
+            json!({"correct": {"predecessor": written, "memory": memory}}),
+            json!({"retire": {"memory": written}}),
+        ] {
+            let whole = json!({"workspace": "w", "directory": "d", "existing_project": true, "write": write});
+            assert_eq!(refusal(&whole), None, "{whole}");
+            let raw = serde_json::value::to_raw_value(&whole).unwrap();
+            assert_eq!(STATEMENT.fault("", &raw), None, "{whole}");
+            let mut found = vec![String::new()];
+            pointers(&whole, "", &mut found);
+            for pointer in found {
+                let path = match pointer.strip_prefix('/') {
+                    Some(names) => names.replace('/', "."),
+                    None => "the statement".to_owned(),
+                };
+                let kind = match whole.pointer(&pointer).unwrap() {
+                    Value::String(_) => "a string",
+                    Value::Bool(_) => "true or false",
+                    Value::Number(_) => "a whole number",
+                    _ => "an object",
+                };
+                for wrong in [Value::Null, json!(-1)] {
+                    let mut mistyped = whole.clone();
+                    *mistyped.pointer_mut(&pointer).unwrap() = wrong;
+                    assert_eq!(refusal(&mistyped), said(format!("{path} is not {kind}")));
+                }
+                let mut wider = whole.clone();
+                let place = wider.pointer_mut(&pointer).unwrap();
+                if let Some(members) = place.as_object_mut() {
+                    members.insert("zebra".to_owned(), Value::Null);
+                    let unlisted = format!("{path} holds a member its form does not list");
+                    assert_eq!(refusal(&wider), said(unlisted));
+                }
+                let Some((parent, name)) = pointer.rsplit_once('/') else {
+                    continue;
+                };
+                let mut short = whole.clone();
+                let place = short.pointer_mut(parent).unwrap();
+                place.as_object_mut().unwrap().remove(name);
+                let expected = match path.as_str() {
+                    "directory" | "existing_project" => None,
+                    "write.put" | "write.correct" | "write.retire" => {
+                        said("write holds not exactly one of put, correct and retire".to_owned())
+                    }
+                    _ => said(format!("{path} is required and missing")),
+                };
+                assert_eq!(refusal(&short), expected, "{path}");
+            }
+        }
+        // Every object of a statement as an array decodes, each value into the member of its place in the decoder's
+        // type, and holds no fault.
+        let arrays = json!(["w", "d", true, {"correct": [["o", 1], ["c", "s", "r", "k", "l"]]}]);
+        let raw = serde_json::value::to_raw_value(&arrays).unwrap();
+        assert_eq!(STATEMENT.fault("", &raw), None);
+        let decoded = SeedLine::parse(raw.get()).expect("the arrays decode");
+        let SeedWrite::Correct {
+            predecessor,
+            memory: text,
+        } = &decoded.write
+        else {
+            panic!("a correct: {arrays}");
+        };
+        let top = (
+            decoded.workspace.as_str(),
+            decoded.directory.as_deref(),
+            decoded.existing_project,
+        );
+        assert_eq!(top, ("w", Some("d"), true));
+        assert_eq!(
+            (predecessor.object_id.as_str(), predecessor.revision),
+            ("o", 1)
+        );
+        let SeedText {
+            category,
+            summary,
+            rationale,
+            source_kind,
+            lineage,
+        } = text;
+        assert_eq!(
+            [category, summary, rationale, source_kind, lineage],
+            ["c", "s", "r", "k", "l"]
+        );
+        // A number at each place of a memory given as an array is the fault of that place's member, named by hand;
+        // the put it stands in is an array too, which decodes with a memory of strings.
+        let put = |text: Value| json!(["w", "d", true, {"put": ["n", text]}]);
+        assert_eq!(refusal(&put(json!(["c", "s", "r", "k", "l"]))), None);
+        let places = ["category", "summary", "rationale", "source_kind", "lineage"];
+        for (place, name) in places.into_iter().enumerate() {
+            let mut text = json!(["c", "s", "r", "k", "l"]);
+            text[place] = json!(1);
+            let put = put(text);
+            let fault = format!("write.put.memory.{name} is not a string");
+            assert_eq!(refusal(&put), said(fault), "{put}");
+        }
+        // A form that calls an array no object names the predecessor in the first row, which the decoder took.
+        let retire =
+            |memory: Value| json!({"workspace": "w", "write": {"retire": {"memory": memory}}});
+        let short = json!({"category": "c", "summary": "s", "rationale": "r", "source_kind": "k"});
+        for (statement, fault) in [
+            (
+                json!({"workspace": "w", "write": {"correct": {"predecessor": ["o", 1], "memory": short}}}),
+                "write.correct.memory.lineage is required and missing",
+            ),
+            (
+                retire(json!(["o", -1])),
+                "write.retire.memory.revision is not a whole number",
+            ),
+            (
+                retire(json!(["o"])),
+                "write.retire.memory.revision is required and missing",
+            ),
+            (
+                retire(json!(["o", 1, 2])),
+                "write.retire.memory holds a member its form does not list",
+            ),
+            (
+                json!({"workspace": "w", "write": ["retire", written]}),
+                "write is not an object",
+            ),
+            (
+                json!(["w", 1, true, {"retire": [["o", 1]]}]),
+                "directory is not a string",
+            ),
+            // The decoder takes an optional member's absence at the end of an array, as in an object.
+            (json!(["w"]), "write is required and missing"),
+            // No text nested in an array's value is read either.
+            (
+                retire(json!([{"$serde_json::private::RawValue": "\"o\""}, 1])),
+                "write.retire.memory.object_id is not a string",
+            ),
+        ] {
+            assert_eq!(refusal(&statement), said(fault.to_owned()), "{statement}");
+        }
+    }
+
+    /// Text the form finds no fault in keeps the decoder's kind and place: text that is no JSON, and a repeated
+    /// member. Of two listed members at fault the first in the form's order is named, wherever the statement holds
+    /// it, and a listed member is named ahead of an unlisted one; white space changes no reading. An object under
+    /// `serde_json`'s private key is an object to the form, which reads no text inside it: a [`Value`] would read the
+    /// string there as JSON again, and enough of them nested end the process.
+    #[test]
+    fn a_refusal_the_form_cannot_name_keeps_its_place_and_no_nested_text_is_read() {
+        let write = r#""write":{"retire":{"memory":{"object_id":"o","revision":1}}}"#;
+        for (members, reason) in [
+            (
+                r#""workspace":"w","workspace":"w""#,
+                "a Data error at line 1 column 28",
+            ),
+            (r#""workspace":"w","#, "a Syntax error at line 1 column 18"),
+            (r#""worksapce":"w""#, "workspace is required and missing"),
+            (
+                r#""existing_project":2,"workspace":1"#,
+                "workspace is not a string",
+            ),
+            (
+                r#" "workspace" : "w" , "existing_project" : false , "zebra" : 1 "#,
+                "the statement holds a member its form does not list",
+            ),
+            (
+                r#""workspace":{"$serde_json::private::RawValue":"\"w\""}"#,
+                "workspace is not a string",
+            ),
+        ] {
+            let refusal = SeedLine::parse(&format!("{{{members},{write}}}")).err();
+            let said = format!("the statement does not decode: {reason}");
+            assert_eq!(refusal, Some(said), "{members}");
+        }
+    }
+
     /// C9: the key and the request digest of a Put, a Correct and a Retire are those of the build before the
     /// fingerprint's members were sorted, which held the writer, the source kind and the operations. The vectors
     /// are worked outside this crate: a key is `sha256sum` over the tag `eidnara.portable.seed.v1` and each part
@@ -714,8 +909,8 @@ mod tests {
     }
 }
 
-/// The file whose presence in the data root's managed directory lets the seeding mode act.
-const SEEDING_MARKER: &str = "portable-seeding.marker";
+/// The file whose presence, as a regular file, in the data root's managed directory lets the seeding mode act.
+pub const SEEDING_MARKER: &str = "portable-seeding.marker";
 
 /// The principal and the writer of every statement of the seeding mode. Every principal of a workspace reads the
 /// workspace's whole memory, so a Bind of any principal reads what the mode writes.
@@ -724,8 +919,9 @@ const SEED_PRINCIPAL: &str = "portable-seeder";
 /// The host session of every statement of the seeding mode, and its Bind's request id.
 const SEED_SESSION: &str = "portable-seed";
 
-/// The word of a statement refused for want of the marker file.
-const NO_MARKER: &str = "seeding_marker_absent";
+/// The word [`SeedError::Rejected`] holds for a statement refused for want of the marker file [`SEEDING_MARKER`], or
+/// for a connection file of another managed directory than the marker's.
+pub const NO_MARKER: &str = "seeding_marker_absent";
 
 /// The word of a statement refused for the publication of the marked root: one that names another directory's setup
 /// socket, and one that the client's discovery cannot read, since the latch refuses what it cannot check.
@@ -814,17 +1010,146 @@ impl SeedText {
     }
 }
 
+/// The form of a value in the statement [`SeedLine`] decodes. It names the fault of a statement the decoder refused
+/// and decides nothing: the decoder's own message can hold the statement's words, and names no member for a wrong
+/// type. The decoder also takes an object's members as an array in the order of its type, which is this form's order,
+/// and the form reads such an array as the object it stands for; a write is an object alone.
+enum Form {
+    Text,
+    Flag,
+    Whole,
+    /// Each member's name, whether the object must hold it, and its form.
+    Object(&'static [(&'static str, bool, Form)]),
+    /// The write of a statement: an object that holds exactly one of its listed members.
+    Write(&'static [(&'static str, bool, Form)]),
+}
+
+const REQUIRED: bool = true;
+const OPTIONAL: bool = false;
+
+const MEMORY: Form = Form::Object(&[
+    ("category", REQUIRED, Form::Text),
+    ("summary", REQUIRED, Form::Text),
+    ("rationale", REQUIRED, Form::Text),
+    ("source_kind", REQUIRED, Form::Text),
+    ("lineage", REQUIRED, Form::Text),
+]);
+
+const WRITTEN: Form = Form::Object(&[
+    ("object_id", REQUIRED, Form::Text),
+    ("revision", REQUIRED, Form::Whole),
+]);
+
+const WRITE: Form = Form::Write(&[
+    (
+        "put",
+        OPTIONAL,
+        Form::Object(&[("name", REQUIRED, Form::Text), ("memory", REQUIRED, MEMORY)]),
+    ),
+    (
+        "correct",
+        OPTIONAL,
+        Form::Object(&[
+            ("predecessor", REQUIRED, WRITTEN),
+            ("memory", REQUIRED, MEMORY),
+        ]),
+    ),
+    (
+        "retire",
+        OPTIONAL,
+        Form::Object(&[("memory", REQUIRED, WRITTEN)]),
+    ),
+]);
+
+/// The form of [`SeedLine`]. A member added to a decoder's type is added to its table here too, at the place the
+/// type holds it, since an array is read by place: the unit test holds the members its statements carry, so it does
+/// not see an optional one that the decoder alone has.
+const STATEMENT: Form = Form::Object(&[
+    ("workspace", REQUIRED, Form::Text),
+    ("directory", OPTIONAL, Form::Text),
+    ("existing_project", OPTIONAL, Form::Flag),
+    ("write", REQUIRED, WRITE),
+]);
+
+impl Form {
+    /// The first fault of `value`, which stands at `path`: the member by its path and the rule it broke. An object's
+    /// listed members are read in the form's order, ahead of the unlisted ones, which are never named. The text is
+    /// built from the form's own names alone.
+    ///
+    /// Each call reads one level of the text, so the recursion ends at the form's own depth. A [`Value`] of the text
+    /// has no such end: it reads the string under [`RawValue`]'s private key as JSON text again, however deep.
+    fn fault(&self, path: &str, value: &RawValue) -> Option<String> {
+        let at = if path.is_empty() {
+            "the statement"
+        } else {
+            path
+        };
+        let text = value.get();
+        let (fits, kind) = match self {
+            Self::Text => (text.starts_with('"'), "a string"),
+            Self::Flag => (matches!(text, "true" | "false"), "true or false"),
+            Self::Whole => (text.parse::<u64>().is_ok(), "a whole number"),
+            Self::Object(_) => (text.starts_with(['{', '[']), "an object"),
+            Self::Write(_) => (text.starts_with('{'), "an object"),
+        };
+        if !fits {
+            return Some(format!("{at} is not {kind}"));
+        }
+        let (Self::Object(members) | Self::Write(members)) = self else {
+            return None;
+        };
+        let held: BTreeMap<String, &RawValue> = if text.starts_with('[') {
+            // A value past the last listed member stands under its place's number, which no form lists.
+            let values: Vec<&RawValue> = serde_json::from_str(text).ok()?;
+            let name = |at: usize| {
+                let listed = members.get(at).map(|(name, ..)| (*name).to_owned());
+                listed.unwrap_or_else(|| at.to_string())
+            };
+            (0..).map(name).zip(values).collect()
+        } else {
+            serde_json::from_str(text).ok()?
+        };
+        let is_held = |(name, ..): &&(&str, bool, Form)| held.contains_key(*name);
+        let listed = members.iter().filter(is_held).count();
+        if matches!(self, Self::Write(_)) && listed != 1 {
+            return Some(format!(
+                "{at} holds not exactly one of put, correct and retire"
+            ));
+        }
+        let fault = members.iter().find_map(|(name, required, form)| {
+            let inner = match path {
+                "" => (*name).to_owned(),
+                _ => format!("{path}.{name}"),
+            };
+            match held.get(*name) {
+                Some(value) => form.fault(&inner, value),
+                None => required.then(|| format!("{inner} is required and missing")),
+            }
+        });
+        fault.or_else(|| {
+            (held.len() > listed).then(|| format!("{at} holds a member its form does not list"))
+        })
+    }
+}
+
 impl SeedLine {
-    /// The statement `text` encodes, or the reason it encodes none: the kind of the decoding error and its place,
-    /// and no part of `text`, which can hold memory text.
+    /// The statement `text` encodes, or the reason it encodes none: the first member at fault by its path in the
+    /// statement's form and the rule it broke, or, where the form finds no fault, as in text that is no JSON or
+    /// repeats a member, the kind of the decoding error and its place. The reason holds no part of `text`, which can
+    /// hold memory text.
     pub fn parse(text: &str) -> Result<Self, String> {
         serde_json::from_str(text).map_err(|error| {
-            format!(
-                "the statement does not decode: a {:?} error at line {} column {}",
-                error.classify(),
-                error.line(),
-                error.column()
-            )
+            let value: Option<&RawValue> = serde_json::from_str(text).ok();
+            let fault = value.and_then(|value| STATEMENT.fault("", value));
+            let reason = fault.unwrap_or_else(|| {
+                format!(
+                    "a {:?} error at line {} column {}",
+                    error.classify(),
+                    error.line(),
+                    error.column()
+                )
+            });
+            format!("the statement does not decode: {reason}")
         })
     }
 

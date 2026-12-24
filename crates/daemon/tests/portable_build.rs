@@ -253,9 +253,14 @@ fn example(name: &str) -> PathBuf {
         .expect("cargo names the example's executable")
 }
 
-/// Runs the reference client against the gateway of `eidnara-host` under `data_root` and returns its exit code
-/// and the JSON lines it printed.
-fn run_client(client: &Path, data_root: &Path, workspace: &str, query: &str) -> (i32, Vec<Value>) {
+/// Runs the reference client against the gateway of `eidnara-host` under `data_root` and returns its exit code,
+/// the JSON lines it printed, and its own lines on standard error, where the gateway's log is JSON lines.
+fn run_client(
+    client: &Path,
+    data_root: &Path,
+    workspace: &str,
+    query: &str,
+) -> (i32, Vec<Value>, Vec<String>) {
     let output = Command::new(client)
         .args([workspace, query, BIN, "gateway"])
         .env_clear()
@@ -266,14 +271,22 @@ fn run_client(client: &Path, data_root: &Path, workspace: &str, query: &str) -> 
     let lines = (printed.lines())
         .map(|line| serde_json::from_str(line).expect("each line is JSON"))
         .collect();
-    (output.status.code().expect("an exit code"), lines)
+    let logged = String::from_utf8(output.stderr).expect("UTF-8 log");
+    let said = (logged.lines())
+        .filter(|line| !line.starts_with('{'))
+        .map(str::to_owned)
+        .collect();
+    (output.status.code().expect("an exit code"), lines, said)
 }
 
 /// RT1 and O1.4: the reference client, with no harness and no model, binds a workspace the provider seeded, finds
 /// its memory with complete coverage and reads the seeded text under the key and revision Find returned, and exits
-/// with 0; a Find with no result exits with 1 behind the two answers, and once the daemon is stopped, its Bind is
+/// with 0; a Find with no result exits with 1 behind the two answers and one line on standard error that says
+/// so, and once the daemon is stopped, its Bind is
 /// refused `daemon_unreachable` and it exits with 1. Against scripted gateways, a refused Find and a Read that
-/// answers with no content exit with 1, and a usage error with 2. An answer that holds a refusal, gap or scope word
+/// answers with no content exit with 1, as does a gateway that ends ahead of its answer to the Bind, the Find or the
+/// Read, binds a version the client did not offer or answers every Read `changed`, and the client says the line of
+/// the empty Find at none of these; a usage error exits with 2. An answer that holds a refusal, gap or scope word
 /// the client does not know is one it cannot encode: it prints no line for it and says so on standard error in one
 /// fixed sentence, which does not hold the word. A Bind refused with such a word exits with 1, and a Read's
 /// content under such a scope ends the round trip at 0. A standard output that takes no write, the first or a later
@@ -309,8 +322,9 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
         memory,
     };
     let stored = (provider.seed(&put).expect("the memory is seeded")).expect("a put stores a pair");
-    let (code, lines) = run_client(&client, &build.data_root(), workspace, "lantern stair");
+    let (code, lines, said) = run_client(&client, &build.data_root(), workspace, "lantern stair");
     assert_eq!(code, 0, "{lines:?}");
+    assert!(said.is_empty(), "{said:?}");
     let [bound, found, read] = lines.as_slice() else {
         panic!("three answers: {lines:?}");
     };
@@ -328,16 +342,18 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
         serde_json::to_value(&content).unwrap(),
         "{read}"
     );
-    let (code, lines) = run_client(&client, &build.data_root(), workspace, "zulu");
+    let (code, lines, said) = run_client(&client, &build.data_root(), workspace, "zulu");
     assert_eq!(code, 1, "a Find with no result: {lines:?}");
     assert_eq!(lines.len(), 2, "{lines:?}");
     assert_eq!(lines[1]["results"], serde_json::json!([]), "{lines:?}");
+    assert_eq!(said, ["reference_client: the Find named no result"]);
     provider.stop().expect("the daemon stops");
     assert_eq!(build.state(), "stopped");
-    let (code, lines) = run_client(&client, &build.data_root(), workspace, "lantern stair");
+    let (code, lines, said) = run_client(&client, &build.data_root(), workspace, "lantern stair");
     assert_eq!(code, 1, "{lines:?}");
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert_eq!(lines[0]["refusal"], "daemon_unreachable", "{lines:?}");
+    assert!(said.is_empty(), "{said:?}");
     let unknown = r#"read -r line; echo '{"request_id":"c1","refusal":"a_word_of_a_later_build"}'; read -r line"#;
     let output = Command::new(&client)
         .args([workspace, "lantern", "sh", "-c", unknown])
@@ -472,18 +488,31 @@ i=3; while [ $i -le 7 ] && read -r l; do echo "{{\"request_id\":\"c$i\",\"outcom
         6,
         "four Reads: {output:?}"
     );
+    assert!(output.stderr.is_empty(), "{output:?}");
     // A Read that answers with no content and a refused Find exit with 1 behind the answers that arrived, and a
-    // usage error exits with 2.
+    // usage error exits with 2. A gateway that ends ahead of its answer to the Bind, the Find or the Read, and one
+    // that binds a version the Bind did not offer, end the client with 1 too. None of the six is a Find that names no
+    // result, so standard error stays empty: a client that says that line at each end with 1 fails here.
+    let bind_line = bound.lines().next().expect("the Bind's line");
     let missing = format!(
         r#"{bound}
 read -r l; echo '{{"request_id":"c3","outcome":"missing"}}'; read -r l"#
     );
     let refused = format!(
-        r#"{}
-read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l"#,
-        bound.lines().next().expect("the Bind's line")
+        r#"{bind_line}
+read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l"#
     );
-    for (script, answers) in [(&missing, 3), (&refused, 2)] {
+    let unoffered = bind_line.replace(r#""version":1"#, r#""version":2"#) + "\nread -r l";
+    let ended_at_find = format!("{bind_line}\nread -r l");
+    let ended_at_read = format!("{bound}\nread -r l");
+    for (script, answers) in [
+        (&missing, 3),
+        (&refused, 2),
+        (&"read -r l".to_owned(), 0),
+        (&unoffered, 0),
+        (&ended_at_find, 1),
+        (&ended_at_read, 2),
+    ] {
         let output = Command::new(&client)
             .args([workspace, "lantern", "sh", "-c", script])
             .output()
@@ -494,6 +523,7 @@ read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l
             answers,
             "{output:?}"
         );
+        assert!(output.stderr.is_empty(), "{output:?}");
     }
     let usage = Command::new(&client)
         .arg(workspace)
