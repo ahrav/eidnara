@@ -13,6 +13,7 @@ pub mod egress;
 pub mod eligibility;
 pub mod health;
 pub mod ingest;
+mod payload_terms;
 pub(crate) mod project;
 pub mod read;
 pub mod serving;

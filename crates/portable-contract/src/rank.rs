@@ -2,8 +2,8 @@
 //! own. In this tree the crate's own tests, the conformance crate's scripted provider and a test of the gateway's
 //! scan call [`rank`]; the gateway counts terms with a [`TermMatcher`] and orders with [`rank_counted`], and the
 //! conformance crate's test stub and the TypeScript plugins rank with their own code. The daemon's matching page
-//! of `kernel.read` asks a [`TermMatcher`] only whether a decision's text holds a term, to choose the candidates
-//! it reads; it counts and ranks nothing. [`rank`] states its place.
+//! of `kernel.read` asks a [`TermMatcher`], or of some payloads their stored bytes, only whether a decision's text
+//! holds a term, to choose the candidates it reads; it counts and ranks nothing. [`rank`] states its place.
 
 use std::cmp::Reverse;
 
@@ -168,7 +168,7 @@ pub fn rank_counted(limit: usize, entries: &[Counted<'_>]) -> Vec<usize> {
 /// rows of 150 bytes and at about 37 for rows of 4,000 bytes, with terms that are words of the rows' own text,
 /// so that from 40 terms the automaton lost on neither; other processors, texts and shares of absent terms were
 /// not measured. [`TermMatcher::matches`] takes the same switch; where its two ways cross was not measured.
-const AUTOMATON_TERMS: usize = 40;
+pub const AUTOMATON_TERMS: usize = 40;
 
 /// The most entries of an automaton's table, which then takes 16 MiB, and its two lists of states at most as
 /// much again: sixteen times what the terms of a query of [`MAX_QUERY_BYTES`](crate::MAX_QUERY_BYTES) of ASCII

@@ -15,12 +15,13 @@ use kernel::{
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::payload_terms::{PayloadTerms, canonical_tokens};
 use super::project::{ProjectBinding, ScopeFilter, stored_terms};
 use super::serving;
 use super::{InvalidReason, KernelOutcome, read_unit, state_only};
 use crate::HandlerCore;
 use crate::dispatch::{PreparedOutcome, PreparedOutput, PreparedOutputError};
-use crate::json_string::{canonical_string_end, json_string_len, push_json_string};
+use crate::json_string::{json_string_len, push_json_string};
 use crate::transform_unit::PassEntry;
 
 const OPERATION: &str = "kernel.read";
@@ -102,15 +103,11 @@ impl ReadRequest {
                 .filter(|rows| (1..=MAX_READ_ROWS).contains(rows))
                 .ok_or("max_rows is from 1 to 8192")?,
         };
-        let terms = portable_contract::TermMatcher::new(query);
-        if terms.is_empty() {
+        let matching = Matching::new(query, domain_id, max_rows);
+        if matching.terms.is_empty() {
             return Err("matching holds no term");
         }
-        Ok(Some(Matching {
-            terms,
-            domain_id: domain_id.clone(),
-            max_rows,
-        }))
+        Ok(Some(matching))
     }
 
     #[cfg(feature = "test-support")]
@@ -271,21 +268,8 @@ impl PageDecision {
     /// decoding the payload and encoding its fields would write, so the page serves them without that round
     /// trip. Any other text is `None`, and the page reads that decision by id.
     fn from_stored(content: DecisionContent) -> Option<Self> {
-        const SUMMARY: &[u8] = b"{\"summary\":";
-        const RATIONALE: &[u8] = b",\"rationale\":";
         let text = content.stored_payload;
-        if !text.starts_with(SUMMARY) || std::str::from_utf8(&text).is_err() {
-            return None;
-        }
-        let summary = SUMMARY.len()..canonical_string_end(&text, SUMMARY.len())?;
-        if !text[summary.end..].starts_with(RATIONALE) {
-            return None;
-        }
-        let rationale_start = summary.end + RATIONALE.len();
-        let rationale = rationale_start..canonical_string_end(&text, rationale_start)?;
-        if text[rationale.end..] != *b"}" {
-            return None;
-        }
+        let (summary, rationale) = canonical_tokens(std::str::from_utf8(&text).ok()?)?;
         Some(Self {
             decision_kind: content.decision_kind,
             text,
@@ -522,6 +506,8 @@ fn batch_len(candidates: &[kernel::MatchingCandidate], most: usize, budget: u64)
 /// A read's `matching` query, with its domain and its most rows.
 pub(crate) struct Matching {
     terms: portable_contract::TermMatcher,
+    /// The same terms, for the payloads whose stored bytes decide the test; `None` where every payload is decoded.
+    stored: Option<PayloadTerms>,
     domain_id: String,
     max_rows: usize,
 }
@@ -538,14 +524,28 @@ struct PayloadTexts<'a> {
 }
 
 impl Matching {
+    fn new(query: &str, domain_id: &str, max_rows: usize) -> Self {
+        Self {
+            terms: portable_contract::TermMatcher::new(query),
+            stored: PayloadTerms::new(query),
+            domain_id: domain_id.to_owned(),
+            max_rows,
+        }
+    }
+
     /// Whether a stored decision payload's summary, a line feed and its rationale hold a term of the query: the
     /// text a page serves for the decision, decoded as the kernel decodes it. A payload that does not decode is
     /// held, so the read by id fails the page that serves it among its rows, as a plain page's read fails.
     ///
-    /// The two texts are tested one after the other and the joined text is never built: a term holds no line
-    /// feed, and lowering a text reads no character across one, so the joined text holds a term exactly where
-    /// one of the two does.
-    fn holds(&self, payload: &[u8]) -> bool {
+    /// A payload whose stored bytes decide the test ([`PayloadTerms::held`]) is not decoded; `scratch` is that test's
+    /// buffer, which a walk keeps from one payload to the next. Of any other the two texts are tested one after the
+    /// other and the joined text is never built: a term holds no line feed, and lowering a text reads no character
+    /// across one, so the joined text holds a term exactly where one of the two does.
+    fn holds(&self, payload: &[u8], scratch: &mut Vec<u8>) -> bool {
+        let stored = self.stored.as_ref();
+        if let Some(held) = stored.and_then(|terms| terms.held(payload, scratch)) {
+            return held;
+        }
         let Ok(PayloadTexts { summary, rationale }) = serde_json::from_slice(payload) else {
             return true;
         };
@@ -588,6 +588,7 @@ fn matching_page(
         Some(as_of) => as_of,
         None => store.snapshot_tip_within_budget(budget)?,
     };
+    let mut scratch = Vec::new();
     let walk = store.matching_decisions_within_budget(
         requested,
         before.as_ref().map(ReadCursor::position),
@@ -599,7 +600,7 @@ fn matching_page(
             payload_bytes: MAX_WALK_BYTES,
             largest_payload: crate::dispatch::MAX_WIRE_BODY_BYTES as u64,
         },
-        &mut |payload| matching.holds(payload),
+        &mut |payload| matching.holds(payload, &mut scratch),
         budget,
     )?;
     let listed: HashMap<&str, &kernel::MatchingCandidate> = walk
@@ -1369,25 +1370,23 @@ mod tests {
         }
     }
 
-    /// What a matching page's term test answers for a stored payload, by the functions it replaced: the kernel's
-    /// type decodes the payload, the summary, a line feed and the rationale are joined, and the contract crate's
-    /// reference function counts the query's terms in that text; a payload that does not decode is held.
+    /// What a matching page's term test answers for a stored payload, by its definition: the kernel's type decodes the
+    /// payload, the summary, a line feed and the rationale are joined and lowered whole, and that text contains a
+    /// term of the query; a payload that does not decode is held.
     fn held_by_the_joined_text(query: &str, payload: &[u8]) -> bool {
         match serde_json::from_slice::<DecisionPayload>(payload) {
             Ok(DecisionPayload { summary, rationale }) => {
+                let lowered = format!("{summary}\n{rationale}").to_lowercase();
                 let terms = portable_contract::query_terms(query);
-                portable_contract::matched_terms(&terms, &format!("{summary}\n{rationale}")) > 0
+                terms.iter().any(|term| lowered.contains(term))
             }
             Err(_) => true,
         }
     }
 
-    fn matching(query: &str) -> Matching {
-        Matching {
-            terms: portable_contract::TermMatcher::new(query),
-            domain_id: String::new(),
-            max_rows: MAX_READ_ROWS,
-        }
+    /// The walk's term test of `payload` for `query`, with a buffer of its own.
+    fn walk_holds(query: &str, payload: &[u8]) -> bool {
+        Matching::new(query, "", MAX_READ_ROWS).holds(payload, &mut Vec::new())
     }
 
     /// The term test reads the two texts apart and answers for the joined text: a term the line feed splits is
@@ -1429,7 +1428,7 @@ mod tests {
                     "{query:?} in {summary:?} and {rationale:?}, by the reference"
                 );
                 assert_eq!(
-                    matching(query).holds(&payload),
+                    walk_holds(query, &payload),
                     held,
                     "{query:?} in {summary:?} and {rationale:?}"
                 );
@@ -1466,20 +1465,20 @@ mod tests {
                 String::from_utf8_lossy(refused)
             );
             assert!(
-                matching("zz").holds(refused),
+                walk_holds("zz", refused),
                 "{}",
                 String::from_utf8_lossy(refused)
             );
         }
         let escaped = b"{\"summary\":\"a\\nb\",\"rationale\":\"a b\"}";
         assert!(
-            !matching("nb").holds(escaped)
-                && matching("zz ab").holds(b"{\"summary\":\"ab\",\"rationale\":\"\"}")
+            !walk_holds("nb", escaped)
+                && walk_holds("zz ab", b"{\"summary\":\"ab\",\"rationale\":\"\"}")
         );
         let pair = b"{\"summary\":\"s\",\"rationale\":\"x\\ud801\\udc00\"}";
         let decoded: DecisionPayload = serde_json::from_slice(pair).unwrap();
         assert_eq!(decoded.rationale, "x\u{10400}");
-        assert!(matching("x\u{10428}").holds(pair) && !matching("zz").holds(pair));
+        assert!(walk_holds("x\u{10428}", pair) && !walk_holds("zz", pair));
     }
 
     /// The decode borrows a text that holds no escape and copies one that holds one, in either member. A decode
@@ -1497,8 +1496,8 @@ mod tests {
         assert!(matches!(texts.rationale, Cow::Borrowed("cd")));
     }
 
-    /// Over generated queries, texts and payload forms the term test answers what the joined text and the
-    /// reference count answer. The texts hold both letter cases, characters whose lowering is not their bytes'
+    /// Over generated queries, texts and payload forms the term test answers what the joined text answers
+    /// by the definition. The texts hold both letter cases, characters whose lowering is not their bytes'
     /// folding, line feeds and characters a stored payload escapes; the queries hold up to six terms, and every
     /// third holds 40 more, so the matcher's automaton is held to the reference too. A payload is the stored
     /// form, or one of the forms the kernel's type decodes otherwise (every character escaped, the members in the
@@ -1507,7 +1506,7 @@ mod tests {
     /// UTF-8, a raw byte 0x01). The payload's form, the query's kind and the 40 further terms are chosen apart,
     /// so each form meets each kind of query with few terms and with many.
     #[test]
-    fn generated_payloads_are_held_as_the_joined_text_and_the_reference_count_hold_them() {
+    fn generated_payloads_are_held_as_the_joined_text_holds_them() {
         const PIECES: &[&str] = &[
             "a", "b", "A", "B", "c", "ab", "é", "É", "Σ", "σ", "ς", "İ", "ß", "\u{301}", "\u{307}",
             "ο", "Ο", " ", " ", "\n", "\"", "\\", "_", "1", "-",
@@ -1592,7 +1591,7 @@ mod tests {
             };
             let expected = held_by_the_joined_text(&query, &payload);
             assert_eq!(
-                matching(&query).holds(&payload),
+                walk_holds(&query, &payload),
                 expected,
                 "query {query:?}, payload {:?}",
                 String::from_utf8_lossy(&payload)
@@ -1980,11 +1979,7 @@ mod tests {
                 });
                 written.unwrap();
             }
-            let matching = Matching {
-                terms: portable_contract::TermMatcher::new("needle"),
-                domain_id: domain.to_owned(),
-                max_rows: MAX_READ_ROWS,
-            };
+            let matching = Matching::new("needle", domain, MAX_READ_ROWS);
             let oldest =
                 rusqlite::Connection::open(directory.path().join("kernel.sqlite")).unwrap();
             let payload = "UPDATE decisions SET decision_payload=?1 WHERE object_id='memory-00000'";
@@ -2098,11 +2093,7 @@ mod tests {
                 });
                 written.unwrap();
             }
-            let matching = Matching {
-                terms: portable_contract::TermMatcher::new("needle"),
-                domain_id: MEMORY_DOMAIN.to_owned(),
-                max_rows: MAX_READ_ROWS,
-            };
+            let matching = Matching::new("needle", MEMORY_DOMAIN, MAX_READ_ROWS);
             let (page, next) = matching_page(
                 &store,
                 &project,
@@ -2396,11 +2387,7 @@ mod tests {
                 let kind = "k".repeat(kind_bytes);
                 assert_eq!(db.execute(longer, [kind.as_str(), object_id]).unwrap(), 1);
             }
-            let matching = Matching {
-                terms: portable_contract::TermMatcher::new("needle"),
-                domain_id: MEMORY_DOMAIN.to_owned(),
-                max_rows: MAX_READ_ROWS,
-            };
+            let matching = Matching::new("needle", MEMORY_DOMAIN, MAX_READ_ROWS);
             let surface = Surface::ExplicitSearch;
             let budget = EvalBudget::unbounded();
             // The rows of each page, and whether it says that rows follow: for the matching page, the position it answers.
