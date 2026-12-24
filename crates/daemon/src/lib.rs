@@ -45242,6 +45242,92 @@ mod tests {
         );
     }
 
+    /// The model's answer lands while `session.delete` works: the delete has started and has not yet asked the
+    /// firing to stop. The firing then writes after the delete's commit, and its first write finds no row and
+    /// makes one. Each round releases the answer a little later behind the start of the delete, from 100 µs to
+    /// 1 ms; a delete of this store takes longer than that. Found by the outside seat `outside-attack-faults`
+    /// (h96) of the portable memory interface campaign: 195 of 200 rounds left the row on the host that found it.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_summarizer_answer_that_lands_inside_a_session_delete_writes_no_state_back() {
+        let mut left = Vec::new();
+        for round in 1..=10_u64 {
+            let producer = Arc::new(ProducerState::default());
+            producer.block_output.store(true, Ordering::SeqCst);
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            let transformed = call_transform(&handler, big_messages()).await;
+            assert_eq!(transformed["history_summarizer"]["fired"], json!(true));
+            wait_for_count(&producer.await_outputs, 1).await;
+            let release = {
+                let producer = Arc::clone(&producer);
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_micros(round * 100));
+                    producer.block_output.store(false, Ordering::SeqCst);
+                    producer.notify.notify_waiters();
+                })
+            };
+            let deleted = tool_body(
+                handler
+                    .core
+                    .handle_session_delete_value(
+                        test_route(7),
+                        &json!({ "method": "session.delete", "session_id": "ses" }),
+                    )
+                    .await,
+            );
+            assert_eq!(deleted["ok"], json!(true), "{deleted}");
+            release.join().unwrap();
+            let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
+            while handler
+                .live_history_summarizer_sessions
+                .lock()
+                .unwrap()
+                .contains_key("ses")
+            {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the firing never ended"
+                );
+                tokio::time::sleep(TEST_WAIT_POLL).await;
+            }
+            let tables: Vec<(String, i64)> = store
+                .with_conn_for_test(|conn| {
+                    let names: Vec<String> = conn
+                        .prepare(
+                            "SELECT m.name FROM sqlite_master m WHERE m.type='table' AND EXISTS(
+                               SELECT 1 FROM pragma_table_info(m.name) WHERE name='session_id')",
+                        )?
+                        .query_map([], |row| row.get(0))?
+                        .collect::<rusqlite::Result<_>>()?;
+                    let mut held = Vec::new();
+                    for name in names {
+                        let rows: i64 = conn.query_row(
+                            &format!("SELECT COUNT(*) FROM \"{name}\" WHERE session_id='ses'"),
+                            [],
+                            |row| row.get(0),
+                        )?;
+                        if rows > 0 {
+                            held.push((name, rows));
+                        }
+                    }
+                    Ok(held)
+                })
+                .unwrap();
+            if !tables.is_empty() {
+                let state = store.load("ses").unwrap().meta.history_summarizer;
+                left.push(format!(
+                    "round {round}: rows {tables:?}, last_failure {:?}",
+                    state.last_failure
+                ));
+            }
+        }
+        assert!(
+            left.is_empty(),
+            "the deleted session holds rows again in {} of 10 rounds: {left:#?}",
+            left.len()
+        );
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn session_delete_cancels_a_live_history_summarizer_firing() {
         let producer = Arc::new(ProducerState::default());
