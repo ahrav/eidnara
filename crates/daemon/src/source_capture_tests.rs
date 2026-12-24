@@ -2025,8 +2025,16 @@ async fn session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bo
     let one = NonZeroUsize::new(1).unwrap();
     assert!(!source_capture::retire_session_pages(&store, session, one, 5).unwrap());
     assert_eq!(live_for_session(&store, SESSION).len(), captured - 5);
-    assert!(source_capture::retire_session_pages(&store, session, one, usize::MAX).unwrap());
-    assert!(live_for_session(&store, SESSION).is_empty());
+    // The last page's retirement is durable while its commit record is not written. A repeat finds nothing left and
+    // confirms no deletion until the record is.
+    assert!(!source_capture::retire_session_pages(&store, session, one, captured - 6).unwrap());
+    store.fail_commit_record_writes_for_test(true);
+    for left in ["one page", "none"] {
+        let refused = source_capture::retire_session_pages(&store, session, one, usize::MAX);
+        assert_eq!(refused, Err(kernel::KernelError::Io), "{left} left");
+        assert!(live_for_session(&store, SESSION).is_empty());
+    }
+    store.fail_commit_record_writes_for_test(false);
     let tip = store.tip().unwrap();
     assert!(source_capture::retire_session_pages(&store, session, one, usize::MAX).unwrap());
     assert_eq!(store.tip().unwrap(), tip, "a retry commits nothing");

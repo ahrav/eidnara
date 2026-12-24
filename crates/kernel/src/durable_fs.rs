@@ -361,12 +361,7 @@ pub(super) fn open_regular_nofollow(directory: &File, name: &str) -> Result<File
     open_regular_nofollow_with(directory, name, OFlags::RDONLY)
 }
 
-/// [`open_regular_nofollow`] opened for reading and writing.
-pub(super) fn open_regular_nofollow_rw(directory: &File, name: &str) -> Result<File, StorageError> {
-    open_regular_nofollow_with(directory, name, OFlags::RDWR)
-}
-
-fn open_regular_nofollow_with(
+pub(super) fn open_regular_nofollow_with(
     directory: &File,
     name: &str,
     access: OFlags,

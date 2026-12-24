@@ -4,8 +4,9 @@
 //! gone, emptied, cut or altered as the older store, with no error. The record is a file of its own beside the store:
 //! two slots written in turn, each a commit position and its complement, so a write cut inside one slot leaves the
 //! other. A receipt returns only behind the record's write, the record only grows, a commit's position is the
-//! `AUTOINCREMENT` key of `commit_log`, and a damaged log loses a suffix of commits. A store that lost an acknowledged
-//! commit therefore stands below its record, and one that lost none does not.
+//! `AUTOINCREMENT` key of `commit_log`, and SQLite's recovery of a damaged log loses a suffix of commits. A store that
+//! lost an acknowledged commit therefore stands below its record. The record can also name a commit that is durable
+//! and that no receipt acknowledged, as one that an open found, so a store below it may have lost only such commits.
 //!
 //! Its limits:
 //! - It is written with no sync and synced at a clean close, so behind a power cut it is a lower bound: a store at or
@@ -15,80 +16,90 @@
 //!   backup beside a record, it leaves the record, and the restored store is refused while it stands below it.
 //! - It compares a position, not pages: behind a checkpoint that a kill or a reader left partial and a lost log, a
 //!   store whose newest `commit_log` page reached the main file opens without the pages that did not.
+//! - It rests on that recovery. While another process keeps the log's index alive across a kill, SQLite reads the log
+//!   with no checksum, and an altered byte of a page is served as it stands.
+//! - A record that holds bytes and no whole slot refuses its store, also one that lost nothing.
+//!
+//! An answer acknowledges a commit where it returns or rests on proof that the caller's own write committed: a receipt,
+//! fresh or replayed, a settlement, a deletion's stored outcome, a count of a producer's keys, or a consumer's
+//! registration. Each records the commit first. A read of what the store holds acknowledges nothing.
 //!
 //! A write that adds no row to `commit_log` has no position and is not covered.
 
 use std::fs::File;
-use std::io::{ErrorKind, Read as _};
+use std::io::{ErrorKind, Read as _, Seek as _};
 use std::os::unix::fs::FileExt as _;
 use std::sync::{MutexGuard, PoisonError};
 
 use rusqlite::Connection;
+use rustix::fs::{self as rfs, AtFlags, FlockOperation, OFlags};
 
 use super::durable_fs::{self, StorageError};
 use super::{KernelError, KernelStore};
 
 pub(crate) const COMMIT_RECORD_NAME: &str = "acknowledged-commits";
+const UNPUBLISHED_NAME: &str = ".acknowledged-commits.tmp";
 const SLOT_BYTES: usize = 16;
 
 /// The record of an open store. Dropped behind the store's writer, it is synced once.
 #[derive(Debug)]
 pub(crate) struct CommitRecord {
     file: File,
+    /// A position that the file is known to hold or to stand above.
     position: i64,
-    next_slot: u64,
 }
 
 impl CommitRecord {
-    /// Refuses, as a store whose identity cannot be established, a store whose highest commit is `highest` beside a
-    /// record in `root` that stands above it or holds no whole slot. Writes nothing.
-    pub(crate) fn check(root: &File, highest: i64) -> Result<(), KernelError> {
+    /// The position recorded in `root`, or `None` where no record stands or it is of no bytes. A record that cannot be
+    /// read or that holds no whole slot is [`KernelError::Inconclusive`]: absence alone lets a store open unguarded. A
+    /// caller reads this ahead of the store's highest commit: the record trails the store, so a store that another
+    /// handle is still writing is not taken for one below its record.
+    pub(crate) fn position(root: &File) -> Result<Option<i64>, KernelError> {
         match durable_fs::open_regular_nofollow(root, COMMIT_RECORD_NAME) {
-            Ok(file) => newest_slot(&file, highest).map(drop),
-            Err(StorageError::Other(source)) if source.kind() == ErrorKind::NotFound => Ok(()),
-            Err(_) => Err(KernelError::Io),
+            Ok(file) => Ok(newest_slot(&file)?.map(|(position, _)| position)),
+            Err(StorageError::Other(source)) if source.kind() == ErrorKind::NotFound => Ok(None),
+            Err(_) => Err(KernelError::Inconclusive),
         }
     }
 
-    /// Opens the record in `root` for a store whose highest commit is `highest`, refused as [`Self::check`] refuses
-    /// it, and raises it to that commit. A root with no record, or with one of no bytes, whose creation ended ahead of
-    /// its write, gets one at `highest`, synced with its directory.
+    /// Opens the record in `root` for a store whose highest commit is `highest` and raises it to that commit, or
+    /// refuses the store below it. A root with none, or with one of no bytes, gets one at `highest`.
     pub(crate) fn open(root: &File, highest: i64) -> Result<Self, KernelError> {
-        let file = match durable_fs::create_new_file_rw(root, COMMIT_RECORD_NAME) {
-            Err(StorageError::Other(source)) if source.kind() == ErrorKind::AlreadyExists => {
-                durable_fs::open_regular_nofollow_rw(root, COMMIT_RECORD_NAME)
-            }
-            created => created,
+        match Self::position(root)? {
+            None => publish(root, highest).map_err(|_| {
+                let _ = rfs::unlinkat(root, UNPUBLISHED_NAME, AtFlags::empty());
+                KernelError::Io
+            })?,
+            Some(position) if position > highest => return Err(KernelError::Inconclusive),
+            Some(_) => {}
         }
-        .map_err(|_| KernelError::Io)?;
-        let (position, next_slot) = if let Some((position, slot)) = newest_slot(&file, highest)? {
-            (position, slot ^ 1)
-        } else {
-            file.write_all_at(&[slot_bytes(highest); 2].concat(), 0)
-                .and_then(|()| file.sync_all())
-                .map_err(|_| KernelError::Io)?;
-            durable_fs::sync_directory(root).map_err(|_| KernelError::Io)?;
-            (highest, 0)
-        };
-        let mut record = Self {
-            file,
-            position,
-            next_slot,
-        };
+        let file = durable_fs::open_regular_nofollow_with(root, COMMIT_RECORD_NAME, OFlags::RDWR)
+            .map_err(|_| KernelError::Io)?;
+        let mut record = Self { file, position: -1 };
         record.raise(highest)?;
         Ok(record)
     }
 
-    /// Writes `position` over the older slot where the record stands below it. A write that fails leaves the newer
-    /// slot, and the next raise writes the same slot again.
+    /// Writes `position` over the older slot where the file stands below it. The slots are read again under the file's
+    /// lock, since a handle that has lost the writer's fence can still come here beside its successor's. A write that
+    /// fails leaves the newer slot.
     fn raise(&mut self, position: i64) -> Result<(), KernelError> {
-        if position > self.position {
-            self.file
-                .write_all_at(&slot_bytes(position), self.next_slot * SLOT_BYTES as u64)
-                .map_err(|_| KernelError::Io)?;
-            self.position = position;
-            self.next_slot ^= 1;
+        if position <= self.position {
+            return Ok(());
         }
+        rfs::flock(&self.file, FlockOperation::LockExclusive).map_err(|_| KernelError::Io)?;
+        let raised = match newest_slot(&self.file) {
+            Ok(Some((newest, _))) if newest >= position => Ok(()),
+            Ok(newest) => {
+                let slot = newest.map_or(0, |(_, slot)| slot ^ 1);
+                let bytes = slot_bytes(position);
+                self.file.write_all_at(&bytes, slot * SLOT_BYTES as u64)
+            }
+            Err(_) => Err(ErrorKind::InvalidData.into()),
+        };
+        let _ = rfs::flock(&self.file, FlockOperation::Unlock);
+        raised.map_err(|_| KernelError::Io)?;
+        self.position = position;
         Ok(())
     }
 }
@@ -99,6 +110,17 @@ impl Drop for CommitRecord {
     }
 }
 
+/// Makes the record at `position` whole and synced under another name, then gives it its own and syncs the directory,
+/// so that no cut leaves a record with no whole slot beside a store that lost nothing.
+fn publish(root: &File, position: i64) -> Result<(), StorageError> {
+    let _ = rfs::unlinkat(root, UNPUBLISHED_NAME, AtFlags::empty());
+    let mut file = durable_fs::create_new_file(root, UNPUBLISHED_NAME)?;
+    durable_fs::write_and_sync(&mut file, &[slot_bytes(position); 2].concat())?;
+    rfs::renameat(root, UNPUBLISHED_NAME, root, COMMIT_RECORD_NAME)
+        .map_err(durable_fs::classify_errno)?;
+    durable_fs::sync_directory(root)
+}
+
 fn slot_bytes(position: i64) -> [u8; SLOT_BYTES] {
     let mut bytes = [0; SLOT_BYTES];
     bytes[..8].copy_from_slice(&position.to_le_bytes());
@@ -106,13 +128,14 @@ fn slot_bytes(position: i64) -> [u8; SLOT_BYTES] {
     bytes
 }
 
-/// The highest position of a whole slot of `file` with that slot's index, or `None` for a file of no bytes. No whole
-/// slot, or a position above `highest`, is [`KernelError::Inconclusive`].
-fn newest_slot(file: &File, highest: i64) -> Result<Option<(i64, u64)>, KernelError> {
-    let mut bytes = Vec::with_capacity(2 * SLOT_BYTES);
-    file.take(2 * SLOT_BYTES as u64)
-        .read_to_end(&mut bytes)
-        .map_err(|_| KernelError::Io)?;
+/// The highest position of a whole slot of `file` with that slot's index, or `None` for a file of no bytes. A slot is
+/// whole where its complement stands behind a position, which is no negative number. A file that cannot be read, or
+/// that holds no whole slot, is [`KernelError::Inconclusive`].
+fn newest_slot(mut file: &File) -> Result<Option<(i64, u64)>, KernelError> {
+    let mut bytes = Vec::new();
+    file.rewind()
+        .and_then(|()| file.take(2 * SLOT_BYTES as u64).read_to_end(&mut bytes))
+        .map_err(|_| KernelError::Inconclusive)?;
     if bytes.is_empty() {
         return Ok(None);
     }
@@ -120,10 +143,9 @@ fn newest_slot(file: &File, highest: i64) -> Result<Option<(i64, u64)>, KernelEr
         .zip(bytes.as_chunks::<SLOT_BYTES>().0)
         .filter_map(|(slot, bytes)| {
             let position = i64::from_le_bytes(*bytes.first_chunk()?);
-            (slot_bytes(position) == *bytes).then_some((position, slot))
+            (position >= 0 && slot_bytes(position) == *bytes).then_some((position, slot))
         })
         .max()
-        .filter(|&(position, _)| position <= highest)
         .map(Some)
         .ok_or(KernelError::Inconclusive)
 }
@@ -155,11 +177,9 @@ impl KernelStore {
     /// Makes each write of the record fail, or lets it pass again, as a device that refuses the record's page would.
     #[cfg(feature = "test-support")]
     pub fn fail_commit_record_writes_for_test(&self, fail: bool) {
-        let open = if fail {
-            durable_fs::open_regular_nofollow
-        } else {
-            durable_fs::open_regular_nofollow_rw
-        };
-        self.commit_record().file = open(&self.root_directory, COMMIT_RECORD_NAME).unwrap();
+        let access = if fail { OFlags::RDONLY } else { OFlags::RDWR };
+        let root = &self.root_directory;
+        self.commit_record().file =
+            durable_fs::open_regular_nofollow_with(root, COMMIT_RECORD_NAME, access).unwrap();
     }
 }

@@ -1798,7 +1798,9 @@ impl RecoveryDir {
 
 /// The main database file name followed by its sidecar names and its commit
 /// record's. The record names a position of this family's history alone, so it
-/// is displaced, moved back and removed with it.
+/// is displaced, moved back and removed with it. The main file stays first: every
+/// other member leaves the root ahead of it and comes back behind it, which
+/// `resume_restore` relies on to tell a live member from residue.
 fn family_member_names(path: &Path) -> Option<Vec<std::ffi::OsString>> {
     let mut members = vec![path.file_name()?.to_os_string()];
     for sidecar in family_sidecars(path) {
@@ -1815,8 +1817,8 @@ fn regular_file_present(directory: &File, name: &std::ffi::OsStr) -> bool {
         .is_ok_and(|stat| rfs::FileType::from_raw_mode(stat.st_mode).is_file())
 }
 
-// Sidecars move before the main file, so the main file's presence in the
-// recovery directory means the whole family is there.
+// The commit record and the sidecars move before the main file, so the main file's
+// presence in the recovery directory means the whole family is there.
 fn displace_family(path: &Path, recovery: &RecoveryDir) -> Result<(), KernelError> {
     let members = family_member_names(path).ok_or(KernelError::Io)?;
     for name in members.iter().rev() {

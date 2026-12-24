@@ -233,6 +233,8 @@ impl KernelStore {
             if super::open::database_incarnation_id_via(&tx)? != acceptance.run.kernel_incarnation {
                 return Err(AcceptanceRefusal::Unavailable.into());
             }
+            // Each answer below from a stored receipt, a refusal among them, rests on that receipt's commit.
+            self.record_acknowledged_tip(&tx)?;
             let caller_receipt = match recorded_receipt(&tx, &caller) {
                 Err(KernelError::Conflict) => return Err(AcceptanceRefusal::Conflict.into()),
                 other => other?,
@@ -244,7 +246,6 @@ impl KernelStore {
                     if recorded.target != acceptance.target {
                         return Err(AcceptanceRefusal::Changed.into());
                     }
-                    self.record_acknowledged_tip(&tx)?;
                     return Ok(AcceptanceOutcome {
                         settlement: recorded,
                         replayed: true,

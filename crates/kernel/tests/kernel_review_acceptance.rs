@@ -727,6 +727,8 @@ fn a_settlement_whose_commit_record_was_not_written_is_acknowledged_by_no_answer
     assert_eq!(settlement(), Err(failed));
 
     fixture.store.fail_commit_record_writes_for_test(false);
+    let read = settlement().unwrap().expect("the settlement");
+    assert_eq!(read.commit_seq, tip + 1);
     let replayed = fixture.accept("caller-2", &staged).unwrap();
     assert!(replayed.replayed);
     assert_eq!(settlement().unwrap(), Some(replayed.settlement));

@@ -384,17 +384,13 @@ impl KernelOpenCoordinator {
 }
 
 /// The log's line for a kernel store whose open failed. For a store that its record of acknowledged commits refuses,
-/// `refused` holds the paths of the store's file and of the record, and the line names both and both ways on.
-fn open_failure_line(
-    elapsed: Duration,
-    error: KernelError,
-    refused: Option<[PathBuf; 2]>,
-) -> String {
+/// `by` holds the paths of the store's file and of the record, and the line names both and both ways on.
+fn open_failure_line(elapsed: Duration, error: KernelError, by: Option<[PathBuf; 2]>) -> String {
     let mut line = format!(
         "daemon: kernel store open failed after {:.2}s: {error:?}",
         elapsed.as_secs_f64()
     );
-    if let Some([store, record]) = refused {
+    if let Some([store, record]) = by {
         let (store, record) = (store.display(), record.display());
         line.push_str(&format!(
             ": {store} does not hold every commit that {record} records as acknowledged, or that record is damaged; \

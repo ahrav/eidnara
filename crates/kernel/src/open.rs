@@ -141,7 +141,8 @@ impl fmt::Debug for KernelError {
 pub struct KernelStore {
     // Fields drop in declaration order. The writer closes behind the readers, as the family's last connection: SQLite
     // then moves the log into `kernel.sqlite` and removes it, which a read-only connection that closes last cannot
-    // do. The commit record is synced behind that.
+    // do. SQLite reports no failure of that move; the log then stays, and the record guards it. The record is synced
+    // behind that, and a failure of its sync leaves it a lower bound.
     pub(super) readers: Vec<Mutex<Connection>>,
     writer: Mutex<Connection>,
     pub(super) commit_record: Mutex<CommitRecord>,
@@ -254,7 +255,12 @@ impl KernelStore {
     /// identity is refused with [`KernelError::IdentityMismatch`]; foreign or
     /// inconclusive content is left untouched. A family that stands below its
     /// record of acknowledged commits, as one whose log was lost does, is
-    /// inconclusive; [`store_refused_by_its_record`] tells it apart.
+    /// inconclusive; [`store_refused_by_its_record`] tells it apart. The record,
+    /// `acknowledged-commits`, belongs to the family: a root whose store file is
+    /// moved aside or replaced by hand is refused while the store there stands
+    /// below the record that was left.
+    /// It is a lower bound behind a power cut, it compares a commit position and
+    /// no page, and a store with no record opens as it stands.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, KernelError> {
         let identity =
             probe_sqlite_engine_identity_off_path().map_err(|_| KernelError::EngineUnsupported)?;
@@ -348,10 +354,11 @@ impl KernelStore {
         // The database is opened by pathname below, so the root is checked once
         // more before the pathname is used for anything that could write.
         assert_root_unchanged(&root_directory, &root)?;
+        let recorded = CommitRecord::position(&root_directory);
         let header = inspect_header(&db_path)?;
-        if matches!(header, HeaderState::Pristine) {
+        if matches!(header, HeaderState::Pristine) && recorded? > Some(0) {
             // A store file that is gone is a store below its record.
-            CommitRecord::check(&root_directory, 0)?;
+            return Err(KernelError::Inconclusive);
         }
         if let Some(hook) = hook.as_mut() {
             hook(OpenPhase::BeforeDatabaseOpen);
@@ -365,8 +372,10 @@ impl KernelStore {
             )?,
             HeaderState::Kernel => match classify_existing_family(&db_path)? {
                 OpenIdentity::Exact { highest_commit } => {
-                    // Ahead of the writer, whose close would move what is left of a damaged log into the store.
-                    CommitRecord::check(&root_directory, highest_commit)?;
+                    if recorded? > Some(highest_commit) {
+                        // Ahead of the writer, whose close would move what is left of a damaged log into the store.
+                        return Err(KernelError::Inconclusive);
+                    }
                     let conn = open_writer(&db_path).map_err(|_| KernelError::Inconclusive)?;
                     apply_preclassification_profile(&conn)
                         .map_err(|_| KernelError::Inconclusive)?;
@@ -409,8 +418,12 @@ impl KernelStore {
         let lease_epoch = lease.epoch();
         raise_writer_fence(&mut writer, lease_epoch)?;
         // Behind the fence's commit, which syncs the log: a commit that recovery read from a log a killed writer never
-        // synced is on the disk ahead of a record of it.
-        let commit_record = CommitRecord::open(&root_directory, Self::tip_on(&writer)?)?;
+        // synced is on the disk ahead of a record of it. Inside a transaction that holds the fence, so that no later
+        // opener has restored another family into the root.
+        let commit_record = {
+            let tx = super::retention::begin_fenced_write(&mut writer, lease_epoch)?;
+            CommitRecord::open(&root_directory, Self::tip_on(&tx)?)?
+        };
         let open_nonce: i64 = writer
             .query_row("SELECT random()", [], |row| row.get(0))
             .map_err(|_| KernelError::Io)?;
@@ -1001,7 +1014,8 @@ pub fn kernel_baseline_digest() -> Result<&'static str, KernelError> {
 /// Journal recovery and WAL checkpointing would both break that promise.
 ///
 /// A read-only open may recreate a missing `-shm`; it contains no durable data.
-/// SQLite rebuilds the `-shm` from the `-wal` on demand.
+/// SQLite rebuilds the `-shm` from the `-wal` on demand. Where no `-wal` stands,
+/// it makes one of no bytes, which reads as none.
 fn classify_existing_family(path: &Path) -> Result<OpenIdentity, KernelError> {
     let expected = expected_identity()?;
     let mut conn = Connection::open_with_flags(
@@ -1030,6 +1044,7 @@ enum OpenIdentity {
 /// the two reads, the answer means nothing.
 pub fn store_refused_by_its_record(root: &Path) -> Option<[PathBuf; 2]> {
     let store = root.join("kernel.sqlite");
+    let recorded = CommitRecord::position(&open_root_directory(root).ok()?);
     let highest_commit = match inspect_header(&store).ok()? {
         HeaderState::Pristine => 0,
         HeaderState::Kernel => match classify_existing_family(&store).ok()? {
@@ -1037,8 +1052,11 @@ pub fn store_refused_by_its_record(root: &Path) -> Option<[PathBuf; 2]> {
             OpenIdentity::Mismatch => return None,
         },
     };
-    let checked = CommitRecord::check(&open_root_directory(root).ok()?, highest_commit);
-    (checked == Err(KernelError::Inconclusive)).then(|| [store, root.join(COMMIT_RECORD_NAME)])
+    let refused = recorded.map_or_else(
+        |error| error == KernelError::Inconclusive,
+        |position| position > Some(highest_commit),
+    );
+    refused.then(|| [store, root.join(COMMIT_RECORD_NAME)])
 }
 
 struct FormatMarker {

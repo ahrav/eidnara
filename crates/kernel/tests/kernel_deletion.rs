@@ -451,6 +451,12 @@ fn a_deletion_whose_commit_record_was_not_written_is_acknowledged_by_no_answer_u
         let root = tempfile::tempdir().unwrap();
         let store = KernelStore::open(root.path()).unwrap();
         seed_domain(&store);
+        store
+            .commit(intent("consumer"), |envelope| {
+                envelope.register_outbox_consumer("search", 1)?;
+                Ok(String::new())
+            })
+            .unwrap();
         let handle = ingest(&store, "unrecorded", b"unrecorded");
         let deleted_at = store.tip().unwrap() + 1;
         let delete = || store.delete_artifact(delete_request("gone", &handle.digest, kind));
@@ -460,13 +466,32 @@ fn a_deletion_whose_commit_record_was_not_written_is_acknowledged_by_no_answer_u
             assert_eq!(answered, ArtifactErrorKind::ReferenceCommit, "{kind:?}");
             assert_eq!(store.tip().unwrap(), deleted_at, "{kind:?}: one commit");
         }
+        // Nor does maintenance unlink the bytes of a purge that a lost log could still take back.
+        let swept = store.run_staging_maintenance(4).unwrap();
+        assert_eq!(swept.artifact_gc.reclaimed_objects, 0, "{kind:?}");
+        assert!(object_path(root.path(), &handle.digest).exists());
         store.fail_commit_record_writes_for_test(false);
-        let repeat = delete().unwrap();
+        let repeat = if kind == ArtifactDeletionKind::Delete {
+            // The deletion's barrier completes and the same bytes are taken in again ahead of the repeat.
+            store.acknowledge_outbox("search", deleted_at, 3).unwrap();
+            ingest(&store, "taken-in-again", b"unrecorded");
+            let tip = store.tip().unwrap();
+            let repeat = delete().unwrap();
+            assert_eq!(store.tip().unwrap(), tip, "a replay commits nothing");
+            let barriers = "SELECT group_concat(barrier_id) FROM deletion_backfill_barriers";
+            let barrier: String = inspect(root.path())
+                .query_row(barriers, [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(repeat.barrier_id, barrier, "the one it committed");
+            repeat
+        } else {
+            delete().unwrap()
+        };
         assert_eq!(
             (repeat.already_applied, repeat.commit_seq),
             (true, deleted_at)
         );
-        assert_eq!(store.tip().unwrap(), deleted_at, "{kind:?}: one commit");
+        assert_eq!(repeat.affected_object_ids, ["object-unrecorded"]);
         let kept = object_path(root.path(), &handle.digest).exists();
         assert_eq!(kept, kind == ArtifactDeletionKind::Delete, "{kind:?}");
     }

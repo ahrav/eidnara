@@ -3,6 +3,7 @@
 //! A commit holds the store writer lock through validation, domain writes, change
 //! events, outbox rows, receipt insertion, and projection rebuilds. Any returned
 //! error rolls back the transaction in the process; a COMMIT refused in the `Io` class is settled at its log position on a best-effort basis, and what a reopen can still recover of it is stated at `settle_refusal`.
+//! One error follows a commit that stands: `Io` where the store could not record the commit as acknowledged. A repeat under the same intent replays it.
 //! Snapshot reads use deferred transactions so the reported tip and rows come from one database snapshot.
 //! Timestamps the kernel records itself are Unix milliseconds; caller-supplied observation, event, and abandonment timestamps stay in the caller's own units, and commit sequences and source revisions are signed integers.
 
@@ -351,6 +352,9 @@ pub struct Envelope<'tx> {
     /// The latest receipt result this envelope redacted, keyed by its original text.
     receipt_redaction: Option<(String, RedactedField)>,
     poisoned: Option<KernelError>,
+    /// The store of a preview, whose answer from a stored receipt acknowledges that receipt's commit; a commit
+    /// acknowledges by its own receipt.
+    previewed: Option<&'tx KernelStore>,
 }
 
 impl Envelope<'_> {
@@ -399,6 +403,15 @@ impl Preview<'_> {
     /// belongs to this history.
     pub fn incarnation(&self) -> crate::CommitReadIncarnation {
         self.incarnation
+    }
+
+    /// Records the preview's tip as acknowledged, for an answer that rests on rows as proof that an earlier commit of
+    /// the caller stands, as a deletion that finds nothing left does. An answer from a stored receipt does so itself.
+    pub fn record_acknowledged_tip(&self) -> Result<(), KernelError> {
+        let store = self.envelope.previewed;
+        store.map_or(Ok(()), |store| {
+            store.record_acknowledged(self.envelope.commit_seq - 1)
+        })
     }
 }
 
@@ -824,7 +837,12 @@ impl Envelope<'_> {
         intent: CommitIntent,
     ) -> Result<Option<CommitReceipt>, KernelError> {
         intent.refuse_reserved_producer()?;
-        stored_receipt(self.tx, &RedactedIntent::new(intent)?)
+        let receipt = stored_receipt(self.tx, &RedactedIntent::new(intent)?);
+        // A key held under another digest, which answers `Conflict`, proves its commit as a receipt does.
+        if let (false, Some(store)) = (matches!(receipt, Ok(None)), self.previewed) {
+            store.record_acknowledged(self.commit_seq - 1)?;
+        }
+        receipt
     }
 
     /// Records `intent`'s receipt at this commit, so a later commit or preview under `intent` replays `result` as if `intent` had committed on its own. A caller that applies several keyed operations in one commit records each operation's receipt.
@@ -1081,6 +1099,10 @@ impl KernelStore {
                 |row| row.get::<_, i64>(0),
             )
             .map_err(map_sqlite)?;
+        // A caller takes a key's presence as its commit's receipt.
+        if count > 0 {
+            self.record_acknowledged_tip(&reader)?;
+        }
         Ok(usize::try_from(count).unwrap_or(0))
     }
 
@@ -1189,7 +1211,7 @@ impl KernelStore {
 
     /// The envelope's `commit_seq` is the sequence the next commit would take, so `check_token` judges a token from the tip the way that commit would.
     /// The reader is polled for until `deadline` and held for the whole of `read`, which is the caller's to bound: a pooled reader is shared with every other read path.
-    /// `read` can answer a stored receipt, so the tip it read is recorded as acknowledged first; where that write fails, the preview fails.
+    /// A preview that answers from a stored receipt, or that calls [`Preview::record_acknowledged_tip`], records its tip as acknowledged first, and fails where that write fails; any other preview writes nothing.
     pub fn preview<T>(
         &self,
         deadline: Instant,
@@ -1198,8 +1220,7 @@ impl KernelStore {
         let mut reader = self.lock_reader_within(&AcquireLimit::until(deadline))?;
         let incarnation = self.incarnation();
         read_snapshot_on(&mut reader, 0, |tx, tip| {
-            self.record_acknowledged(tip)?;
-            read(&mut Preview::at_tip(tx, tip, incarnation))
+            read(&mut Preview::at_tip(self, tx, tip, incarnation))
         })
     }
 
@@ -1695,9 +1716,11 @@ fn commit_prepared_with_writer(
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(map_sqlite)?;
     check_fence(&tx, lease_epoch)?;
+    // A replay rests on the tip. For a new commit the store is behind only where an earlier record could not be
+    // written, and a commit there would be one more that is durable and answered as failed.
+    store.record_acknowledged_tip(&tx)?;
 
     if let Some(receipt) = stored_receipt(&tx, &intent)? {
-        store.record_acknowledged_tip(&tx)?;
         let repair_alignment = commit_affects_alignment(&tx, receipt.commit_seq)?;
         tx.commit().map_err(map_sqlite)?;
         if repair_alignment {
@@ -1740,6 +1763,7 @@ fn commit_prepared_with_writer(
         accepted_decisions: HashMap::new(),
         receipt_redaction: None,
         poisoned: None,
+        previewed: None,
     };
     let result = operation(&mut envelope)?;
     if let Some(error) = envelope.poisoned {
@@ -2366,8 +2390,7 @@ impl KernelStore {
     ) -> Result<(i64, T), KernelError> {
         // `read` runs while the limited reader is held, so the incarnation read here is the snapshot's.
         self.read_snapshot_with(0, SnapshotReader::Limited(budget), |tx, tip| {
-            self.record_acknowledged(tip)?;
-            read(&mut Preview::at_tip(tx, tip, self.incarnation()))
+            read(&mut Preview::at_tip(self, tx, tip, self.incarnation()))
         })
     }
 }
@@ -2376,6 +2399,7 @@ impl<'tx> Preview<'tx> {
     /// An empty envelope over `tx`, numbered as the commit after `tip`, in the history `incarnation`, which the
     /// caller reads while it holds the reader `tx` runs on.
     fn at_tip(
+        store: &'tx KernelStore,
         tx: &'tx Transaction<'tx>,
         tip: i64,
         incarnation: crate::CommitReadIncarnation,
@@ -2394,6 +2418,7 @@ impl<'tx> Preview<'tx> {
                 accepted_decisions: HashMap::new(),
                 receipt_redaction: None,
                 poisoned: None,
+                previewed: Some(store),
             },
         }
     }

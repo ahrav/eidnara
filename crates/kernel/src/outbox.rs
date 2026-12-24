@@ -642,6 +642,7 @@ impl KernelStore {
                 database_incarnation_id: checked_database_incarnation_id(database_incarnation_id)?,
                 consumer_checkpoint,
             };
+            self.record_acknowledged(through_commit)?;
             limit.check()?;
             Ok(snapshot)
         })

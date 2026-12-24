@@ -793,6 +793,24 @@ fn commit_failure_cleans_reference_and_errors_never_leak_payload() {
     );
 }
 
+/// A first ingest that is durable and whose commit record's write failed answers a failure and keeps the object its
+/// reference names; its repeat answers the handle.
+#[test]
+fn a_first_ingest_whose_commit_record_was_not_written_keeps_its_object() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let ingest = || store.ingest_artifact(request("unrecorded", b"unrecorded".to_vec()));
+    store.fail_commit_record_writes_for_test(true);
+    let refused = ingest().map_err(|error| error.kind());
+    assert_eq!(refused.map(drop), Err(ArtifactErrorKind::ReferenceCommit));
+    store.fail_commit_record_writes_for_test(false);
+    let tip = store.tip().unwrap();
+    let handle = ingest().unwrap();
+    assert_eq!(store.tip().unwrap(), tip, "one reference");
+    assert!(artifact_path(root.path(), &handle.digest).is_file());
+}
+
 #[test]
 fn failed_repopulation_commit_keeps_invalidated_retained_object_bytes() {
     let root = tempfile::tempdir().unwrap();

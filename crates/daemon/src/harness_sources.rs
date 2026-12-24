@@ -1593,9 +1593,9 @@ fn publish_prepared(
         .collect())
 }
 
-/// A batch attempt that committed nothing.
+/// A batch attempt that acknowledged nothing. Behind [`KernelError::Io`] its commit can be durable, and a repeat replays it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the batch committed nothing: {error}")]
+#[error("the batch was not acknowledged: {error}")]
 pub struct BatchRefusal {
     /// The cause: [`KernelError::Conflict`] when `unit`'s key already holds a receipt under another request digest.
     pub error: KernelError,

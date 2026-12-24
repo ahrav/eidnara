@@ -1534,6 +1534,8 @@ fn list_session_pages(
     while remaining > 0 {
         let snapshot_pages = remaining.min(SESSION_INVENTORY_PAGES);
         let (_, listed) = store.preview(Instant::now() + PREVIEW_WAIT, |preview| {
+            // A repeat that finds no page left confirms the retirements of the attempts before it.
+            preview.record_acknowledged_tip()?;
             let mut cursor = cursor.clone();
             let mut left = snapshot_pages;
             let mut pending: Vec<(i64, String)> = Vec::new();

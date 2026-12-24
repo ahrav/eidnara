@@ -622,13 +622,22 @@ fn a_retired_consumer_leaves_past_commits_after_its_certified_checkpoint() {
             Ok("retired".to_string())
         })
     };
+    let budget = kernel::applicability::EvalBudget::unbounded();
     store.fail_commit_record_writes_for_test(true);
     assert_eq!(retire().unwrap_err(), KernelError::Io);
     for consumer in ["retiring", "successor"] {
         let checkpoint = store.outbox_consumer_checkpoint(consumer);
         assert_eq!(checkpoint, Err(KernelError::Io), "{consumer}");
+        let snapshot = store.capture_consumer_tip_within_budget(&budget, consumer);
+        assert_eq!(snapshot.map(drop), Err(KernelError::Io), "{consumer}");
     }
     store.fail_commit_record_writes_for_test(false);
+    let combined = store.capture_consumer_tip_within_budget(&budget, "successor");
+    assert!(combined.unwrap().consumer_checkpoint.is_some());
+    let recorded = std::fs::read(directory.path().join("acknowledged-commits")).unwrap();
+    let tip = store.tip().unwrap().to_le_bytes();
+    let slots = [&recorded[..8], &recorded[16..24]];
+    assert!(slots.contains(&tip.as_slice()), "the read recorded the tip");
     assert!(retire().unwrap().replayed);
     assert_eq!(store.outbox_consumer_checkpoint("retiring").unwrap(), None);
     let payload: String = inspect(directory.path())
