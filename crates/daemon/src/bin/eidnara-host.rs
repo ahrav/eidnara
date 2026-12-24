@@ -419,6 +419,11 @@ const SEARCH_OPERATOR_SESSION: &str = "search-operator";
 /// The time one `search` operation may take, connection included.
 const SEARCH_DEADLINE: Duration = Duration::from_secs(30);
 
+/// Whether `value` asks for help. No flag and no path takes it, so an operator who asks what to type runs nothing.
+fn asks_help(value: impl AsRef<std::ffi::OsStr>) -> bool {
+    matches!(value.as_ref().to_str(), Some("--help" | "-h"))
+}
+
 fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
     let flag = |name: &str, rest: &[&str]| -> Result<String, String> {
         let mut value = None;
@@ -427,7 +432,10 @@ fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
             if *arg != name {
                 return Err(format!("unknown search argument {arg}"));
             }
-            let Some(next) = iter.next().filter(|next| !next.is_empty()) else {
+            let Some(next) = iter
+                .next()
+                .filter(|next| !next.is_empty() && !asks_help(next))
+            else {
                 return Err(format!("{name} requires a value"));
             };
             if value.replace((*next).to_owned()).is_some() {
@@ -789,9 +797,10 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
     }
     if first == "install-search-admission" {
         let paths: Vec<PathBuf> = iter.map(PathBuf::from).collect();
-        let [manifest, campaign] = <[PathBuf; 2]>::try_from(paths).map_err(|_| {
-            "install-search-admission takes a manifest and a campaign path".to_owned()
-        })?;
+        let paths = <[PathBuf; 2]>::try_from(paths).ok();
+        let [manifest, campaign] = paths
+            .filter(|paths| !paths.iter().any(asks_help))
+            .ok_or("install-search-admission takes a manifest and a campaign path")?;
         return Ok(Command::InstallSearchAdmission { manifest, campaign });
     }
     let mut payload_dir: Option<PathBuf> = None;
@@ -808,7 +817,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
             let Some(value) = iter.next() else {
                 return Err("--payload-dir requires a value".to_owned());
             };
-            if value.is_empty() || value.as_encoded_bytes().starts_with(b"--") {
+            if value.is_empty() || value.as_encoded_bytes().starts_with(b"--") || asks_help(value) {
                 return Err("--payload-dir requires a nonempty value".to_owned());
             }
             payload_dir = Some(PathBuf::from(value));
@@ -3463,10 +3472,10 @@ mod tests {
                 },
             ),
             (
-                &["search", "abandon", "--reason", "lost", "--operator", "op"],
+                &["search", "abandon", "--reason", "-lost", "--operator", "op"],
                 SearchOperation::Abandon {
                     operator_id: "op".to_owned(),
-                    reason: "lost".to_owned(),
+                    reason: "-lost".to_owned(),
                 },
             ),
         ] {

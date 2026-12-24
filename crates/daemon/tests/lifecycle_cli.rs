@@ -234,7 +234,21 @@ fn usage_errors_exit_2_with_no_lifecycle_call() {
         &["search", "recover"],
         &["search", "abandon", "--operator", "op"],
     ];
-    for args in cases {
+    // `--help` and `-h` are no value of any flag and no path: an operator who asks what to type commits nothing.
+    let asked = ["--help", "-h"].map(|help| {
+        [
+            vec!["search", "recover", "--authorization", help],
+            vec!["search", "abandon", "--operator", help, "--reason", "r"],
+            vec!["search", "abandon", "--operator", "op", "--reason", help],
+            vec!["install-search-admission", help, "c.json"],
+            vec!["install-search-admission", "m.json", help],
+            vec!["start", "--payload-dir", help],
+            vec!["restart", "--payload-dir", help],
+            vec!["start", "--payload-manifest-digest", help],
+        ]
+    });
+    let asked = asked.iter().flatten().map(Vec::as_slice);
+    for args in cases.iter().copied().chain(asked) {
         let out = run(root.path(), args);
         assert_eq!(out.code, 2, "args {args:?} must be a usage error");
         assert!(
