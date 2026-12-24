@@ -16,8 +16,8 @@ ordinary path.
   `confined_path::check(path)`, `decodes_to_itself(path)`, and no
   `redact_durable_text` detection in the path (`dispute.rs:149-162`).
 - `is_lower_hex_oid` accepts exactly 40 or 64 lowercase hex bytes; PR A
-  made it `pub` (`crates/kernel/src/scope.rs:710-716`) and re-exported it
-  (`crates/kernel/src/lib.rs:161`).
+  made it `pub` (`crates/kernel/src/scope.rs:764-769`) and re-exported it
+  (`crates/kernel/src/lib.rs:163`).
 - `confined_path::check` refuses NUL, empty, `.`, and `..` components,
   protected components, and more than `MAX_COMPONENTS` components
   (`crates/daemon/src/confined_path.rs:29-45`). An absolute path has an
@@ -69,11 +69,11 @@ All constructed:
   `encode` on reserved and multi-byte input has a fixed witness
   (`dispute.rs:293`).
 - The fake kernel refuses five path shapes the route refuses
-  (`packages/opencode-plugin/src/shared/memory-mark-command.test.ts:271`).
+  (`packages/opencode-plugin/src/shared/memory-mark-command.test.ts:285`).
 - Command parser: `--path` split at the last `@`; a path without `@`, an
   empty path or oid, and a path holding U+001F print usage
-  (`packages/opencode-plugin/src/shared/memory-mark-command.test.ts:106`,
-  `:148`).
+  (`packages/opencode-plugin/src/shared/memory-mark-command.test.ts:120`,
+  `:162`).
 
 ## Investigation log
 
@@ -109,8 +109,8 @@ All constructed:
 ### Q: Can the command cite a path that holds a space (portfolio R2)?
 
 - Sources examined: `parseMemoryMarkArgs`
-  (`packages/opencode-plugin/src/shared/memory-mark-command.ts:94-97`),
-  the usage text (`memory-mark-command.ts:52`), `kernel_routes.rs:5882`.
+  (`packages/opencode-plugin/src/shared/memory-mark-command.ts:126-129`),
+  the usage text (`memory-mark-command.ts:54`), `kernel_routes.rs:5918`.
 - Findings: no. The parser splits its arguments on `/\s+/`, so a path
   with a space becomes two words. The route accepts such paths. At
   `511cd6d73` the usage names the limit ("a relative repository path

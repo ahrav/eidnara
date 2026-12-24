@@ -159,7 +159,7 @@ export function managedStartNotice(
         reason === "harness_unavailable"
             ? suggested || harnessHint(env)
             : reason === "unsupported_install_layout"
-              ? "The daemon payload resolves from an npm install of the Eidnara package; install it with npm or `eidnara setup`."
+              ? "The daemon payload has to lie in the node_modules directory that Eidnara is installed in; install the tarballs of the release into one directory, as the README describes."
               : suggested;
     return [lead, hint, START_NOTICE_REMEDY].filter(Boolean).join(" ");
 }

@@ -39,8 +39,14 @@
 //!   with the constraint's key whose anchor reads as the `Lifted` line of that key. Claim
 //!   validation stores a claim only when its one citation resolves to a message inside the
 //!   segment that stores it, and keeps an anchor that reads as a `Lifted` line only when the
-//!   claim cites the text of a user message and the anchor is a whole `Lifted` line of that
-//!   segment's `p1`. The lift holds while that claim is the key's live claim, the newest claim
+//!   claim cites the user's words in a user message and the anchor is a whole `Lifted` line of that
+//!   segment's `p1`. The user's words are the prose of the text blocks
+//!   [`crate::history_summarizer_citations::FrozenAlias::user_text`] counts, none of which an
+//!   adapter marks as typed by nobody: the text outside the fences, tag pairs, wrapped files and
+//!   one-tag lines of memory capture's prose layout, up to its readable bound. The fold takes none
+//!   of capture's rules for a statement: a lift needs no paragraph of its own and no whole
+//!   sentence, and the lead-in rule withholds none. The lift holds while that claim is the key's
+//!   live claim, the newest claim
 //!   with the key among the summarized segments rendered together. Such a claim in a later
 //!   segment retires the constraint line; in the constraint's own segment it retires the line
 //!   when `Lifted` is the key's last status line in `p1`. A `Decided` line, and any other claim,

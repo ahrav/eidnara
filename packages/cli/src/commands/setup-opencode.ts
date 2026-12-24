@@ -580,9 +580,22 @@ export async function runSetup(
 
     s.start("Fetching available models");
 
-    const allModels = detection.kind === "cli" ? getAvailableModels(detection.binary) : [];
+    // OpenCode fetches a plugin that it is given by package name ahead of its answer, so while an entry
+    // names ours so, it is asked without its plugins. The entry itself is replaced further down.
+    const namesPackage = pluginEntriesOutside(process.cwd()).some((plugin) =>
+        matchesPluginEntry(plugin, PLUGIN_NAME),
+    );
+    const allModels =
+        detection.kind === "cli"
+            ? getAvailableModels(detection.binary, undefined, namesPackage)
+            : [];
     if (allModels.length > 0) {
         s.stop(`Found ${allModels.length} models`);
+        if (namesPackage) {
+            log.info(
+                `OpenCode was asked without its plugins, since its configuration names ${PLUGIN_NAME} by package name. Models that another plugin adds are not in the list.`,
+            );
+        }
     } else {
         s.stop("No models found");
         log.warn("You can configure models manually in eidnara.jsonc later");

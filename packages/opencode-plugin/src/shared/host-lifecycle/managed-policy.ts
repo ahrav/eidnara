@@ -131,7 +131,12 @@ export function local_embeddingsReadiness(
 export type KernelReadiness =
     | {
           state: "ready";
-          reason: "healthy" | "kernel_lagging" | "kernel_capacity_warn" | "no_required_consumer";
+          reason:
+              | "healthy"
+              | "kernel_commit_refused_for_storage"
+              | "kernel_lagging"
+              | "kernel_capacity_warn"
+              | "no_required_consumer";
       }
     | { state: "starting"; reason: "kernel_starting" }
     | { state: "unavailable"; reason: "kernel_unavailable" | "kernel_ingestion_fail_closed" };
@@ -157,7 +162,10 @@ export function kernelReadiness(metrics: Record<string, unknown>): KernelReadine
     if (kernel?.artifact_ingestion_fail_closed === true) {
         return { state: "unavailable", reason: "kernel_ingestion_fail_closed" };
     }
-    // Warn reasons use priority order: lagging, capacity, then no required consumer.
+    // Warn reasons use priority order: a refused commit, lagging, capacity, then no required consumer.
+    if (kernel?.commit_refused_for_storage === true) {
+        return { state: "ready", reason: "kernel_commit_refused_for_storage" };
+    }
     if (kernel?.lag_threshold_tripped === true) {
         return { state: "ready", reason: "kernel_lagging" };
     }

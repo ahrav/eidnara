@@ -36,7 +36,7 @@ describe("memory auto-capture gate", () => {
 describe("memory extraction notice", () => {
     it("names `eidnara setup` while capture is on and the summarizer chain is empty", () => {
         expect(MEMORY_EXTRACTION_WAITS_NOTICE).toContain("summarizer model");
-        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toContain("`eidnara setup`");
+        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toEndWith(" run: eidnara setup");
         for (const history_summarizer of [undefined, {}, { model: " " }, { model: "{env:M}" }]) {
             expect(memoryExtractionNotice({ history_summarizer })).toBe(
                 MEMORY_EXTRACTION_WAITS_NOTICE,
@@ -551,6 +551,45 @@ describe("capture native source adapters", () => {
             undefined,
             undefined,
         ]);
+    });
+
+    it("records a command whose line fails the reader's shape as not typed, and offers nothing for it", () => {
+        // A name OpenCode holds and runs that no typed line can carry: empty, with arguments or with none, or led by JavaScript white space.
+        for (const [name, args] of [
+            ["", "v2"],
+            ["", ""],
+            [" release", "v2"],
+            ["\trelease", "v2"],
+            ["\u00a0release", "v2"],
+            ["\ufeffrelease", "v2"],
+            ["\u2028release", "v2"],
+        ] as const) {
+            const parts: Array<Record<string, unknown>> = [{ type: "text", text: "The body." }];
+            markOpenCodeCommandParts(name, args, parts);
+            expect(parts[0]?.metadata, JSON.stringify(name)).toEqual({ "eidnara-typed": false });
+            const message = { info: { id: "command", role: "user" }, parts };
+            // The listing names the command, names none, or failed.
+            for (const commands of [new Set([name]), new Set<string>(), undefined])
+                expect([...openCodeCaptureMessages([message], { commands })]).toEqual([]);
+        }
+        // U+0085 is no white space to JavaScript's `\s`, so a name it leads keeps its typed line.
+        const parts: Array<Record<string, unknown>> = [{ type: "text", text: "The body." }];
+        markOpenCodeCommandParts("\u0085release", "v2", parts);
+        expect(parts[0]?.metadata).toEqual({ "eidnara-typed": "/\u0085release v2" });
+    });
+
+    it("returns no line for a subagent's command whose line fails the reader's shape", () => {
+        // OpenCode's one part for a command that runs in a subagent: no text part takes a mark.
+        const subtask = () => [{ type: "subtask", prompt: "The body.", agent: "review" }];
+        for (const name of ["", " release", "\trelease", "\u00a0release"])
+            expect(markOpenCodeCommandParts(name, "v2", subtask()), JSON.stringify(name)).toBe(
+                undefined,
+            );
+        // A name the shape admits keeps its line, and so does one led by U+0085.
+        expect(markOpenCodeCommandParts("release", "v2", subtask())).toBe("/release v2");
+        expect(markOpenCodeCommandParts("\u0085release", "v2", subtask())).toBe(
+            "/\u0085release v2",
+        );
     });
 
     it("reads back the line of a command whose name holds a slash or a space", () => {

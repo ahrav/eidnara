@@ -1,18 +1,19 @@
-//! A file layer for tests that fails the sync of a SQLite write-ahead log on request.
+//! A file layer for tests that fails the syncs or the writes of a SQLite write-ahead log on request.
 //!
 //! [`install_log_sync_faults`] registers, as the process's default, a copy of SQLite's built-in
 //! `unix` VFS. For each file opened as a log, the layer's `xOpen` copies the file's methods table
-//! and installs the layer's `xSync` in the copy. The layer wraps the built-in `unix` VFS alone:
+//! and installs the layer's `xSync` and `xWrite` in the copy. The layer wraps the built-in `unix` VFS alone:
 //! that VFS lives for the process, its callbacks other than `xOpen` ignore the VFS they are
 //! handed, and its methods tables are static. The layer's `xSync` fails with
 //! `SQLITE_IOERR_FSYNC` while a [`LogSyncFault`] armed for a directory that holds the log has
-//! failures left, and otherwise calls the default sync. The layer keeps every frame written
+//! failures left, and otherwise calls the default sync; its `xWrite` fails with `SQLITE_FULL`, and
+//! writes nothing, as a full device does. The layer keeps every frame written
 //! before a failed sync for recovery on reopen: it models a powered device whose cache keeps
 //! each page across a failed sync. Only connections opened after the install pass through the
-//! layer, and the layer calls the default sync for a log outside every armed directory.
+//! layer, and the layer calls the default methods for a log outside every armed directory.
 #![cfg(all(feature = "sqlite", feature = "test-support", unix))]
 
-use std::ffi::{CStr, OsStr, c_char, c_int};
+use std::ffi::{CStr, OsStr, c_char, c_int, c_void};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -43,8 +44,16 @@ unsafe impl Sync for Layer {}
 
 static LAYER: OnceLock<Layer> = OnceLock::new();
 
+/// The call on a log that an armed fault fails.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Call {
+    Sync,
+    Write,
+}
+
 struct Armed {
     id: u64,
+    call: Call,
     directory: PathBuf,
     remaining: usize,
     failed: usize,
@@ -160,10 +169,27 @@ pub unsafe fn install_log_sync_faults() {
 /// Panics when `directory` cannot be resolved.
 #[must_use = "the fault is cleared when the guard drops"]
 pub fn fail_log_syncs(directory: &Path, count: usize) -> LogSyncFault {
+    arm(Call::Sync, directory, count)
+}
+
+/// Fails the next `count` writes of the logs under `directory` with `SQLITE_FULL`, until the guard drops, counted
+/// as [`fail_log_syncs`] counts syncs. A commit writes its frames, and a transaction whose pages outgrow the
+/// connection's cache writes some of them ahead of its commit.
+///
+/// # Panics
+///
+/// Panics when `directory` cannot be resolved.
+#[must_use = "the fault is cleared when the guard drops"]
+pub fn fail_log_writes(directory: &Path, count: usize) -> LogSyncFault {
+    arm(Call::Write, directory, count)
+}
+
+fn arm(call: Call, directory: &Path, count: usize) -> LogSyncFault {
     let directory = std::fs::canonicalize(directory).expect("a directory the test owns");
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
     armed().push(Armed {
         id,
+        call,
         directory,
         remaining: count,
         failed: 0,
@@ -178,7 +204,7 @@ pub struct LogSyncFault {
 }
 
 impl LogSyncFault {
-    /// Returns the number of log sync failures charged to this guard.
+    /// Returns the number of failures charged to this guard.
     #[must_use]
     pub fn failed(&self) -> usize {
         armed()
@@ -194,13 +220,13 @@ impl Drop for LogSyncFault {
     }
 }
 
-/// Takes one failure from the first armed directory that holds `path`, if any has one left.
-fn take_failure(path: &Path) -> bool {
+/// Takes one failure of `call` from the first armed directory that holds the log `name`, if any has one left.
+fn take_failure(call: Call, name: &CStr) -> bool {
+    let path = Path::new(OsStr::from_bytes(name.to_bytes()));
     let mut armed = armed();
-    let Some(entry) = armed
-        .iter_mut()
-        .find(|entry| entry.remaining > 0 && path.starts_with(&entry.directory))
-    else {
+    let Some(entry) = armed.iter_mut().find(|entry| {
+        entry.call == call && entry.remaining > 0 && path.starts_with(&entry.directory)
+    }) else {
         return false;
     };
     entry.remaining -= 1;
@@ -251,6 +277,7 @@ unsafe extern "C" fn open(
             default: methods,
             methods: ffi::sqlite3_io_methods {
                 xSync: Some(sync),
+                xWrite: Some(write),
                 ..*methods
             },
         });
@@ -264,10 +291,27 @@ unsafe extern "C" fn sync(file: *mut ffi::sqlite3_file, flags: c_int) -> c_int {
     // only before the log closes.
     let slot = unsafe { &*log_slot(file) };
     // SAFETY: as above, the name is the log's path, valid until the log closes.
-    let name = unsafe { CStr::from_ptr(slot.name) };
-    if take_failure(Path::new(OsStr::from_bytes(name.to_bytes()))) {
+    if take_failure(Call::Sync, unsafe { CStr::from_ptr(slot.name) }) {
         return ffi::SQLITE_IOERR_FSYNC;
     }
     // SAFETY: the default table syncs the file the default VFS opened into this buffer.
     unsafe { ((*slot.default).xSync.expect("a log syncs"))(file, flags) }
+}
+
+unsafe extern "C" fn write(
+    file: *mut ffi::sqlite3_file,
+    bytes: *const c_void,
+    amount: c_int,
+    offset: ffi::sqlite3_int64,
+) -> c_int {
+    // SAFETY: SQLite calls this write only for a log the layer opened, whose slot it wrote, and
+    // only before the log closes.
+    let slot = unsafe { &*log_slot(file) };
+    // SAFETY: as above, the name is the log's path, valid until the log closes.
+    if take_failure(Call::Write, unsafe { CStr::from_ptr(slot.name) }) {
+        return ffi::SQLITE_FULL;
+    }
+    // SAFETY: the default table writes the caller's `amount` bytes to the file the default VFS
+    // opened into this buffer.
+    unsafe { ((*slot.default).xWrite.expect("a log is written"))(file, bytes, amount, offset) }
 }

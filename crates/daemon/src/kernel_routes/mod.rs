@@ -3,7 +3,7 @@
 //!
 //! `KernelOpenCoordinator` holds the store slot and its phase together so a
 //! route can never observe a `Ready` phase with an empty slot, and `health()`
-//! can read the phase from one atomic without touching the store.
+//! can read the phase from one atomic; an answer reads the store's memory too.
 
 pub mod chain;
 pub(crate) mod chain_memo;
@@ -340,7 +340,7 @@ impl KernelOpenCoordinator {
                         self.mark_unavailable(UnavailableKind::Store);
                         return;
                     }
-                    self.install(store);
+                    self.install(health::observed(store));
                     return;
                 }
                 Err(KernelError::Held) if started.elapsed() < policy.wait_window => {
@@ -460,8 +460,7 @@ impl HandlerCore {
                 "{operation} requires project_root"
             )));
         };
-        let project = binding.kernel_project;
-        if !project.accepts(Path::new(requested_root)) {
+        if !binding.accepts_project_root(requested_root) {
             return Err(state_only(KernelOutcome::invalid(
                 InvalidReason::ProjectMismatch,
             )));
@@ -469,7 +468,7 @@ impl HandlerCore {
         let store = self.kernel.kernel_store().map_err(state_only)?;
         Ok(RouteScope {
             store,
-            project,
+            project: binding.kernel_project,
             project_root: binding.project_root,
             harness: binding.harness,
             context_capabilities: binding.context_capabilities,

@@ -49,9 +49,12 @@ struct Daemon {
 
 impl Daemon {
     async fn start() -> Self {
+        Self::start_with(Handler::new()).await
+    }
+
+    async fn start_with(handler: Handler) -> Self {
         let data = tempfile::tempdir().unwrap();
         let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
-        let handler = Handler::new();
         // Disable kernel sampling so assertions observe the controlled timestamp.
         handler.disable_kernel_sampler_for_test();
         PrimaryComponent::initialize(&handler, init(&descriptor))
@@ -1792,9 +1795,10 @@ async fn a_route_bound_through_a_symlink_stays_on_the_project_it_was_bound_to() 
     assert_state(&daemon.call(route, through_link).await, "available", None);
     let bound_scope = daemon.project_scope_id().await;
 
-    // Retargeting the link moves the spelling, not the binding: requests
-    // through the link now name another project, and the bound project's
-    // spelling still passes.
+    // Retargeting the link moves what the path names, not the route: a request
+    // in the bound spelling, or in its resolved form, is served under the
+    // project the bind resolved, and only a new open follows the link.
+    let bound_root = daemon.project.canonicalize().unwrap();
     let other = daemon._data.path().join("other");
     fs::create_dir_all(&other).unwrap();
     fs::remove_file(&link).unwrap();
@@ -1807,17 +1811,164 @@ async fn a_route_bound_through_a_symlink_stays_on_the_project_it_was_bound_to() 
         vec![],
     );
     retargeted["session_id"] = json!("session-c");
-    assert_state(
-        &daemon.call(route, retargeted).await,
-        "invalid",
-        Some("project_mismatch"),
+    assert_state(&daemon.call(route, retargeted).await, "available", None);
+
+    let fresh = RouteHandle {
+        channel: 13,
+        epoch: 1,
+    };
+    assert!(matches!(
+        daemon
+            .handler
+            .bind(fresh, route_identity(&link, "test", "session-b"))
+            .await,
+        BindOutcome::Accept
+    ));
+    let mut through_fresh = commit_request(
+        &link,
+        SESSION,
+        "via-fresh",
+        vec![insert_decision(3)],
+        vec![],
     );
-    let mut direct = read_request(&daemon.project, SESSION, "explicit_search", None);
-    direct["session_id"] = json!("session-c");
-    let read = daemon.call(route, direct).await;
-    assert_state(&read, "available", None);
-    assert_eq!(object_ids(&read), ["decision-object-1"]);
-    assert_eq!(read["rows"][0]["scope_id"], bound_scope);
+    through_fresh["session_id"] = json!("session-b");
+    assert_state(&daemon.call(fresh, through_fresh).await, "available", None);
+
+    // The scope of each directory's rows, worked from its real path's bytes.
+    let scope_of = |root: &Path| {
+        use sha2::Digest as _;
+        let root = root.canonicalize().unwrap();
+        let digest = sha2::Sha256::digest(root.as_os_str().as_bytes());
+        format!("project:{digest:x}")
+    };
+    assert_eq!(bound_scope, scope_of(&daemon.project));
+    let ids = [
+        "decision-object-1",
+        "decision-object-2",
+        "decision-object-3",
+    ];
+    for (channel, session, spelling, served, named) in [
+        (route, "session-c", &link, &ids[..2], &daemon.project),
+        (route, "session-c", &bound_root, &ids[..2], &daemon.project),
+        (fresh, "session-b", &link, &ids[2..], &other),
+    ] {
+        let search = read_request(spelling, session, "explicit_search", None);
+        // The keys name the first row of each project: the bound project's second row stays out.
+        let mut by_key = search.clone();
+        by_key["object_ids"] = json!([ids[0], ids[2]]);
+        for (request, rows) in [(search, served), (by_key, &served[..1])] {
+            let read = daemon.call(channel, request).await;
+            assert_state(&read, "available", None);
+            assert_eq!(object_ids(&read), rows);
+            for row in read["rows"].as_array().unwrap() {
+                assert_eq!(row["scope_id"], scope_of(named), "{row}");
+            }
+        }
+        let chain = daemon
+            .call(channel, chain_request(spelling, session, &ids))
+            .await;
+        assert_state(&chain, "available", None);
+        let states: Vec<&Value> = (chain["chains"].as_array().unwrap().iter())
+            .map(|entry| &entry["state"])
+            .collect();
+        let expected = ids.map(|id| match served.contains(&id) {
+            true => "resolved",
+            false => "absent",
+        });
+        assert_eq!(states, expected);
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// Both callers of the binding's check take the two spellings the route holds and refuse every other,
+/// each with its own refusal: a third spelling of the same directory, the empty string, and bytes
+/// that name another directory.
+#[tokio::test]
+async fn a_third_spelling_of_the_bound_root_is_refused() {
+    let daemon = Daemon::start().await;
+    let real = daemon.project.canonicalize().unwrap();
+    let link = daemon._data.path().join("link");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    // A root that is not UTF-8 has a lossy string that names no directory.
+    let not_utf8 = real.with_file_name(std::ffi::OsStr::from_bytes(b"project-\xff"));
+    fs::create_dir(&not_utf8).unwrap();
+    let link_to_bytes = daemon._data.path().join("link-to-bytes");
+    std::os::unix::fs::symlink(&not_utf8, &link_to_bytes).unwrap();
+    let with_separator = |root: &Path| PathBuf::from(format!("{}/", root.display()));
+    // The root with the case of its last name changed names another directory.
+    let other_case = real.with_file_name(real.file_name().unwrap().to_ascii_uppercase());
+    assert_ne!(other_case, real);
+    for (channel, opened, accepted, refused) in [
+        (
+            12,
+            &real,
+            vec![real.clone()],
+            vec![
+                link.clone(),
+                with_separator(&real),
+                PathBuf::new(),
+                other_case,
+            ],
+        ),
+        (
+            13,
+            &link,
+            vec![link.clone(), real.clone()],
+            vec![with_separator(&link), with_separator(&real)],
+        ),
+        (
+            15,
+            &with_separator(&link),
+            vec![with_separator(&link), real.clone()],
+            vec![link.clone(), with_separator(&real)],
+        ),
+        (
+            14,
+            &link_to_bytes,
+            vec![link_to_bytes.clone()],
+            vec![PathBuf::from(not_utf8.to_string_lossy().into_owned())],
+        ),
+    ] {
+        let route = RouteHandle { channel, epoch: 1 };
+        assert!(matches!(
+            daemon
+                .handler
+                .bind(route, route_identity(opened, "test", "session-c"))
+                .await,
+            BindOutcome::Accept
+        ));
+        let spellings = (accepted.iter().map(|root| (root, true)))
+            .chain(refused.iter().map(|root| (root, false)));
+        for (spelling, accepts) in spellings {
+            let read = read_request(spelling, "session-c", "explicit_search", None);
+            let read = daemon.call(route, read).await;
+            if accepts {
+                assert_state(&read, "available", None);
+            } else {
+                assert_state(&read, "invalid", Some("project_mismatch"));
+            }
+            for mut request in [
+                json!({"method": "memory.capture.status"}),
+                json!({"method": "memory.review.classify.next", "classifier": "test/classifier"}),
+            ] {
+                request["session_id"] = json!("session-c");
+                request["project_root"] = json!(spelling);
+                let outcome = daemon
+                    .handler
+                    .dispatch_value_for_test(route, request.clone())
+                    .await;
+                match outcome {
+                    PreparedOutcome::Response(_) => assert!(accepts, "{request}"),
+                    PreparedOutcome::Error { code, message } => {
+                        assert!(!accepts, "{request}: {message}");
+                        assert_eq!(code, "invalid_params");
+                        assert!(message.ends_with("project does not match the route"));
+                    }
+                    PreparedOutcome::Streamed => panic!("{request} streamed"),
+                }
+            }
+        }
+    }
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -9798,5 +9949,325 @@ async fn a_latched_artifact_store_samples_the_recorded_latched_block() {
     daemon.handler.shutdown().await.unwrap();
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Hold {
+    Nothing,
+    ProjectTier,
+    UserTier,
+}
+
+impl Hold {
+    /// A table whose `enabled` the user's tier alone may set. Each case sets its own in the held project's tier, so each load of that tier reports a warning that names the case.
+    fn user_only_table(self) -> &'static str {
+        match self {
+            Self::Nothing => "source_capture",
+            Self::ProjectTier => "verifier",
+            Self::UserTier => "contradiction_candidates",
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_held_tier_read_of_one_open_holds_no_other_route() {
+    // The standing route's transform must trigger a config load for the tier-read hook to observe it, so this test sets a summarizer model in a user tier of its own.
+    const CHILD: &str = "EIDNARA_TEST_HELD_TIER_READ_USER_CONFIG";
+    if std::env::var_os(CHILD).is_none() {
+        let config_home = tempfile::tempdir().unwrap();
+        let config_dir = config_home.path().join("eidnara");
+        fs::create_dir(&config_dir).unwrap();
+        fs::write(
+            config_dir.join("eidnara.jsonc"),
+            r#"{ "history_summarizer": { "model": "model-a" } }"#,
+        )
+        .unwrap();
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--exact")
+            .arg(stringify!(
+                a_held_tier_read_of_one_open_holds_no_other_route
+            ))
+            .arg("--nocapture")
+            .env("XDG_CONFIG_HOME", config_home.path())
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success() && stdout.contains("1 passed"),
+            "{stdout}\n{stderr}"
+        );
+        for hold in [Hold::ProjectTier, Hold::UserTier] {
+            let table = hold.user_only_table();
+            let warning =
+                format!("daemon: config warning: ignoring /{table}/enabled from project tier");
+            assert!(
+                stderr.contains(&warning),
+                "{hold:?}: the held load reports its warnings: {stderr}"
+            );
+        }
+        return;
+    }
+    // The control runs last: a thread writes the warnings and nothing flushes it at the exit, so each held case's warning has a case's time to get out.
+    for hold in [Hold::ProjectTier, Hold::UserTier, Hold::Nothing] {
+        others_are_served_beside(hold).await;
+    }
+}
+
+async fn others_are_served_beside(hold: Hold) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex, mpsc};
+
+    const BOUND: Duration = Duration::from_secs(30);
+
+    let (begun, mut read_begun) = tokio::sync::mpsc::unbounded_channel();
+    let (release, held) = mpsc::channel::<()>();
+    let gate = Arc::new(Mutex::new(None));
+    let standing_loads = Arc::new(AtomicUsize::new(0));
+    let handler = Handler::new().with_tier_read_hook_for_test({
+        let gate = Arc::clone(&gate);
+        let standing_loads = Arc::clone(&standing_loads);
+        move |project_root: Option<&Path>| {
+            if project_root.is_some_and(|root| root.ends_with("project")) {
+                standing_loads.fetch_add(1, Ordering::SeqCst);
+            }
+            let named = match hold {
+                Hold::Nothing => false,
+                Hold::ProjectTier => project_root.is_some_and(|root| root.ends_with("held")),
+                Hold::UserTier => project_root.is_none(),
+            };
+            // The first named read behind the arming takes the receiver, so one read is held.
+            let held: Option<mpsc::Receiver<()>> =
+                named.then(|| gate.lock().unwrap().take()).flatten();
+            if let Some(held) = held {
+                begun.send(()).unwrap();
+                // A failed assertion drops the sender, which releases the read as well.
+                let _ = held.recv();
+            }
+        }
+    });
+    let daemon = Arc::new(Daemon::start_with(handler).await);
+    *gate.lock().unwrap() = Some(held);
+
+    let open = |name: &'static str, channel: u16| {
+        let daemon = Arc::clone(&daemon);
+        let root = daemon._data.path().join(name);
+        fs::create_dir_all(&root).unwrap();
+        let memory_off = name == "held";
+        let tier = root.join(".eidnara/eidnara.jsonc");
+        if memory_off {
+            let table = hold.user_only_table();
+            let text = json!({ "memory": { "enabled": false }, table: { "enabled": true } });
+            fs::create_dir(root.join(".eidnara")).unwrap();
+            fs::write(&tier, text.to_string()).unwrap();
+        }
+        tokio::spawn(async move {
+            let route = RouteHandle { channel, epoch: 1 };
+            let outcome = daemon
+                .handler
+                .bind(route, route_identity(&root, "pi", name))
+                .await;
+            assert!(matches!(outcome, BindOutcome::Accept), "{name}");
+            let request = read_request(&root, name, "explicit_search", None);
+            assert_state(&daemon.call(route, request).await, "available", None);
+            // A route serves under the config its open loaded, the project's own tier included: the tier is gone by now, and a load at the request would find memory on. The memory tool answers on a route of a plugin's harness alone, so the opens bind as `pi`.
+            let expected = if memory_off {
+                fs::remove_file(&tier).unwrap();
+                "memory is disabled for this project"
+            } else {
+                "memory reads are served from canonical kernel state"
+            };
+            let memory = json!({ "name": "eidnara_memory", "arguments": { "action": "get" } });
+            let answer = daemon.call(route, memory).await.to_string();
+            assert!(answer.contains(expected), "{name}: {answer}");
+        })
+    };
+
+    let held_open = open("held", 21);
+    if hold != Hold::Nothing {
+        tokio::time::timeout(BOUND, read_begun.recv())
+            .await
+            .expect("the held open reaches its tier read");
+    }
+
+    tokio::time::timeout(BOUND, open("unrelated", 22))
+        .await
+        .unwrap_or_else(|_| panic!("{hold:?}: the unrelated open has no answer"))
+        .unwrap();
+    let standing = tokio::spawn({
+        let daemon = Arc::clone(&daemon);
+        async move { daemon.read("explicit_search", None).await }
+    });
+    let standing = tokio::time::timeout(BOUND, standing)
+        .await
+        .unwrap_or_else(|_| panic!("{hold:?}: the standing route has no answer"))
+        .unwrap();
+    assert_state(&standing, "available", None);
+
+    let loads_before = standing_loads.load(Ordering::SeqCst);
+    let pass = tokio::spawn({
+        let daemon = Arc::clone(&daemon);
+        let request = json!({
+            "method": "transform",
+            "kind": "transform",
+            "boundary": null,
+            "base_revision": "held-tier-read",
+            "serializer_profile": "owned-llmrunner",
+            "session_id": SESSION,
+            "render_config": "held-tier-read",
+            "messages": [{
+                "mid": "m1",
+                "ordinal": 1,
+                "ck": {
+                    "role": "user",
+                    "content": [{"kind": {"type": "text", "text": "live prompt"}}],
+                    "meta": {"harness_id": "m1"}
+                }
+            }]
+        });
+        async move { daemon.call(daemon.route, request).await }
+    });
+    let pass = tokio::time::timeout(BOUND, pass)
+        .await
+        .unwrap_or_else(|_| panic!("{hold:?}: the standing route's pass has no answer"))
+        .unwrap();
+    assert_eq!(pass["status"], "ok", "{hold:?}: {pass}");
+    assert!(
+        standing_loads.load(Ordering::SeqCst) > loads_before,
+        "{hold:?}: the pass loads the config: {pass}"
+    );
+
+    if hold != Hold::Nothing {
+        assert!(!held_open.is_finished(), "{hold:?}: the read is still held");
+    }
+    drop(release);
+    tokio::time::timeout(BOUND, held_open)
+        .await
+        .unwrap_or_else(|_| panic!("{hold:?}: the released open has no answer"))
+        .unwrap();
+    daemon.handler.shutdown().await.unwrap();
+}
+
 #[path = "kernel_routes/matching_pages.rs"]
 mod matching_pages;
+
+/// CS2 at the daemon: each health answer says what the open store says of its refused commits at that answer, over
+/// the sample it last took. A ready block carries the member set, with its cause, and cleared again with no new sample
+/// and no change of the health status; a block ahead of the first sample, a stale one and a failed sample's carry it as
+/// `true` alone, and a closed store's carries none. The daemon has given the store an observer, whose lines this does not
+/// read. A member read at the sample alone, or one that degrades the health, fails here.
+#[tokio::test]
+async fn each_health_answer_carries_a_refused_commit_over_the_last_sample() {
+    // SAFETY: this test binary registers, unregisters and frees no VFS, so SQLite's own VFSes stand under the
+    // built-in names for the life of the process.
+    unsafe { storage::log_sync_fault::install_log_sync_faults() };
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/kernel-health-blocks.json"
+    )))
+    .unwrap();
+    let daemon = Daemon::start().await;
+    let store = daemon.handler.kernel_store_for_test().unwrap();
+    daemon.register_caught_up_consumer("projector");
+    let acked = insert_domains(&store, 1, 1);
+    store.mark_outbox_published_through(2, 1).unwrap();
+    store.acknowledge_outbox("projector", acked, 1).unwrap();
+    let root = kernel_root(&daemon.descriptor);
+    let refuse = |cause: &str| {
+        let fail = match cause {
+            "no_space" => storage::log_sync_fault::fail_log_writes,
+            "io_error" => storage::log_sync_fault::fail_log_syncs,
+            _ => panic!("no fault gives {cause}"),
+        };
+        let fault = fail(&root, usize::MAX);
+        let refused = store.commit(intent("refused"), |_| Ok(String::new()));
+        assert_eq!(refused.map(|_| ()), Err(kernel::KernelError::Io));
+        drop(fault);
+    };
+    let land = |key: &str| {
+        let landed = store.commit(intent(key), |_| Ok(String::new())).unwrap();
+        assert!(!landed.replayed);
+    };
+    let members = |block: &serde_json::Value| {
+        ["commit_refused_for_storage", "commit_refusal_cause"].map(|name| block.get(name).cloned())
+    };
+    let set = |cause: &str| [Some(json!(true)), Some(json!(cause))];
+    // An answer over a block with no facts: its state, its sample's time as the daemon gives it, and the members.
+    let answered = async || {
+        let health = daemon.handler.health().await;
+        let block = sanitized_kernel_block(&health);
+        (
+            block["kernel_state"].clone(),
+            kernel_block(&health)["sampled_at_ms"].clone(),
+            members(&block),
+        )
+    };
+    // A store keeps its first observer, so one given to the installed store is told of a transition only where the
+    // daemon gave none.
+    let told = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let late = std::sync::Arc::clone(&told);
+    store.observe_refused_commits(move |_, _| {
+        late.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    });
+
+    // Ahead of the first sample.
+    refuse("io_error");
+    let starting = json!("starting");
+    assert_eq!(
+        answered().await,
+        (starting.clone(), json!(null), set("io_error"))
+    );
+    land("lands-unsampled");
+    assert_eq!(answered().await, (starting, json!(null), [None, None]));
+
+    // Over a ready sample.
+    daemon.handler.sample_kernel_health_for_test(now_ms()).await;
+    let healthy = daemon.handler.health().await;
+    refuse("no_space");
+    let answer = daemon.handler.health().await;
+    assert_eq!(answer.status, healthy.status);
+    let block = sanitized_kernel_block(&answer);
+    let name = "kernel_commit_refused_for_storage";
+    assert_matches_fixture(&block, &fixture[name], name);
+    let sampled_at = kernel_block(&healthy)["sampled_at_ms"].clone();
+    assert_eq!(block["sampled_at_ms"], sampled_at, "no new sample");
+    let request = json!({"method": "status", "session_id": "session-a"});
+    let status = daemon.call(daemon.route, request).await;
+    assert_eq!(members(&status["kernel"]), set("no_space"));
+    land("lands-sampled");
+    let block = sanitized_kernel_block(&daemon.handler.health().await);
+    assert_matches_fixture(&block, &fixture["healthy"], "healthy");
+
+    // Over a stale sample.
+    let unavailable = json!("unavailable");
+    daemon.handler.expire_kernel_health_for_test();
+    refuse("io_error");
+    assert_eq!(
+        answered().await,
+        (unavailable.clone(), sampled_at.clone(), set("io_error"))
+    );
+    land("lands-stale");
+    assert_eq!(
+        answered().await,
+        (unavailable.clone(), sampled_at, [None, None])
+    );
+
+    // Over a failed sample: the store refuses a time below zero ahead of any read.
+    daemon.handler.sample_kernel_health_for_test(-1).await;
+    refuse("no_space");
+    assert_eq!(
+        answered().await,
+        (unavailable.clone(), json!(-1), set("no_space"))
+    );
+    land("lands-failed");
+    assert_eq!(
+        answered().await,
+        (unavailable.clone(), json!(-1), [None, None])
+    );
+    assert_eq!(told.load(std::sync::atomic::Ordering::SeqCst), 0);
+
+    // A closed store.
+    refuse("no_space");
+    daemon.handler.shutdown().await.unwrap();
+    let (state, _, members) = answered().await;
+    assert_eq!((state, members), (unavailable, [None, None]));
+}

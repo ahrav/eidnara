@@ -503,11 +503,31 @@ async fn pi_handler(
 ) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, SessionBinding) {
     let (handler, store, dir, project) =
         handler_with_store_and_kernel(Arc::clone(producer), default_test_config()).await;
-    let mut bound = binding(project.to_str().unwrap(), "ses");
+    let bound = bind_project(&handler, &project, 7, config);
+    (handler, store, dir, bound)
+}
+
+/// Binds route `channel` to session `ses` in the project at `root` under `config`, with the
+/// project's scope object in place for canonical memory rows.
+fn bind_project(
+    handler: &Handler,
+    root: &std::path::Path,
+    channel: u16,
+    config: DaemonConfig,
+) -> SessionBinding {
+    let mut bound = binding(root.to_str().unwrap(), "ses");
     bound.config = config;
     let kernel = handler.kernel.kernel_store().unwrap();
+    ensure_project_scope(&kernel, &bound, &format!("project-scope-{channel}"));
+    handler.bind_route(test_route(channel), bound.clone());
+    bound
+}
+
+/// Commits, under operation `key`, the scope object canonical memory rows of `bound`'s project
+/// name.
+fn ensure_project_scope(kernel: &kernel::KernelStore, bound: &SessionBinding, key: &str) {
     kernel
-        .commit(kernel_route_fixtures::intent("project-scope"), |envelope| {
+        .commit(kernel_route_fixtures::intent(key), |envelope| {
             let mut domains = HashSet::new();
             let mut ready = false;
             let mut refused = None;
@@ -521,8 +541,6 @@ async fn pi_handler(
             Ok(String::new())
         })
         .unwrap();
-    handler.bind_route(test_route(7), bound.clone());
-    (handler, store, dir, bound)
 }
 
 /// The closed-role rows followed by a long transcript that an Eidnara binding folds at high
@@ -541,6 +559,13 @@ async fn serve(
     current_total_input_tokens: u64,
     context_limit_tokens: u64,
 ) -> Value {
+    let usage = (current_total_input_tokens, context_limit_tokens);
+    serve_on(handler, 7, rows, usage).await
+}
+
+/// [`serve`] on route `channel`.
+async fn serve_on(handler: &Handler, channel: u16, rows: &[Value], usage: (u64, u64)) -> Value {
+    let (current_total_input_tokens, context_limit_tokens) = usage;
     let shared: Vec<Arc<Value>> = rows.iter().cloned().map(Arc::new).collect();
     let ck = ingress(codec::pi::decode_pi_rows(&shared).unwrap());
     let mut request = native_request("pi", ck, rows.to_vec());
@@ -550,7 +575,7 @@ async fn serve(
         ..ModuleUsage::default()
     });
     request.as_object_mut().unwrap().remove("base_revision");
-    let response = call_transform_request(handler, request).await;
+    let response = call_transform_request_on_channel(handler, channel, request).await;
     assert_eq!(response["status"], "ok", "{response}");
     response
 }
@@ -840,31 +865,61 @@ async fn a_repeated_native_pi_window_reconstructs_identical_rows() {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn a_canonical_memory_write_rerenders_native_pi_m0_as_hard() {
+async fn a_canonical_memory_write_keeps_native_pi_m0_and_a_retirement_or_hide_rebuilds_it() {
     let rows = every_closed_role_rows();
     let producer = Arc::new(ProducerState::default());
     let (handler, store, _dir, bound) =
         pi_handler(&producer, native_config_with_a_live_chain()).await;
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let write = |key: &str, id: &str, summary: &str| {
+        kernel_route_fixtures::commit_verified_memory(
+            &kernel,
+            key,
+            id,
+            &bound.kernel_project.scope_id(),
+            "PROJECT_RULES",
+            summary,
+        )
+    };
+    let change =
+        |key: &str, edit: &dyn Fn(&mut kernel::Envelope<'_>) -> Result<(), kernel::KernelError>| {
+            let intent = kernel_route_fixtures::intent(key);
+            kernel
+                .commit(intent, |envelope| edit(envelope).map(|()| String::new()))
+                .unwrap();
+        };
+    write("native-rule", "mem-native", "Serve the window additively.");
+    let native = "mem-native: Serve the window additively.";
     let first = serve(&handler, &rows, 1_000, 200_000).await;
     assert_eq!(first["materialize_reason"], "first_render", "{first}");
     assert!(
-        !synthetic_texts(&first["native_messages"])[0].contains("<project-memory>"),
+        synthetic_texts(&first["native_messages"])[0].contains(native),
         "{first}"
     );
     assert_native_commit(&store, &rows, (1_000, 200_000), "first pass");
     let before = store.load("ses").unwrap().meta;
 
-    let kernel = handler.kernel.kernel_store().unwrap();
-    kernel_route_fixtures::commit_verified_memory(
-        &kernel,
-        "native-rule",
-        "mem-native",
-        &bound.kernel_project.scope_id(),
-        "PROJECT_RULES",
-        "Serve the window additively.",
+    // A later write keeps m0 and every row as served, and the pass that holds the epoch says so
+    // and leaves no m1 delta pending.
+    write(
+        "native-later",
+        "mem-later",
+        "Keep m0 across a memory epoch.",
     );
-    let line = "mem-native: Serve the window additively.";
+    let line = "mem-later: Keep m0 across a memory epoch.";
+    let held = serve(&handler, &rows, 1_000, 200_000).await;
+    assert_eq!(held["project_memory_epoch"], "held", "{held}");
+    assert_whole_previous_keep(&held, &rows, "the held epoch");
+    assert_eq!(held["native_messages"], first["native_messages"], "{held}");
+    let status = json!({ "method": "session.status", "session_id": "ses" });
+    let status = call_dispatch_request_on_channel(&handler, 7, status).await;
+    assert_eq!(status["pending_m1_delta"], false, "{status}");
+    assert_native_commit(&store, &rows, (1_000, 200_000), "the held epoch");
 
+    // Retiring a row m0 was composed from rebuilds m0 from the current memory.
+    change("retire-native", &|envelope| {
+        envelope.retire_decision("mem-native").map(drop)
+    });
     let second = serve(&handler, &rows, 1_000, 200_000).await;
 
     assert_eq!(second["action"], "HARD", "{second}");
@@ -895,6 +950,7 @@ async fn a_canonical_memory_write_rerenders_native_pi_m0_as_hard() {
         "{synthetic:?}"
     );
     assert_eq!(synthetic[0].matches(line).count(), 1, "{synthetic:?}");
+    assert!(!synthetic[0].contains(native), "{synthetic:?}");
     // The additive composition ends the block with the closing sentence, once.
     let note = memory_render::PROJECT_MEMORY_NOTE;
     assert_eq!(synthetic[0].matches(note).count(), 1, "{synthetic:?}");
@@ -922,8 +978,8 @@ async fn a_canonical_memory_write_rerenders_native_pi_m0_as_hard() {
     assert!(!after.project_memory_epoch_pending);
     assert_native_commit(&store, &rows, (1_000, 200_000), "memory HARD");
 
-    // A state-sync epoch bump marks the project-memory epoch pending; the next pass re-renders m0
-    // with the same memory once and clears the flag.
+    // A state-sync epoch bump marks the project-memory epoch pending; the next pass holds m0 with
+    // the same memory and clears the flag.
     // The complete seed carries no history segments; it only advances the epoch.
     let mut sync = seed_batch(0, 1, 0, 0);
     sync["project_memory_epoch"] = json!(7);
@@ -933,17 +989,14 @@ async fn a_canonical_memory_write_rerenders_native_pi_m0_as_hard() {
 
     let epoch = serve(&handler, &rows, 1_000, 200_000).await;
 
-    assert_eq!(epoch["action"], "HARD", "{epoch}");
-    assert_eq!(
-        epoch["materialize_reason"], "project_memory_epoch",
-        "{epoch}"
-    );
+    assert_eq!(epoch["action"], "SOFT+", "{epoch}");
+    assert_eq!(epoch["project_memory_epoch"], "held", "{epoch}");
     assert_eq!(
         epoch["native_messages"], second["native_messages"],
         "{epoch}"
     );
     assert!(!store.load("ses").unwrap().meta.project_memory_epoch_pending);
-    assert_native_commit(&store, &rows, (1_000, 200_000), "epoch HARD");
+    assert_native_commit(&store, &rows, (1_000, 200_000), "held epoch");
 
     let third = serve(&handler, &rows, 1_000, 200_000).await;
     assert_eq!(third["action"], "SOFT+", "{third}");
@@ -954,6 +1007,592 @@ async fn a_canonical_memory_write_rerenders_native_pi_m0_as_hard() {
         "{third}"
     );
     assert_native_commit(&store, &rows, (1_000, 200_000), "after the memory HARD");
+
+    // A disposition that hides a row m0 was composed from rebuilds it as well.
+    change("hide-later", &|envelope| {
+        let classes = (
+            kernel::SourceClass::TrustedLocalCode,
+            kernel::TaintClass::CurrentCode,
+        );
+        let quarantine = kernel::EventKind::Quarantine;
+        let hide = kernel_route_fixtures::admission("mem-later", quarantine, None, classes);
+        envelope.record_admission(hide).map(drop)
+    });
+    let hidden = serve(&handler, &rows, 1_000, 200_000).await;
+    assert_eq!(
+        hidden["materialize_reason"], "project_memory_epoch",
+        "{hidden}"
+    );
+    let m0 = &synthetic_texts(&hidden["native_messages"])[0];
+    assert!(!m0.contains(line) && !m0.contains(native), "{m0}");
+    assert_native_commit(&store, &rows, (1_000, 200_000), "the hide HARD");
     assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
     assert_eq!(producer.connects.load(Ordering::SeqCst), 0);
+}
+
+/// A native Pi session over a real kernel whose project holds the rows `write` commits.
+struct NativeMemory {
+    handler: Handler,
+    store: Arc<MemoryStore>,
+    _dir: tempfile::TempDir,
+    bound: SessionBinding,
+    kernel: Arc<kernel::KernelStore>,
+    rows: Vec<Value>,
+}
+
+impl NativeMemory {
+    async fn new(config: DaemonConfig) -> Self {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, dir, bound) = pi_handler(&producer, config).await;
+        let kernel = handler.kernel.kernel_store().unwrap();
+        Self {
+            handler,
+            store,
+            _dir: dir,
+            bound,
+            kernel,
+            rows: every_closed_role_rows(),
+        }
+    }
+
+    fn write(&self, id: &str, summary: &str) {
+        let scope = self.bound.kernel_project.scope_id();
+        kernel_route_fixtures::commit_verified_memory(
+            &self.kernel,
+            &format!("write-{id}"),
+            id,
+            &scope,
+            "PROJECT_RULES",
+            summary,
+        );
+    }
+
+    fn change(
+        &self,
+        key: &str,
+        edit: impl Fn(&mut kernel::Envelope<'_>) -> Result<(), kernel::KernelError>,
+    ) {
+        self.kernel
+            .commit(kernel_route_fixtures::intent(key), |envelope| {
+                edit(envelope).map(|()| String::new())
+            })
+            .unwrap();
+    }
+
+    async fn pass(&self) -> Value {
+        serve(&self.handler, &self.rows, 1_000, 200_000).await
+    }
+
+    async fn m0(&self) -> (Value, String) {
+        let response = self.pass().await;
+        let m0 = synthetic_texts(&response["native_messages"])[0].clone();
+        (response, m0)
+    }
+}
+
+/// Admits decision `id` as current code on an observation of its own source kind, lineage and
+/// revision.
+fn verify_on(
+    envelope: &mut kernel::Envelope<'_>,
+    id: &str,
+    (source_kind, source_id, source_revision): (&str, &str, i64),
+) -> Result<(), kernel::KernelError> {
+    let observation = format!("{id}-observed");
+    envelope.insert_observation(kernel::ObservationSpec {
+        observation_id: observation.clone(),
+        object_id: observation.clone(),
+        domain_id: kernel_route_fixtures::MEMORY_DOMAIN.to_string(),
+        proposition_id: None,
+        scope_id: None,
+        anchor_id: None,
+        evidence_id: None,
+        observation_kind: "code_present".to_string(),
+        payload: kernel::ObservationPayload {
+            summary: "code present".to_string(),
+            classification: "code_present".to_string(),
+            detail: None,
+        },
+        observed_at: 1,
+        dependencies: Vec::new(),
+        source_kind: source_kind.to_string(),
+        source_id: source_id.to_string(),
+        source_revision,
+        sensitivity: kernel::Sensitivity::Normal,
+    })?;
+    let classes = (
+        kernel::SourceClass::TrustedLocalCode,
+        kernel::TaintClass::CurrentCode,
+    );
+    let event = kernel::EventKind::CodeObserved;
+    let verified = kernel_route_fixtures::admission(id, event, Some(&observation), classes);
+    envelope.record_admission(verified).map(drop)
+}
+
+fn successor(
+    session: &NativeMemory,
+    id: &str,
+    lineage: &str,
+    revision: i64,
+) -> kernel::DecisionSpec {
+    let scope = session.bound.kernel_project.scope_id();
+    let mut spec =
+        kernel_route_fixtures::memory_decision_spec(id, &scope, "PROJECT_RULES", "Successor rule.");
+    spec.source_id = lineage.to_string();
+    spec.source_revision = revision;
+    spec
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_correction_rebuilds_native_pi_m0_with_its_successor() {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    s.write("mem-old", "Old rule.");
+    let (first, m0) = s.m0().await;
+    assert!(m0.contains("mem-old: Old rule."), "{first}");
+
+    // The correction's successor is shown, and m0 is rebuilt to show it.
+    s.change("replace-old", |envelope| {
+        envelope.supersede_decision("mem-old", successor(&s, "mem-new", "mem-old-lineage", 2))?;
+        verify_on(envelope, "mem-new", ("repo", "mem-old-lineage", 2))
+    });
+    let (rebuilt, m0) = s.m0().await;
+    assert_eq!(
+        rebuilt["materialize_reason"], "project_memory_epoch",
+        "{rebuilt}"
+    );
+    assert!(!m0.contains("Old rule."), "{m0}");
+    assert!(m0.contains("mem-new: Successor rule."), "{m0}");
+    assert_native_commit(&s.store, &s.rows, (1_000, 200_000), "the correction HARD");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_fact_a_held_block_displaced_still_rebuilds_native_pi_m0_when_it_is_retired() {
+    let config = DaemonConfig {
+        memory_budget_tokens: 500.0,
+        ..native_config_with_a_live_chain()
+    };
+    let s = NativeMemory::new(config).await;
+    // Each rule takes most of the budget, so the block holds the newest one and the line that
+    // names what it leaves out.
+    let rule = |name: &str| {
+        format!(
+            "{name} rule: {}",
+            "keep the block within its budget ".repeat(40)
+        )
+    };
+    s.write("mem-kept-out", &rule("Oldest"));
+    s.write("mem-displaced", &rule("Displaced"));
+    let (first, m0) = s.m0().await;
+    assert!(m0.contains("mem-displaced: Displaced rule"), "{first}");
+    assert!(!m0.contains("mem-kept-out:"), "{first}");
+    s.write("mem-newest", &rule("Newest"));
+    let held = s.pass().await;
+    assert_eq!(held["project_memory_epoch"], "held", "{held}");
+    assert_eq!(held["native_messages"], first["native_messages"], "{held}");
+
+    // Retiring the fact the held m0 serves leaves the current block as it was.
+    s.change("retire-displaced", |envelope| {
+        envelope.retire_decision("mem-displaced").map(drop)
+    });
+    let (rebuilt, m0) = s.m0().await;
+    assert_eq!(
+        rebuilt["materialize_reason"], "project_memory_epoch",
+        "{rebuilt}"
+    );
+    assert!(!m0.contains("Displaced rule"), "{m0}");
+    assert!(m0.contains("mem-newest: Newest rule"), "{m0}");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_withdrawn_contest_rebuilds_the_native_pi_m0_that_quotes_it() {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    let scope = s.bound.kernel_project.scope_id();
+    let report = "Assistant reported: the limit is 500.";
+    s.change("contest", |envelope| {
+        kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
+        // The report is labeled: quotable on explicit search and not in the block of its own.
+        let spec = kernel_route_fixtures::memory_decision_spec(
+            "mem-report",
+            &scope,
+            "PROJECT_RULES",
+            report,
+        );
+        envelope.insert_decision(spec)?;
+        kernel_route_fixtures::verify_decision(envelope, "mem-report")?;
+        let classes = (
+            kernel::SourceClass::TrustedLocalCode,
+            kernel::TaintClass::CurrentCode,
+        );
+        let stale = kernel_route_fixtures::admission(
+            "mem-report",
+            kernel::EventKind::MarkStale,
+            None,
+            classes,
+        );
+        envelope.record_admission(stale)?;
+        let mut spec = kernel_route_fixtures::memory_decision_spec(
+            "mem-stated",
+            &scope,
+            "PROJECT_RULES",
+            "User stated: The limit is 300.",
+        );
+        spec.source_id = crate::memory_capture::CAPTURE_SOURCE_ID.to_string();
+        spec.source_kind = "assistant".to_string();
+        spec.payload.rationale =
+            json!({ "contested_by": { "memory": "mem-report", "stated_seq": 1 } }).to_string();
+        envelope.insert_decision(spec)?;
+        verify_on(envelope, "mem-stated", ("assistant", "memory_capture", 1))
+    });
+    let (first, m0) = s.m0().await;
+    assert!(
+        m0.contains(&format!("by mem-report: \"{report}\"")),
+        "{first}"
+    );
+    assert!(!m0.contains(&format!("mem-report: {report}")), "{first}");
+    // A new fact moves the block, and the hold keeps the quoting m0.
+    s.write("mem-later", "A later rule.");
+    let held = s.pass().await;
+    assert_eq!(held["project_memory_epoch"], "held", "{held}");
+    assert_eq!(held["native_messages"], first["native_messages"], "{held}");
+
+    s.change("retire-report", |envelope| {
+        envelope.retire_decision("mem-report").map(drop)
+    });
+    let (rebuilt, m0) = s.m0().await;
+    assert_eq!(
+        rebuilt["materialize_reason"], "project_memory_epoch",
+        "{rebuilt}"
+    );
+    assert!(m0.contains("User stated: The limit is 300."), "{m0}");
+    assert!(!m0.contains("mem-report") && !m0.contains(report), "{m0}");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_session_that_moves_to_another_project_rebuilds_native_pi_m0() {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    let other = s._dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    let moved = bind_project(&s.handler, &other, 8, native_config_with_a_live_chain());
+    s.write("mem-a", "Project A rule.");
+    kernel_route_fixtures::commit_verified_memory(
+        &s.kernel,
+        "write-mem-b",
+        "mem-b",
+        &moved.kernel_project.scope_id(),
+        "PROJECT_RULES",
+        "Project B rule.",
+    );
+    let (first, m0) = s.m0().await;
+    assert!(
+        m0.contains("Project A rule.") && !m0.contains("Project B rule."),
+        "{first}"
+    );
+
+    let rebuilt = serve_on(&s.handler, 8, &s.rows, (1_000, 200_000)).await;
+    assert_eq!(rebuilt["action"], "HARD", "{rebuilt}");
+    let m0 = &synthetic_texts(&rebuilt["native_messages"])[0];
+    assert!(
+        m0.contains("Project B rule.") && !m0.contains("Project A rule."),
+        "{m0}"
+    );
+}
+
+/// Ingests `text` as evidence `evidence` asserted at `sensitivity`. Another ingest of the same
+/// bytes at a stricter class tightens every evidence row of those bytes, without a commit to the
+/// rows that cite them.
+fn ingest_evidence(
+    kernel: &kernel::KernelStore,
+    evidence: &str,
+    text: &str,
+    sensitivity: kernel::Sensitivity,
+) {
+    let key = format!("ingest-{evidence}-{}", sensitivity.as_str());
+    kernel
+        .commit(
+            kernel_route_fixtures::intent(&format!("{key}-domain")),
+            |envelope| {
+                kernel_route_fixtures::ensure_domain(
+                    envelope,
+                    kernel_route_fixtures::MEMORY_DOMAIN,
+                )?;
+                Ok(String::new())
+            },
+        )
+        .unwrap();
+    let payload = text.as_bytes().to_vec();
+    let mut request = kernel_route_fixtures::intent(&key);
+    request.request_digest = kernel::source_identity::identity_digest(&payload);
+    kernel
+        .ingest_exact_artifact(kernel::ArtifactIngestRequest {
+            intent: request,
+            payload,
+            evidence_id: evidence.to_string(),
+            object_id: format!("{evidence}-object"),
+            object_kind: "evidence".to_owned(),
+            domain_id: kernel_route_fixtures::MEMORY_DOMAIN.to_owned(),
+            source_kind: "messages".to_owned(),
+            source_id: format!("native/{evidence}"),
+            source_revision: 1,
+            media_type: "text/plain".to_owned(),
+            retention_class: "canonical".to_owned(),
+            retain_until: None,
+            asserted_sensitivity: sensitivity,
+            provider_egress: kernel::ProviderEgress::RemoteAllowed,
+            // Repository provenance lets an inspected payload keep a normal class.
+            provenance: Some(kernel::RepositoryProvenance {
+                repository_id: "repo".to_string(),
+                revision: "abc123".to_string(),
+            }),
+        })
+        .unwrap();
+}
+
+const CITED: &str = "The cited release calendar.";
+
+impl NativeMemory {
+    /// Writes verified fact `id` citing evidence `evidence`.
+    fn write_citing(&self, id: &str, summary: &str, evidence: &str) {
+        let scope = self.bound.kernel_project.scope_id();
+        self.change(&format!("write-{id}"), |envelope| {
+            kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
+            let mut spec =
+                kernel_route_fixtures::memory_decision_spec(id, &scope, "PROJECT_RULES", summary);
+            spec.evidence_id = Some(evidence.to_string());
+            envelope.insert_decision(spec)?;
+            kernel_route_fixtures::verify_decision(envelope, id)
+        });
+    }
+
+    fn inventory_payload(&self) -> String {
+        let core = self.store.load("ses").unwrap().core;
+        let unit = core
+            .frozen_units
+            .iter()
+            .find(|unit| unit.key == "m0-inventory");
+        unit.unwrap().frozen_payload.clone()
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_correction_of_a_cited_fact_rebuilds_native_pi_m0_and_a_later_tightening_leaves_it() {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    ingest_evidence(&s.kernel, "ev-cited", CITED, kernel::Sensitivity::Normal);
+    s.write_citing("mem-cited", "Cited rule.", "ev-cited");
+    let (first, m0) = s.m0().await;
+    assert!(m0.contains("mem-cited: Cited rule."), "{first}");
+    s.change("correct-cited", |envelope| {
+        let spec = successor(&s, "mem-corrected", "mem-cited-lineage", 2);
+        envelope.supersede_decision("mem-cited", spec)?;
+        verify_on(envelope, "mem-corrected", ("repo", "mem-cited-lineage", 2))
+    });
+    let (rebuilt, m0) = s.m0().await;
+    assert_eq!(
+        rebuilt["materialize_reason"], "project_memory_epoch",
+        "{rebuilt}"
+    );
+    assert!(!m0.contains("Cited rule."), "{m0}");
+    assert!(m0.contains("mem-corrected: Successor rule."), "{m0}");
+    // The corrected fact's evidence tightens; the rebuilt m0 holds only its successor.
+    ingest_evidence(
+        &s.kernel,
+        "ev-cited-again",
+        CITED,
+        kernel::Sensitivity::Sensitive,
+    );
+    let steady = s.pass().await;
+    assert_eq!(steady["action"], "SOFT+", "{steady}");
+    assert_eq!(
+        steady["native_messages"], rebuilt["native_messages"],
+        "{steady}"
+    );
+}
+
+/// Writes `mem-stated`, a capture statement, and `mem-report`, a verified report, in one commit;
+/// `contested` records a contest of the statement by the report.
+fn write_statement_and_report(s: &NativeMemory, contested: bool) {
+    let scope = s.bound.kernel_project.scope_id();
+    s.change("statement-and-report", |envelope| {
+        kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
+        let spec = kernel_route_fixtures::memory_decision_spec(
+            "mem-report",
+            &scope,
+            "PROJECT_RULES",
+            REPORT,
+        );
+        envelope.insert_decision(spec)?;
+        kernel_route_fixtures::verify_decision(envelope, "mem-report")?;
+        let mut spec = statement(&scope, "mem-stated", 1);
+        if contested {
+            spec.payload.rationale =
+                json!({ "contested_by": { "memory": "mem-report", "stated_seq": 1 } }).to_string();
+        }
+        envelope.insert_decision(spec)?;
+        verify_on(envelope, "mem-stated", ("assistant", "memory_capture", 1))
+    });
+}
+
+const REPORT: &str = "Assistant reported: the limit is 500.";
+
+/// A capture statement `id` at revision `revision` of the capture lineage.
+fn statement(scope: &str, id: &str, revision: i64) -> kernel::DecisionSpec {
+    let mut spec = kernel_route_fixtures::memory_decision_spec(
+        id,
+        scope,
+        "PROJECT_RULES",
+        "User stated: The limit is 300.",
+    );
+    spec.source_id = crate::memory_capture::CAPTURE_SOURCE_ID.to_string();
+    spec.source_kind = "assistant".to_string();
+    spec.source_revision = revision;
+    spec
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_fact_withdrawn_from_its_row_and_still_quoted_rebuilds_native_pi_m0_once() {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    write_statement_and_report(&s, true);
+    let (first, m0) = s.m0().await;
+    assert!(m0.contains(&format!("mem-report: {REPORT}")), "{first}");
+    assert!(
+        m0.contains(&format!("by mem-report: \"{REPORT}\"")),
+        "{first}"
+    );
+    // The report leaves the block as a row and stays quotable as a labeled report.
+    s.change("stale-report", |envelope| {
+        let classes = (
+            kernel::SourceClass::TrustedLocalCode,
+            kernel::TaintClass::CurrentCode,
+        );
+        let stale = kernel_route_fixtures::admission(
+            "mem-report",
+            kernel::EventKind::MarkStale,
+            None,
+            classes,
+        );
+        envelope.record_admission(stale).map(drop)
+    });
+    let (rebuilt, m0) = s.m0().await;
+    assert_eq!(
+        rebuilt["materialize_reason"], "project_memory_epoch",
+        "{rebuilt}"
+    );
+    assert!(!m0.contains(&format!("mem-report: {REPORT}")), "{m0}");
+    assert!(m0.contains(&format!("by mem-report: \"{REPORT}\"")), "{m0}");
+    let inventory: Value = serde_json::from_str(&s.inventory_payload()).unwrap();
+    assert_eq!(inventory["contests"], json!(["mem-report"]), "{inventory}");
+    assert_eq!(
+        inventory["facts"],
+        json!([["mem-stated", 1]]),
+        "{inventory}"
+    );
+    let steady = s.pass().await;
+    assert_eq!(
+        (steady["action"].clone(), steady["committed"].clone()),
+        (json!("SOFT+"), json!(false)),
+        "{steady}"
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_contest_recorded_after_the_freeze_rebuilds_native_pi_m0() {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    write_statement_and_report(&s, false);
+    let (first, m0) = s.m0().await;
+    assert!(m0.contains("User stated: The limit is 300."), "{first}");
+    assert!(!m0.contains("contested"), "{first}");
+    // Capture records a contest by writing the statement's successor with the contest.
+    let scope = s.bound.kernel_project.scope_id();
+    s.change("contest-stated", |envelope| {
+        let mut spec = statement(&scope, "mem-stated-contested", 2);
+        spec.payload.rationale =
+            json!({ "contested_by": { "memory": "mem-report", "stated_seq": 1 } }).to_string();
+        envelope.supersede_decision("mem-stated", spec)?;
+        verify_on(
+            envelope,
+            "mem-stated-contested",
+            ("assistant", "memory_capture", 2),
+        )
+    });
+    let (rebuilt, m0) = s.m0().await;
+    assert_eq!(
+        rebuilt["materialize_reason"], "project_memory_epoch",
+        "{rebuilt}"
+    );
+    assert!(m0.contains(&format!("by mem-report: \"{REPORT}\"")), "{m0}");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_kernel_restore_rebuilds_native_pi_m0_that_the_restored_history_lacks() {
+    let config = DaemonConfig {
+        memory_budget_tokens: 500.0,
+        ..native_config_with_a_live_chain()
+    };
+    let s = NativeMemory::new(config).await;
+    let rule = |name: &str| {
+        format!(
+            "{name} rule: {}",
+            "keep the block within its budget ".repeat(40)
+        )
+    };
+    s.write("mem-kept-out", &rule("Oldest"));
+    s.write("mem-held", &rule("Held"));
+    let (first, m0) = s.m0().await;
+    assert!(m0.contains("mem-held: Held rule"), "{first}");
+    s.write("mem-newest", &rule("Newest"));
+    let held = s.pass().await;
+    assert_eq!(held["project_memory_epoch"], "held", "{held}");
+    // Another kernel history renders the same block, with no commit past m0's freeze and without
+    // the fact m0 holds.
+    let other = tempfile::tempdir().unwrap();
+    let restored = kernel::KernelStore::open(other.path()).unwrap();
+    ensure_project_scope(&restored, &s.bound, "restored-scope");
+    let scope = s.bound.kernel_project.scope_id();
+    for (id, name) in [("mem-kept-out", "Oldest"), ("mem-newest", "Newest")] {
+        kernel_route_fixtures::commit_verified_memory(
+            &restored,
+            &format!("restored-{id}"),
+            id,
+            &scope,
+            "PROJECT_RULES",
+            &rule(name),
+        );
+    }
+    let backups = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(
+        backups.path(),
+        <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o700),
+    )
+    .unwrap();
+    let backup = restored
+        .backup(kernel::BackupRequest {
+            destination_directory: backups.path().to_path_buf(),
+            deadline: std::time::Instant::now() + std::time::Duration::from_secs(30),
+            capture_pin_expires_at: None,
+        })
+        .unwrap();
+    s.kernel.restore(&backup.destination_path).unwrap();
+    let (rebuilt, m0) = s.m0().await;
+    assert_eq!(
+        rebuilt["materialize_reason"], "project_memory_epoch",
+        "{rebuilt}"
+    );
+    assert!(!m0.contains("Held rule"), "{m0}");
+    assert!(m0.contains("mem-newest: Newest rule"), "{m0}");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_session_that_moves_to_a_project_with_the_same_memory_rebuilds_native_pi_m0() {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    let other = s._dir.path().join("empty-project");
+    std::fs::create_dir_all(&other).unwrap();
+    bind_project(&s.handler, &other, 8, native_config_with_a_live_chain());
+    // Neither project holds memory, so only the project tells the two compositions apart.
+    let first = s.pass().await;
+    assert_eq!(first["action"], "HARD", "{first}");
+    let moved = serve_on(&s.handler, 8, &s.rows, (1_000, 200_000)).await;
+    assert_eq!(
+        moved["materialize_reason"], "project_memory_epoch",
+        "{moved}"
+    );
+    let revision = |pass: &Value| pass["project_memory"]["revision"].clone();
+    assert_eq!(revision(&moved), revision(&first), "{moved}");
 }

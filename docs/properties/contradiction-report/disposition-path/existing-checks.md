@@ -71,18 +71,18 @@ receipt without `dispositions`.
 
 | Line | Test | What it asserts | Records | Status |
 |---|---|---|---|---|
-| 81, 92 | `parseMemoryMarkArgs` | event spelling, flag position, refusals of a target disposition, missing id, flag-shaped id | command | unaudited |
-| 344 | tightening on a labeled object applies without confirmation | no `confirm` call; `applied` | command | unaudited |
-| 367 | the same command on a verified object asks first; no dialog writes nothing | `needs_confirmation` | command | unaudited |
-| 388 | declining writes nothing; accepting applies | `declined`, `applied` | command | unaudited |
-| 407 | a relaxation without an approval is denied before anything is written | `denied` from preview, no commit | command, restrictiveness | unaudited |
-| 424 | repeating a command with the same identity replays the receipt | `replayed: true` | replay | unaudited |
-| 435 | a repeat after the object moved on still replays | replay with stale verdict | replay | unaudited |
-| 448 | a denial recorded by the commit itself is reported as denied | `denied` from commit | command | unaudited |
-| 466 | a session that ends after the preview commits nothing | `isCancelled` honored | command | unaudited |
-| 497 | an actor carrying the key separator is refused before any call | `RangeError` path | command | unaudited |
-| 513 | a refused preview names the state and writes nothing | `refused/preview` | command | unaudited |
-| 527 | a verdict for another object or event never decides the one the user named | `verdictFor` null paths | command | unaudited |
+| 95, 106 | `parseMemoryMarkArgs` | event spelling, flag position, refusals of a target disposition, missing id, flag-shaped id | command | unaudited |
+| 358 | tightening on a labeled object applies without confirmation | no `confirm` call; `applied` | command | unaudited |
+| 381 | the same command on a verified object asks first; no dialog writes nothing | `needs_confirmation` | command | unaudited |
+| 403 | declining writes nothing; accepting applies | `declined`, `applied` | command | unaudited |
+| 579 | a relaxation without an approval is denied before anything is written | `denied` from preview, no commit | command, restrictiveness | unaudited |
+| 596 | repeating a command with the same identity replays the receipt | `replayed: true` | replay | unaudited |
+| 607 | a repeat after the object moved on still replays | replay with stale verdict | replay | unaudited |
+| 857 | a denial recorded by the commit itself is reported as denied | `denied` from commit | command | unaudited |
+| 875 | a session that ends after the preview commits nothing | `isCancelled` honored | command | unaudited |
+| 906 | an actor carrying the key separator is refused before any call | `RangeError` path | command | unaudited |
+| 922 | a refused preview names the state and writes nothing | `refused/preview` | command | unaudited |
+| 936 | a verdict for another object or event never decides the one the user named | `verdictFor` null paths | command | unaudited |
 
 ## Production guards
 
@@ -109,13 +109,13 @@ receipt without `dispositions`.
 | `kernel_routes.rs:6148` | `a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_stale` | restrictiveness (Stale to Disputed) | unaudited |
 | `kernel_routes.rs:6201` | `a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents` | authority-bearer cascade, classes, maturity | unaudited |
 | `admission.rs:5593` | `a_dispute_with_evidence_never_raises_standing_across_the_grid` | maturity, restrictiveness (dispute events) | unaudited |
-| `memory-mark-command.test.ts:185` | the evidence rides the preview and the commit byte for byte under the user source kind | command (both bodies, `source_kind`) | unaudited |
-| `memory-mark-command.test.ts:212` | two disputes with different evidence in one session are two commits; the same evidence replays | replay | unaudited |
-| `memory-mark-command.test.ts:601` | the caller's signal reaches the preview and the commit | command (signal propagation to both requests) | unaudited |
-| `memory-mark-command.test.ts:633` | an assistant-sourced dispute is denied a relaxation the stored approval would admit | authority-bearer cascade, command (assistant source kind, preview guard) | unaudited |
-| `memory-mark-command.test.ts:660` | a user command relaxes through the stored approval | command (user source kind, stored approval) | unaudited |
-| `memory-mark-command.test.ts:672` | the preview and the commit carry one digest of the operation and the source kind | replay (request digest), caller-asserted fields | unaudited |
-| `memory-mark-command.test.ts:706` | both flag orders parse to one args value and one identity | replay (operation identity), command | unaudited |
+| `memory-mark-command.test.ts:199` | the evidence rides the preview and the commit byte for byte under the user source kind | command (both bodies, `source_kind`) | unaudited |
+| `memory-mark-command.test.ts:226` | two disputes with different evidence in one session are two commits; the same evidence replays | replay | unaudited |
+| `memory-mark-command.test.ts:1010` | the caller's signal reaches the preview and the commit | command (signal propagation to both requests) | unaudited |
+| `memory-mark-command.test.ts:1042` | an assistant-sourced dispute is refused on a memory that rests on an approval | authority-bearer cascade, command (assistant source kind, preview guard) | unaudited |
+| `memory-mark-command.test.ts:1064` | a user command relaxes through the stored approval | command (user source kind, stored approval) | unaudited |
+| `memory-mark-command.test.ts:1076` | the preview and the commit carry one digest of the operation and the source kind | replay (request digest), caller-asserted fields | unaudited |
+| `memory-mark-command.test.ts:1110` | both flag orders parse to one args value and one identity | replay (operation identity), command | unaudited |
 
 ## None found
 
@@ -141,7 +141,7 @@ At authoring (`3a3b916b7`), with the PR A state noted:
   to Disputed (`kernel_routes.rs:6148`); Disputed to Stale is not driven.
 - No TypeScript test asserted the commit body equals the preview body. PR
   A matches both bodies against one expected operation
-  (`memory-mark-command.test.ts:185`).
+  (`memory-mark-command.test.ts:199`).
 - No liveness check existed on this surface. PR A adds the dispute
   evidence check (`require_visible_evidence`, `commit.rs:749-764`).
 

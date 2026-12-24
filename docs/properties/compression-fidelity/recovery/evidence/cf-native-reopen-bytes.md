@@ -26,12 +26,12 @@ extend. This property does not create a source ingestion or retention contract.
 - [OpenCode selection, lines 260-340](../../../../../crates/daemon/src/harness_sources.rs#L260)
   uses native timestamps as revisions and selects settled output/error
   strings. Bytes mean the decoded string's UTF-8 encoding, not JSON syntax.
-- [Publication, lines 686-692, 827-844](../../../../../crates/daemon/src/harness_sources.rs#L690)
+- [Publication, lines 692-698, 833-850](../../../../../crates/daemon/src/harness_sources.rs#L696)
   publishes a whole-block occurrence with no span and offers
   `unit.text.as_bytes()` to `ingest_exact_artifact` with the encoded revision.
-  [Lines 707-715](../../../../../crates/daemon/src/harness_sources.rs#L711)
+  [Lines 713-721](../../../../../crates/daemon/src/harness_sources.rs#L717)
   key evidence by occurrence, revision, and representation. Successful
-  succession does not enter the [retirement refusal path, lines 654-661](../../../../../crates/daemon/src/harness_sources.rs#L658).
+  succession does not enter the [retirement refusal path, lines 660-667](../../../../../crates/daemon/src/harness_sources.rs#L664).
 - [Descriptor succession, lines 409-415](../../../../../crates/kernel/src/source_descriptor.rs#L409)
   calls [correct_observation_inner, lines 507-553](../../../../../crates/kernel/src/slice/write.rs#L507-L553).
   It invalidates the predecessor in `observations` and its registry row.
@@ -64,7 +64,7 @@ extend. This property does not create a source ingestion or retention contract.
   reopen witness uses historical descriptor selection without an old hold.
 - [Daemon fixture, lines 52-53](../../../../../crates/daemon/tests/harness_sources.rs#L52)
   contains CRLF, leading/trailing whitespace, multibyte text, and a tab.
-  [Lines 1433-1461](../../../../../crates/daemon/tests/harness_sources.rs#L1480)
+  [Lines 1708-1736](../../../../../crates/daemon/tests/harness_sources.rs#L1708)
   publish tool units, check exact text, drop the corpus, and compare reopened
   inventory. That is a clean reopen, not abrupt termination or power loss.
 - [Inventory, lines 745-758](../../../../../crates/daemon/tests/harness_sources.rs#L745)

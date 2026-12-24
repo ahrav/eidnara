@@ -1,8 +1,9 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { COMPACTION_ENABLED_PATH } from "@eidnara/opencode/config/agent-disable";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
+import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { createFakePi, fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { COMPACTION_OFF_COMMAND_UNAVAILABLE } from "./daemon-session-routes";
 import { registerCtxFlushCommand } from "./eidnara-flush";
@@ -263,6 +264,26 @@ describe("Pi /eidnara-status", () => {
             `**Compaction:** disabled (${COMPACTION_ENABLED_PATH}: false)`,
         );
         expect(entry?.text).not.toContain("### Module Cache");
+    });
+
+    it("shows a failure redacted and logs it as it was, for the report on Pi to redact", async () => {
+        const { pi, run } = harness();
+        const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
+        registerCtxStatusCommand(pi, statusDeps(module.client));
+        const log = spyOn(loggerModule, "sessionLog").mockImplementation(() => {});
+        try {
+            const [entry] = await run("eidnara-status", "", {
+                getContextUsage: () => {
+                    throw new Error("password: hunter2 token: hunter3");
+                },
+            });
+            expect(entry?.text).toContain('message="password: <REDACTED:password>: hunter3"');
+            expect(log.mock.calls.at(-1)?.[1]).toContain(
+                'message="password: hunter2 token: hunter3"',
+            );
+        } finally {
+            log.mockRestore();
+        }
     });
 
     it("opens the dialog with a daemon answer and routes the read through the cwd root", async () => {

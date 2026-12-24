@@ -3,6 +3,7 @@ import hostRelease from "../../../../../release/host-release.json";
 import productionInputs from "../../../../../release/production-inputs.lock.json";
 import { getDataDir } from "../../shared/data-path";
 import { getHarness } from "../../shared/harness";
+import { installFitsClosure } from "../../shared/harness-closure-fit";
 import {
     AdmissionClass,
     AwsSourceError,
@@ -42,6 +43,7 @@ import {
     WaiterDetachedError,
 } from "../../shared/host-lifecycle";
 import { defaultConnectionFilePath } from "../../shared/host-lifecycle/paths";
+import { log } from "../../shared/logger";
 import { isRecord } from "../../shared/record-type-guard";
 import type { ModuleMethod } from "./module-wire";
 import type { RustModeModuleClient } from "./transform-session-client";
@@ -144,6 +146,7 @@ interface HarnessClosure {
             {
                 readonly from: "executable" | "interpreter" | "entrypoint";
                 readonly source_path: string;
+                readonly packages?: Readonly<Record<string, string>>;
             }
         >
     >;
@@ -170,7 +173,11 @@ function lockedHarnessClosure(harness: ClosureHarness): HarnessClosure {
         ) {
             throw new Error(`locked closure anchor for ${harness}/${root} names an unknown source`);
         }
-        anchors[root] = { from: anchor.from, source_path: anchor.source_path };
+        anchors[root] = {
+            from: anchor.from,
+            source_path: anchor.source_path,
+            ...("packages" in anchor ? { packages: anchor.packages } : {}),
+        };
     }
     return {
         manifest_sha256: closure.sha256,
@@ -203,34 +210,61 @@ function closureCandidate(
     executable: string,
     entrypoint: string | undefined,
     resolvePath: (path: string) => string,
-): { manifest_sha256: string; source_roots: Record<string, string> } | undefined {
+    interpreterVersion: string,
+):
+    | { candidate: { manifest_sha256: string; source_roots: Record<string, string> } }
+    | { withheld: string } {
     const platform =
         process.platform === "linux" && process.arch === "x64" ? "linux-x64-gnu" : undefined;
     if (platform === undefined || !closure.platforms.includes(platform)) {
-        return undefined;
+        return { withheld: `the closure is qualified for ${closure.platforms.join(", ")} only` };
     }
     const sourceRoots: Record<string, string> = {};
     for (const root of closure.source_roots) {
         const anchor = closure.anchors[root];
-        if (anchor === undefined) return undefined;
+        if (anchor === undefined) return { withheld: `the lock names no anchor for ${root}` };
+        if (
+            anchor.from === "interpreter" &&
+            interpreterVersion !== productionInputs.harness_runtimes.node
+        ) {
+            return {
+                withheld: `Node ${interpreterVersion} is not the pinned Node ${productionInputs.harness_runtimes.node}`,
+            };
+        }
         const unresolved = anchor.from === "entrypoint" ? entrypoint : executable;
         if (unresolved === undefined || !unresolved.startsWith("/")) {
-            return undefined;
+            return { withheld: `the ${anchor.from} path is not absolute` };
         }
         let actual: string;
         try {
             actual = resolvePath(unresolved);
         } catch {
-            return undefined;
+            return { withheld: `the ${anchor.from} path does not resolve` };
         }
         const suffix = `/${anchor.source_path}`;
-        if (!actual.endsWith(suffix)) return undefined;
-        sourceRoots[root] = actual.slice(0, -suffix.length) || "/";
+        if (!actual.endsWith(suffix)) {
+            return { withheld: `the ${anchor.from} is not the pinned ${anchor.source_path}` };
+        }
+        const sourceRoot = actual.slice(0, -suffix.length) || "/";
+        if (anchor.packages !== undefined) {
+            const fit = installFitsClosure(sourceRoot, anchor.packages);
+            if (!fit.fits) return { withheld: `${fit.directory} ${fit.reason}` };
+        }
+        sourceRoots[root] = sourceRoot;
     }
     return {
-        manifest_sha256: closure.manifest_sha256,
-        source_roots: sourceRoots,
+        candidate: { manifest_sha256: closure.manifest_sha256, source_roots: sourceRoots },
     };
+}
+
+const reportedWithholds = new Set<string>();
+
+/** Each harness logs a given withholding reason once per process. */
+function logWithheldCandidate(harness: ClosureHarness, reason: string): void {
+    const key = `${harness}\u0000${reason}`;
+    if (reportedWithholds.has(key)) return;
+    reportedWithholds.add(key);
+    log(`[managed-start] ${harness} sends the daemon no closure candidate: ${reason}`);
 }
 
 export function buildManagedStartupEnvelope(
@@ -239,6 +273,8 @@ export function buildManagedStartupEnvelope(
     executable: string = process.execPath,
     entrypoint: string | undefined = process.argv[1],
     resolvePath: (path: string) => string = realpathSync.native,
+    interpreterVersion: string = process.versions.node,
+    reportWithheld: (harness: ClosureHarness, reason: string) => void = logWithheldCandidate,
 ): NativeStartupEnvelope {
     const collected: Record<string, string> = {};
     for (const name of MODEL_EXECUTION_CREDENTIAL_NAMES) {
@@ -257,10 +293,18 @@ export function buildManagedStartupEnvelope(
         }
     }
     const harness = harnessForParentPackage(parentPackageName);
-    const candidate =
-        harness === null
-            ? undefined
-            : closureCandidate(lockedHarnessClosure(harness), executable, entrypoint, resolvePath);
+    let candidate: { manifest_sha256: string; source_roots: Record<string, string> } | undefined;
+    if (harness !== null) {
+        const result = closureCandidate(
+            lockedHarnessClosure(harness),
+            executable,
+            entrypoint,
+            resolvePath,
+            interpreterVersion,
+        );
+        if ("candidate" in result) candidate = result.candidate;
+        else reportWithheld(harness, result.withheld);
+    }
     const opencode = harness === "opencode" ? candidate : undefined;
     const pi = harness === "pi" ? candidate : undefined;
     return {
@@ -478,6 +522,8 @@ interface EnsuredRoute {
     client: HostClient;
     route: RouteHandle;
     routeKey: string;
+    /** The root the route was opened with; a body's `project_root` in the caller's spelling is sent as this. */
+    projectRoot: string;
     generation: number;
     /**
      * Capture the connection's certified identity once so concurrent invalidation cannot remove the fence between route open and body send.
@@ -775,6 +821,7 @@ export class HostModuleTransport {
         sessionId: string;
         projectRoot: string;
         method: ModuleMethod;
+        /** Sent as given, but for a `project_root` equal to this call's `projectRoot`, which is sent as the root the route was opened with, unless that root holds the replacement character U+FFFD. */
         body: unknown;
         signal?: AbortSignal;
         /** `call()` does not retry after reconnecting; callers rebuild for the new connection. */
@@ -881,8 +928,15 @@ export class HostModuleTransport {
                         } satisfies ModuleTransportGenerationChangedResult;
                     }
                     requestInvoked = true;
+                    // The daemon accepts the bytes of the root the route was opened with or of its resolved form and resolves nothing, while a caller names the directory as its harness reports it. Any other root of a body is the daemon's to refuse, and so is a body whose route's root was no UTF-8 name: its string, which holds the replacement character, can name another directory.
+                    const body =
+                        isRecord(args.body) &&
+                        args.body.project_root === args.projectRoot &&
+                        !ensuredRoute.projectRoot.includes("\ufffd")
+                            ? { ...args.body, project_root: ensuredRoute.projectRoot }
+                            : args.body;
                     const response = await this.beforeDeadline(
-                        ensuredRoute.client.request(ensuredRoute.route, args.body, {
+                        ensuredRoute.client.request(ensuredRoute.route, body, {
                             priority: Priority.Background,
                             admissionClass: AdmissionClass.Normal,
                             timeoutMs: Math.max(1, deadline.remainingMs()),
@@ -1066,7 +1120,7 @@ export class HostModuleTransport {
             existing?.generation === generation &&
             (existing.credentialSourceVersion ?? "") === (credentialSourceVersion ?? "")
         ) {
-            return { client, route: existing.route, routeKey, generation, ...fence };
+            return { client, route: existing.route, routeKey, projectRoot, generation, ...fence };
         }
         if (existing) {
             this.routes.delete(routeKey);
@@ -1158,7 +1212,7 @@ export class HostModuleTransport {
                 );
             }
             this.routes.set(routeKey, { route, generation, credentialSourceVersion: bindVersion });
-            return { client, route, routeKey, generation, ...fence };
+            return { client, route, routeKey, projectRoot, generation, ...fence };
         })();
         this.routeOpenings.set(routeKey, routeOpening);
         const promise = routeOpening.promise;
@@ -1240,15 +1294,16 @@ export class HostModuleTransport {
         return resolved;
     }
 
-    private clientOptions(deadline?: Deadline): HostClientOptions {
-        // Derive the handshake stage from the operation deadline without ever
-        // extending the preserved 2-second handshake budget (plan KTD5).
-        const handshakeTimeoutMs = deadline
-            ? Math.max(1, deadline.stageBudgetMs(HANDSHAKE_TIMEOUT_MS))
-            : HANDSHAKE_TIMEOUT_MS;
+    /**
+     * The process shares one client among the transports whose options are equal, so no option comes
+     * from the time that one call has left: each such value would open a connection of its own, and a
+     * daemon takes few. A call that has less time stops waiting by its own deadline, and the dial goes
+     * on for the next one.
+     */
+    private clientOptions(): HostClientOptions {
         return {
             connectionFile: this.connectionFile,
-            handshakeTimeoutMs,
+            handshakeTimeoutMs: HANDSHAKE_TIMEOUT_MS,
             credentialSource: process.env,
             awsSource: managedAwsSource(process.env),
         };
@@ -1409,7 +1464,7 @@ export class HostModuleTransport {
         const connecting = (async (): Promise<CertifiedConnection> => {
             let candidate: HostClient | null = null;
             try {
-                const options = this.clientOptions(deadline);
+                const options = this.clientOptions();
                 candidate = await processHostClient(options);
                 if (
                     expectedDaemonId !== undefined &&
@@ -1437,9 +1492,9 @@ export class HostModuleTransport {
                 return { client: candidate, ...certification };
             } catch (error) {
                 if (generation === this.connectionGeneration) void this.invalidateConnection();
-                // One expired snapshot deadline is the caller's budget running out, often across
-                // an event-loop stall in the host, and leaves the next caller free to dial. A
-                // second in a row points at a stalled filesystem, which backoff paces.
+                // One expired snapshot deadline is most often an event-loop stall in the host, which
+                // leaves the next caller free to dial. A second in a row points at a stalled
+                // filesystem, which backoff paces.
                 const expiry = isSnapshotDeadlineExpiry(error);
                 this.snapshotExpiries = expiry ? this.snapshotExpiries + 1 : 0;
                 if (!expiry || this.snapshotExpiries > 1) {
@@ -1480,7 +1535,7 @@ export class HostModuleTransport {
         this.clientCacheOptions = null;
         this.routes.clear();
         this.routeOpenings.clear();
-        // A retained entry holds a resolved client whose channel owns a polling interval and two ring mappings, and `handshakeTimeoutMs` is deadline-derived, so reconnects do not reuse one entry.
+        // A retained entry holds a resolved client whose channel owns a polling interval and two ring mappings, and the next dial of this process would be given that client.
         if (superseded && supersededOptions) {
             const teardown = evictProcessHostClient(supersededOptions, superseded).then(
                 () => superseded.closeAsync().catch(() => undefined),

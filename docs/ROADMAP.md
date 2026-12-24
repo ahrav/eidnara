@@ -34,6 +34,21 @@ these hold on `main`:
 - 2026-12-12: the project-documents listing stays on after its held-out grade (D19).
 - 2026-12-13: the plugin runs on OpenCode 1.19.6, and `eidnara setup --harness opencode` writes a `file://` entry
   to the installed bundle (#1290).
+- 2026-12-23: a fold on Pi writes no project memory into Pi's own session file (#1551). The user is told when a session
+  in the home directory or a refused Kernel store runs without memory (#1545).
+- 2026-12-24: the user can list the stored memories in both harnesses, and in OpenCode the answer to a memory command
+  writes no row in the session (#1561, D41).
+- 2026-12-24: nothing of a deleted session is stored (#1562), and nothing of an OpenCode session before OpenCode has
+  named it (#1570). OpenCode's memory extraction runs without sharing and without the user's MCP servers (#1566).
+- 2026-12-24: a session that Eidnara does not fold keeps its first block when project memory grows, and a correction
+  rebuilds that block (#1565). A long session keeps its memory block, since Eidnara's own addition is judged by
+  itself (#1571).
+- 2026-12-24: the daemon's model calls run on Pi 1.10.0 (#1567). Either harness may start the daemon first; model calls
+  for one that joins it later can wait for the next daemon start. Setup registers the installed Pi package by its
+  path, since the `@eidnara` packages are not published (#1559).
+- 2026-12-24: the error of a failed Pi child run is redacted where it is shown (#1578).
+- 2026-12-24: Gemini models run through the daemon on Pi 1.10.0 (#1582). In OpenCode the sidebar, the status dialog and
+  the toasts work with `HTTP_PROXY` set (#1569).
 
 ## Next, in order
 

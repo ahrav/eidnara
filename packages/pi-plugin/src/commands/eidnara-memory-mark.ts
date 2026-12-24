@@ -1,24 +1,64 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
-import type {
-    DispositionPreview,
-    KernelClientResolver,
+import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import type { CommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
+import {
+    type DispositionPreview,
+    type KernelClientResolver,
+    stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
+import {
+    MEMORY_LIST_TITLE,
+    parseMemoryListArgs,
+    renderMemoryList,
+} from "@eidnara/opencode/shared/memory-list";
 import {
     formatMemoryMarkConfirmation,
     formatMemoryMarkOutcome,
     MEMORY_MARK_COMMAND,
     MEMORY_MARK_DESCRIPTION,
+    type MemoryMarkArgs,
+    type MemoryMarkOutcome,
+    markableId,
     memoryMarkOperationId,
     parseMemoryMarkArgs,
     runMemoryMarkCommand,
 } from "@eidnara/opencode/shared/memory-mark-command";
-import { resolveSessionId, sendCtxStatusMessage } from "./pi-command-utils";
+import { answerCommand, type CtxStatusLevel, resolveSessionId } from "./pi-command-utils";
 
 export const PI_MEMORY_MARK_ACTOR = "user:pi";
 
+const NO_PROJECT =
+    '## Eidnara Memory\n\nEidnara has no project for this session: its project root is your home directory, which is a project only where your user config sets "allow_home_project": true.';
+
 export interface RegisterEidnaraMemoryMarkDeps {
     kernelClient: KernelClientResolver;
+    /** Ended where the session's routes are released, which Pi does before it invalidates a command's `ctx`. */
+    lifetimes: CommandLifetimes;
+    /** The root of the session's project; absent where it has none, as in a home directory. */
+    projectRoot: (ctx: ExtensionCommandContext) => string | undefined;
+    /** Says why no message is being read for memories, when none is; an empty list shows it. */
+    memoryNotice?: (ctx: ExtensionCommandContext) => string | undefined;
+    /** Whether Pi draws the entries that this plugin stores: what the registration of their renderer answered. */
+    drawsEntries: boolean;
+}
+
+/** What the log keeps of a mark. The reply names the memory and the evidence, and `doctor --issue` posts the log. */
+function loggedOutcome(args: MemoryMarkArgs, outcome: MemoryMarkOutcome): string {
+    const refused =
+        outcome.kind === "refused" ? ` at the ${outcome.step}, ${stateKey(outcome.state)}` : "";
+    return `${args.event}: ${outcome.kind}${refused}`;
+}
+
+function outcomeLevel(outcome: MemoryMarkOutcome): CtxStatusLevel {
+    switch (outcome.kind) {
+        case "applied":
+            return outcome.replayed ? "info" : "success";
+        case "unchanged":
+            return "success";
+        case "refused":
+            return "error";
+        default:
+            return "warning";
+    }
 }
 
 export function registerEidnaraMemoryMarkCommand(
@@ -26,28 +66,16 @@ export function registerEidnaraMemoryMarkCommand(
     deps: RegisterEidnaraMemoryMarkDeps,
 ): void {
     const title = `/${MEMORY_MARK_COMMAND}`;
+    const host = { pi, drawsEntries: deps.drawsEntries };
     pi.registerCommand(MEMORY_MARK_COMMAND, {
         description: MEMORY_MARK_DESCRIPTION,
         handler: async (args, ctx) => {
             const sessionId = resolveSessionId(ctx);
             if (!sessionId) {
-                sendCtxStatusMessage(pi, {
-                    title,
-                    text: `## ${title}\n\nNo active Pi session is available.`,
-                    level: "error",
-                });
+                const text = `## ${title}\n\nNo active Pi session is available.`;
+                answerCommand(host, ctx, { title, text, level: "error" }, "no active session");
                 return;
             }
-            const parsed = parseMemoryMarkArgs(args ?? "");
-            if (!parsed.ok) {
-                sendCtxStatusMessage(pi, {
-                    title,
-                    text: `## Eidnara Memory — Invalid Arguments\n\n${parsed.message}`,
-                    level: "error",
-                });
-                return;
-            }
-            const projectRoot = resolveProjectRootDirectory(ctx.cwd);
             // Pi invalidates a command's `ctx` when its session is replaced or reloaded, so reading it throws once the invoking session is gone; a commit after that would reopen the closed session's daemon route.
             const isCancelled = (): boolean => {
                 try {
@@ -56,37 +84,73 @@ export function registerEidnaraMemoryMarkCommand(
                     return true;
                 }
             };
-            const outcome = await runMemoryMarkCommand({
-                client: deps.kernelClient({ sessionId, projectRoot }),
-                operationId: memoryMarkOperationId(sessionId, parsed.args),
-                actor: PI_MEMORY_MARK_ACTOR,
-                args: parsed.args,
-                isCancelled,
-                // Without a dialog the runner asks for the confirm flag instead.
-                ...(ctx.hasUI
-                    ? {
-                          confirm: (preview: DispositionPreview) =>
-                              ctx.ui.confirm(
-                                  `Apply ${preview.event} to ${preview.object_id}?`,
-                                  formatMemoryMarkConfirmation(preview),
-                              ),
-                      }
-                    : {}),
+            const projectRoot = deps.projectRoot(ctx);
+            if (projectRoot === undefined) {
+                answerCommand(
+                    host,
+                    ctx,
+                    { title, text: NO_PROJECT, level: "warning" },
+                    "no project",
+                );
+                return;
+            }
+            const listed = parseMemoryListArgs(args ?? "");
+            if (listed) {
+                const list = await deps.lifetimes.run(sessionId, (signal) =>
+                    renderMemoryList({
+                        client: deps.kernelClient({ sessionId, projectRoot }),
+                        projectRoot,
+                        request: listed,
+                        memoryNotice: deps.memoryNotice?.(ctx),
+                        signal,
+                    }),
+                );
+                if (list === undefined || isCancelled()) return;
+                answerCommand(
+                    host,
+                    ctx,
+                    { title, text: `## ${MEMORY_LIST_TITLE}\n\n${list}`, level: "info" },
+                    "listed stored memories",
+                    { sessionId },
+                );
+                return;
+            }
+            const parsed = parseMemoryMarkArgs(args ?? "");
+            if (!parsed.ok) {
+                const text = `## Eidnara Memory: Invalid Arguments\n\n${parsed.message}`;
+                answerCommand(host, ctx, { title, text, level: "error" }, "invalid arguments");
+                return;
+            }
+            const outcome = await deps.lifetimes.run(sessionId, async (signal) => {
+                const marked = await runMemoryMarkCommand({
+                    client: deps.kernelClient({ sessionId, projectRoot }),
+                    operationId: memoryMarkOperationId(sessionId, parsed.args),
+                    repeats: true,
+                    actor: PI_MEMORY_MARK_ACTOR,
+                    args: parsed.args,
+                    isCancelled: () => signal.aborted || isCancelled(),
+                    signal,
+                    // Without a dialog the runner asks for the confirm flag instead.
+                    ...(ctx.hasUI
+                        ? {
+                              confirm: (preview: DispositionPreview) =>
+                                  ctx.ui.confirm(
+                                      `Apply ${preview.event} to ${markableId(preview.object_id)}`,
+                                      formatMemoryMarkConfirmation(preview),
+                                  ),
+                          }
+                        : {}),
+                });
+                return signal.aborted ? undefined : marked;
             });
             // The session that asked is gone, so there is no transcript to answer into.
-            if (isCancelled()) return;
-            sendCtxStatusMessage(
-                pi,
-                {
-                    title,
-                    text: formatMemoryMarkOutcome(outcome, parsed.args),
-                    level:
-                        outcome.kind === "applied"
-                            ? "success"
-                            : outcome.kind === "refused"
-                              ? "error"
-                              : "warning",
-                },
+            if (outcome === undefined || isCancelled()) return;
+            const text = formatMemoryMarkOutcome(outcome, parsed.args);
+            answerCommand(
+                host,
+                ctx,
+                { title, text, level: outcomeLevel(outcome) },
+                loggedOutcome(parsed.args, outcome),
                 { sessionId, outcome },
             );
         },

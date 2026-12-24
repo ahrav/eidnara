@@ -706,7 +706,7 @@ impl KernelStore {
         let mut writer = self.lock_writer()?;
         let outcome = commit_with_writer(
             &mut writer,
-            self.lease_epoch(),
+            self,
             reserved_expiry_intent(EXPIRY_PRODUCER, EXPIRY_CAUSE, now, &page_key(&page)),
             |envelope| {
                 // Every record's receipt shares the producer, actor, and cause; only the key differs.

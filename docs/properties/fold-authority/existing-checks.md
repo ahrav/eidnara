@@ -1,12 +1,16 @@
 # Existing checks: fold authority (M1 and M2)
 
+<!-- line anchors: pinned -->
+
 Status is per METHOD: `unaudited` means the check exists and ran green in the
 named recorded PR run but has had no independent adequacy review. Adequacy
 belongs to `/testing:invariant-test-review`; production guard adequacy belongs
 to `/low-level-systems:defensive-assertions-and-invariant-guards`. The
 recorded runs are listed in `catalog.md` under "Evidence boundary". Every
 test name below was located with `git grep` at `0ff62b29a`, and `file:line`
-is at that tree unless a row names another. A row that names #859 PR A, PR
+is at that tree unless a row names another. Many lines match no named
+tree; where a line does not show the cited symbol, resolve it by the symbol.
+A row that names #859 PR A, PR
 B, or PR C ran in that slice's recorded run, and every Rust row ran again in
 #859 PR C's run at `0ff62b29a`; a TypeScript row that names #904 ran in
 #904's `check:repo` and again in #859 PR A's.
@@ -170,7 +174,7 @@ that a rewrite restoring the mtime is read.
 | "isCompactionEnabled requires a summarizer chain and a compaction setting that is not false" | `packages/opencode-plugin/src/config/compaction-accessor-guard.test.ts:67` | FA-E02 (replacing clause) | #898 (#852); #904 (#856) last `check:repo` | unaudited |
 | "compaction-off tool set = mode-on tool set minus exactly the reduce factory's IDs, with the other tools' fields intact" | `packages/opencode-plugin/src/plugin/tool-registry.test.ts:127` | FA-E02 (surviving clause) | #904 (#856) `check:repo` | unaudited |
 | "an empty summarizer chain registers the compaction-off tool set" | `packages/opencode-plugin/src/plugin/tool-registry.test.ts:154` | FA-E02 | #898 (#852); #904 (#856) `check:repo` | unaudited |
-| "refuses /${command} without a daemon call when compaction is off" | `packages/opencode-plugin/src/hooks/context/command-handler.test.ts:144` | FA-E02 (surviving clause) | #904 (#856) `check:repo` | unaudited |
+| "refuses /${command} without a daemon call when compaction is off" | `packages/opencode-plugin/src/hooks/context/command-handler.test.ts:162` | FA-E02 (surviving clause) | #904 (#856) `check:repo` | unaudited |
 | "resolves to an existing eidnara.json when no eidnara.jsonc exists" | `packages/opencode-plugin/src/config/config-paths.test.ts:66` | FA-E11 | #904 (#856) | unaudited |
 | "keeps {env:} and {file:} expansion enabled for user config" | `packages/opencode-plugin/src/config/index.test.ts:689` | FA-E11 | #904 (#856) | unaudited |
 | "leaves {env:} and {file:} tokens literal in project config and warns" | `packages/opencode-plugin/src/config/index.test.ts:715` | FA-E11 | #904 (#856) | unaudited |

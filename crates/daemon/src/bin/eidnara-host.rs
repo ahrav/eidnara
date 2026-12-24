@@ -187,7 +187,7 @@ fn remediation_for(reason: &'static str) -> Option<&'static str> {
         "local_embeddings_degraded" => Some("inspect_local_embeddings"),
         "not_running" => Some("run_daemon_start"),
         // Mirrors `warn_remediations` in `RELEASE_CONTRACT_JSON`.
-        "kernel_capacity_warn" => Some("inspect_storage"),
+        "kernel_capacity_warn" | KERNEL_COMMIT_REFUSED => Some("inspect_storage"),
         "kernel_lagging" => Some("inspect_kernel_projector"),
         "host_status_unobserved" => Some("inspect_daemon_process"),
         _ => None,
@@ -1055,28 +1055,28 @@ impl Runtime {
         })
     }
 
-    /// Asks `host.status` once with the publication's connection key, as [`Self::shutdown`] authenticates, and reads
-    /// whether the kernel's artifact store has latched; `None` where the connect, the authentication or the call gave
-    /// no usable reply before `deadline`, or where discovery read another daemon's id than `daemon`, the probe's.
-    /// A reply that lacks the member reads as no latch. After the call the client
-    /// closes within [`CLOSE_GRACE`], outside `deadline`. The query writes nothing.
-    fn kernel_latched(&self, publication: &Path, daemon: u128, deadline: Instant) -> Option<bool> {
+    /// Asks `host.status` once, authenticated as [`Self::shutdown`] is, and answers the reply's kernel block; `None` where
+    /// no usable reply came before `deadline`, or discovery read another daemon's id than `daemon`, the probe's. After the
+    /// call the client closes within [`CLOSE_GRACE`], outside `deadline`. The query writes nothing.
+    fn kernel_block(
+        &self,
+        publication: &Path,
+        daemon: u128,
+        deadline: Instant,
+    ) -> Option<serde_json::Value> {
         let path = publication.to_path_buf();
         self.inner.block_on(async move {
             let deadline = tokio::time::Instant::from_std(deadline);
             let judged = |info: &ConnectionInfo| u128::from_be_bytes(info.daemon_id) == daemon;
-            let client = tokio::time::timeout_at(deadline, Client::connect_accepting(&path, judged))
-                .await
-                .ok()?
-                .ok()?;
+            let client =
+                tokio::time::timeout_at(deadline, Client::connect_accepting(&path, judged))
+                    .await
+                    .ok()?
+                    .ok()?;
             let status = tokio::time::timeout_at(deadline, client.host_status()).await;
             let _ = tokio::time::timeout(CLOSE_GRACE, client.close()).await;
             let metrics = status.ok()?.ok()?.metrics;
-            Some(
-                metrics["components"]["context"]["metrics"]["kernel"]
-                    ["artifact_ingestion_fail_closed"]
-                    == serde_json::Value::Bool(true),
-            )
+            Some(metrics["components"]["context"]["metrics"]["kernel"].clone())
         })
     }
 }
@@ -1178,16 +1178,19 @@ fn probe_verdict(observed: &LifecycleProbe) -> (bool, &'static str) {
 
 /// The latched artifact store's reason, failing: the store refuses each new ingest until a restart.
 const KERNEL_INGESTION_FAIL_CLOSED: &str = "kernel_ingestion_fail_closed";
+/// The reason of a kernel store that refused a commit for storage since one landed; not failing: it recovers by itself.
+const KERNEL_COMMIT_REFUSED: &str = "kernel_commit_refused_for_storage";
 /// The reason of a `host.status` query that got no usable reply inside [`STATUS_QUERY_BOUND`]; not failing.
 const HOST_STATUS_UNOBSERVED: &str = "host_status_unobserved";
 
 /// `probe`'s verdict, and where it finds a compatible running daemon, one `host.status` query of it inside
 /// [`STATUS_QUERY_BOUND`]. A latched artifact store fails the result with its own reason and the remedy of a restart;
-/// a query with no usable reply adds a warning and leaves the verdict; a reply with no latch adds nothing. A query
-/// that could not be set up (no publication path, no runtime) reads as one with no usable reply. The query's runtime
-/// is shut down without joining its blocking work, so a discovery read that a stalled filesystem holds past the bound
-/// does not hold the result: the process exits behind its one line. The query dials only the daemon whose publication
-/// the probe judged: where discovery reads a successor's, the query has no usable reply and the verdict stays the probe's.
+/// a refused commit without the latch, or a query with no usable reply, adds a warning and leaves the verdict; any other
+/// reply adds nothing. A query that could not be set up (no publication path, no runtime) reads as one with no usable
+/// reply. The query's runtime is shut down without joining its blocking work, so a discovery read that a stalled
+/// filesystem holds past the bound does not hold the result: the process exits behind its one line. The query dials only
+/// the daemon whose publication the probe judged: where discovery reads a successor's, the query has no usable reply and
+/// the verdict stays the probe's.
 fn cmd_status() -> DaemonResult {
     let (mut result, id) = probed();
     if !result.ok || result.state != "running" {
@@ -1199,18 +1202,21 @@ fn cmd_status() -> DaemonResult {
     let observed = publication_path().ok().and_then(|publication| {
         let id = u128::from_str_radix(&id?, 16).ok()?;
         let runtime = Runtime::for_gateway().ok()?;
-        let latched = runtime.kernel_latched(&publication, id, Instant::now() + STATUS_QUERY_BOUND);
+        let kernel = runtime.kernel_block(&publication, id, Instant::now() + STATUS_QUERY_BOUND);
         runtime.inner.shutdown_background();
-        latched
+        kernel
     });
     let (id, status, reason) = match observed {
-        Some(false) => return result,
-        Some(true) => {
+        Some(kernel) if kernel["artifact_ingestion_fail_closed"] == true => {
             result.ok = false;
             result.reason = KERNEL_INGESTION_FAIL_CLOSED;
             result.remediation = remediation_for(KERNEL_INGESTION_FAIL_CLOSED);
             ("readiness.kernel", "fail", KERNEL_INGESTION_FAIL_CLOSED)
         }
+        Some(kernel) if kernel["commit_refused_for_storage"] == true => {
+            ("readiness.kernel", "warn", KERNEL_COMMIT_REFUSED)
+        }
+        Some(_) => return result,
         None => ("readiness.transport", "warn", HOST_STATUS_UNOBSERVED),
     };
     result.checks.push(Check {
@@ -1607,6 +1613,18 @@ fn generation_identity_matches(
         return Err(("stopped", "native_payload_invalid"));
     }
     if manifest.release_contract_sha256 != release_contract::release_contract_sha256() {
+        return Err(("stopped", "native_payload_invalid"));
+    }
+    // A generation records the production inputs lock its payload was built against, and that lock fixes the
+    // harness closures and the Pi child's runtime switches the payload's executable applies. This launcher starts
+    // only a generation of its own lock; a debug launcher also starts a payload staged without a manifest, which
+    // records the unqualified marker. A launcher built before this check starts what its own rules admit.
+    let unqualified_debug = cfg!(debug_assertions)
+        && manifest.inputs_lock_sha256 == host_runtime::generation::UNQUALIFIED_INPUTS_LOCK_SHA256
+        && manifest.source_payload_manifest_sha256.as_deref() == Some("unqualified-dev-manifest");
+    if !unqualified_debug
+        && manifest.inputs_lock_sha256 != daemon::production_inputs::production_inputs_lock_sha256()
+    {
         return Err(("stopped", "native_payload_invalid"));
     }
     Ok(())
@@ -2068,6 +2086,29 @@ fn cmd_start(
     };
     // A stopped observation starts the requested generation; a running one is authenticated and, when its credential is gone, re-probed so an incumbent that exited between the settle probe and authentication is replaced instead of reported.
     let start_from_stopped = |launcher_envelope: serve::LauncherEnvelope| {
+        // A start without a payload directory resolves the retained generation, with its inputs-lock check, before
+        // the envelope's preparation copies or prunes a harness closure. A payload directory is staged after it.
+        let generation = match payload_dir {
+            Some(_) => SuccessorGeneration::Resolve {
+                payload_dir,
+                payload_manifest_digest,
+                transaction: &_tx,
+            },
+            None => match resolve_generation(None, payload_manifest_digest, None, &_tx) {
+                Ok(resolved) => SuccessorGeneration::Preflighted(resolved),
+                Err((state, reason)) => {
+                    let refused = StartOutcome {
+                        ok: false,
+                        start_committed: false,
+                        state,
+                        reason,
+                        daemon_ver: None,
+                        generation_check: Some(("fail", reason)),
+                    };
+                    return start_outcome_result(command, refused, None);
+                }
+            },
+        };
         let prepared =
             match prepare_launcher_envelope(launcher_envelope, serve::SelectionMode::Fresh) {
                 Ok(prepared) => prepared,
@@ -2075,18 +2116,7 @@ fn cmd_start(
                     return DaemonResult::new(command, false, "stopped", "harness_unavailable");
                 }
             };
-        let outcome = start_phase(
-            &runtime,
-            SuccessorGeneration::Resolve {
-                payload_dir,
-                payload_manifest_digest,
-                transaction: &_tx,
-            },
-            &anchor,
-            outer,
-            prepared,
-            false,
-        );
+        let outcome = start_phase(&runtime, generation, &anchor, outer, prepared, false);
         start_outcome_result(command, outcome, None)
     };
     match observed.state {
@@ -2669,6 +2699,48 @@ mod tests {
     use super::*;
     use sha2::Digest;
 
+    /// A generation's recorded inputs lock must be the launcher's own; a debug launcher also admits the marker of a
+    /// payload staged without a manifest, and only with that payload's source marker.
+    #[test]
+    fn a_generation_of_another_inputs_lock_is_not_this_launchers() {
+        let manifest =
+            |inputs_lock: &str, source: &str| host_runtime::generation::GenerationManifest {
+                schema: 1,
+                target: "linux-x64-gnu".to_owned(),
+                release_contract_sha256: release_contract::release_contract_sha256().to_owned(),
+                inputs_lock_sha256: inputs_lock.to_owned(),
+                source_payload_manifest_sha256: Some(source.to_owned()),
+                files: Vec::new(),
+            };
+        let refused = Err(("stopped", "native_payload_invalid"));
+        let lock = daemon::production_inputs::production_inputs_lock_sha256();
+        let source = "c".repeat(64);
+        assert_eq!(
+            generation_identity_matches(&manifest(lock, &source), "linux-x64-gnu"),
+            Ok(())
+        );
+        assert_eq!(
+            generation_identity_matches(&manifest(&"b".repeat(64), &source), "linux-x64-gnu"),
+            refused
+        );
+        let unqualified = host_runtime::generation::UNQUALIFIED_INPUTS_LOCK_SHA256;
+        assert_eq!(
+            generation_identity_matches(&manifest(unqualified, &source), "linux-x64-gnu"),
+            refused
+        );
+        assert_eq!(
+            generation_identity_matches(
+                &manifest(unqualified, "unqualified-dev-manifest"),
+                "linux-x64-gnu"
+            ),
+            if cfg!(debug_assertions) {
+                Ok(())
+            } else {
+                refused
+            }
+        );
+    }
+
     /// A demand against a running generation reads only the generation's `manifest.json`. It refuses a manifest
     /// whose bytes do not hash to the generation's digest, one that records another source digest or none, and one
     /// with an unknown schema, and it passes a staged file changed or removed after the launch. The full validation
@@ -2994,6 +3066,7 @@ mod tests {
             "local_embeddings_degraded",
             "not_running",
             "kernel_capacity_warn",
+            KERNEL_COMMIT_REFUSED,
             "kernel_lagging",
             "host_status_unobserved",
         ];
