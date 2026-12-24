@@ -611,15 +611,19 @@ impl Run<'_> {
                 {
                     return Err("the binding lists a capability of no source name".into());
                 }
-                if (capabilities.iter())
-                    .any(|c| c.candidates && !c.operations.contains(&Operation::Find))
-                {
+                let offered = listed(&capabilities);
+                let finds = |source: &String| {
+                    offered.contains(&Needed {
+                        source: source.clone(),
+                        operation: Operation::Find,
+                    })
+                };
+                if (capabilities.iter()).any(|c| c.candidates && !finds(&c.source)) {
                     return Err(
                         "the binding lists candidates for a source it serves no Find on".into(),
                     );
                 }
                 state.handles.insert(bind.gateway.clone(), handle);
-                let offered = listed(&capabilities);
                 let grant = (granted, offered.clone());
                 state.grants.insert(bind.gateway.clone(), grant);
                 let taking = capabilities

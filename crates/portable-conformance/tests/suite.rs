@@ -782,6 +782,19 @@ fn a_find_with_candidates_is_answered_exactly_where_a_bind_lists_them_for_its_so
     let denied = r#"{"count": 0, "sources": [{"source": "notes", "outcome": "denied"}]}"#;
     let unbound = find("notes", denied).replace(&bind, r#"{"workspace": {"name": "b"}}"#);
     assert_eq!(alone(&mut honest, &unbound), CaseResult::Pass);
+    // A source listed in several entries is judged by all: Find in one and `candidates` in another take the candidate. A
+    // run that asks Find of the entry that lists `candidates`, or of the source's first or last entry, fails the Bind
+    // answer.
+    fn in_three_entries(_bind: usize) -> Vec<Capability> {
+        let (mut finds, mut takes) = (capability("notes"), capability("notes"));
+        finds.operations = vec![Operation::Find];
+        (takes.operations, takes.candidates) = (vec![Operation::Read], true);
+        vec![capability("memory"), takes.clone(), finds, takes]
+    }
+    assert_eq!(
+        alone(&mut Stub::new(in_three_entries), &find("notes", found)),
+        CaseResult::Pass
+    );
     // A source listed as taking candidates with no Find fails the Bind answer, which passes without the check.
     fn without_find(_bind: usize) -> Vec<Capability> {
         let mut notes = capability("notes");
