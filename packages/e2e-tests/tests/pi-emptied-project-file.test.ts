@@ -1,7 +1,8 @@
-// A Pi session beside a project file that a refused write left at 0 bytes, where every whole version of the file
-// sets memory.enabled to false. The setup follows pi-rust-delivery.test.ts.
+// A Pi session beside the project's own configuration file, whose every whole version sets memory.enabled to false:
+// left at 0 bytes by a refused write, and held aside by a save while the session's first prompt runs. The setup
+// follows pi-rust-delivery.test.ts.
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -56,20 +57,20 @@ type PiHarness = {
 };
 type Open = (options: Record<string, unknown>) => Promise<PiHarness>;
 
+/** The assistant turns of one call of the memory tool with `args`, and the turn that ends behind it. */
+function toolCallTurns(args: Record<string, unknown>) {
+    const call = { type: "toolCall", id: "call-memory", name: "eidnara_memory", arguments: args };
+    return [
+        assistantTurn([call], "toolUse"),
+        assistantTurn([{ type: "text", text: "done" }], "stop"),
+    ];
+}
+
 /** One call of the memory tool in a session of its own; the text of the tool's result. */
 async function memoryTool(open: Open, args: Record<string, unknown>): Promise<string> {
     const setup = await open({ tools: ["eidnara_memory"] });
     try {
-        const call = {
-            type: "toolCall",
-            id: "call-memory",
-            name: "eidnara_memory",
-            arguments: args,
-        };
-        setup.respond([
-            assistantTurn([call], "toolUse"),
-            assistantTurn([{ type: "text", text: "done" }], "stop"),
-        ]);
+        setup.respond(toolCallTurns(args));
         await setup.session.prompt("Use the memory tool.");
         return textOf(setup.session.messages.find((message) => message.role === "toolResult"));
     } finally {
@@ -77,13 +78,28 @@ async function memoryTool(open: Open, args: Record<string, unknown>): Promise<st
     }
 }
 
-/** The project's own file when the session starts, and whether the session's request is to carry project memory. */
+/**
+ * The project's own file when the session starts, whether a save holds it aside while the first prompt runs, and
+ * whether the session's request is to carry project memory.
+ */
 const STATES = [
-    { name: "no file of its own", bytes: null, served: true },
-    { name: "a whole file that sets memory.enabled to false", bytes: OFF, served: false },
+    { name: "no file of its own", bytes: null, aside: false, served: true },
+    {
+        name: "a whole file that sets memory.enabled to false",
+        bytes: OFF,
+        aside: false,
+        served: false,
+    },
     {
         name: "the file left at 0 bytes by a refused write of that document",
         bytes: "",
+        aside: false,
+        served: false,
+    },
+    {
+        name: "that whole file, held aside by a save while the first prompt runs",
+        bytes: OFF,
+        aside: true,
         served: false,
     },
 ] as const;
@@ -152,16 +168,35 @@ describe.skipIf(!(rust.ok && pi.ok))(
                         "automatic",
                     ]);
 
-                    if (state.bytes !== null) {
-                        writeFileSync(join(project, ".eidnara/eidnara.jsonc"), state.bytes);
-                    }
+                    const file = join(project, ".eidnara/eidnara.jsonc");
+                    if (state.bytes !== null) writeFileSync(file, state.bytes);
                     const h = await open({
+                        tools: ["eidnara_memory"],
                         settings: { compaction: { enabled: false, keepRecentTokens: 1 } },
                     });
                     try {
+                        if (state.aside) renameSync(file, `${file}~`);
                         await h.session.prompt("turn one");
+                        if (state.aside) renameSync(`${file}~`, file);
                         const request = JSON.stringify(h.requests.at(-1));
                         expect(request).toContain("turn one");
+                        if (state.aside) {
+                            // The extension read the whole file when it loaded: its own memory tool refuses, in
+                            // this session, so the block below is none of its doing.
+                            const probe = {
+                                action: "create",
+                                content: "a probe",
+                                category: RULE.category,
+                            };
+                            h.respond(toolCallTurns(probe));
+                            await h.session.prompt("Use the memory tool.");
+                            const results = h.session.messages.filter(
+                                (message) => message.role === "toolResult",
+                            );
+                            expect(textOf(results.at(-1))).toContain(
+                                "Memory is disabled by configuration",
+                            );
+                        }
                         expect(
                             [occurrences(request, PROJECT_MEMORY), occurrences(request, RULE.text)],
                             request.slice(0, 900),
