@@ -216,8 +216,12 @@ async fn put(daemon: &Daemon, kind: &str, lineage: &str, summary: &str, rational
 /// `memory_capture` there is found by a word of it and read back byte for byte, whatever its lineage; one that is such
 /// an object is read as its quotation on another lineage and of another source kind too, and counts for the terms of
 /// its quotation alone, so a word of its record does not lift it over a memory of more terms. It rejects a gateway
-/// that goes by the lineage or by the word `memory_capture`, one that reads a JSON list as a record or an object as
-/// the string (the form `serde_json` keeps a raw value in) and one that drops or reshapes a rationale of its own.
+/// that goes by the lineage or by the word `memory_capture`, one that takes a source which begins with that word or
+/// spells it in another case, one that reads a JSON list as a record, an object as the string (the form `serde_json`
+/// keeps a raw value in) or a record with other text behind it as the record, and one that drops or reshapes a
+/// rationale of its own, the white space at its ends included. The record's row is served for a word of its record
+/// beside a word made of the summary's last letters and the quotation's first, and is no result: Find counts across
+/// a line feed for a record as for every other row.
 #[tokio::test]
 async fn a_rationale_that_is_no_record_of_capture_is_found_and_read_as_stored() {
     let daemon = Daemon::start().await;
@@ -252,6 +256,26 @@ async fn a_rationale_that_is_no_record_of_capture_is_found_and_read_as_stored() 
             "harbor",
             r#"{"source": {"$serde_json::private::RawValue": "\"memory_capture\""}, "via": "the harbor", "quote": "Leave at dawn."}"#,
         ),
+        (
+            "memory_capture",
+            "pallets",
+            r#"{"source": "memory_capture_review", "quote": "Stack the pallets."}"#,
+        ),
+        (
+            "memory_capture",
+            "crane",
+            r#"{"source": "Memory_Capture", "quote": "Park the crane."}"#,
+        ),
+        (
+            "memory_capture",
+            "sluice",
+            r#"{"source": "memory_capture", "quote": "Close the sluice."} and a note behind it"#,
+        ),
+        (
+            "eidnara_memory",
+            "night",
+            "  The night shift asks for it.\n",
+        ),
     ];
     let mut written = Vec::new();
     for (lineage, _, rationale) in as_stored {
@@ -268,6 +292,8 @@ async fn a_rationale_that_is_no_record_of_capture_is_found_and_read_as_stored() 
     }
     assert_eq!(found(&gateway, &handle, "kiln").await, [named.as_str()]);
     assert_eq!(found(&gateway, &handle, "duskmarten").await, [""; 0]);
+    let spanning = found(&gateway, &handle, "reasonkeep duskmarten").await;
+    assert_eq!(spanning, [""; 0]);
     let ranked = found(&gateway, &handle, "gantry ships kiln duskmarten").await;
     assert_eq!(ranked, [written[1].as_str(), named.as_str()]);
     let answer = answer(&gateway, &handle, &named).await;
@@ -280,12 +306,18 @@ async fn a_rationale_that_is_no_record_of_capture_is_found_and_read_as_stored() 
 /// other memories, evidence and commits; one whose `quote` is a number; one with a number past a float's range and a
 /// list of 200 levels in members the rule does not read, and an object as its lead; a lead beside a quotation that is
 /// no string; a lead alone;
-/// and one whose texts JSON escapes. Each reads as the strings among its lead and quotation or as the empty string,
+/// one whose texts JSON escapes; one with white space ahead of the object and at the ends of its lead and its
+/// quotation; one whose lead is the empty string; one whose quotation has the 2,048 bytes of a capture's longest
+/// memory; and one that spells a letter of its member `source` and of that member's value as a JSON escape. Each
+/// reads as the strings among its lead and quotation or as the empty string,
 /// no planted word finds a row or stands in an answer, and a word of the summary, of the lead or of the quotation
-/// finds its row, counted once where it stands in both texts and across the two where they hold different words.
+/// finds its row, counted once where it stands in both texts and across the two where they hold different words. A
+/// string is answered byte for byte and whole, and the mark stands ahead of the quotation also where the lead is
+/// the empty string.
 #[tokio::test]
 async fn records_of_earlier_captures_read_as_their_quotation_or_as_nothing() {
     let daemon = Daemon::start().await;
+    let longest = "Seal the crates ".repeat(128);
     let records = [
         (
             "Staging uses port 5151.",
@@ -349,6 +381,30 @@ async fn records_of_earlier_captures_read_as_their_quotation_or_as_nothing() {
             })
             .to_string(),
             "Shipping rules:\nKeep them. [\u{2026}] Never ship \"hotfix\" builds from C:\\temp.",
+        ),
+        (
+            "A fifth note.",
+            concat!(
+                "\n  ",
+                r#"{"source": "memory_capture", "lead": "  Yard rules:\t", "quote": " Stack the pallets.\n"}"#
+            )
+            .to_owned(),
+            "  Yard rules:\t [\u{2026}]  Stack the pallets.\n",
+        ),
+        (
+            "A sixth note.",
+            json!({"source": "memory_capture", "lead": "", "quote": "Lock the shed."}).to_string(),
+            " [\u{2026}] Lock the shed.",
+        ),
+        (
+            "A seventh note.",
+            json!({"source": "memory_capture", "quote": longest}).to_string(),
+            longest.as_str(),
+        ),
+        (
+            "An eighth note.",
+            r#"{"sou\u0072ce": "m\u0065mory_capture", "quote": "Wind the clock."}"#.to_owned(),
+            "Wind the clock.",
         ),
     ];
     let planted = "ambersloe birchtern dunewren elmgrouse fernstoat heathmole iriscrake junipershrew \
