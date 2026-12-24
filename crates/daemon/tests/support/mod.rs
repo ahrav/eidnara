@@ -31,6 +31,8 @@ pub mod projection_gate;
 #[cfg(unix)]
 pub mod publish;
 pub mod query_route;
+#[cfg(target_os = "linux")]
+pub mod stepped_clock;
 #[cfg(unix)]
 pub mod stopped_peer;
 pub mod tls_peer;
