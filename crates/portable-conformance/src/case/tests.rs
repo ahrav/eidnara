@@ -1868,8 +1868,8 @@ fn each_row_has_the_verdict_of_the_rule_on_the_loader_and_on_the_reference_provi
 #[test]
 fn a_superseded_revision_of_memory_beside_a_report_of_current_fails_a_case_that_states_a_count() {
     // The Find states no `sources`, so the report alone tells the copy's revision from one the records hold. In the
-    // second case a memory the copy holds at its latest revision ranks behind the superseded one: a run whose last
-    // result decides passes the fault there.
+    // second case a memory the copy holds at its latest revision ranks behind the superseded one. A run whose last
+    // result alone decides the revision fails that case by the rule of one state, so the exact reason tells it apart.
     let count = |count: usize| find(5, json!({"expect": {"count": count}}));
     let one = steps(&[behind(), correct("kept", 3), count(1)]);
     let two = steps(&[put("other", 1), behind(), correct("kept", 3), count(2)]);
@@ -1878,15 +1878,19 @@ fn a_superseded_revision_of_memory_beside_a_report_of_current_fails_a_case_that_
         let mut provider = Reference::new();
         provider.miscalls_copy = miscalls_copy;
         let report = crate::suite::run(&mut provider, std::slice::from_ref(&case), "t");
-        report.cases[0].result.clone()
+        let Some((FindBody::Found { results, .. }, pairs)) = provider.answers.last() else {
+            panic!("the case's Find is answered");
+        };
+        let latest = results.iter().map(|r| pairs[&r.key].1 == r.revision);
+        (report.cases[0].result.clone(), latest.collect::<Vec<_>>())
     };
-    for (steps, step) in [(one, 5), (two, 6)] {
-        assert_eq!(run(&steps, false), CaseResult::Pass);
+    for (steps, step, latest) in [(one, 5, vec![false]), (two, 6, vec![false, true])] {
+        assert_eq!(run(&steps, false), (CaseResult::Pass, latest.clone()));
         let failed = CaseResult::Fail {
             step: Some(step),
             reason: "a result of memory names a revision its memory never held, or one it no longer holds in its records or in the copy of memory the Find may read".into(),
         };
-        assert_eq!(run(&steps, true), failed);
+        assert_eq!(run(&steps, true), (failed, latest));
     }
     // The fault stays silent where the copy's result is unchanged, though a later memory shares its lineage.
     let mut late = put("late", 1);
@@ -1898,7 +1902,10 @@ fn a_superseded_revision_of_memory_beside_a_report_of_current_fails_a_case_that_
         find(5, json!({"expect": {"count": 1, "sources": stale}})),
     ]);
     for miscalls_copy in [false, true] {
-        assert_eq!(run(&unchanged, miscalls_copy), CaseResult::Pass);
+        assert_eq!(
+            run(&unchanged, miscalls_copy),
+            (CaseResult::Pass, vec![true])
+        );
     }
 }
 

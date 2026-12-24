@@ -163,6 +163,8 @@ pub enum Fault {
     ResultsAtPut,
     /// `ResultsAtPut` for the row of the first put alone.
     FirstAtPut,
+    /// `ResultsAtPut` on `memory` alone.
+    MemoryAtPut,
     /// `ResultsAtPut`, with the lag of the source behind on every other scanned source's report in place of its own.
     LagElsewhere,
 }
@@ -882,6 +884,10 @@ impl Stub {
         limit: usize,
         ranked: &mut Vec<(usize, usize, FindResult)>,
     ) -> Coverage {
+        if terms.is_empty() {
+            let freshness = Freshness::Current;
+            return Coverage::Complete { freshness };
+        }
         let behind = self.behind.as_deref();
         let stale = match self.fault {
             Some(Fault::CurrentWhenBehind) => false,
@@ -893,9 +899,6 @@ impl Stub {
         } else {
             Freshness::Current
         };
-        if terms.is_empty() {
-            return Coverage::Complete { freshness };
-        }
         if self.unavailable && self.is(Fault::CompleteWhenLost) {
             return Coverage::Complete { freshness };
         }
@@ -903,7 +906,6 @@ impl Stub {
             return Coverage::Unavailable;
         }
         let leaky = self.is(Fault::Leaky) || self.is(Fault::LeakyAhead);
-        let ahead = self.is(Fault::ResultsAhead) || self.is(Fault::LeakyAhead);
         let mut visible: Vec<(usize, &Row)> = self
             .rows
             .iter()
@@ -940,13 +942,12 @@ impl Stub {
                 let result = FindResult {
                     source: source.into(),
                     key: row.key.clone(),
-                    revision: if self.is(Fault::ResultsAtPut)
-                        || self.is(Fault::LagElsewhere)
-                        || self.is(Fault::FirstAtPut) && number == 0
-                    {
-                        row.put_revision
-                    } else {
-                        row.revision + u64::from(ahead)
+                    revision: match self.fault {
+                        Some(Fault::ResultsAtPut | Fault::LagElsewhere) => row.put_revision,
+                        Some(Fault::FirstAtPut) if number == 0 => row.put_revision,
+                        Some(Fault::MemoryAtPut) if source == "memory" => row.put_revision,
+                        Some(Fault::ResultsAhead | Fault::LeakyAhead) => row.revision + 1,
+                        _ => row.revision,
                     },
                     label: self.label(row),
                 };
