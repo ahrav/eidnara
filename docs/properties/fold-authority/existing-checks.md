@@ -265,14 +265,42 @@ warning.
 
 Rows located with `git grep` at `07ea883b5`, the head of #1071. Each row ran
 green in the recorded run of the PR it names (see `catalog.md`, "Update for
-#1060").
+#1060"). The KD-E05 rows are located at the head of the change that adds
+KD-E05, and ran green in that head's gate. A row marked
+historical names a witness at `07ea883b5`, and the folding row gives both
+locations.
 
 | Check | Location | Records | Recorded run | Status |
 | --- | --- | --- | --- | --- |
 | `a_native_pi_pass_serves_m0_m1_then_every_row_and_starts_no_summarizer` | `crates/daemon/src/pi_native_serving_tests.rs:652` | FA-E01 (output clause), FA-N05 (96 percent), FA-N06 | #1068 (#1061) | unaudited |
 | `the_same_pi_windows_differ_by_binding_alone` | `crates/daemon/src/pi_native_serving_tests.rs:710` | FA-E01, FA-N05 (Eidnara control) | #1068 (#1061) | unaudited |
 | `a_repeated_native_pi_window_reconstructs_identical_rows` | `crates/daemon/src/pi_native_serving_tests.rs:778` | KD-E01, FA-N06 | #1068 (#1061) | unaudited |
-| `a_canonical_memory_write_rerenders_native_pi_m0_as_hard` | `crates/daemon/src/pi_native_serving_tests.rs:843` | KD-E02, FA-N06 | #1068 (#1061) | unaudited |
+| `a_canonical_memory_write_rerenders_native_pi_m0_as_hard` | `crates/daemon/src/pi_native_serving_tests.rs:843` | KD-E02 (historical), FA-N06 | #1068 (#1061) | unaudited |
+| `a_canonical_memory_write_keeps_native_pi_m0_and_a_retirement_or_hide_rebuilds_it` | `crates/daemon/src/pi_native_serving_tests.rs:868` | KD-E05, FA-N06 | #1565 | unaudited |
+| `a_fact_withdrawn_from_its_row_and_still_quoted_rebuilds_native_pi_m0_once` | `crates/daemon/src/pi_native_serving_tests.rs:1450` | KD-E05 (a quoted report withdrawn from its row) | KD-E05's change | unaudited |
+| `a_daemon_restart_keeps_native_pi_m0_while_the_reopened_kernel_shows_its_facts` | `crates/daemon/src/pi_native_serving_tests.rs:1600` | KD-E05 (restart) | KD-E05's change | unaudited |
+| `a_newer_use_of_a_listed_file_keeps_native_pi_m0_and_its_removal_rebuilds_it` | `crates/daemon/src/pi_native_serving_tests.rs:1692` | KD-E05 (a file by its path) | KD-E05's change | unaudited |
+| `a_restore_between_the_component_reads_of_a_memory_read_withholds_it` | `crates/daemon/src/pi_native_serving_tests.rs:1723` | KD-E05 (the read's restore fence) | KD-E05's change | unaudited |
+| `adjacent_paths_the_redactor_rewrites_go_through_the_store_and_keep_native_pi_m0` | `crates/daemon/src/pi_native_serving_tests.rs:1778` | KD-E05 (digests through the store) | KD-E05's change | unaudited |
+| `a_ninth_file_keeps_native_pi_m0_and_the_displaced_files_removal_rebuilds_it` | `crates/daemon/src/pi_native_serving_tests.rs:1808` | KD-E05 (eligible files past the eight lines) | KD-E05's change | unaudited |
+| `a_restore_that_changes_a_statements_text_or_lead_mark_alone_rebuilds_native_pi_m0` | `crates/daemon/src/pi_native_serving_tests.rs:1866` | KD-E05 (line digest, same-statement control) | KD-E05's change | unaudited |
+| `another_sessions_first_file_use_dates_a_held_statement_and_keeps_native_pi_m0` | `crates/daemon/src/pi_native_serving_tests.rs:1914` | KD-E05 (a statement's minute outside the proof) | KD-E05's change | unaudited |
+| `a_statement_that_ends_in_a_minute_of_its_own_keeps_native_pi_m0_dated_and_undated` | `crates/daemon/src/pi_native_serving_tests.rs:1943` | KD-E05 (each trailing minute outside the proof) | KD-E05's change | unaudited |
+| `a_restore_that_changes_only_a_quoted_reports_text_rebuilds_native_pi_m0_once` | `crates/daemon/src/pi_native_serving_tests.rs:2009` | KD-E05 (a quoted report's text in the line) | KD-E05's change | unaudited |
+| `a_read_whose_row_cap_leaves_out_a_held_fact_rebuilds_native_pi_m0_once` | `crates/daemon/src/pi_native_serving_tests.rs:2066` | KD-E05 (a fact the read's caps leave out) | KD-E05's change | unaudited |
+| `a_listed_file_keeps_native_pi_m0_at_rank_32_and_rebuilds_it_at_rank_33` | `crates/daemon/src/pi_native_serving_tests.rs:2110` | KD-E05 (the 32 paths the read checks) | KD-E05's change | unaudited |
+| `a_disable_or_a_withdrawn_inventory_rebuilds_m0` | `crates/daemon/src/transform/memory_epoch.rs:193` | KD-E05 (a disable, a line the read does not show) | KD-E05's change | unaudited |
+| `every_pass_checks_its_own_read_whether_or_not_the_block_or_the_tip_moved` | `crates/daemon/src/transform/memory_epoch.rs:244` | KD-E05 (every pass checks its read) | KD-E05's change | unaudited |
+| `an_m0_with_no_readable_inventory_rebuilds_at_the_next_pass` | `crates/daemon/src/transform/memory_epoch.rs:262` | KD-E05 (Pi, OpenCode, Claude Code and `owned-llmrunner`) | KD-E05's change | unaudited |
+| `an_oversized_inventory_holds_no_epoch_and_rebuilds_no_steady_pass` | `crates/daemon/src/transform/memory_epoch.rs:301` | KD-E05 (an oversized inventory) | KD-E05's change | unaudited |
+| `another_project_takes_the_hard_and_a_restart_or_a_restore_that_shows_m0_holds` | `crates/daemon/src/transform/memory_epoch.rs:315` | KD-E05 (a project move, a restart, a restore) | KD-E05's change | unaudited |
+| `a_stored_inventory_reads_back_as_written_and_an_oversized_one_is_marked` | `crates/daemon/src/transform/memory_epoch.rs:345` | KD-E05 (the stored form) | KD-E05's change | unaudited |
+| `an_inventory_that_would_pass_the_lineage_copy_limit_is_stored_oversized` | `crates/daemon/src/transform/memory_epoch.rs:374` | KD-E05 (the oversized form on Claude Code) | KD-E05's change | unaudited |
+| `a_session_of_another_profile_with_no_readable_inventory_serves_the_roots_it_moves_to` | `crates/daemon/src/transform/memory_epoch.rs:593` | KD-E05 (Claude Code and `owned-llmrunner`, injection on and off) | KD-E05's change | unaudited |
+| `a_sequence_past_its_rows_commit_stays_unknown_after_a_later_commit_takes_it` | `crates/daemon/src/canonical_memory.rs:2270` | KD-E05 (a line's days and minute stay) | KD-E05's change | unaudited |
+| `the_inventory_holds_the_rendered_facts_only` | `crates/daemon/src/canonical_memory.rs:3720` | KD-E05 (the inventory) | KD-E05's change | unaudited |
+| `a_read_shows_each_line_it_hands_the_trim_by_its_digest` | `crates/daemon/src/canonical_memory.rs:3786` | KD-E05 (what a read shows) | KD-E05's change | unaudited |
+| `a_work_row_is_listed_and_shown_and_a_changed_document_is_neither` | `crates/daemon/src/canonical_memory.rs:3876` | KD-E05 (a work row; a `CHANGED_DOCS` line) | KD-E05's change | unaudited |
 | "serves m0, m1, then every Pi message on each context event under %s" | `packages/pi-plugin/src/transform/pi-delivery.test.ts:184` | KD-P01, KD-P03, KD-E04, KD-P10 | #1069 (#1062) | unaudited |
 | "carries the same pass fields for sessions the daemon binds differently" | `packages/pi-plugin/src/transform/pi-delivery.test.ts:236` | KD-P02, KD-P03, KD-E04 | #1069 (#1062) | unaudited |
 | "evicts and strips assistant tags in a compaction-on process" | `packages/pi-plugin/src/transform/pi-delivery.test.ts:280` | KD-P04 (control) | #1069 (#1062) | unaudited |
@@ -295,7 +323,8 @@ green in the recorded run of the PR it names (see `catalog.md`, "Update for
 | "declines a candidate over the invocation budget and leaves the host array unchanged" | `packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts:1461` | KD-P07 | #1070 (#1063) | unaudited |
 | "publishes the retained output and the new tail when a later native pass declines" | `packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts:1496` | KD-P07 (OQ-2 option a) | #1070 (#1063) | unaudited |
 | "sends the same pass fields under either authority" | `packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts:1524` | KD-P02 | #1070 (#1063) | unaudited |
-| "serves stored project memory once per request across turns and a Pi compaction" | `packages/e2e-tests/tests/pi-rust-delivery.test.ts:109` | KD-P11, KD-P12, KD-P10, KD-E02 | #1071 (#1064) | unaudited |
+| "serves stored project memory once per request across turns and a Pi compaction" | `packages/e2e-tests/tests/pi-rust-delivery.test.ts:109` | KD-P11, KD-P12, KD-P10, KD-E02 (historical) | #1071 (#1064) | unaudited |
+| "serves stored project memory once per request across turns and a Pi compaction" | `packages/e2e-tests/tests/pi-rust-delivery.test.ts:109` | KD-E05 (the mid-session memory absent from m0 on turns three and four) | KD-E05's change | unaudited |
 | "serves stored project memory once per request over three turns" | `packages/e2e-tests/tests/rust-native-delivery.test.ts:13` | KD-P11, KD-P12 | #1071 (#1064) | unaudited |
 | "loads the built extension, completes one mock turn, and leaves no storage file" | `packages/e2e-tests/tests/pi-smoke.test.ts:58` | KD-P11 | #1071 (#1064) | unaudited |
 | "registers the full runtime when the subagent guard is absent" | `packages/pi-plugin/src/index-env-guard.test.ts:54` | KD-P01 | #1069 (#1062) | unaudited |
@@ -309,8 +338,8 @@ green in the recorded run of the PR it names (see `catalog.md`, "Update for
 | "lets native compaction proceed in compaction-off mode" | `packages/pi-plugin/src/index.test.ts:97` | KD-P04 (`session_before_compact` answers `undefined`) | #1069 (#1062) | unaudited |
 | `untouched_golden_rows_replay_by_pointer_and_edits_re_encode` | `crates/daemon/src/codec/pi.rs:2422` | FA-E01 (kept-row identity at the codec seam) | #1068 (#1061) | unaudited |
 | `identical_pi_passes_re_encode_identical_rows` | `crates/daemon/src/pi_native_serving_tests.rs:241` | KD-E01 (folding binding counterpart) | #1068 (#1061) | unaudited |
-| `project_memory_revision_change_requests_a_hard_fold` | `crates/daemon/src/transform.rs:13958` | KD-E02 (folding counterpart) | #1068 (#1061) | unaudited |
-| `a_project_memory_revision_is_a_hard_member_too` | `crates/daemon/src/transform/must_not_wait.rs:280` | KD-E02 (folding counterpart) | #1068 (#1061) | unaudited |
+| `project_memory_revision_change_requests_a_hard_fold` | `crates/daemon/src/transform.rs:13958` at `07ea883b5`; `crates/daemon/src/transform.rs:14574` for KD-E05 | KD-E02 (folding counterpart, historical), KD-E05 (folding counterpart) | #1068 (#1061) | unaudited |
+| `a_project_memory_revision_is_a_hard_member_too` | `crates/daemon/src/transform/must_not_wait.rs:280` | KD-E02 (folding counterpart, historical), KD-E05 (folding counterpart) | #1068 (#1061) | unaudited |
 
 Quiet areas after #1060: no end-to-end arm runs a native session above half
 the cap (KD-E03's invalidation rests on the adapter harnesses); no response

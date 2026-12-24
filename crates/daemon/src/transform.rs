@@ -10,9 +10,7 @@
 //! Synthetic items are stripped before boundary detection.
 //! The `eidnara_*` ID namespace is reserved so synthetic blocks cannot masquerade as the real boundary.
 
-use crate::canonical_memory::{
-    CanonicalMemory, CanonicalMemoryRead, InventoryCheck, InventoryReads, MemoryInventory,
-};
+use crate::canonical_memory::{CanonicalMemory, CanonicalMemoryRead, MemoryInventory};
 use crate::config::{
     CacheTtlProvenance, DEFAULT_AUTO_SEARCH_MIN_PROMPT_CHARS, DEFAULT_AUTO_SEARCH_SCORE_THRESHOLD,
 };
@@ -602,10 +600,6 @@ pub struct ProducerContext<'a> {
     /// The canonical digest of the project the pass composes for. An m0 inventory frozen for
     /// another project takes the HARD.
     pub memory_project: &'a str,
-    /// Checks every fact, quoted contest and file line of an m0 inventory against the kernel at
-    /// the given commits and history.
-    pub memory_inventory_served:
-        &'a (dyn Fn(&MemoryInventory, InventoryReads) -> InventoryCheck + Sync),
     /// Route binding freezes the smart-drop selector gate.
     pub smart_drops: bool,
     /// The host-side idle predicate uses this effective cache TTL.
@@ -700,16 +694,14 @@ enum EpochHold {
     /// The pass's read is withheld and m0 holds no kernel memory: no change, and m0 and the
     /// observed revision stay.
     Withheld,
-    /// The block's revision moved, or a state-sync epoch arrived, or a read newer than m0's
-    /// freeze was checked, and every fact, quoted contest and file line of m0's inventory is
-    /// still served: m0 stays as rendered.
+    /// The pass's own read shows every line of m0's inventory: m0 stays as rendered.
     Held,
 }
 
-/// The hold an epoch or an inventory check takes on an additive Pi or OpenCode pass; `None`
-/// sends it to its HARD: no inventory, an inventory of another project or an oversized one,
-/// memory no longer injected, an available read after an m0 frozen from no canonical read, or a
-/// check that failed or found an item withdrawn.
+/// The hold an epoch or the per-pass inventory check takes on an additive Pi or OpenCode pass;
+/// `None` sends it to its HARD: no inventory, an inventory of another project or an oversized
+/// one, memory no longer injected, an available read after an m0 frozen from no canonical read,
+/// or a read that does not show every line the inventory records.
 fn memory_epoch_hold(
     meta: &ModuleMeta,
     ctx: &ProducerContext<'_>,
@@ -727,12 +719,7 @@ fn memory_epoch_hold(
     ) {
         return None;
     }
-    let reads = InventoryReads {
-        read: read.known_as_of(),
-        history: read.history(),
-    };
-    ((ctx.memory_inventory_served)(inventory, reads) == InventoryCheck::Served)
-        .then_some(EpochHold::Held)
+    read.shows(inventory).then_some(EpochHold::Held)
 }
 
 /// Whether turning memory off owes a HARD that rebuilds m0 without its memory blocks: on the
@@ -754,15 +741,14 @@ fn m0_inventory(core: &CoreState) -> Option<MemoryInventory> {
     serde_json::from_str(&unit.frozen_payload).ok()
 }
 
-/// The m0 inventory unit an additive HARD freezes: the pass's project, its read's history, and
-/// what that read's block serves, or the oversized form past [`MAX_M0_INVENTORY_BYTES`].
+/// The m0 inventory unit an additive HARD freezes: the pass's project and what that read's block
+/// serves, or the oversized form past [`MAX_M0_INVENTORY_BYTES`].
 fn m0_inventory_unit(ctx: &ProducerContext<'_>) -> FrozenUnit {
-    let (mut inventory, history) = match ctx.injected_memory() {
-        Some(CanonicalMemoryRead::Available(read)) => (read.inventory().clone(), read.history()),
-        _ => (MemoryInventory::default(), 0),
+    let mut inventory = match ctx.injected_memory() {
+        Some(CanonicalMemoryRead::Available(read)) => read.inventory().clone(),
+        _ => MemoryInventory::default(),
     };
     inventory.project = ctx.memory_project.to_owned();
-    inventory.history = history;
     inventory_unit(&inventory)
 }
 
@@ -773,7 +759,7 @@ fn inventory_unit(inventory: &MemoryInventory) -> FrozenUnit {
         .ok()
         .filter(|payload| payload.len() <= MAX_M0_INVENTORY_BYTES);
     let payload = listed.unwrap_or_else(|| {
-        let oversized = MemoryInventory::oversized(inventory.project.clone(), inventory.history);
+        let oversized = MemoryInventory::oversized(inventory.project.clone());
         serde_json::to_string(&oversized).unwrap_or_default()
     });
     FrozenUnit {
@@ -805,7 +791,7 @@ fn bound_core_with_inventory(core: &mut CoreState) {
     if !inventory.holds_memory() {
         return;
     }
-    let oversized = MemoryInventory::oversized(inventory.project, inventory.history);
+    let oversized = MemoryInventory::oversized(inventory.project);
     if let Ok(payload) = serde_json::to_string(&oversized) {
         unit.frozen_payload = payload;
     }
@@ -3181,40 +3167,28 @@ fn apply_additive_only(
             .as_ref()
             .is_some_and(|inventory| inventory.project != ctx.memory_project);
     let memory_disable_due = memory_disable_due(&loaded.meta, ctx);
-    let frozen_as_of = match &loaded.meta.project_memory {
-        Some(ProjectMemoryComposition::Canonical { known_as_of, .. }) => Some(*known_as_of),
-        _ => None,
-    };
-    let available_read = match ctx.injected_memory() {
-        Some(CanonicalMemoryRead::Available(read)) => Some(read),
-        _ => None,
-    };
-    // A Pi or OpenCode m0 is held only on proof: an m0 with no readable inventory, one that holds
-    // kernel memory under a withheld read, and one read from another kernel history or past a
-    // rewound tip rebuild at this pass.
-    let unproven_m0 = native
-        && loaded.meta.initialized
-        && match &inventory {
-            None => true,
-            Some(inventory) => {
-                (read_withheld && inventory.holds_memory())
-                    || frozen_as_of
-                        .zip(available_read)
-                        .is_some_and(|(frozen, read)| {
-                            read.history() != inventory.history || read.known_as_of() < frozen
-                        })
-            }
-        };
+    // An m0 with no readable inventory rebuilds at this pass on every profile, so the HARD
+    // records the project the move check reads. A Pi or OpenCode m0 is held only on proof, so one
+    // that holds kernel memory under a withheld read rebuilds too.
+    let unproven_m0 = loaded.meta.initialized
+        && inventory
+            .as_ref()
+            .is_none_or(|inventory| native && read_withheld && inventory.holds_memory());
     let epoch_due = external_revision_changed || project_memory_epoch_hard_due;
-    // Every Pi or OpenCode pass whose read is newer than m0's freeze checks the inventory, so a
-    // fact m0 holds that a later block leaves out still takes its HARD when it is withdrawn.
+    // Every Pi or OpenCode pass checks the inventory against its own read, so a fact m0 holds that
+    // a later block leaves out still takes its HARD when the read no longer shows it.
     let inventory_check_due = native
         && inventory
             .as_ref()
             .is_some_and(|inventory| !inventory.oversized)
-        && frozen_as_of
-            .zip(available_read)
-            .is_some_and(|(frozen, read)| read.known_as_of() > frozen);
+        && matches!(
+            loaded.meta.project_memory,
+            Some(ProjectMemoryComposition::Canonical { .. })
+        )
+        && matches!(
+            ctx.injected_memory(),
+            Some(CanonicalMemoryRead::Available(_))
+        );
     let epoch_hold = if native && (epoch_due || inventory_check_due) && !unproven_m0 {
         memory_epoch_hold(&loaded.meta, ctx, inventory.as_ref())
     } else {
@@ -14303,14 +14277,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// A kernel that still serves every fact of any m0 inventory.
-    pub(crate) fn inventory_served(
-        _inventory: &MemoryInventory,
-        _reads: InventoryReads,
-    ) -> InventoryCheck {
-        InventoryCheck::Served
-    }
-
     /// The project digest of the producer context [`pctx`] builds.
     pub(crate) const PROJECT_DIGEST: &str = "test-project-digest";
 
@@ -14336,7 +14302,6 @@ pub(crate) mod tests {
             fold_authority: FoldAuthorityIntent::default(),
             sibling_fence: &fold_authority::NoSiblings,
             memory_project: PROJECT_DIGEST,
-            memory_inventory_served: &inventory_served,
             smart_drops: false,
             cache_ttl: "5m".to_string(),
             cache_ttl_provenance: CacheTtlProvenance::Default,
@@ -14369,14 +14334,10 @@ pub(crate) mod tests {
                 content: content.to_string(),
             })
             .collect();
-        // The read renders each row as a fact served at source revision 1.
-        let inventory = MemoryInventory {
-            facts: rows.iter().map(|row| (row.object_id.clone(), 1)).collect(),
-            ..MemoryInventory::default()
-        };
+        // The read hands the trim these rows alone, and its block renders each of them.
         Some(CanonicalMemoryRead::Available(
             crate::canonical_memory::CanonicalMemorySnapshot::new(known_as_of, false, rows)
-                .with_inventory(inventory),
+                .showing_its_rows(),
         ))
     }
 

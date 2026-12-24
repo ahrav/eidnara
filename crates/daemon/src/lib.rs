@@ -10200,12 +10200,6 @@ impl HandlerCore {
                 provenance: config::CacheTtlProvenance::Default,
             },
         );
-        let (kernel, project) = (&self.kernel, &binding.kernel_project);
-        let memory_inventory_served =
-            |inventory: &canonical_memory::MemoryInventory,
-             reads: canonical_memory::InventoryReads| {
-                canonical_memory::inventory_served(kernel, project, inventory, reads)
-            };
         let producer_ctx = transform::ProducerContext {
             project_memory: project_memory.clone(),
             project_path,
@@ -10234,7 +10228,6 @@ impl HandlerCore {
                 bind_seq: fold_authority.bind_seq,
             },
             memory_project: binding.kernel_project.digest(),
-            memory_inventory_served: &memory_inventory_served,
             smart_drops: binding.config.smart_drops,
             // Claude Code omits the value, so the host resolves the request model and records whether lookup matched.
             cache_ttl: resolved_cache_ttl.value,
@@ -46879,7 +46872,6 @@ mod tests {
                 fold_authority: FoldAuthorityIntent::default(),
                 sibling_fence: &fold_authority::NoSiblings,
                 memory_project: transform::tests::PROJECT_DIGEST,
-                memory_inventory_served: &transform::tests::inventory_served,
                 smart_drops: false,
                 cache_ttl: "5m".to_string(),
                 cache_ttl_provenance: config::CacheTtlProvenance::Default,
