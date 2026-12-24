@@ -255,7 +255,8 @@ fn example(name: &str) -> PathBuf {
 
 /// Runs the reference client against the gateway of `eidnara-host` under `data_root` and returns its exit code,
 /// the JSON lines it printed, the plain lines on standard error, and the event and the outcome, empty where there is
-/// none, of each JSON line there, which the gateway's log writes.
+/// none, of each JSON line there, which the gateway's log writes. Standard error holds neither the workspace, the query
+/// nor the handle (I5); `portable_gateway/process.rs` holds the gateway's log to the memory's text and key as well.
 fn run_client(
     client: &Path,
     data_root: &Path,
@@ -269,10 +270,14 @@ fn run_client(
         .output()
         .expect("the reference client runs");
     let printed = String::from_utf8(output.stdout).expect("UTF-8 output");
-    let lines = (printed.lines())
+    let lines: Vec<Value> = (printed.lines())
         .map(|line| serde_json::from_str(line).expect("each line is JSON"))
         .collect();
     let logged = String::from_utf8(output.stderr).expect("UTF-8 log");
+    let handle = lines.first().and_then(|bound| bound["handle"].as_str());
+    for value in [workspace, query].into_iter().chain(handle) {
+        assert!(!logged.contains(value), "{value} in {logged}");
+    }
     let said = (logged.lines())
         .filter(|line| !line.starts_with('{'))
         .map(str::to_owned)
@@ -426,18 +431,29 @@ read -r l"#
         4,
         "{output:?}"
     );
+    // That gateway exits at the end of its input, and the client with it: five more runs end inside 5 s, where a
+    // client that stays its 2 s out behind a complete round trip takes 10 s.
+    let (began, again) = (Instant::now(), [workspace, "lantern", "sh", "-c", &changed]);
+    for _ in 0..5 {
+        (Command::new(&client).args(again).output()).expect("the reference client runs");
+    }
+    assert!(began.elapsed().as_secs() < 5, "{:?}", began.elapsed());
     // A Read whose content holds a scope word of a later build is content all the same: the client says on standard
     // error, in its fixed sentence, that it cannot encode the answer, in place of the Read's line, and ends the
-    // round trip at 0. This gateway stays past the end of its input, so the client kills it: the status stays 0.
+    // round trip at 0. This gateway stays past the end of its input and holds the test's standard error, so the client
+    // kills it at its 2 s behind a complete round trip too: left alone it holds this run for its 60 s. The status stays 0.
     let later = format!(
         r#"{bound}
 read -r l; echo '{{"request_id":"c3","outcome":"content","revision":5,"content":{{"category":"FACT","summary":"s","rationale":""}},"provenance":{{"source_kind":"assistant","lineage":"l","scope":"a_scope_of_a_later_build"}}}}'
 exec sleep 60"#
     );
+    let began = Instant::now();
     let output = Command::new(&client)
         .args([workspace, "lantern", "sh", "-c", &later])
         .output()
         .expect("the reference client runs");
+    let took = began.elapsed();
+    assert!((2..10).contains(&took.as_secs()), "{took:?}");
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert_eq!(
         String::from_utf8_lossy(&output.stdout).lines().count(),
@@ -584,30 +600,34 @@ read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l
 /// root where no daemon runs, in each of 40 runs. A client that kills its gateway behind that answer loses the second
 /// line in nearly every run, and the first in a share of them. The gateway's own exit, which gives the writer of its log
 /// 100 ms, can lose them too. A data root the gateway cannot use would answer the same Bind alike, so `status` reads this
-/// one as `stopped` first.
+/// one as `stopped` first. The client exits once its gateway has: one that stays its 2 s out takes 80 s over the runs.
 #[test]
 fn the_reference_clients_gateway_logs_a_refused_bind_and_the_end_of_its_input() {
     let client = example("reference_client");
     let build = Build::new();
     assert_eq!(build.state(), "stopped", "the data root is accepted");
+    let began = Instant::now();
     for run in 1..=40 {
-        let (code, lines, said, log) = run_client(&client, &build.data_root(), "ws", "lantern");
+        let (code, lines, said, log) =
+            run_client(&client, &build.data_root(), "ws-no-daemon", "lantern");
         assert_eq!(code, 1, "run {run}: {lines:?}");
         assert!(said.is_empty(), "run {run}: {said:?}");
         let logged = [["answered", "daemon_unreachable"], ["input_ended", ""]];
         assert_eq!(log, logged, "run {run}");
     }
+    assert!(began.elapsed().as_secs() < 40, "{:?}", began.elapsed());
 }
 
 /// Behind a gateway that refuses its Bind and stays past the end of its input, the reference client reports the
 /// refusal, gives the gateway its 2 s, exits with 1 inside 10 s, and the gateway is gone. A client that waits for its
 /// gateway with no bound stays for the 60 s this one sleeps, and one that kills it sooner exits ahead of the 2 s. The
-/// gateway holds none of the test's pipes, so one left behind is met by the check of its process.
+/// gateway holds none of the test's pipes, so one left behind is met by the check of its process. Left alive for 4 s
+/// behind its answer, it writes a second file: a client whose bound is 5 s fails by that file.
 #[test]
 fn the_reference_client_ends_a_gateway_that_stays_past_the_end_of_its_input() {
     let client = example("reference_client");
     let recorded = Recorded::new();
-    let stays = r#"echo $$ > "$0"; read -r l; echo '{"request_id":"c1","refusal":"daemon_unreachable"}'; exec sleep 60 2>/dev/null"#;
+    let stays = r#"echo $$ > "$0"; exec 2>/dev/null; read -r l; echo '{"request_id":"c1","refusal":"daemon_unreachable"}'; sleep 4; echo late > "$0.late"; exec sleep 60"#;
     let began = Instant::now();
     let output = Command::new(client)
         .args(["ws", "lantern", "sh", "-c", stays])
@@ -623,6 +643,8 @@ fn the_reference_client_ends_a_gateway_that_stays_past_the_end_of_its_input() {
     println!("the client exited after {:.2} s", took.as_secs_f64());
     assert!((2..10).contains(&took.as_secs()), "{took:?}");
     recorded.exited();
+    let late = recorded.scratch.path().join("data/pid.late");
+    assert!(!late.exists(), "the gateway stayed 4 s");
 }
 
 /// A case of one workspace `a` with `steps` behind its statement, which a gateway `g` binds for Find and Read.
