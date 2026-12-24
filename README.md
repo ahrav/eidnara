@@ -217,6 +217,12 @@ profile, joins it with the product on, and that harness's daemon-side model call
 stopped and a session of that harness starts it. A session with other API keys or another AWS profile is refused
 with `harness_unavailable` and runs with the product off until the daemon is stopped.
 
+The daemon crate's test target `portable_isolation` runs six isolation cases against the gateway and a daemon (two
+users, two overlapping teams, two organizations, a shared project, a revoked membership and identical names), with
+each answer that is not yet isolation's held in a
+[registry](crates/daemon/tests/portable_isolation/findings.tsv):
+`cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation --success-output final`.
+
 What a fresh install does:
 
 - Memory is on. A later session can receive a statement once background capture has saved it, if its block

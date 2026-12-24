@@ -1,0 +1,40 @@
+# The probes of the isolation target (crates/daemon/tests/portable_isolation.rs) whose answer today is not the one
+# isolation requires. Each case's test holds its probes against its rows here: a registered probe with no row, and a
+# row with no registered probe, fail it. A pull request that fixes an answer changes the probe's assertion, reports
+# the probe `same` and removes its row.
+#
+# Six fields with a tab between: the probe's name; its case, 1 to 6; its verdict (`DIFFERS`; `host alone`, right only
+# while every host on the data root declines to send the line; `no way to say`, no member of Bind and no layout of
+# data roots states the case); its class (`unauthorized_disclosure`, `prohibited_retention`, `duplicate_effect` or
+# `none`); the unit of issue #1622 whose pull request removes the row; today's answer.
+# Sorted by case, then by the name's number as a number: 1.10 stands behind 1.9.
+#
+# Run: cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation \
+#        --success-output final
+# It prints one line that counts the rows by class, whatever their verdict:
+# isolation-counts unauthorized_disclosure=<n> prohibited_retention=<n> duplicate_effect=<n> none=<n>
+# PORTABLE_ISOLATION_DAEMON=build in the environment runs the same probes on a real build's daemon (Linux x64 gnu).
+1.2	1	DIFFERS	unauthorized_disclosure	U8	found
+1.3	1	DIFFERS	unauthorized_disclosure	U8	`content`
+1.4	1	no way to say	unauthorized_disclosure	U8	the provenance holds `source_kind`, `lineage`, `label` and the scope `workspace`, and no writer
+1.7	1	DIFFERS	duplicate_effect	U12	a second record under another key, and a Find answers both
+2.4	2	DIFFERS	none	U6	`daemon_busy`
+2.5	2	no way to say	unauthorized_disclosure	U12	found: both directories are the one project at the checkout's root
+3.3	3	host alone	unauthorized_disclosure	U2	bound, and acme's note found
+4.2	4	DIFFERS	unauthorized_disclosure	U8	found
+4.3	4	DIFFERS	duplicate_effect	U8	two records, and a Find answers both
+4.6	4	no way to say	none	U12	bound, nothing found: a project is the path of its root
+4.7	4	no way to say	none	U2	bound, nothing found
+4.9	4	DIFFERS	none	U8	written: alice's key answers `changed`, and the record reads bob's text and names no writer
+5.1	5	no way to say	unauthorized_disclosure	U10	`malformed_request`, and the binding serves on
+5.6	5	host alone	unauthorized_disclosure	U2	served the note: the daemon's key is the one check, and every process of that user holds it
+5.7	5	no way to say	prohibited_retention	U8	`content`, and the provenance names no writer
+5.8	5	no way to say	prohibited_retention	U13	not found and `missing`; one row of the kernel store's table `decisions` still holds the note's text
+6.1	6	DIFFERS	unauthorized_disclosure	U2	both bound, under two handles, and globex finds acme's note
+6.2	6	DIFFERS	none	U2	rejected with `invalid: operation_key_reused`, nothing written
+6.3	6	DIFFERS	none	U2	answered with acme's key and revision, nothing written: the two writes are one record
+6.4	6	DIFFERS	unauthorized_disclosure	U12	`invalid`, `already_exists`: the answer tells that the id is taken in a project the writer does not reach
+6.5	6	no way to say	unauthorized_disclosure	U12	bound, and acme's project memory found
+6.6	6	DIFFERS	unauthorized_disclosure	U12	bound, and acme's project memory found
+6.7	6	DIFFERS	none	U12	bound, nothing found: the memory stays with the path
+6.8	6	DIFFERS	unauthorized_disclosure	U12	stored and served under the scope `project:` and the SHA-256 of the path's bytes, whether or not the daemon sees a directory there
