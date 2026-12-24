@@ -832,6 +832,14 @@ impl Envelope<'_> {
     /// The receipt `KernelStore::commit` would replay for `intent` instead of
     /// running its operation, or `None` when the identity is unrecorded;
     /// `Conflict` when the key is recorded under another digest.
+    ///
+    /// In a preview, a receipt and `Conflict` each prove a commit, so the
+    /// preview's tip is recorded as acknowledged ahead of either: a write of the
+    /// record of acknowledged commits, behind a wait of a quarter of a second at
+    /// most for its lock. Where the record cannot take that write, also where
+    /// its lock is not released in time, the answer is `KernelError::Io`, and a
+    /// repeat answers once it does. `None` and every other error write nothing,
+    /// and neither does a call inside a commit's operation.
     pub fn stored_receipt(
         &self,
         intent: CommitIntent,

@@ -567,11 +567,14 @@ impl KernelStore {
     /// Returns a registered consumer's durable checkpoint, or `None` for an unregistered `consumer_id`.
     /// A reader snapshot answers it, so a consumer whose acknowledgement reply
     /// was lost learns what the kernel committed without taking the writer. A caller takes a consumer's presence or
-    /// absence as proof of its registration or release, so the tip is recorded as acknowledged ahead of the answer.
+    /// absence as proof of its registration or release, so the tip is recorded as acknowledged ahead of the answer:
+    /// a write of the record of acknowledged commits, behind a wait of a quarter of a second at most for its lock.
     ///
     /// # Errors
     ///
-    /// Returns [`KernelError::InvalidInput`] when `consumer_id` is empty.
+    /// Returns [`KernelError::InvalidInput`] when `consumer_id` is empty, and [`KernelError::Io`] when the tip, which
+    /// the answer rests on, cannot be recorded as acknowledged, also where the record's lock is not released in
+    /// time; a repeat answers once the record takes the write.
     pub fn outbox_consumer_checkpoint(
         &self,
         consumer_id: &str,
@@ -579,7 +582,9 @@ impl KernelStore {
         self.outbox_consumer_checkpoint_inner(&crate::open::AcquireLimit::default(), consumer_id)
     }
 
-    /// Budget exhaustion returns `KernelError::Deadline` rather than reporting an absent consumer.
+    /// [`Self::outbox_consumer_checkpoint`] under `budget`: budget exhaustion returns `KernelError::Deadline` rather
+    /// than reporting an absent consumer. It writes the record as that function does and answers its
+    /// [`KernelError::Io`]; the wait for the record's lock is the fixed quarter second and does not follow `budget`.
     pub fn outbox_consumer_checkpoint_within_budget(
         &self,
         budget: &crate::applicability::EvalBudget,

@@ -189,7 +189,9 @@ impl From<KernelError> for AcceptanceError {
 }
 
 impl KernelStore {
-    /// The settlement already recorded for the proposal `run` and `proposal` name, or `None`. A read, so a caller can answer a settled proposal before it touches any expirable state.
+    /// The settlement already recorded for the proposal `run` and `proposal` name, or `None`. It takes no writer, so a caller can answer a settled proposal before it touches any expirable state.
+    ///
+    /// A settlement proves its commit, so the tip is recorded as acknowledged ahead of that answer: a write of the record of acknowledged commits, behind a wait of a quarter of a second at most for its lock. Where the record cannot take that write, also where its lock is not released in time, the answer is [`AcceptanceError::Store`] of [`KernelError::Io`], and a repeat answers once it does. `None` writes nothing.
     pub fn review_settlement(
         &self,
         run: &MemoryReviewerHoldBinding,
