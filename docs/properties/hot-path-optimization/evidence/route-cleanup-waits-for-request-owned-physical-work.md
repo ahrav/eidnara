@@ -224,7 +224,7 @@ exclusion.
 [daemon-blocking]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L523-L534
 [read-unit]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L551-L576
 [ingest-detached]: ../../../../crates/daemon/src/kernel_routes/ingest.rs#L809-L812
-[t-hold]: ../../../../crates/host-runtime/tests/support/mod.rs#L660-L724
+[t-hold]: ../../../../crates/host-runtime/tests/support/mod.rs#L679-L743
 [t-cancel]: ../../../../crates/host-runtime/tests/dispatch.rs#L748-L800
 [t-close]: ../../../../crates/host-runtime/tests/dispatch.rs#L804-L836
 [t-detached]: ../../../../crates/host-runtime/tests/dispatch.rs#L840-L868

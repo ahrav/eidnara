@@ -115,7 +115,7 @@ Reachability: default-production - the production caller of this route's
 `crates/daemon/src/query_route.rs`, which derives a budget only after
 `Handler::set_query_route_limits` installs a limit set, and the host binary
 installs the production set in its serve path with no `#[cfg]` attribute
-(`crates/daemon/src/bin/eidnara_host/serve.rs:1321-1323`). The budget type
+(`crates/daemon/src/bin/eidnara_host/serve.rs:1358-1360`). The budget type
 also runs in a default production build outside this route:
 `kernel_routes::read_unit` (`crates/daemon/src/kernel_routes/mod.rs:551`)
 derives the request budget of `kernel.read` and `kernel.chain` with no limit
