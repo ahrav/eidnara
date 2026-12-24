@@ -721,23 +721,87 @@ fn an_unknown_gateway_argument_is_a_usage_error() {
     }
 }
 
+/// Runs `eidnara-host` with `args`, an empty environment and no input: its exit code, standard output and standard error.
+fn ran(args: &[&str]) -> (i32, String, String) {
+    let output = Command::new(BIN)
+        .args(args)
+        .env_clear()
+        .stdin(Stdio::null())
+        .output()
+        .expect("eidnara-host runs");
+    let code = output.status.code().expect("an exit code");
+    let [stdout, stderr] =
+        [output.stdout, output.stderr].map(|bytes| String::from_utf8(bytes).expect("UTF-8 output"));
+    (code, stdout, stderr)
+}
+
+/// I3: a refusal of the arguments names an argument only where it is one of the binary's own options, whole, and
+/// holds no other word a caller gave. Each refused line exits 2 with nothing on standard output, its reason first on
+/// standard error and the usage behind it. Each text a caller made up holds one marked word.
+#[test]
+fn a_refusal_of_the_arguments_names_only_the_binarys_own_options() {
+    let memory = json!({"category": "FACT", "summary": "zebrine-1", "rationale": "zebrine-2",
+        "source_kind": "user", "lineage": "zebrine-3"});
+    let statement = json!({"workspace": "zebrine-ws",
+        "write": {"put": {"name": "zebrine-4", "memory": memory}}})
+    .to_string();
+    let glued = format!("--seed={statement}");
+    let (_, usage, _) = ran(&["--help"]);
+    let (mut said, mut expected) = (Vec::new(), Vec::new());
+    for (args, reason) in [
+        (&["--seed", &statement][..], "unknown command: --seed"),
+        (&[&statement], "unknown command"),
+        (&["status", &statement], "unexpected argument"),
+        (
+            &["status", "--seed", &statement],
+            "unexpected argument: --seed",
+        ),
+        (&[&glued], "unknown command"),
+        (&["status", &glued], "unexpected argument"),
+        (&["zebrine"], "unknown command"),
+        (&["--zebrine"], "unknown command"),
+        (&["zebrine", "--payload-dir"], "unknown command"),
+        (&["status", "--zebrine"], "unexpected argument"),
+        (
+            &["start", "--payload-dir", "d", "zebrine"],
+            "unexpected argument",
+        ),
+        (&["search", "recover", "zebrine"], "unknown search argument"),
+        (&["search", "abandon", "zebrine"], "unknown search argument"),
+        (
+            &["stop", "--payload-dir", "zebrine"],
+            "unexpected argument: --payload-dir",
+        ),
+        (
+            &["search", "recover", "--operator", "zebrine"],
+            "unknown search argument: --operator",
+        ),
+        (
+            &["search", "abandon", "--authorization", "zebrine"],
+            "unknown search argument: --authorization",
+        ),
+        (&["--scan-bound", "1"], "unknown command: --scan-bound"),
+    ] {
+        let (code, stdout, stderr) = ran(args);
+        let (first, rest) = stderr.split_once('\n').expect("a first line");
+        let planted = stderr.matches("zebrine").count();
+        let usage_behind = rest == usage;
+        said.push(format!(
+            "{args:?}: exit {code}, stdout {stdout:?}, usage {usage_behind}, planted {planted}, {first}"
+        ));
+        expected.push(format!(
+            "{args:?}: exit 2, stdout \"\", usage true, planted 0, eidnara-host: {reason}"
+        ));
+    }
+    // One failure behind the loop prints every row.
+    assert!(said == expected, "{}", said.join("\n"));
+}
+
 /// `--help` and `-h` of the binary and of `gateway` print the usage in lines on standard output and exit 0. A wrong
 /// command, and `--help` behind another command or ahead of an argument, exit 2 with their reason and the same lines
 /// on standard error. A standard output that takes no write ends `--help` with 1.
 #[test]
 fn help_exits_0_with_the_usage_in_lines() {
-    let ran = |args: &[&str]| {
-        let output = Command::new(BIN)
-            .args(args)
-            .env_clear()
-            .stdin(Stdio::null())
-            .output()
-            .expect("eidnara-host runs");
-        let code = output.status.code().expect("an exit code");
-        let [stdout, stderr] = [output.stdout, output.stderr]
-            .map(|bytes| String::from_utf8(bytes).expect("UTF-8 output"));
-        (code, stdout, stderr)
-    };
     let (_, usage, _) = ran(&["--help"]);
     for args in [
         &["--help"][..],
@@ -757,9 +821,9 @@ fn help_exits_0_with_the_usage_in_lines() {
         assert_eq!(named.count(), 1, "{command}: {usage}");
     }
     for (args, reason) in [
-        (&["zebra"][..], "unknown command: zebra"),
+        (&["zebra"][..], "unknown command"),
         (&["status", "--help"], "unexpected argument: --help"),
-        (&["--help", "extra"], "unexpected argument: extra"),
+        (&["--help", "extra"], "unexpected argument"),
         (
             &["gateway", "--help", "extra"],
             "gateway takes --scan-bound <rows> or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them",

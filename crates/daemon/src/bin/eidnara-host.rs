@@ -430,7 +430,7 @@ fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
         let mut iter = rest.iter();
         while let Some(arg) = iter.next() {
             if *arg != name {
-                return Err(format!("unknown search argument {arg}"));
+                return Err(refusal("unknown search argument", arg));
             }
             let Some(next) = iter
                 .next()
@@ -458,7 +458,7 @@ fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
                 let into = match *arg {
                     "--operator" => &mut operator,
                     "--reason" => &mut reason,
-                    other => return Err(format!("unknown search argument {other}")),
+                    other => return Err(refusal("unknown search argument", other)),
                 };
                 into.push(*arg);
                 into.push(iter.next().copied().unwrap_or(""));
@@ -752,6 +752,29 @@ usage: eidnara-host <command>
   --version
   --help | -h (also behind gateway)";
 
+/// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
+const OPTIONS: [&str; 10] = [
+    "--payload-dir",
+    "--payload-manifest-digest",
+    "--scan-bound",
+    "--seed",
+    "--authorization",
+    "--operator",
+    "--reason",
+    "--version",
+    "--help",
+    "-h",
+];
+
+/// `reason`, with `arg` behind it only where `arg` is one of `OPTIONS`.
+fn refusal(reason: &str, arg: &str) -> String {
+    if OPTIONS.contains(&arg) {
+        format!("{reason}: {arg}")
+    } else {
+        reason.to_owned()
+    }
+}
+
 /// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text.
 fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
     match args {
@@ -803,6 +826,10 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
             .ok_or("install-search-admission takes a manifest and a campaign path")?;
         return Ok(Command::InstallSearchAdmission { manifest, campaign });
     }
+    // The match below judges the first word alone, so a word that is no command is refused ahead of its arguments.
+    if args.len() > 1 {
+        parse_args(&args[..1])?;
+    }
     let mut payload_dir: Option<PathBuf> = None;
     let mut payload_manifest_digest: Option<String> = None;
     let takes_payload = matches!(first, "start" | "restart");
@@ -840,7 +867,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
             }
             payload_manifest_digest = Some(value.to_owned());
         } else {
-            return Err(format!("unexpected argument: {arg}"));
+            return Err(refusal("unexpected argument", arg));
         }
     }
     match first {
@@ -861,7 +888,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
             payload_manifest_digest,
         }),
         "serve" => Ok(Command::Serve),
-        other => Err(format!("unknown command: {other}")),
+        other => Err(refusal("unknown command", other)),
     }
 }
 
@@ -3291,6 +3318,86 @@ mod tests {
             parse_args(&os(&["--version"])),
             Ok(Command::Version)
         ));
+    }
+
+    /// `OPTIONS` is what a refusal may repeat, so it holds each word of the usage that begins with a dash and no other.
+    #[test]
+    fn options_are_the_ones_the_usage_names() {
+        use std::collections::BTreeSet;
+        let named: BTreeSet<&str> = USAGE
+            .split(|c: char| c.is_whitespace() || "[]<>".contains(c))
+            .filter(|word| word.starts_with('-'))
+            .collect();
+        assert_eq!(named, BTreeSet::from(OPTIONS));
+    }
+
+    /// I3: whatever the command and wherever a word stands, a refusal repeats a caller's word only where the whole
+    /// word is one of the binary's options.
+    #[test]
+    fn no_refusal_repeats_a_word_that_is_not_an_option() {
+        let refused = |line: &[&str]| {
+            let line: Vec<_> = line.iter().map(std::ffi::OsString::from).collect();
+            parse_args(&line).err()
+        };
+        for command in [
+            "serve",
+            "start",
+            "stop",
+            "restart",
+            "status",
+            "probe",
+            "release-info",
+            "input-lock-digest",
+            "build-profile",
+            "install-search-admission",
+            "search",
+            "gateway",
+            "--version",
+            "--help",
+            "-h",
+            "zebrine",
+        ] {
+            for tail in [
+                &["zebrine"][..],
+                &["--zebrine"],
+                &["--seed", "zebrine"],
+                &["--seed=zebrine"],
+                &["--payload-dir", "zebrine", "zebrine"],
+                &["--payload-manifest-digest", "zebrine"],
+                &["--scan-bound", "zebrine"],
+                &["recover", "--authorization", "zebrine", "zebrine"],
+                &[
+                    "abandon",
+                    "--operator",
+                    "zebrine",
+                    "--reason",
+                    "zebrine",
+                    "zebrine",
+                ],
+            ] {
+                let line = [&[command], tail].concat();
+                let reason = refused(&line).unwrap_or_default();
+                assert!(!reason.contains("zebrine"), "{line:?}: {reason}");
+            }
+        }
+        for option in OPTIONS {
+            assert_eq!(
+                refused(&["status", option]),
+                Some(format!("unexpected argument: {option}"))
+            );
+            for other in [
+                format!("{option}=zebrine"),
+                format!("{option} zebrine"),
+                format!("{option}zebrine"),
+                option.to_uppercase(),
+            ] {
+                assert_eq!(
+                    refused(&["status", &other]),
+                    Some("unexpected argument".to_owned()),
+                    "{other}"
+                );
+            }
+        }
     }
 
     #[test]
