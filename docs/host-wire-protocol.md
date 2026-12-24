@@ -3801,18 +3801,20 @@ row total: at most two reads by the head's id for each entry whose walks reach
 their ends, the entry that passes the byte cap among them, which then answers
 `unresolved`. Where the loader refuses a labeled head's own latest admission
 under another policy revision or a class word this build does not know, the
-entry carries `disputed`, above, and the request goes on. One other Kernel
-read can fail and the request go on: to settle an id that the project's own
+entry carries `disputed`, above, and the request goes on. Two other Kernel
+reads can fail and the request go on. To settle an id that the project's own
 scope does not hold, the route seeks it under the scopes whose project term
 can name the bound project, from a list that the route makes at its first
-request to need one, keeps, and makes again once the store has gained a scope;
-where a stored set that the listing tests is no JSON text that SQLite can
-parse, or the listing passes SQLite's length limit, the route keeps no list
-and reads each such id's row without that seek. A route also tests again,
-ahead of replaying a walk it remembers, the scopes that walk tested, and where
-one of them does not load it leaves the memory and walks: the walk's own reads
-then decide, and it can end `unresolved` at a bound above before it meets that
-scope. Every other failure of a Kernel read, on any id, fails the
+request to need one, keeps, and makes again once the store has gained a scope.
+Where more than 512 scopes can name the project or hold no project term, where
+their list passes 65,536 bytes, and where a stored set that the listing tests
+is no JSON text that SQLite can parse, the route keeps no list: a request then
+lists anew and reads each such id's row without that seek. And ahead of
+replaying a walk that the daemon remembers for the project, the route tests
+again the scopes that walk tested; where one of them does not load it walks in
+the replay's place, and the walk's own reads decide: it can end `unresolved`
+at a bound above before it meets that scope. Every other failure of a Kernel
+read, on any id, fails the
 request, a stored value of that admission that does not decode among them: the
 answer is that failure's state alone, with no `chains` member.
 
