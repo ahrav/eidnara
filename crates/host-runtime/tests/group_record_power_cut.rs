@@ -115,6 +115,13 @@ fn the_sweep_behind_a_host_that_ended(cut: bool) {
         .expect("the published record");
     let name = (record.file_name().and_then(|name| name.to_str())).expect("the record's name");
     let (published, unpublished) = (format!("/{name}>"), format!("/.{name}.tmp>"));
+    // Bytes written behind the rename stand in the record of calls under the published name.
+    let before_the_rename: usize = (calls.lines())
+        .filter(|call| call.contains("write(") && call.contains(&unpublished))
+        .filter_map(|call| call.rsplit(" = ").next()?.parse::<usize>().ok())
+        .sum();
+    let whole = std::fs::metadata(&record).expect("the record").len();
+    assert_eq!(before_the_rename as u64, whole, "the calls:\n{calls}");
     let is_sync = |call: &&str| call.contains("sync(") && call.ends_with(" = 0");
     let synced = (calls.lines().filter(is_sync))
         .any(|call| call.contains(&published) || call.contains(&unpublished));

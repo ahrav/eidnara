@@ -66,9 +66,12 @@ fn leases_in(scratch: &tempfile::TempDir) -> PathBuf {
 fn a_creation_whose_temporary_file_is_gone_tries_again() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let once = "inject=/^rename:error=ENOENT:when=1";
-    let (status, record) = traced(&leases_in(&scratch), &["-e", once]);
+    let leases = leases_in(&scratch);
+    let (status, record) = traced(&leases, &["-e", once]);
+    let store = FileLeaseStore::new(&leases).expect("an absolute root");
+    let published = format!("\"{}\"", store.lease_path(&key()).display());
     let renames: Vec<_> = (record.lines())
-        .filter(|call| call.contains("rename"))
+        .filter(|call| call.contains(&published))
         .collect();
     assert!(
         renames.len() == 2 && renames[0].contains("ENOENT") && renames[1].ends_with(" = 0"),
@@ -140,13 +143,18 @@ fn a_fresh_lease_file_is_synced_before_its_rename_and_its_directory_after_it() {
             .collect()
     };
 
+    let bytes = format!(", {0}) = {0}", b"00000000000000000000".len());
     let written = calls_on(temporary, "write(", "");
     let synced = calls_on(temporary, "sync(", " = 0");
     assert!(
         written.last() < synced.last() && synced.last() < Some(&renamed),
         "the epoch is not synced under its temporary name ahead of the rename:\n{record}"
     );
-    assert!(!written.is_empty(), "the record holds no write:\n{record}");
+    let whole = |at: &usize| lines[*at].ends_with(&bytes);
+    assert!(
+        written.iter().any(whole),
+        "no write of the epoch:\n{record}"
+    );
     let directory = calls_on(leases.to_str().expect("UTF-8"), "sync(", " = 0");
     assert!(
         directory.last() > Some(&renamed),

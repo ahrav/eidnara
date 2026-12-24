@@ -119,7 +119,11 @@ fn an_open_killed_while_it_recovers_an_empty_lease_file_leaves_it_to_the_next() 
         } else {
             status.success()
         };
-        assert!(ended, "the open that ends at write {write}: {status:?}");
+        let leave = "`strace` needs leave to trace a child of its own";
+        assert!(
+            ended,
+            "the open that ends at write {write}: {status:?}; {leave}"
+        );
         let next = open_sqlite(&descriptor(&database), "").expect("the open behind the kill");
         assert!(
             next.epoch() > epoch,
@@ -169,9 +173,13 @@ fn a_removal_keeps_a_database_and_a_directory_named_like_its_temporary_lease_fil
     }
     let directory = scratch.path().join(format!("{prefix}Dir4y7"));
     std::fs::create_dir(&directory).expect("a directory");
-    // A closed or checkpointed store can leave an empty log, whose name may be as long as the temporary one.
-    let log = scratch.path().join(format!("{prefix}ab-wal"));
-    std::fs::write(&log, b"").expect("an empty log");
+    // A closed or checkpointed store can leave an empty log, whose name may be as long as the temporary one. The
+    // others are as small, with a name one letter shorter and one longer.
+    let small =
+        ["ab-wal", "Ab3xY", "Ab3xY9z"].map(|end| scratch.path().join(format!("{prefix}{end}")));
+    for file in &small {
+        std::fs::write(file, b"").expect("an empty file");
+    }
     let link = scratch.path().join(format!("{prefix}Lnk4y7"));
     std::os::unix::fs::symlink("elsewhere", &link).expect("a link");
     let bytes = others
@@ -179,7 +187,8 @@ fn a_removal_keeps_a_database_and_a_directory_named_like_its_temporary_lease_fil
         .map(|other| std::fs::read(other).expect("its bytes"));
 
     delete_sqlite_family(&descriptor(&database)).expect("the family is removed");
-    assert!(!own.exists() && directory.is_dir() && log.exists() && link.is_symlink());
+    assert!(!own.exists() && directory.is_dir() && link.is_symlink());
+    assert!(small.iter().all(|file| file.exists()), "{small:?}");
     assert_eq!(
         others.map(|other| std::fs::read(other).expect("its bytes")),
         bytes
@@ -195,7 +204,8 @@ fn a_removal_takes_the_temporary_lease_file_its_own_first_open_left_and_no_other
     let other = interrupt_the_first_open(&root.join("other.db"));
 
     delete_sqlite_family(&descriptor(&database)).expect("the family is removed");
-    assert!(other.exists(), "another database's creation may still run");
+    let kept = std::fs::read(&other).expect("another database's creation may still run");
+    assert_eq!(kept, b"00000000000000000000");
     std::fs::remove_file(&other).expect("the other database's file is cleared");
     let removed = verify_sqlite_family_removed(&descriptor(&database));
     assert!(removed.is_ok(), "{removed:?}; {} was left", own.display());

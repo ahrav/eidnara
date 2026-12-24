@@ -732,9 +732,11 @@ fn an_exhausted_fence_is_refused_ahead_of_the_lease_and_its_repair_reopens() {
         .unwrap();
     };
     let lease = lease_file(dir.path());
-    fs::write(lease, b"").unwrap();
+    fs::write(&lease, b"").unwrap();
     fence(i64::MAX);
-    assert!(KernelStore::open(dir.path()).is_err());
+    let refused = KernelStore::open(dir.path()).err();
+    assert_eq!(refused, Some(KernelError::IdentityMismatch));
+    assert_eq!(fs::read(&lease).unwrap(), b"00000000000000000001");
     fence(41);
     let repaired = KernelStore::open(dir.path()).expect("the open behind the repaired fence");
     assert_eq!(repaired.lease_epoch(), 42);

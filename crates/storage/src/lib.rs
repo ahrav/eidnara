@@ -2319,11 +2319,11 @@ mod sqlite_backend {
 
     /// Removes the descriptor's database and journals under the store's exclusive lease. A WAL-mode connection left open across the removal would keep committing into the unlinked inodes and, on close, unlink by path whatever replacement had been opened since; holding the exclusive lease excludes every live store, opener, and inspection of this descriptor for the duration. A store open on the same path under another module or namespace holds another lease and is not excluded, so a caller names the database by the descriptor it is opened under.
     ///
-    /// The parent directory is synced after the removal. Stale inspection copies of this database and the temporary files of interrupted lease creations are removed with it. The lease sidecar stays and its epoch is advanced by the acquisition, which takes an empty sidecar from a floor of 0: no store opens under that epoch, and the next open takes its floor from any fence row a failed removal left. A missing parent directory removes nothing.
+    /// The parent directory is synced after the removal. Stale inspection copies of this database and the files [`FileLeaseStore::remove_interrupted_creations`] takes are removed with it. The lease sidecar stays and its epoch is advanced by the acquisition, which takes an empty sidecar from a floor of 0: no store opens under that epoch, and the next open takes its floor from any fence row a failed removal left. A missing parent directory removes nothing.
     ///
     /// # Errors
     ///
-    /// Returns [`StoreError::UnsupportedBackend`] for non-SQLite descriptors, [`StoreError::Lease`] when a live holder has the lease or the lease sidecar cannot be used, [`StoreError::Io`] for a relative path, an unreadable parent, or a removal that failed for a reason other than the file being absent, and [`StoreError::DurabilityUnknown`] when the files were removed and the directory sync after them failed.
+    /// Returns [`StoreError::UnsupportedBackend`] for non-SQLite descriptors, [`StoreError::Lease`] when a live holder has the lease or the lease sidecar cannot be used, [`StoreError::Io`] for a relative path, an unreadable parent, or a look at a file or its removal that failed for a reason other than the file being absent, and [`StoreError::DurabilityUnknown`] when the files were removed and the directory sync after them failed.
     pub fn delete_sqlite_family(descriptor: &StorageDescriptor) -> Result<(), StoreError> {
         let path = match &descriptor.backend {
             StorageBackend::Sqlite { path } => Path::new(path),
@@ -7539,8 +7539,14 @@ mod tests {
     #[test]
     fn database_epoch_survives_a_lease_sidecar_left_empty() {
         let (root, d) = tmp();
-        let first = open_sqlite(&d, "").expect("first open");
+        let first = open_sqlite(&d, KV_BASELINE).expect("first open");
         let first_epoch = first.epoch();
+        first
+            .with_conn_fenced(|tx| {
+                tx.execute("INSERT INTO kv (k, v) VALUES ('a', 'kept')", [])?;
+                Ok(())
+            })
+            .expect("a committed row");
         drop(first);
 
         let lease = std::fs::read_dir(&root)
@@ -7552,8 +7558,14 @@ mod tests {
             })
             .expect("lease sidecar");
         std::fs::write(lease, b"").expect("empty the lease sidecar");
-        let second = open_sqlite(&d, "").expect("open behind an empty sidecar");
+        let second = open_sqlite(&d, KV_BASELINE).expect("open behind an empty sidecar");
         assert!(second.epoch() > first_epoch);
+        let row: String = second
+            .with_conn(|conn| {
+                conn.query_row("SELECT v FROM kv WHERE k = 'a'", [], |row| row.get(0))
+            })
+            .expect("the committed row");
+        assert_eq!(row, "kept");
         let db_epoch: i64 = second
             .with_conn(|conn| {
                 conn.query_row("SELECT epoch FROM fence WHERE id = 0", [], |row| row.get(0))
