@@ -3,7 +3,7 @@ import { estimateTokens } from "../../shared/token-estimator";
 /** The query validator checks the fused route's 4 KiB UTF-8 limit before trimming or tokenization. */
 export const MAX_QUERY_BYTES = 4096;
 export const MAX_QUERY_TOKENS = 512;
-/** The memory ranker scans every operand against every served row, so the operand count bounds its work; the fused route's lexical lane admits 16. */
+/** The snapshot scan searches at most this many distinct words. The fused route and a list of ids take at most this many operands, repeats included. */
 export const MAX_QUERY_ATOMS = 16;
 /** Missing or non-finite result-limit requests default to 10. */
 export const DEFAULT_SEARCH_RESULT_LIMIT = 10;
@@ -77,18 +77,60 @@ export function splitQueryOperands(query: string): string[] {
     return query.split(QUERY_OPERAND_SEPARATOR).filter(Boolean);
 }
 
-/** Duplicates count separately so the count is an upper bound on the ranker's deduplicated term set. */
+/** Duplicates count separately in the raw boundary used by the daemon route. */
 export function countQueryAtoms(query: string): number {
     return splitQueryOperands(query).length;
 }
 
+const OBJECT_ID = /^mem_[0-9a-f]{32}$/;
+const OBJECT_ID_AT_COMMIT = /^(mem_[0-9a-f]{32})@\d+$/;
+
+/** A whole query of bare ids or legacy `id@commit` tokens, deduplicated in request order. */
+export function parseObjectIdQuery(query: string): string[] | null {
+    const tokens = query
+        .trim()
+        .split(/[\s,]+/)
+        .filter(Boolean);
+    if (tokens.length === 0) return null;
+    const ids = new Set<string>();
+    for (const token of tokens) {
+        const id = OBJECT_ID.test(token) ? token : OBJECT_ID_AT_COMMIT.exec(token)?.[1];
+        if (id === undefined) return null;
+        ids.add(id);
+    }
+    return [...ids];
+}
+
+/**
+ * Budget-only check for whole lists of IDs, including bare or JSON-quoted `id:` selectors.
+ * Whitespace, commas, and semicolons separate the list; normal routing keeps the original text.
+ */
+function isMemoryIdList(query: string): boolean {
+    const tokens = query.split(/[\s,;]+/).filter(Boolean);
+    if (tokens.length === 0) return false;
+    return tokens.every((token) => {
+        if (!token.startsWith("id:")) {
+            return OBJECT_ID.test(token) || OBJECT_ID_AT_COMMIT.test(token);
+        }
+        const value = token.slice(3);
+        if (OBJECT_ID.test(value)) return true;
+        if (!value.startsWith('"')) return false;
+        try {
+            const decoded: unknown = JSON.parse(value);
+            return typeof decoded === "string" && OBJECT_ID.test(decoded);
+        } catch {
+            return false;
+        }
+    });
+}
+
 export type ExplicitQueryPreparation =
-    | { ok: true; query: string }
+    | { ok: true; query: string; ids: string[] | null; snapshotOnly: boolean }
     | ({ ok: false } & QueryBoundsDetail);
 
 /**
- * The validator checks bytes before trimming so an over-cap whitespace-only query rejects without trim work.
- * Atom and token checks run on the trimmed query the search lanes would consume.
+ * The validator checks bytes before trimming, so an over-cap whitespace-only query rejects without trim work.
+ * Prose with more operands than the fused route takes goes to the snapshot scan alone (`snapshotOnly`).
  */
 export function prepareExplicitQuery(raw: string): ExplicitQueryPreparation {
     const bytes = Buffer.byteLength(raw, "utf8");
@@ -97,16 +139,17 @@ export function prepareExplicitQuery(raw: string): ExplicitQueryPreparation {
     }
     const trimmed = raw.trim();
     // An empty query is reported as missing by the caller; it needs no atom or token count.
-    if (trimmed === "") return { ok: true, query: trimmed };
+    if (trimmed === "") return { ok: true, query: trimmed, ids: null, snapshotOnly: false };
+    const ids = parseObjectIdQuery(trimmed);
     const atoms = countQueryAtoms(trimmed);
-    if (atoms > MAX_QUERY_ATOMS) {
+    if (atoms > MAX_QUERY_ATOMS && (ids !== null || isMemoryIdList(trimmed))) {
         return { ok: false, violation: "atoms", limit: MAX_QUERY_ATOMS, actual: atoms };
     }
     const tokens = estimateTokens(trimmed);
     if (tokens > MAX_QUERY_TOKENS) {
         return { ok: false, violation: "tokens", limit: MAX_QUERY_TOKENS, actual: tokens };
     }
-    return { ok: true, query: trimmed };
+    return { ok: true, query: trimmed, ids, snapshotOnly: atoms > MAX_QUERY_ATOMS };
 }
 
 /** The cast supplies the `String.prototype.isWellFormed` signature for ES2022 library typings. */
