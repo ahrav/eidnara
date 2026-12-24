@@ -8,7 +8,9 @@ belongs to `/testing:invariant-test-review`; production guard adequacy belongs
 to `/low-level-systems:defensive-assertions-and-invariant-guards`. The
 recorded runs are listed in `catalog.md` under "Evidence boundary". Every
 test name below was located with `git grep` at `0ff62b29a`, and `file:line`
-is at that tree unless a row names another. A row that names #859 PR A, PR
+is at that tree unless a row names another. Many lines match no named
+tree; where a line does not show the cited symbol, resolve it by the symbol.
+A row that names #859 PR A, PR
 B, or PR C ran in that slice's recorded run, and every Rust row ran again in
 #859 PR C's run at `0ff62b29a`; a TypeScript row that names #904 ran in
 #904's `check:repo` and again in #859 PR A's.

@@ -180,7 +180,7 @@ export interface Report {
 }
 
 /**
- * A document with this line behind its title records lines as they stood in the trees that its text names.
+ * A document with this line directly below its title, after one blank line, records lines as they stood in the trees that its text names.
  * A bare anchor that a change keeps in it is reported as a notice when the cited lines move. A link and an added anchor are checked as in any document.
  */
 const PINNED = /^# [^\n]*\n\n<!-- line anchors: pinned -->\n/;

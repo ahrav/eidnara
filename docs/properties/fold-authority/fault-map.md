@@ -18,7 +18,9 @@ appears in code: the link between a marker and its test exists only in this
 file. `missing` means no test constructs the state yet; `catalog.md` names
 the owner, or marks it unowned.
 
-`file:line` is at `0ff62b29a` unless a row names another tree. #1308 restored
+`file:line` is at `0ff62b29a` unless a row names another tree. Many lines match no
+named tree; where a line does not show the cited symbol, resolve it by the symbol.
+#1308 restored
 the `crates/daemon/src/config.rs` and plugin loader test lines of rows FA-FM01 to
 FA-FM04 to that tree by test name; earlier sweeps had moved them by later
 changes' line offsets onto other code.
