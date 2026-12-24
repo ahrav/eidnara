@@ -768,7 +768,15 @@ workspace beside a very large store can answer `unavailable` at a short deadline
 store hides from the binding before dropping them, so a Find's time can depend on whether a hidden record of the
 binding's workspace holds a term of the query. A host that needs a bound sets its deadline and sizes its stores for
 it. Naming or reading a record costs time that grows with the record's own
-corrections, and the cause is the caller's own records.
+corrections, and the cause is the caller's own records. Other workspaces can show in that time too. At a binding's
+first reads of the store, and again once the store has gained a scope (the unit under which a store keeps the
+memory that one binding reaches), a provider may do work that grows with the number of scopes the store holds, so
+a caller may tell from a slower request roughly how many scopes the store holds and that one was added. A provider
+may also give up what it kept of a record's corrections to make room for what it learns of other workspaces'
+records, and then follows those corrections anew, so a caller may tell from a slower request for a corrected
+record that corrected records of other workspaces were named or read in between. The section on what a build of
+release 1 serves names the cases in which a key of another workspace may take longer than a key never written, or
+in which every request does the work that grows with the scopes.
 
 ## What no answer reveals
 
@@ -895,6 +903,13 @@ Release 1 pins one build of this product. That build's gateway serves:
   Bind in release 1, which refuses that Bind with `directory_unresolved`;
 - a scan that may read past the rows other workspaces keep in the same store, so a Find's time can grow with the
   size of the whole store, as the section on timing states;
+- a lookup of a key that, in a store this build's own writer wrote, runs the same index seeks for a key of another
+  workspace as for one never written, but for finding the key's own index entry, and reads no record of another
+  workspace. In a store with scopes written otherwise, a key of another workspace may be read and take longer; and
+  where the build keeps no list of the scopes that may name the binding's project or hold no project term (over
+  512, a term it cannot evaluate, or a list longer than it keeps), every Find and Read can do work that grows with
+  the number of scopes the store holds. In any store such a key can take longer where a page of an index is not in
+  memory;
 - a bound on corrections: the build follows at most 65,000 corrections from a record's first version to the head
   it leads to, merges on the way included. The count is of that way, and not of one record's own corrections,
   since a record merged into another is reached through both. Past the bound Find leaves the record out and Read

@@ -40,8 +40,8 @@
 //! - A key never written, a key of another workspace and a key of the binding's own workspace whose head is
 //!   hidden answer equal in every field, and the count of daemon calls behind them is not: one call for the
 //!   first two, three for the third (the lookup, the read, a second lookup), and five where its head moves once
-//!   during the Read. Timing below the deadline is outside the contract's promise, and the difference concerns
-//!   records of the binding's own workspace alone.
+//!   during the Read. That difference in calls concerns records of the binding's own workspace alone; what time
+//!   can tell of other workspaces stands in the contract's section on timing.
 //! - A key that the lookup answers `unresolved` in the binding's own workspace (its hop bound, its row total or
 //!   its reply's byte cap) answers `unavailable` whether its head is hidden or not, since the lookup's answer is
 //!   decided ahead of the head's read. The backward step counts rows the binding may not see, so a visible record
