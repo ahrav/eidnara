@@ -104,7 +104,7 @@ Open questions:
 Type: safety
 Reachability: default-production - every kernel and module-store open acquires an exclusive file lease through this crate.
 Status: active
-Exercised: yes - for malformed input, exhaustion, deterministic ordered prefix-write failures through `persist_epoch`, and SQLite sidecar loss recovered from the database fence. Exact `File` failures, arbitrary restore, process interruption, and power loss remain absent.
+Exercised: yes - for malformed input, exhaustion, deterministic ordered prefix-write failures through `persist_epoch`, and SQLite sidecar loss recovered from the database fence. Exact `File` failures, arbitrary restore, process interruption beyond the killed recovery of an empty file, and power loss remain absent.
 Guarantee: Every successful exclusive acquisition returns an epoch strictly greater than every epoch previously returned for the same physical root and key, except one that takes a file of no bytes, or what a short write left of its recovery, from a floor below them. A store then claims an epoch strictly above the durable fence it read before any write is stamped.
 Check: `always` - On each successful exclusive acquisition, `always(epoch > max_returned_epoch[(physical_root_identity, module_id, backend, scope_key)])`, then update the witness. The acquisition that the guarantee excepts is exempt; in its place, `always(claimed_epoch > durable_fence_read)` at each store's fence claim. `bump_epoch_above` performs checked increment above persisted state and an optional resource floor; `persist_epoch` performs canonical persistence.
 Fault/timing angle: Unsynced write loss, old-file restore, and machine power loss remain threats. Behind an empty file, a caller that passes a floor of 0 is issued epoch 1 again. The kernel stamps nothing with that epoch before it reads its durable fence, and raises it above the fence under the same lock where it does not exceed it; `delete_sqlite_family` opens no store under it. Malformed input and a persisted `u64::MAX` fail closed in exercised local paths.
@@ -176,7 +176,7 @@ Check: `always` - Inside the crate, `always(k1 == k2 || lease_path(k1) != lease_
 Fault/timing angle: No timing fault is needed. A field containing `U+001F` would make the tuple encoding ambiguous; `LeaseKey::identity` refuses such a field with a panic. FNV-1a-64 has no collision handling.
 Required faults and enabling state: Construct keys containing the separator in different fields. A targeted FNV collision is a separate enabling state whose practical cost remains open.
 Confidence: high - [evidence](evidence/distinct-lease-keys-do-not-alias.md). High that the separator is rejected in every field (`LeaseKey::identity` (`crates/lease/src/lib.rs:654-669`)); high that collision handling is absent; low on practical targeted-FNV cost.
-Existing check: `distinct_identity_axes_do_not_conflict` covers distinct scope, module, and backend axes; `separator_in_a_key_field_fails_closed_instead_of_aliasing` (`crates/lease/src/lib.rs:2313-2333`) covers the separator in each field; status **unaudited**.
+Existing check: `distinct_identity_axes_do_not_conflict` covers distinct scope, module, and backend axes; `separator_in_a_key_field_fails_closed_instead_of_aliasing` (`crates/lease/src/lib.rs:2315-2335`) covers the separator in each field; status **unaudited**.
 Impact: Unrelated stores falsely contend and share one epoch sequence.
 Open questions:
 
