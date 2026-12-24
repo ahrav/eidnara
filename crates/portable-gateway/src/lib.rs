@@ -25,13 +25,15 @@
 //!
 //! # What Read serves
 //!
-//! Read reads the head of the key's chain before it compares keys or revisions, so a key whose head the binding
-//! may not see answers `missing` as an unwritten key does, whatever revision it holds; one whose record moves
-//! twice to another live head while one Read works can answer `unavailable`. A memory of the class `sensitive` is
-//! read as any other memory of the workspace, as the plugins' explicit search serves it: the provenance's label is
-//! the caution the lookup that resolved the key read for its head, the class adds none of its own, and the
-//! provenance holds no member for it. The surface hides the class `secret` and a memory the store marks `rejected`,
-//! `contradicted` or `quarantined`.
+//! Read reads the head of the key's chain before it compares keys or revisions, so a key that the lookup resolves to
+//! a head the binding may not see answers `missing` as an unwritten key does, whatever revision it holds, except on a
+//! damaged store: where a scope or record that the lookup or the head's read goes through does not load (the head's
+//! read goes through the project terms of every scope of the store), that call can fail, and Read then answers
+//! `unavailable`; one whose record moves twice to another live head while one Read works can answer `unavailable`. A
+//! memory of the class `sensitive` is read as any other memory of the workspace, as the plugins' explicit search serves
+//! it: the provenance's label is the caution the lookup that resolved the key read for its head, the class adds none of
+//! its own, and the provenance holds no member for it. The surface hides the class `secret` and a memory the store
+//! marks `rejected`, `contradicted` or `quarantined`.
 //!
 //! A rationale is answered as stored but for one case: a JSON object whose member `source` is the string
 //! `memory_capture`, the record that the product's capture keeps of a memory, with ids of the session, the message
@@ -46,22 +48,25 @@
 //! other words it counts without that one, so a Find of such a word can read further pages before it settles, up to
 //! its bound or its deadline.
 //!
-//! Three residuals stand:
+//! Four residuals stand:
 //!
 //! - A head the lookup reports as not live, at a revision outside the contract's range, or live under a current
 //!   key outside a key's 1 to 512 bytes, is answered `missing` from the lookup alone, with no read of the head;
 //!   only a head the lookup reports as live, under a current key of a key's length and at a revision of the
 //!   contract, is read.
-//! - A key never written, a key of another workspace and a key of the binding's own workspace whose head is
-//!   hidden answer equal in every field, and the count of daemon calls behind them is not: one call for the
-//!   first two, three for the third (the lookup, the read, a second lookup), and five where its head moves once
-//!   during the Read. Timing below the deadline is outside the contract's promise, and the difference concerns
-//!   records of the binding's own workspace alone.
+//! - On a store whose scopes and records load, a key never written, a key of another workspace and a key of
+//!   the binding's own workspace that the lookup resolves to a hidden head answer equal in every field, and the count
+//!   of daemon calls behind them is not: one call for the first two, three for the third (the lookup, the read, a
+//!   second lookup), and five where its head moves once during the Read. Timing below the deadline is outside the
+//!   contract's promise, and the difference concerns records of the binding's own workspace alone.
 //! - A key that the lookup answers `unresolved` in the binding's own workspace (its hop bound, its row total or
 //!   its reply's byte cap) answers `unavailable` whether its head is hidden or not, since the lookup's answer is
 //!   decided ahead of the head's read. The backward step counts rows the binding may not see, so a visible record
 //!   with enough hidden predecessors could answer `unavailable`; it takes tens of thousands of such rows and stays
 //!   inside the binding's own workspace.
+//! - On a damaged store a key under a scope whose stored terms do not load can fail the lookup, and Read then answers
+//!   `unavailable`, where a key never written answers `missing`; the contract's sixth exception under what no answer
+//!   reveals names it.
 //!
 //! # Runtime and connections
 //!
