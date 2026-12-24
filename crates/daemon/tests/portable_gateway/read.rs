@@ -9,10 +9,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use portable_contract::{ReadAnswer, ReadRequest};
+use portable_contract::{FindRequest, ReadAnswer, ReadRequest};
 use portable_gateway::{
-    CallFailed, Daemon as Seam, Gateway, Route, Rows, SeedMemory, SeedStatement, Unreachable, Wire,
-    Written,
+    CallFailed, Daemon as Seam, Gateway, Received, Route, Rows, SeedMemory, SeedStatement,
+    Unreachable, Wire, Written,
 };
 use serde_json::{Value, json};
 
@@ -900,4 +900,55 @@ async fn a_key_whose_chain_passes_the_lookups_bound_is_unavailable_hidden_or_not
     );
     gateway.close().await;
     beta.close().await;
+}
+
+/// A daemon started over a data root whose kernel store's first open was cut behind the pages of the schema's commit
+/// opens the store and serves from it: a seeded memory is found and read. The root is laid as that cut leaves it: the
+/// schema as the first open's first transaction writes it, beside that transaction's journal, whose header says the
+/// database held no page.
+#[tokio::test]
+async fn a_daemon_over_a_first_open_cut_in_the_schemas_commit_serves() {
+    use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+
+    let state = tempfile::tempdir().expect("state root");
+    let kernel = state.path().join("eidnara/context/kernel");
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&kernel)
+        .expect("the kernel directory");
+    let store = kernel.join("kernel.sqlite");
+    let mut connection = rusqlite::Connection::open(&store).unwrap();
+    let incarnation = "0123456789abcdef0123456789abcdef";
+    kernel::schema::apply_kernel_schema(&mut connection, incarnation, 1_000).unwrap();
+    drop(connection);
+    std::fs::set_permissions(&store, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let mut journal = [0_u8; 512];
+    journal[..8].copy_from_slice(&[0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7]);
+    journal[20..24].copy_from_slice(&512_u32.to_be_bytes());
+    journal[24..28].copy_from_slice(&4096_u32.to_be_bytes());
+    std::fs::write(kernel.join("kernel.sqlite-journal"), journal).unwrap();
+
+    let daemon = Daemon::start_over(state).await;
+    let text = "keep the lanterns lit";
+    let written = seeded(&daemon, "ws-alpha", &put("lanterns", text)).await;
+    let (gateway, handle) = bound(&daemon, "ws-alpha").await;
+    let request = FindRequest {
+        request_id: "f-1".to_owned(),
+        handle: handle.clone(),
+        query: "lanterns".to_owned(),
+        sources: vec!["memory".to_owned()],
+        limit: 3,
+        deadline_ms: 5000,
+        candidates: None,
+    };
+    let found = gateway.find(&request, Received::now()).await;
+    let found = serde_json::to_value(&found).unwrap();
+    assert_eq!(found["sources"][0]["outcome"], "complete", "{found}");
+    assert_eq!(found["results"].as_array().unwrap().len(), 1, "{found}");
+    assert_eq!(found["results"][0]["key"], json!(written.object_id));
+    let content = read_at(&gateway, &handle, &written.object_id, written.revision).await;
+    assert_eq!(content["outcome"], "content", "{content}");
+    assert_eq!(content["content"]["summary"], text);
+    gateway.close().await;
 }

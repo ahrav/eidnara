@@ -31,6 +31,9 @@ const WRITER_ACQUIRE_POLL: std::time::Duration = std::time::Duration::from_milli
 const SQL_BUDGET_PROGRESS_STEPS: i32 = 1_000;
 const RESTORE_MARKER_SUFFIX: &str = ".restore";
 const SQLITE_HEADER: &[u8; 16] = b"SQLite format 3\0";
+/// The first bytes of a rollback journal, by SQLite's file format. SQLite writes them once the journal's records are
+/// complete, so a journal without them has nothing to roll back.
+const JOURNAL_MAGIC: &[u8] = &[0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7];
 
 /// Redacted failure classes returned by kernel-store operations.
 ///
@@ -243,11 +246,18 @@ impl KernelStore {
     /// Opens, validates, or bootstraps the kernel store below `root`.
     ///
     /// Opening acquires the exclusive writer lease, resumes interrupted restore
-    /// work, validates SQLite identity, activates WAL, stamps the writer fence,
-    /// and runs artifact recovery. Failures use redacted [`KernelError`]
-    /// classes. A structurally valid kernel family with a different build
-    /// identity is refused with [`KernelError::IdentityMismatch`]; foreign or
-    /// inconclusive content is left untouched.
+    /// work, rolls back the journal of an interrupted first open, validates
+    /// SQLite identity, activates WAL, stamps the writer fence, and runs
+    /// artifact recovery. Failures use redacted [`KernelError`] classes. A
+    /// structurally valid kernel family with a different build identity is
+    /// refused with [`KernelError::IdentityMismatch`]; foreign or inconclusive
+    /// content is left untouched.
+    ///
+    /// One family is emptied and made as a new store whatever its pages hold:
+    /// a main file with the kernel's application id beside a rollback journal
+    /// whose header says the database held no page before its transaction, which
+    /// is what SQLite itself acts on. A restore cut inside its own switch to WAL
+    /// is resumed by its marker ahead of any such rollback.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, KernelError> {
         let identity =
             probe_sqlite_engine_identity_off_path().map_err(|_| KernelError::EngineUnsupported)?;
@@ -341,10 +351,11 @@ impl KernelStore {
         // The database is opened by pathname below, so the root is checked once
         // more before the pathname is used for anything that could write.
         assert_root_unchanged(&root_directory, &root)?;
-        let header = inspect_header(&db_path)?;
         if let Some(hook) = hook.as_mut() {
             hook(OpenPhase::BeforeDatabaseOpen);
         }
+        roll_back_interrupted_first_open(&root_directory, &db_path)?;
+        let header = inspect_header(&db_path)?;
         let mut writer = match header {
             HeaderState::Pristine => bootstrap(
                 &root_directory,
@@ -955,6 +966,72 @@ fn inspect_header(path: &Path) -> Result<HeaderState, KernelError> {
     Ok(HeaderState::Kernel)
 }
 
+/// Rolls back the journal that this store's own first open leaves when its process ends inside one of its two
+/// rollback-mode transactions: the schema's, which leads back to an empty main file, or the switch to WAL, which
+/// leads back to the schema in rollback mode. The open takes either from there. Any other family is left as it is.
+fn roll_back_interrupted_first_open(root_directory: &File, path: &Path) -> Result<(), KernelError> {
+    if !is_interrupted_first_open(path)? {
+        return Ok(());
+    }
+    let conn = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(|_| KernelError::Io)?;
+    // The connection resolved `path` by name and its first read writes, so the file is held to the root first.
+    super::backup::assert_same_file(
+        root_directory,
+        path.file_name().ok_or(KernelError::Io)?,
+        path,
+        KernelError::Io,
+    )?;
+    conn.query_row("SELECT COUNT(*) FROM sqlite_schema", [], |_| Ok(()))
+        .map_err(|_| KernelError::Io)
+}
+
+/// Whether the family at `path` is what a cut first open leaves, which holds no commit: the kernel's header, a
+/// rollback journal, no WAL yet, and either a journal of a database that held no page before its transaction or a
+/// main file that is this build's schema as no writer has used it.
+fn is_interrupted_first_open(path: &Path) -> Result<bool, KernelError> {
+    let [wal, shm, journal] = family_sidecars(path);
+    if !fs::symlink_metadata(&journal).is_ok_and(|metadata| metadata.is_file())
+        || entry_exists(&wal)?
+        || entry_exists(&shm)?
+        || !matches!(inspect_header(path), Ok(HeaderState::Kernel))
+    {
+        return Ok(false);
+    }
+    // SQLite pads the header to a sector of 512 bytes at least, and drops a journal that ends inside it unread.
+    let mut header = [0_u8; 512];
+    let read = File::open(&journal).and_then(|mut file| file.read_exact(&mut header));
+    if read.is_err() || !header.starts_with(JOURNAL_MAGIC) {
+        return Ok(false);
+    }
+    let database_was_empty = header[16..20] == [0; 4];
+    // A main file that cannot be told to be unused is left to the classification, which refuses it while its journal
+    // stands.
+    Ok(database_was_empty || is_unused_store(path).unwrap_or(false))
+}
+
+/// Whether the main file alone is this build's schema with no commit and an unstamped writer fence. `immutable`
+/// ignores the journal and changes no byte.
+fn is_unused_store(path: &Path) -> Result<bool, KernelError> {
+    let mut conn =
+        open_for_classification(storage::immutable_uri(path), OpenFlags::SQLITE_OPEN_URI)?;
+    if !matches!(
+        classify_open_kernel(&mut conn, expected_identity()?)?,
+        OpenIdentity::Exact
+    ) {
+        return Ok(false);
+    }
+    conn.query_row(
+        "SELECT writer_epoch=-1 AND NOT EXISTS(SELECT 1 FROM commit_log) FROM writer_fence WHERE id=0",
+        [],
+        |row| row.get(0),
+    )
+    .map_err(|_| KernelError::Inconclusive)
+}
+
 struct ExpectedIdentity {
     digest: String,
     inventory: Vec<(String, String)>,
@@ -985,11 +1062,23 @@ pub fn kernel_baseline_digest() -> Result<&'static str, KernelError> {
 ///
 /// A read-only open may recreate a missing `-shm`; it contains no durable data.
 /// SQLite rebuilds the `-shm` from the `-wal` on demand.
+///
+/// One journal is rolled back ahead of this: the journal of a first open that its process's end cut
+/// ([`roll_back_interrupted_first_open`]). That family holds no commit, since a store takes its first commit behind
+/// the switch to WAL, which such a journal shows unfinished.
 fn classify_existing_family(path: &Path) -> Result<OpenIdentity, KernelError> {
-    let expected = expected_identity()?;
-    let mut conn = Connection::open_with_flags(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    let mut conn = open_for_classification(path, OpenFlags::empty())?;
+    classify_open_kernel(&mut conn, expected_identity()?)
+}
+
+/// A read-only connection to a family whose identity is not yet known; `flags` adds to the read-only open's own.
+fn open_for_classification(
+    name: impl AsRef<Path>,
+    flags: OpenFlags,
+) -> Result<Connection, KernelError> {
+    let conn = Connection::open_with_flags(
+        name,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX | flags,
     )
     .map_err(|_| KernelError::Inconclusive)?;
     conn.pragma_update(None, "query_only", "ON")
@@ -998,7 +1087,7 @@ fn classify_existing_family(path: &Path) -> Result<OpenIdentity, KernelError> {
         .map_err(|_| KernelError::Inconclusive)?;
     conn.pragma_update(None, "busy_timeout", BUSY_TIMEOUT_MS)
         .map_err(|_| KernelError::Inconclusive)?;
-    classify_open_kernel(&mut conn, expected)
+    Ok(conn)
 }
 
 enum OpenIdentity {
@@ -1390,8 +1479,8 @@ fn prepare_root(root: &Path) -> Result<(PathBuf, File), KernelError> {
 /// names it in every build; only the hook entry points are feature-gated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OpenPhase {
-    /// After the root has been checked and the database pathname inspected,
-    /// before it is opened or created.
+    /// After the root has been checked, before the database pathname is
+    /// inspected, opened or created.
     BeforeDatabaseOpen,
     /// During a pristine bootstrap, after the database file exists below the
     /// held root and before SQLite opens it.
