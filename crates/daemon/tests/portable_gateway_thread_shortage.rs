@@ -23,7 +23,8 @@
 //! line it was given and kept the outcome of that one start for the life of the process, so a first line inside the
 //! shortage left every later line dropped: the configuration warnings, the memory store's open failure and the
 //! host runtime's lines on a route's deferred close. The daemon's first report has since become a line of its
-//! start, ahead of this shortage, so the writer's first start is held by `crates/host-runtime/tests/stderr_line.rs`.
+//! start, which on an idle host comes ahead of this shortage, so `crates/host-runtime/tests/stderr_line.rs` holds the
+//! writer's first start.
 //! Its control, the same steps with no shortage, passes.
 //!
 //! Like the lifecycle tests that start the binary, this file compiles for Linux on x86-64 with glibc alone.
