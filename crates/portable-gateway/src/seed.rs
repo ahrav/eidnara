@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::identity::{Identity, tagged_digest};
-use crate::route::{self, Failure, Route, Unreachable, Wire};
+use crate::route::{self, Cause, Failure, Route, Unreachable, Wire};
 use crate::{AVAILABLE, Daemon, GatewayConfig, MEMORY_DOMAIN, MEMORY_SOURCE, word};
 
 /// The producer of every seeded commit, as the plugins' kernel client writes.
@@ -203,7 +203,7 @@ async fn seed_on(
     }
     let (route, _) = route::open_with(config, &identity, open_route)
         .await
-        .map_err(SeedError::Refused)?;
+        .map_err(|(refusal, _cause)| SeedError::Refused(refusal))?;
     let commit = commit_of(
         &route.project_root().to_string_lossy(),
         route.session(),
@@ -895,7 +895,9 @@ impl SeedLine {
             &statement,
             async |root: &Path, session: &str| {
                 let connected = Client::connect_accepting(config.connection_file(), accept).await;
-                Route::opened(connected.map_err(|_| Unreachable::Down)?, root, session).await
+                // The mode connects once, also where the daemon is busy, and reports no cause.
+                let client = connected.map_err(|_| Unreachable::Down(Cause::ConnectFailed))?;
+                Route::opened(client, root, session).await
             },
         )
         .await;

@@ -2721,12 +2721,20 @@ async fn a_shed_line_that_fails_a_check_answers_as_the_check_gives() {
     };
     let mut held = answered("f-hold", "complete", 0);
     held["duration_us"] = json!(1_251_000);
+    let faulted = |request_id: &str, fault: Value| {
+        let mut note = answered(request_id, "malformed_request", 1_251_000);
+        note["fault"] = fault;
+        note
+    };
     assert_eq!(
         json_lines(log),
         [
             held,
-            answered("f-named", "malformed_request", 1_251_000),
-            answered("f-candidates", "malformed_request", 1_251_000),
+            faulted("f-named", json!({"what": "unknown_member"})),
+            faulted(
+                "f-candidates",
+                json!({"what": "not_served", "member": "candidates"})
+            ),
             answered("f-two", "unavailable", 1_251_000),
             answered("f-blank", "unavailable", 1_251_000),
             answered("r-other", "denied", 1_251_000),
