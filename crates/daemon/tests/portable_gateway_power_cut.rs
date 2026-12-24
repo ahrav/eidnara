@@ -17,7 +17,8 @@
 //! What the test holds: the daemon that starts on that state serves the memory whose write was acknowledged
 //! before the cut, as `content` to a Read and as a result of a `complete` Find. The Read is sent again while it
 //! answers `unavailable`, until 30 s behind the Bind. The control is the same steps with no byte taken, and a third
-//! test empties the lease file of each store, as a cut left them for a build that named them with no sync. At the commit that added this file the test failed: the
+//! test empties the lease file of each store, and leaves a run record of no bytes, as a cut
+//! left them for a build that named them with no sync. At the commit that added this file the test failed: the
 //! files never synced are the log, the two SQLite shared-memory files, which SQLite makes again, and the lease
 //! file of each store, whose epoch the `lease` crate writes with no sync; the memory store's open reads that
 //! epoch under a shared lease, and the kernel store's open reads it at its first acquisition, each before it has
@@ -42,6 +43,8 @@ use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use host_runtime::model_execution::subprocess::group_registry::StateRoot;
+use rustix::io::Errno;
 use rustix::process::{Pid, PidfdFlags, Signal, pidfd_open, pidfd_send_signal};
 use serde_json::{Value, json};
 use support::gateway_process::{GatewayProcess, bind, find, handle_of, read};
@@ -186,16 +189,17 @@ impl Build {
     }
 
     /// Ends the daemon as a cut ends it, with no step of its own, and waits until it and its tracer are gone, for
-    /// ten seconds each. The answer is whether the tracer ended by itself with success, and so wrote a whole record.
+    /// ten seconds each. The answer is whether the
+    /// kill ended the daemon and the tracer ended by itself with success, and so wrote a whole record.
     fn end_daemon(&mut self) -> bool {
-        self.kill_recorded_daemon();
+        let killed = self.kill_recorded_daemon();
         let Some(mut tracer) = self.tracer.take() else {
-            return true;
+            return killed;
         };
         let began = Instant::now();
         while began.elapsed() < Duration::from_secs(10) {
             match tracer.try_wait() {
-                Ok(Some(status)) => return status.success(),
+                Ok(Some(status)) => return killed && status.success(),
                 Ok(None) => thread::sleep(Duration::from_millis(20)),
                 Err(_) => break,
             }
@@ -207,42 +211,53 @@ impl Build {
         false
     }
 
-    /// Kills the daemon that the lifecycle record names, unless it is the one ended before. The process is held by a
-    /// descriptor ahead of the check that it runs this crate's binary under this test's data root, so the signal
-    /// reaches the process checked, and no daemon of another test.
-    fn kill_recorded_daemon(&mut self) {
+    /// Kills the daemon that the lifecycle record names, unless it is the one ended before, and says whether a kill
+    /// ended it. The process is held by a descriptor ahead of the check that it runs this crate's binary under this
+    /// test's data root, so the signal reaches the process checked, and no daemon of another test. Only a process seen
+    /// to be gone, or to be another one, counts as ended: behind any other answer the next call looks again.
+    fn kill_recorded_daemon(&mut self) -> bool {
         let record = self.lifecycle_record();
         if record.is_none() || record == self.ended {
-            return;
+            return false;
         }
         let pid = (record.as_ref())
-            .and_then(|record| i32::try_from(record["pid"].as_i64()?).ok())
+            .and_then(|record| i32::try_from(record["pid"].as_u64()?).ok())
             .and_then(Pid::from_raw);
+        let Some(pid) = pid else {
+            return false;
+        };
+        let daemon = match pidfd_open(pid, PidfdFlags::empty()) {
+            Ok(daemon) => daemon,
+            Err(error) => {
+                if error == Errno::SRCH {
+                    self.ended = record;
+                }
+                return false;
+            }
+        };
+        let process = PathBuf::from(format!("/proc/{}", pid.as_raw_nonzero()));
         let ours = std::fs::canonicalize(BIN).expect("this crate's binary");
-        if let Some(pid) = pid
-            && let Ok(daemon) = pidfd_open(pid, PidfdFlags::empty())
-        {
-            let process = PathBuf::from(format!("/proc/{}", pid.as_raw_nonzero()));
-            let root = self.data_root();
-            // The daemon holds the locks of its data root open from its first step to its last.
-            let runs = || {
-                std::fs::read_link(process.join("exe")).is_ok_and(|exe| exe == ours)
-                    && std::fs::read_dir(process.join("fd")).is_ok_and(|open| {
-                        open.flatten()
-                            .filter_map(|file| std::fs::read_link(file.path()).ok())
-                            .any(|path| path.starts_with(&root))
-                    })
-            };
-            let began = Instant::now();
-            while runs() && began.elapsed() < Duration::from_secs(10) {
-                let _ = pidfd_send_signal(&daemon, Signal::KILL);
-                thread::sleep(Duration::from_millis(20));
+        let root = self.data_root();
+        // The daemon holds the locks of its data root open from its first step to its last.
+        let runs = || -> std::io::Result<bool> {
+            Ok(std::fs::read_link(process.join("exe"))? == ours
+                && (std::fs::read_dir(process.join("fd"))?.flatten())
+                    .filter_map(|file| std::fs::read_link(file.path()).ok())
+                    .any(|path| path.starts_with(&root)))
+        };
+        let (began, mut killed) = (Instant::now(), false);
+        while began.elapsed() < Duration::from_secs(10) {
+            match runs() {
+                Ok(true) => killed |= pidfd_send_signal(&daemon, Signal::KILL).is_ok(),
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {}
+                _ => {
+                    self.ended = record;
+                    return killed;
+                }
             }
-            if runs() {
-                return;
-            }
+            thread::sleep(Duration::from_millis(20));
         }
-        self.ended = record;
+        false
     }
 
     /// The files under the data root that the record shows written and never synced, and that stand now.
@@ -320,7 +335,8 @@ fn calls(record: &str) -> Vec<String> {
 
 /// The files the record shows written, and those it shows synced with success. A file takes both across a rename,
 /// and the file that stood under the new name is gone with its own. A write behind a file's sync does not take the
-/// sync back: the cut takes whole files alone.
+/// sync back: the cut takes whole files alone. Neither a file removed and made again under its name nor a file whose
+/// directory is renamed is followed, and the cut then leaves it whole.
 fn written_and_synced(record: &str) -> (BTreeSet<String>, BTreeSet<String>) {
     let (mut written, mut synced) = (BTreeSet::new(), BTreeSet::new());
     for call in calls(record) {
@@ -399,13 +415,13 @@ fn a_record_gives_each_file_its_own_writes_and_syncs() {
 }
 
 /// The bytes the end of the first daemon takes from the files whose names stand.
-#[derive(Clone, Copy)]
 enum Cut {
     Nothing,
     /// Each file the daemon wrote and never synced.
     NeverSynced,
-    /// The lease file of each store, as a cut left them for a build that named them with no sync.
-    LeaseFiles,
+    /// The lease file of each store and a model run's record, as a cut left them for a build that named them with no
+    /// sync.
+    EarlierBuild,
 }
 
 /// A first start, one acknowledged memory and the daemon's end; then the cut; then a start, a Bind, and the
@@ -420,12 +436,25 @@ fn the_memory_is_served_behind_the_daemons_end(cut: Cut) {
         .expect("the memory's key")
         .to_owned();
     let revision = head["revision"].as_u64().expect("the memory's revision");
-    assert!(build.end_daemon(), "the tracer outlived the daemon's end");
+    assert!(
+        build.end_daemon(),
+        "no kill ended the daemon, or its tracer wrote no whole record"
+    );
 
+    let registry = StateRoot::resolve(Some(&build.data_root())).expect("the run registry");
+    let run = registry.path().join("41999-00c0ffee00c0ffee");
     let taken = match cut {
         Cut::Nothing => Vec::new(),
-        Cut::NeverSynced => build.never_synced(),
-        Cut::LeaseFiles => build.lease_files(),
+        Cut::NeverSynced => {
+            let taken = build.never_synced();
+            let is_lease = |path: &PathBuf| path.extension().is_some_and(|end| end == "lease");
+            assert!(
+                !taken.is_empty() && !taken.iter().any(is_lease),
+                "{taken:?}"
+            );
+            taken
+        }
+        Cut::EarlierBuild => [build.lease_files(), vec![run.clone()]].concat(),
     };
     for path in &taken {
         std::fs::write(path, b"").expect("a file left with no bytes");
@@ -436,6 +465,7 @@ fn the_memory_is_served_behind_the_daemons_end(cut: Cut) {
         started["state"], "running",
         "the start behind the daemon's end: {started}"
     );
+    assert!(!run.exists(), "the start left the run's record of no bytes");
     let mut gateway = GatewayProcess::spawn(build.host(&["gateway"]));
     let handle = handle_of(&gateway.exchange(&bind("b-1", WORKSPACE)), "b-1");
     let (began, mut reads) = (Instant::now(), 0);
@@ -483,9 +513,10 @@ fn an_acknowledged_memory_is_served_behind_a_cut_that_took_the_bytes_never_synce
     the_memory_is_served_behind_the_daemons_end(Cut::NeverSynced);
 }
 
-/// What a cut left of the lease files of an earlier build. A daemon whose store refuses either one answers
-/// `unavailable` at every start, whatever this build syncs.
+/// What a cut left of the lease files and of a run's record of an earlier build. A daemon whose store refuses either
+/// lease file answers `unavailable` at every start, and one whose sweep refuses the record does not start, whatever
+/// this build syncs.
 #[test]
 fn an_acknowledged_memory_is_served_behind_two_lease_files_of_no_bytes() {
-    the_memory_is_served_behind_the_daemons_end(Cut::LeaseFiles);
+    the_memory_is_served_behind_the_daemons_end(Cut::EarlierBuild);
 }
