@@ -1,13 +1,15 @@
 //! What decoding an answer asks of the allocator: the bytes the answer keeps, the growth of its lists, and
-//! nothing for what it passes over, compares or reads on a line that is no answer. The fixtures are the cases
+//! nothing for what it passes over, compares or reads on a line that is no answer; and that a Read the client
+//! refuses asks for nothing for its key. The fixtures are the cases
 //! named in each test; a figure here is a count of bytes asked, not of bytes live at one time.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 use portable_contract::{
-    BindAnswer, BindBody, FindAnswer, FindBody, FindResult, MAX_LINE_BYTES, MAX_TEXT_FIELD_BYTES,
-    MemoryContent, ReadAnswer, ReadBody, ReadOutcome, Refusal, SourceReport, decode_answer,
+    BindAnswer, BindBody, Client, FindAnswer, FindBody, FindResult, MAX_LINE_BYTES,
+    MAX_TEXT_FIELD_BYTES, MemoryContent, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
+    Reply, SourceReport, decode_answer,
 };
 
 /// Counts the bytes each thread asks for; a `realloc` counts its new size, since it may be a new block.
@@ -327,4 +329,36 @@ fn an_operation_word_this_crate_does_not_know_costs_nothing() {
             "{escaped}"
         );
     }
+}
+
+/// A Read that the client refuses itself asks for the same bytes whatever the length of its key: a client that copies
+/// the key ahead of the check of its bound asks for more with the longer one.
+#[test]
+fn a_read_the_client_refuses_costs_nothing_for_its_key() {
+    let (_requests, to_peer) = std::io::pipe().unwrap();
+    let (from_peer, _answers) = std::io::pipe().unwrap();
+    let mut client = Client::new(std::io::BufReader::new(from_peer), to_peer).unwrap();
+    let [short, long] = [513, 1 << 20].map(|bytes| {
+        let request = ReadRequest {
+            request_id: String::new(),
+            handle: "h-1".to_owned(),
+            source: "memory".to_owned(),
+            key: "k".repeat(bytes),
+            revision: 4,
+            deadline_ms: 5000,
+        };
+        let (reply, asked) = asked(|| client.read(request));
+        assert!(
+            matches!(
+                reply,
+                Reply::Answer(ReadAnswer {
+                    body: ReadBody::Refused { .. },
+                    ..
+                })
+            ),
+            "{reply:?}"
+        );
+        asked
+    });
+    assert_eq!(short, long);
 }

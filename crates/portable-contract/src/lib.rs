@@ -33,6 +33,7 @@
 mod answer;
 mod client;
 mod expiry;
+mod held;
 mod json;
 mod rank;
 mod request;
@@ -44,6 +45,7 @@ pub use answer::{
 };
 pub use client::{BindReply, Canceller, Client, Reply};
 pub use expiry::{REJECTED_APPROACH, expired};
+pub use held::HeldContent;
 pub use rank::{Counted, RankEntry, TermMatcher, matched_terms, query_terms, rank, rank_counted};
 pub use request::{
     BindRequest, Candidate, Fault, FindRequest, Malformed, Operation, ReadRequest, Request, Rule,

@@ -534,10 +534,10 @@ pub(crate) fn components(
 
 /// Retains only kernel health fields with declared types and ranges.
 ///
-/// An invalid field is dropped independently while the rest of the block survives.
+/// An invalid field is dropped independently, a cause with the flag it stands beside, while the rest of the block survives.
 /// A block without a recognized `kernel_state` is dropped whole so a consumer renders the kernel as unknown rather than reading a half-valid block.
 /// An invalid numeric or boolean field is dropped to absent rather than replaced by `null` so a consumer's numeric test never sees a `null` in its place.
-/// `unavailable_reason` is permitted only when `kernel_state` is `unavailable`.
+/// `unavailable_reason` is permitted only when `kernel_state` is `unavailable`, and `commit_refusal_cause` only beside `commit_refused_for_storage` `true` and as `no_space` or `io_error`; a wrong cause drops the cause alone.
 fn sanitize_kernel_block(raw: &serde_json::Value) -> Option<serde_json::Value> {
     // 2^53 is the largest N such that every integer in [0, N] is exactly representable as an IEEE 754 double.
     let raw = raw.as_object()?;
@@ -594,10 +594,18 @@ fn sanitize_kernel_block(raw: &serde_json::Value) -> Option<serde_json::Value> {
         "artifact_warn",
         "artifact_ingestion_fail_closed",
         "lag_threshold_tripped",
+        "commit_refused_for_storage",
     ] {
         if let Some(value) = raw.get(name).and_then(serde_json::Value::as_bool) {
             block.insert(name.to_owned(), serde_json::Value::Bool(value));
         }
+    }
+    if block.get("commit_refused_for_storage") == Some(&serde_json::Value::Bool(true))
+        && let Some(cause @ ("no_space" | "io_error")) = raw
+            .get("commit_refusal_cause")
+            .and_then(serde_json::Value::as_str)
+    {
+        block.insert("commit_refusal_cause".to_owned(), cause.into());
     }
     Some(serde_json::Value::Object(block))
 }
@@ -2298,6 +2306,48 @@ mod kernel_block_tests {
             serde_json::Value::Null,
         ] {
             assert_eq!(kernel_of(wrong.clone()), None, "{wrong} is dropped");
+        }
+    }
+
+    /// The refused commit's member passes as the boolean it is and is dropped as anything else; its cause passes
+    /// beside `true` alone and as one of the two closed words alone.
+    #[test]
+    fn status_keeps_a_refused_commits_cause_beside_true_alone() {
+        let both = |refused: serde_json::Value, cause: serde_json::Value| {
+            let block = sanitize_kernel_block(&serde_json::json!({
+                "kernel_state": "ready",
+                "commit_refused_for_storage": refused,
+                "commit_refusal_cause": cause,
+            }));
+            let mut block = block.expect("the block survives");
+            block.as_object_mut().unwrap().remove("kernel_state");
+            block
+        };
+        use serde_json::json;
+        for cause in ["no_space", "io_error"] {
+            assert_eq!(
+                both(json!(true), json!(cause)),
+                json!({"commit_refused_for_storage": true, "commit_refusal_cause": cause})
+            );
+            assert_eq!(
+                both(json!(false), json!(cause)),
+                json!({"commit_refused_for_storage": false})
+            );
+            for wrong in [json!("true"), json!(1), json!(null)] {
+                assert_eq!(both(wrong, json!(cause)), json!({}));
+            }
+        }
+        for wrong in [
+            json!("disk_full"),
+            json!(""),
+            json!(1),
+            json!(true),
+            json!(null),
+        ] {
+            assert_eq!(
+                both(json!(true), wrong),
+                json!({"commit_refused_for_storage": true})
+            );
         }
     }
 }

@@ -1277,6 +1277,153 @@ fn a_latch_set_with_no_mapped_failure_names_none_behind_a_later_failure() {
     assert_eq!(store.artifact_latch_cause(), None);
 }
 
+/// Whether this process is the child of the test `name`. Elsewhere it runs that test alone in a child that ignores
+/// `SIGXFSZ`, as `eidnara-host` does, and holds the child to a pass: a file-size limit and the signal's disposition are
+/// a process's own, so a test that lowers the limit lowers it in its child alone.
+fn in_a_child_that_ignores_sigxfsz(name: &str) -> bool {
+    if std::env::var_os(CHILD_MODE).is_some() {
+        return true;
+    }
+    let output = Command::new("sh")
+        .args(["-c", "trap '' XFSZ; exec \"$@\"", "sh"])
+        .arg(std::env::current_exe().unwrap())
+        .args(["--exact", name, "--nocapture"])
+        .env(CHILD_MODE, "file-size-limit")
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && said.contains("1 passed"),
+        "{output:?}"
+    );
+    false
+}
+
+/// What `call` answers under a file-size limit of `bytes`, which is lifted behind the call.
+fn under_a_file_size_limit<T>(bytes: u64, call: impl FnOnce() -> T) -> T {
+    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+    let unlimited = getrlimit(Resource::Fsize);
+    let limited = Rlimit {
+        current: Some(bytes),
+        maximum: unlimited.maximum,
+    };
+    setrlimit(Resource::Fsize, limited).unwrap();
+    let answered = call();
+    setrlimit(Resource::Fsize, unlimited).unwrap();
+    answered
+}
+
+/// Holds a store behind a write that a file-size limit refused to no latch, to the state it had `before` the write
+/// (its references, reservations and objects, and the entries under `artifacts/objects` that no shard holds) and to no
+/// temporary file.
+fn assert_the_refusal_latched_and_left_nothing(
+    store: &KernelStore,
+    root: &Path,
+    before: &SemanticState,
+) {
+    assert_eq!(store.artifact_latch_cause(), None);
+    assert!(!store.artifact_ingestion_fail_closed());
+    assert_eq!(&SemanticState::read(root), before);
+    assert_no_leaked_temps(root, "the refused write");
+}
+
+/// A payload write that the process's file-size limit cuts reads `StorageExhausted`, as on a full device: it latches
+/// nothing, leaves the store's state as it was and no temporary file, and the same ingest is served once the limit is
+/// lifted. A classifier that takes `EFBIG` for a fault of the store fails here, and so does an ingest that leaves a
+/// reservation or an entry outside the shards behind the refusal.
+#[test]
+fn an_ingest_past_the_file_size_limit_is_exhaustion_and_is_served_behind_the_limit() {
+    const NAME: &str =
+        "an_ingest_past_the_file_size_limit_is_exhaustion_and_is_served_behind_the_limit";
+    if !in_a_child_that_ignores_sigxfsz(NAME) {
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let before = SemanticState::read(root.path());
+    let payload = vec![b'x'; 3 * 1024 * 1024];
+    let ingest = || store.ingest_artifact(ingest_request("past-the-limit", &payload));
+    let refused = under_a_file_size_limit(2 * 1024 * 1024, ingest);
+    assert_eq!(
+        refused.unwrap_err().kind(),
+        ArtifactErrorKind::StorageExhausted
+    );
+    assert_the_refusal_latched_and_left_nothing(&store, root.path(), &before);
+
+    let handle = ingest().unwrap();
+    let size = payload.len() as u64;
+    let served = SemanticState::read(root.path());
+    assert_eq!(served.objects, [(handle.digest, size)]);
+    assert_eq!(served.canonical_refs.len(), 1);
+}
+
+/// A batch ingest whose staging write the file-size limit cuts latches nothing and leaves the store as it was, with no
+/// temporary file of the request it cut or of the one it staged ahead of it, and the same batch is served once the
+/// limit is lifted. A batch answers its I/O error in both classes, so the latch tells them apart: a classifier that
+/// takes `EFBIG` for a fault of the store latches here, and the batch behind the limit is refused.
+#[test]
+fn a_batch_ingest_past_the_file_size_limit_latches_nothing_and_is_served_behind_the_limit() {
+    const NAME: &str =
+        "a_batch_ingest_past_the_file_size_limit_latches_nothing_and_is_served_behind_the_limit";
+    if !in_a_child_that_ignores_sigxfsz(NAME) {
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let before = SemanticState::read(root.path());
+    let past_the_limit = vec![b'x'; 3 * 1024 * 1024];
+    let batch = || {
+        let requests = vec![
+            ingest_request("batch-inside-the-limit", b"inside the limit"),
+            ingest_request("batch-past-the-limit", &past_the_limit),
+        ];
+        store.ingest_exact_artifacts_with(intent("batch"), requests, None, |_, _| {
+            Ok("batched".into())
+        })
+    };
+    let refused = under_a_file_size_limit(2 * 1024 * 1024, batch);
+    assert_eq!(refused.unwrap_err(), kernel::KernelError::Io);
+    assert_the_refusal_latched_and_left_nothing(&store, root.path(), &before);
+
+    assert!(!batch().unwrap().replayed);
+    let served = SemanticState::read(root.path());
+    assert_eq!((served.canonical_refs.len(), served.objects.len()), (2, 2));
+}
+
+/// A purge whose intent append the file-size limit refuses reads `StorageExhausted`: it latches nothing and leaves the
+/// store as it was, with the artifact's reference live, and the same purge is served once the limit is lifted. The
+/// limit is no byte, which the append is the purge's first write to meet. A classifier that takes `EFBIG` for a fault
+/// of the store answers `PurgeIntent` and latches here.
+#[test]
+fn a_purge_whose_intent_append_the_file_size_limit_refuses_is_exhaustion_and_is_served_behind_the_limit()
+ {
+    const NAME: &str = "a_purge_whose_intent_append_the_file_size_limit_refuses_is_exhaustion_and_is_served_behind_the_limit";
+    if !in_a_child_that_ignores_sigxfsz(NAME) {
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let handle = store
+        .ingest_artifact(ingest_request("purged", b"purged behind the limit"))
+        .unwrap();
+    let before = SemanticState::read(root.path());
+    let purge = || store.delete_artifact(purge_request("purge-past-the-limit", &handle.digest));
+    let refused = under_a_file_size_limit(0, purge);
+    assert_eq!(
+        refused.unwrap_err().kind(),
+        ArtifactErrorKind::StorageExhausted
+    );
+    assert_the_refusal_latched_and_left_nothing(&store, root.path(), &before);
+
+    purge().unwrap();
+    let served = SemanticState::read(root.path());
+    assert!(!object_path(root.path(), &handle.digest).exists());
+    assert_eq!(served.tombstones, [handle.digest]);
+}
+
 fn seeded_store() -> (tempfile::TempDir, KernelStore) {
     let root = tempfile::tempdir().unwrap();
     let store = KernelStore::open(root.path()).unwrap();

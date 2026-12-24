@@ -63,7 +63,6 @@ export function usageText(): string {
         "  Harness selection:",
         "    --harness opencode    Target OpenCode only",
         "    --harness pi          Target Pi only",
-        "    --harness omp         Oh My Pi (OMP), not supported in this release",
         "    (default: auto-detect, prompt if multiple installed)",
         "",
         "  Usage:",
