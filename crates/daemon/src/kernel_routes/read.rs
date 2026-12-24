@@ -553,7 +553,8 @@ fn batch_len(candidates: &[MatchingCandidate], most: usize, budget: u64) -> usiz
 /// A read's `matching` query, with its domain, its most rows, the most it ranks and its asker's room.
 pub(crate) struct Matching {
     terms: portable_contract::TermMatcher,
-    /// The same terms, for the payloads whose stored bytes decide the count; `None` where every payload is decoded.
+    /// The same terms, for the payloads whose stored bytes decide the count; `None` from
+    /// [`portable_contract::AUTOMATON_TERMS`] terms up, which the matcher finds in one reading of the decoded text.
     stored: Option<PayloadTerms>,
     domain_id: String,
     max_rows: usize,
@@ -575,9 +576,11 @@ struct PayloadTexts<'a> {
 
 impl Matching {
     fn new(query: &str, domain_id: &str, max_rows: usize) -> Self {
+        let terms = portable_contract::TermMatcher::new(query);
+        let few = terms.len() < portable_contract::AUTOMATON_TERMS;
         Self {
-            terms: portable_contract::TermMatcher::new(query),
-            stored: PayloadTerms::new(query),
+            terms,
+            stored: few.then(|| PayloadTerms::new(query)),
             domain_id: domain_id.to_owned(),
             max_rows,
             top: None,
@@ -1761,6 +1764,14 @@ mod tests {
             String::from_utf8_lossy(payload)
         );
         held
+    }
+
+    /// The stored bytes are searched for up to 39 terms; from 40 the matcher's automaton reads the decoded text.
+    #[test]
+    fn the_stored_bytes_are_searched_for_fewer_terms_than_the_automaton_takes() {
+        let terms: Vec<String> = (0..40).map(|n| format!("t{n:02}")).collect();
+        let stored = |query: &str| Matching::new(query, "", MAX_READ_ROWS).stored.is_some();
+        assert!(stored(&terms[1..].join(" ")) && !stored(&terms.join(" ")));
     }
 
     /// The term test reads the two texts apart and answers for the joined text: a term the line feed splits is

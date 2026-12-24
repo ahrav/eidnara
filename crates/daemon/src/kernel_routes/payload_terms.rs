@@ -4,13 +4,14 @@
 use std::ops::Range;
 
 use memchr::memmem;
-use portable_contract::{AUTOMATON_TERMS, ascii_lowering_suffices};
+use portable_contract::ascii_lowering_suffices;
 
 use crate::json_string::canonical_string_end;
 
 /// The string tokens of the summary and of the rationale of a payload that is the text the kernel writes for a
 /// decision payload: the two fields in stored order, each string in `serde_json`'s encoding. Any other text is
-/// `None`.
+/// `None`. A page serves these tokens as they are stored, so the encoding is held to `serde_json`'s own bytes; the
+/// term test needs no more than that each escape stands for a character no term holds.
 pub(super) fn canonical_tokens(payload: &str) -> Option<(Range<usize>, Range<usize>)> {
     const SUMMARY: &[u8] = b"{\"summary\":";
     const RATIONALE: &[u8] = b",\"rationale\":";
@@ -36,21 +37,17 @@ pub(super) struct PayloadTerms {
 }
 
 impl PayloadTerms {
-    /// The terms of `query`, as [`portable_contract::query_terms`] reads them; `None` for [`AUTOMATON_TERMS`] terms or
-    /// more, which the matcher's automaton finds in one reading of the decoded text.
-    pub(super) fn new(query: &str) -> Option<Self> {
+    /// The terms of `query`, as [`portable_contract::query_terms`] reads them.
+    pub(super) fn new(query: &str) -> Self {
         let terms = portable_contract::query_terms(query);
-        if terms.len() >= AUTOMATON_TERMS {
-            return None;
-        }
         let ascii: Vec<_> = (terms.iter())
             .filter(|term| term.is_ascii())
             .map(|term| memmem::Finder::new(term.as_bytes()).into_owned())
             .collect();
-        Some(Self {
+        Self {
             all_ascii: ascii.len() == terms.len(),
             ascii,
-        })
+        }
     }
 
     /// What `TermMatcher::matched` answers for the payload's summary, a line feed and its rationale, or `most` where
@@ -69,10 +66,10 @@ impl PayloadTerms {
         scratch: &mut Vec<u8>,
     ) -> Option<usize> {
         let text = std::str::from_utf8(payload).ok()?;
-        let (summary, rationale) = canonical_tokens(text)?;
         if !ascii_lowering_suffices(self.all_ascii, text) {
             return None;
         }
+        let (summary, rationale) = canonical_tokens(text)?;
         scratch.clear();
         push_text(scratch, &payload[summary.start + 1..summary.end - 1]);
         scratch.push(b'\n');
@@ -98,7 +95,7 @@ fn push_text(out: &mut Vec<u8>, mut content: &[u8]) {
 #[cfg(test)]
 mod tests {
     use kernel::DecisionPayload;
-    use portable_contract::{AUTOMATON_TERMS, query_terms};
+    use portable_contract::query_terms;
     use proptest::prelude::Strategy as _;
 
     use super::PayloadTerms;
@@ -122,7 +119,7 @@ mod tests {
     }
 
     fn counted(query: &str, payload: &[u8]) -> Option<usize> {
-        PayloadTerms::new(query)?.count(payload, usize::MAX, &mut Vec::new())
+        PayloadTerms::new(query).count(payload, usize::MAX, &mut Vec::new())
     }
 
     /// The stored bytes answer for the payloads the kernel writes, so a search that always left them to the decode
@@ -169,16 +166,14 @@ mod tests {
             let payload = stored(summary, rationale);
             let case = format!("{query:?} in {summary:?} and {rationale:?}");
             assert_eq!(decoded(query, &payload), Some(expected), "{case}");
-            let terms = PayloadTerms::new(query).unwrap();
-            let answered = terms.count(&payload, usize::MAX, &mut scratch);
+            let answered = PayloadTerms::new(query).count(&payload, usize::MAX, &mut scratch);
             assert_eq!(answered, Some(expected), "{case}");
         }
     }
 
     /// The stored bytes give no answer where lowering decides more than they show: a text with one of the two
     /// characters that lower into ASCII, and a term outside ASCII against a text outside ASCII. A search of the
-    /// bytes alone answers zero for each of the three. No search of the bytes is
-    /// built for a query of as many terms as the matcher's automaton takes.
+    /// bytes alone answers zero for each of the three.
     #[test]
     fn the_stored_bytes_give_no_answer_where_lowering_decides() {
         for (query, summary) in [
@@ -190,9 +185,6 @@ mod tests {
             assert_eq!(decoded(query, &payload), Some(1), "{query:?}");
             assert_eq!(counted(query, &payload), None, "{query:?}");
         }
-        let terms: Vec<String> = (0..AUTOMATON_TERMS).map(|n| format!("t{n:02}")).collect();
-        assert!(PayloadTerms::new(&terms.join(" ")).is_none());
-        assert_eq!(counted(&terms[1..].join(" "), &stored("t01", "")), Some(1));
     }
 
     /// A payload in another form than the kernel's is left to the decode, whether it decodes or not: what holds of a
@@ -242,7 +234,7 @@ mod tests {
             most in 1_usize..6,
         ) {
             let payload = stored(&summary, &rationale);
-            let terms = PayloadTerms::new(&query).unwrap();
+            let terms = PayloadTerms::new(&query);
             let answered = terms.count(&payload, most, &mut Vec::new());
             let expected = decoded(&query, &payload).map(|count| count.min(most));
             proptest::prop_assert!(

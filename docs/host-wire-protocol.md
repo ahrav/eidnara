@@ -4119,6 +4119,8 @@ Managed Rust and TypeScript clients retry only proven pre-send failures and the 
 | malformed framing / EOF | no terminal possible | classify pending writes from byte evidence; invalidate generation |
 | request deadline after possible write | no | `outcome_unknown`, no generic retry |
 
+A rejection with no code of the handler's own carries `bind_rejected`; a Context route's open is rejected so where the files its load reads do not answer inside the daemon's bound.
+
 A retry is always a new RPC with a new correlation. Terminality of one `unknown_module` response does not prohibit managed-client policy from issuing a later `route.open` within its owning deadline.
 
 ## 11. Deadlines and backoff layers
