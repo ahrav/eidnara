@@ -19,7 +19,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use storage::{Isolation, StorageBackend, StorageDescriptor, open_sqlite};
+use lease::LeaseError;
+use storage::{Isolation, StorageBackend, StorageDescriptor, StoreError, open_sqlite};
 
 const ROOT_ENV: &str = "EIDNARA_TEST_STORAGE_INSPECTION_ROOT";
 const WRITER_ROLE: &str = "a_process_writes_the_store_and_waits";
@@ -80,11 +81,26 @@ fn a_process_writes_the_store_and_waits() {
     }
 }
 
-/// The child role of the opener: one open of the store, and its close.
+/// The file in which the opener says how its open ended.
+fn outcome_file(root: &Path) -> PathBuf {
+    root.with_extension("opener")
+}
+
+/// The child role of the opener: one open of the store, and its close. It writes how the open ended: `opened`,
+/// `held` where another holder of the store's lease refused it, or the refusal's words.
 #[test]
 #[ignore = "child role; the parent test launches it"]
 fn a_process_opens_the_store_and_ends() {
-    drop(open_sqlite(&descriptor(&root_of_role()), KV_BASELINE).expect("the opener's open"));
+    let root = root_of_role();
+    let outcome = match open_sqlite(&descriptor(&root), KV_BASELINE) {
+        Ok(store) => {
+            drop(store);
+            "opened".to_owned()
+        }
+        Err(StoreError::Lease(LeaseError::Held { .. })) => "held".to_owned(),
+        Err(error) => format!("refused: {error}"),
+    };
+    std::fs::write(outcome_file(&root), outcome).expect("the opener's outcome");
 }
 
 fn role(name: &str, root: &Path) -> Child {
@@ -229,5 +245,52 @@ fn an_open_that_runs_to_its_end_leaves_nothing_beside_the_store() {
     let left = beside_the_store(&root);
     let _ = std::fs::remove_dir_all(&root);
     let _ = std::fs::remove_file(ready_file(&root));
+    assert!(left.is_empty(), "beside the store: {left:?}");
+}
+
+/// An open that meets another opener inside its inspection leaves that opener's copy to it: the other opener's
+/// open ends as an open does, opened or refused for the lease that this process holds, and never with its copy
+/// taken from under it. An open that swept the copies of its store before it held the store's exclusive lease
+/// would take a living opener's copy.
+#[test]
+fn an_open_beside_a_living_inspection_leaves_that_openers_copy() {
+    let root = fresh_root("living");
+    let mut beside = 0;
+    for _attempt in 0..8 {
+        a_writer_is_killed(&root);
+        let _ = std::fs::remove_file(outcome_file(&root));
+        let mut opener = role(OPENER_ROLE, &root);
+        let deadline = Instant::now() + WAIT;
+        // This process opens the store again and again while the child's copy stands beside it.
+        while opener.try_wait().expect("the opener's status").is_none() {
+            assert!(Instant::now() < deadline, "the opener never ended");
+            if beside_the_store(&root).is_empty() {
+                std::thread::sleep(Duration::from_micros(200));
+                continue;
+            }
+            drop(open_sqlite(&descriptor(&root), KV_BASELINE));
+            if opener.try_wait().expect("the opener's status").is_none() {
+                beside += 1;
+            }
+        }
+        let status = opener.wait().expect("the opener is reaped");
+        let outcome = std::fs::read_to_string(outcome_file(&root)).unwrap_or_default();
+        assert!(
+            status.success() && (outcome == "opened" || outcome == "held"),
+            "an open beside the opener's inspection ended the opener's open: {status:?}, {outcome:?}"
+        );
+        if beside > 0 {
+            break;
+        }
+    }
+    assert!(
+        beside > 0,
+        "no open ran beside a living inspection in 8 attempts"
+    );
+    assert_eq!(rows_of_an_open_and_a_close(&root), ROWS as i64);
+    let left = beside_the_store(&root);
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_file(ready_file(&root));
+    let _ = std::fs::remove_file(outcome_file(&root));
     assert!(left.is_empty(), "beside the store: {left:?}");
 }
