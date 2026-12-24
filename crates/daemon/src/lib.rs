@@ -14118,6 +14118,7 @@ impl CompositeComponent for Handler {
         if let Some(owner) = &owner {
             owner.admission().close();
         }
+        // A task admitted before the cancel can still start a store job, so the task join comes first.
         self.tasks.wait().await;
         kernel_routes::store_jobs_ended().await;
         // An owner that did not drain stays bound, with its selection, projection connection, and kernel lease live; the rest of the component is still released, and the outcome is reported so the composite does not take the primary as cleanly shut down.
@@ -21404,13 +21405,26 @@ mod tests {
             .expect("the task is admitted");
 
         let mut shutdown = std::pin::pin!(<Handler as CompositeComponent>::shutdown(&handler));
-        assert!(
-            tokio::time::timeout(Duration::from_millis(200), &mut shutdown)
-                .await
-                .is_err(),
-            "the shutdown returned while the blocking job still ran"
-        );
-        running.await.expect("the job runs");
+        let own_tasks_ended = async {
+            running.await.expect("the job runs");
+            handler.tasks.wait().await;
+        };
+        tokio::select! {
+            biased;
+            _ = &mut shutdown => panic!("the shutdown returned while the blocking job still ran"),
+            () = own_tasks_ended => {}
+        }
+        tokio::time::pause();
+        for _ in 0..3 {
+            tokio::time::advance(Duration::from_secs(60)).await;
+            let polled =
+                std::future::poll_fn(|cx| std::task::Poll::Ready(shutdown.as_mut().poll(cx)));
+            assert!(
+                polled.await.is_pending(),
+                "the shutdown returned while the blocking job still ran"
+            );
+        }
+        tokio::time::resume();
         release.send(()).expect("the job still waits");
         tokio::time::timeout(Duration::from_secs(20), shutdown)
             .await
@@ -21525,8 +21539,9 @@ mod tests {
         handler: &Handler,
         state: &BlockingLifecycleState,
     ) {
+        // The process's handlers share one store-job tracker, so another test's job can extend this shutdown.
         tokio::time::timeout(
-            Duration::from_secs(1),
+            Duration::from_secs(20),
             <Handler as CompositeComponent>::shutdown(handler),
         )
         .await

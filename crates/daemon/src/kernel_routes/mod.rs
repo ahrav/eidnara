@@ -510,11 +510,11 @@ pub(crate) fn parse_request_body<T: DeserializeOwned>(
 
 /// Blocking store jobs that a stop can give up its wait for: those of [`blocking`], the kernel facts sample, the
 /// MemoryReviewer's side renewal and the embedding supervisor's slice. Such a job outlives the wait for it, and it
-/// holds the store until it returns.
+/// holds the store until it returns. All handlers of one process share the tracker.
 pub(crate) static STORE_JOBS: LazyLock<TaskTracker> = LazyLock::new(TaskTracker::new);
 
-/// Returns once no job of `STORE_JOBS` runs. A daemon that gave up its lifetime lock ahead of that would read as
-/// stopped while its process still held a store.
+/// The daemon holds its lifetime lock until all jobs tracked by `STORE_JOBS` finish.
+/// Callers first stop every task that can start a job because the tracker accepts new jobs after `TaskTracker::close`.
 pub async fn store_jobs_ended() {
     STORE_JOBS.close();
     STORE_JOBS.wait().await;
