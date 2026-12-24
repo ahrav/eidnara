@@ -19,7 +19,7 @@ reports equals the disk.
   otherwise [`regular_file_bytes`][walk]; [`check_budget`][check-budget] reads
   the same count under the writer lock. Only one usage source exists.
 - `KernelStore::open` runs [`recover_interrupted_work`][recover] at
-  [open.rs:475][open-recover], which calls [`run_artifact_recovery`][recovery].
+  [open.rs:478][open-recover], which calls [`run_artifact_recovery`][recovery].
 - Publish: the reservation row commits at [`cas/ingest.rs:430`][ingest-reservation],
   the rename lands at [`:479`][ingest-publish], and the reference commits
   at [`:583`][ingest-commit]. Between the rename and the reference commit
@@ -345,8 +345,8 @@ sources because only one exists.
 [object-usage]: ../../../../../crates/kernel/src/cas/usage.rs#L208-L216
 [purge-unlink]: ../../../../../crates/kernel/src/cas/deletion.rs#L535-L558
 [latch]: ../../../../../crates/kernel/src/cas/mod.rs#L630
-[open-recover]: ../../../../../crates/kernel/src/open.rs#L475
-[recover]: ../../../../../crates/kernel/src/open.rs#L493-L503
+[open-recover]: ../../../../../crates/kernel/src/open.rs#L478
+[recover]: ../../../../../crates/kernel/src/open.rs#L496-L506
 [facts]: ../../../../../crates/kernel/src/facts.rs#L147
 [restore]: ../../../../../crates/kernel/src/backup.rs#L424
 [sampler-facts]: ../../../../../crates/daemon/src/kernel_routes/health.rs#L243
@@ -361,8 +361,8 @@ sources because only one exists.
 [usage-unlink]: ../../../../../crates/kernel/src/cas/usage.rs#L96-L120
 [usage-reconcile]: ../../../../../crates/kernel/src/cas/usage.rs#L135-L204
 [usage-reported]: ../../../../../crates/kernel/src/cas/usage.rs#L208-L216
-[open-seed]: ../../../../../crates/kernel/src/open.rs#L470
-[recover-reconcile]: ../../../../../crates/kernel/src/open.rs#L497-L502
+[open-seed]: ../../../../../crates/kernel/src/open.rs#L473
+[recover-reconcile]: ../../../../../crates/kernel/src/open.rs#L500-L505
 [maintenance-reconcile]: ../../../../../crates/kernel/src/retention.rs#L222-L223
 [t-usage]: ../../../../../crates/kernel/tests/kernel_artifact_usage.rs
 [walk-head]: ../../../../../crates/kernel/src/cas/ingest.rs#L1517-L1701
