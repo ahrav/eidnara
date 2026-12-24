@@ -422,6 +422,8 @@ fn worded(text: &str) -> String {
     if word { text } else { "reason_withheld" }.to_owned()
 }
 
+// The module stays here, between the seeding function it tests and the seeding mode, so neither block moves.
+#[allow(clippy::items_after_test_module)]
 #[cfg(test)]
 mod tests {
     use super::*;
