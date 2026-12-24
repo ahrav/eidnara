@@ -1187,7 +1187,9 @@ fn a_cut_first_open_is_left_as_it_is_while_another_opener_holds_the_lease() {
 }
 
 /// A root, a main file or a journal replaced behind the inspection is not rolled back: what stands there now was not
-/// inspected, although each replacement here is a cut first open too.
+/// inspected, although each replacement here is a cut first open too. Neither is a family that lost a mark behind the
+/// inspection with every name still on its file: a main file written in place, one given a second name, a log put
+/// beside it. The change falls behind the open of the rollback's connection, ahead of its checks.
 #[test]
 fn a_cut_first_open_replaced_behind_its_inspection_is_not_rolled_back() {
     fn take(root: &Path, other: &Path, suffix: &str) {
@@ -1198,7 +1200,7 @@ fn a_cut_first_open_replaced_behind_its_inspection_is_not_rolled_back() {
         fs::rename(other, root).unwrap();
     }
     type Swap = fn(&Path, &Path);
-    let swaps: [(&str, Swap); 4] = [
+    let swaps: [(&str, Swap); 7] = [
         ("the main file", |root, other| take(root, other, "")),
         ("the journal", |root, other| take(root, other, "-journal")),
         ("the root", swap_root),
@@ -1207,7 +1209,18 @@ fn a_cut_first_open_replaced_behind_its_inspection_is_not_rolled_back() {
             fs::hard_link(core_path(root), core_path(other)).unwrap();
             swap_root(root, other);
         }),
+        ("a main file written in place", |root, _| {
+            let main = altered(fs::read(core_path(root)).unwrap(), 68, 0);
+            fs::write(core_path(root), main).unwrap();
+        }),
+        ("a main file given a second name", |root, _| {
+            fs::hard_link(core_path(root), root.with_file_name("second-name")).unwrap();
+        }),
+        ("a log put beside it", |root, _| {
+            fs::write(wal_path(root), b"no log").unwrap();
+        }),
     ];
+    let mut rolled_back = Vec::new();
     for (name, swap) in swaps {
         let parent = tempfile::tempdir().unwrap();
         let root = parent.path().join("store");
@@ -1222,9 +1235,12 @@ fn a_cut_first_open_replaced_behind_its_inspection_is_not_rolled_back() {
             }
         })
         .err();
-        assert_eq!(error, Some(KernelError::Io), "{name}");
-        assert!(swapped == Some(family_entries(&root)), "{name}");
+        let kept = swapped == Some(family_entries(&root));
+        if !kept || error != Some(KernelError::Io) {
+            rolled_back.push(format!("{name}: kept {kept}, answered {error:?}"));
+        }
     }
+    assert_eq!(rolled_back, Vec::<String>::new());
 }
 
 /// A rollback that SQLite cannot carry out is a failure of the store's file and no verdict on what it holds. A main

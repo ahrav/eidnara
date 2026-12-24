@@ -362,10 +362,10 @@ impl KernelStore {
         // more before the pathname is used for anything that could write.
         assert_root_unchanged(&root_directory, &root)?;
         if let Some(first_open) = CutFirstOpen::find(&root_directory, &db_path) {
-            if let Some(hook) = hook.as_mut() {
-                hook(OpenPhase::BeforeFirstOpenRollback);
-            }
-            first_open.roll_back(&root_directory, &root, &db_path)?;
+            let hook = hook
+                .as_mut()
+                .map(|hook| &mut **hook as &mut dyn FnMut(OpenPhase));
+            first_open.roll_back(&root_directory, &root, &db_path, hook)?;
         }
         let header = inspect_header(&db_path)?;
         if let Some(hook) = hook.as_mut() {
@@ -1053,15 +1053,25 @@ impl CutFirstOpen {
     /// switch's to the schema in rollback mode; the open takes either from there.
     ///
     /// The connection resolves the main file by name when it opens and the journal at its first read, which writes.
-    /// Between the two, both names are held to the files that carry the marks. A swap that the names do not show at
-    /// that check is not seen.
-    fn roll_back(&self, root: &File, root_path: &Path, path: &Path) -> Result<(), KernelError> {
+    /// Between the two, the marks are read once more and both names are held to the files that carried them at the
+    /// first reading. A change that neither shows at that check is not seen.
+    fn roll_back(
+        &self,
+        root: &File,
+        root_path: &Path,
+        path: &Path,
+        hook: Option<&mut dyn FnMut(OpenPhase)>,
+    ) -> Result<(), KernelError> {
         let conn = Connection::open_with_flags(
             path,
             OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
         .map_err(|_| KernelError::Io)?;
+        if let Some(hook) = hook {
+            hook(OpenPhase::BeforeFirstOpenRollback);
+        }
         assert_root_unchanged(root, root_path)?;
+        Self::find(root, path).ok_or(KernelError::Io)?;
         for (name, file) in [
             ("kernel.sqlite", &self.main),
             ("kernel.sqlite-journal", &self.journal),
@@ -1591,8 +1601,8 @@ fn prepare_root(root: &Path) -> Result<(PathBuf, File), KernelError> {
 /// names it in every build; only the hook entry points are feature-gated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OpenPhase {
-    /// After a cut first open has been recognized, before the connection that
-    /// rolls it back is opened.
+    /// After a cut first open has been recognized and the connection that rolls
+    /// it back is open, before that connection's checks and its first read.
     BeforeFirstOpenRollback,
     /// After the root has been checked and the database pathname inspected,
     /// before the store's own connection opens or creates it.
