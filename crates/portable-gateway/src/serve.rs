@@ -47,10 +47,13 @@ pub enum Served {
 /// refusal word, or the coverage word of the report for the source `memory`, for a Find, `denied` where the Find
 /// names no `memory`; and the refusal word, `content` or the outcome word for a Read. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
-/// `duration_us`, `wait_us`, `request_id` when available, and the cause of one refusal, which holds no value of the
+/// `duration_us`, `wait_us`, `request_id` when available, and the cause of two refusals, which holds no value of the
 /// request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
 ///   broke, and `member`, the member at fault, where [`request_fault`] names one.
+/// - `cause` for a Bind's `daemon_unreachable`, one word: the internal client's code of the failed connect,
+///   `discovery_failed` also for a publication of another data root and `connect_failed` for a code the gateway does
+///   not know, or `route_not_opened` where a daemon answered and did not open the route.
 ///
 /// A failed write or flush of `log` is ignored; a failed read of `input`, or a failed write or flush of `output`,
 /// ends `serve` with its error, with no `answered` line for that answer and no final event.
@@ -146,6 +149,7 @@ async fn respond<D: Daemon>(
             request_id: answered.request_id.as_deref(),
             outcome: Some(&answered.outcome),
             fault: answered.fault,
+            cause: answered.cause,
             duration_us: Some(micros(took)),
             wait_us: Some(micros(waited)),
         },
@@ -367,6 +371,7 @@ struct Answered {
     request_id: Option<String>,
     outcome: String,
     fault: Option<Fault>,
+    cause: Option<&'static str>,
 }
 
 impl Answered {
@@ -380,6 +385,7 @@ impl Answered {
             request_id,
             outcome,
             fault: None,
+            cause: None,
         })
     }
 }
@@ -427,12 +433,14 @@ async fn answer<D: Daemon>(
     match decode_request(line) {
         Err(Malformed { request_id }) => refused(request_id, request_fault(line)),
         Ok(Request::Bind(request)) => {
-            let answer = gateway.bind(&request).await;
+            let mut cause = None;
+            let answer = gateway.bind_with_cause(&request, &mut cause).await;
             let outcome = match &answer.body {
                 BindBody::Bound { .. } => "bound".to_owned(),
                 BindBody::Refused { refusal, .. } => word(refusal),
             };
-            Answered::of(&answer, answer.request_id.clone(), outcome)
+            let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
+            Ok(Answered { cause, ..answered })
         }
         Ok(Request::Find(request)) => {
             let answer = gateway.find(&request, start(request.deadline_ms)).await;
@@ -473,6 +481,8 @@ struct Note<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     fault: Option<Fault>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    cause: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     duration_us: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     wait_us: Option<u64>,
@@ -485,6 +495,7 @@ impl<'a> Note<'a> {
             request_id: None,
             outcome: None,
             fault: None,
+            cause: None,
             duration_us: None,
             wait_us: None,
         }

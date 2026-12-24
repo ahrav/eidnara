@@ -37,6 +37,22 @@ fn run(data_root: &Path, args: &[&str], input: &[u8]) -> Output {
         .expect("eidnara-host gateway exits")
 }
 
+/// Copies the daemon's publication to its place under the data root `root`, with the modes discovery asks for, and
+/// returns the copy's path.
+fn copy_publication(daemon: &Daemon, root: &Path) -> PathBuf {
+    let published = daemon.fixture.connection_file();
+    let place = published.strip_prefix(daemon.fixture.root());
+    let copied = root.join(place.expect("the publication stands under the data root"));
+    let runtime = copied.parent().expect("a runtime directory");
+    std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700)
+        .create(runtime)
+        .expect("the copy's runtime directory");
+    std::fs::copy(&published, &copied).expect("a copied publication");
+    let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o600);
+    std::fs::set_permissions(&copied, owner_only).expect("the copy is owner-only");
+    copied
+}
+
 /// `place_marker` enables seeding in the fixture's managed directory and returns its path.
 pub(super) fn place_marker(daemon: &Daemon) -> PathBuf {
     let managed = daemon.fixture.root().join("eidnara");
@@ -431,10 +447,7 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     assert!(unpublished.stdout.is_empty(), "{unpublished:?}");
     assert!(foreign(&unpublished), "{unpublished:?}");
     quiet(&unpublished);
-    let copied = runtime.join("connection.json");
-    std::fs::copy(daemon.fixture.connection_file(), &copied).expect("a copied publication");
-    let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o600);
-    std::fs::set_permissions(&copied, owner_only).expect("the copy is owner-only");
+    copy_publication(&daemon, elsewhere.path());
     daemon.await_live_connections(1).await;
     let misplaced = run(elsewhere.path(), &["--seed", &statement], b"");
     assert_eq!(misplaced.status.code(), Some(1), "{misplaced:?}");
@@ -752,6 +765,209 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
         .expect("the data root")
         .count();
     assert_eq!(entries, 0, "the process wrote under its data root");
+}
+
+/// Runs a gateway under `data_root` over the request lines `input`, and returns its answers, one text line each, and
+/// its log's `answered` lines.
+fn answered(data_root: &Path, input: &[u8]) -> (Vec<String>, Vec<Value>) {
+    let output = run(data_root, &[], input);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let answers = String::from_utf8(output.stdout).expect("UTF-8 answers");
+    let log = String::from_utf8(output.stderr).expect("a UTF-8 log");
+    let notes = log
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|note| note["event"] == "answered");
+    let notes = notes.collect();
+    (answers.lines().map(str::to_owned).collect(), notes)
+}
+
+/// The cause that the log of a Bind under `data_root`, refused with `daemon_unreachable`, names; the answer holds the
+/// refusal alone.
+fn unreachable_cause(data_root: &Path) -> Value {
+    let line = format!("{}\n", bind("b-1", "ws-alone"));
+    let (answers, notes) = answered(data_root, line.as_bytes());
+    let refusal = r#"{"request_id":"b-1","refusal":"daemon_unreachable"}"#;
+    assert_eq!(answers, [refusal], "under {data_root:?}");
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert_eq!(notes[0]["outcome"], "daemon_unreachable");
+    notes[0]["cause"].clone()
+}
+
+/// A Bind that found no daemon logs why, in six situations that answer alike: `discovery_failed` where no publication
+/// of the root's own stands, which is where a host starts a daemon, and another word where one stands: beside a
+/// daemon that is halted and behind one that was killed. The copy of a running daemon's publication reads as an
+/// absent one, though a plain connect through it reaches that daemon. A gateway that logged the internal client's own
+/// word for the copy fails there, and one that logged one word for every failure fails at the halted daemon.
+#[tokio::test]
+async fn a_bind_that_found_no_daemon_logs_the_cause_in_each_of_six_situations() {
+    use rustix::process::{Pid, Signal, kill_process};
+    let empty = tempfile::tempdir().expect("a data root");
+    assert_eq!(
+        unreachable_cause(empty.path()),
+        "discovery_failed",
+        "never started"
+    );
+    assert_eq!(
+        unreachable_cause(Path::new("relative/root")),
+        "discovery_failed",
+        "relative"
+    );
+
+    let ended = tempfile::tempdir().expect("a data root");
+    let fixture = crate::support::direct_host::FixtureProcess::start_at(ended.path().to_owned());
+    let publication = fixture.connection_file();
+    assert!(publication.exists(), "the running daemon is published");
+    fixture.shutdown();
+    assert!(!publication.exists(), "the daemon withdrew its publication");
+    assert_eq!(
+        unreachable_cause(ended.path()),
+        "discovery_failed",
+        "shut down"
+    );
+
+    let mut daemon = Daemon::start().await;
+    let copy = tempfile::tempdir().expect("a data root");
+    let copied = copy_publication(&daemon, copy.path());
+    assert_eq!(unreachable_cause(copy.path()), "discovery_failed", "copied");
+    let led = host_runtime::Client::connect(&copied).await;
+    led.expect("a plain connect through the copy reaches the daemon");
+
+    // The gateway waits the client's whole limit for a handshake here.
+    let process = i32::try_from(daemon.fixture.pid())
+        .ok()
+        .and_then(Pid::from_raw);
+    let process = process.expect("a process id");
+    kill_process(process, Signal::STOP).expect("the daemon is halted");
+    let halted = unreachable_cause(daemon.fixture.root());
+    kill_process(process, Signal::CONT).expect("the daemon goes on");
+    assert_eq!(halted, "handshake_timeout", "halted");
+
+    daemon.fixture.kill();
+    assert!(
+        daemon.fixture.connection_file().exists(),
+        "a killed daemon withdraws nothing"
+    );
+    assert_eq!(
+        unreachable_cause(daemon.fixture.root()),
+        "dial_failed",
+        "killed"
+    );
+}
+
+/// The cause is its own Bind's: a Bind refused for its versions behind one that found no daemon names none. A gateway
+/// that kept the cause of its latest open across Binds names `discovery_failed` twice.
+#[test]
+fn a_bind_refused_for_another_reason_logs_no_cause_of_an_earlier_one() {
+    let root = tempfile::tempdir().expect("a data root");
+    let mut unoffered = bind("b-2", "ws-alone");
+    unoffered["bind"]["versions"] = json!([99]);
+    let input = format!("{}\n{unoffered}\n", bind("b-1", "ws-alone"));
+    let (_, notes) = answered(root.path(), input.as_bytes());
+    let named: Vec<[&Value; 2]> = notes
+        .iter()
+        .map(|note| [&note["outcome"], &note["cause"]])
+        .collect();
+    let (unreachable, unsupported) = (json!("daemon_unreachable"), json!("unsupported_version"));
+    let cause = json!("discovery_failed");
+    assert_eq!(
+        named,
+        [[&unreachable, &cause], [&unsupported, &Value::Null]]
+    );
+}
+
+/// I3: no word a caller sent but a request id reaches the log or an answer with the cause of a refusal. Eighteen
+/// refused lines hold one marked word in every other place a caller writes: a value, a member no table lists, the operation's name, a candidate,
+/// a line that is not UTF-8 and one too long to be read twice. The Bind behind them holds it in its workspace,
+/// principal, session and directory and finds no daemon under a data root whose path holds it. The log names each
+/// line's fault, read off the line by hand, and the Bind's cause, so it was not silent. A decoder that named the
+/// member a line holds, or quoted its own error, fails.
+#[test]
+fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
+    let word = "heliotrope";
+    let parent = tempfile::tempdir().expect("a parent of the data root");
+    let root = parent.path().join(word);
+    std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700)
+        .create(&root)
+        .expect("a data root");
+    let bind_with = |member: &str, value: Value| {
+        let mut line = bind("m", word);
+        line["bind"][member] = value;
+        line.to_string().into_bytes()
+    };
+    let find_with = |query: &str, member: &str, value: Value| {
+        let mut line = find("m", word, query);
+        line["find"][member] = value;
+        line.to_string().into_bytes()
+    };
+    let candidates = |candidate: Value| find_with(word, "candidates", json!([candidate]));
+    let mut unprincipled = bind("m", word);
+    unprincipled["bind"]
+        .as_object_mut()
+        .unwrap()
+        .remove("principal");
+    let mut unknown_operation = find("m", word, word);
+    unknown_operation[word] = unknown_operation["find"].take();
+    unknown_operation.as_object_mut().unwrap().remove("find");
+    let twice = format!(r#"{{"read":{{"request_id":"m","handle":"{word}","handle":"{word}"}}}}"#);
+    #[rustfmt::skip]
+    let rows = [
+        (bind_with("versions", json!(word)), "wrong_type", Some("versions")),
+        (unprincipled.to_string().into_bytes(), "missing_member", Some("principal")),
+        (bind_with("sources", json!([format!("{word}-1")])), "out_of_range", Some("sources")),
+        (bind_with("operations", json!([word, word])), "out_of_range", Some("operations")),
+        (bind_with("directory", json!(word)), "out_of_range", Some("directory")),
+        (bind_with(word, json!(1)), "unknown_member", None),
+        (find_with(word, "limit", json!(word)), "wrong_type", Some("limit")),
+        (find_with(word, "sources", json!({word: word})), "wrong_type", Some("sources")),
+        (twice.into_bytes(), "repeated_member", Some("handle")),
+        (read("m", word, word, u64::MAX).to_string().into_bytes(), "out_of_range", Some("revision")),
+        (unknown_operation.to_string().into_bytes(), "no_operation", None),
+        (json!([word]).to_string().into_bytes(), "no_operation", None),
+        (candidates(json!({"source": word, "key": word, "revision": 1, "fields": [word]})), "out_of_range", Some("candidates")),
+        (candidates(json!({"source": word, word: word})), "unknown_member", None),
+        (candidates(json!({"source": "memory", "key": word, "revision": 1, "fields": [word]})), "not_served", Some("candidates")),
+        (word.as_bytes().to_vec(), "not_json", None),
+        ([word.as_bytes(), b"\xff"].concat(), "unread", None),
+        (find_with(&word.repeat(7000), "limit", json!(word)), "wrong_type", None),
+    ];
+    assert_eq!(rows.len(), 18);
+    let mut input = Vec::new();
+    for (line, ..) in &rows {
+        let holds = line
+            .windows(word.len())
+            .any(|bytes| bytes == word.as_bytes());
+        assert!(holds, "{}", String::from_utf8_lossy(line));
+        input.extend_from_slice(line);
+        input.push(b'\n');
+    }
+    let mut unreachable = bind("b-1", word);
+    unreachable["bind"]["principal"] = json!(word);
+    unreachable["bind"]["host_session"] = json!(word);
+    unreachable["bind"]["directory"] = json!(format!("/{word}"));
+    input.extend_from_slice(unreachable.to_string().as_bytes());
+
+    let output = run(&root, &[], &input);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let [answers, log] =
+        [output.stdout, output.stderr].map(|bytes| String::from_utf8(bytes).unwrap());
+    assert!(!answers.contains(word), "{answers}");
+    assert!(!log.contains(word), "{log}");
+    let mut faults: Vec<Value> = (log.lines())
+        .map(|line| serde_json::from_str(line).expect("a JSON line"))
+        .collect();
+    assert_eq!(faults.pop(), Some(json!({"event": "input_ended"})));
+    let cause = faults.pop().expect("the Bind's line");
+    assert_eq!(cause["cause"], "discovery_failed", "{cause}");
+    assert_eq!(faults.len(), rows.len(), "{log}");
+    for ((line, what, member), note) in rows.iter().zip(&faults) {
+        let mut fault = json!({"what": what});
+        if let Some(member) = member {
+            fault["member"] = json!(member);
+        }
+        let line = String::from_utf8_lossy(&line[..line.len().min(200)]);
+        assert_eq!(note["fault"], fault, "{line}");
+    }
 }
 
 /// Under a data root that is refused, as too long or as insecure, Bind answers `daemon_unreachable`, and the first line
@@ -1194,8 +1410,10 @@ async fn a_publication_of_another_data_root_binds_no_gateway() {
         note.remove("duration_us");
         note.remove("wait_us");
     }
-    let noted =
-        |id: &str| json!({"event": "answered", "request_id": id, "outcome": "daemon_unreachable"});
+    let noted = |id: &str| {
+        json!({"event": "answered", "request_id": id, "outcome": "daemon_unreachable",
+            "cause": "discovery_failed"})
+    };
     assert_eq!(
         log,
         [noted("b-1"), noted("b-2"), json!({"event": "input_ended"})],
