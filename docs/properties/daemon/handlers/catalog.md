@@ -669,7 +669,7 @@ constructed (`lib.rs`, `MemoryClassifierRuntime::run_memory_classifier_task`), s
 receipt replays and an `in_progress` one goes to `resume_memory_classifier_receipt`
 before any connect. The digest includes the kernel scope of the bound root,
 sorted `object_ids`, model chain, requested timeout, await ceiling, output-token
-limit, temperature, template and schema versions, and system-prompt hash, but
+limit, template and schema versions, and system-prompt hash, but
 not memory bodies or a recovery timeout; the receipt is keyed by authority
 project, and several roots can hold one project, so a completed receipt does not
 answer a request from another root's scope. `ClassifyRequest::parse` rejects caller-rendered `prompt_body` and

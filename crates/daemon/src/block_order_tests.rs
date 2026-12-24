@@ -372,9 +372,9 @@ async fn a_drained_queue_answers_ready_and_its_run_records_the_replys_marks() {
         "the execution session is purged after the call"
     );
     assert_eq!(
-        *producer.generations.lock().unwrap(),
-        [(4096, 0.1)],
-        "the call asks for 4,096 output tokens at the classifier's temperature"
+        *producer.output_bounds.lock().unwrap(),
+        [4096],
+        "the call asks for 4,096 output tokens"
     );
     let waits = producer.await_timeouts.lock().unwrap().clone();
     assert_eq!(waits.len(), 1);

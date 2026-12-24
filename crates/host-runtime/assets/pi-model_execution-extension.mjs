@@ -5,14 +5,9 @@
 // `before_provider_request` chain: whatever an earlier extension did to the
 // payload, this hook owns the final generation contract.
 //
-// It replaces the provider-native output-token fields and any explicitly
-// requested temperature. A request can leave temperature absent so
-// reasoning-only models keep their native decoding behavior. A model whose
-// Pi registry entry sets `compat.supportsTemperature: false` receives no
-// temperature at all: the hook sends none, as Pi's own provider does, and
-// removes any `temperature` an earlier handler left in a place it owns,
-// since that API refuses the field and a refused request costs a whole
-// retried run.
+// It replaces the provider-native output-token fields. ModelExecution asks for no
+// temperature, so the hook writes none, and one that an earlier extension wrote
+// stays that extension's.
 // The hook preserves every unrelated payload field. Pi's runner catches a
 // handler's exception, reports it, and sends the payload as it stood before
 // that handler, so every refusal here, and any exception while the hook
@@ -25,7 +20,7 @@
 // caller named; see `isNamedModel`.
 //
 // The requested values arrive through adapter-owned environment
-// variables set by host-runtime's Pi backend; they are plain bounded numbers,
+// variables set by host-runtime's Pi backend; they are one plain bounded number,
 // the name of the model, and one flag, never prompt or credential material.
 //
 // The flag asks for the caller's system text as written. Pi appends its own
@@ -34,7 +29,6 @@
 // the hook gives the model the custom prompt alone.
 
 const MAX_OUTPUT_TOKENS_ENV = "EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS";
-const TEMPERATURE_ENV = "EIDNARA_MODEL_EXECUTION_TEMPERATURE";
 const PLAIN_SYSTEM_ENV = "EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM";
 const MODEL_ENV = "EIDNARA_MODEL_EXECUTION_MODEL";
 
@@ -242,14 +236,10 @@ export default function (pi) {
 			refuse("the system text could not be sent as written");
 		}
 		const maxOutputTokens = requiredNumber(MAX_OUTPUT_TOKENS_ENV);
-		const requestedTemperature = process.env[TEMPERATURE_ENV] === undefined
-			? undefined : requiredNumber(TEMPERATURE_ENV);
 		if (!isPlainObject(next)) {
 			refuse("unsupported provider payload shape");
 		}
 		const api = typeof model?.api === "string" ? model.api : undefined;
-		const refusesTemperature = model?.compat?.supportsTemperature === false;
-		const temperature = refusesTemperature ? undefined : requestedTemperature;
 		const places = GENERATION_PLACES.filter(
 			(place) => (place.object ?? place.field) in next && (!place.sdk || place.apis.includes(api)),
 		);
@@ -269,27 +259,13 @@ export default function (pi) {
 				"no output-token field the request's model API reads; refusing to send without generation controls",
 			);
 		}
-		const withGeneration = (value, key) => {
-			const next = {
-				...value,
-				[key]: maxOutputTokens,
-				...(temperature === undefined ? {} : { temperature }),
-			};
-			if (refusesTemperature) delete next.temperature;
-			return next;
-		};
+		const withGeneration = (value, key) => ({ ...value, [key]: maxOutputTokens });
 		if (Array.isArray(next.messages)) {
 			next.messages = withoutConversationCacheMarkers(next.messages);
 		}
 		const fields = places.filter((place) => place.object === undefined);
 		for (const place of fields) {
 			next[place.field] = maxOutputTokens;
-		}
-		if (fields.length > 0 && temperature !== undefined) {
-			next.temperature = temperature;
-		}
-		if (refusesTemperature) {
-			delete next.temperature;
 		}
 		for (const place of places) {
 			if (place.object === undefined) continue;

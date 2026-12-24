@@ -43,9 +43,9 @@ use host_runtime::model_execution::opencode::{
 };
 use host_runtime::model_execution::pi::{
     EIDNARA_PI_SUBAGENT_ENV, MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, MODEL_EXECUTION_MODEL_ENV,
-    MODEL_EXECUTION_PLAIN_SYSTEM_ENV, MODEL_EXECUTION_TEMPERATURE_ENV, PI_ANOTHER_MODEL_STATUS,
-    PI_CHILD_RUNTIME_ENV, PI_MODEL_EXECUTION_EXTENSION_BYTES, PI_MODEL_EXECUTION_EXTENSION_FILE,
-    PiBackend, PiRuntimeDescriptor, RefusedModels, pi_model_ref,
+    MODEL_EXECUTION_PLAIN_SYSTEM_ENV, PI_ANOTHER_MODEL_STATUS, PI_CHILD_RUNTIME_ENV,
+    PI_MODEL_EXECUTION_EXTENSION_BYTES, PI_MODEL_EXECUTION_EXTENSION_FILE, PiBackend,
+    PiRuntimeDescriptor, RefusedModels, pi_model_ref,
 };
 use host_runtime::model_execution::protocol::SendRequest;
 use host_runtime::model_execution::source_health::{
@@ -68,8 +68,6 @@ const BEHAVIOR_ENV: &str = "EIDNARA_FIXTURE_BEHAVIOR";
 const RETRY_PAUSE_MS_ENV: &str = "EIDNARA_FIXTURE_RETRY_PAUSE_MS";
 const RETRY_ANNOUNCE_MS_ENV: &str = "EIDNARA_FIXTURE_RETRY_ANNOUNCE_MS";
 const SECRET_ENV: &str = "EIDNARA_FIXTURE_SECRET";
-/// The error text with which the fixture answers a request that carries a temperature.
-const REFUSAL_ENV: &str = "EIDNARA_FIXTURE_REFUSAL";
 const SABOTAGE_ENV: &str = "EIDNARA_FIXTURE_SABOTAGE_CLEANUP";
 const SABOTAGE_RECORD_ENV: &str = "EIDNARA_FIXTURE_SABOTAGE_RECORD";
 const GROUP_PID_ENV: &str = "EIDNARA_FIXTURE_GROUP_PID";
@@ -170,34 +168,6 @@ fn main() {
         (
             "pi_google_credential_failure_runs_once_as_google",
             pi_google_credential_failure_runs_once_as_google,
-        ),
-        (
-            "pi_remembered_temperature_refusal_skips_the_refused_attempt",
-            pi_remembered_temperature_refusal_skips_the_refused_attempt,
-        ),
-        (
-            "pi_rejected_temperature_retries_without_temperature",
-            pi_rejected_temperature_retries_without_temperature,
-        ),
-        (
-            "pi_error_that_only_names_the_temperature_ends_after_one_retry",
-            pi_error_that_only_names_the_temperature_ends_after_one_retry,
-        ),
-        (
-            "pi_other_errors_get_no_request_without_the_temperature",
-            pi_other_errors_get_no_request_without_the_temperature,
-        ),
-        (
-            "pi_remembered_alias_refusal_keeps_temperature_for_canonical_provider",
-            pi_remembered_alias_refusal_keeps_temperature_for_canonical_provider,
-        ),
-        (
-            "pi_alias_refusal_then_credential_failure_keeps_temperature_for_canonical_provider",
-            pi_alias_refusal_then_credential_failure_keeps_temperature_for_canonical_provider,
-        ),
-        (
-            "pi_model_execution_hook_omits_temperature_for_registry_refusing_models",
-            pi_model_execution_hook_omits_temperature_for_registry_refusing_models,
         ),
         (
             "pi_project_pi_resources_ignored",
@@ -773,60 +743,6 @@ mod fixture {
         std::process::exit(0);
     }
 
-    /// The provider answers a request that carries a temperature with the error text of `REFUSAL_ENV`, and one without
-    /// it with an answer, or, for `always`, with the same error. Each attempt appends the temperature that it was sent
-    /// to `temperature-attempts`.
-    fn temperature_rejected(out: PathBuf, always: bool) -> ! {
-        let refusal = std::env::var(REFUSAL_ENV).expect("refusal text");
-        let temperature = std::env::var(MODEL_EXECUTION_TEMPERATURE_ENV).ok();
-        let mut attempts = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(out.join("temperature-attempts"))
-            .expect("open temperature attempts");
-        writeln!(attempts, "{}", temperature.as_deref().unwrap_or("absent"))
-            .expect("append temperature attempt");
-        let session = serde_json::json!({"type": "session", "id": "s", "version": "1", "timestamp": 1, "cwd": "/"});
-        let end = if always || temperature.is_some() {
-            serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "error", "errorMessage": refusal, "content": []}})
-        } else {
-            serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "stop", "content": [{"type": "text", "text": "native decoding answer"}]}})
-        };
-        emit_lines(&[session, serde_json::json!({"type": "agent_start"}), end]);
-        std::process::exit(0);
-    }
-
-    fn alias_refuses_temperature(out: PathBuf) -> ! {
-        let args = argv();
-        let model = args
-            .iter()
-            .position(|arg| arg == "--model")
-            .and_then(|index| args.get(index + 1))
-            .expect("model argument");
-        let temperature = std::env::var("EIDNARA_MODEL_EXECUTION_TEMPERATURE").ok();
-        let session = serde_json::json!({"type": "session", "id": "s", "version": "1", "timestamp": 1, "cwd": "/"});
-        let end = if model.starts_with("openai-codex/") {
-            if out.join("alias-credentials-expired").exists() {
-                serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "error", "errorMessage": "No API key found for provider", "content": []}})
-            } else if temperature.is_some() {
-                serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "error", "errorMessage": "Unsupported parameter: 'temperature' is not supported with this model.", "content": []}})
-            } else if out.join("alias-expires-without-temperature").exists() {
-                serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "error", "errorMessage": "No API key found for provider", "content": []}})
-            } else {
-                serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "stop", "content": [{"type": "text", "text": "alias answer"}]}})
-            }
-        } else {
-            fs::write(
-                out.join("canonical-temperature"),
-                temperature.as_deref().unwrap_or("absent"),
-            )
-            .expect("write canonical temperature");
-            serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "stop", "content": [{"type": "text", "text": "canonical answer"}]}})
-        };
-        emit_lines(&[session, serde_json::json!({"type": "agent_start"}), end]);
-        std::process::exit(0);
-    }
-
     /// Pi must drain the lingering failed invocation after its error terminal.
     /// The failed alias invocation exhausts the run budget.
     fn alias_auth_retry_lingering(out: PathBuf) -> ! {
@@ -1006,15 +922,6 @@ mod fixture {
             }
             Ok("alias_auth_retry_lingering") => {
                 alias_auth_retry_lingering(out.expect("alias fixture needs an out dir"));
-            }
-            Ok(behavior @ ("temperature_rejected" | "temperature_always_rejected")) => {
-                temperature_rejected(
-                    out.expect("temperature fixture needs an out dir"),
-                    behavior == "temperature_always_rejected",
-                );
-            }
-            Ok("alias_refuses_temperature") => {
-                alias_refuses_temperature(out.expect("alias temperature fixture needs an out dir"));
             }
             Ok("error_then_retry_after_grace") => error_then_retry_after_grace(),
             Ok("hang_ignore_term") => hang_ignore_term(out),
@@ -1264,7 +1171,6 @@ fn request(
         provider: provider.to_owned(),
         model: model.to_owned(),
         max_output_tokens: 32_000,
-        temperature: Some(0.25),
         harness,
         session: "session-1".to_owned(),
         run_id: "run-1".to_owned(),
@@ -1631,7 +1537,7 @@ fn opencode_argv_env_stdin_contract() {
     assert_eq!(agent["mode"], "primary");
     assert_eq!(agent["tools"], serde_json::json!({"*": false}));
     assert_eq!(agent["prompt"], SYSTEM_SENTINEL);
-    assert_eq!(agent["temperature"], 0.25);
+    assert!(agent.get("temperature").is_none());
     assert_eq!(
         config["provider"]["anthropic"]["models"]["claude-test"]["limit"]["output"],
         32_000
@@ -1874,9 +1780,9 @@ fn pi_argv_privacy_contract() {
             .map(String::as_str),
         Some("32000")
     );
-    assert_eq!(
-        env.get(MODEL_EXECUTION_TEMPERATURE_ENV).map(String::as_str),
-        Some("0.25")
+    assert!(
+        !env.keys().any(|name| name.contains("TEMPERATURE")),
+        "the daemon asks for no temperature: {env:?}"
     );
     assert_eq!(
         env.get(MODEL_EXECUTION_MODEL_ENV).map(String::as_str),
@@ -2128,7 +2034,6 @@ fn hook_driver_output(driver: &str, envs: &[(&str, &str)]) -> std::process::Outp
             std::process::Command::new(runtime)
                 .arg(&driver_path)
                 .env_remove(MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV)
-                .env_remove(MODEL_EXECUTION_TEMPERATURE_ENV)
                 .env_remove(MODEL_EXECUTION_PLAIN_SYSTEM_ENV)
                 .env_remove(MODEL_EXECUTION_MODEL_ENV)
                 .envs(envs.iter().copied())
@@ -2437,6 +2342,7 @@ console.log(JSON.stringify(handler({ payload: {
 /// The launcher selects Bun only when Node is unavailable.
 /// Pi invokes `before_provider_request` handlers in registration order, each with the extension context whose model
 /// names the request's API; the driver applies them in that order.
+/// The hook owns the output bound alone, so a temperature that an earlier handler wrote stays as it was.
 fn pi_model_execution_hook_owns_generation_controls() {
     let stdout = run_hook_driver(
         r#"const handlers = [];
@@ -2488,18 +2394,13 @@ const flippingBody = { maxOutputTokens: 65536, httpOptions: { get extraBody() {
 } } };
 const flippedBody = apply(google(flippingBody), "google-generative-ai");
 console.log(JSON.stringify({ payload: flippedBody, reads: bodyReads }));
-delete process.env.EIDNARA_MODEL_EXECUTION_TEMPERATURE;
 handlers.shift();
-console.log(JSON.stringify(apply({ model: "reasoning-model", max_output_tokens: 999 }, "openai-codex-responses")));
-console.log(JSON.stringify(apply({ modelId: "thinking-model", inferenceConfig: { maxTokens: 999, temperature: 1 } },
-  "bedrock-converse-stream")));
-console.log(JSON.stringify(apply(google({ maxOutputTokens: 999, temperature: 1.9, topK: 3,
-  httpOptions: { extraBody: { generationConfig: { temperature: 1.7 } } } }), "google-generative-ai")));
+console.log(JSON.stringify(apply({ model: "m", max_output_tokens: 999 }, "openai-codex-responses")));
+console.log(JSON.stringify(apply({ modelId: "m", inferenceConfig: { maxTokens: 999 } }, "bedrock-converse-stream")));
+console.log(JSON.stringify(apply(google({ maxOutputTokens: 999, topK: 3, httpOptions: { extraBody: { generationConfig: {} } } }),
+  "google-generative-ai")));
 "#,
-        &[
-            (MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, "32000"),
-            (MODEL_EXECUTION_TEMPERATURE_ENV, "0.25"),
-        ],
+        &[(MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, "32000")],
     );
     let mut lines = stdout.lines();
     let mut next = |name: &str| -> serde_json::Value {
@@ -2509,22 +2410,23 @@ console.log(JSON.stringify(apply(google({ maxOutputTokens: 999, temperature: 1.9
 
     let anthropic = next("anthropic");
     assert_eq!(anthropic["max_tokens"], 32_000);
-    assert_eq!(anthropic["temperature"], 0.25);
+    // The value of the handler ahead of the hook.
+    assert_eq!(anthropic["temperature"], 9);
     assert_eq!(anthropic["keep"], "yes");
     assert_eq!(anthropic["model"], "m");
     assert_eq!(anthropic["providerTouched"], true);
 
-    // The Google GenAI SDK's `config` carries the bound and temperature beside the request's other settings.
+    // The Google GenAI SDK's `config` carries the bound beside the request's other settings.
     let gemini = next("gemini");
     assert_eq!(
         gemini["config"],
-        serde_json::json!({"maxOutputTokens": 32_000, "temperature": 0.25, "topK": 3, "systemInstruction": "s"})
+        serde_json::json!({"maxOutputTokens": 32_000, "temperature": 1.9, "topK": 3, "systemInstruction": "s"})
     );
     assert_eq!(gemini["keep"], "g");
 
     let bedrock = next("bedrock");
     assert_eq!(bedrock["inferenceConfig"]["maxTokens"], 32_000);
-    assert_eq!(bedrock["inferenceConfig"]["temperature"], 0.25);
+    assert_eq!(bedrock["inferenceConfig"]["temperature"], 1.9);
     assert_eq!(bedrock["inferenceConfig"]["topP"], 0.8);
     assert_eq!(bedrock["modelId"], "bedrock-profile");
     assert_eq!(bedrock["keep"], "b");
@@ -2534,7 +2436,7 @@ console.log(JSON.stringify(apply(google({ maxOutputTokens: 999, temperature: 1.9
     let mixed = next("mixed");
     assert_eq!(mixed["max_completion_tokens"], 32_000);
     assert_eq!(mixed["max_tokens"], 32_000);
-    assert_eq!(mixed["temperature"], 0.25);
+    assert_eq!(mixed["temperature"], 9);
     assert_eq!(mixed["inferenceConfig"]["maxTokens"], 32_000);
     assert_eq!(mixed["generationConfig"]["maxOutputTokens"], 32_000);
 
@@ -2547,16 +2449,16 @@ console.log(JSON.stringify(apply(google({ maxOutputTokens: 999, temperature: 1.9
     assert_eq!(object["config"], serde_json::json!({"maxOutputTokens": 9}));
 
     // The SDK merges `httpOptions.extraBody` over the body it builds from `config`, so the hook writes the bound
-    // and temperature into the override's `generationConfig` too and keeps every other option and body member.
+    // into the override's `generationConfig` too and keeps every other option and body member.
     let overridden = next("body override");
     assert_eq!(overridden["config"]["maxOutputTokens"], 32_000);
-    assert_eq!(overridden["config"]["temperature"], 0.25);
+    assert!(overridden["config"].get("temperature").is_none());
     assert_eq!(
         overridden["config"]["httpOptions"],
         serde_json::json!({
             "headers": {"x-peer": "1"},
             "extraBody": {
-                "generationConfig": {"maxOutputTokens": 32_000, "temperature": 0.25, "topP": 0.5},
+                "generationConfig": {"maxOutputTokens": 32_000, "temperature": 1.7, "topP": 0.5},
                 "labels": {"run": "r"},
             },
         })
@@ -2578,31 +2480,41 @@ console.log(JSON.stringify(apply(google({ maxOutputTokens: 999, temperature: 1.9
     assert_eq!(
         flipped_options["payload"]["config"]["httpOptions"],
         serde_json::json!({
-            "extraBody": {"generationConfig": {"maxOutputTokens": 32_000, "temperature": 0.25}},
+            "extraBody": {"generationConfig": {"maxOutputTokens": 32_000, "temperature": 1.7}},
         })
     );
     let flipped_body = next("changing extraBody");
     assert_eq!(flipped_body["reads"], 1);
     assert_eq!(flipped_body["payload"]["config"]["maxOutputTokens"], 32_000);
-    assert_eq!(flipped_body["payload"]["config"]["temperature"], 0.25);
+    assert!(
+        flipped_body["payload"]["config"]
+            .get("temperature")
+            .is_none()
+    );
     assert_eq!(
         flipped_body["payload"]["config"]["httpOptions"],
         serde_json::json!({"extraBody": {"labels": {"run": "r"}}})
     );
 
-    let native_openai = next("native openai");
-    assert_eq!(native_openai["max_output_tokens"], 32_000);
-    assert!(native_openai.get("temperature").is_none());
-    let native_bedrock = next("native bedrock");
-    assert_eq!(native_bedrock["inferenceConfig"]["maxTokens"], 32_000);
-    assert_eq!(native_bedrock["inferenceConfig"]["temperature"], 1);
-    let native_gemini = next("native gemini");
-    assert_eq!(native_gemini["config"]["maxOutputTokens"], 32_000);
-    assert_eq!(native_gemini["config"]["temperature"], 1.9);
-    assert_eq!(native_gemini["config"]["topK"], 3);
+    // A payload that no earlier extension gave a temperature leaves the hook without one in every place.
+    let openai = next("openai");
     assert_eq!(
-        native_gemini["config"]["httpOptions"]["extraBody"]["generationConfig"],
-        serde_json::json!({"maxOutputTokens": 32_000, "temperature": 1.7})
+        openai,
+        serde_json::json!({"model": "m", "max_output_tokens": 32_000})
+    );
+    let bedrock = next("bedrock without a temperature");
+    assert_eq!(
+        bedrock["inferenceConfig"],
+        serde_json::json!({"maxTokens": 32_000})
+    );
+    let gemini = next("gemini without a temperature");
+    assert_eq!(
+        gemini["config"],
+        serde_json::json!({
+            "maxOutputTokens": 32_000,
+            "topK": 3,
+            "httpOptions": {"extraBody": {"generationConfig": {"maxOutputTokens": 32_000}}},
+        })
     );
 }
 
@@ -2760,13 +2672,6 @@ console.log(JSON.stringify(sent));"#
         anthropic,
         &[],
         "missing or invalid EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS",
-    );
-    refused(
-        "",
-        valid,
-        anthropic,
-        &[limit, (MODEL_EXECUTION_TEMPERATURE_ENV, "unbounded")],
-        "missing or invalid EIDNARA_MODEL_EXECUTION_TEMPERATURE",
     );
     // A run that names its model sends nothing to another one, nor under a context that names none.
     let named = (MODEL_EXECUTION_MODEL_ENV, "openai/gpt-6");
@@ -3001,82 +2906,6 @@ fn pi_refusal_without_a_readable_id_stays_a_plain_failure() {
         );
         assert!(refused.is_empty(), "{id}");
     }
-}
-
-/// Pi's registry marks models whose API refuses `temperature`; the hook sends none to them, so the request skips the
-/// refused attempt, and every other model context keeps the requested temperature.
-fn pi_model_execution_hook_omits_temperature_for_registry_refusing_models() {
-    let stdout = run_hook_driver(
-        r#"let handler;
-hook({ on(name, fn) { if (name === "before_provider_request") handler = fn; } });
-const refusing = (api) => ({ get model() { return { api, compat: { supportsTemperature: false } }; } });
-const accepting = (api) => ({ model: { api, compat: { supportsTemperature: true } } });
-const unflagged = (api) => ({ model: { api, compat: { forceAdaptiveThinking: true } } });
-const bare = (api) => ({ model: { api } });
-const apply = (payload, ctx) => handler({ payload }, ctx);
-const messages = "anthropic-messages";
-const converse = "bedrock-converse-stream";
-const gemini = "google-generative-ai";
-console.log(JSON.stringify(apply({ model: "m", max_tokens: 4096, messages: [] }, refusing(messages))));
-console.log(JSON.stringify(apply({ modelId: "b", messages: [], inferenceConfig: { maxTokens: 9, topP: 0.8 } },
-  refusing(converse))));
-console.log(JSON.stringify(apply({ model: "m", max_tokens: 4096, messages: [] }, accepting(messages))));
-console.log(JSON.stringify(apply({ model: "m", max_tokens: 4096, messages: [] }, unflagged(messages))));
-console.log(JSON.stringify(apply({ model: "m", max_tokens: 4096, messages: [] }, bare(messages))));
-console.log(JSON.stringify(apply({ model: "m", max_tokens: 4096, temperature: 9, messages: [] },
-  refusing(messages))));
-console.log(JSON.stringify(apply({ model: "m", max_completion_tokens: 9,
-  generationConfig: { maxOutputTokens: 9, temperature: 1.9, topK: 3 } }, refusing("openai-completions"))));
-console.log(JSON.stringify(apply({ modelId: "b", messages: [],
-  inferenceConfig: { maxTokens: 9, temperature: 1.9, topP: 0.8 } }, refusing(converse))));
-console.log(JSON.stringify(apply({ model: "gemini", contents: [], config: { maxOutputTokens: 9, temperature: 1.9,
-  topK: 3, httpOptions: { extraBody: { generationConfig: { maxOutputTokens: 4096, temperature: 1.7 } } } } },
-  refusing(gemini))));
-"#,
-        &[
-            (MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, "32000"),
-            (MODEL_EXECUTION_TEMPERATURE_ENV, "0.25"),
-        ],
-    );
-    let payloads: Vec<serde_json::Value> = stdout
-        .lines()
-        .map(|line| serde_json::from_str(line).expect("payload json"))
-        .collect();
-    assert_eq!(payloads.len(), 9, "{stdout}");
-
-    assert_eq!(payloads[0]["max_tokens"], 32_000);
-    assert!(payloads[0].get("temperature").is_none(), "{}", payloads[0]);
-    assert_eq!(payloads[1]["inferenceConfig"]["maxTokens"], 32_000);
-    assert_eq!(payloads[1]["inferenceConfig"]["topP"], 0.8);
-    assert!(
-        payloads[1]["inferenceConfig"].get("temperature").is_none(),
-        "{}",
-        payloads[1]
-    );
-    for payload in &payloads[2..5] {
-        assert_eq!(payload["max_tokens"], 32_000);
-        assert_eq!(payload["temperature"], 0.25, "{payload}");
-    }
-    // The hook clears a preexisting `temperature` in every place it owns for a registry-refusing model.
-    assert_eq!(payloads[5]["max_tokens"], 32_000);
-    assert!(payloads[5].get("temperature").is_none(), "{}", payloads[5]);
-    assert_eq!(payloads[6]["max_completion_tokens"], 32_000);
-    assert_eq!(
-        payloads[6]["generationConfig"],
-        serde_json::json!({"maxOutputTokens": 32_000, "topK": 3})
-    );
-    assert_eq!(
-        payloads[7]["inferenceConfig"],
-        serde_json::json!({"maxTokens": 32_000, "topP": 0.8})
-    );
-    assert_eq!(
-        payloads[8]["config"],
-        serde_json::json!({
-            "maxOutputTokens": 32_000,
-            "topK": 3,
-            "httpOptions": {"extraBody": {"generationConfig": {"maxOutputTokens": 32_000}}},
-        })
-    );
 }
 
 // ---------------------------------------------------------------------------
@@ -4143,202 +3972,6 @@ fn pi_google_credential_failure_runs_once_as_google() {
     }
 }
 
-/// What providers answer to a temperature: Bedrock for a Claude model without and with thinking, Bedrock for its GPT and
-/// Grok models, and a wording that nobody has seen.
-const TEMPERATURE_REFUSALS: [&str; 4] = [
-    "The model returned the following errors: `temperature` is deprecated for this model.",
-    "The model returned the following errors: `temperature` may only be set to 1 when thinking is enabled or in adaptive mode. Please consult our documentation at https://platform.claude.com/docs/en/build-with-claude/extended-thinking",
-    "This model doesn't support the temperature field. Remove temperature and try again.",
-    "Sampling is fixed here: leave Temperature alone",
-];
-
-fn temperature_backend(setup: &RunSetup, behavior: &str, refusal: &str) -> PiBackend {
-    pi_backend(
-        setup,
-        &[(BEHAVIOR_ENV, behavior), (REFUSAL_ENV, refusal)],
-        Vec::new(),
-        None,
-    )
-}
-
-/// The temperature of each attempt since the last look, `absent` for one that carried none.
-fn take_temperature_attempts(setup: &RunSetup) -> Vec<String> {
-    let path = setup.out.path().join("temperature-attempts");
-    let attempts = fs::read_to_string(&path).expect("temperature attempts");
-    fs::remove_file(&path).expect("clear temperature attempts");
-    attempts.lines().map(ToOwned::to_owned).collect()
-}
-
-/// A provider that refuses the temperature, in any wording, gets the request once more without it.
-fn pi_rejected_temperature_retries_without_temperature() {
-    for refusal in TEMPERATURE_REFUSALS {
-        let setup = RunSetup::new();
-        let backend = temperature_backend(&setup, "temperature_rejected", refusal);
-        let (terminal, events) = execute(
-            &backend,
-            request(setup.project.path(), Harness::Pi, "anthropic/m", None),
-        );
-        assert!(
-            matches!(terminal, BackendTerminal::Completed { .. }),
-            "{refusal}: {terminal:?}"
-        );
-        assert!(events.iter().any(
-            |event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "native decoding answer")
-        ));
-        assert_eq!(
-            take_temperature_attempts(&setup),
-            ["0.25", "absent"],
-            "{refusal}"
-        );
-    }
-}
-
-/// An error that names the temperature for another cause costs one request more, and then ends the call as itself.
-fn pi_error_that_only_names_the_temperature_ends_after_one_retry() {
-    let setup = RunSetup::new();
-    let backend = temperature_backend(
-        &setup,
-        "temperature_always_rejected",
-        "no model of this account has a temperature",
-    );
-    for attempts in [&["0.25", "absent"][..], &["absent"][..]] {
-        let (terminal, _) = execute(
-            &backend,
-            request(setup.project.path(), Harness::Pi, "anthropic/m", None),
-        );
-        let error = failed(&terminal);
-        assert_eq!(error.class, ErrorClass::Permanent);
-        assert_eq!(error.message, "pi assistant stopped with reason \"error\"");
-        assert_eq!(take_temperature_attempts(&setup), attempts);
-    }
-}
-
-/// An error that names another field alone, and one that keeps a class of its own, end the call at its first request.
-fn pi_other_errors_get_no_request_without_the_temperature() {
-    for (text, class) in [
-        (
-            "`top_p` may only be set to 1 when thinking is enabled",
-            ErrorClass::Permanent,
-        ),
-        (
-            "Rate limit exceeded for requests with a temperature, try again later",
-            ErrorClass::Transient,
-        ),
-    ] {
-        let setup = RunSetup::new();
-        let backend = temperature_backend(&setup, "temperature_rejected", text);
-        let (terminal, _) = execute(
-            &backend,
-            request(setup.project.path(), Harness::Pi, "anthropic/m", None),
-        );
-        assert_eq!(failed(&terminal).class, class, "{text}");
-        assert_eq!(take_temperature_attempts(&setup), ["0.25"], "{text}");
-    }
-}
-
-/// After a temperature refusal, later requests to that model ref run with native decoding; each distinct model ref first receives the requested temperature.
-fn pi_remembered_temperature_refusal_skips_the_refused_attempt() {
-    for refusal in TEMPERATURE_REFUSALS {
-        let setup = RunSetup::new();
-        let backend = temperature_backend(&setup, "temperature_rejected", refusal);
-        for (model, attempts) in [
-            ("anthropic/m", &["0.25", "absent"][..]),
-            ("anthropic/m", &["absent"][..]),
-            ("anthropic/other", &["0.25", "absent"][..]),
-            ("anthropic/other", &["absent"][..]),
-        ] {
-            let (terminal, events) = execute(
-                &backend,
-                request(setup.project.path(), Harness::Pi, model, None),
-            );
-            assert!(
-                matches!(terminal, BackendTerminal::Completed { .. }),
-                "{refusal}, {model}: {terminal:?}"
-            );
-            assert!(events.iter().any(
-                |event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "native decoding answer")
-            ));
-            assert_eq!(
-                take_temperature_attempts(&setup),
-                attempts,
-                "{refusal}, {model}"
-            );
-        }
-    }
-}
-
-fn pi_remembered_alias_refusal_keeps_temperature_for_canonical_provider() {
-    let setup = RunSetup::new();
-    let backend = pi_backend(
-        &setup,
-        &[(BEHAVIOR_ENV, "alias_refuses_temperature")],
-        Vec::new(),
-        None,
-    );
-    let (terminal, events) = execute(
-        &backend,
-        request(setup.project.path(), Harness::Pi, "openai/m", None),
-    );
-    assert!(
-        matches!(terminal, BackendTerminal::Completed { .. }),
-        "{terminal:?}"
-    );
-    assert!(events.iter().any(
-        |event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "alias answer")
-    ));
-    fs::write(setup.out.path().join("alias-credentials-expired"), b"1")
-        .expect("expire alias credentials");
-    let (terminal, events) = execute(
-        &backend,
-        request(setup.project.path(), Harness::Pi, "openai/m", None),
-    );
-    assert!(
-        matches!(terminal, BackendTerminal::Completed { .. }),
-        "{terminal:?}"
-    );
-    assert!(events.iter().any(
-        |event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "canonical answer")
-    ));
-    assert_eq!(
-        fs::read_to_string(setup.out.path().join("canonical-temperature"))
-            .expect("canonical attempt ran"),
-        "0.25"
-    );
-}
-
-/// A temperature refusal applies to the model ref that refused it: when the alias refuses the temperature and its
-/// no-temperature retry then fails on credentials, the canonical provider still receives the admitted temperature.
-fn pi_alias_refusal_then_credential_failure_keeps_temperature_for_canonical_provider() {
-    let setup = RunSetup::new();
-    let backend = pi_backend(
-        &setup,
-        &[(BEHAVIOR_ENV, "alias_refuses_temperature")],
-        Vec::new(),
-        None,
-    );
-    fs::write(
-        setup.out.path().join("alias-expires-without-temperature"),
-        b"1",
-    )
-    .expect("expire alias credentials after the refusal");
-    let (terminal, events) = execute(
-        &backend,
-        request(setup.project.path(), Harness::Pi, "openai/m", None),
-    );
-    assert!(
-        matches!(terminal, BackendTerminal::Completed { .. }),
-        "{terminal:?}"
-    );
-    assert!(events.iter().any(
-        |event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "canonical answer")
-    ));
-    assert_eq!(
-        fs::read_to_string(setup.out.path().join("canonical-temperature"))
-            .expect("canonical attempt ran"),
-        "0.25"
-    );
-}
-
 /// `AuthRequired` received during Pi's shutdown gap must trigger the canonical retry.
 /// `AuthRequired` must be preserved so the canonical retry runs.
 fn pi_lingering_credential_failure_still_retries_canonical_provider() {
@@ -4584,7 +4217,6 @@ fn model_execution_send_request() -> (SendRequest, Vec<u8>) {
             provider: "anthropic".to_owned(),
             model: "m".to_owned(),
             max_output_tokens: 32_000,
-            temperature: Some(0.25),
         },
         b"frozen-send-bytes".to_vec(),
     )

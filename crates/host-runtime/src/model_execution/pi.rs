@@ -7,7 +7,7 @@
 //! Pi loads the bundled ModelExecution payload hook last so it owns the final generation contract.
 //! The Eidnara Pi recursion guard suppresses full plugin startup in the child.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -34,10 +34,9 @@ use crate::harness_closure::ValidatedHarnessClosure;
 /// extension registration).
 pub const EIDNARA_PI_SUBAGENT_ENV: &str = "EIDNARA_PI_SUBAGENT";
 
-/// PiBackend passes the requested model and generation values to the bundled payload hook.
-/// The variables carry a model reference and bounded numbers, never requested text.
+/// PiBackend passes the requested model and output-token bound to the bundled payload hook.
+/// The variables carry a model reference and a bounded number, never requested text.
 pub const MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV: &str = "EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS";
-pub const MODEL_EXECUTION_TEMPERATURE_ENV: &str = "EIDNARA_MODEL_EXECUTION_TEMPERATURE";
 /// Set to `1` for a request whose system text opens with `backend::PLAIN_SYSTEM_DIRECTIVE`; the bundled hook then gives the model the system text as the caller wrote it.
 pub const MODEL_EXECUTION_PLAIN_SYSTEM_ENV: &str = "EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM";
 /// The `provider/name` the run asks Pi for; the bundled hook ends the run ahead of its first request when Pi took another model.
@@ -86,7 +85,6 @@ pub struct PiBackend {
     aws: Option<AwsDispatch>,
     bedrock: BedrockSettings,
     state_root: StateRoot,
-    temperature_refusals: Arc<TemperatureRefusals>,
     refused_models: RefusedModels,
 }
 
@@ -127,30 +125,6 @@ impl RefusedModels {
     }
 }
 
-const MAX_TEMPERATURE_REFUSALS: usize = 64;
-
-/// Model refs whose provider answered a requested temperature with an error that names it, shared by every run of one backend.
-/// A later run for a remembered ref sends no temperature, so it skips the attempt the provider refuses.
-/// The set keeps at most [`MAX_TEMPERATURE_REFUSALS`] refs; a refusal past that bound still retries once without the temperature.
-#[derive(Default)]
-struct TemperatureRefusals(Mutex<HashSet<String>>);
-
-impl TemperatureRefusals {
-    fn contains(&self, model_ref: &str) -> bool {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .contains(model_ref)
-    }
-
-    fn record(&self, model_ref: &str) {
-        let mut refused = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if refused.len() < MAX_TEMPERATURE_REFUSALS {
-            refused.insert(model_ref.to_owned());
-        }
-    }
-}
-
 impl PiBackend {
     pub fn new(descriptor: PiRuntimeDescriptor, env: EnvSnapshot, state_root: StateRoot) -> Self {
         Self::with_limits(
@@ -177,7 +151,6 @@ impl PiBackend {
             aws: None,
             bedrock: BedrockSettings::default(),
             state_root,
-            temperature_refusals: Arc::default(),
             refused_models: RefusedModels::default(),
         }
     }
@@ -238,7 +211,6 @@ impl LlmExecutionBackend for PiBackend {
                 aws: self.aws.clone(),
                 bedrock: self.bedrock.clone(),
                 state_root,
-                temperature_refusals: Arc::clone(&self.temperature_refusals),
                 refused_models: self.refused_models.clone(),
                 deadline: None,
             },
@@ -312,7 +284,6 @@ struct PiRun {
     aws: Option<AwsDispatch>,
     bedrock: BedrockSettings,
     state_root: StateRoot,
-    temperature_refusals: Arc<TemperatureRefusals>,
     refused_models: RefusedModels,
     /// The retry shares the first attempt's wall-clock budget, so it carries an absolute end instant rather than a duration that setup time would escape.
     deadline: Option<tokio::time::Instant>,
@@ -320,15 +291,9 @@ struct PiRun {
 
 /// Pi tries the first provider [`pi_providers`] names and retries its second provider once after a credential
 /// failure; a direct `openai` API-key user has no `openai-codex` subscription credential.
-/// An error that names the requested temperature, in any wording, gets the request once more with no temperature, so
-/// models that accept only their native decoding still run; the retry keeps the attempt's provider.
-/// The backend remembers up to [`MAX_TEMPERATURE_REFUSALS`] model refs whose providers refused the temperature;
-/// later attempts for remembered refs omit the temperature.
-/// Each retry happens at most once, and every attempt shares one wall-clock budget: a retry receives only the remainder.
-/// A first-attempt cleanup failure or retained crash-ownership record blocks a retry so retry success cannot mask disk or registry residue.
+/// Pi tries each provider at most once, and both attempts share one wall-clock budget: the retry receives only the remainder.
+/// A first-attempt cleanup failure or retained crash-ownership record blocks the retry so retry success cannot mask disk or registry residue.
 /// A name that Pi answered with another model fails at once, with the failure of the run that found it.
-/// The request is cloned before an attempt only while a retry can still follow it, so a request with no alias and no
-/// temperature holds one prompt copy rather than two.
 async fn run_pi_with_provider_fallback(
     run: PiRun,
     request: BackendRequest,
@@ -342,74 +307,43 @@ async fn run_pi_with_provider_fallback(
     let (first, retry) = pi_providers(&request.provider);
     let aliased = format!("{first}/{}", request.model);
     let canonical = format!("{retry}/{}", request.model);
-    let started = tokio::time::Instant::now();
-    let budget_end = started + run.limits.run_timeout;
-    let mut provider_retry = aliased != canonical;
-    let mut model_ref = aliased;
-    let mut request = request;
-    // Remembered refusals apply per model ref, so each attempt derives its temperature from the admitted value.
-    let admitted_temperature = request.temperature;
-    let mut temperature_refused = false;
-    let mut attempt = run.clone();
-    loop {
-        request.temperature = admitted_temperature
-            .filter(|_| !temperature_refused && !run.temperature_refusals.contains(&model_ref));
-        let temperature_retry = request.temperature.is_some();
-        let next = (provider_retry || temperature_retry).then(|| request.clone());
-        let mut terminal = run_pi(
-            attempt,
-            request,
-            events.clone(),
-            cancel.clone(),
-            model_ref.clone(),
-        )
-        .await;
-        // Without a temperature in the request there was none to refuse, so the failure is the provider's plain one.
-        if !temperature_retry
-            && let BackendTerminal::Failed(error) = &mut terminal
-            && let Some(rest) = error.message.strip_prefix(PI_TEMPERATURE_REJECTED_MESSAGE)
-        {
-            error.message = format!("{}{rest}", backend::PI_PROVIDER_ERROR_MESSAGE);
-        }
-        let Some(next) = next else {
-            return terminal;
-        };
-        let BackendTerminal::Failed(error) = &terminal else {
-            return terminal;
-        };
-        // An attempt that left private prompt material on disk must surface its cleanup failure.
-        // A retained crash-ownership record blocks retry: success would replace the terminal before
-        // the supervisor latches the record.
-        if error.message.contains(subprocess::CLEANUP_FAILURE_MARKER)
-            || error.message.contains(subprocess::RECORD_RETAINED_MARKER)
-            || cancel.is_cancelled()
-        {
-            return terminal;
-        }
-        if provider_retry && error.class == ErrorClass::AuthRequired {
-            provider_retry = false;
-            model_ref.clone_from(&canonical);
-            // The refusal belonged to the aliased model ref.
-            temperature_refused = false;
-        } else if temperature_retry && error.message == PI_TEMPERATURE_REJECTED_MESSAGE {
-            run.temperature_refusals.record(&model_ref);
-            temperature_refused = true;
-        } else {
-            return terminal;
-        }
-        let Some(remaining) = run.limits.run_timeout.checked_sub(started.elapsed()) else {
-            return terminal;
-        };
-        if remaining.is_zero() {
-            return terminal;
-        }
-        // The retry drops the failed terminal first to keep concurrent capture buffers within the declared headroom.
-        drop(terminal);
-        attempt = run.clone();
-        attempt.limits.run_timeout = remaining;
-        attempt.deadline = Some(budget_end);
-        request = next;
+    // A request without an alias has no retry, so it holds one prompt copy rather than two.
+    if aliased == canonical {
+        return run_pi(run, request, events, cancel, aliased).await;
     }
+    let started = tokio::time::Instant::now();
+    let first = run_pi(
+        run.clone(),
+        request.clone(),
+        events.clone(),
+        cancel.clone(),
+        aliased,
+    )
+    .await;
+    // An attempt that left private prompt material on disk must surface its cleanup failure.
+    // A retained crash-ownership record blocks retry: success would replace the terminal before
+    // the supervisor latches the record.
+    let credential_failure = matches!(
+        &first,
+        BackendTerminal::Failed(error) if error.class == ErrorClass::AuthRequired
+            && !error.message.contains(subprocess::CLEANUP_FAILURE_MARKER)
+            && !error.message.contains(subprocess::RECORD_RETAINED_MARKER)
+    );
+    if !credential_failure || cancel.is_cancelled() {
+        return first;
+    }
+    let Some(remaining) = run.limits.run_timeout.checked_sub(started.elapsed()) else {
+        return first;
+    };
+    if remaining.is_zero() {
+        return first;
+    }
+    // The retry drops the failed terminal first to keep concurrent capture buffers within the declared headroom.
+    drop(first);
+    let mut again = run;
+    again.deadline = Some(started + again.limits.run_timeout);
+    again.limits.run_timeout = remaining;
+    run_pi(again, request, events, cancel, canonical).await
 }
 
 /// Bounds cleanup so a stalled filesystem cannot wedge the setup-abort path; an elapsed bound reports the cleanup as unproven.
@@ -440,7 +374,6 @@ async fn run_pi(
         aws,
         bedrock,
         state_root,
-        temperature_refusals: _,
         refused_models,
         deadline,
     } = run;
@@ -634,12 +567,6 @@ async fn run_pi(
         OsString::from(MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV),
         OsString::from(request.max_output_tokens.to_string()),
     ));
-    if let Some(temperature) = request.temperature {
-        child_env.push((
-            OsString::from(MODEL_EXECUTION_TEMPERATURE_ENV),
-            OsString::from(temperature.to_string()),
-        ));
-    }
     if plain_system {
         child_env.push((
             OsString::from(MODEL_EXECUTION_PLAIN_SYSTEM_ENV),
@@ -958,23 +885,6 @@ fn parse_pi_transcript(stdout: &[u8]) -> Result<(Vec<BackendEvent>, BackendTermi
     provisional.ok_or_else(|| "output ended without a terminal event".to_owned())
 }
 
-/// `BackendError::message` of a Pi run that sent a temperature and got an error that names it.
-pub(super) const PI_TEMPERATURE_REJECTED_MESSAGE: &str =
-    "pi provider rejected the requested temperature";
-
-/// Whether provider error text names the `temperature` parameter, in any wording, and is no failure that passes by
-/// itself. Providers have many texts for a model that takes no temperature of the caller's. An error that names it
-/// for another cause costs one request more, and then comes back.
-///
-/// A rate limit, a sign-in error, and a full context keep their own handling where their text names the word. The
-/// advice to "try again" is no sign of a passing failure here: Bedrock ends a refusal of the parameter with it.
-fn names_temperature(provider_text: &str) -> bool {
-    let text = provider_text.to_ascii_lowercase();
-    text.contains("temperature")
-        && subprocess::classify_failure_text(&text.replace("try again", ""))
-            == ErrorClass::Permanent
-}
-
 /// Whether Pi's error text says the provider completed the response under a stop Pi maps to no answer, which the same request meets again. Pi writes four such texts. `The model refused to complete the request` is an Anthropic refusal that gives no explanation; one that gives an explanation carries it as the error text and keeps the plain error message. `Provider stopped with: <reason>` names the stop a provider gave a completed response, such as `content_filtered`, `guardrail_intervened`, or `sensitive`; the reason `error` is Pi's text for a server failure, which a second request can pass. `Provider finish_reason: content_filter` is the one finish reason of that family that is a content stop; Pi writes the same prefix for `network_error` and for reasons it has no name for. A Pi from before that naming reports every such stop of a completed response as `An unknown error occurred`.
 fn names_provider_stop(provider_text: &str) -> bool {
     let text = provider_text.trim();
@@ -1070,9 +980,6 @@ fn assistant_message_terminal(
                     class: subprocess::classify_failure_text(provider_text),
                     retry_after_secs: subprocess::retry_after_secs_in_text(provider_text),
                     message: match reason {
-                        "error" if names_temperature(provider_text) => {
-                            PI_TEMPERATURE_REJECTED_MESSAGE.to_owned()
-                        }
                         "error" if subprocess::names_lost_connection(provider_text) => {
                             subprocess::connection_lost(Harness::Pi)
                         }
@@ -1345,71 +1252,6 @@ mod tests {
         assert_eq!(pi_line_probe_signal(end.as_bytes()), ProbeSignal::Quiet);
     }
 
-    #[test]
-    fn temperature_refusals_stay_within_their_bound() {
-        let refusals = TemperatureRefusals::default();
-        for index in 0..MAX_TEMPERATURE_REFUSALS {
-            refusals.record(&format!("prov/model-{index}"));
-        }
-        refusals.record("prov/model-0");
-        refusals.record("prov/past-the-bound");
-        assert!(refusals.contains("prov/model-0"));
-        assert!(refusals.contains(&format!("prov/model-{}", MAX_TEMPERATURE_REFUSALS - 1)));
-        assert!(!refusals.contains("prov/past-the-bound"));
-    }
-
-    #[test]
-    fn an_error_that_names_the_temperature_is_its_own_pi_failure() {
-        let message_of = |text: &str| {
-            let message = serde_json::json!({
-                "role": "assistant",
-                "stopReason": "error",
-                "errorMessage": text,
-                "content": [],
-            });
-            let Some((_, BackendTerminal::Failed(error))) =
-                assistant_message_terminal(&message, 1).expect("a known stop reason")
-            else {
-                panic!("expected a failed terminal for {text}");
-            };
-            assert_eq!(
-                error.class,
-                subprocess::classify_failure_text(text),
-                "{text}"
-            );
-            error.message
-        };
-        for text in [
-            // Bedrock, for a Claude model without and with thinking, and for its GPT and Grok models.
-            "The model returned the following errors: `temperature` is deprecated for this model.",
-            "The model returned the following errors: `temperature` may only be set to 1 when thinking is enabled or in adaptive mode. Please consult our documentation at https://platform.claude.com/docs/en/build-with-claude/extended-thinking",
-            "This model doesn't support the temperature field. Remove temperature and try again.",
-            "Unsupported value: 'temperature' does not support 0.2 with this model. Only the default (1) value is supported.",
-            "Sampling is fixed here: leave Temperature alone",
-            "temperature must be at most 1",
-            "`temperature` must be at most 1; `top_k` is unsupported",
-        ] {
-            assert_eq!(message_of(text), PI_TEMPERATURE_REJECTED_MESSAGE, "{text}");
-        }
-        for text in [
-            "model not found: prov/typo",
-            "Unsupported parameter: 'top_k'",
-            "`top_p` may only be set to 1 when thinking is enabled",
-            // Each keeps its class, though its text names the word.
-            "Rate limit exceeded for requests with a temperature, try again later",
-            "ThrottlingException: too many requests at this temperature",
-            "Unauthorized: this API key may not set temperature",
-            "prompt is too long: 210000 tokens at temperature 0.1",
-            "Service unavailable: no replica with temperature support",
-        ] {
-            assert_eq!(
-                message_of(text),
-                backend::PI_PROVIDER_ERROR_MESSAGE,
-                "{text}"
-            );
-        }
-    }
-
     /// A producer holds an answer to the model its request named, so a completed answer carries the model id its message reports, ahead of the text.
     #[test]
     fn a_completed_answer_names_the_model_its_message_reports() {
@@ -1552,7 +1394,6 @@ mod tests {
             assert!(!backend::is_provider_stop(&error.message), "{other}");
             assert!(backend::is_provider_answer(&error.message), "{other}");
         }
-        assert!(backend::is_provider_answer(PI_TEMPERATURE_REJECTED_MESSAGE));
         for lost in [
             "Connection error.",
             "fetch failed",

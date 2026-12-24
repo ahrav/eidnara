@@ -42,8 +42,6 @@ pub struct BackendRequest {
     pub provider: String,
     pub model: String,
     pub max_output_tokens: u64,
-    /// None preserves the model/provider's native decoding behavior.
-    pub temperature: Option<f64>,
     pub harness: Harness,
     pub session: String,
     pub run_id: String,
@@ -57,7 +55,6 @@ impl std::fmt::Debug for BackendRequest {
             .field("provider_len", &self.provider.len())
             .field("model_len", &self.model.len())
             .field("max_output_tokens", &self.max_output_tokens)
-            .field("temperature", &self.temperature)
             .field("harness", &self.harness)
             .field("run_id", &self.run_id)
             .finish()
@@ -173,7 +170,6 @@ pub fn is_provider_answer(message: &str) -> bool {
         OPENCODE_PROVIDER_ERROR_MESSAGE,
         PI_PROVIDER_ERROR_MESSAGE,
         PI_PROVIDER_STOP_MESSAGE,
-        super::pi::PI_TEMPERATURE_REJECTED_MESSAGE,
     ]
     .into_iter()
     .filter_map(|fixed| message.strip_prefix(fixed))

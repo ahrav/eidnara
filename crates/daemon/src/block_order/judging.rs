@@ -594,7 +594,6 @@ impl Run {
                 prompt,
                 &self.model,
                 MAX_OUTPUT_TOKENS,
-                crate::classify::CLASSIFY_TEMPERATURE,
             ),
         )
         .await;

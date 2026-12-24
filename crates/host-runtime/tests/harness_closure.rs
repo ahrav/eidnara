@@ -1217,7 +1217,6 @@ fn production_closures_from_environment_materialize() {
                 provider: "amazon-bedrock".to_owned(),
                 model: BEDROCK_MODEL.to_owned(),
                 max_output_tokens: 64,
-                temperature: None,
                 harness: Harness::Pi,
                 session: "closure-qualification".to_owned(),
                 run_id: "bedrock-call".to_owned(),
@@ -1328,8 +1327,8 @@ fn without<'a>(switches: &[(&'a str, &'a str)], name: &str) -> Vec<(&'a str, &'a
 /// The daemon's Pi launch of the pinned closure against a local provider peer. A trusted provider extension in the
 /// closure, loaded ahead of the payload hook, points the Anthropic, Google, and OpenAI providers at the peer and
 /// plays the earlier extension each case names. A case that sends reaches the peer once, with the admitted bound
-/// and temperature where its provider reads them; a refused case ends the child before any request reaches the
-/// peer, which records every request it receives.
+/// where its provider reads it, and with no temperature but one that the earlier extension wrote; a refused case ends
+/// the child before any request reaches the peer, which records every request it receives.
 #[test]
 #[ignore = "requires the Pi closure roots; run explicitly in release qualification"]
 fn pi_closure_hook_holds_the_admitted_generation_at_a_provider_peer() {
@@ -1444,7 +1443,6 @@ fn pi_closure_hook_holds_the_admitted_generation_at_a_provider_peer() {
                 provider: provider.to_owned(),
                 model: model.to_owned(),
                 max_output_tokens: 64,
-                temperature: Some(0.25),
                 harness: Harness::Pi,
                 session: "provider-peer".to_owned(),
                 run_id: format!("{case}-{provider}"),
@@ -1543,9 +1541,11 @@ fn pi_closure_hook_holds_the_admitted_generation_at_a_provider_peer() {
             Some(&serde_json::json!(64)),
             "{case} {provider}: {body}"
         );
+        // The body override carries a temperature of its own, and nothing else asks for one.
+        let written = (*case == "body-override").then(|| serde_json::json!(1.7));
         assert_eq!(
             body.pointer(temperature),
-            Some(&serde_json::json!(0.25)),
+            written.as_ref(),
             "{case} {provider}: {body}"
         );
     }

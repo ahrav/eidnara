@@ -3286,7 +3286,6 @@ mod tests {
                 provider: "anthropic".to_owned(),
                 model: "claude".to_owned(),
                 max_output_tokens: 64,
-                temperature: None,
                 harness: Harness::OpenCode,
                 session: "session".to_owned(),
                 run_id: "run".to_owned(),

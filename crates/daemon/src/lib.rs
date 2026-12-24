@@ -206,11 +206,11 @@ use crate::transform_unit::{
 use boundary::{BoundaryBlock, BoundaryContext, BoundaryMsg, Role, TriggerContext};
 use classify::{
     CLASSIFY_AWAIT_TIMEOUT, CLASSIFY_MAX_OUTPUT_TOKENS, CLASSIFY_PROMPT_TEMPLATE_VERSION,
-    CLASSIFY_SCHEMA_VERSION, CLASSIFY_SYSTEM_PROMPT, CLASSIFY_TASK, CLASSIFY_TEMPERATURE,
-    Classification, ClassifyPoolRow, MAX_CLASSIFY_MODEL_CHAIN, MAX_CLASSIFY_OBJECTS,
-    MAX_CLASSIFY_PROMPT_BYTES, MEMORY_CLASSIFIER_ATTEMPT_BUDGET,
-    MEMORY_CLASSIFIER_ATTEMPT_BUDGET_WINDOW, attempt_child_session_id, classify_request_timeout,
-    object_id_is_renderable, parse_classify_output, render_classify_prompt,
+    CLASSIFY_SCHEMA_VERSION, CLASSIFY_SYSTEM_PROMPT, CLASSIFY_TASK, Classification,
+    ClassifyPoolRow, MAX_CLASSIFY_MODEL_CHAIN, MAX_CLASSIFY_OBJECTS, MAX_CLASSIFY_PROMPT_BYTES,
+    MEMORY_CLASSIFIER_ATTEMPT_BUDGET, MEMORY_CLASSIFIER_ATTEMPT_BUDGET_WINDOW,
+    attempt_child_session_id, classify_request_timeout, object_id_is_renderable,
+    parse_classify_output, render_classify_prompt,
 };
 use config::{ConfigCache, DaemonConfig, derive_history_summarizer_chunk_tokens};
 use healing::{SerializerProfile, tail_reclaim};
@@ -12517,8 +12517,6 @@ impl MemoryClassifierRuntime {
             "timeout_ms": timeout_ms,
             "await_timeout_ms": u64::try_from(CLASSIFY_AWAIT_TIMEOUT.as_millis()).unwrap_or(u64::MAX),
             "max_output_tokens": CLASSIFY_MAX_OUTPUT_TOKENS,
-            // Canonical JSON refuses fractional floats; the display form is stable.
-            "temperature": CLASSIFY_TEMPERATURE.to_string(),
             "prompt_template_version": CLASSIFY_PROMPT_TEMPLATE_VERSION,
             "schema_version": CLASSIFY_SCHEMA_VERSION,
             "system_prompt_hash": system_prompt_hash,
@@ -12733,7 +12731,6 @@ impl MemoryClassifierRuntime {
                     prompt_body,
                     model,
                     CLASSIFY_MAX_OUTPUT_TOKENS,
-                    CLASSIFY_TEMPERATURE,
                 ),
             )
             .await
@@ -16119,7 +16116,6 @@ fn classify_success_response(
             "known_as_of": known_as_of,
             "schema_version": CLASSIFY_SCHEMA_VERSION,
             "prompt_template_version": CLASSIFY_PROMPT_TEMPLATE_VERSION,
-            "temperature": CLASSIFY_TEMPERATURE,
             "max_output_tokens": CLASSIFY_MAX_OUTPUT_TOKENS,
             "await_timeout_ms": CLASSIFY_AWAIT_TIMEOUT.as_millis(),
         }
@@ -16950,7 +16946,7 @@ const CLASSIFY_OBSERVATION_KIND: &str = "memory_classification";
 const CLASSIFY_DEPENDENCY_KIND: &str = "classifies";
 /// Version of the request digest's input shape; bumped when the digested
 /// fields change so a receipt from the earlier shape never replays.
-const CLASSIFY_REQUEST_DIGEST_VERSION: u32 = 3;
+const CLASSIFY_REQUEST_DIGEST_VERSION: u32 = 4;
 
 /// The receipt's operation key for one client request: a digest of the
 /// length-prefixed ledger session and command id, so the two cannot alias and
@@ -25784,8 +25780,8 @@ mod tests {
         prompts: Mutex<Vec<String>>,
         /// Every `start` call's complete model input, in order.
         attempts: Mutex<Vec<ProducerAttempt>>,
-        /// The output token bound and the temperature of every `start_with_generation` call, in order.
-        generations: Mutex<Vec<(u32, f64)>>,
+        /// The output token bound of every `start_with_generation` call, in order.
+        output_bounds: Mutex<Vec<u32>>,
         harnesses: Mutex<Vec<String>>,
         sessions: Mutex<Vec<String>>,
         purges: Mutex<Vec<String>>,
@@ -25890,13 +25886,12 @@ mod tests {
             prompt: &str,
             model: &str,
             max_output_tokens: u32,
-            temperature: f64,
         ) -> Result<RunHandle, HistorySummarizerProducerError> {
             self.state
-                .generations
+                .output_bounds
                 .lock()
-                .expect("generations mutex")
-                .push((max_output_tokens, temperature));
+                .expect("output bounds mutex")
+                .push(max_output_tokens);
             self.start(session_id, system, prompt, model).await
         }
 
@@ -40145,6 +40140,67 @@ mod tests {
             assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
             assert_eq!(harness.receipt("replayed"), receipt);
         }
+    }
+
+    /// The digest of a request holds its version and each input that decides what is asked and how the answer is read. These
+    /// names and the number are written out here, so none of them changes unseen: whoever adds, drops or renames an
+    /// input raises `CLASSIFY_REQUEST_DIGEST_VERSION`, and the number here with it. A command that an earlier version
+    /// recorded is refused under the same inputs, and no model is asked for it again.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_classify_request_is_digested_with_its_version_and_refused_under_an_earlier_one() {
+        let ids = [test_memory_id(1), test_memory_id(2)];
+        let producer = Arc::new(ProducerState::default());
+        producer
+            .await_results
+            .lock()
+            .unwrap()
+            .push_back(Ok(ProducerOutput {
+                text: classify_manifest(&ids),
+                length_capped: false,
+                model: None,
+            }));
+        let harness = MemoryClassifierHarness::start(&producer).await;
+        let payload = classify_payload(&ids, TEST_CLASSIFY_TIMEOUT_MS);
+        let digest_of = |version: u32| {
+            let route = binding_with_harness(&harness.route_root, "pi", "ses");
+            memory_classifier_request_digest(&json!({
+                "digest_version": version,
+                "task": "classify",
+                "kernel_scope": route.kernel_project.scope_id(),
+                "object_ids": ids,
+                "model_chain": ["test/model"],
+                "timeout_ms": TEST_CLASSIFY_TIMEOUT_MS,
+                "await_timeout_ms": 600_000,
+                "max_output_tokens": CLASSIFY_MAX_OUTPUT_TOKENS,
+                "prompt_template_version": CLASSIFY_PROMPT_TEMPLATE_VERSION,
+                "schema_version": CLASSIFY_SCHEMA_VERSION,
+                "system_prompt_hash": sha256_hex(CLASSIFY_SYSTEM_PROMPT.as_bytes()),
+            }))
+            .unwrap()
+        };
+        response_of(harness.classify(payload.clone(), "digested").await);
+        let mut binding = harness.receipt("digested").binding;
+        assert_eq!(binding.request_digest, digest_of(4));
+
+        binding.command_id = "earlier".to_string();
+        binding.request_digest = digest_of(3);
+        let operation_key = memory_classifier_operation_key("ses", "earlier");
+        let key = MemoryClassifierReceiptKey {
+            project: "git:identity",
+            producer: MEMORY_CLASSIFIER_RECEIPT_PRODUCER,
+            operation_key: &operation_key,
+        };
+        let begun = harness
+            .store
+            .begin_memory_classifier_receipt(key, &binding, now_ms())
+            .unwrap();
+        assert_eq!(begun, MemoryClassifierBeginOutcome::Begun { generation: 1 });
+        let refused = harness.classify(payload, "earlier").await;
+        assert_eq!(
+            error_code_of(&refused),
+            "memory_classifier_request_conflict"
+        );
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
     }
 
     #[tokio::test(flavor = "current_thread")]
