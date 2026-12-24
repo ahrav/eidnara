@@ -33,6 +33,7 @@ import {
     clearToolPermissionDenied,
     peekToolPermissionDeniedForTest,
 } from "./eidnara-reduce-availability";
+import * as eventResolvers from "./event-resolvers";
 import { __nameWaitForTest, createEidnaraHook, type EidnaraDeps } from "./hook";
 import {
     createKernelClient,
@@ -51,7 +52,7 @@ import type { RawMessage } from "./read-session-raw";
 import { __sessionDirectoryTest } from "./session-directory";
 import type { MessageLike } from "./tag-content-primitives";
 import { defaultTransformCaptureAdmission } from "./transform-capture";
-import type { RustModeModuleClient } from "./transform-session-client";
+import { OVER_LIMIT_NOTICE, type RustModeModuleClient } from "./transform-session-client";
 
 type RecordedCall = {
     sessionId: string;
@@ -71,6 +72,7 @@ type FakeModuleClient = {
 const HOOK_KEYS = [
     "experimental.chat.messages.transform",
     "experimental.chat.system.transform",
+    "experimental.session.compacting",
     "experimental.text.complete",
     "chat.message",
     "event",
@@ -2913,6 +2915,251 @@ describe("eidnara hook", () => {
                 .filter((call) => call.method === "transform")
                 .map((call) => call.body as { todo_tool_present: boolean });
             expect(bodies.map((body) => body.todo_tool_present)).toEqual([false, false]);
+        });
+    }
+
+    it("says once in a session, and never for a subagent, that the block does not fit the window", async () => {
+        useTempDataHome("hook-over-limit-");
+        const model = { providerID: "eidnara-test", modelID: "small-window" };
+        const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(1_000);
+        const client = createClientMock();
+        const liveSessionState = createLiveSessionState();
+        const fake = createFakeModuleClient(({ body }) => {
+            const { native_messages: window } = body as { native_messages: unknown[] };
+            const parts = [{ type: "text", text: "m".repeat(10_000) }];
+            return recipeResponse(body, [{ info: { id: "m0", role: "user" }, parts }, ...window]);
+        });
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
+            ),
+        );
+        const declines = async (sessionId: string, toasts: number): Promise<void> => {
+            const messages = installOneRawMessage(sessionId);
+            Object.assign(messages[0]!.info!, { model });
+            const output = { messages: [...messages] };
+            await hook["experimental.chat.messages.transform"]({}, output);
+            await Bun.sleep(0);
+            expect(output.messages).toEqual(messages);
+            expect(client.tui.showToast).toHaveBeenCalledTimes(toasts);
+        };
+        try {
+            liveSessionState.subagentSessions.add("ses-over-limit-child");
+            await declines("ses-over-limit-child", 0);
+            await declines("ses-over-limit", 1);
+            await declines("ses-over-limit", 1);
+            // As many sessions as the hook remembers come, are told, and are deleted.
+            for (let index = 0; index < MAX_LIVE_USAGE_SESSIONS; index += 1) {
+                await declines(`ses-over-limit-${index}`, 2 + index);
+                await hook.event({
+                    event: {
+                        type: "session.deleted",
+                        properties: { info: { id: `ses-over-limit-${index}` } },
+                    },
+                });
+            }
+            await declines("ses-over-limit", 1 + MAX_LIVE_USAGE_SESSIONS);
+            expect(client.tui.showToast).toHaveBeenLastCalledWith({
+                body: { title: "Eidnara memory", message: OVER_LIMIT_NOTICE, variant: "warning" },
+            });
+        } finally {
+            limit.mockRestore();
+        }
+    });
+
+    /** A session whose window is 50,000 tokens, with a daemon that adds one small block. */
+    function growingSession(sessionId: string) {
+        useTempDataHome("hook-growth-");
+        const model = { providerID: "eidnara-test", modelID: "long-window" };
+        spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(50_000);
+        const front = { info: { role: "user" }, parts: [{ type: "text", text: "the block" }] };
+        const fake = createFakeModuleClient(({ body }) => {
+            const { native_messages: window } = body as { native_messages: unknown[] };
+            return recipeResponse(body, [front, ...window]);
+        });
+        const client = createClientMock();
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+        );
+        const send = (type: string, properties: Record<string, unknown> = {}) =>
+            hook.event({
+                event: { type, properties: { sessionID: sessionId, ...properties } },
+            } as never);
+        let head: unknown[] = [];
+        let requests = 0;
+        return {
+            send,
+            toasts: client.tui.showToast,
+            compacting: () => hook["experimental.session.compacting"]({ sessionID: sessionId }),
+            /** Whether a request with an answer of `characters` goes out with the block. */
+            serves: async (characters: number): Promise<boolean> => {
+                const messages = installOneRawMessage(sessionId);
+                Object.assign(messages[0]!.info!, { model });
+                const answer = {
+                    info: { id: "m-answer", role: "assistant", sessionID: sessionId },
+                    parts: [{ type: "text", text: "x".repeat(characters) }],
+                };
+                const output = { messages: [...head, ...messages, answer] };
+                const sent = output.messages.length;
+                requests += 1;
+                await hook["experimental.chat.messages.transform"]({}, output);
+                return output.messages.length === sent + 1;
+            },
+            /** The assistant message of the latest request is complete, with these fields. */
+            completes: (fields: Record<string, unknown>) =>
+                send("message.updated", {
+                    info: {
+                        id: `m-next-${requests}`,
+                        role: "assistant",
+                        sessionID: sessionId,
+                        time: { created: 1, completed: 2 },
+                        ...fields,
+                    },
+                }),
+            /** OpenCode's own compaction puts a row of its own ahead of what it keeps. */
+            compacted: async () => {
+                const info = { id: "m-cut", role: "user", sessionID: sessionId };
+                head = [{ info, parts: [{ type: "compaction", auto: true }] }];
+                await send("session.compacted");
+            },
+        };
+    }
+    const OVERFLOW = {
+        error: { name: "ContextOverflowError", data: { message: "prompt is too long" } },
+    };
+    const ABORTED = { error: { name: "MessageAbortedError", data: { message: "Aborted" } } };
+    const FAILED = { error: { name: "APIError", data: { message: "Overloaded" } } };
+    const RETRY = { status: { type: "retry", attempt: 1, message: "Overloaded", next: 2 } };
+
+    it("serves the host's array from a request without an answer until a compaction has made room", async () => {
+        const { serves, completes, compacted } = growingSession("ses-unanswered");
+        expect(await serves(200_000)).toBe(true);
+        await completes({});
+        expect(await serves(200_000)).toBe(false);
+        // A request that fits makes no room, and neither does a shorter one that does not.
+        expect(await serves(1_000)).toBe(true);
+        expect(await serves(199_995)).toBe(false);
+        await compacted();
+        expect(await serves(199_995)).toBe(false);
+        expect(await serves(1_000)).toBe(true);
+        expect(await serves(180_000)).toBe(true);
+    });
+
+    type End = (session: ReturnType<typeof growingSession>) => Promise<void>;
+    const ENDS: Array<[name: string, end: End, on: boolean]> = [
+        ["an answer", ({ completes }) => completes({ finish: "stop" }), true],
+        ["a tool call", ({ completes }) => completes({ finish: "tool-calls" }), true],
+        ["a stop by the user", ({ completes }) => completes(ABORTED), true],
+        ["a stop for length", ({ completes }) => completes({ finish: "length" }), false],
+        ["a filter's stop", ({ completes }) => completes({ finish: "content-filter" }), false],
+        ["a stop for no known reason", ({ completes }) => completes({ finish: "other" }), false],
+        [
+            "an answer whose message then got an error",
+            async ({ completes }) => {
+                await completes({ finish: "stop" });
+                await completes({ finish: "stop", ...FAILED });
+            },
+            false,
+        ],
+        [
+            "an update of an older answer and none of its own",
+            async ({ completes }) => {
+                await completes({ id: "m-answer", finish: "stop" });
+                await completes({});
+            },
+            false,
+        ],
+        [
+            "an error on an older message and an answer of its own",
+            async ({ completes }) => {
+                await completes({ id: "m-answer", ...FAILED });
+                await completes({ finish: "stop" });
+            },
+            true,
+        ],
+        // OpenCode tells of it in `session.error` alone.
+        ["an overflow", ({ completes }) => completes({}), false],
+        ["an error about something else", ({ completes }) => completes(FAILED), false],
+        [
+            "a second attempt that was answered",
+            async ({ send, completes }) => {
+                await send("session.status", RETRY);
+                await completes({ finish: "stop" });
+            },
+            false,
+        ],
+        [
+            "a stop by the user during a second attempt",
+            async ({ send, completes }) => {
+                await send("session.status", RETRY);
+                await completes(ABORTED);
+            },
+            false,
+        ],
+        [
+            "an answer and an error of the session that came later",
+            async ({ send, completes }) => {
+                await completes({ finish: "stop" });
+                await send("session.error", OVERFLOW);
+            },
+            true,
+        ],
+        [
+            "no word of its end yet",
+            async ({ send, completes }) => {
+                await send("session.status", { status: { type: "busy" } });
+                await completes({ time: { created: 1 } });
+            },
+            false,
+        ],
+    ];
+    for (const [name, end, on] of ENDS) {
+        it(`${on ? "keeps serving" : "holds back"} the block past the limit after ${name}`, async () => {
+            const session = growingSession("ses-request-end");
+            expect(await session.serves(200_000)).toBe(true);
+            await end(session);
+            expect(await session.serves(200_000)).toBe(on);
+        });
+    }
+
+    it("keeps OpenCode's own summary call as it is past the limit, and out of the session's hold", async () => {
+        const session = growingSession("ses-summary-call");
+        const { serves, send, completes } = session;
+        expect(await serves(200_000)).toBe(true);
+        await completes({ finish: "stop" });
+        // The summary's own size decides, and no notice is about it.
+        await session.compacting();
+        expect(await serves(200_000)).toBe(false);
+        expect(session.toasts).not.toHaveBeenCalled();
+        // The provider refuses the summary. The request that was answered before it is not meant.
+        await send("session.error", OVERFLOW);
+        await completes({ id: "m-summary", summary: true });
+        expect(await serves(200_000)).toBe(true);
+
+        // Neither does a summary that comes to an end answer the request that waits.
+        await completes({ id: "m-summary", summary: true, finish: "stop" });
+        await completes({});
+        await session.compacting();
+        expect(await serves(1_000)).toBe(true);
+        await session.compacted();
+        // A second summary fits behind the compaction. No request of the session has.
+        await session.compacting();
+        expect(await serves(1_000)).toBe(true);
+        expect(await serves(200_000)).toBe(false);
+        expect(await serves(1_000)).toBe(true);
+        expect(await serves(200_000)).toBe(true);
+    });
+
+    for (const [event, over] of [
+        ["session.idle", true],
+        ["session.compacted", true],
+        ["session.error", false],
+    ] as const) {
+        it(`takes the next array ${over ? "for a request's" : "still for the summary's"} once ${event} has come behind the compacting hook`, async () => {
+            const { serves, send, compacting } = growingSession("ses-summary-mark");
+            await compacting();
+            await send(event, OVERFLOW);
+            expect(await serves(200_000)).toBe(over);
         });
     }
 

@@ -76,7 +76,7 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | Applicability step | `crates/daemon/src/attestation_verifier/bounded_pass.rs:821-822` (`ProjectRun::applicability`), cycle commit at `:824-826`, page bound at `:828`, page transaction at `:834`, N bound at `:992`, cycle end at `:861`; `:972` (`read_page`); `:881` (`ProjectRun::applicable`), commit poll at `:895` | at most N `Active` attestations evaluated per project per pass from a process-local cursor that returns to the start on a page shorter than `PAGE_ROWS`, each cycle paging through the commit its first pass captured; at most N pages read per pass, each in one read transaction whose page statement stops at the first `Active` attestation past the N bound; the deadline is polled before each page and each commit | unaudited |
 | Source-kind decision page | `crates/kernel/src/slice/read.rs:782` (`SnapshotRead::scope_source_decisions_after`), page statement at `:860` | a scope's live decisions of one source kind after a registry `(source_id, object_id)` pair in that order, at most a row cap, read by seeking `idx_objects_source` at the pair's `source_id` and handed to the caller one row at a time | unaudited |
 | Lineage descriptor read | `crates/kernel/src/source_descriptor.rs:1252` (`SnapshotRead::live_source_descriptor_of_lineage`) through `Envelope::lineage_descriptor` (`:974`); `:1268` (`SnapshotRead::live_source_descriptor_digest_of_lineage`) | the one live descriptor of a class in a lineage at a sequence, with the page read's row checks; the digest read runs the checked read's statement over the same lineage range and liveness predicate and returns the live row's evidence digest | unaudited |
-| Verifier block sanitizer | `crates/host-runtime/src/control.rs:2117` (`VERIFIER_COUNTERS`) through `sanitize_counters` | `metrics.verifier` keeps each allowlisted unsigned integer no greater than 2^53, the three applicability counters included, and drops every other field | unaudited |
+| Verifier block sanitizer | `crates/host-runtime/src/control.rs:2155` (`VERIFIER_COUNTERS`) through `sanitize_counters` | `metrics.verifier` keeps each allowlisted unsigned integer no greater than 2^53, the three applicability counters included, and drops every other field | unaudited |
 
 ## Tests
 
@@ -306,7 +306,7 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | `the_source_decision_page_seeks_the_registry_source_index` | `crates/kernel/src/slice/read.rs:988` | stale on byte change (page read plan) | unaudited |
 | `a_page_statement_with_its_bound_in_the_text_is_prepared_once` | `crates/kernel/src/slice/read.rs:961` | pass bounds (a page statement keeps its prepared plan across executions) | unaudited |
 | `a_row_bound_past_i64_max_reads_the_page` | `crates/kernel/tests/kernel_scope_decisions.rs:284` | pass bounds (a row bound above `i64::MAX` is clamped in the statement text, and both page reads return their rows) | unaudited |
-| `the_verifier_block_is_sanitized_field_by_field_and_documented` | `crates/host-runtime/src/control.rs:2184` | counters block on the wire | unaudited |
+| `the_verifier_block_is_sanitized_field_by_field_and_documented` | `crates/host-runtime/src/control.rs:2222` | counters block on the wire | unaudited |
 
 ## Categories with no check found
 

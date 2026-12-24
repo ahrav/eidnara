@@ -66,7 +66,7 @@ import { createSystemPromptHashHandler } from "./system-prompt-hash";
 import type { MessageLike } from "./tag-content-primitives";
 import { createTextCompleteHandler } from "./text-complete";
 import { readOwnDataProperty } from "./transform-capture";
-import type { RustModeModuleClient } from "./transform-session-client";
+import { OVER_LIMIT_NOTICE, type RustModeModuleClient } from "./transform-session-client";
 
 export type { CommandExecuteInput, CommandExecuteOutput } from "./command-handler";
 
@@ -768,6 +768,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         internalChildSessions,
     });
 
+    const overLimitNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const noticeOverLimit = (sessionId: string): void => {
+        if (subagentSessions.has(sessionId) || overLimitNoticed.has(sessionId)) return;
+        overLimitNoticed.set(sessionId, true);
+        void showHostToast(deps.client, {
+            title: "Eidnara memory",
+            message: OVER_LIMIT_NOTICE,
+            variant: "warning",
+        });
+    };
     const rustTransform = createRustModeTransform(
         {
             contextUsageMap,
@@ -828,6 +838,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // The session can be deleted while the pass delivers its note receipts.
         if (deletedSessions.has(sessionId)) return;
         if (outcome?.kind === "applied" && outcome.kernelStoreRefused) noticeKernelRefusal();
+        if (outcome?.kind === "declined" && outcome.overLimit) noticeOverLimit(sessionId);
     };
 
     const eventHandler = createEventHandler({
@@ -840,6 +851,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         onSessionCacheInvalidated: (sessionId: string) => {
             deps.onSessionCacheInvalidated?.(sessionId);
         },
+        onRequestOver: rustTransform.settle,
+        onCompactionOver: rustTransform.compactionOver,
         onNewestResponseRemoved: (sessionId: string, model) => {
             if (model) liveModelBySession.set(sessionId, model);
             else liveModelBySession.delete(sessionId);
@@ -852,6 +865,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 sessionDirectoryBySession.set(sessionId, directory);
             }
             rustTransform.clearSession(sessionId);
+            overLimitNoticed.delete(sessionId);
             commandLifetimes.end(sessionId);
             dropWaitingAnswers(sessionId);
             // Memory reads from hooks, tools, and sidebar polls hold kernel routes on the shared transport; host route capacity is finite.
@@ -952,6 +966,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const hooks = {
         "experimental.chat.messages.transform": messagesTransform,
         "experimental.chat.system.transform": systemPromptHash.handler,
+        "experimental.session.compacting": async (input: { sessionID: string }) => {
+            rustTransform.compacting(input.sessionID);
+        },
         "experimental.text.complete": createTextCompleteHandler(),
         "chat.message": (
             input: Parameters<typeof chatMessage>[0],

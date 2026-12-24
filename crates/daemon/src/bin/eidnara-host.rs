@@ -187,7 +187,7 @@ fn remediation_for(reason: &'static str) -> Option<&'static str> {
         "local_embeddings_degraded" => Some("inspect_local_embeddings"),
         "not_running" => Some("run_daemon_start"),
         // Mirrors `warn_remediations` in `RELEASE_CONTRACT_JSON`.
-        "kernel_capacity_warn" => Some("inspect_storage"),
+        "kernel_capacity_warn" | KERNEL_COMMIT_REFUSED => Some("inspect_storage"),
         "kernel_lagging" => Some("inspect_kernel_projector"),
         "host_status_unobserved" => Some("inspect_daemon_process"),
         _ => None,
@@ -1055,28 +1055,28 @@ impl Runtime {
         })
     }
 
-    /// Asks `host.status` once with the publication's connection key, as [`Self::shutdown`] authenticates, and reads
-    /// whether the kernel's artifact store has latched; `None` where the connect, the authentication or the call gave
-    /// no usable reply before `deadline`, or where discovery read another daemon's id than `daemon`, the probe's.
-    /// A reply that lacks the member reads as no latch. After the call the client
-    /// closes within [`CLOSE_GRACE`], outside `deadline`. The query writes nothing.
-    fn kernel_latched(&self, publication: &Path, daemon: u128, deadline: Instant) -> Option<bool> {
+    /// Asks `host.status` once, authenticated as [`Self::shutdown`] is, and answers the reply's kernel block; `None` where
+    /// no usable reply came before `deadline`, or discovery read another daemon's id than `daemon`, the probe's. After the
+    /// call the client closes within [`CLOSE_GRACE`], outside `deadline`. The query writes nothing.
+    fn kernel_block(
+        &self,
+        publication: &Path,
+        daemon: u128,
+        deadline: Instant,
+    ) -> Option<serde_json::Value> {
         let path = publication.to_path_buf();
         self.inner.block_on(async move {
             let deadline = tokio::time::Instant::from_std(deadline);
             let judged = |info: &ConnectionInfo| u128::from_be_bytes(info.daemon_id) == daemon;
-            let client = tokio::time::timeout_at(deadline, Client::connect_accepting(&path, judged))
-                .await
-                .ok()?
-                .ok()?;
+            let client =
+                tokio::time::timeout_at(deadline, Client::connect_accepting(&path, judged))
+                    .await
+                    .ok()?
+                    .ok()?;
             let status = tokio::time::timeout_at(deadline, client.host_status()).await;
             let _ = tokio::time::timeout(CLOSE_GRACE, client.close()).await;
             let metrics = status.ok()?.ok()?.metrics;
-            Some(
-                metrics["components"]["context"]["metrics"]["kernel"]
-                    ["artifact_ingestion_fail_closed"]
-                    == serde_json::Value::Bool(true),
-            )
+            Some(metrics["components"]["context"]["metrics"]["kernel"].clone())
         })
     }
 }
@@ -1178,16 +1178,19 @@ fn probe_verdict(observed: &LifecycleProbe) -> (bool, &'static str) {
 
 /// The latched artifact store's reason, failing: the store refuses each new ingest until a restart.
 const KERNEL_INGESTION_FAIL_CLOSED: &str = "kernel_ingestion_fail_closed";
+/// The reason of a kernel store that refused a commit for storage since one landed; not failing: it recovers by itself.
+const KERNEL_COMMIT_REFUSED: &str = "kernel_commit_refused_for_storage";
 /// The reason of a `host.status` query that got no usable reply inside [`STATUS_QUERY_BOUND`]; not failing.
 const HOST_STATUS_UNOBSERVED: &str = "host_status_unobserved";
 
 /// `probe`'s verdict, and where it finds a compatible running daemon, one `host.status` query of it inside
 /// [`STATUS_QUERY_BOUND`]. A latched artifact store fails the result with its own reason and the remedy of a restart;
-/// a query with no usable reply adds a warning and leaves the verdict; a reply with no latch adds nothing. A query
-/// that could not be set up (no publication path, no runtime) reads as one with no usable reply. The query's runtime
-/// is shut down without joining its blocking work, so a discovery read that a stalled filesystem holds past the bound
-/// does not hold the result: the process exits behind its one line. The query dials only the daemon whose publication
-/// the probe judged: where discovery reads a successor's, the query has no usable reply and the verdict stays the probe's.
+/// a refused commit without the latch, or a query with no usable reply, adds a warning and leaves the verdict; any other
+/// reply adds nothing. A query that could not be set up (no publication path, no runtime) reads as one with no usable
+/// reply. The query's runtime is shut down without joining its blocking work, so a discovery read that a stalled
+/// filesystem holds past the bound does not hold the result: the process exits behind its one line. The query dials only
+/// the daemon whose publication the probe judged: where discovery reads a successor's, the query has no usable reply and
+/// the verdict stays the probe's.
 fn cmd_status() -> DaemonResult {
     let (mut result, id) = probed();
     if !result.ok || result.state != "running" {
@@ -1199,18 +1202,21 @@ fn cmd_status() -> DaemonResult {
     let observed = publication_path().ok().and_then(|publication| {
         let id = u128::from_str_radix(&id?, 16).ok()?;
         let runtime = Runtime::for_gateway().ok()?;
-        let latched = runtime.kernel_latched(&publication, id, Instant::now() + STATUS_QUERY_BOUND);
+        let kernel = runtime.kernel_block(&publication, id, Instant::now() + STATUS_QUERY_BOUND);
         runtime.inner.shutdown_background();
-        latched
+        kernel
     });
     let (id, status, reason) = match observed {
-        Some(false) => return result,
-        Some(true) => {
+        Some(kernel) if kernel["artifact_ingestion_fail_closed"] == true => {
             result.ok = false;
             result.reason = KERNEL_INGESTION_FAIL_CLOSED;
             result.remediation = remediation_for(KERNEL_INGESTION_FAIL_CLOSED);
             ("readiness.kernel", "fail", KERNEL_INGESTION_FAIL_CLOSED)
         }
+        Some(kernel) if kernel["commit_refused_for_storage"] == true => {
+            ("readiness.kernel", "warn", KERNEL_COMMIT_REFUSED)
+        }
+        Some(_) => return result,
         None => ("readiness.transport", "warn", HOST_STATUS_UNOBSERVED),
     };
     result.checks.push(Check {
@@ -3060,6 +3066,7 @@ mod tests {
             "local_embeddings_degraded",
             "not_running",
             "kernel_capacity_warn",
+            KERNEL_COMMIT_REFUSED,
             "kernel_lagging",
             "host_status_unobserved",
         ];
