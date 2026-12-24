@@ -3,8 +3,10 @@
 //! alone and compares their answers once the values the contract leaves to a provider (handles, keys and revision
 //! numbers) are replaced by the sequence's own names. Labels are compared.
 //!
-//! Two test roots include this file by its path: `portable_gateway.rs`, whose `planted.rs` holds the lane in memory,
-//! and `portable_build.rs`, which holds it on a real build and compiles for Linux on x86-64 with glibc alone. So the
+//! Two test roots include this file by its path: `portable_gateway.rs`, whose `planted.rs` holds the lane in memory
+//! and whose `draws.rs` runs it on the gateway library in process with the draws a sequence can name, and
+//! `portable_build.rs`, which holds it on a real build and compiles for Linux on x86-64 with glibc alone. `race.rs` of
+//! the first takes the random source, the words and `sent` alone. So the
 //! file reaches into neither root, and each of its public items serves `compare`, which both roots call.
 //!
 //! A sequence holds workspace statements (unmapped, mapped to an existing project, unresolved), puts, corrections,
@@ -50,7 +52,7 @@ use serde_json::{Map, Value, json};
 /// How many sequences the lane runs: the seeds 0 to one less. The count is the smallest at which the lane in memory
 /// sees each planted defect, rounded up to a multiple of 8, and its run on a real build stays within the ticket's
 /// working budget of ten minutes of the shard job. A change to the generator's draws moves every seed, so it
-/// measures the count again.
+/// measures the count again, and the counts of `draws.rs` beside it, whose draws build on these sequences.
 pub const SEQUENCES: u64 = 24;
 
 /// What the lane does not draw, and who owns the difference it would show.
@@ -157,14 +159,16 @@ pub struct Unmasked {
     pub deadlines: bool,
 }
 
-/// Whether the deadline rules allow `got` for a call with a deadline below the longest, where `exact` is its answer
-/// with time to spare: a Find with no results whose every source reports `unavailable` or `partial` with the gap
+/// PC5: whether the deadline rules allow `got` for a call with a deadline below the longest, where `exact` is its
+/// answer with time to spare: a Find with no results whose every source reports `unavailable` or `partial` with the gap
 /// `deadline` where it was searched, or what `exact` reports, and a Read that is not denied and answers
-/// `unavailable`. A report of `complete` beside no results is taken only where `exact` holds no result either.
+/// `unavailable`. A report of `complete` beside no results is taken only where `exact` holds no result either, and the
+/// gap `deadline` only for a query with a term, since a source reads no page for another.
 pub fn cut(step: &Step, exact: &Value, got: &Value) -> bool {
     match step {
         Step::Find(find) if find.deadline_ms < DEADLINE_MS.1 => {
             let none = json!([]);
+            let paged = !query_terms(&find.query).is_empty();
             let (Some(whole), Some(reports)) =
                 (exact["sources"].as_array(), got["sources"].as_array())
             else {
@@ -175,11 +179,9 @@ pub fn cut(step: &Step, exact: &Value, got: &Value) -> bool {
                 let searched = ["complete", "partial"]
                     .map(Value::from)
                     .contains(&whole["outcome"]);
-                let ended = [
-                    json!({"source": source, "outcome": "unavailable"}),
-                    json!({"source": source, "outcome": "partial", "gap": "deadline", "freshness": "current"}),
-                ];
-                (searched && ended.contains(report))
+                let lost = json!({"source": source, "outcome": "unavailable"});
+                let late = json!({"source": source, "outcome": "partial", "gap": "deadline", "freshness": "current"});
+                (searched && (*report == lost || (paged && *report == late)))
                     || (whole == report
                         && (exact["results"] == none || whole["outcome"] != "complete"))
             };
@@ -1011,7 +1013,7 @@ pub fn compare(
     first: &mut dyn Provider,
     second: &mut dyn Provider,
 ) -> Result<Agreed, Box<Difference>> {
-    run(seed, generate(seed), first, second)
+    run(seed, &generate(seed), first, second)
 }
 
 /// The first memory's step and the first Find's of a sequence with a scan bound where the query has terms and the
@@ -1041,7 +1043,7 @@ fn unshared(sequence: &Sequence) -> Option<[usize; 2]> {
 /// [`compare`] for a `sequence` of the caller's, whose draws let their steps through the mask.
 pub fn run(
     seed: u64,
-    sequence: Sequence,
+    sequence: &Sequence,
     first: &mut dyn Provider,
     second: &mut dyn Provider,
 ) -> Result<Agreed, Box<Difference>> {
@@ -1062,7 +1064,7 @@ pub fn run(
             );
         }
     }
-    if let Some([memory, find]) = unshared(&sequence) {
+    if let Some([memory, find]) = unshared(sequence) {
         panic!(
             "step {find} of sequence {seed} is a Find whose query holds no term of the memory of step {memory}, which \
              one provider may count against the sequence's scan bound and another may not"

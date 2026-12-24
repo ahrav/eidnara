@@ -1035,7 +1035,7 @@ fn the_runner_refuses_a_masked_step() {
         sequence.steps.insert(1, step.clone());
         let memory_only = ScriptedProvider::memory_only;
         let refused = std::panic::catch_unwind(|| {
-            drop(run(0, sequence, &mut memory_only(), &mut memory_only()));
+            drop(run(0, &sequence, &mut memory_only(), &mut memory_only()));
         })
         .expect_err("the runner refuses the step");
         let said = refused.downcast_ref::<String>().expect("a message");
@@ -1046,7 +1046,7 @@ fn the_runner_refuses_a_masked_step() {
     }
 }
 
-/// The contract's deadline rules as the runner holds an answer to them ([`cut`]): what a call with time to spare
+/// PC5: the contract's deadline rules as the runner holds an answer to them ([`cut`]): what a call with time to spare
 /// gives, the answer of the same call at a deadline of 1 ms, and whether the rules allow it. At the longest deadline
 /// the runner takes no answer by these rules.
 #[test]
@@ -1063,6 +1063,9 @@ fn the_runner_takes_the_answers_the_deadline_rules_allow_a_cut_call() {
         ((&one, json!([whole])), (&none, json!([deadline])), true),
         ((&one, json!([whole])), (&none, json!([lost])), true),
         ((&one, json!([bound])), (&none, json!([bound])), true),
+        ((&one, json!([bound])), (&none, json!([deadline])), true),
+        ((&one, json!([bound])), (&none, json!([lost])), true),
+        ((&one, json!([bound])), (&none, json!([whole])), false),
         (
             (&one, json!([whole, denied])),
             (&none, json!([lost, denied])),
@@ -1098,13 +1101,25 @@ fn the_runner_takes_the_answers_the_deadline_rules_allow_a_cut_call() {
     let reads = vec![
         (outcome("content"), outcome("unavailable"), true),
         (outcome("missing"), outcome("unavailable"), true),
+        (outcome("changed"), outcome("unavailable"), true),
         (outcome("denied"), outcome("unavailable"), false),
         (outcome("content"), outcome("missing"), false),
         (refused, outcome("unavailable"), false),
     ];
     let read = json!({"read": {"gateway": "g1", "source": "memory", "key": "unwritten",
         "deadline_ms": DEADLINE_MS.1, "expect": {}}});
-    for (mut call, kind, cases) in [(find("g1"), "find", finds), (read, "read", reads)] {
+    let mut no_term = find("g1");
+    no_term["find"]["query"] = json!("");
+    let empty = |report: &Value| found((&none, json!([report])));
+    let no_terms = vec![
+        (empty(&whole), empty(&lost), true),
+        (empty(&whole), empty(&deadline), false),
+    ];
+    for (mut call, kind, cases) in [
+        (find("g1"), "find", finds),
+        (no_term, "find", no_terms),
+        (read, "read", reads),
+    ] {
         let longest: Step = serde_json::from_value(call.clone()).expect("a call");
         call[kind]["deadline_ms"] = json!(1);
         let short: Step = serde_json::from_value(call).expect("a call");
@@ -1155,7 +1170,7 @@ fn the_runner_refuses_a_find_at_or_under_its_sequence_s_scan_bound() {
     let steps = json!([{"workspace": {"name": "a"}}, put("k1"), put("k2"), bind("g1"), find("g1")]);
     let memory_only = ScriptedProvider::memory_only;
     let sequence = written(Some(1), steps);
-    drop(run(0, sequence, &mut memory_only(), &mut memory_only()));
+    drop(run(0, &sequence, &mut memory_only(), &mut memory_only()));
 }
 
 /// Two memories under a scan bound of 1, one of them without the word a Find asks for: a real build counts the one
@@ -1173,7 +1188,7 @@ fn the_runner_refuses_a_memory_with_no_term_of_a_find_under_a_scan_bound() {
     let steps = json!([{"workspace": {"name": "a"}}, put("k1", "alpha"), put("k2", "bravo"), bind("g1"), asked]);
     let memory_only = ScriptedProvider::memory_only;
     let sequence = written(Some(1), steps);
-    drop(run(0, sequence, &mut memory_only(), &mut memory_only()));
+    drop(run(0, &sequence, &mut memory_only(), &mut memory_only()));
 }
 
 /// A word or a list of an answer as the contract's type, where the answer holds one.
@@ -1263,7 +1278,7 @@ fn a_printed_case_holds_the_runner_s_close_and_runs_the_steps_of_its_sequence() 
     let steps = json!([workspace, bind("g1"), lost, find("g1"), bind("g1")]);
     let sequence = written(None, steps);
     let memory_only = ScriptedProvider::memory_only;
-    let (answers, closed) = run(0, sequence.clone(), &mut memory_only(), &mut memory_only())
+    let (answers, closed) = run(0, &sequence, &mut memory_only(), &mut memory_only())
         .unwrap_or_else(|difference| panic!("{difference}"));
     assert_eq!(closed, [(3, "g1".to_owned())]);
     let printed = case_json(0, &sequence, &closed);
@@ -1287,6 +1302,6 @@ fn a_provider_s_error_fails_the_lane_also_where_both_providers_give_it() {
     };
     let memory_only = ScriptedProvider::memory_only;
     let difference =
-        run(0, sequence, &mut memory_only(), &mut memory_only()).expect_err("a put fails");
+        run(0, &sequence, &mut memory_only(), &mut memory_only()).expect_err("a put fails");
     assert_eq!((difference.step, difference.what), (Some(put + 1), ERROR));
 }

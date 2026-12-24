@@ -25,26 +25,43 @@ use serde_json::Value;
 use super::conformance::Library;
 use super::sequences::{Difference, Rng, SEQUENCES, Sequence, generate, run};
 
-/// The seeds of each draw's lane, 0 to one less.
+/// The seeds of each draw's lane and of the race (`race.rs`), 0 to one less: a measured working value, at which each of
+/// those tests ends well inside the 180 s that nextest, by `.config/nextest.toml`, gives it. A change to a draw, to the
+/// race or to this count measures their times again.
 pub(super) const SEEDS: u64 = 100;
 
-/// The most seeds a fault's draw runs on until one fails it. Its pass of the sequences as they are generated runs
-/// over the tree's own range, [`SEQUENCES`].
+/// The most seeds a fault's draw, or the race under its fault, runs on until one fails it, well above the first that
+/// does, which is the 13th for the restart. The fault's pass of the sequences as they are generated runs over the tree's
+/// own range, [`SEQUENCES`].
 pub(super) const FAULT_SEEDS: u64 = 40;
 
-/// What a draw changes of a generated sequence, or, for the restart, of the run.
+/// How many of `whole` seeds this run takes, from 0: each of them under nextest, which CI's sharded jobs run, and one
+/// in seven where the tests of the binary share one process, as in CI's stable job, whose time bound is near. A lane
+/// of 100 seeds then takes 14, and the 13th is the first at which a restart is reached.
+pub(super) fn taken(whole: u64) -> u64 {
+    if std::env::var_os("NEXTEST").is_some() {
+        whole
+    } else {
+        whole / 7
+    }
+}
+
+/// What a draw changes of a generated sequence, or, for the restart, of the run. Where the parent specification's
+/// catalog holds a record for it, the line names the record. Each draw holds CF1 as well.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Draw {
-    /// Half of the Finds ask a query with no term.
+    /// FD3: half of the Finds ask a query with no term.
     NoTerm,
     /// Half of the Finds carry `candidates`, an empty list or one entry.
     Candidates,
-    /// Each Find and each Read has a deadline from 1 ms to the longest.
+    /// PC5: each Find and each Read has a deadline from 1 ms to the longest.
     Deadlines,
-    /// Half of the puts and the corrections are followed by a caution on their memory. The sequence has no scan bound.
+    /// Half of the puts and the corrections are followed by a caution on their memory, directly or behind some of the
+    /// calls that follow, so that a memory is answered both ahead of its caution and behind it. The sequence has no
+    /// scan bound.
     Cautions,
-    /// The daemon is killed and another started on its state before each Bind that finds no gateway bound, while the
-    /// sequence has its store.
+    /// KR3: the daemon is killed and another started on its state before each Bind that finds no gateway bound, while
+    /// the sequence has its store.
     Restarts,
 }
 
@@ -63,7 +80,7 @@ pub(super) enum Fault {
     DropsTheCaution,
     /// A Read of a pair stored ahead of a restart answers `missing`.
     ForgetsAtARestart,
-    /// A Read answers `missing` where a correction of its memory began while it ran.
+    /// A Read answers `missing` where a correction of its memory was under way when it began or began while it ran.
     MissesARacedCorrection,
 }
 
@@ -103,19 +120,28 @@ impl Draw {
                 sequence.unmasked.cautions = true;
                 sequence.scan_bound = None;
                 let steps = std::mem::take(&mut sequence.steps);
+                let mut waiting: Option<Step> = None;
                 for step in steps {
                     let written = match &step {
                         Step::Put(PutStatement { memory, .. })
                         | Step::Correct(CorrectStatement { memory, .. }) => Some(memory.clone()),
                         _ => None,
                     };
+                    // A caution waits behind calls alone, so its memory still stands at the revision it was drawn for.
+                    let call = matches!(
+                        step,
+                        Step::Bind(_) | Step::Find(_) | Step::Read(_) | Step::Close(_)
+                    );
+                    if !call || rng.chance(50) {
+                        sequence.steps.extend(waiting.take());
+                    }
                     sequence.steps.push(step);
                     if let Some(memory) = written.filter(|_| rng.chance(50)) {
                         let caution = rng.pick(&[Caution::Outdated, Caution::Disputed]);
-                        let caution = CautionStatement { memory, caution };
-                        sequence.steps.push(Step::Caution(caution));
+                        waiting = Some(Step::Caution(CautionStatement { memory, caution }));
                     }
                 }
+                sequence.steps.extend(waiting);
             }
             Self::Restarts => {}
         }
@@ -136,9 +162,8 @@ impl Draw {
             (Self::Deadlines, Step::Find(find)) => {
                 find.deadline_ms < DEADLINE_MS.1 && !results.is_empty()
             }
-            (Self::Cautions, Step::Find(_)) => {
-                results.iter().any(|result| result["label"] != "inferred")
-            }
+            (Self::Cautions, Step::Find(_)) => (results.iter())
+                .any(|result| result["label"] == "outdated" || result["label"] == "disputed"),
             _ => false,
         }
     }
@@ -165,8 +190,19 @@ pub(super) struct Wrapped {
     stored: HashSet<(String, u64)>,
     ahead: HashSet<(String, u64)>,
     found_ahead: usize,
-    /// The key of each correction in the order they were sent, which a wrapper and the one beside it share.
-    corrected: Arc<Mutex<Vec<String>>>,
+    /// The Finds and the Reads with a deadline below the longest that the library answered in a cut call's form while
+    /// the store stood.
+    cut: [usize; 2],
+    /// Whether the fault changed the last call, in its request or in its answer.
+    pub(super) acted: bool,
+    corrected: Arc<Mutex<Corrections>>,
+}
+
+/// The corrections a wrapper and the one beside it sent: the key of each in their order, and how many have ended.
+#[derive(Default)]
+struct Corrections {
+    sent: Vec<String>,
+    ended: usize,
 }
 
 impl Wrapped {
@@ -174,7 +210,7 @@ impl Wrapped {
         Self::over(Library::new(), fault, Arc::default())
     }
 
-    fn over(inner: Library, fault: Option<Fault>, corrected: Arc<Mutex<Vec<String>>>) -> Self {
+    fn over(inner: Library, fault: Option<Fault>, corrected: Arc<Mutex<Corrections>>) -> Self {
         Self {
             inner,
             fault,
@@ -184,6 +220,8 @@ impl Wrapped {
             stored: HashSet::new(),
             ahead: HashSet::new(),
             found_ahead: 0,
+            cut: [0; 2],
+            acted: false,
             corrected,
         }
     }
@@ -197,8 +235,14 @@ impl Wrapped {
 
 impl Provider for Wrapped {
     fn build_identity(&self) -> String {
-        let inner = self.inner.build_identity();
-        (self.fault).map_or_else(|| inner.clone(), |fault| format!("{inner}, with {fault:?}"))
+        let mut identity = self.inner.build_identity();
+        if self.restarts {
+            identity += ", its daemon restarted ahead of each Bind that finds no gateway bound";
+        }
+        if let Some(fault) = self.fault {
+            identity += &format!(", with {fault:?}");
+        }
+        identity
     }
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
@@ -210,10 +254,13 @@ impl Provider for Wrapped {
     }
 
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
+        self.acted = false;
+        let corrects = matches!(statement, Statement::Correct { .. });
         if let Statement::Correct { key, .. } = statement {
-            self.corrected.lock().unwrap().push(key.clone());
+            self.corrected.lock().unwrap().sent.push(key.clone());
         }
         let stored = self.inner.seed(statement)?;
+        self.corrected.lock().unwrap().ended += usize::from(corrects);
         (self.stored).extend(stored.iter().map(|pair| (pair.key.clone(), pair.revision)));
         Ok(stored)
     }
@@ -228,8 +275,15 @@ impl Provider for Wrapped {
         gateway: &str,
         sent: &Sent<BindRequest>,
     ) -> Result<BindAnswer, ProviderError> {
+        self.acted = false;
         if self.restarts && !self.store_lost && self.bound.is_empty() {
+            let ended = self.inner.daemon_pid();
             self.inner.restart();
+            assert_ne!(
+                self.inner.daemon_pid(),
+                ended,
+                "the restart left the daemon in place"
+            );
             self.ahead.clone_from(&self.stored);
         }
         let answer = self.inner.bind(gateway, sent)?;
@@ -245,10 +299,10 @@ impl Provider for Wrapped {
         sent: &Sent<FindRequest>,
     ) -> Result<FindAnswer, ProviderError> {
         let mut sent = sent.clone();
-        if self.fault == Some(Fault::TakesCandidates) {
-            sent.request.candidates = None;
-        }
+        self.acted =
+            self.fault == Some(Fault::TakesCandidates) && sent.request.candidates.take().is_some();
         let mut answer = self.inner.find(gateway, &sent)?;
+        let given = answer.clone();
         let FindBody::Found { results, sources } = &mut answer.body else {
             return Ok(answer);
         };
@@ -258,6 +312,7 @@ impl Provider for Wrapped {
         let cut = sent.request.deadline_ms < DEADLINE_MS.1
             && !self.store_lost
             && (sources.iter()).any(|report| ended.contains(&report.coverage));
+        self.cut[0] += usize::from(cut);
         match self.fault {
             Some(Fault::ScansForNoTerm) if query_terms(&sent.request.query).is_empty() => {
                 for report in sources {
@@ -269,6 +324,7 @@ impl Provider for Wrapped {
             }
             Some(Fault::ResultsBesideACut) if cut => {
                 sent.request.deadline_ms = DEADLINE_MS.1;
+                sent.request.request_id += "-again";
                 if let FindBody::Found { results: whole, .. } =
                     self.inner.find(gateway, &sent)?.body
                 {
@@ -284,11 +340,14 @@ impl Provider for Wrapped {
             }
             Some(Fault::DropsTheCaution) => {
                 for result in results {
-                    result.label = Some(Label::Inferred);
+                    if matches!(result.label, Some(Label::Outdated | Label::Disputed)) {
+                        result.label = Some(Label::Inferred);
+                    }
                 }
             }
             _ => {}
         }
+        self.acted |= answer != given;
         Ok(answer)
     }
 
@@ -297,19 +356,29 @@ impl Provider for Wrapped {
         gateway: &str,
         sent: &Sent<ReadRequest>,
     ) -> Result<ReadAnswer, ProviderError> {
-        let ReadRequest { key, revision, .. } = &sent.request;
-        let begun = self.corrected.lock().unwrap().len();
+        let ReadRequest {
+            key,
+            revision,
+            deadline_ms,
+            ..
+        } = &sent.request;
+        let ended = self.corrected.lock().unwrap().ended;
         let mut answer = self.inner.read(gateway, sent)?;
+        self.cut[1] += usize::from(
+            *deadline_ms < DEADLINE_MS.1
+                && !self.store_lost
+                && answer.body == ReadBody::Answered(ReadOutcome::Unavailable),
+        );
         let found = matches!(
             answer.body,
             ReadBody::Answered(ReadOutcome::Content { .. } | ReadOutcome::Changed { .. })
         );
         let ahead = found && self.ahead.contains(&(key.clone(), *revision));
         self.found_ahead += usize::from(ahead);
-        let raced = found && self.corrected.lock().unwrap()[begun..].contains(key);
-        if (self.fault == Some(Fault::ForgetsAtARestart) && ahead)
-            || (self.fault == Some(Fault::MissesARacedCorrection) && raced)
-        {
+        let raced = found && self.corrected.lock().unwrap().sent[ended..].contains(key);
+        self.acted = (self.fault == Some(Fault::ForgetsAtARestart) && ahead)
+            || (self.fault == Some(Fault::MissesARacedCorrection) && raced);
+        if self.acted {
             answer.body = ReadBody::Answered(ReadOutcome::Missing);
         }
         Ok(answer)
@@ -348,10 +417,9 @@ impl Provider for Cautioned {
         sent: &Sent<BindRequest>,
     ) -> Result<BindAnswer, ProviderError> {
         let mut sent = sent.clone();
-        for source in &mut sent.request.sources {
-            if source != "memory" {
-                *source = "other".to_owned();
-            }
+        sent.request.sources.retain(|source| source == "memory");
+        if sent.request.sources.is_empty() {
+            sent.request.sources.push("other".to_owned());
         }
         let mut answer = self.0.bind(gateway, &sent)?;
         if let BindBody::Bound { capabilities, .. } = &mut answer.body {
@@ -381,26 +449,26 @@ impl Provider for Cautioned {
     }
 }
 
-/// The sequences of the seeds `0..seeds` with `draw`, or as they are generated, on the scripted provider and on the
-/// library with `fault`: how often they reached an answer the draw is there for, or the first difference.
+/// The sequences of the seeds `0..seeds` with `draw`, or as they are generated, on the scripted provider and on
+/// `library`: how often they reached an answer the draw is there for, or the first difference.
 fn compared(
     draw: Option<Draw>,
-    fault: Option<Fault>,
+    library: &mut Wrapped,
     seeds: u64,
 ) -> Result<usize, Box<Difference>> {
-    let mut library = Wrapped::new(fault);
     library.restarts = draw == Some(Draw::Restarts);
+    // A fault of a cut Find then acts on any host, and the lane with no fault keeps the time its calls take.
+    library.inner.short_finds_spent = draw == Some(Draw::Deadlines) && library.fault.is_some();
     let mut reached = 0;
     for seed in 0..seeds {
         let sequence = draw.map_or_else(|| generate(seed), |draw| draw.sequence(seed));
-        let steps = sequence.steps.clone();
         let mut scripted: Box<dyn Provider> = if draw == Some(Draw::Cautions) {
             Box::new(Cautioned(ScriptedProvider::new()))
         } else {
             Box::new(ScriptedProvider::memory_only())
         };
-        let (answers, _) = run(seed, sequence, scripted.as_mut(), &mut library)?;
-        let answered = steps.iter().zip(&answers);
+        let (answers, _) = run(seed, &sequence, scripted.as_mut(), library)?;
+        let answered = sequence.steps.iter().zip(&answers);
         reached += answered
             .filter(|(step, answer)| draw.is_some_and(|draw| draw.reached(step, answer)))
             .count();
@@ -409,11 +477,17 @@ fn compared(
 }
 
 /// A draw's lane: each of its sequences answers alike on the scripted provider and on the library, every answer
-/// whole, but for the calls a deadline cut, and the draw occurs.
+/// whole, but for the calls a deadline cut, and the draw occurs. How many calls the library cut rests on the time each
+/// takes, so that count is printed and held to nothing.
 fn answers_alike(draw: Draw) {
-    let reached = compared(Some(draw), None, SEEDS)
+    let (seeds, mut library) = (taken(SEEDS), Wrapped::new(None));
+    let reached = compared(Some(draw), &mut library, seeds)
         .unwrap_or_else(|difference| panic!("with {draw:?} {difference}"));
-    println!("{draw:?}: {SEEDS} sequences answer alike and reach it {reached} times");
+    println!("{draw:?}: {seeds} sequences answer alike and reach it {reached} times");
+    if draw == Draw::Deadlines {
+        let [finds, reads] = library.cut;
+        println!("{draw:?}: the library cut {finds} Finds and {reads} Reads");
+    }
     assert!(reached > 0, "no sequence reached what {draw:?} draws");
 }
 
@@ -445,24 +519,28 @@ fn calls_across_restarts_answer_alike() {
 /// The sequences as they are generated find no difference between the scripted provider and the library with
 /// `fault`.
 pub(super) fn passes_the_generated_sequences(fault: Fault) {
-    if let Err(difference) = compared(None, Some(fault), SEQUENCES) {
+    let seeds = taken(SEQUENCES);
+    if let Err(difference) = compared(None, &mut Wrapped::new(Some(fault)), seeds) {
         panic!("as generated, with {fault:?}, {difference}");
     }
-    println!("{fault:?}: the tree's sequences 0..{SEQUENCES}: 0 differ");
+    println!("{fault:?}: the tree's sequences 0..{seeds}: 0 differ");
 }
 
-/// Each wrong gateway passes the sequences as they are generated and fails its draw's, in an answer and not in an
-/// error. The draw stops at its first seed that differs; how many of them do rests, for a deadline, on the time each
-/// call takes.
+/// Each wrong gateway passes the sequences as they are generated and fails its draw's, in an answer that the fault
+/// changed. The draw stops at its first seed that differs. For the two faults of a cut Find the library receives each
+/// Find of a short deadline with its budget spent, so these tests hold the report `unavailable` and rest on no timer.
 mod a_fault_passes_the_tree_s_sequences {
-    use super::{Draw, FAULT_SEEDS, Fault, compared, passes_the_generated_sequences};
+    use super::{Draw, FAULT_SEEDS, Fault, Wrapped, compared, passes_the_generated_sequences};
 
     fn and_fails(draw: Draw, fault: Fault) {
         passes_the_generated_sequences(fault);
-        let Err(difference) = compared(Some(draw), Some(fault), FAULT_SEEDS) else {
+        let mut library = Wrapped::new(Some(fault));
+        let Err(difference) = compared(Some(draw), &mut library, FAULT_SEEDS) else {
             panic!("no sequence with {draw:?} sees {fault:?}");
         };
-        assert_eq!(difference.what, "the answers", "{fault:?}: {difference}");
+        // The comparison stops behind the library's answer to the step that differs.
+        let caught = library.acted && difference.what == "the answers";
+        assert!(caught, "{fault:?} is not what differs: {difference}");
         let (seed, step) = (difference.seed, difference.step);
         println!("{fault:?}: with {draw:?} the sequence {seed} differs at step {step:?}");
     }
