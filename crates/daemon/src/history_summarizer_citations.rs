@@ -38,7 +38,7 @@ pub struct FrozenAlias {
     pub presented: String,
     /// Whether the presented text is a transformation of the native text (compaction, truncation, tool summary, marker escaping) rather than a verbatim copy.
     pub transformed: bool,
-    /// The byte ranges of `presented` that hold text a user wrote, one per text block of a user message. A text block counts when the message id is outside the reserved id space, the native text is outside the form the Pi codec gives a bash execution and opens with no marker of plugin-injected text, the block carries no OpenCode marker kind, and the cleaned text opens with no Eidnara system directive and holds no `<system-reminder>` tag. A stored table without this member reads as an empty list.
+    /// The byte ranges of `presented` that hold text a user wrote, one per run of prose, as presented, in a text block of a user message. A text block counts when the message id is outside the reserved id space, no adapter marks it as typed by nobody, the native text is outside the form the Pi codec gives a bash execution and opens with no marker of plugin-injected text, the block carries no OpenCode marker kind, and the cleaned text opens with no Eidnara system directive and holds no `<system-reminder>` tag; its prose is the text outside the runs memory capture's prose layout fills, up to its readable bound, and none for a block over 1 MiB. A stored table without this member reads as an empty list.
     #[serde(default)]
     pub user_text: Vec<Range<usize>>,
 }
@@ -232,8 +232,9 @@ pub(crate) fn is_claim_key(key: &str) -> bool {
 /// an anchor within its bound that the segment's trimmed `p1` contains (else
 /// no anchor), where an anchor that reads as a `Lifted` status line also has
 /// to be a whole `Lifted` line of that `p1`, with or without its bullet, on a
-/// claim whose value is words it cites from the text of a user message. A
-/// claim failing a rule before the anchor is dropped. Each
+/// claim whose value is the user's words in the span it cites
+/// ([`FrozenAlias::user_text`]). A claim failing a rule before the anchor is
+/// dropped. Each
 /// segment then keeps the last claim per key and the first
 /// [`CLAIMS_PER_SEGMENT`] of those, in emitted order; a claim's position is
 /// its index. Returns the claims per segment, aligned with `segments`, and the

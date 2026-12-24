@@ -221,15 +221,21 @@ impl LlmExecutionBackend for PiBackend {
     }
 }
 
-/// Known auth-plugin aliases map to Pi provider prefixes.
-/// Known auth-plugin aliases map to Pi provider prefixes; unknown providers pass through unchanged.
+/// The Pi provider a request's first attempt runs under, and the provider its credential retry runs under.
+/// `openai` runs first as Pi's `openai-codex` subscription provider and retries as `openai`. Both Google
+/// spellings run as `google`, the one Google provider the pinned Pi registers. Other providers pass through
+/// unchanged.
+fn pi_providers(provider: &str) -> (&str, &str) {
+    match provider {
+        "openai" => ("openai-codex", "openai"),
+        "google" | "google-antigravity" => ("google", "google"),
+        other => (other, other),
+    }
+}
+
+/// The `--model` reference of a request's first attempt.
 pub fn pi_model_ref(provider: &str, model: &str) -> String {
-    let pi_provider = match provider {
-        "openai" => "openai-codex",
-        "google" => "google-antigravity",
-        other => other,
-    };
-    format!("{pi_provider}/{model}")
+    format!("{}/{model}", pi_providers(provider).0)
 }
 
 /// The backend-owned inputs one Pi child invocation needs, separate from the per-request values.
@@ -246,8 +252,8 @@ struct PiRun {
     deadline: Option<tokio::time::Instant>,
 }
 
-/// Pi tries the aliased provider first and retries the canonical provider once after a credential failure.
-/// Direct `openai` and `google` API-key users lack credentials under subscription-extension aliases.
+/// Pi tries the first provider [`pi_providers`] names and retries its second provider once after a credential
+/// failure; a direct `openai` API-key user has no `openai-codex` subscription credential.
 /// A provider that rejects the requested temperature gets the request once more with no temperature, so
 /// models that accept only their native decoding still run; the retry keeps the attempt's provider.
 /// The backend remembers up to [`MAX_TEMPERATURE_REFUSALS`] model refs whose providers refused the temperature;
@@ -262,8 +268,9 @@ async fn run_pi_with_provider_fallback(
     events: EventSink,
     cancel: CancellationToken,
 ) -> BackendTerminal {
-    let aliased = pi_model_ref(&request.provider, &request.model);
-    let canonical = format!("{}/{}", request.provider, request.model);
+    let (first, retry) = pi_providers(&request.provider);
+    let aliased = format!("{first}/{}", request.model);
+    let canonical = format!("{retry}/{}", request.model);
     let started = tokio::time::Instant::now();
     let budget_end = started + run.limits.run_timeout;
     let mut provider_retry = aliased != canonical;

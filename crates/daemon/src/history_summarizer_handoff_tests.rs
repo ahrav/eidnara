@@ -1019,11 +1019,21 @@ fn publish_accepted_chunk(
     target: &HandoffTarget,
     start: u64,
 ) -> Result<(), HistorySummarizerDriveError> {
+    publish_accepted_chunk_over(rig, target, start, aliases_from(start))
+}
+
+/// As [`publish_accepted_chunk`], with `aliases` as the chunk's alias table.
+fn publish_accepted_chunk_over(
+    rig: &Rig,
+    target: &HandoffTarget,
+    start: u64,
+    aliases: FrozenAliasTable,
+) -> Result<(), HistorySummarizerDriveError> {
     use crate::history_summarizer_producer::ProducerOutput;
     use crate::history_summarizer_validate::ValidateOptions;
 
     let end = start + 2;
-    let chunk = chunk_from(start, aliases_from(start));
+    let chunk = chunk_from(start, aliases);
     let text = format!(
         r#"<output><history_segments><history_segment start="{start}" end="{}" title="arc" episode_type="feature" importance="60"><p1>arc</p1><p2>arc</p2><p3>arc</p3><p4 /></history_segment></history_segments><facts><PROJECT_RULES>
 * [s1:0-11] [s2:0-22] Run bun install before building.
@@ -1191,6 +1201,35 @@ fn every_accepted_chunk_published_while_the_gate_is_not_open_records_the_nonadmi
         },
         "no job row exists in any state and nothing is charged"
     );
+}
+
+/// A block that alternates short prose and tag lines has a range for each line of prose. The
+/// retained publication holds no range, so their count takes no accepted fact set past the
+/// store's text bound.
+#[test]
+fn a_chunk_with_many_user_text_ranges_reserves_its_accepted_facts() {
+    use crate::chunk_text::{normalize_text, user_text_ranges};
+    let rig = Rig::open();
+    let mut awaiting = publishing_state(3);
+    awaiting.state = HistorySummarizerPhase::AwaitingProducer;
+    awaiting.chunk_range = Some(HistorySummarizerChunkRange {
+        from_ordinal: 2,
+        to_ordinal: 4,
+    });
+    rig.persist(awaiting);
+    let mut aliases = aliases_from(2);
+    let cited = &mut aliases.aliases[0];
+    let native = format!("{}\n{}", cited.presented, "<b>c</b>\na\n".repeat(25_000));
+    cited.presented = normalize_text(&native);
+    let part = (cited.presented.clone(), Some(native.as_str()));
+    cited.user_text = user_text_ranges("user", "m2", &[part]);
+    assert_eq!(cited.user_text.len(), 25_001);
+    let bytes = serde_json::to_string(&aliases).unwrap().len();
+    assert!(bytes > memory_store::MAX_DURABLE_TEXT_BYTES, "{bytes}");
+    publish_accepted_chunk_over(&rig, &rig.target(), 2, aliases).unwrap();
+    assert_eq!(rig.state().memory_reviewer_nonadmission.latest, None);
+    let ready = rig.store.ready_memory_reviewer_jobs(PROJECT, 8, t0());
+    assert_eq!(ready.unwrap().len(), 1);
 }
 
 /// A job an abandoned firing left reserved is not adopted while the gate is closed: the next firing with identical facts records `memory_reviewer_unavailable` and the job keeps its binding.

@@ -140,10 +140,6 @@ function readLastNonEmptyLine(path: string): string | undefined {
         .at(-1);
 }
 
-const PI_DAEMON_GEMINI_NOTICE =
-    "Gemini (google/...) models do not run through the daemon on Pi in this release; " +
-    "give Eidnara's own model calls on Pi another provider";
-
 function add(results: CheckResult[], status: CheckStatus, message: string): void {
     results.push({ status, message });
 }
@@ -235,7 +231,6 @@ async function runHealthChecks(options: {
             add(results, "pass", `Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
         }
     }
-    add(results, "info", PI_DAEMON_GEMINI_NOTICE);
 
     if (standaloneVersion(self) !== null) {
         add(results, "info", `Eidnara for Pi CLI v${self}`);
