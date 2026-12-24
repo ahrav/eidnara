@@ -689,6 +689,7 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
         Ok(written) => written,
         Err(error) => {
             gateway_error(&format!("seeding {error}"));
+            // `managed` and the connection file come from one data root, so here the word speaks of the marker alone.
             if let portable_gateway::SeedError::Rejected(word) = &error
                 && word == portable_gateway::NO_MARKER
             {
@@ -725,6 +726,7 @@ usage: eidnara-host <command>
   start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
   stop
   restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+      (start and restart: a release build takes --payload-dir only with the digest)
   status
       (the lifecycle observation; also asks a running daemon's host.status once)
   probe
@@ -2630,10 +2632,7 @@ fn real_main() -> i32 {
             );
             0
         }
-        Command::Help => {
-            println!("{USAGE}");
-            0
-        }
+        Command::Help => i32::from(writeln!(std::io::stdout(), "{USAGE}").is_err()),
         Command::ReleaseInfo => {
             println!("{}", release_contract::RELEASE_CONTRACT_JSON);
             0

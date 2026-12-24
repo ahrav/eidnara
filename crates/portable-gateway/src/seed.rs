@@ -498,11 +498,17 @@ mod tests {
                 assert_eq!(refusal(&short), expected, "{path}");
             }
         }
+        // The decoder alone judges: it takes an object's members as an array, which the form calls a fault.
+        let array = json!({"workspace": "w", "write": {"retire": {"memory": ["o", 1]}}});
+        assert_eq!(refusal(&array), None);
+        let raw = serde_json::value::to_raw_value(&array).unwrap();
+        assert!(STATEMENT.fault("", &raw).is_some());
     }
 
     /// Text the form finds no fault in keeps the decoder's kind and place: text that is no JSON, and a repeated
-    /// member. An object under `serde_json`'s private key is an object to the form, which reads no text inside it: a
-    /// [`Value`] would read the string there as JSON again, and enough of them nested end the process.
+    /// member. A listed member is named ahead of an unlisted one, and white space changes no reading. An object under
+    /// `serde_json`'s private key is an object to the form, which reads no text inside it: a [`Value`] would read the
+    /// string there as JSON again, and enough of them nested end the process.
     #[test]
     fn a_refusal_the_form_cannot_name_keeps_its_place_and_no_nested_text_is_read() {
         let write = r#""write":{"retire":{"memory":{"object_id":"o","revision":1}}}"#;
@@ -512,6 +518,11 @@ mod tests {
                 "a Data error at line 1 column 28",
             ),
             (r#""workspace":"w","#, "a Syntax error at line 1 column 18"),
+            (r#""worksapce":"w""#, "workspace is required and missing"),
+            (
+                r#" "workspace" : "w" , "existing_project" : false , "zebra" : 1 "#,
+                "the statement holds a member its form does not list",
+            ),
             (
                 r#""workspace":{"$serde_json::private::RawValue":"\"w\""}"#,
                 "workspace is not a string",
@@ -962,6 +973,8 @@ const WRITE: Form = Form::Write(&[
     ),
 ]);
 
+/// The form of [`SeedLine`]. A member added to a decoder's type is added to its table here too: the unit test holds
+/// the members its statements carry, so it does not see an optional one that the decoder alone has.
 const STATEMENT: Form = Form::Object(&[
     ("workspace", REQUIRED, Form::Text),
     ("directory", OPTIONAL, Form::Text),

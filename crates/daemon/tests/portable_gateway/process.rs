@@ -393,7 +393,6 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
         marker.display()
     );
     assert_eq!(String::from_utf8_lossy(&unmarked.stderr), absent);
-    quiet(&unmarked);
     assert_eq!(daemon.tip().await, tip, "a refused statement wrote");
     let target = root.join("a-regular-file");
     std::fs::write(&target, b"").expect("a file to link to");
@@ -401,7 +400,6 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     let linked = run(root, &["--seed", &statement], b"");
     assert_eq!(linked.status.code(), Some(1), "{linked:?}");
     assert_eq!(String::from_utf8_lossy(&linked.stderr), absent);
-    quiet(&linked);
     assert_eq!(daemon.tip().await, tip, "a link counted as the marker");
     std::fs::remove_file(&marker).expect("the link is removed");
 
@@ -724,7 +722,8 @@ fn an_unknown_gateway_argument_is_a_usage_error() {
 }
 
 /// `--help` and `-h` of the binary and of `gateway` print the usage in lines on standard output and exit 0. A wrong
-/// command, and `--help` behind another command, exit 2 with their reason and the same lines on standard error.
+/// command, and `--help` behind another command or ahead of an argument, exit 2 with their reason and the same lines
+/// on standard error. A standard output that takes no write ends `--help` with 1.
 #[test]
 fn help_exits_0_with_the_usage_in_lines() {
     let ran = |args: &[&str]| {
@@ -760,6 +759,11 @@ fn help_exits_0_with_the_usage_in_lines() {
     for (args, reason) in [
         (&["zebra"][..], "unknown command: zebra"),
         (&["status", "--help"], "unexpected argument: --help"),
+        (&["--help", "extra"], "unexpected argument: extra"),
+        (
+            &["gateway", "--help", "extra"],
+            "gateway takes --scan-bound <rows> or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them",
+        ),
         (
             &["search", "--help"],
             "search takes status, rebuild, disable, recover --authorization <ref>, or abandon --operator <id> --reason <text>",
@@ -768,6 +772,19 @@ fn help_exits_0_with_the_usage_in_lines() {
         let refused = format!("eidnara-host: {reason}\n{usage}");
         assert_eq!(ran(args), (2, String::new(), refused), "{args:?}");
     }
+    let full = std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .expect("a device whose every write fails");
+    let unprinted = Command::new(BIN)
+        .arg("--help")
+        .env_clear()
+        .stdout(full)
+        .stderr(Stdio::piped())
+        .output()
+        .expect("eidnara-host runs");
+    assert_eq!(unprinted.status.code(), Some(1), "{unprinted:?}");
+    assert!(unprinted.stderr.is_empty(), "{unprinted:?}");
 }
 
 /// I3: a wrong seeding statement is a usage error whose first line names the member at fault by its path in the

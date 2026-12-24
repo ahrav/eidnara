@@ -288,6 +288,10 @@ fn version_and_release_info_are_side_effect_free() {
         }
     );
 
+    for help in [&["--help"][..], &["gateway", "--help"]] {
+        assert_eq!(run(&data, help).code, 0, "{help:?}");
+    }
+
     assert!(!data.exists(), "metadata commands must not create the root");
 }
 

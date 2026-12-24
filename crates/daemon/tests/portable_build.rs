@@ -508,6 +508,7 @@ read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l
             answers,
             "{output:?}"
         );
+        assert!(output.stderr.is_empty(), "{output:?}");
     }
     let usage = Command::new(&client)
         .arg(workspace)
