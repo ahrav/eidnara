@@ -712,7 +712,12 @@ fn a_record_cut_in_one_slot_keeps_the_other_and_one_with_no_whole_slot_refuses_t
             opens,
             record_bytes([3, 2]),
         ),
-        ("of no bytes", Some(Vec::new()), opens, record_bytes([3, 3])),
+        (
+            "of no bytes",
+            Some(Vec::new()),
+            opens,
+            record_bytes([3, 3])[..16].to_vec(),
+        ),
         ("absent", None, opens, record_bytes([3, 3])),
     ] {
         let root = dir.path().join(case);
@@ -728,6 +733,7 @@ fn a_record_cut_in_one_slot_keeps_the_other_and_one_with_no_whole_slot_refuses_t
         );
         assert_eq!(KernelStore::open(&root).map(drop), opened, "{case}");
         assert_eq!(record(&root), left, "{case}");
+        assert!(!root.join(".acknowledged-commits.tmp").exists(), "{case}");
     }
     // The newest commit's slot cut and the log gone: the slot before it still stands above the older store.
     let root = dir.path().join("further behind");

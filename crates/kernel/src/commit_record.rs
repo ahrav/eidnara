@@ -63,18 +63,17 @@ impl CommitRecord {
     }
 
     /// Opens the record in `root` for a store whose highest commit is `highest` and raises it to that commit, or
-    /// refuses the store below it. A root with none, or with one of no bytes, gets one at `highest`.
+    /// refuses the store below it. A root with none gets one at `highest`. The store is compared with the file that
+    /// this handle keeps, and one that appears behind the first look is never replaced.
     pub(crate) fn open(root: &File, highest: i64) -> Result<Self, KernelError> {
-        match Self::position(root)? {
-            None => publish(root, highest).map_err(|_| {
-                let _ = rfs::unlinkat(root, UNPUBLISHED_NAME, AtFlags::empty());
-                KernelError::Io
-            })?,
-            Some(position) if position > highest => return Err(KernelError::Inconclusive),
-            Some(_) => {}
+        if Self::position(root)?.is_none() {
+            publish(root, highest).map_err(|_| KernelError::Io)?;
         }
         let file = durable_fs::open_regular_nofollow_with(root, COMMIT_RECORD_NAME, OFlags::RDWR)
             .map_err(|_| KernelError::Io)?;
+        if newest_slot(&file)?.is_some_and(|(position, _)| position > highest) {
+            return Err(KernelError::Inconclusive);
+        }
         let mut record = Self { file, position: -1 };
         record.raise(highest)?;
         Ok(record)
@@ -110,14 +109,14 @@ impl Drop for CommitRecord {
     }
 }
 
-/// Makes the record at `position` whole and synced under another name, then gives it its own and syncs the directory,
-/// so that no cut leaves a record with no whole slot beside a store that lost nothing.
+/// Makes the record at `position` whole and synced under another name, then gives it its own where none stands and
+/// syncs the directory, so that no cut leaves a record with no whole slot beside a store that lost nothing.
 fn publish(root: &File, position: i64) -> Result<(), StorageError> {
     let _ = rfs::unlinkat(root, UNPUBLISHED_NAME, AtFlags::empty());
     let mut file = durable_fs::create_new_file(root, UNPUBLISHED_NAME)?;
     durable_fs::write_and_sync(&mut file, &[slot_bytes(position); 2].concat())?;
-    rfs::renameat(root, UNPUBLISHED_NAME, root, COMMIT_RECORD_NAME)
-        .map_err(durable_fs::classify_errno)?;
+    durable_fs::publish_noreplace_locked(root, UNPUBLISHED_NAME, COMMIT_RECORD_NAME)?;
+    let _ = rfs::unlinkat(root, UNPUBLISHED_NAME, AtFlags::empty());
     durable_fs::sync_directory(root)
 }
 
@@ -181,5 +180,26 @@ impl KernelStore {
         let root = &self.root_directory;
         self.commit_record().file =
             durable_fs::open_regular_nofollow_with(root, COMMIT_RECORD_NAME, access).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A record that appears between an open's look for one and its publication stands above the store, as one that a
+    /// recovery puts back does. It is left as it is, and the open refuses the store below it.
+    #[test]
+    fn a_record_that_appears_ahead_of_the_publication_is_kept_and_refuses_the_store_below_it() {
+        let root = tempfile::tempdir().unwrap();
+        let directory = File::open(root.path()).unwrap();
+        let name = root.path().join("acknowledged-commits");
+        publish(&directory, 5).unwrap();
+        let put_back = std::fs::read(&name).unwrap();
+        publish(&directory, 2).unwrap();
+        assert_eq!(std::fs::read(&name).unwrap(), put_back);
+        let opened = CommitRecord::open(&directory, 2).map(drop);
+        assert_eq!(opened, Err(KernelError::Inconclusive));
+        assert_eq!(std::fs::read(&name).unwrap(), put_back);
     }
 }
