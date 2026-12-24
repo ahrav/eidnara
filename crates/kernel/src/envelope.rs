@@ -839,7 +839,8 @@ impl Envelope<'_> {
         intent.refuse_reserved_producer()?;
         let receipt = stored_receipt(self.tx, &RedactedIntent::new(intent)?);
         // A key held under another digest, which answers `Conflict`, proves its commit as a receipt does.
-        if let (false, Some(store)) = (matches!(receipt, Ok(None)), self.previewed) {
+        let proves = matches!(receipt, Ok(Some(_)) | Err(KernelError::Conflict));
+        if let (true, Some(store)) = (proves, self.previewed) {
             store.record_acknowledged(self.commit_seq - 1)?;
         }
         receipt
