@@ -225,19 +225,20 @@ fn a_commit_refused_at_a_failed_log_sync_is_a_new_commit_when_sent_again_to_the_
     }
 }
 
-/// Gives `store` an observer that keeps each transition it is told of. At each call a reader on another thread reads the
-/// state the transition leaves: `Some` of the run at a refusal, `None` at the commit that lands. An observer told under the
-/// state's lock, or ahead of the state's change, pushes nothing and fails its caller's next read of what was told.
-fn observed(store: &Arc<KernelStore>) -> Arc<Mutex<Vec<CommitTransition>>> {
+/// Gives `store` an observer that keeps each transition it is told of, with whether the call was sound: the store was
+/// not latched, and a reader on another thread read the state the transition leaves, `Some` of the run at a refusal and
+/// `None` at the commit that lands. An observer told under the state's lock, or ahead of the state's change, is kept as
+/// unsound. The store catches a panic of its observer, so this one asserts nothing and its caller reads what it kept.
+fn observed(store: &Arc<KernelStore>) -> Arc<Mutex<Vec<(CommitTransition, bool)>>> {
     let transitions = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::clone(&transitions);
     let reader = Arc::downgrade(store);
     store.observe_refused_commits(move |transition, latched| {
-        assert!(!latched);
         let store = reader.upgrade().expect("the store stands");
         let (sender, read) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let standing = store.refused_commits();
+            // Ahead of the answer, so that the store closes on the test's thread.
             drop(store);
             sender.send(standing)
         });
@@ -247,8 +248,8 @@ fn observed(store: &Arc<KernelStore>) -> Arc<Mutex<Vec<CommitTransition>>> {
             CommitTransition::Refused(run) => Some(run),
             CommitTransition::Landed(_) => None,
         };
-        assert_eq!(standing, Ok(left), "the state at the observer's call");
-        seen.lock().unwrap().push(transition);
+        let sound = !latched && standing == Ok(left);
+        seen.lock().unwrap().push((transition, sound));
     });
     transitions
 }
@@ -292,15 +293,16 @@ fn a_run_of_commits_refused_for_storage_stands_from_the_first_until_one_lands() 
         assert_eq!(refused.map(|_| ()), Err(KernelError::Io));
         // The fault's own premise: a full device took no byte of the log, a failed sync left the written frames in it.
         let took_nothing = first_cause == StorageRefusal::NoSpace;
-        assert_eq!(files.log_bytes() == log, took_nothing);
+        assert_eq!(files.log_bytes() == log, took_nothing, "{first_cause:?}");
         let run = store.refused_commits().expect("a refused commit");
         assert_eq!((run.cause, run.count), (first_cause, 1));
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap();
-        let age = i64::try_from(now.as_millis()).unwrap() - run.first_at_ms;
+        let now_ms = || {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+            i64::try_from(now.unwrap().as_millis()).unwrap()
+        };
+        let age = now_ms() - run.first_at_ms;
         assert!((0..60_000).contains(&age), "first refused {age} ms ago");
-        assert_eq!(told(), [CommitTransition::Refused(run)]);
+        assert_eq!(told(), [(CommitTransition::Refused(run), true)]);
 
         assert_eq!(store.tip().unwrap(), tip);
         assert!(insert_domain(&store, "a", 1).unwrap().replayed);
@@ -333,22 +335,21 @@ fn a_run_of_commits_refused_for_storage_stands_from_the_first_until_one_lands() 
         let resent = insert_domain(&store, B.0, B.1).unwrap();
         assert_eq!((resent.replayed, resent.commit_seq), (false, tip + 1));
         assert_eq!(store.refused_commits(), None);
-        assert_eq!(told(), [CommitTransition::Landed(run)]);
+        assert_eq!(told(), [(CommitTransition::Landed(run), true)]);
         insert_domain(&store, C.0, C.1).unwrap();
         assert_eq!(told(), [], "one call at the first commit that lands");
 
-        // A run behind a landed commit counts and times from its own first refusal.
+        // A run behind a landed commit counts and times from its own first refusal, which the sleep tells from the
+        // landing and from every refusal of the run before.
         std::thread::sleep(std::time::Duration::from_millis(2));
+        let begun = now_ms();
         let fault = fail_second(root, usize::MAX);
         assert!(insert_domain(&store, "d", 4).is_err());
         drop(fault);
         let next = store.refused_commits().expect("a second run");
         assert_eq!((next.cause, next.count), (second_cause, 1));
-        assert!(
-            next.first_at_ms > run.first_at_ms,
-            "{next:?} behind {run:?}"
-        );
-        assert_eq!(told(), [CommitTransition::Refused(next)]);
+        assert!(next.first_at_ms >= begun, "{next:?} begun at {begun}");
+        assert_eq!(told(), [(CommitTransition::Refused(next), true)]);
     }
 }
 

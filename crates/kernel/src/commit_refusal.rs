@@ -200,8 +200,9 @@ mod tests {
         }
     }
 
-    /// The observer is told at each end of a run whether the artifact store is latched at that call. A constant in the
-    /// latch's place fails here.
+    /// The observer is told at each end of a run whether the artifact store is latched at that call: the second run's
+    /// landing commit latches it inside its own call, behind that run's refusal. A constant in the latch's place, a
+    /// latch read ahead of the commit and one kept from the run's first refusal fail here.
     #[test]
     fn the_observer_is_told_whether_the_artifact_store_is_latched_at_its_call() {
         let root = tempfile::tempdir().unwrap();
@@ -209,19 +210,25 @@ mod tests {
         let told = Arc::new(Mutex::new(Vec::new()));
         let seen = Arc::clone(&told);
         store.observe_refused_commits(move |_, latched| seen.lock().unwrap().push(latched));
-        let run = || {
+        let run = |latches: bool| {
             let refused = store.watch_commit(|| Err(map_sqlite(engine_error(ffi::SQLITE_FULL))));
             assert!(refused.is_err());
-            let landed = CommitReceipt {
-                commit_seq: 1,
-                result: String::new(),
-                replayed: false,
-            };
-            assert_eq!(store.watch_commit(|| Ok(landed.clone())), Ok(landed));
+            let landed = store.watch_commit(|| {
+                if latches {
+                    store.latch_cas_failure();
+                }
+                Ok(CommitReceipt {
+                    commit_seq: 1,
+                    result: String::new(),
+                    replayed: false,
+                })
+            });
+            assert!(landed.is_ok());
         };
-        run();
-        store.latch_cas_failure();
-        run();
-        assert_eq!(*told.lock().unwrap(), [false, false, true, true]);
+        run(false);
+        run(true);
+        run(false);
+        let latched = [false, false, false, true, true, true];
+        assert_eq!(*told.lock().unwrap(), latched);
     }
 }
