@@ -441,8 +441,8 @@ mod tests {
     /// hand decodes and holds no fault, and each of its members, once left out, null or a negative number, is the
     /// fault of a refused statement. The two members Bind takes as optional decode when left out. An object with an
     /// unlisted member beside its own is refused and named without it. The decoder takes an object's members as an
-    /// array too, and the form reads the array as that object: a fault is the member the decoder refused, never the
-    /// array it took.
+    /// array too, each value as the member of its place, and the form reads the array as that object: a fault is the
+    /// member the decoder refused, never the array it took, and the form's members stand in the order of the type's.
     #[test]
     fn the_form_of_a_statement_names_what_the_decoder_refuses() {
         let memory = json!({"category": "c", "summary": "s", "rationale": "r", "source_kind": "k",
@@ -500,11 +500,52 @@ mod tests {
                 assert_eq!(refusal(&short), expected, "{path}");
             }
         }
-        // Every object of a statement as an array, in the order of the decoder's types, decodes and holds no fault.
+        // Every object of a statement as an array decodes, each value into the member of its place in the decoder's
+        // type, and holds no fault.
         let arrays = json!(["w", "d", true, {"correct": [["o", 1], ["c", "s", "r", "k", "l"]]}]);
-        assert_eq!(refusal(&arrays), None);
         let raw = serde_json::value::to_raw_value(&arrays).unwrap();
         assert_eq!(STATEMENT.fault("", &raw), None);
+        let decoded = SeedLine::parse(raw.get()).expect("the arrays decode");
+        let SeedWrite::Correct {
+            predecessor,
+            memory: text,
+        } = &decoded.write
+        else {
+            panic!("a correct: {arrays}");
+        };
+        let top = (
+            decoded.workspace.as_str(),
+            decoded.directory.as_deref(),
+            decoded.existing_project,
+        );
+        assert_eq!(top, ("w", Some("d"), true));
+        assert_eq!(
+            (predecessor.object_id.as_str(), predecessor.revision),
+            ("o", 1)
+        );
+        let SeedText {
+            category,
+            summary,
+            rationale,
+            source_kind,
+            lineage,
+        } = text;
+        assert_eq!(
+            [category, summary, rationale, source_kind, lineage],
+            ["c", "s", "r", "k", "l"]
+        );
+        // A number at each place of a memory given as an array is the fault of that place's member, named by hand;
+        // the put it stands in is an array too, which decodes with a memory of strings.
+        let put = |text: Value| json!(["w", "d", true, {"put": ["n", text]}]);
+        assert_eq!(refusal(&put(json!(["c", "s", "r", "k", "l"]))), None);
+        let places = ["category", "summary", "rationale", "source_kind", "lineage"];
+        for (place, name) in places.into_iter().enumerate() {
+            let mut text = json!(["c", "s", "r", "k", "l"]);
+            text[place] = json!(1);
+            let put = put(text);
+            let fault = format!("write.put.memory.{name} is not a string");
+            assert_eq!(refusal(&put), said(fault), "{put}");
+        }
         // A form that calls an array no object names the predecessor in the first row, which the decoder took.
         let retire =
             |memory: Value| json!({"workspace": "w", "write": {"retire": {"memory": memory}}});
@@ -529,6 +570,17 @@ mod tests {
             (
                 json!({"workspace": "w", "write": ["retire", written]}),
                 "write is not an object",
+            ),
+            (
+                json!(["w", 1, true, {"retire": [["o", 1]]}]),
+                "directory is not a string",
+            ),
+            // The decoder takes an optional member's absence at the end of an array, as in an object.
+            (json!(["w"]), "write is required and missing"),
+            // No text nested in an array's value is read either.
+            (
+                retire(json!([{"$serde_json::private::RawValue": "\"o\""}, 1])),
+                "write.retire.memory.object_id is not a string",
             ),
         ] {
             assert_eq!(refusal(&statement), said(fault.to_owned()), "{statement}");
@@ -1009,8 +1061,9 @@ const WRITE: Form = Form::Write(&[
     ),
 ]);
 
-/// The form of [`SeedLine`]. A member added to a decoder's type is added to its table here too: the unit test holds
-/// the members its statements carry, so it does not see an optional one that the decoder alone has.
+/// The form of [`SeedLine`]. A member added to a decoder's type is added to its table here too, at the place the
+/// type holds it, since an array is read by place: the unit test holds the members its statements carry, so it does
+/// not see an optional one that the decoder alone has.
 const STATEMENT: Form = Form::Object(&[
     ("workspace", REQUIRED, Form::Text),
     ("directory", OPTIONAL, Form::Text),
