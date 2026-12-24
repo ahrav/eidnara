@@ -11,15 +11,16 @@ import {
     summarizeCompactionTiming,
 } from "../../shared/compaction-timing";
 import {
+    foldAuthorityStatus,
     formatFoldAuthorityLines,
     type PluginFoldAuthority,
-    reportFoldAuthority,
     withDiskAuthority,
 } from "../../shared/fold-authority-status";
 import { type KernelClientResolver, renderToolStateText } from "../../shared/kernel-client";
 import { markOpenCodeCommandParts } from "../../shared/memory-capture";
 import {
-    MEMORY_LIST_TITLE,
+    MEMORY_LIST_UNAVAILABLE_TITLE,
+    type MemoryList,
     type MemoryListRequest,
     parseMemoryListArgs,
     renderMemoryList,
@@ -31,7 +32,7 @@ import {
     parseMemoryMarkArgs,
     runMemoryMarkCommand,
 } from "../../shared/memory-mark-command";
-import { isTuiConnected, pushNotification, showAnswerDialog } from "../../shared/rpc-notifications";
+import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../../shared/source-health";
 import {
     formatTailHygiene,
@@ -39,11 +40,10 @@ import {
     type WireTailHygieneBaseline,
 } from "../../shared/tail-hygiene-status";
 import { formatWindowDerivationLine } from "../../shared/window-geometry";
-import { TimeoutError } from "../../shared/with-timeout";
 import { resolveContextWindowGeometry } from "./event-resolvers";
 import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
 import type { NotificationParams, TuiToast } from "./send-session-notification";
-import { sendUserPrompt } from "./send-session-notification";
+import { PromptRefusedError, sendUserPrompt, wholeToast } from "./send-session-notification";
 import type { RustModeModuleClient } from "./transform-session-client";
 
 export interface PartialRecompRange {
@@ -183,33 +183,87 @@ export function stopHandledCommand(command: string, answer?: string): never {
     throwSentinel(command, answer);
 }
 
+/** The headings of a command that failed. `/eidnara-<command>: Unavailable` is a setting of the user's and no failure. */
+const FAILED_HEADING = /: Failed$|^Eidnara \w+: Unavailable$/;
+
+interface ReplyDeps {
+    /** OpenCode's own toast, which reaches a terminal that has no TUI plugin of Eidnara's. */
+    showToast?: (toast: TuiToast) => void;
+    /** The configured `toast_duration_ms`. At 0 our terminal shows no toast. */
+    toastDurationMs?: number;
+    isSessionDeleted?: (sessionId: string) => boolean;
+}
+
 /**
- * Ends a command with a text for its user and writes nothing into the session. A row of the session
- * would take OpenCode's prompt road, where an undo that still waits becomes final and the first row
- * of an untitled session waits for its title.
+ * A dialog with the text, or the status dialog, which loads what it shows. Left out, a toast shows a text
+ * that it holds whole.
+ */
+type ReplyDialog = "text" | "status";
+
+/** A prompt of the user's that a command did not send, or cannot say that it did. */
+interface LostPrompt {
+    text: string;
+    /** What OpenCode's toast says of it. It quotes neither the prompt nor the reply. */
+    notice: string;
+}
+
+/**
+ * Ends a command with its reply, a text under a `##` heading that names the outcome, and writes
+ * nothing into the session. A row of the session would take OpenCode's prompt road, where an undo
+ * that still waits becomes final and the first row of an untitled session waits for its title.
  *
  * The request carries the whole text in every case, since nothing in it says which client sent it. A
- * TUI of ours that names the session opens the text in its dialog besides. OpenCode's own terminal,
- * read at 1.19.6, ignores what its request is answered with, so where no TUI of ours takes the text,
- * OpenCode's toast says that the command was answered, under the outcome. That toast reaches every
- * terminal of the OpenCode server, also one in another project, and so it quotes nothing of the text,
- * and it names no cause, since none is known.
+ * TUI of ours that names the session shows it besides, at once or when it comes to the session: the text
+ * waits until one acknowledges it (`answerSession`). OpenCode's own terminal, read at 1.19.6, ignores
+ * what its request is answered with, so where no TUI of ours has shown the reply in time, OpenCode's
+ * toast says that the command was answered, under the outcome. That toast reaches every terminal of
+ * the OpenCode server, also one in another project, and so it quotes nothing of the text, and it
+ * names no cause, since none is known.
+ *
+ * Of a `lost` prompt OpenCode's toast tells in every case, once and at once. Another terminal of the
+ * session can acknowledge the reply, while the one that asked has cleared its input and shows nothing.
  */
-function answerCommand(
-    deps: { showToast?: (toast: TuiToast) => void },
+function reply(
+    deps: ReplyDeps,
     target: { command: string; sessionId: string },
-    title: string,
-    message: string,
+    text: string,
+    dialog?: ReplyDialog,
+    lost?: LostPrompt,
 ): never {
     const { command, sessionId } = target;
-    showAnswerDialog({ title, message }, sessionId, () =>
-        deps.showToast?.({
-            title,
-            message: `/${command} was answered, but its text could not be shown in a terminal. To check Eidnara's plugin, run:\neidnara doctor`,
-            variant: "info",
-        }),
-    );
+    if (deps.isSessionDeleted?.(sessionId)) throwSentinel(command);
+    const [heading = "", ...body] = text.split("\n\n");
+    const title = heading.replace(/^## /, "");
+    const message = body.join("\n\n");
+    const toastsOn = deps.toastDurationMs === undefined || deps.toastDurationMs > 0;
+    const toast = dialog === undefined && toastsOn ? wholeToast(text) : undefined;
+    // The status dialog loads what it shows by a read of its own, which can fail, so it has the text too.
+    const action = dialog === "status" ? "show-status-dialog" : "show-result-dialog";
+    const variant = FAILED_HEADING.test(title) ? "error" : "info";
+    if (lost) deps.showToast?.({ title, message: lost.notice, variant });
+    answerSession({
+        command,
+        sessionId,
+        type: toast ? "toast" : "action",
+        payload: toast ? { ...toast } : { action, title, message },
+        prompt: lost?.text,
+        onUnshown: (waits) => {
+            if (lost) return;
+            const next = waits ? " The next terminal that opens its session shows it." : "";
+            deps.showToast?.({
+                title,
+                message: `/${command} was answered, but its text could not be shown in a terminal.${next} To check Eidnara's plugin, run:\neidnara doctor`,
+                variant,
+            });
+        },
+    });
     throwSentinel(command, `${title}\n\n${message}`);
+}
+
+/** Says that a command is at work. The toast is progress and no answer, so none waits for a terminal that comes later. */
+function announce(deps: ReplyDeps, sessionId: string, title: string, message: string): void {
+    const toast = { title, message, variant: "info" } as const;
+    if (!notifySession("toast", { ...toast }, sessionId)) deps.showToast?.(toast);
 }
 
 class SessionDeletedDuringCommandError extends Error {}
@@ -243,29 +297,29 @@ function formatRustOperationMessage(
     if (operation === "wrapup") {
         switch (disposition) {
             case "completed":
-                return `## Eidnara Wrapup\n\n${summary || "Wrapup completed."}${summary && rounds > 0 ? ` (${rounds} round${rounds === 1 ? "" : "s"})` : ""}`;
+                return `## Eidnara Wrapup: Completed\n\n${summary || "Wrapup completed."}${summary && rounds > 0 ? ` (${rounds} round${rounds === 1 ? "" : "s"})` : ""}`;
             case "nothing_to_compact":
-                return `## Eidnara Wrapup\n\n${summary || "Nothing to compact."}`;
+                return `## Eidnara Wrapup: Nothing To Compact\n\n${summary || "Nothing to compact."}`;
             case "already_in_progress":
-                return `## Eidnara Wrapup — Skipped\n\n/eidnara-wrapup is already running for this session${rounds > 0 ? ` (${rounds} round${rounds === 1 ? "" : "s"} complete)` : ""}. Wait for it to finish, then run /eidnara-wrapup again if more history remains.`;
+                return `## Eidnara Wrapup: Already Running\n\n/eidnara-wrapup is already running for this session${rounds > 0 ? ` (${rounds} round${rounds === 1 ? "" : "s"} complete)` : ""}. Wait for it to finish, then run /eidnara-wrapup again if more history remains.`;
             case "retryable":
                 // A nonterminal disposition indicates that the drain made progress but stopped before the keep watermark for a retryable reason.
                 // The orchestrator renders retryable dispositions as Partial rather than Failed.
                 // A retryable disposition instructs the user to rerun /eidnara-wrapup instead of reporting failure.
-                return `## Eidnara Wrapup — Partial\n\n${summary || "Wrapup made progress but stopped before the keep watermark."} Run /eidnara-wrapup again to continue.`;
+                return `## Eidnara Wrapup: Partial\n\n${summary || "Wrapup made progress but stopped before the keep watermark."} Run /eidnara-wrapup again to continue.`;
             default:
-                return `## Eidnara Wrapup — Failed\n\n${summary || "Wrapup failed; try /eidnara-wrapup again."}${rounds > 0 ? ` (${rounds} round${rounds === 1 ? "" : "s"})` : ""}`;
+                return `## Eidnara Wrapup: Failed\n\n${summary || "Wrapup failed; try /eidnara-wrapup again."}${rounds > 0 ? ` (${rounds} round${rounds === 1 ? "" : "s"})` : ""}`;
         }
     }
     switch (disposition) {
         case "started":
-            return "## Eidnara Recomp\n\nHistorySummarizer recomp started. Rebuilding history_segments from raw session history now.";
+            return "## Eidnara Recomp: Started\n\nHistorySummarizer recomp started. Rebuilding history_segments from raw session history now.";
         case "already_in_progress":
-            return "## Eidnara Recomp — Skipped\n\nHistorySummarizer recomp is already running for this session. Wait for it to finish, then try /eidnara-recomp again.";
+            return "## Eidnara Recomp: Skipped\n\nHistorySummarizer recomp is already running for this session. Wait for it to finish, then try /eidnara-recomp again.";
         case "nothing_to_do":
-            return "## Eidnara Recomp\n\nNothing to rebuild: this session has no published history_segments.";
+            return "## Eidnara Recomp: Nothing To Rebuild\n\nNothing to rebuild: this session has no published history_segments.";
         default:
-            return `## Eidnara Recomp — Failed\n\n${summary || "HistorySummarizer recomp failed; try /eidnara-recomp again."}`;
+            return `## Eidnara Recomp: Failed\n\n${summary || "HistorySummarizer recomp failed; try /eidnara-recomp again."}`;
     }
 }
 
@@ -355,12 +409,7 @@ function formatRustStatusText(value: Record<string, unknown>): string {
  * /eidnara-aug uses ContextResearcher to augment the user's prompt and sends the prompt as a user message, with the researcher's block, when it returns one, in a second, synthetic text part that the model receives and that the capture readers named at `sendUserPrompt` leave out of the user's text.
  */
 async function executeAugmentation(
-    deps: {
-        sendNotification: (
-            sessionId: string,
-            text: string,
-            params: NotificationParams,
-        ) => Promise<void>;
+    deps: ReplyDeps & {
         context_researcher?: {
             config: ContextResearcherConfig;
             projectPath: string;
@@ -374,29 +423,29 @@ async function executeAugmentation(
     userPrompt: string,
     promptContext: NotificationParams,
 ): Promise<never> {
+    const target = { command: "eidnara-aug", sessionId };
     if (!deps.context_researcher?.config) {
-        await deps.sendNotification(
-            sessionId,
-            "## /eidnara-aug\n\nContextResearcher is not configured. Add context_researcher settings to `eidnara.jsonc` to use /eidnara-aug.",
-            { forcePersist: !isTuiConnected(sessionId) },
+        reply(
+            deps,
+            target,
+            "## /eidnara-aug: Not Configured\n\nContextResearcher is not configured. Add context_researcher settings to `eidnara.jsonc` to use /eidnara-aug.",
         );
-        throwSentinel("EIDNARA-AUG");
     }
 
     const prompt = userPrompt.trim();
     if (prompt.length === 0) {
-        await deps.sendNotification(
-            sessionId,
-            "## /eidnara-aug\n\nUsage: `/eidnara-aug <your prompt>`\n\nProvide a prompt to augment with project memory context.",
-            { forcePersist: !isTuiConnected(sessionId) },
+        reply(
+            deps,
+            target,
+            "## /eidnara-aug: No Prompt\n\nUsage: `/eidnara-aug <your prompt>`\n\nProvide a prompt to augment with project memory context.",
         );
-        throwSentinel("EIDNARA-AUG");
     }
 
-    void deps.sendNotification(
+    announce(
+        deps,
         sessionId,
-        "🔍 Preparing augmentation… this may take 2-10s depending on your context_researcher provider.",
-        {},
+        "/eidnara-aug",
+        "Preparing augmentation… this may take 2-10s depending on your context_researcher provider.",
     );
 
     sessionLog(sessionId, "/eidnara-aug: running context_researcher");
@@ -437,15 +486,22 @@ async function executeAugmentation(
     } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
         sessionLog(sessionId, `/eidnara-aug: failed to send augmented prompt: ${reason}`);
-        // A timed-out send may still have enqueued the turn, so the notice asks the user to look before resending instead of telling them the prompt was lost.
-        const notice =
-            error instanceof TimeoutError
-                ? `## /eidnara-aug — Delivery unconfirmed\n\nOpenCode did not confirm the augmented prompt in time: ${reason}\n\nThe prompt may still arrive. If it does not appear in this session, send it again, with or without /eidnara-aug:\n\n${prompt}`
-                : `## /eidnara-aug — Failed\n\nThe augmented prompt was not sent to the session: ${reason}\n\nYour original prompt was not sent either. Send it again, with or without /eidnara-aug:\n\n${prompt}`;
-        await deps.sendNotification(sessionId, notice, { forcePersist: true });
+        // Only a refusal says that the prompt was not taken. After any other error the turn can be under
+        // way, and a second send would run it twice.
+        const refused = error instanceof PromptRefusedError;
+        const text = refused
+            ? `## /eidnara-aug: Failed\n\nThe augmented prompt was not sent to the session: ${reason}\n\nYour original prompt was not sent either. Send it again, with or without /eidnara-aug:\n\n${prompt}`
+            : `## /eidnara-aug: Delivery unconfirmed\n\nOpenCode did not confirm the augmented prompt: ${reason}\n\nIt can be in this session all the same, now or in a moment. This is what you typed:\n\n${prompt}`;
+        const notice = refused
+            ? "A prompt typed with /eidnara-aug was not sent. If it was yours, it is in your terminal's prompt history. Send it again from there."
+            : "OpenCode did not confirm a prompt typed with /eidnara-aug. If it was yours, look at its session first, since it can be there all the same. It is in your terminal's prompt history too.";
+        // The typed prompt stands in no message of the session, so the reply gives it back whole.
+        reply(deps, target, text, "text", { text: prompt, notice });
     }
 
-    throwSentinel("EIDNARA-AUG");
+    // An earlier reply that still waits would tell the user to send again what has gone out now.
+    dropGivenBackPrompt(target.command, sessionId, prompt);
+    throwSentinel(target.command);
 }
 
 /** OpenCode's command path has no dialog, so the confirmation is the reply itself: the user re-issues the command with the confirm flag. */
@@ -487,17 +543,24 @@ async function executeMemoryMark(
     return formatMemoryMarkOutcome(outcome, parsed.args);
 }
 
+function memoryListReply({ title, text }: MemoryList): string {
+    return `## ${title}\n\n${text}`;
+}
+
 async function executeMemoryList(
     deps: Parameters<typeof executeMemoryMark>[0] & { memoryNotice?: string },
     sessionId: string,
     request: MemoryListRequest,
     signal: AbortSignal,
-): Promise<string> {
-    if (!deps.kernelClient) return renderToolStateText({ kind: "disabled" });
+): Promise<MemoryList> {
+    if (!deps.kernelClient) {
+        const text = renderToolStateText({ kind: "disabled" });
+        return { title: MEMORY_LIST_UNAVAILABLE_TITLE, text };
+    }
     const projectRoot = (await deps.resolveProjectRoot?.(sessionId)) ?? process.cwd();
     const isSessionDeleted = () => signal.aborted || deps.isSessionDeleted?.(sessionId) === true;
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
-    const text = await renderMemoryList({
+    const list = await renderMemoryList({
         client: deps.kernelClient({ sessionId, projectRoot }),
         projectRoot,
         request,
@@ -505,11 +568,11 @@ async function executeMemoryList(
         pageRows: DIALOG_PAGE_ROWS,
         signal,
     });
-    if (text === undefined || isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
-    return text;
+    if (list === undefined || isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
+    return list;
 }
 
-export function createEidnaraCommandHandler(deps: {
+interface CommandHandlerDeps extends ReplyDeps {
     /** Command paths use boot-resolved mode and must not reread configuration. */
     compactionOff?: boolean;
     foldAuthority?: PluginFoldAuthority;
@@ -522,15 +585,8 @@ export function createEidnaraCommandHandler(deps: {
     /** Ended by the owner of the session's routes, so that a memory command under way opens none again. */
     lifetimes?: CommandLifetimes;
     onFlush?: (sessionId: string) => void;
-    /** OpenCode's own toast, which reaches a terminal that has no TUI plugin of Eidnara's. */
-    showToast?: (toast: TuiToast) => void;
     /** Takes the typed line of a command that runs in a subagent, whose message cannot carry it. */
     offerCommandLine?: (sessionId: string, line: string) => void;
-    sendNotification: (
-        sessionId: string,
-        text: string,
-        params: NotificationParams,
-    ) => Promise<void>;
     moduleClient: RustModeModuleClient;
     /** Resolves the kernel client `/eidnara-memory-mark` previews and commits through; the command answers `disabled` when absent. */
     kernelClient?: KernelClientResolver;
@@ -543,20 +599,10 @@ export function createEidnaraCommandHandler(deps: {
         client: PluginContext["client"];
         language?: string;
     };
-}) {
+}
+
+export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
     const lifetimes = deps.lifetimes ?? createCommandLifetimes();
-    // The notification wrapper swallows delivery failures so `throwSentinel` prevents OpenCode from forwarding the raw command to the LLM.
-    const rawSendNotification = deps.sendNotification;
-    deps.sendNotification = async (sessionId, text, params) => {
-        try {
-            await rawSendNotification(sessionId, text, params);
-        } catch (err) {
-            sessionLog(
-                sessionId,
-                `command notification delivery failed (continuing to sentinel): ${err instanceof Error ? err.message : String(err)}`,
-            );
-        }
-    };
 
     const isStatusCommand = (command: string): boolean => command === "eidnara-status";
     const isFlushCommand = (command: string): boolean => command === "eidnara-flush";
@@ -611,16 +657,17 @@ export function createEidnaraCommandHandler(deps: {
             }
 
             const sessionId = input.sessionID;
+            const target = { command: input.command, sessionId };
             let result = "";
+            let statusRead = false;
 
             if (deps.compactionOff && (isFlush || isRecomp || isWrapup)) {
                 const command = `/${input.command}`;
-                await deps.sendNotification(
-                    sessionId,
-                    `Eidnara compaction is disabled (${COMPACTION_ENABLED_PATH}: false) — ${command} manages compacted history and has no effect in this mode.`,
-                    { forcePersist: !isTuiConnected(sessionId) },
+                reply(
+                    deps,
+                    target,
+                    `## ${command}: Unavailable\n\nEidnara compaction is disabled (${COMPACTION_ENABLED_PATH}: false). ${command} manages compacted history and has no effect in this mode.`,
                 );
-                throwSentinel(input.command);
             }
 
             if (isAug) {
@@ -630,18 +677,12 @@ export function createEidnaraCommandHandler(deps: {
 
             if (isMemoryMark) {
                 const listed = parseMemoryListArgs(input.arguments);
-                const target = { command: input.command, sessionId };
-                if (listed) {
-                    const list = await lifetimes.run(sessionId, (signal) =>
-                        executeMemoryList(deps, sessionId, listed, signal),
-                    );
-                    answerCommand(deps, target, MEMORY_LIST_TITLE, list);
-                }
-                const reply = await lifetimes.run(sessionId, (signal) =>
-                    executeMemoryMark(deps, sessionId, input.arguments, signal),
+                const answer = await lifetimes.run(sessionId, async (signal) =>
+                    listed
+                        ? memoryListReply(await executeMemoryList(deps, sessionId, listed, signal))
+                        : executeMemoryMark(deps, sessionId, input.arguments, signal),
                 );
-                const [heading = "", ...body] = reply.split("\n\n");
-                answerCommand(deps, target, heading.replace(/^## /, ""), body.join("\n\n"));
+                reply(deps, target, answer, "text");
             }
 
             if (isFlush) {
@@ -652,22 +693,13 @@ export function createEidnaraCommandHandler(deps: {
                     });
                     result =
                         value.armed === false
-                            ? "No pending operations to flush."
-                            : "Flushed: Changes take effect on next message.";
+                            ? "## Eidnara Flush: Nothing Pending\n\nNo pending operations to flush."
+                            : "## Eidnara Flush: Done\n\nFlushed: Changes take effect on next message.";
                 } catch (error) {
                     rethrowDeletedCommand(error, input.command);
-                    result = `Error: Failed to flush context operations. ${error instanceof Error ? error.message : String(error)}`;
+                    result = `## Eidnara Flush: Failed\n\nError: Failed to flush context operations. ${error instanceof Error ? error.message : String(error)}`;
                 }
                 deps.onFlush?.(sessionId);
-                if (isTuiConnected(sessionId)) {
-                    pushNotification(
-                        "action",
-                        { action: "show-flush-dialog", message: result },
-                        sessionId,
-                    );
-                    sessionLog(sessionId, "command eidnara-flush: pushed show-flush-dialog to TUI");
-                    throwSentinel(input.command);
-                }
             }
 
             if (isStatus) {
@@ -689,14 +721,7 @@ export function createEidnaraCommandHandler(deps: {
                     sessionLog(sessionId, "rust session.status failed:", error);
                     statusError = error instanceof Error ? error.message : String(error);
                 }
-                if (isTuiConnected(sessionId)) {
-                    pushNotification("action", { action: "show-status-dialog" }, sessionId);
-                    sessionLog(
-                        sessionId,
-                        "command eidnara-status: pushed show-status-dialog to TUI",
-                    );
-                    throwSentinel(input.command);
-                }
+                statusRead = rustStatus !== undefined;
                 const liveModelKey = deps.getLiveModelKey?.(sessionId);
                 const modelSlash = liveModelKey?.indexOf("/") ?? -1;
                 const windowGeometry =
@@ -712,7 +737,7 @@ export function createEidnaraCommandHandler(deps: {
                         ? (rustTailHygiene as WireTailHygieneBaseline)
                         : undefined,
                 );
-                const lines = ["## Eidnara Status"];
+                const lines = [rustStatus ? "## Eidnara Status" : "## Eidnara Status: Unavailable"];
                 if (deps.compactionOff) {
                     lines.push(
                         "",
@@ -726,11 +751,7 @@ export function createEidnaraCommandHandler(deps: {
                             "",
                             ...formatFoldAuthorityLines(
                                 withDiskAuthority(
-                                    reportFoldAuthority(
-                                        deps.foldAuthority,
-                                        rustStatus.summary,
-                                        sessionId,
-                                    ),
+                                    foldAuthorityStatus(deps.foldAuthority, rustStatus.summary),
                                     deps.foldAuthority,
                                 ),
                                 { markdown: true },
@@ -769,19 +790,15 @@ export function createEidnaraCommandHandler(deps: {
                 const parsed = parseWrapupArgs(input.arguments);
                 if (await deps.isSubagentSession(sessionId)) {
                     result =
-                        "## Eidnara Wrapup — Skipped\n\n/eidnara-wrapup is only available in primary sessions.";
+                        "## Eidnara Wrapup: Skipped\n\n/eidnara-wrapup is only available in primary sessions.";
                 } else if (!parsed.ok) {
-                    result = `## Eidnara Wrapup — Invalid Arguments\n\n${parsed.message}`;
+                    result = `## Eidnara Wrapup: Invalid Arguments\n\n${parsed.message}`;
                 } else {
                     const keep = parsed.messagesToKeep;
                     const projectRoot =
                         (await deps.resolveProjectRoot?.(sessionId)) ?? process.cwd();
                     if (deps.isSessionDeleted?.(sessionId)) throwSentinel(input.command);
-                    void deps.sendNotification(
-                        sessionId,
-                        "## Eidnara Wrapup\n\nStarting wrapup…",
-                        {},
-                    );
+                    announce(deps, sessionId, "Eidnara Wrapup", "Starting wrapup…");
                     try {
                         const value = await callRust(
                             "session.wrapup",
@@ -797,7 +814,7 @@ export function createEidnaraCommandHandler(deps: {
                         result = formatRustOperationMessage("wrapup", value);
                     } catch (error) {
                         rethrowDeletedCommand(error, input.command);
-                        result = `## Eidnara Wrapup — Failed\n\n${error instanceof Error ? error.message : String(error)}`;
+                        result = `## Eidnara Wrapup: Failed\n\n${error instanceof Error ? error.message : String(error)}`;
                     }
                 }
             }
@@ -805,9 +822,9 @@ export function createEidnaraCommandHandler(deps: {
             if (isRecomp) {
                 const parsedArgs = parseRecompArgs(input.arguments);
                 if (parsedArgs.kind === "error") {
-                    result = `## Eidnara Recomp — Invalid Arguments\n\n${parsedArgs.message}`;
+                    result = `## Eidnara Recomp: Invalid Arguments\n\n${parsedArgs.message}`;
                 } else if (parsedArgs.kind === "partial") {
-                    result = `## Eidnara Recomp — Unsupported\n\nRequested range: \`${parsedArgs.range.start}-${parsedArgs.range.end}\`. ${RECOMP_RANGE_UNSUPPORTED}\n\n${RECOMP_USAGE}`;
+                    result = `## Eidnara Recomp: Unsupported\n\nRequested range: \`${parsedArgs.range.start}-${parsedArgs.range.end}\`. ${RECOMP_RANGE_UNSUPPORTED}\n\n${RECOMP_USAGE}`;
                 } else {
                     try {
                         const value = await callRust("session.recomp", {
@@ -818,17 +835,16 @@ export function createEidnaraCommandHandler(deps: {
                         result = formatRustOperationMessage("recomp", value);
                     } catch (error) {
                         rethrowDeletedCommand(error, input.command);
-                        result = `## Eidnara Recomp — Failed\n\n${error instanceof Error ? error.message : String(error)}`;
+                        result = `## Eidnara Recomp: Failed\n\n${error instanceof Error ? error.message : String(error)}`;
                     }
                 }
             }
 
-            await deps.sendNotification(sessionId, result, {
-                forcePersist: !isTuiConnected(sessionId),
-            });
             sessionLog(sessionId, `command ${input.command} handled via command.execute.before`);
-
-            throwSentinel(input.command);
+            // The status dialog reads the status anew and shows no failure, so a status that could not be read
+            // goes out as the text.
+            if (isStatus) reply(deps, target, result, statusRead ? "status" : "text");
+            reply(deps, target, result, isFlush ? "text" : undefined);
         },
     };
 }

@@ -178,7 +178,7 @@ exactly one of the five - `"setup_failure"` at `ring_transport.rs:187` is the
 only occurrence of any of the five string literals anywhere under `crates/`. The
 other four exist only in TypeScript: `types.ts:69-73` declares the closed set,
 `shared-memory-failure.ts:10-30` produces four of them, `client.ts:1588-1592`
-lists all five, and `host-lifecycle/policy.ts:869`, `:871` maps two into
+lists all five, and `host-lifecycle/policy.ts:873`, `:875` maps two into
 report fields. See lead L3.
 
 Existing check: `shm-frame-channel.test.ts:49-57` covers nine

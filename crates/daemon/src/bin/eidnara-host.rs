@@ -1,7 +1,7 @@
 //! `eidnara-host` is the lifecycle and serve executable.
 //!
 //! `eidnara-host` depends on `daemon` and `host-runtime`; neither dependency depends on `eidnara-host`.
-//! `--version`, `release-info`, `input-lock-digest`, and `build-profile` have no side effects.
+//! `--version`, `--help`, `release-info`, `input-lock-digest`, and `build-profile` have no side effects.
 //! `build-profile` prints `debug` when debug assertions are compiled in and `release` otherwise; payload builders match it against the manifest mode.
 //! Each lifecycle command emits exactly one `eidnara.daemon/v1` JSON object on stdout.
 //! Exit 0 means `ok:true`; exit 1 indicates an operational failure.
@@ -335,6 +335,7 @@ impl DaemonResult {
 
 enum Command {
     Version,
+    Help,
     ReleaseInfo,
     InputLockDigest,
     BuildProfile,
@@ -420,6 +421,11 @@ const SEARCH_OPERATOR_SESSION: &str = "search-operator";
 /// The time one `search` operation may take, connection included.
 const SEARCH_DEADLINE: Duration = Duration::from_secs(30);
 
+/// Whether `value` asks for help. No flag and no path takes it, so an operator who asks what to type runs nothing.
+fn asks_help(value: impl AsRef<std::ffi::OsStr>) -> bool {
+    matches!(value.as_ref().to_str(), Some("--help" | "-h"))
+}
+
 fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
     let flag = |name: &str, rest: &[&str]| -> Result<String, String> {
         let mut value = None;
@@ -428,7 +434,10 @@ fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
             if *arg != name {
                 return Err(format!("unknown search argument {arg}"));
             }
-            let Some(next) = iter.next().filter(|next| !next.is_empty()) else {
+            let Some(next) = iter
+                .next()
+                .filter(|next| !next.is_empty() && !asks_help(next))
+            else {
                 return Err(format!("{name} requires a value"));
             };
             if value.replace((*next).to_owned()).is_some() {
@@ -659,7 +668,7 @@ impl Write for QueuedLog {
 
 /// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Every
 /// failure exits 1, and stderr says which; without the marker file in the data root's managed directory the mode
-/// writes nothing.
+/// writes nothing, and stderr also names that file.
 fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
     let (Ok(managed), Ok(connection_file)) =
         (host_runtime::managed_dir_path(None), publication_path())
@@ -690,6 +699,16 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
         Ok(written) => written,
         Err(error) => {
             gateway_error(&format!("seeding {error}"));
+            // `managed` and the connection file come from one data root, so here the word speaks of the marker alone.
+            if let portable_gateway::SeedError::Rejected(word) = &error
+                && word == portable_gateway::NO_MARKER
+            {
+                let marker = managed.join(portable_gateway::SEEDING_MARKER);
+                gateway_error(&format!(
+                    "the marker file {} is absent or is not a regular file",
+                    marker.display()
+                ));
+            }
             return 1;
         }
     };
@@ -710,7 +729,30 @@ fn gateway_error(reason: &str) {
     let _ = writeln!(std::io::stderr(), "eidnara-host gateway: {reason}");
 }
 
-const USAGE: &str = "usage: eidnara-host <serve|start|stop|restart|status|probe|release-info|input-lock-digest|build-profile> [--payload-dir <dir> --payload-manifest-digest <sha256>] | install-search-admission <runtime-manifest.json> <campaign-evidence.json> | search <status|rebuild|disable|recover --authorization <ref>|abandon --operator <id> --reason <text>> | gateway [--scan-bound <rows>] | gateway --seed <statement-json> [--seed <rest of it>]... (the parts joined as given, with nothing between them) | --version (probe is the lifecycle observation alone; status also asks a running daemon's host.status once)";
+const USAGE: &str = "\
+usage: eidnara-host <command>
+
+  serve
+  start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+  stop
+  restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+      (start and restart: a release build takes --payload-dir only with the digest)
+  status
+      (the lifecycle observation; also asks a running daemon's host.status once)
+  probe
+      (the lifecycle observation alone)
+  release-info
+  input-lock-digest
+  build-profile
+  install-search-admission <runtime-manifest.json> <campaign-evidence.json>
+  search <status|rebuild|disable>
+  search recover --authorization <ref>
+  search abandon --operator <id> --reason <text>
+  gateway [--scan-bound <rows>]
+  gateway --seed <statement-json> [--seed <rest of it>]...
+      (the parts joined as given, with nothing between them)
+  --version
+  --help | -h (also behind gateway)";
 
 /// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text.
 fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
@@ -749,17 +791,18 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
         let rest = iter
             .map(|arg| arg.to_str().ok_or("argument is not valid UTF-8".to_owned()))
             .collect::<Result<Vec<_>, _>>()?;
-        return if first == "search" {
-            parse_search(&rest).map(Command::Search)
-        } else {
-            parse_gateway(&rest).map(Command::Gateway)
+        return match (first, rest.as_slice()) {
+            ("search", rest) => parse_search(rest).map(Command::Search),
+            (_, ["--help" | "-h"]) => Ok(Command::Help),
+            (_, rest) => parse_gateway(rest).map(Command::Gateway),
         };
     }
     if first == "install-search-admission" {
         let paths: Vec<PathBuf> = iter.map(PathBuf::from).collect();
-        let [manifest, campaign] = <[PathBuf; 2]>::try_from(paths).map_err(|_| {
-            "install-search-admission takes a manifest and a campaign path".to_owned()
-        })?;
+        let paths = <[PathBuf; 2]>::try_from(paths).ok();
+        let [manifest, campaign] = paths
+            .filter(|paths| !paths.iter().any(asks_help))
+            .ok_or("install-search-admission takes a manifest and a campaign path")?;
         return Ok(Command::InstallSearchAdmission { manifest, campaign });
     }
     let mut payload_dir: Option<PathBuf> = None;
@@ -776,7 +819,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
             let Some(value) = iter.next() else {
                 return Err("--payload-dir requires a value".to_owned());
             };
-            if value.is_empty() || value.as_encoded_bytes().starts_with(b"--") {
+            if value.is_empty() || value.as_encoded_bytes().starts_with(b"--") || asks_help(value) {
                 return Err("--payload-dir requires a nonempty value".to_owned());
             }
             payload_dir = Some(PathBuf::from(value));
@@ -804,6 +847,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
     }
     match first {
         "--version" => Ok(Command::Version),
+        "--help" | "-h" => Ok(Command::Help),
         "release-info" => Ok(Command::ReleaseInfo),
         "input-lock-digest" => Ok(Command::InputLockDigest),
         "build-profile" => Ok(Command::BuildProfile),
@@ -859,7 +903,7 @@ fn unverified(anchor: &NamespaceAnchor) -> Option<(&'static str, &'static str)> 
 /// The command's refusal of a data root that the rule refuses, from a look ahead of the wait for the launcher's
 /// envelope. It is the command's whole answer: a root made safe behind this look starts no daemon without the envelope.
 fn refused_root(command: &'static str) -> Option<DaemonResult> {
-    let refused = NamespaceAnchor::capture(None).err();
+    let refused = host_runtime::check_data_root(None).err();
     let (state, reason) = instance_failure(&refused.filter(refuses_data_root)?);
     Some(DaemonResult::new(command, false, state, reason))
 }
@@ -2665,6 +2709,7 @@ fn real_main() -> i32 {
             );
             0
         }
+        Command::Help => i32::from(writeln!(std::io::stdout(), "{USAGE}").is_err()),
         Command::ReleaseInfo => {
             println!("{}", release_contract::RELEASE_CONTRACT_JSON);
             0
@@ -3624,10 +3669,10 @@ mod tests {
                 },
             ),
             (
-                &["search", "abandon", "--reason", "lost", "--operator", "op"],
+                &["search", "abandon", "--reason", "-lost", "--operator", "op"],
                 SearchOperation::Abandon {
                     operator_id: "op".to_owned(),
-                    reason: "lost".to_owned(),
+                    reason: "-lost".to_owned(),
                 },
             ),
         ] {

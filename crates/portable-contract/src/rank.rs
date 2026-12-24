@@ -49,9 +49,12 @@ pub fn query_terms(query: &str) -> Vec<String> {
 
 /// The positions in `entries` of at most `limit` results, best first.
 ///
-/// This function is outside the contract: scoring is the provider's and may change between builds, and the
-/// contract promises its two ranking guarantees alone (the section "What Find promises" of the contract
-/// document). A caller relies on no other property of the order, and no answer exposes its reasons.
+/// The order this function gives is outside the contract: scoring is the provider's and may change between builds,
+/// and the contract promises its two ranking guarantees alone (the section "What Find promises" of the contract
+/// document). A caller relies on no other property of the order, and no answer exposes its reasons. One rule on which
+/// entries are results is inside it: under the same section a record of `memory` that matches no term of the query is
+/// no result. Within that section's rules, which parts of a query are terms, and whether one matches inside a longer
+/// word, is the provider's.
 ///
 /// An entry is a result when its lowered text contains at least one term of [`query_terms`]. Results order by
 /// the count of distinct terms they contain, more first, then by the higher recency, then by the lower id in byte

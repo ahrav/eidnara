@@ -2182,32 +2182,50 @@ A change of
 the block's revision is a project-memory epoch. Under native fold authority,
 a `pi` or `opencode-aisdk` pass whose m0 was composed from a served read keeps
 that m0 as composed across an epoch while memory stays injected, the session
-stays in the project m0 was composed for, the pass's pinned read comes from
-the kernel history m0 was read from at a commit no older than m0's, and that
-read still serves everything m0's block rendered. The `HARD` that composes m0
-records that inventory with it: the project, the kernel history, each
-rendered fact with the source revision the read served it at, each contesting
-fact a line quotes, and each `NAMED_FILES` line's record; a synthetic line
-such as `ALSO_IN_MEMORY` or `CHANGED_DOCS` enters none of it. A fact is still
-served while `auto_inject` shows it at that revision, so a correction, which
-replaces the fact with a successor, rebuilds m0. A quoted contesting fact is
-served while it stays quotable, and a file record while `explicit_search`
-shows it unhidden at normal sensitivity. Every pass whose pinned read is newer
-than m0's composition checks the inventory, whether or not the block's
-revision moved. A withheld read is no change for an m0 that holds no
-kernel memory. The first pass that keeps m0 across a changed revision or a
+stays in the project m0 was composed for, and the pass's own read still
+shows every line m0's block rendered for a stored object. The `HARD` that
+composes m0 records that inventory with it: the project and a digest of each
+such line. A line's digest covers its category, its object id and its text as
+the read hands it to the budget's trim, with every lead, contest, quoted
+report, replacement and day in it; a `NAMED_FILES` line's digest covers its
+path alone. A synthetic line such as `ALSO_IN_MEMORY` or `CHANGED_DOCS`
+enters none of it. The read shows a line while a line it hands the trim has
+the same digest, whether or not the budget keeps it, so anything a line shows
+rebuilds m0 when it changes: a correction, a contest, a withdrawal of the fact
+or of the report it quotes, and a kernel restore that changes the line. A
+statement's recorded minute is outside the proof: a read dates the user's
+statements only while it lists a file, so in a held m0 a statement's minute
+may be missing, or stand as it did, until the next `HARD`, and its value moves
+only with a restore. The proof leaves out each trailing minute of a statement,
+so a restore that changes only a minute that ends the statement's own text
+keeps m0. A file is held by its path while its records are
+eligible, whatever its place among the eight lines a read lists: another
+session's record of it is unhidden at normal sensitivity within the read's
+caps, the path is among the 32 the read checks, and it names a regular file of
+the project. A newer use of a listed file therefore keeps m0, whose line keeps
+the session count, last-use day and last-change clause it was composed with
+until its next `HARD`. Every pass with an available read checks a listed
+inventory against that read, whether or not the block's revision moved. The
+component reads of one read share its pinned commit, and a kernel restore that
+completes between them withholds the read; a daemon restart, whose reopened
+kernel shows m0's lines, keeps m0. A withheld read is no change for an m0 that
+holds no kernel memory. The first pass that keeps m0 across a changed revision or a
 pending state-sync epoch answers `project_memory_epoch: "held"` (Section
-7.10.5). The memory such an epoch brings reaches the session at its next
-`HARD` from another cause, such as a render-configuration change, the idle
-TTL, or the first render after a fold-authority change resets the session.
+7.10.5). The hold keeps m0's bytes, and a `SOFT` of another cause still
+refreshes m1. A hold queues nothing: the next `HARD`, such as one of a
+render-configuration change, the idle TTL, or the first render after a
+fold-authority change resets the session, shows what its own read selects.
+A memory that another session adds while m0 is held reaches this session at
+that next `HARD`.
 Turning memory off, a move to another project, a withheld read of an m0 that
-holds kernel memory, a read of another kernel history or below m0's commit
-(a kernel restore, and the first pass after the daemon reopens its kernel),
-an inventory item the pinned read no longer serves, a failed inventory read,
-and an m0 with no readable inventory, such as one a build before the
-inventory composed, rebuild m0 at the next pass as `HARD`, with
+holds kernel memory, and an inventory line the pass's read does not show,
+such as a fact the read's caps push out or a file line of a read that cannot
+open the project root, rebuild m0 at the next pass as `HARD`, with
 `materialize_reason` `project_memory_epoch` unless a cause of higher priority
-names it. An inventory past 256 KiB, or one that lists an item and whose core
+names it. An m0 with no readable inventory, such as one a build before the
+inventory composed or one an earlier build stored, rebuilds once at the next
+pass on every additive profile, and that `HARD` records a readable inventory.
+An inventory past 256 KiB, or one that lists an item and whose core
 would pass the 512 KiB that a lineage copy scans the whole core under after a
 `HARD` or a `SOFT`, is recorded as oversized: such
 an m0 holds no epoch and rebuilds at the first one, or at the next pass if it had already
@@ -2552,7 +2570,8 @@ user repeats later keeps the time of its first record; a time outside the
 years 0000 to 9999 reads `[at an unknown time]`. A
 statement shown with its contest already carries the day it was first
 recorded, as `stated <day>`, and takes no second mark, a statement whose
-commit the log holds no time for takes no mark and keeps its rendered line,
+commit the log holds no time for, or that names a commit later than the one
+that wrote its row, takes no mark and keeps its rendered line,
 the two-span line when its rationale holds a `lead`, the facts carry the
 mark also when the budget then admits no line of the element, and
 `eidnara_search` shows no such mark. A summarizer
@@ -2902,7 +2921,8 @@ on every pass that shows no contest of the statement, a pass whose Kernel
 serves the contesting fact no longer among them,
 the dates being the UTC days on which the statement's first commit and the
 commit `recorded_seq` names were recorded, `unknown date` when the commit log
-holds none; a record of another shape marks nothing. The stored summary holds
+holds none or the record names a commit later than the row's own; a record of
+another shape marks nothing. The stored summary holds
 the user's words alone, and explicit search shows the rationale with the
 record as it shows every rationale field. The `<project-memory>` block renders
 a statement whose rationale holds a `lead` as
@@ -2914,7 +2934,8 @@ a contested statement as
 `<statement> (stated <date>; contested <date> by <fact id>: "<excerpt>")`,
 the dates being the UTC days on which the statement's first commit and the
 newest contest's commit were recorded, `unknown date` when the commit log
-holds none. The fact id is shown as written when it is 1 to 128 characters of
+holds none or the record names a commit later than the row's own. The fact id
+is shown as written when it is 1 to 128 characters of
 ASCII letters, digits, `_`, `-`, `.`, and `:`, which the ids capture and the
 host memory tool derive are; an object id is text its writer chose, so any
 other id is shown in the excerpt's bounded, quoted form. The excerpt is the contesting text with runs of Unicode
@@ -3751,7 +3772,7 @@ request order, so a repeated id is answered at each of its positions. For the
 | Entry | Meaning |
 | --- | --- |
 | `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, with the member `"caution": string` for a head with a caution | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
-| `{"state":"absent"}` | The registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: the reply for another project's id is, byte for byte, the reply for an id never written. An id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
+| `{"state":"absent"}` | The registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: on a store whose scopes and registry rows load, the reply for another project's id is, byte for byte, the reply for an id never written. An id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
 | `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. |
 
 `head_id` is the object that the supersession links from the named id lead to
@@ -3801,10 +3822,15 @@ row total: at most two reads by the head's id for each entry whose walks reach
 their ends, the entry that passes the byte cap among them, which then answers
 `unresolved`. Where the loader refuses a labeled head's own latest admission
 under another policy revision or a class word this build does not know, the
-entry carries `disputed`, above, and the request goes on. Every other Kernel
-read that fails, on any id, fails the request, a stored value of that
-admission that does not decode among them: the answer is that failure's state
-alone, with no `chains` member.
+entry carries `disputed`, above, and the request goes on. One other Kernel
+read can fail and the request go on: to settle an id that the project's own
+scope does not hold, the route lists, once a request, the scopes whose project
+term can name the bound project, and seeks the id under them; where a stored
+set that the listing tests is no JSON text that SQLite can parse, or the
+listing passes SQLite's length limit, the route reads each such id's row
+without that seek. Every other failure of a Kernel read, on any id, fails the
+request, a stored value of that admission that does not decode among them: the
+answer is that failure's state alone, with no `chains` member.
 
 ### 7.13 `kernel.read` matching pages
 

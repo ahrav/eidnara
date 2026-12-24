@@ -36,9 +36,9 @@ which makes the provenance of `source_kind` part of the dispute record.
   `:470-481`), so the session reaches no Kernel row.
 - The Kernel redacts `actor` and `cause` before the `commit_log` insert
   (`RedactedIntent`; insert at `crates/kernel/src/envelope.rs:1617-1633`).
-- The commands send `actor = "user:opencode"`
-  (`packages/opencode-plugin/src/hooks/context/command-handler.ts:450`) or
-  `"user:pi"` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:27`)
+- The commands send, in the current tree, `actor = "user:opencode"`
+  (`packages/opencode-plugin/src/hooks/context/command-handler.ts:508`) or
+  `"user:pi"` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:23`)
   and `sourceKind: "user"`
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts:327`).
 

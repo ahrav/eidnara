@@ -1866,6 +1866,21 @@ fn l9_l10_a_find_or_read_expects_no_record_a_binding_or_the_empty_query_rules_ou
         (reach("p", &content), None),
         (base("", &empty(r#"{"count": 1}"#)), Some(EMPTY)),
         (base("", &empty(r#"{"includes": ["kept"]}"#)), Some(EMPTY)),
+        // Spaces alone are the empty query; of another query with no letter, what is a term is the provider's.
+        (
+            base(
+                "",
+                &empty(r#"{"count": 1}"#).replace(r#""query": """#, r#""query": "  ""#),
+            ),
+            Some(EMPTY),
+        ),
+        (
+            base(
+                "",
+                &empty(r#"{"count": 1}"#).replace(r#""query": """#, r#""query": "\t""#),
+            ),
+            None,
+        ),
         (
             base(
                 "",
@@ -2047,12 +2062,13 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         );
         base("", &calls)
     };
-    let empty = |count: u32| {
+    let empty = |count: u32, query: &str| {
         let calls = format!(
             "{}{}{}",
             named("g", one, 5, "all", &format!(r#"{{"count": {count}}}"#)),
             named("g", one, 2, "p", r#"{"prefix_of": "all"}"#),
-            of("g", one, 2, r#"{"equal_to": "p"}"#).replace(r#""query": "s""#, r#""query": """#)
+            of("g", one, 2, r#"{"equal_to": "p"}"#)
+                .replace(r#""query": "s""#, &format!(r#""query": "{query}""#))
         );
         base("", &calls)
     };
@@ -2365,10 +2381,15 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         (nested("other"), Some(CLASH)),
         (nested("kept"), None),
         (
-            empty(1),
+            empty(1, ""),
             Some("a Find of the empty query reads no record, so it finds nothing"),
         ),
-        (empty(0), None),
+        // Spaces alone are the empty query for a joined Find too.
+        (
+            empty(1, "  "),
+            Some("a Find of the empty query reads no record, so it finds nothing"),
+        ),
+        (empty(0, ""), None),
         (later(true), Some("is put after a Find that holds it")),
         (later(false), None),
         (tail(r#""excludes": ["kept", "other"]"#, "", 2), Some(CLASH)),
@@ -3449,6 +3470,270 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
         ),
     ]);
     [labels, finds, refused, reads]
+}
+
+/// An `all_or_none` list loads where every provider that keeps the contract finds all of its memories or none. The
+/// comment on each refused row names what loads without the refusal.
+#[test]
+fn l19_an_all_or_none_list_loads_where_no_provider_may_find_some_of_it() {
+    let one = r#"["memory"]"#;
+    let two = r#"["memory", "derived"]"#;
+    let report = |source: &str, word: &str| format!(r#"{{"source": "{source}", {word}}}"#);
+    let current = r#""outcome": "complete", "freshness": "current""#;
+    let partial = r#""outcome": "partial", "gap": "scan_bound", "freshness": "current""#;
+    let whole = format!(r#""sources": [{}]"#, report("memory", current));
+    let both = format!(
+        r#""sources": [{}, {}]"#,
+        report("memory", current),
+        report("derived", current)
+    );
+    let pair = r#""all_or_none": ["kept", "other"]"#;
+    let text = |memory: &str, summary: &str, rationale: &str| {
+        OTHER
+            .replace(r#""memory": "other""#, &format!(r#""memory": "{memory}""#))
+            .replace(r#""summary": "s""#, &format!(r#""summary": "{summary}""#))
+            .replace(
+                r#""rationale": "r""#,
+                &format!(r#""rationale": "{rationale}""#),
+            )
+    };
+    let steps = |steps: &str| base("", &format!("{OTHER}{steps}"));
+    let find = |rest: &str| find_on("g", one, 3, rest);
+    let listed = |expect: &str| find(&format!(r#""expect": {{{expect}, {whole}}}"#));
+    let asks =
+        |query: &str| listed(pair).replace(r#""query": "s""#, &format!(r#""query": "{query}""#));
+    let bounded = |bound: u32| {
+        let bound = format!(r#""scan_bound": {bound}, "steps""#);
+        steps(&listed(pair)).replace(r#""steps""#, &bound)
+    };
+    let of_two = |limit: u32| {
+        let call = format!(r#""expect": {{{pair}, {both}}}"#);
+        steps(&format!(
+            "{}{}",
+            derived_binding(),
+            find_on("h", two, limit, &call)
+        ))
+    };
+    let retire = r#", {"retire": {"memory": "other"}}"#;
+    let correct = |memory: &str, summary: &str| {
+        format!(
+            r#", {{"correct": {{"memory": "{memory}", "summary": "{summary}", "rationale": "t"}}}}"#
+        )
+    };
+    let turned = |run: &str| {
+        let (one, other) = (format!("{run} r"), format!("r {run}"));
+        steps(&format!(
+            "{}{}{}",
+            correct("kept", &one),
+            correct("other", &other),
+            asks(&one)
+        ))
+    };
+    let far = text("far", "s", "r").replace(r#""workspace": "a""#, r#""workspace": "b""#);
+    let far = format!(r#", {{"workspace": {{"name": "b"}}}}{far}"#);
+    let with_far = find_on(
+        "g",
+        one,
+        4,
+        &format!(r#""expect": {{"all_or_none": ["kept", "far"], {whole}}}"#),
+    );
+    let named = find(r#""name": "x", "expect": {}"#);
+    let shorter = find_on("g", one, 2, r#""name": "x", "expect": {}"#);
+    let longer = find_on("g", one, 4, r#""name": "x", "expect": {}"#);
+    let copied = |steps: &str| {
+        let needs = r#"{"source": "memory", "operation": "find"}"#;
+        base(needs, &format!("{steps}{}", listed(pair)))
+    };
+    let behind = r#", {"store": {"behind": {"source": "memory"}}}"#;
+    let stale = {
+        let needs = r#"{"source": "derived", "operation": "find"}"#;
+        let word = r#""outcome": "complete", "freshness": "stale""#;
+        let of_copy = report("derived", word);
+        let expect = format!(
+            r#""expect": {{{pair}, "sources": [{}, {of_copy}]}}"#,
+            report("memory", current)
+        );
+        let (bind, third) = (derived_binding(), text("third", "s", "r"));
+        let store = r#", {"store": {"behind": {"source": "derived"}}}"#;
+        let find = find_on("h", two, 7, &expect);
+        base(
+            needs,
+            &format!(
+                "{OTHER}{bind}{store}{third}{}",
+                find.replace(r#""query": "s""#, r#""query": "s r""#)
+            ),
+        )
+    };
+    let expiring = |category: &str, line: &str| {
+        let summary = format!(r"Trigger: a\nRejected strategy: b\nRejection reason: c{line}");
+        let put = text("other", &summary, "s").replace(
+            r#""category": "c""#,
+            &format!(r#""category": "{category}""#),
+        );
+        base("", &format!("{put}{}", listed(pair)))
+    };
+    let joined = |by: &str| listed(&format!(r#""{by}": "x", {pair}"#));
+    let named_list = listed(pair).replace(r#""expect": {"#, r#""name": "x", "expect": {"#);
+    let equal = find(r#""expect": {"equal_to": "x"}"#);
+    const FEW: &str = "names two distinct memories or more";
+    const REPORTS: &str = "states complete and current for each source";
+    const LIMIT: &str = "needs a limit above the memories put";
+    const QUERY: &str = "needs a query of one word or more in ASCII letters and spaces alone";
+    const JOINS: &str = "stands in a Find with no name that joins no other";
+    const HOLDS: &str = "each hold every run of the query as a word";
+    const REJECTED: &str = "REJECTED_APPROACH";
+    const POOL: &str = "is stated where the Find's answer cannot hold it at its latest revision";
+    rows(&[
+        (steps(&listed(pair)), None),
+        (steps(&asks("S r")), None),
+        (of_two(5), None),
+        // The list is no part of what the Find is held to find.
+        (steps(&listed(&format!(r#""count": 0, {pair}"#))), None),
+        // A list of one memory, which any answer meets.
+        (steps(&listed(r#""all_or_none": ["kept"]"#)), Some(FEW)),
+        (
+            steps(&listed(r#""all_or_none": ["kept", "kept"]"#)),
+            Some(FEW),
+        ),
+        // A Find whose answer may be `partial` and hold one memory of the list.
+        (
+            steps(&find(&format!(r#""expect": {{{pair}}}"#))),
+            Some(REPORTS),
+        ),
+        (
+            steps(&listed(pair).replace(current, partial)),
+            Some(REPORTS),
+        ),
+        (
+            of_two(5).replace(&report("derived", current), &report("derived", partial)),
+            Some(REPORTS),
+        ),
+        // A second source whose copy is behind, which may hold one memory of the list and not the other.
+        (stale, Some(REPORTS)),
+        // A Find whose results the host's own records may displace.
+        (
+            steps(&find(&format!(
+                r#"{CANDIDATE}, "expect": {{{pair}, {whole}}}"#
+            ))),
+            Some("stands in a Find with no candidates"),
+        ),
+        // A limit that the answer may fill, with another memory put or with a second source's results: a `complete`
+        // answer leaves no match out only where it holds fewer results than its limit.
+        (
+            steps(&format!("{}{}", text("third", "s", "r"), listed(pair))),
+            Some(LIMIT),
+        ),
+        (of_two(4), Some(LIMIT)),
+        // A scan that stops at its bound with one memory of the list read.
+        (
+            bounded(1),
+            Some("needs a scan bound of the memories put or more"),
+        ),
+        (bounded(2), None),
+        // A query with no word, for which the run would pass an answer that holds the whole list.
+        (steps(&asks("")), Some(QUERY)),
+        (steps(&asks("  ")), Some(QUERY)),
+        // A query whose words and the blank between them a provider may take as one term: both texts hold each word, and
+        // one alone holds the term. In a query of letters and spaces no term spans a blank.
+        (turned("s?"), Some(QUERY)),
+        (turned("s2"), Some(QUERY)),
+        (turned("s\u{e9}"), Some(QUERY)),
+        (turned(r"s\ts"), Some(QUERY)),
+        (turned("s"), None),
+        // A Find whose joined answer the list is not held to.
+        (
+            steps(&format!("{named}{}", joined("equal_to"))),
+            Some(JOINS),
+        ),
+        (
+            steps(&format!("{shorter}{}", joined("equal_to"))),
+            Some(JOINS),
+        ),
+        (
+            steps(&format!("{longer}{}", joined("prefix_of"))),
+            Some(JOINS),
+        ),
+        (steps(&format!("{named_list}{equal}")), Some(JOINS)),
+        // A memory that a provider finds by a term another memory of the list lacks, holds inside a longer word alone,
+        // held before its correction, or holds beside a mark or a tab, which a provider may take into the word.
+        (
+            steps(&format!("{}{}", correct("other", "s t"), asks("s t"))),
+            Some(HOLDS),
+        ),
+        (
+            base("", &format!("{}{}", text("other", "sx", "r"), listed(pair))),
+            Some(HOLDS),
+        ),
+        (
+            steps(&format!("{}{}", correct("other", "t"), listed(pair))),
+            Some(HOLDS),
+        ),
+        (
+            steps(&format!("{}{}", correct("other", "s, t"), listed(pair))),
+            Some(HOLDS),
+        ),
+        (
+            steps(&format!("{}{}", correct("other", r"s\tt"), listed(pair))),
+            Some(HOLDS),
+        ),
+        // A run that the summary's last word and the rationale's first spell only when read as one text, which no
+        // provider may match: no term matches across the two fields.
+        (steps(&asks("sr")), Some(HOLDS)),
+        // A memory that Find leaves out from an instant on, which the loader, reading no clock, cannot place.
+        (
+            expiring(REJECTED, r"\nExpires at: 1000000000001"),
+            Some("names memories that state no expiry"),
+        ),
+        (expiring(REJECTED, ""), None),
+        (expiring("DECISION", r"\nExpires at: 1000000000001"), None),
+        (
+            expiring(REJECTED, r"\nExpires at: 1"),
+            Some("has expired, so Find leaves it out"),
+        ),
+        // A memory that the copy the Find reads lacks, or holds at an earlier revision. The query is one letter, which
+        // the contract crate takes for no term, so the stated `current` stands beside the stale copy.
+        (copied(&format!("{behind}{OTHER}")), Some(POOL)),
+        (
+            copied(&format!("{OTHER}{behind}{}", correct("other", "s"))),
+            Some(POOL),
+        ),
+        (copied(&format!("{OTHER}{behind}")), None),
+        // A memory no answer finds beside one that may be found: what `includes` refuses.
+        (
+            steps(&listed(&format!(r#""excludes": ["kept"], {pair}"#))),
+            Some("both expected and excluded"),
+        ),
+        (
+            steps(&listed(r#""all_or_none": ["kept", "lost"]"#)),
+            Some("\"lost\" is not declared"),
+        ),
+        (
+            steps(&format!("{retire}{}", listed(pair))),
+            Some("is retired"),
+        ),
+        (
+            steps(&format!("{far}{with_far}")),
+            Some("lies in another workspace"),
+        ),
+        // A Find that searches no memory, whose answer holds none of the list.
+        (
+            steps(&format!(
+                "{}{}",
+                derived_binding(),
+                find_on(
+                    "h",
+                    r#"["derived"]"#,
+                    3,
+                    &format!(
+                        r#""expect": {{{pair}, "sources": [{}]}}"#,
+                        report("derived", current)
+                    )
+                )
+            )),
+            Some("does not search the memory source"),
+        ),
+        (steps(&format!("{LOST}{}", listed(pair))), Some(LOSS)),
+    ]);
 }
 
 #[test]

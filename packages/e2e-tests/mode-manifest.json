@@ -341,6 +341,14 @@
             ]
         },
         {
+            "path": "tests/command-run-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a command of Eidnara ends a script that asks for it (owner-queue row 310): `opencode run --command` of the installed OpenCode with the built plugin and the real daemon prints the answer of the status, the flush and the memory list, exits by itself, and sends no model a request",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/untyped-prompt-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "capture offers only what a person typed (#1425): an `opencode run` of the installed OpenCode with the built plugin yields no user capture source for its prompt and a file piped on standard input beside it, which OpenCode joins in one text part that is neither synthetic nor ignored, and the stored part carries the not-typed mark for a later process",

@@ -9970,7 +9970,7 @@ Type: safety
 Reachability: test-only - the daemon's host binary opens the store outside tests: the launcher's
 `prepare` (`crates/daemon/src/bin/eidnara_host/serve.rs:262`), `clear_selection_at` (`:872`), and
 `harness_backend` (`:965`). In this crate `HarnessClosureStore::open` is called from
-`crates/host-runtime/tests/harness_closure.rs` and `tests/model_execution_subprocess.rs:1111`, which
+`crates/host-runtime/tests/harness_closure.rs` and `tests/model_execution_subprocess.rs:1134`, which
 opens a store to materialise a fixture closure. The label is retained under this catalog's definition
 of `default-production` (Provenance and scope) until the composed-component and daemon-path
 records are reclassified together.
@@ -10343,7 +10343,7 @@ Existing check: The checks named above, and for the record `the_sweep_retires_a_
 Impact: Orphaned model processes holding credentials.
 Open questions:
 
-- `supervisor_shutdown_reaps_group` discards the unresolved count `shutdown()` returns (`tests/model_execution_subprocess.rs:3782`), so it cannot refute a late kill; the cancel and delete variants can. Strengthen it or record the shutdown path as `partial`. (needs human input)
+- `supervisor_shutdown_reaps_group` discards the unresolved count `shutdown()` returns (`tests/model_execution_subprocess.rs:3874`), so it cannot refute a late kill; the cancel and delete variants can. Strengthen it or record the shutdown path as `partial`. (needs human input)
 
 ### model_execution-child-environment-carries-only-the-provider-row
 

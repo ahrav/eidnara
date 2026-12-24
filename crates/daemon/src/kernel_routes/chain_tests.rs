@@ -398,8 +398,8 @@ fn a_member_outside_the_project_past_the_first_hop_answers_absent() {
 }
 
 /// Another project's scope that does not load changes no entry and no charge of rows. `x`, `x0` and `never`,
-/// named ahead of `c0`, fail their scope test and read no row, and `z0` of project `a` reads one, the load
-/// of `z1` in the other project, and answers `absent`: with seven rows `c0` behind them has its six, and
+/// named ahead of `c0`, fail their scope test and are charged no row, and `z0` of project `a` is charged one, its step
+/// onto `z1` in the other project, and answers `absent`: with seven rows `c0` behind them has its six, and
 /// with six it has one too few. The other project's scope is the one a route writes, damaged by a further
 /// term whose stored set is no JSON, or in the unused `set_values` of its `exact` project term.
 /// With `z0` asked first, its step onto `z1` is the lookup's first test of the other project's scope.
@@ -458,6 +458,93 @@ fn a_foreign_scope_that_does_not_load_changes_no_entry_and_no_charge() {
             "{damage}"
         );
     }
+}
+
+/// The lookup reads no registry row by the id of a key another project holds,
+/// as for a key nobody wrote, where reading the row ahead of its scope's test
+/// reads one. `own`, and `aside` under a further scope, are each read without
+/// the memo and with it, and so is `gone`, whose successor `foreign-2` stays
+/// unread. A project no scope names has an empty list, which reads no row.
+#[test]
+fn a_key_outside_the_project_is_answered_with_no_read_by_its_id() {
+    let fixture = Fixture::new();
+    let digest = ProjectBinding::new(&fixture.project_a).digest().to_string();
+    fixture.write("further-scope", |envelope| {
+        envelope.insert_scope(project_scope_spec("further", &digest))?;
+        Ok(())
+    });
+    fixture.insert("own", 1, &fixture.scope_a);
+    fixture.insert("aside", 1, "further");
+    fixture.insert("foreign", 1, &fixture.scope_b);
+    fixture.insert("gone", 1, &fixture.scope_a);
+    fixture.correct("gone", "foreign-2", 2, &fixture.scope_b);
+    let read_on = |project: &Path, id: &str| {
+        KernelStore::take_supersession_row_reads_for_test();
+        let entries = fixture.lookup_on(project, &[id], LIFTED).0;
+        (entries, KernelStore::take_supersession_row_reads_for_test())
+    };
+    let read = |id: &str| read_on(&fixture.project_a, id);
+    let absent = |reads| (vec![ChainEntry::Absent], reads);
+    let serves = |id: &str| (vec![resolved(id, id, id, 1)], 2);
+    assert_eq!(read("own"), serves("own"));
+    assert_eq!(read("aside"), serves("aside"));
+    assert_eq!(read("foreign"), absent(0));
+    assert_eq!(read("nobody"), absent(0));
+    assert_eq!(read("gone"), absent(2));
+    assert_eq!(read_on(fixture.dir.path(), "foreign"), absent(0));
+}
+
+/// By a count of the engine's steps, a request lists the scopes once, at its
+/// first key that the project's own scope does not hold: with 20 further scopes
+/// of other projects in the store, a request for three such keys takes on the
+/// steps one for a single such key takes on, and a request for the project's
+/// own key takes on none, which a lookup that lists for each key or ahead of
+/// the own scope's seek fails. A key another project holds and a key nobody
+/// wrote, each asked alone, differ by at most a step in each of the two stages.
+#[test]
+fn a_request_lists_the_scopes_once_and_only_for_a_key_outside_the_own_scope() {
+    let fixture = Fixture::new();
+    fixture.insert("own", 1, &fixture.scope_a);
+    fixture.insert("foreign", 1, &fixture.scope_b);
+    let binding = ProjectBinding::new(&fixture.project_a);
+    let steps = |ids: &[&str]| {
+        let ids: Vec<String> = ids.iter().map(|id| (*id).to_string()).collect();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let read = |preview: &mut Preview<'_>| {
+            let request = |_: &Envelope<'_>| {
+                chain_entries(preview, &mut ScopeFilter::new(&binding), &ids, LIFTED, None)
+            };
+            // The first run prepares the reader's statements.
+            request(preview)?;
+            preview.sqlite_steps_for_test(request)
+        };
+        fixture.store.preview(deadline, read).unwrap().1.0
+    };
+    let requests: [&[&str]; 4] = [
+        &["own"],
+        &["nobody"],
+        &["foreign"],
+        &["foreign", "nobody", "own", "never"],
+    ];
+    let few = requests.map(steps);
+    fixture.write("other-scopes", |envelope| {
+        for other in 0..20 {
+            let digest = format!("{other:064x}");
+            envelope.insert_scope(project_scope_spec(&format!("other-{other}"), &digest))?;
+        }
+        Ok(())
+    });
+    let many = requests.map(steps);
+    let [own, nobody, foreign, together] = [0, 1, 2, 3].map(|at| many[at] - few[at]);
+    assert_eq!(own, 0);
+    assert!(nobody >= 20, "{nobody} steps");
+    assert_eq!([foreign, together], [nobody, nobody]);
+    assert!(few[2].abs_diff(few[1]) <= 2, "{few:?}");
+    // A listing that fails, here at the last scope's set, is not run again.
+    let damage = "UPDATE scope_term SET operator='set',set_values=x'' WHERE scope_id='other-19'";
+    assert_eq!(fixture.registry().execute(damage, []), Ok(1));
+    let [alone, together] = [requests[1], requests[3]].map(steps);
+    assert!(together - alone < nobody, "{alone}, {together}");
 }
 
 /// Where two walks of one id would each stop, the first of them decides the

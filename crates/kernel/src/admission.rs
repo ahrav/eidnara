@@ -5583,6 +5583,58 @@ fn approval_validity<'a>(
 }
 // policy-digest:serving-end
 
+/// The scopes that can match one scope term, listed once for the lookups of a request; see
+/// [`crate::Envelope::scopes_that_can_match`].
+#[derive(Debug)]
+pub struct ScopeList(Option<MatchingScopes>);
+
+/// [`crate::envelope::UNDER_SCOPE_SQL`] for the scopes of the list bound as `?1`: at most one seek for each.
+const UNDER_LISTED_SCOPES_SQL: [&str; 2] = [
+    "SELECT 1 FROM json_each(?1) s CROSS JOIN decisions d INDEXED BY idx_decisions_scope_fk
+      WHERE d.scope_id=s.value AND d.rowid=?2 LIMIT 1",
+    "SELECT 1 FROM json_each(?1) s CROSS JOIN observations b INDEXED BY idx_observations_scope_fk
+      WHERE b.scope_id=s.value AND b.rowid=?2 LIMIT 1",
+];
+
+impl crate::Envelope<'_> {
+    /// The scopes whose term can match `scope`, by a pass over the terms of the scopes the store holds: candidates,
+    /// since the list keeps a redacted term and one whose operator it does not evaluate, and reads no term on
+    /// another dimension. A scope with no term on the dimension is left out. The answer holds no list where more
+    /// than `MOST_KEPT_SCOPES` scopes can match, where the listing fails with a plain SQL error (a stored set it
+    /// cannot evaluate), and where the list passes SQLite's length limit for a value.
+    pub fn scopes_that_can_match(
+        &self,
+        scope: ScopeTermFilter<'_>,
+    ) -> Result<ScopeList, KernelError> {
+        match matching_scopes(self.tx, scope) {
+            Ok(scopes) => Ok(ScopeList(scopes)),
+            Err(rusqlite::Error::SqliteFailure(failure, _))
+                if failure.extended_code == rusqlite::ffi::SQLITE_ERROR =>
+            {
+                Ok(ScopeList(None))
+            }
+            Err(error) => Err(map_sqlite(error)),
+        }
+    }
+
+    /// [`Self::scope_holds_object`] for the scopes of `scopes`, with at most one seek in each table for each of them:
+    /// where the engine numbered the rows, an id that a scope outside the list holds and an id nobody wrote run the
+    /// same seeks, but for finding the held id's own index entry. `scopes` is a list this snapshot answered: a
+    /// scope written since is not sought. `None` where it holds no list. `Some(true)` says a candidate holds the
+    /// id, and the scope of its row is the caller's to test.
+    pub fn listed_scopes_hold_object(
+        &self,
+        scopes: &ScopeList,
+        object_id: &str,
+    ) -> Result<Option<bool>, KernelError> {
+        let Some(listed) = &scopes.0 else {
+            return Ok(None);
+        };
+        crate::envelope::sought_under(self.tx, &UNDER_LISTED_SCOPES_SQL, listed, object_id)
+            .map(Some)
+    }
+}
+
 /// Fail-stop guard for the positional reads in `decided_row`: every offset
 /// constant must name the alias it was written against. Runs in release
 /// builds too — the columns adjacent to each offset are all TEXT, so a
@@ -5944,6 +5996,24 @@ const _: () = {
     assert!((Sensitivity::Normal as u8) < (Sensitivity::Sensitive as u8));
     assert!((Sensitivity::Sensitive as u8) < (Sensitivity::Secret as u8));
 };
+
+// `FromStr` for each `string_enum` through its `TryFrom<&str>`, placed here so cited lines above keep their numbers.
+macro_rules! string_enum_from_str {
+    ($($name:ident),+ $(,)?) => {$(
+        impl std::str::FromStr for $name {
+            type Err = KernelError;
+
+            fn from_str(value: &str) -> Result<Self, Self::Err> {
+                Self::try_from(value)
+            }
+        }
+    )+};
+}
+
+string_enum_from_str! {
+    Maturity, SourceClass, TaintClass, Disposition, EventKind,
+    VisibilityRow, Surface, SurfaceVisibility, Outcome,
+}
 
 #[cfg(test)]
 mod tests {
@@ -8385,6 +8455,137 @@ mod tests {
             walked.statement - walked_alone.statement,
             beside.statement
         );
+    }
+
+    /// A decision and an observation of each of the scopes `scope-one` and `scope-two`: `own` and `observed-own`,
+    /// and `foreign` and `observed-foreign`. Each foreign row has the row id of the own row of the other table.
+    fn store_of_two_scopes() -> (tempfile::TempDir, KernelStore) {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        store
+            .commit(scoped_chunk_intent("rows"), |envelope| {
+                insert_project_scopes(envelope)?;
+                insert_scoped_decision(envelope, "own", "one")?;
+                insert_scoped_decision(envelope, "foreign", "two")?;
+                insert_scoped_observation(envelope, "foreign", "two")?;
+                insert_scoped_observation(envelope, "own", "one")?;
+                Ok(String::new())
+            })
+            .unwrap();
+        (directory, store)
+    }
+
+    /// A row another writer numbered -1 makes no unwritten id read as held under its scope.
+    #[test]
+    fn a_row_numbered_minus_one_holds_no_unwritten_id() {
+        let (directory, store) = store_of_two_scopes();
+        let writer = rusqlite::Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+        let numbered = "UPDATE decisions SET rowid=-1 WHERE scope_id='scope-one';
+                        UPDATE observations SET rowid=-1 WHERE scope_id='scope-one'";
+        writer.execute_batch(numbered).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let seek = |id: &str, listed: bool| {
+            let read = |p: &mut crate::Preview<'_>| match listed {
+                false => p.scope_holds_object("scope-one", id).map(Some),
+                true => p.listed_scopes_hold_object(&p.scopes_that_can_match(PROJECT_ONE)?, id),
+            };
+            store.preview(deadline, read).unwrap().1
+        };
+        for listed in [false, true] {
+            let held = ["nobody", "own", "observed-own"].map(|id| seek(id, listed));
+            assert_eq!(held, [Some(false), Some(true), Some(true)]);
+        }
+    }
+
+    /// Each statement of the seeks by which a scope or a list of scopes holds an object reads an index alone:
+    /// the steps are the engine's words for a search that opens no table. A lookup that learns the scope from
+    /// the row, as `WHERE object_id=?1 AND scope_id=?2` does, fails here: its step names no covering index.
+    #[test]
+    fn the_seeks_of_a_held_object_open_no_table() {
+        use crate::envelope::{ROW_ID_SQL, UNDER_SCOPE_SQL};
+        let (_directory, store) = store_of_two_scopes();
+        let plan = |sql: &str, params: &[&dyn rusqlite::ToSql]| {
+            store
+                .read_snapshot(store.tip().unwrap(), |tx, _| {
+                    let mut statement = tx.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+                    let steps = statement.query_map(params, |row| row.get::<_, String>(3));
+                    Ok(steps.unwrap().map(Result::unwrap).collect::<Vec<_>>())
+                })
+                .unwrap()
+                .1
+        };
+        for (index, (table, alias)) in [("decisions", "d"), ("observations", "b")]
+            .into_iter()
+            .enumerate()
+        {
+            let under = |name: &str| {
+                format!(
+                    "SEARCH {name} USING COVERING INDEX idx_{table}_scope_fk (scope_id=? AND rowid=?)"
+                )
+            };
+            assert_eq!(
+                plan(ROW_ID_SQL[index], &[&"own"]),
+                [format!(
+                    "SEARCH {table} USING COVERING INDEX sqlite_autoindex_{table}_2 (object_id=?)"
+                )]
+            );
+            assert_eq!(
+                plan(UNDER_SCOPE_SQL[index], &[&"scope-one", &1_i64]),
+                [under(table)]
+            );
+            let listed = plan(
+                UNDER_LISTED_SCOPES_SQL[index],
+                &[&r#"["scope-one"]"#, &1_i64],
+            );
+            assert_eq!(listed.len(), 2, "{listed:?}");
+            assert!(listed[0].starts_with("SCAN s VIRTUAL TABLE"), "{listed:?}");
+            assert_eq!(listed[1], under(alias));
+        }
+    }
+
+    const PROJECT_ONE: ScopeTermFilter<'static> = ScopeTermFilter {
+        dimension: Dimension::Project,
+        value: "one",
+    };
+
+    /// A key another scope holds and a key nobody wrote run the same seeks, under the project's own scope and
+    /// under the listed scopes: by a count of the engine's steps they differ by at most the one step onto the held
+    /// key's own index entry. A lookup that reads the row of a held key, or that leaves the second seek out for an
+    /// id that names no row, differs by more.
+    #[test]
+    fn a_key_another_scope_holds_runs_the_seeks_of_a_key_nobody_wrote() {
+        let (_directory, store) = store_of_two_scopes();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let read = |preview: &mut crate::Preview<'_>| {
+            let scopes = preview.scopes_that_can_match(PROJECT_ONE)?;
+            for listed in [false, true] {
+                let seek = |object: &str| match listed {
+                    false => preview.scope_holds_object("scope-one", object).unwrap(),
+                    true => preview
+                        .listed_scopes_hold_object(&scopes, object)
+                        .unwrap()
+                        .unwrap(),
+                };
+                // The first run of each seek prepares its statements.
+                let counted = |object: &str| {
+                    seek(object);
+                    preview.sqlite_steps_for_test(|_| Ok(seek(object))).unwrap()
+                };
+                assert!(counted("own").1 && counted("observed-own").1);
+                let (unwritten, held) = counted("nobody");
+                assert!(!held);
+                for foreign in ["foreign", "observed-foreign"] {
+                    let (steps, held) = counted(foreign);
+                    assert!(!held, "{foreign}");
+                    assert!(
+                        steps.abs_diff(unwritten) <= 1,
+                        "{foreign} took {steps} steps beside {unwritten}, listed {listed}"
+                    );
+                }
+            }
+            Ok(())
+        };
+        store.preview(deadline, read).unwrap();
     }
 
     /// VM steps of the page statement for one chunk read by the commits of the project `one`, continued from the

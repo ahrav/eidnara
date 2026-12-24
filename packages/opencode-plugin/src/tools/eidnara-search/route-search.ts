@@ -13,11 +13,11 @@ import {
     unavailable,
 } from "../../shared/kernel-client";
 import { antiMemoryExpired } from "../../shared/kernel-client/anti-memory";
+import { parseObjectIdQuery } from "./bounds";
 import {
     antiMemoryPayloadOfRow,
     type KernelMemorySearchResult,
     memoryResultFromRow,
-    parseObjectIdQuery,
     readObjectRowsChunked,
     resolveContests,
 } from "./kernel-memory-search";

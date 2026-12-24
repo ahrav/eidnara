@@ -10,7 +10,7 @@ import { type AgentBlockKind, pruneInvalidAgentFields } from "../lib/agent-confi
 import { writeFileAtomic } from "../lib/atomic-write";
 import { projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
 import { assertJsoncConfigsParseable, readJsoncConfigForUpdate } from "../lib/jsonc-config";
-import { pickModel } from "../lib/model-picker";
+import { pickModel, pickSummarizerModel } from "../lib/model-picker";
 import { getPiAgentDir, getPiUserExtensionsPath, getSharedUserConfigPath } from "../lib/paths";
 import {
     detectPiBinary,
@@ -80,7 +80,6 @@ export function writeEidnaraConfig(
     configPath: string,
     options: {
         history_summarizerModel: string;
-        history_summarizerThinkingLevel?: string;
         context_researcherEnabled: boolean;
         context_researcherModel?: string;
         context_researcherThinkingLevel?: string;
@@ -105,20 +104,22 @@ export function writeEidnaraConfig(
     // parsed object; a spread copy would drop them from the rewritten file.
     const history_summarizer = isRecord(config.history_summarizer) ? config.history_summarizer : {};
     history_summarizer.model = piModelRefToCanonical(options.history_summarizerModel);
-    history_summarizer.thinking_level = options.history_summarizerThinkingLevel;
+    delete history_summarizer.thinking_level;
+    // The module chain would shadow the picked model and the regular fallbacks.
+    delete history_summarizer.module_model;
+    delete history_summarizer.module_fallback_models;
     delete history_summarizer.disable;
     delete history_summarizer.enabled;
     reportInvalid("history_summarizer", compactObject(history_summarizer));
     config.history_summarizer = history_summarizer;
 
     const context_researcher = isRecord(config.context_researcher) ? config.context_researcher : {};
-    context_researcher.model =
-        options.context_researcherEnabled && options.context_researcherModel
+    if (options.context_researcherEnabled) {
+        context_researcher.model = options.context_researcherModel
             ? piModelRefToCanonical(options.context_researcherModel)
             : undefined;
-    context_researcher.thinking_level = options.context_researcherEnabled
-        ? options.context_researcherThinkingLevel
-        : undefined;
+        context_researcher.thinking_level = options.context_researcherThinkingLevel;
+    }
     context_researcher.disable = options.context_researcherEnabled ? undefined : true;
     context_researcher.enabled = undefined;
     reportInvalid("context-researcher", compactObject(context_researcher));
@@ -133,7 +134,6 @@ export function writeEidnaraConfig(
  */
 async function pickCopilotThinkingLevel(
     prompts: PromptIO,
-    role: "history_summarizer" | "context-researcher",
     model: string,
 ): Promise<string | undefined> {
     if (!model.startsWith("github-copilot/")) return undefined;
@@ -141,7 +141,7 @@ async function pickCopilotThinkingLevel(
         `GitHub Copilot reasoning models require an explicit thinking level.\n` +
             `Without it, Copilot injects "minimal" as a default — which it then rejects with a 400 error.`,
     );
-    return prompts.selectOne(`Select thinking level for ${role}`, [
+    return prompts.selectOne("Select thinking level for context-researcher", [
         {
             label: "medium — good quality, moderate cost (Recommended)",
             value: "medium",
@@ -250,12 +250,8 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         prompts.log.warn("Skipped Pi package registration.");
     }
 
-    const history_summarizerModel = await pickModel(prompts, allModels, "history_summarizer");
-    const history_summarizerThinkingLevel = await pickCopilotThinkingLevel(
-        prompts,
-        "history_summarizer",
-        history_summarizerModel,
-    );
+    const history_summarizerModel = await pickSummarizerModel(prompts, allModels);
+    if (history_summarizerModel === undefined) return 1;
 
     const context_researcherEnabled = await prompts.confirm(
         "Enable context_researcher for /eidnara-aug?",
@@ -265,7 +261,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         ? await pickModel(prompts, allModels, "context-researcher")
         : undefined;
     const context_researcherThinkingLevel = context_researcherModel
-        ? await pickCopilotThinkingLevel(prompts, "context-researcher", context_researcherModel)
+        ? await pickCopilotThinkingLevel(prompts, context_researcherModel)
         : undefined;
 
     const eidnara = readEidnaraModes(configPath, { summarizerModel: history_summarizerModel });
@@ -294,7 +290,6 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
             }
             writeEidnaraConfig(configPath, {
                 history_summarizerModel,
-                history_summarizerThinkingLevel,
                 context_researcherEnabled,
                 context_researcherModel,
                 context_researcherThinkingLevel,
@@ -333,7 +328,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     const summary = [
         `Pi plugin: ${configureHost ? settingsPath : "skipped"}`,
         `Eidnara config: ${configPath}`,
-        `HistorySummarizer: ${history_summarizerModel}${thinkingSuffix(history_summarizerThinkingLevel)}`,
+        `HistorySummarizer: ${history_summarizerModel}`,
         context_researcherEnabled
             ? `ContextResearcher: ${context_researcherModel}${thinkingSuffix(context_researcherThinkingLevel)}`
             : "ContextResearcher: disabled",
