@@ -17,6 +17,7 @@ import {
 import {
     detectHarnessRuntimeSources,
     ensurePiInstall,
+    piClosureEntrypoint,
     writeHarnessRuntime,
 } from "../bedrock-peer/harness-runtime";
 import { type SpawnedOpencode, spawnOpencode } from "../opencode-runner/spawn";
@@ -311,6 +312,24 @@ export function inheritedHarnessEnv(source: NodeJS.ProcessEnv): Record<string, s
 /** Pi's stdout carried a line outside the RPC protocol, so the arm's result channel is corrupt. */
 class RpcOutputError extends Error {}
 
+export function piArmLaunch(
+    spec: Pick<ArmSpec, "eidnara">,
+    piInstall: string,
+): { args: string[]; switches: Record<string, string> } {
+    const args = [
+        piClosureEntrypoint(piInstall),
+        "--mode",
+        "rpc",
+        "--no-extensions",
+        "--no-skills",
+        "--no-prompt-templates",
+        "--no-themes",
+    ];
+    if (spec.eidnara) args.push("--extension", PI_PLUGIN_ROOT);
+    args.push("--model", MODEL_REF);
+    return { args, switches: { NODE_DISABLE_COMPILE_CACHE: "1", JITI_FS_CACHE: "false" } };
+}
+
 export class PiArm extends Arm {
     private rpc: PiRpcProcess | null = null;
     private sid: string | null = null;
@@ -375,18 +394,7 @@ export class PiArm extends Arm {
 
     async openSession(_index: number): Promise<void> {
         this.writeConfigs();
-        const cli = join(ensurePiCli(), "node_modules/@earendil-works/pi-coding-agent/dist/cli.js");
-        const args = [
-            cli,
-            "--mode",
-            "rpc",
-            "--no-extensions",
-            "--no-skills",
-            "--no-prompt-templates",
-            "--no-themes",
-        ];
-        if (this.spec.eidnara) args.push("--extension", PI_PLUGIN_ROOT);
-        args.push("--model", MODEL_REF);
+        const { args, switches } = piArmLaunch(this.spec, ensurePiInstall());
         const env = inheritedHarnessEnv(process.env);
         Object.assign(env, DUMMY_AWS, {
             HOME: join(this.ctx.root, "home"),
@@ -397,6 +405,7 @@ export class PiArm extends Arm {
             EIDNARA_LOG_PATH: join(this.ctx.root, "eidnara.log"),
             PI_OFFLINE: "1",
             PI_SKIP_VERSION_CHECK: "1",
+            ...switches,
         });
         env.PATH = sandboxPath(this.spec);
         const node = join(nodeRoot(), "bin/node");
@@ -510,10 +519,6 @@ export class PiArm extends Arm {
     stderrTail(): string {
         return (this.rpc?.getStderr() ?? "").slice(-4000);
     }
-}
-
-function ensurePiCli(): string {
-    return ensurePiInstall();
 }
 
 interface OpencodePromptResponse {

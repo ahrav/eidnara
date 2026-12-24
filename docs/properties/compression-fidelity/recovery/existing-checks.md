@@ -29,11 +29,11 @@ exactness witness rather than duplicating source retention or receipt tests.
 | Location | Semantics and assertion/message | Relevant record | Status |
 | --- | --- | --- | --- |
 | [harness_sources.rs:442-728](../../../../crates/daemon/tests/harness_sources.rs#L442) | `adapters_bind_native_identity_exactly_and_refuse_missing_identity` checks adapter results and refusal variants for native records. | cf-native-reopen-bytes, cf-exact-source-binding | unaudited |
-| [harness_sources.rs:1283-1310](../../../../crates/daemon/tests/harness_sources.rs#L1283) | Three equal-text native inputs produce distinct occurrence IDs; message: `equal bytes, three native occurrences`. | cf-exact-source-binding | unaudited |
-| [harness_sources.rs:1313-1335](../../../../crates/daemon/tests/harness_sources.rs#L1313) | Replay keeps receipt/occurrence and tip; changed bytes at the same identity/revision yield `IdentityReused`. These are publication checks, not source-selection credit. | cf-exact-source-binding | unaudited |
-| [harness_sources.rs:1359-1417](../../../../crates/daemon/tests/harness_sources.rs#L1359) | Newer revision replaces its predecessor; stale publication is refused and its retained evidence is retired. Repeated stale publication checks `EvidenceMissing`. | cf-exact-source-binding, cf-unavailable-evidence-no-credit | unaudited |
-| [harness_sources.rs:1419-1447](../../../../crates/daemon/tests/harness_sources.rs#L1419) | Checks exact tool output and a retained empty message, then cleanly reopens and compares inventory; messages include `the tool bytes are exact` and `reopen preserves every byte and identity`. | cf-native-reopen-bytes | unaudited |
-| [harness_sources.rs:1459-1483](../../../../crates/daemon/tests/harness_sources.rs#L1459) | A synthetic credential-shaped output yields `ExactBytesRewritten`, no inventory, and unchanged tip; formatted error/unit output must not contain the secret. | cf-unavailable-evidence-no-credit | unaudited |
+| [harness_sources.rs:1572-1599](../../../../crates/daemon/tests/harness_sources.rs#L1572) | Three equal-text native inputs produce distinct occurrence IDs; message: `equal bytes, three native occurrences`. | cf-exact-source-binding | unaudited |
+| [harness_sources.rs:1602-1624](../../../../crates/daemon/tests/harness_sources.rs#L1602) | Replay keeps receipt/occurrence and tip; changed bytes at the same identity/revision yield `IdentityReused`. These are publication checks, not source-selection credit. | cf-exact-source-binding | unaudited |
+| [harness_sources.rs:1648-1706](../../../../crates/daemon/tests/harness_sources.rs#L1648) | Newer revision replaces its predecessor; stale publication is refused and its retained evidence is retired. Repeated stale publication checks `EvidenceMissing`. | cf-exact-source-binding, cf-unavailable-evidence-no-credit | unaudited |
+| [harness_sources.rs:1708-1736](../../../../crates/daemon/tests/harness_sources.rs#L1708) | Checks exact tool output and a retained empty message, then cleanly reopens and compares inventory; messages include `the tool bytes are exact` and `reopen preserves every byte and identity`. | cf-native-reopen-bytes | unaudited |
+| [harness_sources.rs:1748-1772](../../../../crates/daemon/tests/harness_sources.rs#L1748) | A synthetic credential-shaped output yields `ExactBytesRewritten`, no inventory, and unchanged tip; formatted error/unit output must not contain the secret. | cf-unavailable-evidence-no-credit | unaudited |
 
 The inventory helper at
 [lines 731-744](../../../../crates/daemon/tests/harness_sources.rs#L731)
@@ -101,7 +101,7 @@ predicate over these registry inputs, not automatic product reporting.
 | [source_export.rs:372-403](../../../../crates/kernel/src/source_export.rs#L372) | Runtime materialization checks verified bytes, byte length, UTF-8 span, and selected payload identity. | unaudited |
 | [execute.ts:37-91,128-187](../../../../packages/opencode-plugin/src/tools/eidnara-search/execute.ts#L37) | Memory-only source validation, query checks, project binding, and explicit empty-source behavior bound the allowed search request. | unaudited |
 | [execute.ts:297-319](../../../../packages/opencode-plugin/src/tools/eidnara-search/execute.ts#L297) | Nonavailable states, the narrow fallback, and truncation/unresolved-ID notes remain distinct. | unaudited |
-| [Pi index.ts:89,367-370](../../../../packages/pi-plugin/src/index.ts#L367) | Transform availability, now `true`, combines with the requested setting to decide whether compaction is off. | unaudited |
+| [Pi index.ts:89,367-370](../../../../packages/pi-plugin/src/index.ts#L376) | Transform availability, now `true`, combines with the requested setting to decide whether compaction is off. | unaudited |
 
 No production assertion that measures compression fidelity or grants exact
 consumer-recovery credit was found in these boundaries. Representation and

@@ -34,6 +34,7 @@ import {
     loadToastDurationMs,
     type StatusDetail,
 } from "./data/session-rpc";
+import { ResultDialog } from "./result-dialog";
 import {
     createSidebarContentSlot,
     kickRecompProgressRefresh,
@@ -895,7 +896,7 @@ async function showStatusDialog(
 function showResultDialog(api: TuiPluginApi, title: string, message: string): Promise<boolean> {
     return new Promise((resolve) => {
         api.ui.dialog.replace(
-            () => <api.ui.DialogAlert title={title} message={message} onConfirm={() => {}} />,
+            () => <ResultDialog api={api} title={title} message={message} />,
             () => resolve(true),
         );
     });
