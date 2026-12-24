@@ -65,6 +65,8 @@ const BEHAVIOR_ENV: &str = "EIDNARA_FIXTURE_BEHAVIOR";
 const RETRY_PAUSE_MS_ENV: &str = "EIDNARA_FIXTURE_RETRY_PAUSE_MS";
 const RETRY_ANNOUNCE_MS_ENV: &str = "EIDNARA_FIXTURE_RETRY_ANNOUNCE_MS";
 const SECRET_ENV: &str = "EIDNARA_FIXTURE_SECRET";
+/// The error text with which the fixture answers a request that carries a temperature.
+const REFUSAL_ENV: &str = "EIDNARA_FIXTURE_REFUSAL";
 const SABOTAGE_ENV: &str = "EIDNARA_FIXTURE_SABOTAGE_CLEANUP";
 const SABOTAGE_RECORD_ENV: &str = "EIDNARA_FIXTURE_SABOTAGE_RECORD";
 const GROUP_PID_ENV: &str = "EIDNARA_FIXTURE_GROUP_PID";
@@ -173,6 +175,14 @@ fn main() {
         (
             "pi_rejected_temperature_retries_without_temperature",
             pi_rejected_temperature_retries_without_temperature,
+        ),
+        (
+            "pi_error_that_only_names_the_temperature_ends_after_one_retry",
+            pi_error_that_only_names_the_temperature_ends_after_one_retry,
+        ),
+        (
+            "pi_other_errors_get_no_request_without_the_temperature",
+            pi_other_errors_get_no_request_without_the_temperature,
         ),
         (
             "pi_remembered_alias_refusal_keeps_temperature_for_canonical_provider",
@@ -700,12 +710,22 @@ mod fixture {
         std::process::exit(0);
     }
 
-    /// The provider refuses any request that carries a temperature and answers one without it.
-    fn temperature_rejected(out: PathBuf) -> ! {
+    /// The provider answers a request that carries a temperature with the error text of `REFUSAL_ENV`, and one without
+    /// it with an answer, or, for `always`, with the same error. Each attempt appends the temperature that it was sent
+    /// to `temperature-attempts`.
+    fn temperature_rejected(out: PathBuf, always: bool) -> ! {
+        let refusal = std::env::var(REFUSAL_ENV).expect("refusal text");
+        let temperature = std::env::var(MODEL_EXECUTION_TEMPERATURE_ENV).ok();
+        let mut attempts = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(out.join("temperature-attempts"))
+            .expect("open temperature attempts");
+        writeln!(attempts, "{}", temperature.as_deref().unwrap_or("absent"))
+            .expect("append temperature attempt");
         let session = serde_json::json!({"type": "session", "id": "s", "version": "1", "timestamp": 1, "cwd": "/"});
-        let end = if std::env::var_os("EIDNARA_MODEL_EXECUTION_TEMPERATURE").is_some() {
-            fs::write(out.join("temperature-attempted"), b"1").expect("write temperature marker");
-            serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "error", "errorMessage": "The model returned the following errors: `temperature` is deprecated for this model.", "content": []}})
+        let end = if always || temperature.is_some() {
+            serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "error", "errorMessage": refusal, "content": []}})
         } else {
             serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "stop", "content": [{"type": "text", "text": "native decoding answer"}]}})
         };
@@ -924,8 +944,11 @@ mod fixture {
             Ok("alias_auth_retry_lingering") => {
                 alias_auth_retry_lingering(out.expect("alias fixture needs an out dir"));
             }
-            Ok("temperature_rejected") => {
-                temperature_rejected(out.expect("temperature fixture needs an out dir"));
+            Ok(behavior @ ("temperature_rejected" | "temperature_always_rejected")) => {
+                temperature_rejected(
+                    out.expect("temperature fixture needs an out dir"),
+                    behavior == "temperature_always_rejected",
+                );
             }
             Ok("alias_refuses_temperature") => {
                 alias_refuses_temperature(out.expect("alias temperature fixture needs an out dir"));
@@ -3694,58 +3717,127 @@ fn pi_google_credential_failure_runs_once_as_google() {
     }
 }
 
-/// A provider that refuses the temperature for the model gets the request once more without it.
-fn pi_rejected_temperature_retries_without_temperature() {
-    let setup = RunSetup::new();
-    let backend = pi_backend(
-        &setup,
-        &[(BEHAVIOR_ENV, "temperature_rejected")],
+/// What providers answer to a temperature: Bedrock for a Claude model without and with thinking, Bedrock for its GPT and
+/// Grok models, and a wording that nobody has seen.
+const TEMPERATURE_REFUSALS: [&str; 4] = [
+    "The model returned the following errors: `temperature` is deprecated for this model.",
+    "The model returned the following errors: `temperature` may only be set to 1 when thinking is enabled or in adaptive mode. Please consult our documentation at https://platform.claude.com/docs/en/build-with-claude/extended-thinking",
+    "This model doesn't support the temperature field. Remove temperature and try again.",
+    "Sampling is fixed here: leave Temperature alone",
+];
+
+fn temperature_backend(setup: &RunSetup, behavior: &str, refusal: &str) -> PiBackend {
+    pi_backend(
+        setup,
+        &[(BEHAVIOR_ENV, behavior), (REFUSAL_ENV, refusal)],
         Vec::new(),
         None,
-    );
-    let (terminal, events) = execute(
-        &backend,
-        request(setup.project.path(), Harness::Pi, "anthropic/m", None),
-    );
-    assert!(
-        matches!(terminal, BackendTerminal::Completed { .. }),
-        "{terminal:?}"
-    );
-    assert!(events.iter().any(
-        |event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "native decoding answer")
-    ));
-    assert!(setup.out.path().join("temperature-attempted").exists());
+    )
 }
 
-/// After a temperature refusal, later requests to that model ref run with native decoding; each distinct model ref first receives the requested temperature.
-fn pi_remembered_temperature_refusal_skips_the_refused_attempt() {
-    let setup = RunSetup::new();
-    let backend = pi_backend(
-        &setup,
-        &[(BEHAVIOR_ENV, "temperature_rejected")],
-        Vec::new(),
-        None,
-    );
-    let marker = setup.out.path().join("temperature-attempted");
-    for (model, refused_attempt) in [
-        ("anthropic/m", true),
-        ("anthropic/m", false),
-        ("anthropic/other", true),
-        ("anthropic/other", false),
-    ] {
-        let _ = fs::remove_file(&marker);
+/// The temperature of each attempt since the last look, `absent` for one that carried none.
+fn take_temperature_attempts(setup: &RunSetup) -> Vec<String> {
+    let path = setup.out.path().join("temperature-attempts");
+    let attempts = fs::read_to_string(&path).expect("temperature attempts");
+    fs::remove_file(&path).expect("clear temperature attempts");
+    attempts.lines().map(ToOwned::to_owned).collect()
+}
+
+/// A provider that refuses the temperature, in any wording, gets the request once more without it.
+fn pi_rejected_temperature_retries_without_temperature() {
+    for refusal in TEMPERATURE_REFUSALS {
+        let setup = RunSetup::new();
+        let backend = temperature_backend(&setup, "temperature_rejected", refusal);
         let (terminal, events) = execute(
             &backend,
-            request(setup.project.path(), Harness::Pi, model, None),
+            request(setup.project.path(), Harness::Pi, "anthropic/m", None),
         );
         assert!(
             matches!(terminal, BackendTerminal::Completed { .. }),
-            "{model}: {terminal:?}"
+            "{refusal}: {terminal:?}"
         );
         assert!(events.iter().any(
             |event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "native decoding answer")
         ));
-        assert_eq!(marker.exists(), refused_attempt, "{model}");
+        assert_eq!(
+            take_temperature_attempts(&setup),
+            ["0.25", "absent"],
+            "{refusal}"
+        );
+    }
+}
+
+/// An error that names the temperature for another cause costs one request more, and then ends the call as itself.
+fn pi_error_that_only_names_the_temperature_ends_after_one_retry() {
+    let setup = RunSetup::new();
+    let backend = temperature_backend(
+        &setup,
+        "temperature_always_rejected",
+        "no model of this account has a temperature",
+    );
+    for attempts in [&["0.25", "absent"][..], &["absent"][..]] {
+        let (terminal, _) = execute(
+            &backend,
+            request(setup.project.path(), Harness::Pi, "anthropic/m", None),
+        );
+        let error = failed(&terminal);
+        assert_eq!(error.class, ErrorClass::Permanent);
+        assert_eq!(error.message, "pi assistant stopped with reason \"error\"");
+        assert_eq!(take_temperature_attempts(&setup), attempts);
+    }
+}
+
+/// An error that names another field alone, and one that keeps a class of its own, end the call at its first request.
+fn pi_other_errors_get_no_request_without_the_temperature() {
+    for (text, class) in [
+        (
+            "`top_p` may only be set to 1 when thinking is enabled",
+            ErrorClass::Permanent,
+        ),
+        (
+            "Rate limit exceeded for requests with a temperature, try again later",
+            ErrorClass::Transient,
+        ),
+    ] {
+        let setup = RunSetup::new();
+        let backend = temperature_backend(&setup, "temperature_rejected", text);
+        let (terminal, _) = execute(
+            &backend,
+            request(setup.project.path(), Harness::Pi, "anthropic/m", None),
+        );
+        assert_eq!(failed(&terminal).class, class, "{text}");
+        assert_eq!(take_temperature_attempts(&setup), ["0.25"], "{text}");
+    }
+}
+
+/// After a temperature refusal, later requests to that model ref run with native decoding; each distinct model ref first receives the requested temperature.
+fn pi_remembered_temperature_refusal_skips_the_refused_attempt() {
+    for refusal in TEMPERATURE_REFUSALS {
+        let setup = RunSetup::new();
+        let backend = temperature_backend(&setup, "temperature_rejected", refusal);
+        for (model, attempts) in [
+            ("anthropic/m", &["0.25", "absent"][..]),
+            ("anthropic/m", &["absent"][..]),
+            ("anthropic/other", &["0.25", "absent"][..]),
+            ("anthropic/other", &["absent"][..]),
+        ] {
+            let (terminal, events) = execute(
+                &backend,
+                request(setup.project.path(), Harness::Pi, model, None),
+            );
+            assert!(
+                matches!(terminal, BackendTerminal::Completed { .. }),
+                "{refusal}, {model}: {terminal:?}"
+            );
+            assert!(events.iter().any(
+                |event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "native decoding answer")
+            ));
+            assert_eq!(
+                take_temperature_attempts(&setup),
+                attempts,
+                "{refusal}, {model}"
+            );
+        }
     }
 }
 
