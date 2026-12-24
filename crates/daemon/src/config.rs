@@ -21,7 +21,7 @@
 //! excluded with a warning. An unresolved configuration keeps the last admitted tier documents,
 //! or a rejected tier's settings outside `history_summarizer` and `compaction` when none was
 //! admitted, and leaves folding to the host's native compaction. A rejected tier that reads
-//! `memory.enabled` as off keeps memory off in either case.
+//! `memory.enabled` as off keeps memory off in either case; a value that is no boolean is off.
 
 use std::fs;
 use std::io;
@@ -4889,7 +4889,15 @@ mod fold_authority_parity {
 
     #[test]
     fn a_first_load_rejection_keeps_the_tier_outside_the_authority_blocks() {
-        for (user_text, project_text) in [
+        let holds = |tier| {
+            format!(
+                "/memory/enabled in the rejected {tier} tier is not a literal true and still holds; memory is off"
+            )
+        };
+        let not_boolean = |tier| {
+            format!("/memory/enabled in the {tier} tier is not a literal boolean; memory is off")
+        };
+        for (user_text, project_text, warned) in [
             (
                 r#"{
                     "memory": { "enabled": false },
@@ -4898,6 +4906,7 @@ mod fold_authority_parity {
                     "history_summarizer": { "model": "a/b" }
                 }"#,
                 "{}",
+                vec![holds("user")],
             ),
             (
                 r#"{ "history_summarizer": { "model": "a/b" } }"#,
@@ -4906,6 +4915,26 @@ mod fold_authority_parity {
                     "execute_threshold_percentage": 80,
                     "history_summarizer": { "modle": "c/d" }
                 }"#,
+                vec![holds("project")],
+            ),
+            (
+                r#"{
+                    "memory": { "enabled": "false" },
+                    "execute_threshold_percentage": 80,
+                    "compaction": { "enabled": "false" },
+                    "history_summarizer": { "model": "a/b" }
+                }"#,
+                "{}",
+                vec![not_boolean("user"), holds("user")],
+            ),
+            (
+                r#"{ "history_summarizer": { "model": "a/b" } }"#,
+                r#"{
+                    "memory": { "enabled": "false" },
+                    "execute_threshold_percentage": 80,
+                    "history_summarizer": { "modle": "c/d" }
+                }"#,
+                vec![not_boolean("project"), holds("project")],
             ),
         ] {
             let home = tempfile::tempdir().unwrap();
@@ -4929,7 +4958,8 @@ mod fold_authority_parity {
             assert!(
                 warnings
                     .iter()
-                    .any(|warning| warning.starts_with("/memory/enabled in the rejected ")),
+                    .filter(|warning| warning.contains("/memory/enabled"))
+                    .eq(&warned),
                 "{warnings:?}"
             );
             assert_eq!(
@@ -5076,9 +5106,11 @@ mod memory_switch {
     const PROJECT_HOLDS: &str = "/memory/enabled in the rejected project tier is not a literal true and still holds; memory is off";
 
     const OFF: &str = r#"{ "memory": { "enabled": false } }"#;
+    const ON: &str = r#"{ "memory": { "enabled": true } }"#;
     const STRING: &str = r#"{ "memory": { "enabled": "false" } }"#;
     const NUMBER: &str = r#"{ "memory": { "enabled": 0 } }"#;
     const NULL: &str = r#"{ "memory": { "enabled": null } }"#;
+    const NO_OBJECT: &str = r#"{ "memory": false }"#;
     const OFF_REJECTED: &str =
         r#"{ "memory": { "enabled": false }, "compaction": { "modle": 1 } }"#;
 
@@ -5095,8 +5127,19 @@ mod memory_switch {
         let project = |text, on, admitted, warned| load(None, Some(text), on, admitted, warned);
         let rows: [(&str, &[Load]); 18] = [
             (
-                "a string in the user's tier",
-                &[user(STRING, false, true, &[USER_NOT_BOOLEAN])],
+                "a string in the user's tier, then a true in the project's",
+                &[
+                    user(STRING, false, true, &[USER_NOT_BOOLEAN]),
+                    project(
+                        ON,
+                        false,
+                        true,
+                        &[
+                            USER_NOT_BOOLEAN,
+                            "ignoring /memory/enabled from project tier; project tier may only turn it off",
+                        ],
+                    ),
+                ],
             ),
             (
                 "a number in the project's tier",
@@ -5123,23 +5166,27 @@ mod memory_switch {
                 )],
             ),
             (
-                "the user's false, then a string",
+                "the user's false, then a string, then false again, then null",
                 &[
                     user(OFF, false, true, &[]),
                     user(STRING, false, true, &[USER_NOT_BOOLEAN]),
+                    user(OFF, false, true, &[]),
+                    user(NULL, false, true, &[USER_NOT_BOOLEAN]),
                 ],
             ),
             (
-                "the project's false, then a number",
+                "the project's false, then a number, then false again, then a memory that is no object",
                 &[
                     project(OFF, false, true, &[]),
                     project(NUMBER, false, true, &[PROJECT_NOT_BOOLEAN]),
+                    project(OFF, false, true, &[]),
+                    project(NO_OBJECT, false, true, &[PROJECT_NOT_BOOLEAN]),
                 ],
             ),
             (
-                "a plain user file, then a rejected one that says false, then one that holds a string",
+                "a plain user file beside a project's true, then rejected ones that say false and hold a string, then both tiers rejected, cut short and plain",
                 &[
-                    user("{}", true, true, &[]),
+                    load(Some("{}"), Some(ON), true, true, &[]),
                     user(OFF_REJECTED, false, false, &[USER_HOLDS]),
                     user(
                         r#"{ "memory": { "enabled": "false" }, "compaction": { "modle": 1 } }"#,
@@ -5147,6 +5194,9 @@ mod memory_switch {
                         false,
                         &[USER_HOLDS],
                     ),
+                    project(OFF_REJECTED, false, false, &[USER_HOLDS, PROJECT_HOLDS]),
+                    load(Some("{"), Some("{"), true, false, &[]),
+                    load(Some("{}"), Some("{}"), true, true, &[]),
                 ],
             ),
             (
@@ -5179,12 +5229,7 @@ mod memory_switch {
             ),
             (
                 "a memory that is no object in the user's tier",
-                &[user(
-                    r#"{ "memory": false }"#,
-                    false,
-                    true,
-                    &[USER_NOT_BOOLEAN],
-                )],
+                &[user(NO_OBJECT, false, true, &[USER_NOT_BOOLEAN])],
             ),
             (
                 "a memory that is no object in the project's tier",
@@ -5223,12 +5268,7 @@ mod memory_switch {
             ),
             (
                 "a literal true in the user's tier",
-                &[user(
-                    r#"{ "memory": { "enabled": true } }"#,
-                    true,
-                    true,
-                    &[],
-                )],
+                &[user(ON, true, true, &[])],
             ),
             (
                 "the user's false, then a rejected file that says true",
