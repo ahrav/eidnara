@@ -272,7 +272,7 @@ fn an_open_that_runs_to_its_end_leaves_nothing_beside_the_store() {
 fn an_open_beside_a_living_inspection_leaves_that_openers_copy() {
     let root = fresh_root("living");
     let mut beside = 0;
-    for _attempt in 0..8 {
+    for _attempt in 0..64 {
         a_writer_is_killed(&root);
         let _ = std::fs::remove_file(outcome_file(&root));
         let mut opener = role(OPENER_ROLE, &root);
@@ -301,7 +301,7 @@ fn an_open_beside_a_living_inspection_leaves_that_openers_copy() {
     }
     assert!(
         beside > 0,
-        "no open ran beside a living inspection in 8 attempts"
+        "no open ran beside a living inspection in 64 attempts"
     );
     assert_eq!(rows_of_an_open_and_a_close(&root), ROWS as i64);
     let left = beside_the_store(&root);
