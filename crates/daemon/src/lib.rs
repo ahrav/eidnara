@@ -19273,15 +19273,19 @@ fn firing_trigger(
     }
 }
 
+/// Records a failed producer connect on the session's row. Each attempt refuses where no row stands, as `persist_history_summarizer_state` does: a delete that commits between an attempt's load and its commit answers a conflict, and the next load finds no row.
 fn record_history_summarizer_connect_failure(
     store: &MemoryStore,
     session_id: &str,
     failure_backoff_at_ms: i64,
     detail: &str,
     before_commit: &ConnectFailureCommitHook,
-) -> Result<(), MemoryStoreError> {
+) -> Result<(), history_summarizer::HistorySummarizerStateError> {
     for attempt in 0..2 {
         let loaded = store.load(session_id)?;
+        if loaded.row_version.is_none() {
+            return Err(history_summarizer::HistorySummarizerStateError::SessionRowMissing);
+        }
         let mut meta = loaded.meta.clone();
         if meta.history_summarizer.state == HistorySummarizerPhase::Idle {
             meta.history_summarizer.last_failure = Some(history_summarizer::bounded_detail(detail));
@@ -19306,7 +19310,7 @@ fn record_history_summarizer_connect_failure(
         match store.commit(session_id, loaded.row_version, &loaded.core, &meta) {
             Ok(_) => return Ok(()),
             Err(MemoryStoreError::CasConflict { .. }) if attempt == 0 => continue,
-            Err(error) => return Err(error),
+            Err(error) => return Err(error.into()),
         }
     }
     unreachable!("the connect-failure CAS loop returns from both attempts")
@@ -44079,6 +44083,7 @@ mod tests {
     fn an_idle_connect_failure_records_its_detail_cut_to_the_detail_bound() {
         let producer = Arc::new(ProducerState::default());
         let (_handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
+        seed_idle(&store);
         assert_eq!(
             store.load("ses").unwrap().meta.history_summarizer.state,
             HistorySummarizerPhase::Idle
@@ -44096,6 +44101,28 @@ mod tests {
         );
         assert_eq!(state.failure_backoff_at_ms, Some(5));
         assert_eq!(state.counters.connect_failed, 1);
+    }
+
+    #[test]
+    fn a_connect_failure_whose_row_is_deleted_ahead_of_its_commit_writes_no_state_back() {
+        let producer = Arc::new(ProducerState::default());
+        let (_handler, store, _dir, project) = handler_with_store(producer, default_test_config());
+        seed_idle(&store);
+        let deleting = Arc::clone(&store);
+        let hook: ConnectFailureCommitHook = Arc::new(Mutex::new(Some(Box::new(move || {
+            deleting
+                .delete_session("ses", project.to_str().unwrap())
+                .unwrap();
+        }))));
+        let refused = record_history_summarizer_connect_failure(&store, "ses", 5, "detail", &hook);
+        assert!(
+            matches!(
+                refused,
+                Err(history_summarizer::HistorySummarizerStateError::SessionRowMissing)
+            ),
+            "{refused:?}"
+        );
+        assert_eq!(session_rows(&store), []);
     }
 
     #[test]
@@ -45885,6 +45912,165 @@ mod tests {
                 .unwrap()
                 .is_some()
         );
+    }
+
+    /// The tables with a `session_id` column that hold rows of `ses`, each with its count.
+    fn session_rows(store: &MemoryStore) -> Vec<(String, i64)> {
+        store
+            .with_conn_for_test(|conn| {
+                let tables = conn
+                    .prepare(
+                        "SELECT m.name FROM sqlite_master m WHERE m.type = 'table' AND EXISTS(
+                           SELECT 1 FROM pragma_table_info(m.name) WHERE name = 'session_id')
+                         ORDER BY m.name",
+                    )?
+                    .query_map([], |row| row.get::<_, String>(0))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                let mut held = Vec::new();
+                for table in tables {
+                    let rows = conn.query_row(
+                        &format!("SELECT COUNT(*) FROM \"{table}\" WHERE session_id = 'ses'"),
+                        [],
+                        |row| row.get(0),
+                    )?;
+                    if rows > 0 {
+                        held.push((table, rows));
+                    }
+                }
+                Ok(held)
+            })
+            .unwrap()
+    }
+
+    /// The call of a firing that waits while `session.delete` commits.
+    enum HeldCall {
+        Connect,
+        Output,
+    }
+
+    /// Ends a firing between the commit of its session's delete and the delete's request to stop, and asserts that the deleted session holds no row. `script` sets how the held call ends. The delete takes `capture_memo` behind its commit and ahead of that request, so holding the lock keeps it in between for as long as the firing runs.
+    async fn a_firing_that_ends_inside_a_session_delete_leaves_no_row(
+        held_call: HeldCall,
+        script: impl FnOnce(&ProducerState),
+    ) {
+        let producer = Arc::new(ProducerState::default());
+        script(&producer);
+        let (blocked, reached) = match held_call {
+            HeldCall::Connect => (&producer.block_connect, &producer.connects),
+            HeldCall::Output => (&producer.block_output, &producer.await_outputs),
+        };
+        blocked.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let transformed = call_transform(&handler, big_messages()).await;
+        assert_eq!(transformed["history_summarizer"]["fired"], json!(true));
+        wait_for_count(reached, 1).await;
+        let starts = producer.starts.load(Ordering::SeqCst);
+        assert!(session_rows(&store).contains(&("cache_state".to_string(), 1)));
+
+        let release = hold(&handler.capture_memo);
+        let core = Arc::clone(&handler.core);
+        let delete = tokio::spawn(async move {
+            core.handle_session_delete_value(
+                test_route(7),
+                &json!({ "method": "session.delete", "session_id": "ses" }),
+            )
+            .await
+        });
+        let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
+        while store.load("ses").unwrap().row_version.is_some() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the delete never committed"
+            );
+            tokio::time::sleep(TEST_WAIT_POLL).await;
+        }
+
+        blocked.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
+        while handler
+            .live_history_summarizer_sessions
+            .lock()
+            .unwrap()
+            .contains_key("ses")
+        {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the firing never ended"
+            );
+            tokio::time::sleep(TEST_WAIT_POLL).await;
+        }
+        assert!(
+            producer.await_results.lock().unwrap().is_empty()
+                && producer.connect_errors.lock().unwrap().is_empty(),
+            "the firing must have met the scripted end"
+        );
+        assert!(
+            !delete.is_finished(),
+            "the firing must have ended inside the delete"
+        );
+        release();
+        let deleted = tool_body(delete.await.unwrap());
+        assert_eq!(deleted["ok"], json!(true), "{deleted}");
+        let rows = session_rows(&store);
+        assert!(
+            rows.is_empty(),
+            "the deleted session holds rows again: {rows:?}, last_failure {:?}",
+            store
+                .load("ses")
+                .unwrap()
+                .meta
+                .history_summarizer
+                .last_failure
+        );
+        assert_eq!(
+            producer.starts.load(Ordering::SeqCst),
+            starts,
+            "a firing with no row to write must start no model call"
+        );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_summarizer_answer_inside_a_session_delete_writes_no_state_back() {
+        a_firing_that_ends_inside_a_session_delete_leaves_no_row(HeldCall::Output, |_| {}).await;
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_failed_summarizer_call_inside_a_session_delete_writes_no_state_back() {
+        a_firing_that_ends_inside_a_session_delete_leaves_no_row(HeldCall::Output, |producer| {
+            producer.await_results.lock().unwrap().push_back(Err(
+                HistorySummarizerProducerError::Protocol("provider refused".to_string()),
+            ));
+        })
+        .await;
+    }
+
+    /// The second scripted timeout answers the re-drain, so the firing records its failure instead of an answer.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_timed_out_summarizer_call_inside_a_session_delete_writes_no_state_back() {
+        a_firing_that_ends_inside_a_session_delete_leaves_no_row(HeldCall::Output, |producer| {
+            producer.await_results.lock().unwrap().extend([
+                Err(HistorySummarizerProducerError::TimedOut),
+                Err(HistorySummarizerProducerError::TimedOut),
+            ]);
+        })
+        .await;
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_summarizer_connect_inside_a_session_delete_writes_no_state_back() {
+        a_firing_that_ends_inside_a_session_delete_leaves_no_row(HeldCall::Connect, |_| {}).await;
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_failed_summarizer_connect_inside_a_session_delete_writes_no_state_back() {
+        a_firing_that_ends_inside_a_session_delete_leaves_no_row(HeldCall::Connect, |producer| {
+            producer.connect_errors.lock().unwrap().push_back(
+                HistorySummarizerProducerError::Protocol("provider refused".to_string()),
+            );
+        })
+        .await;
     }
 
     #[tokio::test(flavor = "current_thread")]
