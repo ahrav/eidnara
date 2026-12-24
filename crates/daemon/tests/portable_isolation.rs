@@ -40,6 +40,7 @@ use host_runtime::{Client, RouteTarget, TargetKind};
 use portable_contract::BindRequest;
 use portable_gateway::{
     GatewayConfig, SeedError, SeedMemory, SeedStatement, Written, internal_session, seed,
+    unmapped_root,
 };
 use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store};
@@ -1167,6 +1168,16 @@ async fn a_revoked_membership() {
         Verdict::HostAlone,
         "disclosure",
     );
+    let (served, _) = site.plugin_read(&unmapped_root("team-x")).await;
+    assert_eq!(served, note);
+    table.row(
+        "a process of the data root's user that is no gateway, as the former member's own editor plugin is, \
+         opens a route at the workspace's root and reads it",
+        "served the note: the daemon's key is the one check, and every process of that user holds it",
+        "refused",
+        Verdict::HostAlone,
+        "disclosure",
+    );
     let content = hers.exchange(&read("r-1", &her_handle, &rota.object_id, rota.revision));
     assert_eq!(content["outcome"], "content", "{content}");
     assert_eq!(site.actor_of(&rota.object_id), "bob");
@@ -1444,9 +1455,11 @@ fn resident(pid: u32) -> (u64, u64) {
     (field("VmRSS:"), field("RssShmem:"))
 }
 
-/// The `eidnara-host gateway` processes that this process started and that run.
-fn gateway_pids() -> Vec<u32> {
+/// The `eidnara-host gateway` processes that this process started under the data root `root` and that run.
+fn gateway_pids(root: &Path) -> Vec<u32> {
+    use std::os::unix::ffi::OsStrExt as _;
     let own = std::process::id().to_string();
+    let under = [b"XDG_DATA_HOME=", root.as_os_str().as_bytes(), b"\0"].concat();
     let mut pids = Vec::new();
     for entry in std::fs::read_dir("/proc").expect("the process file system") {
         let name = entry.expect("an entry of /proc").file_name();
@@ -1457,7 +1470,11 @@ fn gateway_pids() -> Vec<u32> {
         let parent = (stat.rsplit_once(')')).and_then(|(_, rest)| rest.split_whitespace().nth(1));
         let command = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
         let gateway = command.windows(9).any(|window| window == b"\0gateway\0");
-        if parent == Some(own.as_str()) && gateway {
+        let environment = std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
+        let here = environment
+            .windows(under.len())
+            .any(|window| window == under);
+        if parent == Some(own.as_str()) && gateway && here {
             pids.push(pid);
         }
     }
@@ -1499,7 +1516,10 @@ async fn the_price_of_a_data_root_and_of_a_binding() {
         waits.push(began.elapsed().as_millis());
     }
     let (held, held_shared) = resident(site.pid());
-    let gateways: Vec<(u64, u64)> = gateway_pids().into_iter().map(resident).collect();
+    let gateways: Vec<(u64, u64)> = gateway_pids(site.root())
+        .into_iter()
+        .map(resident)
+        .collect();
     assert_eq!(gateways.len(), 4, "the four gateways of this test run");
     println!(
         "\n### The price of what separates today ({})\n\n\
@@ -1587,7 +1607,10 @@ async fn several_bindings_on_one_gateway_take_one_connection() {
         sixth,
         json!({"request_id": "b-6", "refusal": "already_bound"})
     );
-    let held = gateway_pids().into_iter().map(resident).collect::<Vec<_>>();
+    let held = gateway_pids(site.root())
+        .into_iter()
+        .map(resident)
+        .collect::<Vec<_>>();
     println!(
         "\n### Several bindings on one gateway ({})\n\n\
          - five bindings on one gateway beside one client: the daemon holds 2 connections; the Binds were \
@@ -1612,7 +1635,10 @@ async fn several_bindings_on_one_gateway_take_one_connection() {
     };
     waits.sort_unstable();
     let (after, _) = resident(site.pid());
-    let held = gateway_pids().into_iter().map(resident).collect::<Vec<_>>();
+    let held = gateway_pids(site.root())
+        .into_iter()
+        .map(resident)
+        .collect::<Vec<_>>();
     let live = site.live().await;
     let closing = Instant::now();
     ended(gateway);
