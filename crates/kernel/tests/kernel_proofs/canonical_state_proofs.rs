@@ -384,9 +384,20 @@ fn a_marker_that_names_a_short_number_rolls_its_restore_back() {
     let store = seed(&path);
     let seeded = digest(&path, Profile::SameRoot);
     drop(store);
+    // The whole family moves, as in a restore: the resume removes what is left of it in the root.
+    let family: Vec<_> = std::fs::read_dir(&path)
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .filter(|entry| entry.file_type().unwrap().is_file())
+        .map(|entry| entry.file_name().into_string().unwrap())
+        .filter(|name| name.starts_with("kernel.sqlite"))
+        .collect();
     write_restore_marker(&path, false);
     let recovery = path.join("kernel.sqlite.restore-7");
-    std::fs::rename(path.join("kernel.sqlite"), recovery.join("kernel.sqlite")).unwrap();
+    for name in &family {
+        std::fs::rename(path.join(name), recovery.join(name)).unwrap();
+    }
+    assert!(recovery.join("kernel.sqlite").exists());
     let [short, scratch] = ["7", "312058032653179290"]
         .map(|number| path.join(format!("kernel.sqlite.restore-{number}.tmp")));
     for file in [&short, &scratch] {
@@ -397,7 +408,11 @@ fn a_marker_that_names_a_short_number_rolls_its_restore_back() {
 
     digest(&path, Profile::SameRoot).assert_same(&seeded, "the displaced store");
     assert!(!recovery.exists() && !path.join("kernel.sqlite.restore").exists());
-    assert!(short.exists() && !scratch.exists());
+    assert_eq!(
+        std::fs::read(&short).ok().as_deref(),
+        Some(&b"a staged copy"[..])
+    );
+    assert!(!scratch.exists());
 }
 
 #[test]

@@ -1268,14 +1268,14 @@ fn an_oversized_or_special_restore_marker_is_refused_before_it_is_read() {
 }
 
 #[test]
-fn a_recovery_directory_not_created_by_the_store_is_left_untouched() {
+fn a_directory_whose_suffix_is_no_number_is_left_untouched() {
     let root = private_dir();
     let store = KernelStore::open(root.path()).unwrap();
     insert_domain(&store, 1, Sensitivity::Normal);
     drop(store);
 
-    // `RecoveryDir::create` appends only digits, so an operator copy sharing the
-    // prefix must survive an open, contents included.
+    // The sweep goes by the form of the number and not by who made the entry, and
+    // this suffix has no such form.
     let operator_copy = root.path().join("kernel.sqlite.restore-incident-4821");
     fs::create_dir(&operator_copy).unwrap();
     fs::write(operator_copy.join("kernel.sqlite"), b"operator evidence").unwrap();
@@ -1341,12 +1341,10 @@ fn orphan_cleanup_does_not_follow_symlinks_out_of_the_store_root() {
     fs::write(&victim, b"someone else's database").unwrap();
     let victim_wal = outside.path().join("kernel.sqlite-wal");
     fs::write(&victim_wal, b"someone else's wal").unwrap();
-    std::os::unix::fs::symlink(
-        outside.path(),
-        root.path()
-            .join("kernel.sqlite.restore-00000000000000000123"),
-    )
-    .unwrap();
+    let directory_link = root
+        .path()
+        .join("kernel.sqlite.restore-00000000000000000123");
+    std::os::unix::fs::symlink(outside.path(), &directory_link).unwrap();
     let scratch_link = root
         .path()
         .join("kernel.sqlite.restore-00000000000000000124.tmp");
@@ -1360,6 +1358,11 @@ fn orphan_cleanup_does_not_follow_symlinks_out_of_the_store_root() {
         Some(victim),
         "the scratch sweep removed a link"
     );
+    assert_eq!(
+        fs::read_link(&directory_link).ok().as_deref(),
+        Some(outside.path()),
+        "the directory sweep removed a link"
+    );
     assert_eq!(reopened.facts(1).unwrap().commit_seq, 1);
 }
 
@@ -1371,7 +1374,7 @@ fn scratch_cleanup_spares_files_the_store_could_not_have_written() {
     drop(store);
 
     // `restore_temp_path` writes only decimal digits between the prefix and suffix.
-    let [first, second, directory] = ["4242", "4243", "4244"].map(|number| {
+    let [first, second, directory, pipe] = ["4242", "4243", "4244", "4245"].map(|number| {
         root.path()
             .join(format!("kernel.sqlite.restore-{number:0>20}.tmp"))
     });
@@ -1379,6 +1382,14 @@ fn scratch_cleanup_spares_files_the_store_could_not_have_written() {
     let operator = root.path().join("kernel.sqlite.restore-incident.tmp");
     fs::write(&operator, b"operator diagnostic").unwrap();
     fs::create_dir(&directory).unwrap();
+    rustix::fs::mknodat(
+        rustix::fs::CWD,
+        &pipe,
+        rustix::fs::FileType::Fifo,
+        rustix::fs::Mode::from_raw_mode(0o600),
+        0,
+    )
+    .unwrap();
     fs::write(&second, b"leftover staging").unwrap();
 
     let reopened = KernelStore::open(root.path()).unwrap();
@@ -1388,6 +1399,7 @@ fn scratch_cleanup_spares_files_the_store_could_not_have_written() {
         "operator file was deleted"
     );
     assert!(directory.is_dir(), "a directory was deleted as scratch");
+    assert!(pipe.exists(), "a pipe was deleted as scratch");
     for generated in [first, second] {
         assert!(!generated.exists(), "generated scratch was not reclaimed");
     }
@@ -1963,10 +1975,16 @@ fn an_orphan_sweep_leaves_a_restore_in_progress_alone() {
                 .into_iter()
                 .find(|path| path.is_dir() && path.join("kernel.sqlite").exists())
                 .expect("the restore displaced the live family");
-            let displaced = destination_entries(&recovery);
+            let family = || {
+                destination_entries(&recovery)
+                    .into_iter()
+                    .map(|path| (path.clone(), fs::read(path).unwrap()))
+                    .collect::<BTreeMap<_, _>>()
+            };
+            let displaced = family();
             swept.set(Some(store.sweep_restore_orphans_for_test()));
             assert!(
-                recovery.is_dir() && destination_entries(&recovery) == displaced,
+                recovery.is_dir() && family() == displaced,
                 "the sweep took the family that a running restore displaced"
             );
         })
