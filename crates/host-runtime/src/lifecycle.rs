@@ -16,8 +16,8 @@ use crate::connection_file::{ConnectionInfo, KEY_LEN};
 use crate::instance::{
     CONNECTION_FILE_NAME, InstanceError, InstanceGuard, S_IFMT, S_IFREG, data_dir_path,
     flock_bounded, flock_exclusive_bounded, flock_exclusive_until, hex, io_err, is_owner_only_dir,
-    is_safe_ancestor, is_secure_regular, mode_bits, open_secure_dir_existing, read_all_fd,
-    repair_owner_access, runtime_dir_path, secure_runtime_dir, stat_identity,
+    is_safe_ancestor, is_secure_regular, mode_bits, normal_components, open_secure_dir_existing,
+    read_all_fd, repair_owner_access, runtime_dir_path, secure_runtime_dir, stat_identity,
 };
 
 /// `LIFECYCLE_RECORD_NAME` identifies the lifecycle record in the runtime directory.
@@ -591,6 +591,23 @@ fn open_validated_dir(
         });
     }
     Ok(Some(fd))
+}
+
+/// Refuses a data root by the rule of owner, mode and link that [`NamespaceAnchor::capture`] applies to it and to each
+/// directory on the way to it. It reads nothing below the root, so a managed directory that does not answer cannot
+/// hold it. An absent root passes, and so does the file system's root or a path with `..`, which only the walk of a
+/// managed directory judges.
+pub fn check_data_root(data_dir_override: Option<&Path>) -> Result<(), InstanceError> {
+    let root = data_dir_path(data_dir_override)?;
+    if normal_components(&root).is_none_or(|names| names.is_empty()) {
+        return Ok(());
+    }
+    open_validated_dir(
+        &root,
+        "managed directory ancestor",
+        LeafPolicy::SafeAncestor,
+    )?;
+    Ok(())
 }
 
 /// `LifecycleState::Wedged` records an observation; this crate neither kills processes nor breaks locks.
@@ -1484,6 +1501,36 @@ mod tests {
                 matches!(anchor.verify(), Err(InstanceError::NamespaceDrift { .. })),
                 "replacing {victim:?} must abort the holder's named-namespace result"
             );
+        }
+    }
+
+    /// `check_data_root` refuses a directory that a group can write, as the root and on the way to it, and passes a
+    /// root whose managed directory is not safe, since it reads nothing below the root. It also passes the two roots it
+    /// leaves to the walk of a managed directory: a check that walks to every root refuses the file system's root,
+    /// under which a daemon starts.
+    #[test]
+    fn the_check_of_a_data_root_judges_the_root_it_can_walk_to() {
+        let root = temp_root();
+        for (name, mode) in [("shared", 0o775), ("shared/own", 0o700), ("eidnara", 0o777)] {
+            let directory = root.path().join(name);
+            std::fs::create_dir(&directory).expect(name);
+            std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(mode))
+                .expect(name);
+        }
+        let shared = root.path().join("shared");
+        for refused in [&shared, &shared.join("own")] {
+            assert!(matches!(
+                check_data_root(Some(refused)),
+                Err(InstanceError::Insecure { path, .. }) if path == shared
+            ));
+        }
+        for passed in [
+            root.path(),
+            &root.path().join("absent"),
+            Path::new("/"),
+            &shared.join(".."),
+        ] {
+            check_data_root(Some(passed)).expect("no refusal");
         }
     }
 

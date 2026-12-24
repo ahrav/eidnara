@@ -12,6 +12,8 @@
 //!     a_daemon_started_behind_a_stop_reads_its_store_once_a_held_sync_has_returned --nocapture
 //! ```
 //!
+//! The third runs the command as a child of `strace`, which needs `strace` on the `PATH` alone.
+//!
 //! Like the lifecycle tests that start the binary, this file compiles for Linux on x86-64 with glibc alone.
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
@@ -19,14 +21,17 @@
 
 mod support;
 
+use std::io::Write as _;
+use std::os::unix::fs::PermissionsExt as _;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use daemon::kernel_routes::health::SAMPLE_INTERVAL;
-use serde_json::Value;
+use serde_json::{Value, json};
 use support::gateway_process::{GatewayProcess, bind, find, gateway_command, put};
 use support::held_calls::{Held, Scene, kill, runs_the_binary};
 
+const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 const WORKSPACE: &str = "ws-slow-store";
 
 /// The word every seeded memory holds.
@@ -205,6 +210,67 @@ fn a_daemon_started_behind_a_stop_reads_its_store_once_a_held_sync_has_returned(
         });
         assert!(broken.is_empty(), "{run}: {broken:#?}");
     }
+}
+
+/// A `start` given an envelope that does not parse refuses it inside 6 s while each look at the managed `lifecycle`
+/// directory is held 8 s: the command's refusal of an unusable data root, which comes ahead of the envelope, reads
+/// nothing below the root. One that opens and checks the whole namespace there looks at that directory twice, so it
+/// answers after 16 s.
+///
+/// The control is a `start` with no input, whose transaction checks the namespace: the same trace, holding nothing,
+/// records its looks at that directory.
+#[test]
+fn a_start_given_a_malformed_envelope_answers_while_the_lifecycle_directory_does_not() {
+    const LOOKS: &str = "fstat,statx,newfstatat";
+    let scene = Scene::new();
+    let directory = scene.data_root().join("eidnara/lifecycle");
+    std::fs::create_dir_all(&directory).expect("the lifecycle directory");
+    let mode = std::fs::Permissions::from_mode(0o700);
+    std::fs::set_permissions(&directory, mode).expect("its mode");
+    let trace = scene.scratch.path().join("trace");
+    let start = |input: &[u8], injected: &[&str]| {
+        let began = Instant::now();
+        let mut child = Command::new("strace")
+            .args(["-f", "-qq", "-e", &format!("trace={LOOKS}"), "-P"])
+            .arg(&directory)
+            .args(injected)
+            .arg("-o")
+            .arg(&trace)
+            .args([BIN, "start"])
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").expect("a PATH"))
+            .env("XDG_DATA_HOME", scene.data_root())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("strace is on the PATH");
+        let written = child.stdin.take().expect("the input").write_all(input);
+        written.expect("the envelope is written");
+        let output = child.wait_with_output().expect("the command exits");
+        let took = began.elapsed();
+        let record: Value = serde_json::from_slice(&output.stdout).expect("the command's record");
+        (record, took)
+    };
+
+    let (unheld, _) = start(b"", &[]);
+    let looks = std::fs::read_to_string(&trace).expect("the trace");
+    assert!(
+        looks.contains("stat"),
+        "a start that checks the namespace was not seen to look at it: {unheld}"
+    );
+
+    let hold = format!("inject={LOOKS}:delay_enter=8000000");
+    let (refused, took) = start(b"{", &["-e", &hold]);
+    assert_eq!(
+        json!([refused["state"], refused["reason"]]),
+        json!(["stopped", "internal_error"]),
+        "{refused}"
+    );
+    assert!(
+        took < Duration::from_secs(6),
+        "start took {took:?} to refuse a malformed envelope"
+    );
 }
 
 /// A `stop` does not answer `stopped` while a read of the kernel facts sampler is held: each lookup in the kernel
