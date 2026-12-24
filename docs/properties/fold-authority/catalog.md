@@ -35,7 +35,9 @@ tree before a later slice changed it. The pre-rebase commits stay reachable
 under the `fold-authority/*-prerebase` branches. #1308 restored the citations
 an earlier sweep had moved by later changes' line offsets to their lines at
 these trees, resolved by symbol, and labels a location it adds in its own tree
-"in the current tree".
+"in the current tree". Some citations kept from later sweeps match neither their
+tree nor the current one; where a line does not show the cited symbol, resolve it
+by the symbol.
 
 `Exercised` cites the recorded run of the PR that supplies it. The recorded
 runs are the gate tables of the PR descriptions:
