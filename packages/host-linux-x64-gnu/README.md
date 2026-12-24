@@ -40,5 +40,6 @@ and `bun run payload:release` (release launcher, `mode: "production"`) stage
 the same verified inputs at their locked paths. Each builder refuses a launcher
 whose `eidnara-host build-profile` disagrees with its mode. The daemon stages either
 manifest through its trusted path and accepts a development manifest only in a
-debug build. A validated payload whose embedding component fails to initialize
-or certify reports `degraded`.
+debug build. The daemon loads the model at its first need and reports the lane
+as `idle` until then; a validated payload whose embedding component then fails
+to initialize or certify reports `degraded`.

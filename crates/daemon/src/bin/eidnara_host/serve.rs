@@ -1271,8 +1271,8 @@ pub fn run() -> Result<(), &'static str> {
 
     // The daemon serves only the generation selected by the envelope. This is the one full validation of the
     // running generation: a warm demand reads only its manifest (`generation_staged_from` in `eidnara-host.rs`).
-    // The embedding lane loads its staged files once, in the activation that follows publication; the AWS
-    // credential helper runs the running image (`aws_refresh`).
+    // The embedding lane loads its staged files at most once, when something first needs it, and holds them to
+    // their recorded digests then; the AWS credential helper runs the running image (`aws_refresh`).
     let store = GenerationStore::open_probe(Some(&root))
         .inspect_err(log_cause)
         .map_err(|_| "generation store probe failed")?
@@ -1608,7 +1608,13 @@ mod tests {
         SecondaryComponent::initialize(&complete)
             .await
             .expect("configured lane initializes");
-        assert!(matches!(complete.status(), LocalEmbeddingsStatus::Starting));
+        assert!(matches!(complete.status(), LocalEmbeddingsStatus::Idle));
+        let health = CompositeComponent::health(&complete).await;
+        assert_eq!(health.status, host_runtime::HealthStatus::Ok);
+        assert_eq!(
+            health.metrics.expect("metrics")["local_embeddings_state"],
+            "idle"
+        );
     }
 
     #[test]

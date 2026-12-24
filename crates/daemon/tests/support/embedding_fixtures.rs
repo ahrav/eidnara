@@ -11,7 +11,8 @@ use daemon::embedding_dispatch::DispatchBounds;
 use daemon::search_projection::SearchProjection;
 use host_runtime::local_embeddings::inference::InferenceError;
 use host_runtime::local_embeddings::{
-    EmbedTokens, EmbeddingEngine, LaneInfo, LocalEmbeddingsComponent, LocalEmbeddingsLimits,
+    EmbedTokens, EmbeddingEngine, LaneInfo, LocalEmbeddingsComponent, LocalEmbeddingsConfig,
+    LocalEmbeddingsLimits,
 };
 use kernel::applicability::EvalBudget;
 use kernel::source_identity::Occurrence;
@@ -690,4 +691,27 @@ pub fn tombstone(projection: &SearchProjection, occurrence: &str, commit_seq: i6
             Ok(())
         })
         .unwrap();
+}
+
+/// An idle lane whose bundle under `home` holds the tiny fixture's manifest and nothing else. It declares its identity; a load that begins leaves it disabled and no longer idle.
+pub async fn lane_of_a_manifest_alone(home: &Path) -> LocalEmbeddingsComponent {
+    let bundle = home.join("manifest-alone");
+    std::fs::create_dir(&bundle).unwrap();
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../host-runtime/tests/fixtures/local_embeddings-tiny/manifest.json"),
+        bundle.join("manifest.json"),
+    )
+    .unwrap();
+    let lane = LocalEmbeddingsComponent::new(Some(LocalEmbeddingsConfig {
+        bundle_dir: bundle,
+        bundle_manifest_sha256: None,
+        ort_library: home.join("no-runtime"),
+        ort_library_sha256: "ab".repeat(32),
+        limits: LocalEmbeddingsLimits::default(),
+    }));
+    host_runtime::SecondaryComponent::initialize(&lane)
+        .await
+        .unwrap();
+    lane
 }

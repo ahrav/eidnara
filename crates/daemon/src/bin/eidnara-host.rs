@@ -1893,8 +1893,8 @@ fn running_generation_matches(
 /// `digest`. A match decides the recorded source digest alone; the staged files, the warm demand's other checks
 /// and component readiness stay outside it. `digest` must name a generation that a launch validated, such as the
 /// running daemon's generation: the daemon's own validation at startup hashed every staged file (`serve::run`),
-/// its embedding lane loads its staged files once, in the activation that follows publication, and its AWS
-/// credential helper runs the running image (`serve::aws_refresh`).
+/// its embedding lane loads its staged files at most once, when something first needs it, and holds them to
+/// their recorded digests then, and its AWS credential helper runs the running image (`serve::aws_refresh`).
 ///
 /// Each launch validates the generation it selects. When the launcher's validation finds a staged file that
 /// differs from its entry, the launch fails with `native_payload_invalid`. Staging the payload again replaces a
