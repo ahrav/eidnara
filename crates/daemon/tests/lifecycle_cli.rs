@@ -802,6 +802,15 @@ async fn full_dev_mode_lifecycle_roundtrip() {
         "the daemon must open its store at {}",
         store_file.display()
     );
+    let sqlite_temporary = data.join("eidnara").join("sqlite-tmp");
+    assert_eq!(
+        std::fs::symlink_metadata(&sqlite_temporary)
+            .expect("the serve entry point makes SQLite's temporary directory")
+            .permissions()
+            .mode()
+            & 0o7777,
+        0o700
+    );
 
     // Compatibility uses the version authenticated in the proof transcript.
     let out = run(&data, &["start"]);

@@ -19235,38 +19235,33 @@ pub fn managed_store_descriptor(data_dir: &Path) -> Result<StorageDescriptor, &'
 /// SQLite writes a statement journal past 64 KiB, and a sort past the page cache, to such a file. With no directory
 /// named it takes `SQLITE_TMPDIR`, `TMPDIR` or `/var/tmp`, so pages of a store would leave the data root. A process
 /// that serves the stores calls this before its first store connection opens, because SQLite asks that the setting
-/// change only while no other thread uses SQLite.
+/// change only while no other thread uses SQLite. A directory that becomes unusable later is passed over for those
+/// places with no error.
 ///
 /// # Errors
 ///
-/// Returns a stable message when the directory cannot be made or closed to other users, or when SQLite does not take it.
+/// Returns a stable message when `data_dir` is relative, too long for a data root or not UTF-8, when the directory
+/// cannot be made or is not this user's alone, or when SQLite does not take it.
 pub fn name_sqlite_temporary_directory(data_dir: &Path) -> Result<(), &'static str> {
-    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-
     let path = host_runtime::managed_dir_path(Some(data_dir))
         .map_err(|_| "managed directory path failed")?
         .join("sqlite-tmp");
+    host_runtime::secure_runtime_dir(&path)
+        .map_err(|_| "SQLite temporary directory could not be secured")?;
+    set_sqlite_temporary_directory(&path)
+}
+
+fn set_sqlite_temporary_directory(path: &Path) -> Result<(), &'static str> {
+    const REFUSED: &str = "SQLite refused its temporary directory";
     let name = path.to_str().ok_or("data directory is not valid UTF-8")?;
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&path)
-        .map_err(|_| "SQLite temporary directory creation failed")?;
-    // The open refuses a link, and for a process that is not root's the mode change refuses another user's directory.
-    // SQLite's pragma accepts a directory without its owner's search bit and later passes over it, so the bit is set.
-    projection_lifecycle::open_directory(&path)
-        .and_then(|directory| {
-            let mut permissions = directory.metadata()?.permissions();
-            permissions.set_mode(permissions.mode() & 0o700 | 0o100);
-            directory.set_permissions(permissions)
-        })
-        .map_err(|_| "SQLite temporary directory could not be closed to other users")?;
+    // SQLite passes over a directory it cannot search, and its pragma does not check that.
+    rustix::fs::access(path, rustix::fs::Access::EXEC_OK).map_err(|_| REFUSED)?;
     let named = rusqlite::Connection::open_in_memory().and_then(|connection| {
         connection.pragma_update(None, "temp_store_directory", name)?;
         connection.pragma_query_value(None, "temp_store_directory", |row| row.get::<_, String>(0))
     });
     if named.as_deref() != Ok(name) {
-        return Err("SQLite refused its temporary directory");
+        return Err(REFUSED);
     }
     Ok(())
 }
@@ -48386,6 +48381,25 @@ mod release_contract_tests {
             coordination["lifetime_lock"],
             json!(release_contract::LIFETIME_LOCK_NAME)
         );
+    }
+
+    /// SQLite's pragma refuses the directory it cannot write and accepts the one it cannot search.
+    #[test]
+    fn a_directory_that_sqlite_cannot_write_or_search_is_refused() {
+        use std::os::unix::fs::PermissionsExt;
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        for mode in [0o500, 0o600] {
+            let directory = tempfile::tempdir().unwrap();
+            std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(mode))
+                .unwrap();
+            assert_eq!(
+                super::set_sqlite_temporary_directory(directory.path()),
+                Err("SQLite refused its temporary directory"),
+                "mode {mode:o}"
+            );
+        }
     }
 
     #[test]

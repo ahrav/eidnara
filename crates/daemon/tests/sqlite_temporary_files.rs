@@ -1,6 +1,7 @@
 #![cfg(target_os = "linux")]
 #![forbid(unsafe_code)]
 
+use std::ffi::OsString;
 use std::fs::Permissions;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -10,8 +11,21 @@ use memory_store::{MemoryStore, NoteCasOutcome, NoteWriteInput};
 
 const CHILD_ROOT: &str = "EIDNARA_SQLITE_TEMPORARY_FILES_ROOT";
 
+const LEFT_BY_A_KILL: &str = "etilqs_left_by_a_kill";
+
 fn temporary_directory(root: &Path) -> PathBuf {
     root.join("eidnara").join("sqlite-tmp")
+}
+
+fn names(directory: &Path) -> Vec<OsString> {
+    std::fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect()
+}
+
+fn mode(path: &Path) -> u32 {
+    std::fs::metadata(path).unwrap().permissions().mode() & 0o7777
 }
 
 /// The child has neither variable SQLite takes a directory from, so without a named one it writes to `/var/tmp`.
@@ -23,13 +37,13 @@ fn a_store_that_spills_writes_its_temporary_file_under_the_data_root_alone() {
         let directory = temporary_directory(&root);
         if let Some(mode) = standing_mode {
             std::fs::create_dir_all(&directory).unwrap();
+            std::fs::write(directory.join(LEFT_BY_A_KILL), b"").unwrap();
             std::fs::set_permissions(&directory, Permissions::from_mode(mode)).unwrap();
         }
         let child = Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
                 "a_serving_process_rewrites_a_long_row",
-                "--nocapture",
                 "--include-ignored",
             ])
             .env(CHILD_ROOT, &root)
@@ -38,19 +52,19 @@ fn a_store_that_spills_writes_its_temporary_file_under_the_data_root_alone() {
             .current_dir("/")
             .output()
             .unwrap();
-        let stderr = String::from_utf8(child.stderr).unwrap();
-        assert!(child.status.success(), "{stderr}");
-        let open: Vec<&Path> = stderr
-            .lines()
-            .filter_map(|line| line.strip_prefix("open in the transaction: "))
-            .map(Path::new)
-            .collect();
-        assert!(!open.is_empty(), "the store did not spill: {stderr}");
-        for file in open {
-            assert_eq!(file.parent(), Some(directory.as_path()));
-        }
-        let mode = std::fs::metadata(&directory).unwrap().permissions().mode();
-        assert_eq!(mode & 0o7777, 0o700, "standing mode {standing_mode:?}");
+        assert!(
+            child.status.success(),
+            "standing mode {standing_mode:?}: {}",
+            String::from_utf8_lossy(&child.stdout)
+        );
+        assert_eq!(mode(&directory), 0o700, "standing mode {standing_mode:?}");
+        // The start empties nothing, and the transaction and the store's removal leave nothing.
+        let left: &[&str] = if standing_mode.is_some() {
+            &[LEFT_BY_A_KILL]
+        } else {
+            &[]
+        };
+        assert_eq!(names(&directory), left, "standing mode {standing_mode:?}");
     }
 }
 
@@ -60,8 +74,16 @@ fn a_serving_process_rewrites_a_long_row() {
     let Some(root) = std::env::var_os(CHILD_ROOT).map(PathBuf::from) else {
         return;
     };
-    daemon::name_sqlite_temporary_directory(&root).unwrap();
     let descriptor = daemon::managed_store_descriptor(&root).unwrap();
+    // This process removes the store at its end, so it takes no root that holds one.
+    assert!(!root.join("eidnara").join("context").exists());
+    // A mask that takes every bit at the creation leaves the directory as usable as any other.
+    let mask = rustix::process::umask(rustix::fs::Mode::all());
+    let named = daemon::name_sqlite_temporary_directory(&root);
+    rustix::process::umask(mask);
+    named.unwrap();
+    let directory = temporary_directory(&root);
+    let standing = names(&directory);
     let store = MemoryStore::open(&descriptor).unwrap();
     let note = store
         .insert_project_note(NoteWriteInput {
@@ -89,7 +111,7 @@ fn a_serving_process_rewrites_a_long_row() {
             "update",
             None,
             |transaction| {
-                // SQLite overwrites a row of the same length in place, and journals each page it overwrites.
+                // The statement journal keeps the replaced row's pages, more than the 64 KiB SQLite holds in memory.
                 let outcome = transaction.update_note_cas(
                     "project",
                     note.id,
@@ -101,23 +123,20 @@ fn a_serving_process_rewrites_a_long_row() {
                     2,
                 )?;
                 assert!(matches!(outcome, NoteCasOutcome::Applied(_)));
-                for file in open_temporary_files() {
-                    eprintln!("open in the transaction: {}", file.display());
+                let open = open_temporary_files();
+                assert!(!open.is_empty(), "the store did not spill");
+                for file in open {
+                    assert_eq!(file.parent(), Some(directory.as_path()));
                 }
                 Ok(Vec::new())
             },
         )
         .unwrap();
-    let entries = || {
-        std::fs::read_dir(temporary_directory(&root))
-            .unwrap()
-            .count()
-    };
-    assert_eq!(entries(), 0, "an entry stands behind the commit");
+    assert_eq!(names(&directory), standing, "behind the commit");
     drop(store);
     storage::delete_sqlite_family(&descriptor).unwrap();
     storage::verify_sqlite_family_removed(&descriptor).unwrap();
-    assert_eq!(entries(), 0, "an entry stands behind the store's removal");
+    assert_eq!(names(&directory), standing, "behind the store's removal");
 }
 
 fn open_temporary_files() -> Vec<PathBuf> {
@@ -132,25 +151,25 @@ fn open_temporary_files() -> Vec<PathBuf> {
 }
 
 #[test]
-fn a_directory_that_sqlite_cannot_write_is_refused() {
-    let root = tempfile::tempdir().unwrap();
-    let directory = temporary_directory(root.path());
-    std::fs::create_dir_all(&directory).unwrap();
-    std::fs::set_permissions(&directory, Permissions::from_mode(0o500)).unwrap();
-    assert_eq!(
-        daemon::name_sqlite_temporary_directory(root.path()),
-        Err("SQLite refused its temporary directory")
-    );
-}
-
-#[test]
-fn a_link_in_the_place_of_the_directory_is_refused() {
-    let root = tempfile::tempdir().unwrap();
-    let elsewhere = tempfile::tempdir().unwrap();
-    std::fs::create_dir_all(root.path().join("eidnara")).unwrap();
-    std::os::unix::fs::symlink(elsewhere.path(), temporary_directory(root.path())).unwrap();
-    assert_eq!(
-        daemon::name_sqlite_temporary_directory(root.path()),
-        Err("SQLite temporary directory could not be closed to other users")
-    );
+fn a_link_on_the_way_to_the_directory_is_refused() {
+    for linked in ["eidnara", "eidnara/sqlite-tmp"] {
+        let root = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let within = elsewhere.path().join("sqlite-tmp");
+        std::fs::create_dir(&within).unwrap();
+        for directory in [elsewhere.path(), &within] {
+            std::fs::set_permissions(directory, Permissions::from_mode(0o755)).unwrap();
+        }
+        let link = root.path().join(linked);
+        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(elsewhere.path(), &link).unwrap();
+        assert_eq!(
+            daemon::name_sqlite_temporary_directory(root.path()),
+            Err("SQLite temporary directory could not be secured"),
+            "{linked}"
+        );
+        assert_eq!(mode(elsewhere.path()), 0o755, "{linked}");
+        assert_eq!(mode(&within), 0o755, "{linked}");
+        assert_eq!(names(elsewhere.path()), ["sqlite-tmp"], "{linked}");
+    }
 }

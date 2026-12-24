@@ -54,6 +54,8 @@ async fn readiness_permissions_catalog_and_real_unary_transform() {
     assert_eq!(mode(fixture.root()), 0o700);
     assert_eq!(mode(&fixture.control_path()), 0o600);
     assert_eq!(mode(&fixture.connection_file()), 0o600);
+    let sqlite_temporary = fixture.root().join("eidnara").join("sqlite-tmp");
+    assert_eq!(mode(&sqlite_temporary), 0o700);
 
     host_runtime::read_connection_file(fixture.connection_file())
         .expect("strict connection publication");
