@@ -10,6 +10,8 @@
 
 mod support;
 
+#[path = "portable_gateway/captured.rs"]
+mod captured;
 #[path = "portable_gateway/conformance.rs"]
 mod conformance;
 #[path = "portable_gateway/find.rs"]

@@ -838,7 +838,10 @@ Release 1 pins one build of this product. That build's gateway serves:
 - a scan that tests the visible records newest first for the query's terms and reads, page by page, the records that
   hold one. It ranks at most as many of them as its scan bound and stops at the first one the bound leaves unranked;
   looking for that one, it may read further pages once it has ranked that many. A record it tested and did not read
-  is not counted. It reads no further page once it holds `limit` records that each match every term of the query and the
+  is not counted. For a memory that the product's capture stored, the text this scan tests is the summary and the
+  stored record, which holds words the answered rationale does not; such a record is read and counted where only those
+  words hold a term, and it is no result. It reads no further page once it holds `limit` records that each match
+  every term of the query and the
   position its last page answers to read on from is of an older commit than each of them; where its scan bound stops
   it inside a page, the record it compares is the first one the bound leaves unranked. No record it has not ranked
   can then change the ranked cut, so it vouches for that cut under the coverage rule, also where records lie past its

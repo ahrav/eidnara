@@ -84,7 +84,7 @@ fn find_request(handle: &str, limit: u32) -> FindRequest {
     }
 }
 
-fn read_request(handle: &str, key: &str, revision: u64) -> ReadRequest {
+pub(super) fn read_request(handle: &str, key: &str, revision: u64) -> ReadRequest {
     ReadRequest {
         request_id: "r-1".to_owned(),
         handle: handle.to_owned(),
@@ -96,7 +96,7 @@ fn read_request(handle: &str, key: &str, revision: u64) -> ReadRequest {
 }
 
 /// The bytes of a Read's answer, received at [`start`].
-async fn read<D: Seam>(gateway: &Gateway<D>, request: &ReadRequest) -> Vec<u8> {
+pub(super) async fn read<D: Seam>(gateway: &Gateway<D>, request: &ReadRequest) -> Vec<u8> {
     let answer: ReadAnswer = gateway.read(request, start()).await;
     serde_json::to_vec(&answer).unwrap()
 }
@@ -126,7 +126,10 @@ fn read_label(answer: &[u8]) -> Option<String> {
 }
 
 /// `gateway` bound to the unmapped workspace `workspace`, and its handle.
-async fn bound_on<D: Seam>(mut gateway: Gateway<D>, workspace: &str) -> (Gateway<D>, String) {
+pub(super) async fn bound_on<D: Seam>(
+    mut gateway: Gateway<D>,
+    workspace: &str,
+) -> (Gateway<D>, String) {
     gateway = gateway.with_clock(start);
     let handle = handle_of(
         &gateway

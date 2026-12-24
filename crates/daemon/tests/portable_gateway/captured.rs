@@ -1,0 +1,334 @@
+//! What Find and Read serve of a memory whose stored rationale is the capture's own record: the words that were
+//! said, and nothing else the record holds. The rows of the first test are written by the daemon's capture, whose
+//! model the test plays over `memory.capture.next` and `memory.capture.submit`, as a harness does; the others are
+//! seeded.
+
+use std::path::Path;
+
+use portable_gateway::{Gateway, SeedMemory, SeedStatement};
+use serde_json::{Value, json};
+
+use super::find::find_request;
+use super::label::{bound_on, read, read_request};
+use super::support::direct_host::request_json;
+use super::{ALPHA_ROOT, Daemon, decoded, find, seeded};
+
+/// The keys of a `complete` Find for `query`, in rank order.
+async fn found(gateway: &Gateway, handle: &str, query: &str) -> Vec<String> {
+    let answer = decoded(&find(gateway, &find_request(handle, query, 32)).await);
+    let complete = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+    assert_eq!(answer["sources"], complete, "{query:?}");
+    let results = answer["results"].as_array().expect("a Find's results");
+    let key = |result: &Value| result["key"].as_str().expect("a key").to_owned();
+    results.iter().map(key).collect()
+}
+
+/// The answer of a Read of `key` at revision 1.
+async fn answer(gateway: &Gateway, handle: &str, key: &str) -> Value {
+    decoded(&read(gateway, &read_request(handle, key, 1)).await)
+}
+
+/// The session and the model of the capture, and what the three messages say: a list item under its line, a sentence
+/// of the user's and an assistant's report.
+const SESSION: &str = "violetquay-7";
+const MODEL: &str = "glasshouse/teallantern";
+const LISTED: &str = "Please fix the retry test. House rules:\n- never push straight to main";
+const STATED: &str = "Rotate the signing key every ninety days.";
+const REPORTED: &str = "The gateway listens on port 4321.";
+
+/// Has the daemon capture the three messages at `ws-alpha`'s root, as Pi's plugin offers them, with [`extracted`] in
+/// the model's place. Only a statement reading names a lead, so the user tier turns it on.
+async fn capture(daemon: &Daemon) {
+    let tier = daemon.scratch.path().join("config-home/eidnara");
+    std::fs::create_dir(&tier).expect("the user tier's directory");
+    let settings = json!({
+        "history_summarizer": {"model": MODEL},
+        "memory": {"statement_reading": {"enabled": true}},
+    });
+    std::fs::write(tier.join("eidnara.jsonc"), settings.to_string()).expect("the user tier");
+    let route = daemon.route(Path::new(ALPHA_ROOT), "pi", SESSION).await;
+    let call = |method: &str, extra: Value| {
+        let mut body = json!({"method": method, "session_id": SESSION});
+        let members = extra.as_object().expect("an object").clone();
+        body.as_object_mut().unwrap().extend(members);
+        request_json(&daemon.client, route, body)
+    };
+    let messages = json!([
+        {"id": "amberfinch-1", "role": "user", "text": STATED},
+        {"id": "amberfinch-2", "role": "user", "text": LISTED},
+        {"id": "cobaltreed-3", "role": "assistant", "text": REPORTED},
+    ]);
+    let taken = call("memory.capture", json!({"messages": messages})).await;
+    assert_eq!(taken["state"], "accepted", "{taken}");
+    loop {
+        let work = call("memory.capture.next", json!({"model": MODEL})).await;
+        if work["state"] == "ready" {
+            break;
+        }
+        assert_eq!(work["state"], "work", "{work}");
+        let prompt = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+        let submission = json!({
+            "lease": work["lease"],
+            "model": work["model"],
+            "output": extracted(&prompt).to_string(),
+        });
+        let submitted = call("memory.capture.submit", submission).await;
+        assert_eq!(submitted["state"], "processed", "{submitted}");
+    }
+}
+
+/// The scripted model's answer to `prompt`: a reading of one message's statements, or an extraction from several.
+fn extracted(prompt: &Value) -> Value {
+    if let Some(message) = prompt.get("message") {
+        let rule = json!({
+            "quote": "never push straight to main",
+            "lead": "House rules:",
+            "holds": "lasting",
+            "speaker": "user",
+            "category": "PROJECT_RULES",
+        });
+        let named = Vec::from_iter((message == LISTED).then_some(rule));
+        return json!({"statements": named});
+    }
+    let decisions: Vec<Value> = prompt["messages"]
+        .as_array()
+        .expect("the messages to extract from")
+        .iter()
+        .map(|message| {
+            let text = message["text"].as_str().expect("a message's text");
+            let memory = match text {
+                STATED => Some(json!({
+                    "category": "CONSTRAINTS", "content": STATED, "quote": STATED,
+                    "lifetime": "lasting", "speaker": "user",
+                })),
+                REPORTED => Some(json!({
+                    "category": "CONFIG_VALUES", "content": REPORTED, "quote": REPORTED,
+                })),
+                _ => None,
+            };
+            json!({"message_id": message["id"], "memories": Vec::from_iter(memory)})
+        })
+        .collect();
+    json!({"version": 1, "decisions": decisions})
+}
+
+/// RT1, FD2, I2: on rows the capture wrote, a Read answers the quotation, behind its lead where the record holds one,
+/// and each of the record's words and planted ids finds no row; a word of the lead, which the summary lacks, finds its
+/// statement. Each of those words is first seen in a stored record, so its absence is the gateway's doing. It rejects
+/// a gateway that answers the record whole, one that matches the record and one that matches the summary alone.
+#[tokio::test]
+async fn a_captured_statement_reads_as_its_quotation_and_no_word_of_its_record_finds_it() {
+    let daemon = Daemon::start().await;
+    capture(&daemon).await;
+    let stored = daemon.read(Path::new(ALPHA_ROOT), None).await;
+    let rows: Vec<&Value> = stored["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["object"]["source_id"] == "memory_capture")
+        .collect();
+    assert_eq!(rows.len(), 3, "{stored}");
+    let planted = ["violetquay", "amberfinch", "cobaltreed", "teallantern"];
+    let members = [
+        "source", "session", "message", "model", "quote", "lead", "speaker", "lifetime", "anchor",
+        "citation",
+    ];
+    let words = ["memory_capture", "lasting", "head_unavailable"];
+    let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
+    let expected = [
+        (
+            "ninety",
+            "CONSTRAINTS",
+            "User stated: Rotate the signing key every ninety days.",
+            "Rotate the signing key every ninety days.",
+        ),
+        (
+            "house",
+            "PROJECT_RULES",
+            "User stated: never push straight to main",
+            "House rules: [\u{2026}] never push straight to main",
+        ),
+        (
+            "4321",
+            "CONFIG_VALUES",
+            "Assistant reported: The gateway listens on port 4321.",
+            "The gateway listens on port 4321.",
+        ),
+    ];
+    for (word, category, summary, rationale) in expected {
+        let row = rows
+            .iter()
+            .find(|row| row["decision"]["payload"]["summary"] == summary)
+            .unwrap_or_else(|| panic!("no row of {summary:?}: {stored}"));
+        let key = row["object"]["object_id"].as_str().unwrap();
+        let answer = answer(&gateway, &handle, key).await;
+        let content = json!({"category": category, "summary": summary, "rationale": rationale});
+        assert_eq!(answer["content"], content);
+        let bytes = answer.to_string();
+        for id in planted {
+            assert!(!bytes.contains(id), "{id:?} stands in {bytes}");
+        }
+        assert_eq!(found(&gateway, &handle, word).await, [key], "{word:?}");
+    }
+    for word in planted.iter().chain(&members).chain(&words) {
+        let held = rows.iter().any(|row| {
+            row["decision"]["payload"]["rationale"]
+                .to_string()
+                .contains(word)
+        });
+        assert!(held, "no stored record holds {word:?}: {stored}");
+        assert_eq!(found(&gateway, &handle, word).await, [""; 0], "{word:?}");
+    }
+    gateway.close().await;
+}
+
+/// Seeds a memory in `ws-alpha` with the source kind, the lineage and the texts given, and answers its key.
+async fn put(daemon: &Daemon, kind: &str, lineage: &str, summary: &str, rationale: &str) -> String {
+    let memory = SeedMemory {
+        rationale,
+        lineage,
+        source_kind: kind,
+        ..SeedMemory::tool("DECISION", summary)
+    };
+    let statement = SeedStatement::Put {
+        name: rationale,
+        memory,
+        writer: "agent:test",
+    };
+    seeded(daemon, "ws-alpha", &statement).await.object_id
+}
+
+/// RT1: the record's own member `source` is the whole test. A rationale that is no JSON object naming
+/// `memory_capture` there is found by a word of it and read back byte for byte, whatever its lineage; one that is such
+/// an object is read as its quotation on another lineage and of another source kind too, and counts for the terms of
+/// its quotation alone, so a word of its record does not lift it over a memory of more terms. It rejects a gateway
+/// that goes by the lineage or by the word `memory_capture`, one that reads a JSON list as a record and one that drops
+/// or reshapes a rationale of its own.
+#[tokio::test]
+async fn a_rationale_that_is_no_record_of_capture_is_found_and_read_as_stored() {
+    let daemon = Daemon::start().await;
+    let as_stored = [
+        (
+            "eidnara_memory",
+            "quarterly",
+            "The quarterly audit asks for it.",
+        ),
+        (
+            "eidnara_memory",
+            "gantry",
+            r#"{ "why": "the gantry ships it",  "quote": "Ship on Mondays." }"#,
+        ),
+        (
+            "memory_capture",
+            "importer",
+            "An importer wrote memory_capture here.",
+        ),
+        (
+            "memory_capture",
+            "ferry",
+            r#"["memory_capture", "the ferry", "Keep the list."]"#,
+        ),
+        (
+            "memory_capture",
+            "lantern",
+            r#"{"source": "handbook", "via": "memory_capture", "quote": "Light the lantern."}"#,
+        ),
+    ];
+    let mut written = Vec::new();
+    for (lineage, _, rationale) in as_stored {
+        written.push(put(&daemon, "assistant", lineage, "a stored reason", rationale).await);
+    }
+    let record =
+        r#"{"source": "memory_capture", "quote": "Keep the kiln cold.", "session": "duskmarten"}"#;
+    let named = put(&daemon, "user", "field_notes", "a stored reason", record).await;
+    let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
+    for ((_, word, rationale), written) in as_stored.iter().zip(&written) {
+        assert_eq!(found(&gateway, &handle, word).await, [written.as_str()]);
+        let answer = answer(&gateway, &handle, written).await;
+        assert_eq!(answer["content"]["rationale"], *rationale);
+    }
+    assert_eq!(found(&gateway, &handle, "kiln").await, [named.as_str()]);
+    assert_eq!(found(&gateway, &handle, "duskmarten").await, [""; 0]);
+    let ranked = found(&gateway, &handle, "gantry ships kiln duskmarten").await;
+    assert_eq!(ranked, [written[1].as_str(), named.as_str()]);
+    let answer = answer(&gateway, &handle, &named).await;
+    assert_eq!(answer["content"]["rationale"], "Keep the kiln cold.");
+    gateway.close().await;
+}
+
+/// I1, I2: records in forms the first test's capture leaves none of, written by hand: the first capture's five
+/// members beside the extractor's wording; a pasted block's, which holds no quotation; one with members that name
+/// other memories, evidence and commits; and one whose `quote` is a number, which no capture writes. Each reads as its
+/// quotation or as the empty string, and no planted word finds a row or stands in an answer.
+#[tokio::test]
+async fn records_of_earlier_captures_read_as_their_quotation_or_as_nothing() {
+    let daemon = Daemon::start().await;
+    let records = [
+        (
+            "Staging uses port 5151.",
+            json!({
+                "source": "memory_capture", "session": "ambersloe", "message": "birchtern",
+                "model": "test/dunewren", "quote": "Point staging at port 5151.",
+            }),
+            "Point staging at port 5151.",
+        ),
+        (
+            "The deploy steps:\n1. build\n2. ship",
+            json!({
+                "source": "memory_capture", "session": "elmgrouse", "message": "fernstoat",
+                "model": "test/heathmole", "lifetime": "lasting", "speaker": "user",
+            }),
+            "",
+        ),
+        (
+            "User stated: Tag releases from the main branch.",
+            json!({
+                "source": "memory_capture", "session": "iriscrake", "message": "junipershrew",
+                "quote": "Tag releases from the main branch.",
+                "restates": "mem_kelpotter", "contests": ["mem_larchpipit"],
+                "contested_by": {"memory": "mem_mosslinnet", "stated_seq": 918_273, "session": "s"},
+                "changed_by": {"effect": "replaced", "memory": "mem_oaksiskin", "session": "s", "message": "m"},
+                "ended_by": {"memory": "mem_pinedunlin", "session": "s"},
+                "replaces_observation": {"recorded_seq": 564_738},
+                "citation": "cited", "citation_evidence": ["ev_quincewhimbrel"],
+            }),
+            "Tag releases from the main branch.",
+        ),
+        (
+            "The build number is fixed.",
+            json!({"source": "memory_capture", "session": "s", "quote": 777_123}),
+            "",
+        ),
+    ];
+    let planted = "ambersloe birchtern dunewren elmgrouse fernstoat heathmole iriscrake junipershrew \
+                   mem_kelpotter mem_larchpipit mem_mosslinnet 918273 mem_oaksiskin mem_pinedunlin 564738 \
+                   ev_quincewhimbrel 777123";
+    let planted: Vec<&str> = planted.split(' ').collect();
+    let mut written = Vec::new();
+    for (summary, record, _) in &records {
+        let record = record.to_string();
+        written.push(put(&daemon, "assistant", "memory_capture", summary, &record).await);
+    }
+    let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
+    for ((summary, _, rationale), written) in records.iter().zip(&written) {
+        let answer = answer(&gateway, &handle, written).await;
+        let content = json!({"category": "DECISION", "summary": summary, "rationale": rationale});
+        assert_eq!(answer["content"], content);
+        let bytes = answer.to_string();
+        for id in &planted {
+            assert!(!bytes.contains(id), "{id:?} stands in {bytes}");
+        }
+    }
+    assert_eq!(
+        found(&gateway, &handle, "point").await,
+        [written[0].as_str()]
+    );
+    for word in &planted {
+        let held = records
+            .iter()
+            .any(|(_, record, _)| record.to_string().contains(word));
+        assert!(held, "no record holds {word:?}");
+        assert_eq!(found(&gateway, &handle, word).await, [""; 0], "{word:?}");
+    }
+    gateway.close().await;
+}

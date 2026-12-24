@@ -1,5 +1,5 @@
 //! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, which asks for the
-//! memory rows that hold a term of the query and stops once the
+//! memory rows whose stored text holds a term of the query and stops once the
 //! rows it holds are settled, the expiry rule, the reference ranking, the cut at the limit, a chain lookup that maps
 //! each result to its key and its label, with further lookups for the ids one left `unresolved` behind its first id,
 //! at most one lookup for each result in all, and a read of the results' heads at the tip that leaves out a record
@@ -17,13 +17,14 @@ use portable_contract::{
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde_json::{Map, Value};
 
 use crate::route::{CallFailed, Daemon, Matching, NextPage, Rows};
 use crate::{AVAILABLE, MEMORY_DOMAIN, MEMORY_SOURCE};
 
-/// The scan bound a gateway has unless it is given another: a scan ranks at most this many rows of the binding's
-/// memory that hold a term of its query, and stops at the next one, with `scan_bound` unless the rows it holds are
-/// settled against that row.
+/// The scan bound a gateway has unless it is given another: a scan counts at most this many rows of the binding's
+/// memory whose stored text holds a term of its query, and stops at the next one, with `scan_bound` unless the rows
+/// it holds are settled against that row.
 pub const DEFAULT_SCAN_BOUND: usize = 131_072;
 
 /// The most rows one page of the daemon's read holds.
@@ -125,7 +126,25 @@ pub(crate) struct Decision {
 #[derive(Deserialize)]
 pub(crate) struct Payload {
     pub(crate) summary: String,
+    /// The rationale as stored, which [`answered_rationale`] turns into the one a caller gets.
     pub(crate) rationale: String,
+}
+
+/// The rationale that Read answers and Find matches for a `stored` one. A JSON object whose member `source` is the
+/// string `memory_capture` is the record the product's capture keeps of a memory: it gives the record's `lead`
+/// and `quote`, each where it is a string, joined by the mark the daemon delivers the two with (its `SPAN_BREAK`),
+/// and the empty string where it holds neither. Every other rationale is answered as stored. The record alone
+/// decides, not the row's lineage or source kind.
+pub(crate) fn answered_rationale(stored: String) -> String {
+    let Ok(record) = serde_json::from_str::<Map<String, Value>>(&stored) else {
+        return stored;
+    };
+    let text = |member| record.get(member).and_then(Value::as_str);
+    if text("source") != Some("memory_capture") {
+        return stored;
+    }
+    let said: Vec<&str> = ["lead", "quote"].into_iter().filter_map(text).collect();
+    said.join(" [\u{2026}] ")
 }
 
 #[derive(Deserialize)]
@@ -280,7 +299,8 @@ fn partial(gap: Gap) -> Coverage {
 
 /// A memory the scan keeps: what ranks it, and what its result carries.
 struct Memory {
-    /// How many of the query's terms its summary, a line feed and its rationale contain.
+    /// How many of the query's terms its summary, a line feed and the rationale that Read answers
+    /// ([`answered_rationale`]) contain.
     matched: usize,
     recency: u64,
     object_id: String,
@@ -288,7 +308,8 @@ struct Memory {
 }
 
 impl Memory {
-    /// The memory of a row that [`Row::ranks`], where it has not expired at `unix_ms` and holds a term of `terms`.
+    /// The memory of a row that [`Row::ranks`], where it has not expired at `unix_ms` and its answered text holds a
+    /// term of `terms`.
     fn of(row: Row, terms: &TermMatcher, unix_ms: u64) -> Option<Self> {
         let revision = u64::try_from(row.object.source_revision).ok()?;
         let decision = row.decision?;
@@ -299,6 +320,7 @@ impl Memory {
         if expired(&decision.decision_kind, &text, unix_ms) {
             return None;
         }
+        let rationale = answered_rationale(rationale);
         text.reserve_exact(1 + rationale.len());
         text.push('\n');
         text.push_str(&rationale);
@@ -397,7 +419,8 @@ impl<'a> Budget<'a> {
 }
 
 /// Searches the workspace's memory on `route` for `request`, and answers the results and the memory source's
-/// coverage. The scan asks each page for the memory rows that hold a term of the query, and reads on from the position
+/// coverage. The scan asks each page for the memory rows whose stored text holds a term of the query, and reads on
+/// from the position
 /// a truncated page answers, also behind a page with no row. It stops at the first page that is not truncated, at the
 /// first row of the binding's memory past `scan_bound` such rows it was served, or behind the first page that answers a
 /// position which leaves the rows it holds [`settled`]: it then reads no further page. A truncated page that answers no
