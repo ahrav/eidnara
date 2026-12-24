@@ -705,10 +705,10 @@ fn an_unknown_gateway_argument_is_a_usage_error() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.code(), Some(2), "{args:?}: {stderr}");
         assert!(output.stdout.is_empty());
+        let seed_line = "gateway --seed <statement-json> [--seed <rest of it>]...";
         assert!(
-            stderr.contains(
-                "| gateway [--scan-bound <rows>] | gateway --seed <statement-json> [--seed <rest of it>]... (the parts joined as given, with nothing between them) |"
-            )
+            stderr.lines().any(|line| line.trim_start() == seed_line),
+            "{stderr}"
         );
         assert!(
             ["ws-", "zebra", "verbose", "extra"]
@@ -716,6 +716,49 @@ fn an_unknown_gateway_argument_is_a_usage_error() {
                 .all(|text| !stderr.contains(text)),
             "{stderr}"
         );
+    }
+}
+
+/// `--help` and `-h` of the binary and of `gateway` print the usage in lines on standard output and exit 0. A wrong
+/// command, and `--help` behind another command, exit 2 with their reason and the same lines on standard error.
+#[test]
+fn help_exits_0_with_the_usage_in_lines() {
+    let ran = |args: &[&str]| {
+        let output = Command::new(BIN)
+            .args(args)
+            .env_clear()
+            .stdin(Stdio::null())
+            .output()
+            .expect("eidnara-host runs");
+        let code = output.status.code().expect("an exit code");
+        let [stdout, stderr] = [output.stdout, output.stderr]
+            .map(|bytes| String::from_utf8(bytes).expect("UTF-8 output"));
+        (code, stdout, stderr)
+    };
+    let (_, usage, _) = ran(&["--help"]);
+    for args in [
+        &["--help"][..],
+        &["-h"],
+        &["gateway", "--help"],
+        &["gateway", "-h"],
+    ] {
+        assert_eq!(ran(args), (0, usage.clone(), String::new()), "{args:?}");
+    }
+    assert!(usage.lines().count() >= 8, "{usage}");
+    assert!(usage.lines().all(|line| line.len() <= 110), "{usage}");
+    for command in ["start", "stop", "status", "gateway [--scan-bound <rows>]"] {
+        let named = usage.lines().filter(|line| {
+            let rest = line.trim_start().strip_prefix(command);
+            rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+        });
+        assert_eq!(named.count(), 1, "{command}: {usage}");
+    }
+    for (args, reason) in [
+        (&["zebra"][..], "unknown command: zebra"),
+        (&["status", "--help"], "unexpected argument: --help"),
+    ] {
+        let refused = format!("eidnara-host: {reason}\n{usage}");
+        assert_eq!(ran(args), (2, String::new(), refused), "{args:?}");
     }
 }
 

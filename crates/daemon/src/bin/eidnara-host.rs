@@ -1,7 +1,7 @@
 //! `eidnara-host` is the lifecycle and serve executable.
 //!
 //! `eidnara-host` depends on `daemon` and `host-runtime`; neither dependency depends on `eidnara-host`.
-//! `--version`, `release-info`, `input-lock-digest`, and `build-profile` have no side effects.
+//! `--version`, `--help`, `release-info`, `input-lock-digest`, and `build-profile` have no side effects.
 //! `build-profile` prints `debug` when debug assertions are compiled in and `release` otherwise; payload builders match it against the manifest mode.
 //! Each lifecycle command emits exactly one `eidnara.daemon/v1` JSON object on stdout.
 //! Exit 0 means `ok:true`; exit 1 indicates an operational failure.
@@ -333,6 +333,7 @@ impl DaemonResult {
 
 enum Command {
     Version,
+    Help,
     ReleaseInfo,
     InputLockDigest,
     BuildProfile,
@@ -708,7 +709,29 @@ fn gateway_error(reason: &str) {
     let _ = writeln!(std::io::stderr(), "eidnara-host gateway: {reason}");
 }
 
-const USAGE: &str = "usage: eidnara-host <serve|start|stop|restart|status|probe|release-info|input-lock-digest|build-profile> [--payload-dir <dir> --payload-manifest-digest <sha256>] | install-search-admission <runtime-manifest.json> <campaign-evidence.json> | search <status|rebuild|disable|recover --authorization <ref>|abandon --operator <id> --reason <text>> | gateway [--scan-bound <rows>] | gateway --seed <statement-json> [--seed <rest of it>]... (the parts joined as given, with nothing between them) | --version (probe is the lifecycle observation alone; status also asks a running daemon's host.status once)";
+const USAGE: &str = "\
+usage: eidnara-host <command>
+
+  serve
+  start [--payload-dir <dir> --payload-manifest-digest <sha256>]
+  stop
+  restart [--payload-dir <dir> --payload-manifest-digest <sha256>]
+  status
+      (the lifecycle observation; also asks a running daemon's host.status once)
+  probe
+      (the lifecycle observation alone)
+  release-info
+  input-lock-digest
+  build-profile
+  install-search-admission <runtime-manifest.json> <campaign-evidence.json>
+  search <status|rebuild|disable>
+  search recover --authorization <ref>
+  search abandon --operator <id> --reason <text>
+  gateway [--scan-bound <rows>]
+  gateway --seed <statement-json> [--seed <rest of it>]...
+      (the parts joined as given, with nothing between them)
+  --version
+  --help | -h (also behind gateway)";
 
 /// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text.
 fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
@@ -747,10 +770,10 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
         let rest = iter
             .map(|arg| arg.to_str().ok_or("argument is not valid UTF-8".to_owned()))
             .collect::<Result<Vec<_>, _>>()?;
-        return if first == "search" {
-            parse_search(&rest).map(Command::Search)
-        } else {
-            parse_gateway(&rest).map(Command::Gateway)
+        return match (first, rest.as_slice()) {
+            ("search", rest) => parse_search(rest).map(Command::Search),
+            (_, ["--help" | "-h"]) => Ok(Command::Help),
+            (_, rest) => parse_gateway(rest).map(Command::Gateway),
         };
     }
     if first == "install-search-admission" {
@@ -802,6 +825,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
     }
     match first {
         "--version" => Ok(Command::Version),
+        "--help" | "-h" => Ok(Command::Help),
         "release-info" => Ok(Command::ReleaseInfo),
         "input-lock-digest" => Ok(Command::InputLockDigest),
         "build-profile" => Ok(Command::BuildProfile),
@@ -2595,6 +2619,10 @@ fn real_main() -> i32 {
                 release_contract::RELEASE_VERSION,
                 release_contract::DAEMON_VERSION
             );
+            0
+        }
+        Command::Help => {
+            println!("{USAGE}");
             0
         }
         Command::ReleaseInfo => {
