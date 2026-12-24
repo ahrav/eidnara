@@ -809,8 +809,12 @@ fn a_record_cut_in_one_slot_keeps_the_other_and_one_with_no_whole_slot_refuses_t
     replace_marker(&conn, DIRECT_FORMAT_EPOCH, &"0".repeat(64));
     drop(conn);
     fs::write(record_path(&root), cut(&[0, 1])).unwrap();
+    // Private, as the store makes its record: one open to its group is refused for its mode, ahead of its slots.
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::set_permissions(record_path(&root), fs::Permissions::from_mode(0o600)).unwrap();
     let opened = KernelStore::open(&root).map(drop);
     assert_eq!(opened, Err(KernelError::IdentityMismatch));
+    assert_eq!(kernel::store_refused_by_its_record(&root), None);
 }
 
 /// A file system that takes no rename without replacement publishes the record by a link and an unlink. A cut between
