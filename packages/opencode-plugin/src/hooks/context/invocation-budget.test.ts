@@ -78,6 +78,36 @@ describe("invocation budget", () => {
         expect(needs).toEqual([7]);
     });
 
+    it("admits a candidate over the limit that adds at most a quarter of it to what a decline serves", () => {
+        const incoming = [350_000];
+        const budget = { ...BUDGET, maxTokens: 50_000, latestInputBytes: () => 0 };
+        // 35,000 bytes are 10,000 estimated tokens and 12,500 with headroom.
+        expect(validateInvocation([35_000, ...incoming], incoming, budget)).toMatchObject({
+            ok: true,
+            reason: "small_growth",
+            candidate: { bytes: 385_000 },
+        });
+        expect(validateInvocation([35_001, ...incoming], incoming, budget).ok).toBe(false);
+        expect(validateInvocation([35_001, ...incoming], incoming, budget, () => 1).ok).toBe(true);
+        // What was not read ahead of the window can be what the user sent last.
+        expect(validateInvocation([7_000, ...incoming], incoming, budget, () => 0).ok).toBe(true);
+        expect(validateInvocation([7_000, ...incoming], incoming, budget, () => undefined).ok).toBe(
+            false,
+        );
+    });
+
+    it("grants the quarter from a limit of 48,000 on, beside a known 20,000 tokens of text at most", () => {
+        const incoming = [350_000];
+        const at = (maxTokens: number, latest: number | undefined) =>
+            validateInvocation([7_000, ...incoming], incoming, {
+                ...BUDGET,
+                maxTokens,
+                latestInputBytes: () => latest,
+            }).ok;
+        expect([at(48_000, 70_000), at(47_999, 70_000)]).toEqual([true, false]);
+        expect([at(48_000, 70_001), at(48_000, undefined)]).toEqual([false, false]);
+    });
+
     it("gates nothing when the host has not reported a limit", () => {
         expect(
             validateInvocation([1 << 20], [], { ...BUDGET, maxTokens: undefined }),

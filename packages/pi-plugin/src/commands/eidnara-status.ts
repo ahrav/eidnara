@@ -1,7 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { COMPACTION_ENABLED_PATH } from "@eidnara/opencode/config/agent-disable";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
-import { describeError } from "@eidnara/opencode/shared/error-message";
+import { cut, describeError } from "@eidnara/opencode/shared/error-message";
 import { sessionLog } from "@eidnara/opencode/shared/logger";
 import {
     formatTailHygiene,
@@ -120,11 +120,17 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     { sessionId, daemonStatus },
                 );
             } catch (error) {
-                sendCtxStatusMessage(pi, {
-                    title: "/eidnara-status",
-                    text: `## Eidnara Status — Failed\n\n${describeError(error).brief}`,
-                    level: "error",
-                });
+                const text = (brief: string) => `## Eidnara Status: Failed\n\n${brief}`;
+                sendCtxStatusMessage(
+                    pi,
+                    {
+                        title: "/eidnara-status",
+                        text: text(describeError(error).brief),
+                        level: "error",
+                    },
+                    undefined,
+                    text(describeError(error, cut).brief),
+                );
             }
         },
     });

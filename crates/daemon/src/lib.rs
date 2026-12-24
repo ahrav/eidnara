@@ -2879,6 +2879,7 @@ pub struct HandlerCore {
     contradiction_candidates: Arc<contradiction_candidates::Candidates>,
     session_resolver: Arc<dyn SessionResolver>,
     config: Mutex<ConfigCache>,
+    tier_reader: Box<config::TierReader>,
     #[cfg(test)]
     fixed_config: Option<DaemonConfig>,
     /// The user's `memory.pasted_text.enabled`, read when capture freezes and publishes.
@@ -3754,6 +3755,21 @@ impl Handler {
     pub fn core_for_test(&self) -> Arc<HandlerCore> {
         Arc::clone(&self.core)
     }
+
+    /// Runs `before_read` ahead of each tier lookup of an `effective_config` load, on the loading thread and with no config lock held: with `None` for the user tier, then with `Some(project_root)`. The daemon's other config caches do not call it. Panics where another reference to the handler's core exists, such as one from `core_for_test`.
+    #[cfg(feature = "test-support")]
+    pub fn with_tier_read_hook_for_test(
+        mut self,
+        before_read: impl Fn(Option<&Path>) + Send + Sync + 'static,
+    ) -> Self {
+        Arc::get_mut(&mut self.core)
+            .expect("the handler is not shared yet")
+            .tier_reader = Box::new(move |project_root, held| {
+            before_read(project_root);
+            config::read_tier(project_root, held)
+        });
+        self
+    }
 }
 
 impl HandlerCore {
@@ -4020,6 +4036,7 @@ impl Handler {
             failure_memo: Arc::new(Mutex::new(memory_capture::FailureMemo::default())),
             session_resolver: Arc::new(MissingSessionResolver),
             config: Mutex::new(ConfigCache::default()),
+            tier_reader: Box::new(config::read_tier),
             #[cfg(test)]
             fixed_config: None,
             pasted_text: memory_capture::PastedTextKey::of_user_tier(|| {
@@ -4621,6 +4638,7 @@ impl Handler {
             failure_memo: Arc::new(Mutex::new(memory_capture::FailureMemo::default())),
             session_resolver,
             config: Mutex::new(ConfigCache::default()),
+            tier_reader: Box::new(config::read_tier),
             pasted_text: memory_capture::PastedTextKey::of_switch(Arc::clone(&pasted_text_switch)),
             pasted_text_switch,
             fixed_config: Some(config),
@@ -5280,10 +5298,7 @@ impl HandlerCore {
         if let Some(config) = &self.fixed_config {
             return Arc::new(config.clone());
         }
-        self.config
-            .lock()
-            .expect("config mutex")
-            .effective_for_project(project_root)
+        ConfigCache::effective_for_project(&self.config, &*self.tier_reader, project_root)
     }
 
     fn history_summarizer_active(
@@ -9163,9 +9178,9 @@ impl HandlerCore {
             Some(store) => Arc::clone(&store),
             None => return store_unavailable_error(),
         };
-        // The same sampled snapshot `health()` reports; a status request never
-        // walks the artifact tree itself.
-        let kernel = self.kernel.health_block().reported().0.to_json();
+        // The same block `health()` reports; a status request never walks the artifact tree itself.
+        let kernel = &self.kernel.health_block().reported().0;
+        let kernel = self.kernel.answer_json(kernel);
         let Some(session_id) = request.get("session_id").and_then(Value::as_str) else {
             return match store.load("__health__") {
                 Ok(state) => respond(json!({
@@ -14057,9 +14072,9 @@ impl CompositeComponent for Handler {
             "storage_state".to_owned(),
             serde_json::Value::String(storage_state.to_owned()),
         );
-        // One atomic load; only the sampler task reads the store for this block.
-        // A sampler that stopped publishing must not leave its last `Ready`
-        // block standing, so an old sample reads as unavailable.
+        // One atomic load; the sampler task alone reads the store's facts for this block, and `answer_json` adds a
+        // member from the store's memory. A sampler that stopped publishing must not leave its last `Ready` block
+        // standing, so an old sample reads as unavailable.
         let (kernel, stale) = self.kernel.health_block().reported();
         if storage_state == "ready" && self.kernel.health_degrades(&kernel) {
             report.status = HealthStatus::Degraded;
@@ -14074,7 +14089,7 @@ impl CompositeComponent for Handler {
                 None => reason.to_owned(),
             });
         }
-        metrics.insert("kernel".to_owned(), kernel.to_json());
+        metrics.insert("kernel".to_owned(), self.kernel.answer_json(&kernel));
         metrics.insert(
             "source_capture".to_owned(),
             self.source_capture
@@ -48028,11 +48043,11 @@ mod release_contract_tests {
     fn rust_embedding_decodes_to_the_canonical_contract_and_digest() {
         assert_eq!(
             release_contract::release_contract_sha256(),
-            "f5ac7a0600783fedd0196bd6495e4f4723c6b38348af9ba5600ec7a0efb56744"
+            "914e28de84236fe963a0ba58f72a272f7e89426d5a48b747e6f9d044f899dd85"
         );
         assert_eq!(
             production_inputs::production_inputs_lock_sha256(),
-            "4c28c8a8e133ef9b3c45b31e9f39720d5768cc1f71b254323f350b760b30ce2b"
+            "4825a53ed1be87a61af9b825ed864a35f1bd723b85678dfc1bb9d0ef56f0bbc3"
         );
         let contract = contract();
         assert_eq!(contract["schema"], json!("eidnara.host-release/v1"));

@@ -7,32 +7,37 @@ whole invocation, not only the packed payload. The Rust-core cleanup deleted
 the dormant Pi adapter, so its former test cannot remain evidence.
 
 Repository: `eidnara`; inspected 2026-09-19 at
-`d34ff88300ec947c5d3ed0ed5162422993a98d34` before this documentation change.
+`d34ff88300ec947c5d3ed0ed5162422993a98d34` before this documentation change, and
+again 2026-12-23 for the shared session client and Pi's transform.
 
 ## Evidence trail
 
-- `packages/opencode-plugin/src/hooks/context/invocation-budget.ts:1-69`
+- `packages/opencode-plugin/src/hooks/context/invocation-budget.ts:1-130`
   defines the host byte-budget projection. `chargeInvocation` sums UTF-8 byte
   lengths, divides by 3.5 with upward rounding, adds permille headroom with
   upward rounding, and labels the charge `heuristic` with fixed revision
   `utf8-bytes-div-3.5-v1`. Its comment states that this projection never
   substitutes for native token counting.
-- `packages/opencode-plugin/src/hooks/context/rust-mode-transform.ts:1603-1619`
+- `packages/opencode-plugin/src/hooks/context/transform-session-client.ts:1889-1913`
   validates `application.lengths` against all `inputLengths` before
-  `replaceHostArrayContents` publishes the candidate.
-- `packages/opencode-plugin/src/hooks/context/invocation-budget.test.ts:25-54`
-  checks admission at the limit, refusal one below it, shrinking admission,
+  `source.publish` publishes the candidate. The OpenCode and Pi transforms both
+  run it, under their own profiles.
+- `packages/opencode-plugin/src/hooks/context/invocation-budget.test.ts:25-116`
+  checks admission at the limit, refusal one below it, shrinking, small-growth,
   and unknown-limit admission.
-- `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts:552-681`
-  drives fitting, over-limit, shrinking, and untrusted-limit outcomes through
-  the OpenCode publication path.
-- `crates/daemon/tests/edit_receipts.rs:827` checks append allowance and
+- `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts:718-919`
+  drives fitting, over-limit, shrinking, small-growth, and untrusted-limit
+  outcomes through the OpenCode publication path.
+- `packages/pi-plugin/src/transform/pi-delivery.test.ts:749-1172` drives fitting,
+  over-limit, and small-growth outcomes through a real Pi session.
+- `crates/daemon/tests/edit_receipts.rs:842-858` checks append allowance and
   replacement capacity before preparation. This is daemon boundary evidence,
   not proof that a host adapter validates its assembled invocation.
 - Retired witness: `packages/pi-plugin/src/context-application-pi.ts` and
   `packages/pi-plugin/src/context-application-pi.test.ts` charged a system
   prompt slot under `pi-heuristic`. Both files are deleted on current HEAD.
-  No current Pi production adapter sees or validates the assembled invocation.
+  Pi's transform validates its message array. It does not see the system prompt
+  or the tool schemas.
 
 ## Failure scenario
 
@@ -43,8 +48,8 @@ for the wrong reason when the addon is unavailable.
 
 ## Timing windows and dependencies
 
-None. The OpenCode check runs synchronously on one assembled candidate before
-publication. Pi has no application point at which to run this check.
+None. The check runs synchronously on one assembled candidate before publication,
+on OpenCode and on Pi.
 
 ## What a test must construct
 
@@ -52,15 +57,15 @@ publication. Pi has no application point at which to run this check.
   one below its charged total.
 - A candidate no larger than the incoming surface under a one-token limit.
 - A model with no trusted reported limit.
-- For future Pi work, a reachable adapter that sees messages, tool schemas,
-  and system prompt as one assembled invocation, plus a limit-minus-one case.
+- For Pi, a check that sees messages, tool schemas, and system prompt as one
+  assembled invocation, plus a limit-minus-one case.
 
 ## Investigation log
 
 ### Q: Does current OpenCode source validate the whole candidate before edit?
 
-- Sources examined: `invocation-budget.ts`, `rust-mode-transform.ts`, and their
-  focused tests at the lines above.
+- Sources examined: `invocation-budget.ts`, `transform-session-client.ts`, and
+  their focused tests at the lines above.
 - Findings: yes. Every candidate entry contributes its UTF-8 byte length, and
   the validation precedes in-place replacement.
 - Missing evidence: none for the OpenCode byte-budget path.
@@ -71,10 +76,9 @@ publication. Pi has no application point at which to run this check.
 
 - Sources examined: deleted-path checks for `context-application-pi.ts` and
   `context-application-pi.test.ts`, current Pi build entries, and
-  `crates/daemon/tests/edit_receipts.rs:827`.
-- Findings: no. Rust checks daemon capacity. It cannot prove validation by an
-  absent Pi host adapter. Current Pi still uses native token counts for live
-  bookkeeping, but that is not assembled-invocation application admission.
-- Missing evidence: a reachable Pi application adapter and real Pi harness
-  witness.
-- Conclusion: unresolved, needs future Pi transform and packing work.
+  `crates/daemon/tests/edit_receipts.rs:842-858`, and `pi-transform.ts`.
+- Findings: in part. Rust checks daemon capacity. Pi's transform runs the shared
+  check over the message array it returns, and real Pi sessions exercise it. The
+  system prompt and the tool schemas stay outside that check.
+- Missing evidence: a check of the whole assembled Pi invocation.
+- Conclusion: resolved for the message array, unresolved for the rest.
