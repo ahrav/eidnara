@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { normalizeSummarizerChain } from "../config/fold-authority";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
+import { isHostCallError } from "./host-client/errors";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
 
 export interface CaptureMessage {
@@ -44,7 +45,7 @@ export const CAPTURE_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 
 /**
  * The name of the record an adapter writes into its harness's store for a message whose stored
- * text is not what the user typed: a Pi custom entry's type, an OpenCode text part's metadata key.
+ * text it does not offer as the user's: a Pi custom entry's type, an OpenCode text part's metadata key.
  */
 export const TYPED_RECORD = "eidnara-typed";
 
@@ -117,7 +118,7 @@ export function memoryAutoCaptureEnabled(config: {
 }
 
 export const MEMORY_EXTRACTION_WAITS_NOTICE =
-    "Memory extraction waits for a summarizer model; run `eidnara setup` to configure one.";
+    "Memory extraction waits for a summarizer model. To configure one, run: eidnara setup";
 
 /** Memory extraction requires a summarizer model even when auto-capture is enabled. */
 export function memoryExtractionNotice(config: {
@@ -175,9 +176,10 @@ export function piMessageText(message: { content?: unknown }): string {
 
 /**
  * Native text only: no tool results, reasoning, synthetic summaries, or failed responses. A user
- * entry offers what the user typed, as Pi's `input` event gave it: the pairing `typed` kept in
- * this process, else the latest record among `entries` that names the entry with another text
- * than the stored one ({@link piUserOffer}), else the stored text.
+ * entry offers what counts as typed, as Pi's `input` event gave it or, for a message
+ * `/eidnara-aug` sent, the prompt given to the command: the pairing `typed` kept in this
+ * process, else the latest record among `entries` that names the entry with another text than the
+ * stored one ({@link piUserOffer}), else the stored text.
  */
 export function* piCaptureMessages(
     entries: Iterable<unknown>,
@@ -279,6 +281,12 @@ function sourceTextPart(value: unknown): (Record<string, unknown> & { text: stri
 }
 
 /**
+ * The shape of a command's typed line, which both readers of the mark test: a slash and then a
+ * character that is no white space as JavaScript's `\s` reads it.
+ */
+const COMMAND_LINE = /^\/\S/;
+
+/**
  * What a part's mark says. The server takes a posted part's metadata as it stands, so a mark
  * counts only where it is `false`, which says nobody typed the message, or a command line:
  * - the line of a known command, `/<name>` and, after a space, its arguments, is the typed text;
@@ -295,20 +303,31 @@ function typedMark(
     // OpenCode names a command in a subdirectory with a slash, so the line is matched by its name.
     for (const name of commands ?? [])
         if (value === `/${name}` || value.startsWith(`/${name} `)) return value;
-    return /^\/\S/.test(value) ? null : undefined;
+    return COMMAND_LINE.test(value) ? null : undefined;
 }
 
 /**
  * Marks each text part of a command the user typed with the typed line, `/<name>` and, where they
- * are not blank, a space and the arguments; synthetic and ignored parts stay unmarked. OpenCode
- * stores a part's metadata with the part and hands it to no model.
+ * are not blank, a space and the arguments; synthetic and ignored parts stay unmarked. The line of a
+ * name that is empty or led by white space fails the readers' shape: the daemon would read it as
+ * no record and admit the body as the user's, and a process whose listing lacks the name would
+ * offer the body, so such a command's parts are marked not typed. OpenCode stores a part's
+ * metadata with the part and hands it to no model.
+ *
+ * A command that runs in a subagent has one `subtask` part, which takes no metadata. Where no text
+ * part took the mark beside it, the arguments are not blank and the line has the readers' shape,
+ * the line is returned: no later read of the message offers it.
  */
 export function markOpenCodeCommandParts(
     command: string,
     args: string | undefined,
-    parts: Iterable<unknown>,
-): void {
-    markOpenCodeParts(`/${command}${args?.trim() ? ` ${args}` : ""}`, parts);
+    parts: readonly unknown[],
+): string | undefined {
+    const typed = args?.trim() ? ` ${args}` : "";
+    const line = `/${command}${typed}`;
+    const marked = markOpenCodeParts(COMMAND_LINE.test(line) ? line : false, parts);
+    const subtask = parts.some((part) => record(part)?.type === "subtask");
+    return COMMAND_LINE.test(line) && subtask && typed && !marked ? line : undefined;
 }
 
 /**
@@ -319,11 +338,16 @@ export function markOpenCodeUntypedParts(parts: Iterable<unknown>): void {
     markOpenCodeParts(false, parts);
 }
 
-function markOpenCodeParts(mark: string | false, parts: Iterable<unknown>): void {
+/** Whether a part took the mark. */
+function markOpenCodeParts(mark: string | false, parts: Iterable<unknown>): boolean {
+    let marked = false;
     for (const value of parts) {
         const part = sourceTextPart(value);
-        if (part) part.metadata = { ...record(part.metadata), [TYPED_RECORD]: mark };
+        if (!part) continue;
+        part.metadata = { ...record(part.metadata), [TYPED_RECORD]: mark };
+        marked = true;
     }
+    return marked;
 }
 
 /** The id of the last message whose text can no longer change: a user message, or an
@@ -661,9 +685,29 @@ export function createMemoryCaptureDrain(
     };
 }
 
+/** What became of a checkpoint's batches, for a caller that keeps no copy to offer again. */
+export interface CaptureOffer {
+    /** The client holds a batch that may have left it. */
+    handed: boolean;
+    /** The daemon took text of a batch, or may have: a lost answer proves neither. */
+    maybeStored: boolean;
+}
+
+/** Whether a refusal proves that the daemon queued none of the batch. `store_failed` does not: the
+ * daemon answers it with an empty list as well where it cannot say what it had queued. */
+function refusedWhole(state: string | undefined, response: unknown): boolean {
+    const accepted = (response as { accepted?: unknown } | null)?.accepted;
+    return (
+        (state === "queue_full" || state === "project_mismatch") &&
+        Array.isArray(accepted) &&
+        accepted.length === 0
+    );
+}
+
 /** The cache saves repeat uploads only. Daemon receipts, not this cache, own
  * durability and replay. Failures leave entries unacknowledged for next time.
- * `"disabled"` means the daemon wrote nothing; callers must not treat the input as offered.
+ * `"disabled"` means the daemon wrote nothing of the batch it answers, whatever it took of an earlier
+ * one; callers must not treat the input as offered.
  * `"stopped"` means `stop()` answered true before a batch: the session was deleted or capture
  * closed mid-checkpoint, and the remaining batches were never sent. */
 export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient, "call">) {
@@ -675,6 +719,9 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
         messages: Iterable<CaptureMessage>;
         /** Consulted before every daemon call; a multi-batch checkpoint must not outlive its session. */
         stop?: () => boolean;
+        /** Ends a call that waits in the client, and the wait for the answer of one that was sent. */
+        signal?: AbortSignal;
+        offer?: CaptureOffer;
     }): Promise<"accepted" | "disabled" | "stopped"> => {
         let disabled = false;
         let stopped = false;
@@ -691,18 +738,32 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                 bytes = 0;
                 return;
             }
-            const response = await client.call({
-                sessionId: input.sessionId,
-                projectRoot: input.projectRoot,
-                method: "memory.capture",
-                body: {
+            const { offer, signal } = input;
+            if (offer) offer.handed = true;
+            let response: unknown;
+            try {
+                response = await client.call({
+                    sessionId: input.sessionId,
+                    projectRoot: input.projectRoot,
                     method: "memory.capture",
-                    session_id: input.sessionId,
-                    project_root: input.projectRoot,
-                    model: input.model,
-                    messages: batch,
-                },
-            });
+                    body: {
+                        method: "memory.capture",
+                        session_id: input.sessionId,
+                        project_root: input.projectRoot,
+                        model: input.model,
+                        messages: batch,
+                    },
+                    ...(signal ? { signal } : {}),
+                });
+            } catch (error) {
+                // The client throws the signal's own reason only for a call it has not sent.
+                const unsent =
+                    (signal?.aborted === true && error === signal.reason) ||
+                    (isHostCallError(error) && error.kind === "not_sent");
+                if (offer && unsent) offer.handed = false;
+                else if (offer) offer.maybeStored = true;
+                throw error;
+            }
             const state = stateOf(response);
             // The daemon may be disabled while this hook's config still permits capture; it wrote
             // nothing, so nothing is acknowledged and nothing failed.
@@ -713,10 +774,16 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                 bytes = 0;
                 return;
             }
+            if (offer && !refusedWhole(state, response)) offer.maybeStored = true;
             if (state !== "accepted") {
-                throw new Error(
-                    `Memory capture checkpoint not accepted (${state === "queue_full" || state === "store_failed" || state === "project_mismatch" ? state : "invalid_response"})`,
-                );
+                const code =
+                    state === "queue_full" ||
+                    state === "store_failed" ||
+                    state === "project_mismatch"
+                        ? state
+                        : "invalid_response";
+                const refusal = new Error(`Memory capture checkpoint not accepted (${code})`);
+                throw Object.assign(refusal, { code });
             }
             for (const [key, digest] of batchKeys) {
                 acknowledged.set(key, digest);

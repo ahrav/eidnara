@@ -35,7 +35,8 @@ function bullet(readme: string, label: string): string {
 // directory OpenCode reports; on Pi every surface binds the Git worktree root of the working directory. The
 // wire contract keeps the named-file records out of the search projection. Ranked search permits a rule only
 // while its state is current (`judge_selected_for_surface` in `crates/retrieval/src/claims.rs`), so a stale
-// mark takes a rule out of the tool's results as well as the block. Pi's recorder bounds what it records by the
+// mark takes a rule out of the ranked results as well as the block. The tool's fallback reads the canonical rows,
+// where a stale rule is still a labeled one. Pi's recorder bounds what it records by the
 // constants of `crates/daemon/src/named_files.rs`.
 describe("README search claim", () => {
     test("the wire contract keeps named-file records out of search", () => {
@@ -61,10 +62,11 @@ describe("README search claim", () => {
         expect(search).toContain("which binds the same project as `eidnara_search`.");
     });
 
-    test("the Search bullet says a stale rule leaves search as ranked search drops it", () => {
+    test("the Search bullet says a stale rule leaves ranked search and can come back without it", () => {
         const search = bullet(read("README.md"), "Search");
-        expect(search).toContain("A rule marked stale leaves both the block and the tool's results.");
-        expect(search).not.toContain("still returns it");
+        expect(search).toContain(
+            "A rule marked stale leaves the block and the tool's ranked results; while ranked search is not available, the tool reads the stored rows and can still return it.",
+        );
         expect(read("crates/retrieval/src/claims.rs")).toContain(
             "CandidateState::Current => UseVerdict::Permitted(judged.visibility),",
         );

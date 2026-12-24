@@ -15,9 +15,12 @@ import * as logger from "./logger";
 import { EidnaraRpcClient } from "./rpc-client";
 import {
     __resetNotificationStateForTests,
+    __setAnswerWaitForTests,
     drainNotifications,
     isTuiConnected,
     pushNotification,
+    type RpcNotification,
+    showAnswerDialog,
 } from "./rpc-notifications";
 import { EidnaraRpcServer } from "./rpc-server";
 import {
@@ -439,6 +442,110 @@ describe("EidnaraRpcServer acknowledgement scope", () => {
                 "session acknowledgement from a session-less legacy socket",
             );
         } finally {
+            ws.close();
+        }
+    });
+
+    test("an answer reaches the socket that names its session, with that name, and no other", async () => {
+        const storageDir = makeTempDir();
+        const directory = "/repo-answer-scope";
+        const server = makeServer(storageDir, directory);
+        const port = await server.start();
+        const token = readToken(storageDir, directory);
+        const sockets: WebSocket[] = [];
+        const open = async (hello: Record<string, unknown>) => {
+            const ws = await helloSocket(port, token, hello);
+            sockets.push(ws);
+            const received: RpcNotification[] = [];
+            ws.addEventListener("message", (event) => {
+                const message = JSON.parse(String(event.data));
+                if (message.type === "notification") received.push(message.notification);
+            });
+            return received;
+        };
+        try {
+            const others = [
+                await open({}),
+                await open({ protocol: 2 }),
+                await open({ sessionId: "ses_B", protocol: 2 }),
+            ];
+            const own = await open({ sessionId: "ses_A", protocol: 2 });
+            expect(showAnswerDialog({ title: "List", message: "a memory" }, "ses_A")).toBe(true);
+            pushNotification("end", {});
+            for (const received of [...others, own])
+                await waitFor(() => received.at(-1)?.type === "end", "the last notification");
+            for (const received of others) expect(received).toHaveLength(1);
+            // The terminal keeps a frame of a session it has left from its screen by this name.
+            expect(own).toMatchObject([
+                { sessionId: "ses_A", payload: { title: "List", message: "a memory" } },
+                { type: "end" },
+            ]);
+            expect(own[1]).not.toHaveProperty("sessionId");
+        } finally {
+            for (const ws of sockets) ws.close();
+        }
+    });
+
+    test("an answer reaches the terminal that names its session after the command, once", async () => {
+        const storageDir = makeTempDir();
+        const directory = "/repo-answer-later";
+        const server = makeServer(storageDir, directory);
+        const port = await server.start();
+        const token = readToken(storageDir, directory);
+        // A terminal of ours connects on its home screen and names a session once it shows one.
+        const ws = await helloSocket(port, token, { protocol: 2 });
+        const received: RpcNotification[] = [];
+        ws.addEventListener("message", (event) => {
+            const message = JSON.parse(String(event.data));
+            if (message.type === "notification") received.push(message.notification);
+        });
+        const names = async (sessionId: string): Promise<void> => {
+            const helloAck = waitForJsonMessage(ws, (message) => message.type === "hello-ack");
+            ws.send(JSON.stringify({ type: "hello", token, protocol: 2, sessionId }));
+            await helloAck;
+        };
+        let unshown = 0;
+        const answer = { title: "List", message: "a memory" };
+        try {
+            __setAnswerWaitForTests(500);
+            expect(showAnswerDialog(answer, "ses_A", () => unshown++)).toBe(false);
+            await names("ses_B");
+            await names("ses_A");
+            await waitFor(() => received.length > 0, "the answer");
+            await names("ses_A");
+            pushNotification("end", {});
+            await waitFor(() => received.at(-1)?.type === "end", "the last notification");
+            expect(received).toMatchObject([
+                { sessionId: "ses_A", payload: { action: "show-result-dialog", ...answer } },
+                { type: "end" },
+            ]);
+            await Bun.sleep(600);
+            expect(unshown).toBe(0);
+        } finally {
+            ws.close();
+        }
+    });
+
+    test("an answer whose frame the socket dropped is given up and not taken for shown", async () => {
+        const storageDir = makeTempDir();
+        const directory = "/repo-answer-dropped";
+        const server = makeServer(storageDir, directory);
+        const port = await server.start();
+        const token = readToken(storageDir, directory);
+        const ws = await helloSocket(port, token, { sessionId: "ses_A", protocol: 2 });
+        const sendFrame = spyOn(
+            server as unknown as { sendFrame: () => boolean },
+            "sendFrame",
+        ).mockReturnValue(false);
+        try {
+            __setAnswerWaitForTests(10);
+            let unshown = 0;
+            const answer = { title: "List", message: "a memory" };
+            expect(showAnswerDialog(answer, "ses_A", () => unshown++)).toBe(false);
+            expect(sendFrame).toHaveBeenCalledTimes(1);
+            await waitFor(() => unshown === 1, "the notice that nothing was shown");
+        } finally {
+            sendFrame.mockRestore();
             ws.close();
         }
     });

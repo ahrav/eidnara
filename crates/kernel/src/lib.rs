@@ -49,7 +49,7 @@ pub use admission::{
     EgressSnapshot, Evaluation, EvaluationInputs, EventKind, MatchingCandidate, MatchingDecisions,
     Maturity, Outcome, POLICY_REVISION, PriorDecision, ScopeTermFilter, ServedClass, ServedRow,
     ServingPosition, SourceClass, Surface, SurfaceVisibility, TaintClass, VisibilityRow,
-    VisibleAsOf, VisibleChunk, VisibleRow, evaluate_admission, served_visibility_row,
+    VisibleAsOf, VisibleChunk, VisibleRow, WalkBounds, evaluate_admission, served_visibility_row,
     surface_visibility,
 };
 pub use anchor::{
@@ -81,7 +81,7 @@ pub use cas::{
 #[cfg(feature = "test-support")]
 pub use cas::{
     ArtifactDeletionFault, ArtifactDeletionHook, ArtifactGcFault, ArtifactIngestFault,
-    ArtifactIngestHook,
+    ArtifactIngestHook, ArtifactStorageStep,
 };
 pub use cas::{HARNESS_CAPTURE_RETENTION_CLASS, MEMORY_REVIEWER_CAPTURE_RETENTION_CLASS};
 pub use claim_causality::{
@@ -105,6 +105,8 @@ pub use current_input::{
     CurrentInputDescriptor, CurrentInputExpectation, CurrentInputGuard, EligibilityBinding,
     StaleCurrentInput, StaleInput,
 };
+#[cfg(feature = "test-support")]
+pub use durable_fs::last_synced_directory_for_test;
 pub use eligibility::{
     EligibilityBatch, EligibilityCandidate, EligibilityVerdict, MAX_ELIGIBILITY_CANDIDATES,
     MAX_ELIGIBILITY_OBJECT_ID_BYTES, ProjectScope, SelectedOccurrence, SurfaceEligibilityBatch,

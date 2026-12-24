@@ -18,6 +18,8 @@ export interface PluginEntryResult {
     /** message provides a human-readable result summary. */
     message: string;
     configPath: string;
+    /** Puts the file back as it was. Throws where it no longer holds what the registration wrote. */
+    undo?: () => void;
     /**
      * On an error result: the registration command ran and its undo failed or could not be
      * verified, so the plugin may still be active. A caller must then leave the host's native

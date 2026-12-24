@@ -113,7 +113,7 @@ export interface RustPassLine {
     rowVersion: number;
     /** Time the daemon spent awaiting or running a summarizer at the emergency wall, across reruns. */
     emergencyWaitMs: number;
-    /** The final-array admission branch: `fits`, `shrinks`, `limit_unknown`, `declined`, or `none`. */
+    /** The final-array admission: `fits`, `shrinks`, `small_growth`, `limit_unknown`, `declined`, or `none`. */
     admission: string;
     /** The admitted candidate's canonical bytes and heuristic charged tokens. */
     invocationBytes: number;

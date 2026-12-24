@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fetchBesideProxy } from "./loopback-fetch";
 import {
     isPidAlive,
     isPidIdentityPlausible,
@@ -206,7 +207,7 @@ export class EidnaraRpcClient {
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), this.requestTimeoutMs);
         try {
-            const response = await fetch(url, { ...options, signal: controller.signal });
+            const response = await fetchBesideProxy(url, { ...options, signal: controller.signal });
             return { ok: response.ok, status: response.status, body: await response.text() };
         } finally {
             clearTimeout(timeout);

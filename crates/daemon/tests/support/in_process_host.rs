@@ -81,6 +81,15 @@ pub async fn watchdog<T>(future: impl std::future::Future<Output = T>) -> T {
 impl Host {
     /// Starts the host with `hook` called at each frame it publishes, and opens the client's route.
     pub async fn start(daemon: Arc<KernelDaemon>, hook: Option<PublishHook>) -> Self {
+        Self::start_as(daemon, hook, "test").await
+    }
+
+    /// [`Self::start`] with the client's route bound for `harness`.
+    pub async fn start_as(
+        daemon: Arc<KernelDaemon>,
+        hook: Option<PublishHook>,
+        harness: &str,
+    ) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let (activated, ready) = oneshot::channel();
         let project = daemon.project().to_owned();
@@ -125,7 +134,7 @@ impl Host {
             },
             RouteIdentity {
                 project_root: project,
-                harness: "test".to_owned(),
+                harness: harness.to_owned(),
                 session: SESSION.to_owned(),
                 consumer_module_id: None,
                 consumer_launch_nonce: None,

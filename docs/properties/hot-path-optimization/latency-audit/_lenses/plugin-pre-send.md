@@ -14,7 +14,7 @@ from the live message array and then the DB ([availability at
 1054-1066][avail]). The `todowrite` verdict then combines the frozen map verdict
 with a live permission read: [`resolveCombinedTodowriteVerdict`][combined]
 seeds `permissionDenied` from [`cachedToolPermissionDenied`][cached] and, when
-`deps.client` is present (it is in production, [hook.ts:138-139][hookclient]),
+`deps.client` is present (it is in production, [hook.ts:144-145][hookclient]),
 awaits [`resolveToolPermissionDenied`][permdenied], which issues
 `app.agents()` and `session.get()` in parallel, evaluates
 [`permissionDisabled`][permdisabled] over agent rules then session rules, and
@@ -88,7 +88,7 @@ stored `true` for `(todowrite, session)`, then a pass whose `app.agents()` or
 availability.callable` must hold and `compactionOff` must be false, or the
 function returns before the read.
 Reachability: default-production - `deps.client` is the plugin SDK client
-([hook.ts:138-139][hookclient]), so the read runs on every production pass;
+([hook.ts:144-145][hookclient]), so the read runs on every production pass;
 SDK timeouts under a slow OpenCode server are plausible and not verified here.
 Existing check: [rust-mode-transform.test.ts:502][t466] and
 [hook-handlers.test.ts:119][t119] both exercise a hung read with an empty
@@ -460,7 +460,7 @@ call site. `messageCacheSignature` is defined at 363-368; 1152, 1264, and
 [doc57]: ../../../../../packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.ts#L57-L58
 [capture]: ../../../../../packages/opencode-plugin/src/hooks/context/hook-handlers.ts#L270-L292
 [agentset]: ../../../../../packages/opencode-plugin/src/hooks/context/hook-handlers.ts#L133-L135
-[hookclient]: ../../../../../packages/opencode-plugin/src/hooks/context/hook.ts#L138-L139
+[hookclient]: ../../../../../packages/opencode-plugin/src/hooks/context/hook.ts#L144-L145
 [hookclear]: ../../../../../packages/opencode-plugin/src/hooks/context/event-handler.ts#L361
 [timeout]: ../../../../../packages/opencode-plugin/src/shared/with-timeout.ts#L2
 [ismidturn]: ../../../../../packages/opencode-plugin/src/hooks/context/read-session-db.ts#L73-L82
@@ -473,8 +473,8 @@ call site. `messageCacheSignature` is defined at 363-368; 1152, 1264, and
 [pagemax]: https://github.com/ahrav/eidnara/blob/913234433ae36a80a6e22c6aac14c7f9aab74386/packages/opencode-plugin/src/hooks/context/module-wire.ts#L9-L10
 [pagecontract]: https://github.com/ahrav/eidnara/blob/913234433ae36a80a6e22c6aac14c7f9aab74386/packages/opencode-plugin/src/hooks/context/module-wire.ts#L629-L633
 [numbers]: https://github.com/ahrav/eidnara/blob/913234433ae36a80a6e22c6aac14c7f9aab74386/packages/opencode-plugin/src/hooks/context/module-wire.ts#L57-L109
-[bodyvalid]: ../../../../../packages/opencode-plugin/src/hooks/context/module-transport.ts#L541-L548
-[transportcall]: ../../../../../packages/opencode-plugin/src/hooks/context/module-transport.ts#L880-L899
+[bodyvalid]: ../../../../../packages/opencode-plugin/src/hooks/context/module-transport.ts#L585-L592
+[transportcall]: ../../../../../packages/opencode-plugin/src/hooks/context/module-transport.ts#L924-L943
 [request]: https://github.com/ahrav/eidnara/blob/913234433ae36a80a6e22c6aac14c7f9aab74386/packages/opencode-plugin/src/shared/host-client/client.ts#L534-L549
 [encodebody]: https://github.com/ahrav/eidnara/blob/913234433ae36a80a6e22c6aac14c7f9aab74386/packages/opencode-plugin/src/shared/host-client/client.ts#L1515-L1520
 [utf8len]: ../../../../../packages/opencode-plugin/src/shared/host-client/frame-channel.ts#L184-L193

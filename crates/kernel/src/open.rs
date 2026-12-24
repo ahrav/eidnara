@@ -173,6 +173,8 @@ pub struct KernelStore {
     pub(super) artifact_census_walks: std::sync::atomic::AtomicUsize,
     #[cfg(feature = "test-support")]
     pub(super) reconciliation_hook: Mutex<Option<crate::cas::ReconciliationHook>>,
+    #[cfg(feature = "test-support")]
+    pub(super) storage_step_hooks: Mutex<crate::cas::StorageStepHooks>,
     /// The store root and the artifact tree's `objects` and `tmp` children,
     /// opened `NOFOLLOW` when the store opened and held for its lifetime. Every
     /// later directory open resolves below one of them rather than re-resolving
@@ -185,6 +187,9 @@ pub struct KernelStore {
     /// a held descriptor never goes stale, and every publication, read, and
     /// unlink of a digest resolves through the same directory.
     pub(super) shard_directories: Mutex<std::collections::BTreeMap<String, std::sync::Arc<File>>>,
+    /// Whether this handle has opened a shard it did not create since it last synced `objects_directory`: the entry of
+    /// such a shard may not be durable. Read and written under the lock of `shard_directories`.
+    pub(super) object_tree_unsynced: AtomicBool,
     lease_epoch: u64,
     /// Advances when an artifact's stored classification changes without a
     /// commit-log row, so a reader keyed on the tip alone can still tell that
@@ -444,10 +449,13 @@ impl KernelStore {
             artifact_census_walks: std::sync::atomic::AtomicUsize::new(0),
             #[cfg(feature = "test-support")]
             reconciliation_hook: Mutex::new(None),
+            #[cfg(feature = "test-support")]
+            storage_step_hooks: Mutex::default(),
             root_directory,
             objects_directory: artifact_directories.objects,
             tmp_directory: artifact_directories.tmp,
             shard_directories: Mutex::new(std::collections::BTreeMap::new()),
+            object_tree_unsynced: AtomicBool::new(false),
             lease_epoch,
             classification_generation: AtomicU64::new(0),
             open_nonce,

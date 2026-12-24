@@ -632,7 +632,7 @@ describe("collectDiagnostics Pi path resolution", () => {
         },
     );
 
-    it("recognizes a version-pinned Eidnara package and lists only the other extensions", async () => {
+    it("counts an npm source of the Eidnara package neither as registered nor among the other extensions", async () => {
         const { cwd, agentDir } = isolateEnv();
         writeFileSync(
             join(agentDir, "settings.json"),
@@ -641,7 +641,7 @@ describe("collectDiagnostics Pi path resolution", () => {
 
         const report = await collectDiagnostics(cwd);
 
-        expect(report.settings.hasEidnaraPackage).toBe(true);
+        expect(report.settings.hasEidnaraPackage).toBe(false);
         expect(report.conflicts.otherPiExtensions).toEqual(["npm:@eidnara/pi-extras"]);
     });
 

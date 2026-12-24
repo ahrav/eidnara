@@ -129,7 +129,9 @@ pub struct Case {
     /// that can vouch for its results at the bound may answer `complete` there, by a rule of its own: the gateway does
     /// once it holds `limit` rows that each hold every term and the first row past the bound is of an older commit than
     /// each, and the scripted provider never does. A case that expects `scan_bound` of every provider asks for a limit
-    /// above its bound, or holds fewer rows of every term inside the bound than its limit.
+    /// above its bound, or holds fewer rows of every term inside the bound than its limit. The gateway counts toward the
+    /// bound only the rows that hold a term of the Find's query, and the scripted provider every row, so the two stop
+    /// at the same row only where each row inside the bound and the first past it holds a term.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scan_bound: Option<u32>,
     pub steps: Vec<Step>,
