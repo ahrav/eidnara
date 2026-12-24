@@ -45,7 +45,7 @@ pub fn example_binary(example: &str, features: &str) -> PathBuf {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let workspace = workspace_root();
-    let output = Command::new("cargo")
+    let output = build_cargo()
         .args([
             "build",
             "-p",
@@ -71,6 +71,25 @@ pub fn example_binary(example: &str, features: &str) -> PathBuf {
     let binary = target.join("debug/examples").join(example);
     assert!(binary.is_file(), "missing example at {}", binary.display());
     binary
+}
+
+/// Cargo for a build that a test starts: without `CARGO_MANIFEST_DIR` and the `CARGO_PKG_*` variables, which cargo and
+/// nextest set in a test's process for the test's own package. Cargo compares each name that a build script declares
+/// with `rerun-if-env-changed` against its own environment, and `ring`'s build script declares `CARGO_MANIFEST_DIR` and
+/// the package's name and version. A cargo that inherits them from a test builds `ring` and every crate above it again,
+/// and the next build by the cargo that built the tests, which holds none of them, builds those crates and each test
+/// binary above them once more.
+pub fn build_cargo() -> Command {
+    let mut cargo = Command::new("cargo");
+    for (name, _) in std::env::vars_os() {
+        let of_the_package = name
+            .to_str()
+            .is_some_and(|name| name == "CARGO_MANIFEST_DIR" || name.starts_with("CARGO_PKG_"));
+        if of_the_package {
+            cargo.env_remove(name);
+        }
+    }
+    cargo
 }
 
 /// How the fixture's model backend is served: its own controlled backend, that

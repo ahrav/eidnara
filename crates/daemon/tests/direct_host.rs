@@ -13,8 +13,8 @@ use memory_store::{MemoryStore, StoredHistorySegment};
 use serde_json::{Value, json};
 use support::applied::applied_messages;
 use support::direct_host::{
-    BUDGET, FixtureProcess, REDACTION_SENTINEL, mode, request_json, send_body, wait_for_store,
-    workspace_root,
+    BUDGET, FixtureProcess, REDACTION_SENTINEL, build_cargo, mode, request_json, send_body,
+    wait_for_store, workspace_root,
 };
 
 fn base64(bytes: &[u8]) -> String {
@@ -611,6 +611,68 @@ fn cargo_metadata_has_only_the_eidnara_host_binary() {
         .map(|target| target["name"].as_str().expect("target name"))
         .collect();
     assert_eq!(bins, ["eidnara-host"]);
+}
+
+/// The names that `ring`'s build script declares with `rerun-if-env-changed` (ring 0.17.14, `build.rs`) and that cargo
+/// and nextest set in a test's process for the test's own package.
+const RING_PACKAGE_VARIABLES: [&str; 6] = [
+    "CARGO_MANIFEST_DIR",
+    "CARGO_PKG_NAME",
+    "CARGO_PKG_VERSION_MAJOR",
+    "CARGO_PKG_VERSION_MINOR",
+    "CARGO_PKG_VERSION_PATCH",
+    "CARGO_PKG_VERSION_PRE",
+];
+
+/// A build that a test starts shares its crates with the build that made the tests. The crate here declares the names
+/// that `ring` declares from its build script. A cargo that holds none of them builds it first, as the cargo that
+/// builds the tests does, and the support's cargo then builds nothing of it again. A cargo that inherits one of them
+/// from this process, where cargo and nextest both set them, builds the crate again.
+#[test]
+fn a_build_that_a_test_starts_builds_no_crate_again_for_the_tests_package_variables() {
+    for name in RING_PACKAGE_VARIABLES {
+        assert!(
+            std::env::var_os(name).is_some(),
+            "this process holds no {name}, so the test shows nothing of it"
+        );
+    }
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let manifest = scratch.path().join("Cargo.toml");
+    fs::write(
+        &manifest,
+        "[package]\nname = \"probe\"\nversion = \"0.0.0\"\nedition = \"2024\"\n",
+    )
+    .expect("the manifest");
+    let declared: String = RING_PACKAGE_VARIABLES
+        .iter()
+        .map(|name| format!("    println!(\"cargo:rerun-if-env-changed={name}\");\n"))
+        .collect();
+    fs::write(
+        scratch.path().join("build.rs"),
+        format!("fn main() {{\n{declared}}}\n"),
+    )
+    .expect("the build script");
+    fs::create_dir(scratch.path().join("src")).expect("the source directory");
+    fs::write(scratch.path().join("src/lib.rs"), "").expect("the library");
+    let build = |mut cargo: Command| {
+        let output = cargo
+            .args(["build", "--offline", "--manifest-path"])
+            .arg(&manifest)
+            .arg("--target-dir")
+            .arg(scratch.path().join("target"))
+            .output()
+            .expect("cargo runs");
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stderr).expect("cargo's report is UTF-8")
+    };
+    let mut outside = Command::new("cargo");
+    for name in RING_PACKAGE_VARIABLES {
+        outside.env_remove(name);
+    }
+    let first = build(outside);
+    assert!(first.contains("Compiling probe"), "{first}");
+    let again = build(build_cargo());
+    assert!(!again.contains("Compiling"), "{again}");
 }
 
 /// A body the handler refuses at the byte cap or at the resident charge ends in one error
