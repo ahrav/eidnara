@@ -183,7 +183,7 @@ async fn opens_of_a_held_root_are_refused_at_their_own_bound_and_alone() {
     if std::env::var_os(CHILD).is_none() {
         let config_home = tempfile::tempdir().unwrap();
         let test = "opens_of_a_held_root_are_refused_at_their_own_bound_and_alone";
-        in_a_process(test, config_home.path(), "");
+        in_a_process(test, config_home.path(), "", 0);
         return;
     }
     let (daemon, mut gate) = Gate::close(is_held_project, Some(BOUND)).await;
@@ -251,8 +251,8 @@ async fn a_joined_open_binds_where_the_load_answers_inside_its_own_bound() {
     daemon.handler().shutdown().await.unwrap();
 }
 
-/// Runs `test` in a process of its own under `config_home`, and returns its log up to its end once the log holds `until`.
-fn in_a_process(test: &str, config_home: &Path, until: &str) -> String {
+/// Runs `test` in a process of its own under `config_home`, and returns its log up to its end once the log holds `until` `times` times.
+fn in_a_process(test: &str, config_home: &Path, until: &str, times: usize) -> String {
     let mut child = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "--nocapture", test])
         .env("XDG_CONFIG_HOME", config_home)
@@ -264,7 +264,7 @@ fn in_a_process(test: &str, config_home: &Path, until: &str) -> String {
         .unwrap();
     let mut stderr = BufReader::new(child.stderr.take().unwrap());
     let mut log = String::new();
-    while !log.contains(until) && stderr.read_line(&mut log).unwrap() > 0 {}
+    while log.matches(until).count() < times && stderr.read_line(&mut log).unwrap() > 0 {}
     drop(child.stdin.take());
     stderr.read_to_string(&mut log).unwrap();
     let output = child.wait_with_output().unwrap();
@@ -280,7 +280,7 @@ async fn an_open_beside_a_running_load_binds_with_what_stood_when_it_came() {
     if std::env::var_os(CHILD).is_none() {
         let config_home = tempfile::tempdir().unwrap();
         let test = "an_open_beside_a_running_load_binds_with_what_stood_when_it_came";
-        in_a_process(test, config_home.path(), "");
+        in_a_process(test, config_home.path(), "", 0);
         return;
     }
     let (daemon, mut gate) = Gate::close(is_held_project, None).await;
@@ -348,30 +348,41 @@ async fn a_held_user_tier_refuses_an_open_at_the_bound_and_leaves_the_standing_r
         let config_home = tempfile::tempdir().unwrap();
         let test =
             "a_held_user_tier_refuses_an_open_at_the_bound_and_leaves_the_standing_route_served";
-        let log = in_a_process(test, config_home.path(), REFUSED);
+        let log = in_a_process(test, config_home.path(), REFUSED, 2);
         let refusals: Vec<_> = (log.lines())
             .filter_map(|line| line.strip_prefix(REFUSED))
             .collect();
-        let [line] = refusals[..] else {
-            panic!("one line for the refused open: {log}");
+        let [first, at_once] = refusals[..] else {
+            panic!("one line for each refused open: {log}");
         };
-        // The line holds the bound and the load's age, and as every line of the log no byte of the project's directory, which the client sent.
-        let age = line
-            .strip_prefix(
-                "the config and the root of its project did not load within 2s; that load began ",
-            )
-            .unwrap_or_else(|| panic!("{line}"));
+        // Each line holds the bound and the load's age, and as every line of the log no byte of the project's directory, which the client sent.
+        let age = |line: &str| -> f64 {
+            let age = line
+                .strip_prefix(
+                    "the config and the root of its project did not load within 2s; that load began ",
+                )
+                .unwrap_or_else(|| panic!("{line}"));
+            let age = age.strip_suffix("s ago").unwrap().parse();
+            age.unwrap_or_else(|_| panic!("{line}"))
+        };
         assert!(!log.contains("harborzq"), "{log}");
-        let age: f64 = age.strip_suffix("s ago").unwrap().parse().unwrap();
-        assert!(age > 1.0, "{line}");
+        assert!(age(first) > 1.0, "{first}");
+        // The age is the load's: the second open waited for nothing, and its line tells of a load older than the first one's did.
+        assert!(age(at_once) > age(first), "{log}");
         return;
     }
     let (daemon, mut gate) = Gate::close(|root| root.is_none(), Some(BOUND)).await;
-    let opened = open(&daemon, 21, &project(&daemon, "harborzq"));
+    let root = project(&daemon, "harborzq");
+    let opened = open(&daemon, 21, &root);
     gate.reached().await;
+    // The load began ahead of this.
+    let reading = tokio::time::Instant::now();
     standing_route_is_served(&daemon).await;
     let took = refused(opened.await.unwrap());
     assert!((BOUND..3 * BOUND).contains(&took), "refused after {took:?}");
+    tokio::time::sleep_until(reading + BOUND).await;
+    let at_once = refused(open(&daemon, 23, &root).await.unwrap());
+    assert!(at_once < BOUND, "behind the bound it took {at_once:?}");
     gate.release();
     // The user's tier answers again, and so does the next Bind.
     bound(open(&daemon, 22, &project(&daemon, "fresh")).await.unwrap());
