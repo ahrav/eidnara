@@ -531,8 +531,9 @@ impl<D: Daemon> Gateway<D> {
     /// source; then each source the binding does not serve Find on answers `denied`, and the memory source is
     /// searched. Nothing is sent to the daemon before the search.
     ///
-    /// The search takes its terms from the query, without the query's stop words where another term stands
-    /// (`find::scan_query`). It reads the memory decisions that hold one of them, of the explicit-search surface of the
+    /// The search takes its terms from the query, without the stop words that the contract's document lists for this
+    /// build where another term stands and the other terms, joined by spaces, take at most 4,096 bytes. It reads the
+    /// memory decisions that hold one of them, of the explicit-search surface of the
     /// binding's project, page by page at the first page's
     /// snapshot, keeps those within the contract's bounds and that have not expired at
     /// `received`, ranks them by those terms in the reference function's order, cuts at the limit, reads no further page

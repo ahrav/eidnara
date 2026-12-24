@@ -4,7 +4,6 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -30,8 +29,13 @@ const EVERY_WORD: &str = "fewterm endsterm noneterm everyterm trione tritwo trit
 /// Pages of the surface by the commit and the object each was asked behind, `None` for the first.
 type Pages = HashMap<Option<(u64, String)>, Vec<u8>>;
 
-/// The pages of one Find's scan, and those of them that say rows follow and hold none.
-type Read = (usize, usize);
+/// What the scan of one Find read: its pages, those of them that say rows follow and hold none, and the rows it was
+/// served. It counts the scan that sends what it asks for, and stays zero with `every_row`.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Read {
+    pages: (usize, usize),
+    pub(super) rows: usize,
+}
 
 /// The fixture daemon's seam. It counts the pages and the rows of a scan that sends what it asks for. With
 /// `every_row` it drops the
@@ -40,8 +44,7 @@ type Read = (usize, usize);
 struct Arm {
     wire: Wire,
     every_row: bool,
-    pages: Arc<Mutex<Read>>,
-    rows: Arc<AtomicUsize>,
+    read: Arc<Mutex<Read>>,
     kept: Mutex<Pages>,
 }
 
@@ -69,12 +72,11 @@ impl Seam for Arm {
         if !self.every_row {
             let body = self.wire.read(route, rows, CALL_LIMIT).await?;
             let page: Value = serde_json::from_slice(&body).unwrap();
-            let rowless = page["truncated"] == true && page["rows"] == json!([]);
-            let mut pages = self.pages.lock().unwrap();
-            pages.0 += 1;
-            pages.1 += usize::from(rowless);
-            let rows = page["rows"].as_array().map_or(0, Vec::len);
-            self.rows.fetch_add(rows, Ordering::Relaxed);
+            let rows = page["rows"].as_array().unwrap().len();
+            let mut read = self.read.lock().unwrap();
+            read.pages.0 += 1;
+            read.pages.1 += usize::from(page["truncated"] == true && rows == 0);
+            read.rows += rows;
             return Ok(body);
         }
         if let Some(page) = self.kept.lock().unwrap().get(&at) {
@@ -100,24 +102,20 @@ impl Seam for Arm {
     }
 }
 
-/// A gateway bound to `ws-alpha` through an [`Arm`], the pages its latest scan read, and the rows all its scans were
-/// served.
+/// A gateway bound to `ws-alpha` through an [`Arm`], and what its latest scan read.
 pub(super) struct Asker {
     gateway: Gateway<Arm>,
     handle: String,
-    pages: Arc<Mutex<Read>>,
-    pub(super) rows: Arc<AtomicUsize>,
+    read: Arc<Mutex<Read>>,
 }
 
 impl Asker {
     pub(super) async fn bound(daemon: &Daemon, every_row: bool, scan_bound: usize) -> Self {
-        let pages = Arc::<Mutex<Read>>::default();
-        let rows = Arc::<AtomicUsize>::default();
+        let read = Arc::<Mutex<Read>>::default();
         let seam = Arm {
             wire: Wire::at(&daemon.fixture.connection_file()),
             every_row,
-            pages: Arc::clone(&pages),
-            rows: Arc::clone(&rows),
+            read: Arc::clone(&read),
             kept: Mutex::default(),
         };
         let mut gateway = Gateway::with_daemon(daemon.config(), seam)
@@ -128,14 +126,13 @@ impl Asker {
         Self {
             gateway,
             handle,
-            pages,
-            rows,
+            read,
         }
     }
 
-    /// The answer of a Find for `query` at `limit`, and the pages its scan read.
+    /// The answer of a Find for `query` at `limit`, and what its scan read.
     pub(super) async fn find(&self, query: &str, limit: u32) -> (Value, Read) {
-        *self.pages.lock().unwrap() = (0, 0);
+        *self.read.lock().unwrap() = Read::default();
         let request = FindRequest {
             request_id: "f-1".to_owned(),
             handle: self.handle.clone(),
@@ -146,8 +143,8 @@ impl Asker {
             candidates: None,
         };
         let answer = decoded(&find(&self.gateway, &request).await);
-        let pages = *self.pages.lock().unwrap();
-        (answer, pages)
+        let read = *self.read.lock().unwrap();
+        (answer, read)
     }
 }
 
@@ -304,7 +301,7 @@ async fn a_find_through_matching_pages_answers_as_a_scan_of_every_row() {
             answer(keys, complete()),
             "{query:?} at limit {limit}"
         );
-        assert_eq!(read, pages, "{query:?} at limit {limit}");
+        assert_eq!(read.pages, pages, "{query:?} at limit {limit}");
     }
 }
 
@@ -364,9 +361,9 @@ async fn a_scan_holds_no_stop_inside_the_commit_of_a_row_it_holds() {
         (3, 2, vec![1, 2], complete()),
     ] {
         let asking = Asker::bound(&daemon, false, bound).await;
-        let (found, pages) = asking.find("twinterm", limit).await;
+        let (found, read) = asking.find("twinterm", limit).await;
         assert_eq!(found, answer(keys, report), "bound {bound}, limit {limit}");
-        assert_eq!(pages, (1, 0), "bound {bound}, limit {limit}");
+        assert_eq!(read.pages, (1, 0), "bound {bound}, limit {limit}");
     }
 
     memories(&daemon, 3..603, COMMIT_ROWS, |index| {
@@ -392,6 +389,6 @@ async fn a_scan_holds_no_stop_inside_the_commit_of_a_row_it_holds() {
             answer(keys, complete()),
             "{query:?} at limit {limit}"
         );
-        assert_eq!(read, pages, "{query:?} at limit {limit}");
+        assert_eq!(read.pages, pages, "{query:?} at limit {limit}");
     }
 }

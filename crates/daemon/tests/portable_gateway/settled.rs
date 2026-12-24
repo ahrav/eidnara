@@ -1,6 +1,6 @@
 //! Find's scan against generated surfaces: the scan that stops once its rows are settled answers what the contract
 //! crate's reference ranking of every row of the surface answers. No word of [`WORDS`] is a stop word, which the
-//! gateway leaves out of a query's terms and the reference ranking counts.
+//! gateway may leave out of a query's terms and the reference ranking counts.
 //!
 //! The double here serves every row of one surface, held in memory in serving order, whatever the scan asks for, in
 //! pages of a fixed count of rows, and counts the pages it serves. The expected results come from [`portable_contract::rank`] and

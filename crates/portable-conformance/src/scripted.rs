@@ -6,7 +6,8 @@
 //! [`CAUTIONED_SOURCE`], through which it serves a caution and a hide. It labels each memory with its stated caution,
 //! else `inferred`, as a build of release 1 labels a memory written through the daemon's commit.
 //! It differs from a real build where the contract is silent: its keys have another shape, its revisions
-//! start above 1 and skip numbers, and it answers `scan_bound` whenever a visible row lies past its scan bound,
+//! start above 1 and skip numbers, it ranks by every term of a query, where the gateway may leave stop words out
+//! beside another term, and it answers `scan_bound` whenever a visible row lies past its scan bound,
 //! where the gateway answers `complete` for results it can vouch for at the bound. It serves no write of the
 //! contract; `seed` is its test path, and nothing it holds outlives the process.
 

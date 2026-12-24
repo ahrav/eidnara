@@ -868,8 +868,7 @@ async fn at_limit_1_a_record_hidden_after_the_cut_leaves_no_result() {
 /// of the query `north kiwi road`, and the oldest holds `kiwi` alone, one term that no other row holds. Worked by
 /// hand from that rule: the four newer rows rank newest first ahead of the oldest, so the newest is the one result
 /// at limit 1 and the oldest is last at limit 5. An order that weighs a term by how few rows hold it keeps both
-/// ranking guarantees and puts the oldest row first. No word of the query is a stop word, which the gateway leaves
-/// out beside another term.
+/// ranking guarantees and puts the oldest row first. No word of the query is a stop word of the gateway.
 #[tokio::test]
 async fn two_terms_most_rows_hold_outrank_one_term_a_single_row_holds() {
     let daemon = Daemon::start().await;

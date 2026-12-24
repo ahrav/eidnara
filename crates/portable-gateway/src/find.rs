@@ -35,7 +35,7 @@ const FIRST_PAGE_ROWS: usize = 512;
 
 const DECISION: &str = "decision";
 
-/// The words a Find leaves out of a query's terms where another term stands: those of Apache Lucene's
+/// The words a Find leaves out of a query's terms by the rule of [`scan_query`]: those of Apache Lucene's
 /// `EnglishAnalyzer.ENGLISH_STOP_WORDS_SET` without `a`, which is too short to be a term. A term is found inside
 /// longer words too (`in` in `main`, `or` in `store`), so most memories hold one of these, and a scan for a question
 /// would be served most of the store for them.
