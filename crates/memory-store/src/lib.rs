@@ -11488,7 +11488,7 @@ impl MemoryStore {
                 }
                 None => (None, 0),
             };
-            // An absent row matches an absent expectation, and a result recorded then would stand behind the session's delete.
+            // An absent row matches an absent expectation, and a result recorded then would stand without a session row, as behind the session's delete.
             if found_row_version.is_none()
                 || found_row_version != record.expected_row_version
                 || found_revert_epoch != record.expected_revert_epoch
