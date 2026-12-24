@@ -61,7 +61,7 @@ impl ProjectBinding {
     }
 
     pub(crate) fn scope_id(&self) -> String {
-        format!("project:{}", self.digest)
+        scope_id_of(&self.digest)
     }
 
     /// The receipt key the store sees. `(producer, operation_key)` is unique
@@ -98,10 +98,20 @@ impl ProjectBinding {
 
     /// The term a stored scope must carry to name this project.
     pub(crate) fn scope_term(&self) -> ScopeTermFilter<'_> {
-        ScopeTermFilter {
-            dimension: Dimension::Project,
-            value: &self.digest,
-        }
+        scope_term_of(&self.digest)
+    }
+}
+
+/// The id of the scope every decision and observation a route writes for the
+/// project of `digest` names.
+fn scope_id_of(digest: &str) -> String {
+    format!("project:{digest}")
+}
+
+fn scope_term_of(digest: &str) -> ScopeTermFilter<'_> {
+    ScopeTermFilter {
+        dimension: Dimension::Project,
+        value: digest,
     }
 }
 
@@ -178,9 +188,7 @@ pub(crate) fn stored_terms(
 /// the kernel's [`ProjectScope::names_project`], so a route and the kernel's
 /// own eligibility judgement cannot disagree about a scope that loads.
 pub(crate) struct ScopeFilter {
-    /// The project's digest, the value of the project term a scope that names the project holds.
     digest: String,
-    /// The scope every row a route writes for the project names: `project:` and the project's digest.
     scope_id: String,
     project: ProjectScope,
     verdicts: HashMap<String, bool>,
@@ -196,24 +204,21 @@ impl ScopeFilter {
         }
     }
 
-    /// The scope id of the rows a route writes for the filter's project.
+    /// [`ProjectBinding::scope_id`] of the filter's project.
     pub(crate) fn scope_id(&self) -> &str {
         &self.scope_id
     }
 
-    /// The term a stored scope must carry to name the filter's project.
+    /// [`ProjectBinding::scope_term`] of the filter's project.
     pub(crate) fn scope_term(&self) -> ScopeTermFilter<'_> {
-        ScopeTermFilter {
-            dimension: Dimension::Project,
-            value: &self.digest,
-        }
+        scope_term_of(&self.digest)
     }
 
     /// The filter for the project whose route digest is `project_digest`, or `None` when the digest is not lowercase SHA-256 hex.
     pub(crate) fn for_digest(project_digest: &str) -> Option<Self> {
         Some(Self {
             digest: project_digest.to_string(),
-            scope_id: format!("project:{project_digest}"),
+            scope_id: scope_id_of(project_digest),
             project: ProjectScope::new(project_digest).ok()?,
             verdicts: HashMap::new(),
         })

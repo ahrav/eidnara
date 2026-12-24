@@ -460,6 +460,84 @@ fn a_foreign_scope_that_does_not_load_changes_no_entry_and_no_charge() {
     }
 }
 
+/// The lookup reads no registry row by the id of a key another project holds,
+/// as for a key nobody wrote; a lookup that reads the row and tests its scope
+/// afterwards reads one for each. `own`, and `aside` under a further scope
+/// that names the project, are each read once by the lookup without the memo
+/// and once by the one with it.
+#[test]
+fn a_key_outside_the_project_is_answered_with_no_read_by_its_id() {
+    let fixture = Fixture::new();
+    let digest = ProjectBinding::new(&fixture.project_a).digest().to_string();
+    fixture.write("further-scope", |envelope| {
+        envelope.insert_scope(project_scope_spec("further", &digest))?;
+        Ok(())
+    });
+    fixture.insert("own", 1, &fixture.scope_a);
+    fixture.insert("aside", 1, "further");
+    fixture.insert("foreign", 1, &fixture.scope_b);
+    let read = |id: &str| {
+        KernelStore::take_supersession_row_reads_for_test();
+        let entries = fixture.lookup(&[id], PLENTY, PLENTY);
+        (entries, KernelStore::take_supersession_row_reads_for_test())
+    };
+    let serves = |id: &str| (vec![resolved(id, id, id, 1)], 2);
+    assert_eq!(read("own"), serves("own"));
+    assert_eq!(read("aside"), serves("aside"));
+    assert_eq!(read("foreign"), (vec![ChainEntry::Absent], 0));
+    assert_eq!(read("nobody"), (vec![ChainEntry::Absent], 0));
+}
+
+/// By a count of the engine's steps, a request lists the scopes once, at its
+/// first key that the project's own scope does not hold: with 20 further scopes
+/// of other projects in the store, a request for three such keys takes on the
+/// steps one for a single such key takes on, and a request for the project's
+/// own key takes on none. A key another project holds and a key nobody wrote,
+/// each asked alone, differ by at most a step in each of the two stages.
+#[test]
+fn a_request_lists_the_scopes_once_and_only_for_a_key_outside_the_own_scope() {
+    let fixture = Fixture::new();
+    fixture.insert("own", 1, &fixture.scope_a);
+    fixture.insert("foreign", 1, &fixture.scope_b);
+    let binding = ProjectBinding::new(&fixture.project_a);
+    let steps = |ids: &[&str]| {
+        let ids: Vec<String> = ids.iter().map(|id| (*id).to_string()).collect();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let read = |preview: &mut Preview<'_>| {
+            let request = |_: &Envelope<'_>| {
+                chain_entries(preview, &mut ScopeFilter::new(&binding), &ids, LIFTED, None)
+            };
+            // The first run prepares the reader's statements.
+            request(preview)?;
+            preview.sqlite_steps_for_test(request)
+        };
+        fixture.store.preview(deadline, read).unwrap().1.0
+    };
+    let requests: [&[&str]; 4] = [
+        &["own"],
+        &["nobody"],
+        &["foreign"],
+        &["foreign", "nobody", "own", "never"],
+    ];
+    let few = requests.map(steps);
+    fixture.write("other-scopes", |envelope| {
+        for other in 0..20 {
+            let digest = format!("{other:064x}");
+            envelope.insert_scope(project_scope_spec(&format!("other-{other}"), &digest))?;
+        }
+        Ok(())
+    });
+    let many = requests.map(steps);
+    let [own, nobody, foreign, together] = [0, 1, 2, 3].map(|at| many[at] - few[at]);
+    assert_eq!(own, 0);
+    assert!(
+        nobody >= 20,
+        "the listing took on {nobody} steps for 20 scopes"
+    );
+    assert_eq!([foreign, together], [nobody, nobody]);
+    assert!(few[2].abs_diff(few[1]) <= 2, "{few:?}");
+}
+
 /// Where two walks of one id would each stop, the first of them decides the
 /// entry, in the order forward, the named id's own backward walk, the head's
 /// backward walk. `n3` stands three links above `n0` and is corrected into
