@@ -27518,11 +27518,9 @@ mod tests {
         handler.bind_route(test_route(7), capture_binding(&project, "opencode"));
         let database =
             sqlite_store_path(dir.path().join("data").to_str().unwrap(), DEFAULT_MODULE_ID);
-        let marks = || {
-            ["", "-wal", "-shm"].map(|suffix| {
-                let bytes = std::fs::read(format!("{database}{suffix}")).unwrap();
-                memchr::memmem::find_iter(&bytes, MARKER).count()
-            })
+        let marks = |suffix: &str| {
+            let bytes = std::fs::read(format!("{database}{suffix}")).unwrap();
+            memchr::memmem::find_iter(&bytes, MARKER).count()
         };
         let capture = |id: &str| {
             let request = json!({"method":"memory.capture","session_id":"ses","messages":[
@@ -27571,7 +27569,7 @@ mod tests {
             "{held_off:?}"
         );
         assert_eq!(pending(), 0, "the session's rows are gone");
-        assert!(marks()[1] > 0, "the reader keeps the text in the log");
+        assert!(marks("-wal") > 0, "the reader keeps the text in the log");
         assert!(
             !handler
                 .transform_session_roots
@@ -27593,7 +27591,7 @@ mod tests {
             json!({"ok": true, "deleted_rows": 0})
         );
         assert_eq!(
-            marks(),
+            ["", "-wal", "-shm"].map(marks),
             [0, 0, 0],
             "in the database file, the log and the shared-memory file"
         );

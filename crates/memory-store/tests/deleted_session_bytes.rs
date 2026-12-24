@@ -88,6 +88,8 @@ fn a_deleted_sessions_text_leaves_the_database_family_at_the_next_checkpoint() {
         "the search finds the text while its session stands"
     );
 
+    let kept = store.load_history_segments("kept").unwrap();
+    assert_eq!(kept.len(), 8);
     assert!(store.delete_session("deleted", "/project").unwrap() > 0);
     store.truncate_write_ahead_log().unwrap();
     assert_text_gone(dir.path(), "behind the delete and the next checkpoint");
@@ -97,9 +99,9 @@ fn a_deleted_sessions_text_leaves_the_database_family_at_the_next_checkpoint() {
 
     let store = MemoryStore::open_for_test(dir.path(), "deleted-session-bytes");
     assert_eq!(
-        store.load_history_segments("kept").unwrap().len(),
-        8,
-        "another session keeps its rows"
+        store.load_history_segments("kept").unwrap(),
+        kept,
+        "another session keeps its rows and their text"
     );
     store
         .replace_history_segments("kept", &summaries(KEPT, 8, 41))
