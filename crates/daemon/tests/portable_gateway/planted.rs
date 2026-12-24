@@ -24,7 +24,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use super::sequences::{
-    EXPIRIES, MASK, Rng, SEQUENCES, Sequence, case_json, compare, generate, run,
+    EXPIRIES, MASK, Rng, SEQUENCES, Sequence, Unmasked, case_json, compare, cut, generate, run,
 };
 
 /// A defect planted in the scripted provider; each breaks the catalog record its line names.
@@ -608,7 +608,7 @@ fn each_entry_of_the_mask_holds_the_steps_it_names_alone() {
     ];
     let holding = |step: &Step| {
         (0..MASK.len())
-            .filter(|&entry| (MASK[entry].holds)(step))
+            .filter(|&entry| (MASK[entry].holds)(step, Unmasked::default()))
             .collect::<Vec<_>>()
     };
     for (step, entry) in &masked {
@@ -1003,28 +1003,131 @@ fn the_lane_fails_on_a_change_of_each_member_of_an_answer() {
     }
 }
 
+/// A sequence is held to every entry of the mask but the ones its own draws take: a hide is refused beside any draw,
+/// and a caution and a deadline below the longest in a sequence that names no draw or the other one.
 #[test]
-#[should_panic(expected = "which the lane does not draw")]
 fn the_runner_refuses_a_masked_step() {
-    let mut steps = generate(0).steps;
-    steps.insert(
-        1,
-        Step::Hide(HideStatement {
-            memory: "k1".into(),
-        }),
-    );
-    let sequence = Sequence {
-        scan_bound: None,
-        steps,
+    let memory = || "k1".to_owned();
+    let hide = Step::Hide(HideStatement { memory: memory() });
+    let caution = Step::Caution(CautionStatement {
+        memory: memory(),
+        caution: Caution::Outdated,
+    });
+    let mut short = find("g1");
+    short["find"]["deadline_ms"] = json!(DEADLINE_MS.1 - 1);
+    let short: Step = serde_json::from_value(short).expect("a Find");
+    let let_through = |cautions, deadlines| Unmasked {
+        cautions,
+        deadlines,
     };
-    let memory_only = ScriptedProvider::memory_only;
-    drop(run(0, sequence, &mut memory_only(), &mut memory_only()));
+    for (step, unmasked) in [
+        (&hide, let_through(false, false)),
+        (&hide, let_through(true, true)),
+        (&caution, let_through(false, false)),
+        (&caution, let_through(false, true)),
+        (&short, let_through(false, false)),
+        (&short, let_through(true, false)),
+    ] {
+        let mut sequence = Sequence {
+            unmasked,
+            ..generate(0)
+        };
+        sequence.steps.insert(1, step.clone());
+        let memory_only = ScriptedProvider::memory_only;
+        let refused = std::panic::catch_unwind(|| {
+            drop(run(0, sequence, &mut memory_only(), &mut memory_only()));
+        })
+        .expect_err("the runner refuses the step");
+        let said = refused.downcast_ref::<String>().expect("a message");
+        assert!(
+            said.contains("which the lane does not draw"),
+            "{step:?} beside {unmasked:?}: {said}"
+        );
+    }
+}
+
+/// The contract's deadline rules as the runner holds an answer to them ([`cut`]): what a call with time to spare
+/// gives, the answer of the same call at a deadline of 1 ms, and whether the rules allow it. At the longest deadline
+/// the runner takes no answer by these rules.
+#[test]
+fn the_runner_takes_the_answers_the_deadline_rules_allow_a_cut_call() {
+    let whole = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+    let gap =
+        |gap| json!({"source": "memory", "outcome": "partial", "gap": gap, "freshness": "current"});
+    let (deadline, bound) = (gap("deadline"), gap("scan_bound"));
+    let lost = json!({"source": "memory", "outcome": "unavailable"});
+    let denied = json!({"source": "other", "outcome": "denied"});
+    let denied_lost = json!({"source": "other", "outcome": "unavailable"});
+    let (one, none) = (json!([{"memory": "k1"}]), json!([]));
+    let finds = [
+        ((&one, json!([whole])), (&none, json!([deadline])), true),
+        ((&one, json!([whole])), (&none, json!([lost])), true),
+        ((&one, json!([bound])), (&none, json!([bound])), true),
+        (
+            (&one, json!([whole, denied])),
+            (&none, json!([lost, denied])),
+            true,
+        ),
+        (
+            (&none, json!([whole, denied])),
+            (&none, json!([whole, denied])),
+            true,
+        ),
+        ((&one, json!([whole])), (&none, json!([whole])), false),
+        ((&one, json!([whole])), (&one, json!([deadline])), false),
+        (
+            (&one, json!([whole])),
+            (&none, json!([gap("read_interrupted")])),
+            false,
+        ),
+        ((&one, json!([whole])), (&none, json!([])), false),
+        (
+            (&none, json!([denied])),
+            (&none, json!([denied_lost])),
+            false,
+        ),
+        ((&none, json!([lost])), (&none, json!([deadline])), false),
+    ];
+    let found = |(results, sources)| json!({"results": results, "sources": sources});
+    let outcome = |word| json!({"outcome": {"outcome": word}});
+    let refused = json!({"refused": "malformed_request"});
+    let mut finds: Vec<_> = (finds.into_iter())
+        .map(|(exact, got, allowed)| (found(exact), found(got), allowed))
+        .collect();
+    finds.push((refused.clone(), found((&none, json!([lost]))), false));
+    let reads = vec![
+        (outcome("content"), outcome("unavailable"), true),
+        (outcome("missing"), outcome("unavailable"), true),
+        (outcome("denied"), outcome("unavailable"), false),
+        (outcome("content"), outcome("missing"), false),
+        (refused, outcome("unavailable"), false),
+    ];
+    let read = json!({"read": {"gateway": "g1", "source": "memory", "key": "unwritten",
+        "deadline_ms": DEADLINE_MS.1, "expect": {}}});
+    for (mut call, kind, cases) in [(find("g1"), "find", finds), (read, "read", reads)] {
+        let longest: Step = serde_json::from_value(call.clone()).expect("a call");
+        call[kind]["deadline_ms"] = json!(1);
+        let short: Step = serde_json::from_value(call).expect("a call");
+        for (exact, got, allowed) in cases {
+            assert_eq!(
+                cut(&short, &exact, &got),
+                allowed,
+                "{exact} answered as {got}"
+            );
+            assert!(!cut(&longest, &exact, &got), "{exact} answered as {got}");
+        }
+    }
 }
 
 /// A sequence written by hand, its steps as a case file states them.
 fn written(scan_bound: Option<u32>, steps: Value) -> Sequence {
     let steps = serde_json::from_value(steps).expect("the steps of a case file");
-    Sequence { scan_bound, steps }
+    let unmasked = Unmasked::default();
+    Sequence {
+        scan_bound,
+        steps,
+        unmasked,
+    }
 }
 
 /// A Bind of the workspace `a` that the store accepts, as a case file states it.
@@ -1180,6 +1283,7 @@ fn a_provider_s_error_fails_the_lane_also_where_both_providers_give_it() {
     let sequence = Sequence {
         scan_bound: None,
         steps,
+        unmasked: Unmasked::default(),
     };
     let memory_only = ScriptedProvider::memory_only;
     let difference =

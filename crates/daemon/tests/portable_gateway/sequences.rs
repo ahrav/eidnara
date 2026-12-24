@@ -18,7 +18,9 @@
 //! seed that fails in memory fails again on the next run, and a rerun of the lane on a real build repeats its
 //! seeds in their order. The generator draws no step that an entry of [`MASK`] names, and the runner fails a
 //! sequence that holds one before either provider sees it; no difference between two answers is filtered, and an
-//! answer that holds a provider's error fails the lane also where both providers give it. Two rules of the runner
+//! answer that holds a provider's error fails the lane also where both providers give it. A sequence that names a
+//! draw ([`Unmasked`]) holds the steps of that draw past the mask, and a call whose drawn deadline cut it may answer
+//! what the deadline rules allow ([`cut`]); the generator's sequences name no draw. Two rules of the runner
 //! stand beside the mask. It fails in the same way a sequence whose Find asks for no more results than its scan
 //! bound: a provider that vouches for its results at the bound may answer such a Find `complete` and another
 //! `partial` with `scan_bound`, and the contract allows both. It fails also a sequence with a scan bound that holds a
@@ -55,8 +57,8 @@ pub const SEQUENCES: u64 = 24;
 pub struct Masked {
     pub not_drawn: &'static str,
     pub owner: &'static str,
-    /// Whether a step is one the entry names.
-    pub holds: fn(&Step) -> bool,
+    /// Whether a step is one the entry names, in a sequence with these draws.
+    pub holds: fn(&Step, Unmasked) -> bool,
 }
 
 /// The store accepts these `writer` values.
@@ -70,13 +72,13 @@ pub const MASK: [Masked; 4] = [
     Masked {
         not_drawn: "a writer word the product's store refuses",
         owner: "the rule that shared case files name words the product stores",
-        holds: |step| matches!(step, Step::Put(put) if !STORED_WRITERS.contains(&put.writer.as_str())),
+        holds: |step, _| matches!(step, Step::Put(put) if !STORED_WRITERS.contains(&put.writer.as_str())),
     },
     Masked {
         not_drawn: "a text field over its bound",
         owner: "the contract document's sentence that a provider serves no record whose field falls outside its \
                 bound, where a build's store refuses the put",
-        holds: |step| match step {
+        holds: |step, _| match step {
             Step::Put(put) => {
                 [&put.category, &put.summary, &put.rationale]
                     .iter()
@@ -93,12 +95,17 @@ pub const MASK: [Masked; 4] = [
     Masked {
         not_drawn: "a statement that puts a caution on a memory or hides one",
         owner: "the wait for a route by which a test brings a real build to either",
-        holds: |step| matches!(step, Step::Caution(_) | Step::Hide(_)),
+        holds: |step, unmasked| match step {
+            Step::Caution(_) => !unmasked.cautions,
+            Step::Hide(_) => true,
+            _ => false,
+        },
     },
     Masked {
         not_drawn: "a deadline below the contract's longest",
         owner: "the scripted provider, which holds no request to a deadline",
-        holds: |step| match step {
+        holds: |step, unmasked| match step {
+            _ if unmasked.deadlines => false,
             Step::Find(find) => find.deadline_ms < DEADLINE_MS.1,
             Step::Read(read) => read.deadline_ms < DEADLINE_MS.1,
             _ => false,
@@ -118,24 +125,76 @@ impl Rng {
         z ^ (z >> 31)
     }
 
-    fn below(&mut self, bound: usize) -> usize {
+    pub fn below(&mut self, bound: usize) -> usize {
         (self.next() % bound as u64) as usize
     }
 
-    fn chance(&mut self, percent: u64) -> bool {
+    pub fn chance(&mut self, percent: u64) -> bool {
         self.next() % 100 < percent
     }
 
-    fn pick<T: Copy>(&mut self, items: &[T]) -> T {
+    pub fn pick<T: Copy>(&mut self, items: &[T]) -> T {
         items[self.below(items.len())]
     }
 }
 
-/// A generated sequence: the scan bound its store opens with, and its steps.
+/// A generated sequence: the scan bound its store opens with, its steps, and the draws it names.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sequence {
     pub scan_bound: Option<u32>,
     pub steps: Vec<Step>,
+    pub unmasked: Unmasked,
+}
+
+/// The draws a sequence names, each of which lets its own steps through [`MASK`]. The generator names none, so its
+/// sequences are held to the whole mask.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Unmasked {
+    /// Cautions, on two providers that take one. A hide stays masked.
+    pub cautions: bool,
+    /// Deadlines below the longest, on a first provider that holds no request to one: the second provider's answer
+    /// is taken where it is the first's or one the deadline rules allow ([`cut`]).
+    pub deadlines: bool,
+}
+
+/// Whether the deadline rules allow `got` for a call with a deadline below the longest, where `exact` is its answer
+/// with time to spare: a Find with no results whose every source reports `unavailable` or `partial` with the gap
+/// `deadline` where it was searched, or what `exact` reports, and a Read that is not denied and answers
+/// `unavailable`. A report of `complete` beside no results is taken only where `exact` holds no result either.
+pub fn cut(step: &Step, exact: &Value, got: &Value) -> bool {
+    match step {
+        Step::Find(find) if find.deadline_ms < DEADLINE_MS.1 => {
+            let none = json!([]);
+            let (Some(whole), Some(reports)) =
+                (exact["sources"].as_array(), got["sources"].as_array())
+            else {
+                return false;
+            };
+            let allowed = |(whole, report): (&Value, &Value)| {
+                let source = &whole["source"];
+                let searched = ["complete", "partial"]
+                    .map(Value::from)
+                    .contains(&whole["outcome"]);
+                let ended = [
+                    json!({"source": source, "outcome": "unavailable"}),
+                    json!({"source": source, "outcome": "partial", "gap": "deadline", "freshness": "current"}),
+                ];
+                (searched && ended.contains(report))
+                    || (whole == report
+                        && (exact["results"] == none || whole["outcome"] != "complete"))
+            };
+            got["results"] == none
+                && whole.len() == reports.len()
+                && whole.iter().zip(reports).all(allowed)
+        }
+        Step::Read(read) if read.deadline_ms < DEADLINE_MS.1 => {
+            let outcome = &exact["outcome"]["outcome"];
+            outcome.is_string()
+                && outcome != "denied"
+                && *got == json!({"outcome": {"outcome": "unavailable"}})
+        }
+        _ => false,
+    }
 }
 
 const WORDS: [&str; 8] = [
@@ -145,7 +204,7 @@ const WORDS: [&str; 8] = [
 /// An instant long past and the contract's last instant, as an `Expires at` line counts them.
 pub const EXPIRIES: [&str; 2] = ["1000000000000", "9007199254740991"];
 
-fn words(rng: &mut Rng, fewest: usize, most: usize) -> String {
+pub fn words(rng: &mut Rng, fewest: usize, most: usize) -> String {
     let count = fewest + rng.below(most - fewest + 1);
     let chosen: Vec<&str> = (0..count).map(|_| rng.pick(&WORDS)).collect();
     chosen.join(" ")
@@ -451,7 +510,11 @@ pub fn generate(seed: u64) -> Sequence {
         }
         steps.push(step);
     }
-    Sequence { scan_bound, steps }
+    Sequence {
+        scan_bound,
+        steps,
+        unmasked: Unmasked::default(),
+    }
 }
 
 fn starts(step: &Step) -> Option<&String> {
@@ -480,6 +543,12 @@ struct Side<'a> {
     lost_on: Option<String>,
     /// The gateways a call started and no close ended.
     started: HashSet<String>,
+}
+
+/// `request` as the runner sends it, with no member beyond the contract's.
+pub fn sent<T>(request: T) -> Sent<T> {
+    let extra = Map::new();
+    Sent { request, extra }
 }
 
 fn failed(error: &ProviderError) -> Value {
@@ -662,9 +731,17 @@ impl Side<'_> {
             Step::Find(find) => self.find(find),
             Step::Read(read) => self.read(read),
             Step::Close(close) => self.close(&close.gateway),
-            Step::Caution(_) | Step::Hide(_) => {
-                unreachable!("the mask holds every caution and hide")
+            Step::Caution(stated) => {
+                let Stored { key, revision } =
+                    self.latest(&stated.memory).expect("a stored memory");
+                let caution = stated.caution;
+                self.stated(&Statement::Caution {
+                    key,
+                    revision,
+                    caution,
+                })
             }
+            Step::Hide(_) => unreachable!("the mask holds every hide"),
         }
     }
 
@@ -682,10 +759,7 @@ impl Side<'_> {
             directory,
             existing_project,
         };
-        let sent = Sent {
-            request,
-            extra: Map::new(),
-        };
+        let sent = sent(request);
         let answer = match self.provider.bind(&bind.gateway, &sent) {
             Ok(answer) => answer,
             Err(error) => return failed(&error),
@@ -725,12 +799,9 @@ impl Side<'_> {
             sources: find.sources.clone(),
             limit: find.limit,
             deadline_ms: find.deadline_ms,
-            candidates: None,
+            candidates: find.candidates.clone(),
         };
-        let sent = Sent {
-            request,
-            extra: Map::new(),
-        };
+        let sent = sent(request);
         let answer = match self.provider.find(&find.gateway, &sent) {
             Ok(answer) => answer,
             Err(error) => return failed(&error),
@@ -741,7 +812,8 @@ impl Side<'_> {
         match answer.body {
             FindBody::Refused { refusal } => json!({"refused": refusal}),
             FindBody::Found { results, sources } => {
-                // Every query the generator draws holds a term, so an `unavailable` source read the lost store.
+                // A query with no term answers `complete` of a lost store, and the runner asks the provider that
+                // holds no request to a deadline, so an `unavailable` source read the lost store.
                 if self.store_lost
                     && (sources.iter()).any(|report| report.coverage == Coverage::Unavailable)
                 {
@@ -794,10 +866,7 @@ impl Side<'_> {
             revision,
             deadline_ms: read.deadline_ms,
         };
-        let sent = Sent {
-            request,
-            extra: Map::new(),
-        };
+        let sent = sent(request);
         let answer = match self.provider.read(&read.gateway, &sent) {
             Ok(answer) => answer,
             Err(error) => return failed(&error),
@@ -969,6 +1038,7 @@ fn unshared(sequence: &Sequence) -> Option<[usize; 2]> {
     })
 }
 
+/// [`compare`] for a `sequence` of the caller's, whose draws let their steps through the mask.
 pub fn run(
     seed: u64,
     sequence: Sequence,
@@ -976,7 +1046,8 @@ pub fn run(
     second: &mut dyn Provider,
 ) -> Result<Agreed, Box<Difference>> {
     for (at, step) in sequence.steps.iter().enumerate() {
-        if let Some(entry) = MASK.iter().find(|entry| (entry.holds)(step)) {
+        let masked = |entry: &&Masked| (entry.holds)(step, sequence.unmasked);
+        if let Some(entry) = MASK.iter().find(masked) {
             panic!(
                 "step {at} of sequence {seed} is {}, which the lane does not draw ({})",
                 entry.not_drawn, entry.owner
@@ -1036,10 +1107,11 @@ pub fn run(
         {
             return Err(differ(Some(at), "a provider's error", answers, &closed));
         }
-        if answers[0] != answers[1] {
+        if answers[0] != answers[1] && !cut(step, &answers[0], &answers[1]) {
             return Err(differ(Some(at), "the answers", answers, &closed));
         }
-        // Equal answers found the store lost on both providers or on neither.
+        // Equal answers found the store lost on both providers or on neither, and beside an answer that a deadline
+        // cut the first provider, which holds none, tells of the loss.
         if let Some(gateway) = sides[0].lost_on.clone() {
             let ends = sides.each_mut().map(|side| {
                 side.handles.remove(&gateway);

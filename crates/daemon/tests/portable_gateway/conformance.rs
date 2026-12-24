@@ -1,14 +1,17 @@
 //! The conformance case files through the gateway library, in process, over the fixture daemon: a provider of
 //! the conformance crate's interface whose Bind, Find and Read are the library's own, which seeds through the
 //! library's seeding function and opens a fresh daemon for each case. Its Bind lists what the library lists, so
-//! the `stale` cases, the cautions file and the hide file alone go unserved.
+//! the `stale` cases, the cautions file and the hide file alone go unserved. The lane of draws (`draws.rs`) and the
+//! race (`race.rs`) drive the same provider: they state a caution, end the daemon and start another on its state, and
+//! call from a second set of gateways beside the writes.
 
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use portable_conformance::{
-    CAUTIONED_SOURCE, CaseResult, Memory, Needed, NotServed, Opened, Provider, ProviderError, Sent,
-    Statement, StoreState, Stored, fixtures_dir, load_cases, run,
+    CAUTIONED_SOURCE, CaseResult, Caution, Memory, Needed, NotServed, Opened, Provider,
+    ProviderError, Sent, Statement, StoreState, Stored, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, FindAnswer, FindBody, FindRequest, Malformed, MemoryContent,
@@ -16,10 +19,12 @@ use portable_contract::{
 };
 use portable_gateway::{
     Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStatement, Written, seed,
+    unmapped_root,
 };
 
+use super::label::disposition;
 use super::support::direct_host::FixtureProcess;
-use super::{Daemon, bind_request};
+use super::{Daemon, bind_request, commit_answer, open_stores, route_on};
 
 /// The principal and host session every seeded statement binds as. Every principal of a workspace reads the
 /// workspace's whole memory, so the cases' principals read what these write.
@@ -44,9 +49,10 @@ struct Kept {
 /// the daemon's state and its case directories stand in, and its gateways. The store holds no client of its own:
 /// the daemon admits five connections, and a case binds up to four gateways at once and seeds beside them.
 struct Store {
-    fixture: FixtureProcess,
+    /// The daemon with its scratch directory, its state and the root of the case's directories, or `None` where
+    /// another store holds them ([`Library::beside`]).
+    daemon: Option<(FixtureProcess, [tempfile::TempDir; 3])>,
     config: GatewayConfig,
-    _dirs: [tempfile::TempDir; 3],
     gateways: HashMap<String, Gateway>,
     workspaces: HashMap<String, Workspace>,
     memories: HashMap<String, Kept>,
@@ -56,13 +62,25 @@ struct Store {
 }
 
 /// The provider over the gateway library.
-struct Library {
+pub(super) struct Library {
     runtime: tokio::runtime::Runtime,
     store: Option<Store>,
 }
 
 fn failed(what: &str, error: impl std::fmt::Debug) -> ProviderError {
     ProviderError(format!("{what}: {error:?}"))
+}
+
+/// The answer of `attempt`, made again for up to ten seconds while it is one `again` names.
+async fn repeated<T>(mut attempt: impl AsyncFnMut() -> T, again: impl Fn(&T) -> bool) -> T {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let answer = attempt().await;
+        if !again(&answer) || Instant::now() >= deadline {
+            return answer;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 }
 
 /// `seed`, sent again while the daemon still ends the connection of the call before it: the daemon counts a closed
@@ -78,21 +96,23 @@ async fn admitted(
     request: &BindRequest,
     statement: &SeedStatement<'_>,
 ) -> Result<Written, SeedError> {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        match seed(config, request, statement).await {
-            Err(SeedError::Refused(Refusal::DaemonUnreachable | Refusal::DaemonBusy))
-                if Instant::now() < deadline =>
-            {
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-            answer => return answer,
-        }
-    }
+    let sent = async || seed(config, request, statement).await;
+    repeated(sent, |answer| {
+        let busy = [Refusal::DaemonUnreachable, Refusal::DaemonBusy];
+        matches!(answer, Err(SeedError::Refused(refusal)) if busy.contains(refusal))
+    })
+    .await
+}
+
+/// A client on the daemon at `connection_file`, whose connect is made again as [`admitted`] sends a seed again.
+async fn connected(connection_file: &Path) -> Result<host_runtime::Client, ProviderError> {
+    let connect = async || host_runtime::Client::connect(connection_file).await;
+    let answer = repeated(connect, Result::is_err).await;
+    answer.map_err(|error| failed("a plugin's connection", error))
 }
 
 impl Library {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
@@ -119,9 +139,32 @@ impl Library {
                 for (_, gateway) in store.gateways {
                     gateway.close().await;
                 }
-                drop(store.fixture);
+                drop(store.daemon);
             });
         }
+    }
+
+    /// Ends every gateway of the open store and kills its daemon, and starts another daemon on the state it left.
+    pub(super) fn restart(&mut self) {
+        let (runtime, store) = self.parts().expect("a store is open");
+        let gateways = std::mem::take(&mut store.gateways);
+        let (fixture, [scratch, state, _]) = store.daemon.as_mut().expect("the store's daemon");
+        runtime.block_on(async {
+            for (_, gateway) in gateways {
+                gateway.close().await;
+            }
+            fixture.kill();
+            *fixture = open_stores(state.path(), scratch.path()).await.0;
+        });
+    }
+
+    /// A second set of gateways on the open store, on a runtime of its own, so that its calls run beside a write of
+    /// this one. This library's daemon serves both, and this one alone seeds and ends it.
+    pub(super) fn beside(&mut self) -> Self {
+        let store = self.parts().expect("a store is open").1;
+        let mut second = Self::new();
+        second.store = Some(Store::new(None, store.config.clone(), store.scan_bound));
+        second
     }
 }
 
@@ -132,6 +175,33 @@ impl Drop for Library {
 }
 
 impl Store {
+    fn new(
+        daemon: Option<(FixtureProcess, [tempfile::TempDir; 3])>,
+        config: GatewayConfig,
+        scan_bound: Option<u32>,
+    ) -> Self {
+        Self {
+            daemon,
+            config,
+            gateways: HashMap::new(),
+            workspaces: HashMap::new(),
+            memories: HashMap::new(),
+            scan_bound,
+            puts: 0,
+            killed: false,
+        }
+    }
+
+    /// The project root a workspace's memory stands under, which a plugin's route names.
+    fn project_root(&self, workspace: &str) -> Result<PathBuf, ProviderError> {
+        let request = self.seeder(workspace)?;
+        match request.directory.filter(|_| request.existing_project) {
+            Some(directory) => std::fs::canonicalize(directory)
+                .map_err(|error| failed("a project directory", error)),
+            None => Ok(unmapped_root(workspace)),
+        }
+    }
+
     /// The Bind request the seeding function derives the workspace's root and session from.
     fn seeder(&self, workspace: &str) -> Result<BindRequest, ProviderError> {
         let stated = self.workspaces.get(workspace).ok_or_else(|| {
@@ -185,17 +255,8 @@ impl Provider for Library {
         self.runtime.block_on(async move { drop(client) });
         let root = tempfile::tempdir().map_err(|error| failed("a root", error))?;
         let path = root.path().to_str().expect("a UTF-8 root").to_owned();
-        self.store = Some(Store {
-            fixture,
-            config,
-            _dirs: [scratch, state, root],
-            gateways: HashMap::new(),
-            workspaces: HashMap::new(),
-            memories: HashMap::new(),
-            scan_bound,
-            puts: 0,
-            killed: false,
-        });
+        let daemon = Some((fixture, [scratch, state, root]));
+        self.store = Some(Store::new(daemon, config, scan_bound));
         Ok(Opened { root: path })
     }
 
@@ -293,12 +354,35 @@ impl Provider for Library {
                     .map_err(|error| failed("a retirement", error))?;
                 Ok(None)
             }
-            // The daemon serves the disposition operations of `kernel.commit` that make Find and Read answer `outdated`
-            // and `disputed`; this provider refuses both statements because it seeds through the library's seeding
-            // function alone, so its Bind lists no Find on the cautioned source and no case sends it either statement.
-            Statement::Caution { .. } | Statement::Hide { .. } => Err(ProviderError(
-                "the library serves no caution and no hide".to_owned(),
-            )),
+            // The seeding function states no caution, so this goes as a disposition operation of `kernel.commit` through
+            // a plugin's route at the workspace's root. The library's Bind lists no Find on the cautioned source, so the
+            // suite sends neither this statement nor a hide; the lane of draws sends this one, once for each head.
+            Statement::Caution {
+                key,
+                revision,
+                caution,
+            } => {
+                let kept = store.kept(key, *revision)?;
+                let root = store.project_root(&kept.workspace)?;
+                let head = &kept.head.object_id;
+                let event = match caution {
+                    Caution::Outdated => "mark_stale",
+                    Caution::Disputed => "mark_disputed",
+                };
+                let (session, sent_as) = ("plugin-session", format!("caution-{head}"));
+                runtime.block_on(async {
+                    let client = connected(config.connection_file()).await?;
+                    let route = route_on(&client, &root, "opencode", session).await;
+                    let marks = vec![disposition(head, event)];
+                    let answer =
+                        commit_answer(&client, route, &root, session, &sent_as, marks).await;
+                    if answer["state"]["kind"] != "available" {
+                        return Err(failed("a caution", answer));
+                    }
+                    Ok(None)
+                })
+            }
+            Statement::Hide { .. } => Err(ProviderError("the library serves no hide".to_owned())),
         }
     }
 
@@ -306,8 +390,11 @@ impl Provider for Library {
         match state {
             StoreState::Unavailable => {
                 let store = self.parts()?.1;
+                let Some((fixture, _)) = &mut store.daemon else {
+                    return Err(ProviderError("another store holds the daemon".to_owned()));
+                };
                 if !store.killed {
-                    store.fixture.kill();
+                    fixture.kill();
                     store.killed = true;
                 }
                 Ok(())

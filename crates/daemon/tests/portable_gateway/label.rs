@@ -36,7 +36,7 @@ async fn put(daemon: &Daemon, workspace: &str, name: &str, text: &str) -> Writte
 
 /// A disposition operation of `kernel.commit`. The two events a dispute files, `mark_disputed` and `contradict`, must
 /// cite evidence; this one cites a repository file.
-fn disposition(object_id: &str, event: &str) -> Value {
+pub(super) fn disposition(object_id: &str, event: &str) -> Value {
     let mut operation = json!({"op": "disposition", "object_id": object_id, "event": event});
     if matches!(event, "mark_disputed" | "contradict") {
         operation["evidence_ref"] = json!({"path": "src/lib.rs", "git_object_id": EVIDENCE_OID});
