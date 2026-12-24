@@ -6,7 +6,7 @@
 mod deletion;
 pub(super) mod gc;
 mod ingest;
-mod read;
+pub(super) mod read;
 mod usage;
 
 use std::fmt;

@@ -14,7 +14,7 @@ block.
 
 ### The injection site is the user's own block
 
-`crates/daemon/src/transform.rs:8249-8250`, inside
+`crates/daemon/src/transform.rs:8266-8267`, inside
 `apply_tag_overlay_to_message`:
 
 ```
@@ -121,8 +121,8 @@ Config default: `memory.auto_search.enabled` is `true`.
 `memory.auto_search.enabled` as `true`.
 
 Module default: `default_auto_search_enabled()` returns `true`
-(`transform.rs:865-867`), and the field uses it as its serde default
-(`:712-716`).
+(`transform.rs:879-881`), and the field uses it as its serde default
+(`:726-730`).
 
 Shipped setup path: `auto_search_active` is `!req.is_subagent &&
 req.auto_search_enabled` (`:3519`). No additional gate.
@@ -213,7 +213,7 @@ Existing checks are `:23075-23090` (empty decision suppresses future queries),
 
 - Sources examined: `:9111` (the envelope), `:8345-8355` (the in-place append),
   `memory_render.rs:8-14` (the sibling lens's finding that an absent block shifts
-  later bytes and busts the prefix cache), `:8525-8527` (the wire comment conceding
+  later bytes and busts the prefix cache), `transform.rs:8525-8527` (the wire comment conceding
   no transport-origin field exists).
 - Findings: a structural marker would mean a separate block with its own kind, or a
   `provider_extras` entry. Both change the block layout of every user message that
@@ -243,16 +243,16 @@ Existing checks are `:23075-23090` (empty decision suppresses future queries),
 - Sources examined: `assets/eidnara.schema.json:853` and `:858`;
   `packages/docs/src/content/docs/reference/configuration.md:119-120` (source-catalog path, not present at HEAD);
   line 200 of the source repository's `README.md` at `e447c927` (this repository's root
-  README holds no such text); this repository's `README.md:219`;
-  `transform.rs:8843-8961`; the comment at `:9111-9112`.
-- Findings: no. The schema says "transform-time eidnara_search" over "memories,
-  conversation, or commits"; the code runs a local IDF scan over history_segments
-  only. That `README.md` line says it runs "a background
-  `eidnara_search` each turn", and this repository's root README (`README.md:219`)
-  promises "a search hint beside a user message when a stored memory matches
-  it". The
-  comment at `:9111-9112` ("Native search returns memory and history_segment results
-  only") describes a different search than the function performs.
+  README holds no such text); this repository's `README.md:257`;
+  `transform.rs:8860-8978`; the comment that `0f86c5cf5` removed.
+- Findings: they do since owner-queue row 139, and did not before. The schema said
+  "transform-time eidnara_search" over "memories, conversation, or commits"; the code runs
+  a local IDF scan over history_segments only. That `README.md` line says it runs "a background
+  `eidnara_search` each turn", and this repository's root README promised "a search hint
+  beside a user message when a stored memory matches it". Both schema descriptions and
+  `README.md:257` now name the session's own folded history. The
+  comment "Native search returns only memory and history_segment results.",
+  which `0f86c5cf5` removed, described a different search than the function performs.
 - Missing evidence: none.
 - Conclusion: resolved. Recorded as contract lead 4 in the lens file rather than as
   its own record, because it overstates reach without creating a safety defect.

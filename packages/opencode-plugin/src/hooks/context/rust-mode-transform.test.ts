@@ -386,6 +386,42 @@ describe("Rust mode transform request", () => {
         }
     });
 
+    it("says of an applied pass alone that the daemon refused its Kernel store", async () => {
+        const sessionId = `rust-kernel-refused-${Date.now()}`;
+        installRawRows(sessionId, rawRows(1));
+        const memories = [
+            { kind: "withheld", state: "unavailable:store_starting" },
+            { kind: "withheld", state: "unavailable:store_unsupported" },
+            { kind: "canonical", known_as_of: 1, truncated: false, revision: 7 },
+        ];
+        // The daemon leaves the member out where memory is off.
+        const answers = [...memories.map((project_memory) => ({ project_memory })), {}];
+        const { client, calls } = recordingClient((request, index) => ({
+            ...recipeResponse(request, makeMessages(sessionId), answers[index % answers.length]),
+            // The second round's recipes are for another array, so none of them is applied.
+            ...(index < answers.length ? {} : { base_revision: "another-array" }),
+        }));
+        const captureAdmission = new TransformCaptureAdmission();
+        const transform = createRustModeTransform(makeDeps(), {
+            moduleClient: client,
+            captureAdmission,
+        });
+        const pass = () => transform.run(sessionId, { messages: [...makeMessages(sessionId)] });
+        const outcomes: unknown[] = [];
+        for (let index = 0; index < answers.length * 2; index += 1) {
+            const outcome = await pass();
+            outcomes.push(outcome?.kind === "applied" ? outcome.kernelStoreRefused : outcome?.kind);
+        }
+        expect(outcomes).toEqual([
+            ...[undefined, true, undefined, undefined],
+            ...["declined", "declined", "declined", "declined"],
+        ]);
+        spyOn(captureAdmission, "admit").mockReturnValue({ declined: "pass_count" });
+        expect(await pass()).toBeUndefined();
+        // The plugin learns it from the answers it gets anyway.
+        expect(new Set(calls.map((call) => call.method))).toEqual(new Set(["transform"]));
+    });
+
     it("hands every listener one pass ledger per pass with the daemon ledger it carried", async () => {
         const sessionId = `rust-ledger-${Date.now()}`;
         installRawRows(sessionId, rawRows(1));

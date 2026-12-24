@@ -3431,7 +3431,7 @@ async fn a_pasted_block_beside_a_correction_leaves_the_contest_to_the_correction
             |_, _| vec![memory_auto_delivery_tests::classed(CORRECTION, "lasting")],
         )
         .await;
-        let correction = memory_id(&rig, &stated(CORRECTION)).await;
+        let correction = memory_id(&rig, &format!("Relayed text: {CORRECTION}")).await;
         let pasted = memory_id(&rig, &format!("From a user message: {log}")).await;
         rig.flagged(&[REVISE_CITING_LATER]);
         assert_eq!(rig.drain().await, 1, "{apply:?}");
@@ -5483,12 +5483,59 @@ async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence()
     );
 }
 
-/// A message the reviewer cut at 6 KiB is asked whose words a sentence is in its uncut text, and the model is shown the cut alone. A file's sentence stands ahead of the cut while the file's closing line stands past it, and past a request's whole window of 24 KiB: the file holds a closing line of its own ahead of the sentence, its path holds `>` (here the read holds another cut message ahead of this one), or the user's prose is joined to its opening tag. An answer that the sentence replaces the rule in the user's words leaves the rule delivered and contested, and the sentence stands under no `User stated` line of its own. A sentence of the user's own ahead of such a file still replaces the rule, also where a two-byte letter stands across the cut. The request holds the cut's bytes of the message and no line of the file past them.
+/// A later message of two blocks replaces no statement through the session review, whatever the model answers: a finding that a sentence of it replaces the rule in the user's words, with high confidence, leaves the rule live and delivered, marked contested by the sentence, and the sentence has no line of its own. The same sentence typed alone replaces the rule ([`a_later_message_that_replaces_a_statement_delivers_the_users_sentence`]). A build that holds the one-block rule in capture alone supersedes the rule here.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_sentence_of_a_message_of_two_blocks_only_contests_the_statement_it_would_replace() {
+    let rig = thursday_stated().await;
+    let sentence = "Branches are cut on Tuesdays from now on.";
+    let later = format!("Does the note below hold for us?\n\n{sentence}");
+    rig.publish_later("later-1", 1_700_000_000_000, &later)
+        .await;
+    rig.settle_capture().await;
+    rig.answers(&[&change("s1", "replaced", "m1", sentence, "user", "high")]);
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 2);
+    let block = rig.block().await;
+    let lines: Vec<&str> = block
+        .lines()
+        .filter(|line| line.contains(THURSDAY) || line.contains(sentence))
+        .collect();
+    assert_eq!(lines.len(), 1, "{block}");
+    assert!(
+        lines[0].contains(&stated(THURSDAY)) && lines[0].contains("; contested "),
+        "{block}"
+    );
+    let relayed = format!("Relayed text: {sentence}");
+    assert!(
+        lines[0].contains(&relayed) && !lines[0].contains(&stated(sentence)),
+        "the contest names the sentence as relayed text, whatever speaker the model answers: {block}"
+    );
+    let recorded = searched(&rig, sentence).await;
+    assert!(
+        recorded
+            .iter()
+            .all(|(summary, _, rationale)| *summary == relayed && rationale["speaker"] == "other"),
+        "each row of the sentence is stored as relayed text: {recorded:?}"
+    );
+    let kept = searched(&rig, THURSDAY).await;
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    let (_, visibility, rationale) = &kept[0];
+    assert_eq!(visibility, "visible");
+    assert_eq!(rationale.get("changed_by"), None);
+    assert_eq!(
+        searched(&rig, sentence).await[0].1,
+        "labeled",
+        "the sentence is not approved"
+    );
+}
+
+/// A message the reviewer cut at 6 KiB is asked whose words a sentence is in its uncut text, and the model is shown the cut alone. A file's sentence stands ahead of the cut while the file's closing line stands past it, and past a request's whole window of 24 KiB: the file holds a closing line of its own ahead of the sentence, its path holds `>` (here the read holds another cut message ahead of this one), or the user's prose is joined to its opening tag. An answer that the sentence replaces the rule in the user's words leaves the rule delivered and contested, and the sentence stands under no `User stated` line of its own. So does a sentence of the user's own ahead of such a file, and one in a message whose cut text is one block and whose second block stands past the cut. A sentence of a long message of one block still replaces the rule, also where a two-byte letter stands across the cut. The request holds the cut's bytes of the message and no line of the file past them.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_files_sentence_in_a_cut_message_only_contests_the_statement() {
     let sentence = "Branches are cut on Tuesdays from now on.";
     let line = "One line of the release log.";
     let lines = format!("{line}\n").repeat(1_000);
+    let tag = "<note>x</note>";
     for (case, earlier, later, replaces) in [
         (
             "a closing line inside the file",
@@ -5516,14 +5563,35 @@ async fn a_files_sentence_in_a_cut_message_only_contests_the_statement() {
             "the user's sentence ahead of the file",
             None,
             format!("{sentence}\n\n<file name=\"/work/notes.md\">\n{lines}</file>\nok go"),
+            false,
+        ),
+        (
+            "a second block past the cut",
+            None,
+            format!("{sentence}\n{lines}\nok go"),
+            false,
+        ),
+        (
+            "a message of one block",
+            None,
+            format!("{sentence}\n{lines}ok go"),
+            true,
+        ),
+        (
+            "a cut right behind a tag element that opens a longer line",
+            None,
+            format!(
+                "{sentence}\n{}\n{tag} names the rest.\n{lines}ok go",
+                &lines[..6 * 1024 - tag.len() - (sentence.len() + 2)]
+            ),
             true,
         ),
         (
             "a two-byte letter across the cut",
             None,
             format!(
-                "{sentence}\n\n{}é\n\n<file name=\"/work/notes.md\">\n{lines}</file>\nok go",
-                &lines[..6 * 1024 - 1 - (sentence.len() + 2)]
+                "{sentence}\n{}é\n{lines}ok go",
+                &lines[..6 * 1024 - 1 - (sentence.len() + 1)]
             ),
             true,
         ),
@@ -5534,7 +5602,7 @@ async fn a_files_sentence_in_a_cut_message_only_contests_the_statement() {
         assert!(
             at < cut
                 && later.is_char_boundary(6 * 1024) == later.is_ascii()
-                && later.rfind("</file>").unwrap() > 24 * 1024,
+                && later.rfind("ok go").unwrap() > 24 * 1024,
             "{case}"
         );
         let rig = thursday_stated().await;
@@ -5582,6 +5650,153 @@ async fn a_files_sentence_in_a_cut_message_only_contests_the_statement() {
             assert!(
                 rule.contains("; contested ") && rule.contains(sentence),
                 "{case}: {rule}"
+            );
+            let relayed = format!("Relayed text: {sentence}");
+            assert!(
+                rule.contains(&relayed) && !rule.contains(&stated(sentence)),
+                "{case}: the contest names the sentence as relayed text: {rule}"
+            );
+            let recorded = searched(&rig, sentence).await;
+            assert!(
+                !recorded.is_empty()
+                    && recorded.iter().all(|(summary, _, rationale)| {
+                        *summary == relayed && rationale["speaker"] == "other"
+                    }),
+                "{case}: each row of the sentence is stored as relayed text: {recorded:?}"
+            );
+        }
+    }
+}
+
+/// One session replaces the rule in a message of one block and then relays a note in a message of two blocks, and the answer names both as replacing the rule in the user's words. The test states what the user's sentence should do: replace the rule, so that it is delivered as a statement of its own, contested by the relayed sentence or not, and the rule leaves the block. It does not hold, and the test is ignored as a stated limit: a pass writes one finding for a statement, the latest message's, and passes the earlier message's over. Here the later finding is held to a contest, so the rule stays delivered, contested by the relayed sentence, and the sentence typed alone changes nothing. Before the one-block rule the same pass replaced the rule by the relayed sentence and passed the typed one over as well.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "a stated limit: a pass writes one finding for a statement, the latest message's"]
+async fn a_replacement_typed_alone_ahead_of_a_message_of_two_blocks_replaces_the_statement() {
+    let rig = thursday_stated().await;
+    let typed = "Release branches are cut on Tuesdays from now on.";
+    let relayed = "Branches are cut on Wednesdays.";
+    rig.publish_later("later-1", 1_700_000_000_000, typed).await;
+    let note = format!("Does the note below hold for us?\n\n{relayed}");
+    rig.publish_later("later-2", 1_700_000_000_001, &note).await;
+    rig.settle_capture().await;
+    rig.answers(&[&json!({"changes": [
+        {"statement": "s1", "effect": "replaced", "message": "m1", "sentence": typed,
+         "speaker": "user", "confidence": "high"},
+        {"statement": "s1", "effect": "replaced", "message": "m2", "sentence": relayed,
+         "speaker": "user", "confidence": "high"},
+    ]})
+    .to_string()]);
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 2);
+    let block = rig.block().await;
+    // A statement's line: its text alone, or its text and the note of a contest behind it.
+    let own = |sentence: &str| {
+        block.lines().any(|line| {
+            line.starts_with("mem_")
+                && line
+                    .split_once(": ")
+                    .and_then(|(_, text)| text.strip_prefix(stated(sentence).as_str()))
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with(" (stated "))
+        })
+    };
+    assert!(
+        own(typed),
+        "the sentence typed alone is delivered as the user's statement: {block}"
+    );
+    assert!(
+        !own(relayed),
+        "the relayed sentence is no statement of the user's: {block}"
+    );
+    assert!(
+        !block.contains(&stated(THURSDAY)),
+        "the replaced rule left the block: {block}"
+    );
+}
+
+/// A finding of `moot` or `ended` on a sentence of a message the reviewer cut at 6 KiB follows the blocks of the uncut text, as a replacement does. Where the cut falls right behind a tag element that opens a longer line, the shown text ends in a line that reads as a block of its own and the whole message is one block: the rule is retired and the work is ended. Where a second block stands past the cut, the shown text is one block and the whole message is not: the rule and the work stay delivered, contested by the sentence. A build that counts the blocks of the shown text does the opposite in each of the four.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_cut_message_retires_and_ends_by_the_blocks_of_its_uncut_text() {
+    let plan = "Next session we add the export command.";
+    let lines = "One line of the release log.\n".repeat(1_000);
+    let tag = "<note>x</note>";
+    for (effect, sentence) in [
+        ("moot", "Branches are cut on Tuesdays from now on."),
+        (
+            "ended",
+            "The export command shipped, so the importer is next.",
+        ),
+    ] {
+        let joined = format!(
+            "{sentence}\n{}\n{tag} names the rest.\n{lines}ok go",
+            &lines[..6 * 1024 - tag.len() - (sentence.len() + 2)]
+        );
+        let apart = format!("{sentence}\n{lines}\nok go");
+        for (case, later, acts) in [
+            (
+                "a cut right behind a tag element that opens a longer line",
+                &joined,
+                true,
+            ),
+            ("a second block past the cut", &apart, false),
+        ] {
+            let case = format!("{effect}, {case}");
+            let shown = &later[..6 * 1024];
+            assert!(
+                shown.ends_with(tag) == acts
+                    && later.contains("\n\n") != acts
+                    && !shown.contains("\n\n"),
+                "{case}"
+            );
+            let (rig, held) = if effect == "ended" {
+                let rig = Rig::open_with(detection_config()).await;
+                rig.publish("s1", "m0", "user", STATED_AT_MS, plan).await;
+                rig.settle_capture().await;
+                memory_auto_delivery_tests::capture(
+                    &rig.handler,
+                    FIRST,
+                    "s1",
+                    &[("m0", "user", plan)],
+                    |text, _| vec![memory_auto_delivery_tests::classed(text, "current_work")],
+                )
+                .await;
+                rig.answers(&[NO_CHANGES]);
+                rig.drain().await;
+                (rig, plan)
+            } else {
+                (thursday_stated().await, THURSDAY)
+            };
+            assert!(rig.block().await.contains(held), "{case}");
+            rig.publish_later("later-1", 1_700_000_000_000, later).await;
+            rig.settle_capture().await;
+            rig.answers(&[&change("s1", effect, "m1", sentence, "user", "high")]);
+            rig.drain().await;
+            let attempts = detection_attempts(&rig);
+            assert_eq!(attempts.len(), 2, "{case}");
+            let request: Value = serde_json::from_str(&attempts[1].prompt).unwrap();
+            assert_eq!(
+                request["messages"][0]["text"], *shown,
+                "{case}: the cut's bytes"
+            );
+            let block = rig.block().await;
+            assert_eq!(block.contains(held), !acts, "{case}: {block}");
+            let rows = searched(&rig, held).await;
+            assert_eq!(rows.len(), 1, "{case}: {rows:?}");
+            let (_, visibility, rationale) = &rows[0];
+            assert_eq!(
+                visibility,
+                if acts { "labeled" } else { "visible" },
+                "{case}"
+            );
+            let cause = if effect == "ended" {
+                &rationale["ended_by"]
+            } else {
+                &rationale["changed_by"]
+            };
+            assert_eq!(cause["session"] == "s2", acts, "{case}: {rationale}");
+            assert_eq!(
+                rationale["contested_by"]["memory"].is_string(),
+                !acts,
+                "{case}: {rationale}"
             );
         }
     }

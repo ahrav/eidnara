@@ -24,7 +24,12 @@ updated where the code changed. #1209 pages `kernel.read` and holds `main`
 at `da360026c`: the references it rewrote in `dependencies/` and
 `proposed/certificate.md`, which cite `kernel_routes/read.rs`,
 `admission.rs`, `kernel_routes/project.rs`, and the kernel route and
-canonical-read tests, are re-verified at the #1209 branch tip. Records are
+canonical-read tests, are re-verified at the #1209 branch tip. #1513 adds
+`kernel.read`'s matching pages: in `dependencies/`, the daemon-bounds record,
+its evidence file and the S2 passage of `system-model.md` name the route's
+third branch, and their references into `kernel_routes/read.rs` and
+`admission.rs`, with those the anchor check follows in `catalog.md`, are
+re-resolved at the #1513 branch tip. Records are
 claims under test, not proof.
 Tracker spec: `https://github.com/ahrav/eidnara/issues/1163`.
 Method: `docs/properties/METHOD.md`.

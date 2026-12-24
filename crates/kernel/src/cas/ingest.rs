@@ -1464,7 +1464,7 @@ fn artifact_is_blocked(
             [digest],
             |row| row.get(0),
         )
-        .map_err(|_| KernelError::Io)
+        .map_err(crate::map_sqlite_to_io)
 }
 
 impl crate::Preview<'_> {

@@ -364,7 +364,7 @@ type SessionDiscovery =
 
 async function collectRecentSessions(): Promise<SessionDiscovery> {
     const unavailable: SessionDiscovery = { status: "unavailable", sessions: [] };
-    // `getDataDir` applies the daemon's rules: a relative `XDG_DATA_HOME` is ignored and an
+    // `getDataDir` applies the plugin's rules: a relative `XDG_DATA_HOME` is ignored and an
     // absolute `HOME` is required, so a checkout cannot redirect the lookup. Without a data
     // directory or a database there are no sessions to report.
     let candidates: string[];

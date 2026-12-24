@@ -19,7 +19,7 @@ use crate::dispatch::{close_route_decision, force_close_all_routes, send_connect
 use crate::handler::{
     HealthReport, HealthStatus, HostHandler, ResourceDeclaration, RouteClass, TargetKind,
 };
-use crate::instance::{ConnectionKey, InstanceError, InstanceGuard};
+use crate::instance::{ConnectionKey, InstanceError, InstanceGuard, SETUP_SOCKET_NAME};
 use crate::routing::RouteRegistry;
 use crate::wire::ByteBudget;
 
@@ -330,7 +330,7 @@ fn retain_lock_until_drained<H: HostHandler>(shared: Arc<HostShared<H>>, guard: 
             force_close_all_routes(&shared).await;
             run_handler_shutdown(&shared).await;
             if let Some(message) = shared.fatal.take() {
-                eprintln!("eidnara-host: deferred handler shutdown failed: {message}");
+                crate::reportln!("eidnara-host: deferred handler shutdown failed: {message}");
             }
             shared.tracker.wait().await;
             drop(shared);
@@ -811,7 +811,7 @@ pub async fn run_with_publish_hook<H: HostHandler>(
         if shutdown.is_cancelled() {
             return Ok(None);
         }
-        let setup_socket = cleanup.guard_mut().dir_path().join("setup.sock");
+        let setup_socket = cleanup.guard_mut().dir_path().join(SETUP_SOCKET_NAME);
         let listener =
             crate::setup_socket::bind_owner_only(&setup_socket).map_err(HostError::Io)?;
         cleanup

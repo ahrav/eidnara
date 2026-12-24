@@ -458,17 +458,15 @@ fn prepare_that_loses_a_terminal_race_records_no_frozen_output_audit() {
     deletion
         .execute("DELETE FROM memory_capture_jobs WHERE job_id=?1", [&job])
         .unwrap();
-    let worker = {
-        let store = Arc::clone(&store);
-        let job = job.clone();
-        std::thread::spawn(move || {
-            let row = store.capture_row_for_test("/project", &job);
-            store.prepare_memory_capture(row, "[]")
-        })
-    };
-    std::thread::sleep(Duration::from_millis(500));
-    deletion.commit().unwrap();
-    assert_eq!(worker.join().unwrap().unwrap(), None);
+    // The worker takes the row read above: looked up behind the deletion's
+    // commit it would be gone, and the lookup panics on a missing row.
+    let prepared = std::thread::scope(|scope| {
+        let worker = scope.spawn(|| store.prepare_memory_capture(job_row, "[]"));
+        std::thread::sleep(Duration::from_millis(500));
+        deletion.commit().unwrap();
+        worker.join().unwrap()
+    });
+    assert_eq!(prepared.unwrap(), None);
 
     assert_eq!(
         scan_audit_counts(temp.path()),

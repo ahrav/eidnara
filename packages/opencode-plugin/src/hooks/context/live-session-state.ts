@@ -63,7 +63,7 @@ export function recordChildSession(
 }
 
 /** Bounds retained child session IDs when deletion events are absent; matches the plugin's other per-session caps. */
-const CHILD_SESSION_CAPACITY = 1000;
+export const CHILD_SESSION_CAPACITY = 1000;
 
 /** Adds `sessionId` and drops the oldest entry once the set is full; `Set` iterates in insertion order. */
 export function addBoundedSession(sessions: Set<string>, sessionId: string): void {

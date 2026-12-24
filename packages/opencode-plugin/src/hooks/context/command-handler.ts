@@ -126,6 +126,7 @@ const HTTP_SERVER_RESPONSE_TYPE_ID = "~effect/http/HttpServerResponse";
 const HTTP_COOKIES_TYPE_ID = "~effect/http/Cookies";
 const HTTP_BODY_TYPE_ID = "~effect/http/HttpBody";
 const ERROR_REPORTER_IGNORE = "~effect/ErrorReporter/ignore";
+const ANSWER_CONTENT_TYPE = "text/plain; charset=utf-8";
 
 /** The 204 response prevents OpenCode from forwarding the handled command to the LLM.
  *
@@ -139,18 +140,37 @@ const ERROR_REPORTER_IGNORE = "~effect/ErrorReporter/ignore";
  * Response.toWeb's empty-body path requires status, statusText, headers, cookies.cookies, and body._tag.
  *
  * The shim duck-types an Effect HTTP response because the command hook has no handled, cancel, or no-reply result.
+ *
+ * With an `answer` the response is a 400 that holds the text: the web app, an editor and `opencode run`
+ * show it as what became of the command.
  * */
-function throwSentinel(command: string): never {
-    const sentinel = new Error(`${SENTINEL_PREFIX}${command.toUpperCase()}_HANDLED__`) as Error &
-        Record<string, unknown>;
+function throwSentinel(command: string, answer?: string): never {
+    const text = answer ?? `${SENTINEL_PREFIX}${command.toUpperCase()}_HANDLED__`;
+    const sentinel = new Error(text) as Error & Record<string, unknown>;
     sentinel[HTTP_SERVER_RESPONSE_TYPE_ID] = HTTP_SERVER_RESPONSE_TYPE_ID;
     sentinel[ERROR_REPORTER_IGNORE] = true;
-    sentinel.status = 204;
+    sentinel.status = answer === undefined ? 204 : 400;
     sentinel.statusText = undefined;
-    sentinel.headers = {};
+    sentinel.headers = answer === undefined ? {} : { "content-type": ANSWER_CONTENT_TYPE };
     sentinel.cookies = { [HTTP_COOKIES_TYPE_ID]: HTTP_COOKIES_TYPE_ID, cookies: {} };
-    sentinel.body = { [HTTP_BODY_TYPE_ID]: HTTP_BODY_TYPE_ID, _tag: "Empty" };
+    sentinel.body = { [HTTP_BODY_TYPE_ID]: HTTP_BODY_TYPE_ID, ...responseBody(answer) };
     throw sentinel;
+}
+
+function responseBody(answer: string | undefined): Record<string, unknown> {
+    if (answer === undefined) return { _tag: "Empty" };
+    const body = new TextEncoder().encode(answer);
+    return {
+        _tag: "Uint8Array",
+        body,
+        contentType: ANSWER_CONTENT_TYPE,
+        contentLength: body.length,
+    };
+}
+
+/** Stops OpenCode from sending a command the plugin has already answered. */
+export function stopHandledCommand(command: string, answer?: string): never {
+    throwSentinel(command, answer);
 }
 
 class SessionDeletedDuringCommandError extends Error {}
@@ -435,6 +455,8 @@ export function createEidnaraCommandHandler(deps: {
     /** Prevents a command whose route lookup lost to session deletion from recreating daemon state. */
     isSessionDeleted?: (sessionId: string) => boolean;
     onFlush?: (sessionId: string) => void;
+    /** Takes the typed line of a command that runs in a subagent, whose message cannot carry it. */
+    offerCommandLine?: (sessionId: string, line: string) => void;
     sendNotification: (
         sessionId: string,
         text: string,
@@ -509,7 +531,12 @@ export function createEidnaraCommandHandler(deps: {
             if (!isStatus && !isFlush && !isRecomp && !isWrapup && !isAug && !isMemoryMark) {
                 // The parts hold the command's body, which the user did not type; capture reads
                 // the mark as the message's text, or as nothing where the line cannot carry it.
-                markOpenCodeCommandParts(input.command, input.arguments, output.parts ?? []);
+                const line = markOpenCodeCommandParts(
+                    input.command,
+                    input.arguments,
+                    output.parts ?? [],
+                );
+                if (line !== undefined) deps.offerCommandLine?.(input.sessionID, line);
                 return;
             }
 

@@ -478,6 +478,8 @@ interface EnsuredRoute {
     client: HostClient;
     route: RouteHandle;
     routeKey: string;
+    /** The root the route was opened with; a body's `project_root` in the caller's spelling is sent as this. */
+    projectRoot: string;
     generation: number;
     /**
      * Capture the connection's certified identity once so concurrent invalidation cannot remove the fence between route open and body send.
@@ -775,6 +777,7 @@ export class HostModuleTransport {
         sessionId: string;
         projectRoot: string;
         method: ModuleMethod;
+        /** Sent as given, but for a `project_root` equal to this call's `projectRoot`, which is sent as the root the route was opened with, unless that root holds the replacement character U+FFFD. */
         body: unknown;
         signal?: AbortSignal;
         /** `call()` does not retry after reconnecting; callers rebuild for the new connection. */
@@ -881,8 +884,15 @@ export class HostModuleTransport {
                         } satisfies ModuleTransportGenerationChangedResult;
                     }
                     requestInvoked = true;
+                    // The daemon accepts the bytes of the root the route was opened with or of its resolved form and resolves nothing, while a caller names the directory as its harness reports it. Any other root of a body is the daemon's to refuse, and so is a body whose route's root was no UTF-8 name: its string, which holds the replacement character, can name another directory.
+                    const body =
+                        isRecord(args.body) &&
+                        args.body.project_root === args.projectRoot &&
+                        !ensuredRoute.projectRoot.includes("\ufffd")
+                            ? { ...args.body, project_root: ensuredRoute.projectRoot }
+                            : args.body;
                     const response = await this.beforeDeadline(
-                        ensuredRoute.client.request(ensuredRoute.route, args.body, {
+                        ensuredRoute.client.request(ensuredRoute.route, body, {
                             priority: Priority.Background,
                             admissionClass: AdmissionClass.Normal,
                             timeoutMs: Math.max(1, deadline.remainingMs()),
@@ -1066,7 +1076,7 @@ export class HostModuleTransport {
             existing?.generation === generation &&
             (existing.credentialSourceVersion ?? "") === (credentialSourceVersion ?? "")
         ) {
-            return { client, route: existing.route, routeKey, generation, ...fence };
+            return { client, route: existing.route, routeKey, projectRoot, generation, ...fence };
         }
         if (existing) {
             this.routes.delete(routeKey);
@@ -1158,7 +1168,7 @@ export class HostModuleTransport {
                 );
             }
             this.routes.set(routeKey, { route, generation, credentialSourceVersion: bindVersion });
-            return { client, route, routeKey, generation, ...fence };
+            return { client, route, routeKey, projectRoot, generation, ...fence };
         })();
         this.routeOpenings.set(routeKey, routeOpening);
         const promise = routeOpening.promise;

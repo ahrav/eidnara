@@ -8,9 +8,11 @@ import {
 import { denyTaskRoutingToCallerAgents } from "./agents/permissions";
 import { type LoadResultDetailed, loadPluginConfigDetailed } from "./config";
 import { isCompactionEnabled } from "./config/agent-disable";
-import { shownPlainText, UnknownConfigKeyError } from "./config/schema/eidnara";
+import { resolveEidnaraUserConfigPath } from "./config/config-paths";
+import { shownFilePath, shownPlainText, UnknownConfigKeyError } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
+import { stopHandledCommand } from "./hooks/context/command-handler";
 import {
     createLiveSessionState,
     MAX_LIVE_USAGE_SESSIONS,
@@ -26,7 +28,11 @@ import {
     type HostModuleClient,
     type ManagedDemandStart,
 } from "./hooks/context/module-transport";
-import { showTuiToast, type TuiToast } from "./hooks/context/send-session-notification";
+import {
+    showHostToast,
+    showTuiToast,
+    type TuiToast,
+} from "./hooks/context/send-session-notification";
 import {
     cleanupConflictWarnings,
     reconcileFoldAuthorityWarning,
@@ -46,12 +52,13 @@ import {
 } from "./shared/conflict-detector";
 import { getEidnaraStorageDir } from "./shared/data-path";
 import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-status";
+import { closeProcessHostClients } from "./shared/host-client/owner";
 import {
     createStartRefusalAnnouncer,
     START_NOTICE_REMEDY,
 } from "./shared/host-lifecycle/start-notice";
 import { setKeepSubagents } from "./shared/keep-subagents";
-import { log } from "./shared/logger";
+import { flushLogger, log } from "./shared/logger";
 import { refreshModelLimitsFromApi } from "./shared/models-dev-cache";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { liveNotification } from "./shared/rpc-notifications";
@@ -72,6 +79,14 @@ const managedDemandStart: ManagedDemandStart = async (request) => {
     return result;
 };
 
+/**
+ * How many instances OpenCode runs in this process, one a directory. They share the daemon
+ * connection and the private capture projects, which the last one to end closes. An instance counts
+ * from the return of its hooks until its capture has closed. Where OpenCode disposes none, both
+ * last as long as the process.
+ */
+let liveInstances = 0;
+
 const MAX_SHOWN_START_NOTICE_CHARS = 512;
 
 /** The remedy leads the message, so a clipped notice still shows it. */
@@ -83,6 +98,33 @@ function startRefusalToast(notice: string): TuiToast {
         title: "⚠️ Eidnara is off",
         message: `${START_NOTICE_REMEDY}\n${shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS)}`,
         variant: "warning",
+    };
+}
+
+/** The home-directory notice shows at most once per process, as Pi's does. */
+let homeNoticeShown = false;
+/** OpenCode shows a toast for five seconds by default, too short for this one text. */
+const HOME_NOTICE_DURATION_MS = 20_000;
+
+/**
+ * An instance whose project root is the home directory gets no Eidnara hook unless the user config
+ * allows it. The remedy leads the message, so a reader reaches it first.
+ */
+function homeDirectoryToast(): TuiToast {
+    const configPath = resolveEidnaraUserConfigPath();
+    const file =
+        configPath === undefined
+            ? "$XDG_CONFIG_HOME/eidnara/eidnara.jsonc"
+            : shownFilePath(configPath);
+    return {
+        title: "⚠️ Eidnara is off in this directory",
+        message:
+            `To use Eidnara here, set "allow_home_project": true in ${file} and restart OpenCode. ` +
+            "This is your home directory, or its Git repository starts there, and the home directory " +
+            "is a project only when your user config allows it. Without a project Eidnara keeps no " +
+            "memory here and manages no context, and its tools refuse to run.",
+        variant: "warning",
+        duration: HOME_NOTICE_DURATION_MS,
     };
 }
 
@@ -273,11 +315,67 @@ const server: Plugin = async (ctx) => {
 
     // Only the setup wizard and `doctor` add the TUI sidebar entry; startup must not restore an entry the user removed.
 
+    // An instance with no project runs no RPC server, so this notice goes through OpenCode. It waits
+    // for the first message, when the TUI is listening.
+    const notifyHomeDirectory = (): void => {
+        if (homeNoticeShown || eidnara || !pluginConfig.enabled) return;
+        homeNoticeShown = true;
+        const toast = homeDirectoryToast();
+        log.warn(`[eidnara] ${toast.message}`);
+        void showHostToast(ctx.client, toast);
+    };
+
     // Disposal matches `ownInstanceDirectory`, not a shared project identity.
     const ownInstanceDirectory = ctx.directory;
+    let disposal: Promise<void> | undefined;
+    /**
+     * Retires this instance, once. OpenCode 1.19.6 calls the plugin's `dispose` hook for that and
+     * sends the disposal event past the plugin; the event, where a version sends it, asks for the same.
+     */
+    const dispose = (): Promise<void> => {
+        disposal ??= (async () => {
+            heldRefusal = undefined;
+            try {
+                rpcServer?.stop();
+            } catch {
+                // best-effort
+            }
+            log("[eidnara] instance disposed: RPC server stopped; stopping capture");
+            // A capture drain still running would redial that transport on its next daemon call
+            // and prepare fresh private projects nobody disposes, and a user checkpoint still
+            // resolving its directory would do the same, so capture stops first. The disposal
+            // settles only when this chain does, so the replacement instance never sees this
+            // one's projects retired under it.
+            await (eidnara?.closeMemoryCapture() ?? Promise.resolve()).catch((error) => {
+                log(`[eidnara] native capture drain stop failed: ${error}`);
+            });
+            liveInstances -= 1;
+            // Another directory's instance can have a request open on the shared connection and a
+            // capture running in a shared private project.
+            if (liveInstances === 0) {
+                log("[eidnara] last instance disposed: disconnecting the daemon transport");
+                try {
+                    // The last instance may hold no connection where an earlier one dialed it. Left
+                    // open, its socket, channel poller, route handles, and ring mappings would stay
+                    // for the process lifetime.
+                    moduleClient.disconnect();
+                    closeProcessHostClients();
+                    // A reloaded instance prepares fresh private projects on demand.
+                    await disposeNativeCaptureProjects(ctx.client);
+                } catch (error) {
+                    log(`[eidnara] native capture project cleanup failed: ${error}`);
+                }
+            }
+            // OpenCode can end the process as soon as this settles, ahead of the log's own timer.
+            flushLogger();
+        })();
+        return disposal;
+    };
 
+    liveInstances += 1;
     return {
         tool: tools,
+        dispose,
         event: createEventHandler({
             eidnara: {
                 event: async (input) => {
@@ -286,33 +384,7 @@ const server: Plugin = async (ctx) => {
             },
             onInstanceDisposed: (disposedDirectory: string) => {
                 if (path.resolve(disposedDirectory) !== path.resolve(ownInstanceDirectory)) return;
-                heldRefusal = undefined;
-                try {
-                    rpcServer?.stop();
-                } catch {
-                    // best-effort
-                }
-                log(
-                    "[eidnara] instance disposed — stopped RPC server; stopping capture and disconnecting the daemon transport",
-                );
-                // Every reload builds a new client, so the old one is torn down here; otherwise its socket, channel poller, route handles, and ring mappings stay cached for the process lifetime.
-                // A capture drain still running would redial that transport on its next daemon call
-                // and prepare fresh private projects nobody disposes, and a user checkpoint still
-                // resolving its directory would do the same, so capture stops first. The disposal
-                // event settles only when this chain does, so the replacement instance never sees
-                // this one's projects retired under it.
-                return (eidnara?.closeMemoryCapture() ?? Promise.resolve())
-                    .catch((error) => {
-                        log(`[eidnara] native capture drain stop failed: ${error}`);
-                    })
-                    .then(() => {
-                        moduleClient.disconnect();
-                        // The private projects are process-global; a reloaded instance prepares fresh ones on demand.
-                        return disposeNativeCaptureProjects(ctx.client);
-                    })
-                    .catch((error) => {
-                        log(`[eidnara] native capture project cleanup failed: ${error}`);
-                    });
+                return dispose();
             },
         }),
         // SAFETY: the wrapper matches the hook's runtime call shape; only its declared input type is narrower than the SDK's.
@@ -324,9 +396,32 @@ const server: Plugin = async (ctx) => {
             await eidnara?.["experimental.chat.system.transform"]?.(input, output);
         },
         "command.execute.before": async (input, output) => {
+            // An unregistered command is an ordinary prompt, so the words would reach the model.
+            // The command stays registered and is answered here only while Eidnara is on and the
+            // directory has no project. A plugin the user or a conflict switched off leaves a
+            // command of the same name alone.
+            if (
+                pluginConfig.enabled === true &&
+                eidnara == null &&
+                Object.hasOwn(
+                    getEidnaraBuiltinCommands(isCompactionEnabled(pluginConfig)),
+                    input.command,
+                )
+            ) {
+                const off = homeDirectoryToast();
+                const unsent =
+                    input.command === "eidnara-aug" && input.arguments.trim() !== ""
+                        ? " The prompt typed behind it was not sent."
+                        : "";
+                const message = `/${input.command} did not run.${unsent} ${off.message}`;
+                log.warn(`[eidnara] ${message}`);
+                showHostToast(ctx.client, { ...off, message });
+                stopHandledCommand(input.command, `${off.title}\n\n${message}`);
+            }
             await eidnara?.["command.execute.before"]?.(input, output);
         },
         "chat.message": async (input, output) => {
+            notifyHomeDirectory();
             await eidnara?.["chat.message"]?.(input, output);
         },
         "tool.execute.after": async (input, _output) => {
@@ -347,6 +442,9 @@ const server: Plugin = async (ctx) => {
                 };
 
                 config.command = commandConfig;
+                // A refused home has no hook. Registering the commands above is the whole of
+                // what this directory gets: no agent is replaced and no Task permission is rewritten.
+                if (eidnara == null) return;
                 // Hidden-agent overrides remove `thinking_level` because OpenCode does not accept it as an agent config field.
                 const context_researcherAgentOverrides = pluginConfig.context_researcher
                     ? (() => {
