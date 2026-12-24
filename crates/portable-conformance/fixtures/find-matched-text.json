@@ -1,5 +1,5 @@
 {
-  "name": "a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by the parts of a word or by a lineage",
+  "name": "a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which its two texts hold the parts alone or by a lineage",
   "capability": {"source": "memory", "operation": "find"},
   "steps": [
     {"workspace":{"name":"a"}},
@@ -11,9 +11,9 @@
     {"bind":{"gateway":"g","workspace":"a","principal":"p","host_session":"s","versions":[1],"sources":["memory"],"operations":["find","read"],"expect":{"bound":{}}}},
     {"find":{"gateway":"g","query":"noVember","sources":["memory"],"limit":6,"deadline_ms":5000,"expect":{"count":0,"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}},
     {"find":{"gateway":"g","query":"mike","sources":["memory"],"limit":6,"deadline_ms":5000,"expect":{"excludes":["seam","by-summary"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}},
-    {"find":{"gateway":"g","query":"MIKE","sources":["memory"],"limit":6,"deadline_ms":5000,"expect":{"all_or_none":["upper","by-rationale","cased"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}},
-    {"find":{"gateway":"g","query":"lima","sources":["memory"],"limit":6,"deadline_ms":5000,"expect":{"all_or_none":["by-summary","cased"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}},
-    {"find":{"gateway":"g","query":"plain","sources":["memory"],"limit":6,"deadline_ms":5000,"expect":{"all_or_none":["by-summary","by-rationale","cased"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}},
-    {"find":{"gateway":"g","query":"plain words","sources":["memory"],"limit":6,"deadline_ms":5000,"expect":{"all_or_none":["by-summary","by-rationale","cased"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}}
+    {"find":{"gateway":"g","query":"MIKE","sources":["memory"],"limit":6,"deadline_ms":5000,"expect":{"excludes":["seam","by-summary"],"all_or_none":["upper","by-rationale","cased"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}},
+    {"find":{"gateway":"g","query":"lima","sources":["memory"],"limit":6,"deadline_ms":5000,"expect":{"excludes":["seam","by-rationale","upper"],"all_or_none":["by-summary","cased"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}},
+    {"find":{"gateway":"g","query":"plain","sources":["memory"],"limit":6,"deadline_ms":5000,"expect":{"excludes":["seam","upper"],"all_or_none":["by-summary","by-rationale","cased"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}},
+    {"find":{"gateway":"g","query":"plain words","sources":["memory"],"limit":6,"deadline_ms":5000,"expect":{"excludes":["seam","upper"],"all_or_none":["by-summary","by-rationale","cased"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}}
   ]
 }

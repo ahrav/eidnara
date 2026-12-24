@@ -18,7 +18,7 @@ use portable_contract::{
     BindAnswer, BindBody, BindRequest, Capability, Coverage, DEADLINE_MS, FindAnswer, FindBody,
     FindRequest, FindResult, Freshness, Gap, LIMIT, Label, MAX_LINEAGE_BYTES,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, Operation, Provenance, ReadAnswer,
-    ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, SourceReport, query_terms,
+    ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, SourceReport, decode_request, query_terms,
 };
 use serde_json::Map;
 
@@ -1212,6 +1212,10 @@ enum Matching {
     TwoWordsOneTerm,
     /// Neither the query nor the text is lowered.
     AsStored,
+    /// The query is lowered and the text is not.
+    LowersQueryAlone,
+    /// The rationale is read straight behind the summary, as one text.
+    JoinsFields,
     /// The text is lowered and the query is not.
     LowersTextAlone,
     /// A query that is a record's key finds the record, whatever its text.
@@ -1251,13 +1255,11 @@ impl Matching {
                 let marks = marks.into_iter().map(String::from);
                 query_terms(query).into_iter().chain(marks).collect()
             }
-            Self::AsStored
-            | Self::LowersTextAlone
-            | Self::LowersLeadingCapital
-            | Self::ThreeSpellings
-            | Self::UpperAgainstCapitalized => {
-                let words = query.split(|c| !word(c)).filter(|word| word.len() > 1);
-                let words: BTreeSet<&str> = words.collect();
+            Self::AsStored | Self::LowersTextAlone | Self::UpperAgainstCapitalized => {
+                let words = query.split(|c| !word(c));
+                let words: BTreeSet<&str> = words
+                    .filter(|word| word.encode_utf16().count() > 1)
+                    .collect();
                 words.into_iter().map(str::to_owned).collect()
             }
             _ => query_terms(query),
@@ -1276,11 +1278,11 @@ impl Matching {
         };
         let capitalized = || term[..1].to_uppercase() + &term[1..].to_lowercase();
         match self {
-            Self::AsStored => text.contains(term),
+            Self::AsStored | Self::LowersQueryAlone => text.contains(term),
             Self::LowersTextAlone => text.to_lowercase().contains(term),
-            Self::LowersLeadingCapital => leading(text).contains(&term.to_lowercase()),
+            Self::LowersLeadingCapital => leading(text).contains(term),
             Self::ThreeSpellings if term.is_ascii() => {
-                [term.to_lowercase(), term.to_uppercase(), capitalized()]
+                [term.to_owned(), term.to_uppercase(), capitalized()]
                     .iter()
                     .any(|spelling| text.contains(spelling))
             }
@@ -1302,7 +1304,10 @@ impl Matching {
             for (count, (_, memory)) in matched.iter_mut().zip(records) {
                 let rationale = !narrow && self.holds(&memory.content.rationale, &term);
                 let lineage = self == Self::SearchesLineage && self.holds(&memory.lineage, &term);
-                *count += usize::from(summary(memory) || rationale || lineage);
+                let content = &memory.content;
+                let joined = self == Self::JoinsFields
+                    && self.holds(&(content.summary.clone() + &content.rationale), &term);
+                *count += usize::from(summary(memory) || rationale || lineage || joined);
             }
         }
         if self == Self::FindsKey {
@@ -1537,13 +1542,15 @@ impl Provider for Broken {
         }
         // Under `NewestFirst` and `Matches` the scripted provider is asked the most results the contract allows, so the
         // wrapper ranks every match itself and cuts at the limit the Find sent; a limit below the range stays as sent, and
-        // is refused. Under `Matches` it is asked for every record, or for none where the query has no term.
+        // is refused. Under `Matches` a request that decodes asks for every record, or for none where the query has no term.
         let asked = sent.request.limit;
         if matches!(self.rule, Rule::NewestFirst | Rule::Matches(_)) && asked >= LIMIT.0 {
             sent.request.limit = asked.max(LIMIT.1);
         }
         let query = sent.request.query.clone();
-        if let Rule::Matches(matching) = self.rule {
+        if let Rule::Matches(matching) = self.rule
+            && decode_request(&sent.line()).is_ok()
+        {
             let every = if matching.terms(&query).is_empty() {
                 ""
             } else {
@@ -1554,6 +1561,10 @@ impl Provider for Broken {
         let mut answer = self.inner.find(gateway, &sent)?;
         if let FindBody::Found { results, .. } = &mut answer.body {
             if let Rule::Matches(matching) = self.rule {
+                assert!(
+                    results.len() < LIMIT.1 as usize,
+                    "the Find may have cut a record"
+                );
                 let record = |r: &FindResult| &self.held[&(r.key.clone(), r.revision)];
                 let records: Vec<_> = results.iter().map(|r| (&r.key, record(r))).collect();
                 let matched = matching.matched(&query, &records);
@@ -1705,7 +1716,9 @@ impl Provider for Broken {
                 provenance,
                 ..
             }) => {
-                if let Some(stated) = content.rationale.strip_suffix(EVERY) {
+                if let Rule::Matches(_) = self.rule
+                    && let Some(stated) = content.rationale.strip_suffix(EVERY)
+                {
                     content.rationale = stated.to_owned();
                 }
                 provenance.label = self.label(gateway, &request.key, provenance.label);
@@ -2158,10 +2171,12 @@ fn each_wrong_matching_fails_its_row_of_the_matched_text_file() {
     let some = "are neither all found nor all absent";
     for (matching, query, words) in [
         (Matching::SplitsAtCase, "noVember", split),
+        (Matching::JoinsFields, "noVember", split),
         (Matching::SearchesLineage, "mike", "\"seam\" is found"),
         (Matching::LowersLeadingCapital, "MIKE", some),
         (Matching::UpperAgainstCapitalized, "MIKE", some),
         (Matching::AsStored, "MIKE", some),
+        (Matching::LowersQueryAlone, "MIKE", some),
         (Matching::ThreeSpellings, "lima", some),
         (Matching::RationaleWhereNoSummary, "plain", some),
         (Matching::TwoWordsOneTerm, "plain words", some),
@@ -2210,8 +2225,8 @@ fn a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it() {
     let found = |provider: &mut dyn Provider| {
         let stored = put(provider, "a", "plain words");
         let handle = handle_on(provider, &["memory"]);
-        [stored.key.as_str(), "plain"]
-            .map(|query| found_on(provider, &handle, "memory", query, 5).0.len())
+        [(stored.key.as_str(), 5), ("plain", 4)]
+            .map(|(query, limit)| found_on(provider, &handle, "memory", query, limit).0.len())
     };
     assert_eq!(found(&mut opened()), [0, 1]);
     let by_key = Broken::new(Rule::Matches(Matching::FindsKey));

@@ -1,9 +1,9 @@
 {
-  "name": "a query with no ranking term answers no results with complete coverage",
+  "name": "the empty query and a query of marks that no text holds answer no results with complete coverage",
   "capability": {"source": "memory", "operation": "find"},
   "steps": [
     {"workspace": {"name": "a"}},
-    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "india", "rationale": "a memory beside the empty queries", "writer": "assistant", "lineage": "kept"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "india", "rationale": "a memory that holds no mark of the queries", "writer": "assistant", "lineage": "kept"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}},
     {"find": {"gateway": "g", "query": "", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 0,
