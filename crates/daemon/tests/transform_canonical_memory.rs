@@ -378,6 +378,45 @@ async fn a_memory_disabled_pass_takes_no_canonical_read() {
     daemon.shutdown().await;
 }
 
+/// A route keeps the configuration it was opened under. Here the open of a session of OpenCode falls inside a save
+/// in place of the project's own file, which sets `memory.enabled` to `false` in every whole version and holds no
+/// byte at that moment; the save ends before the pass. The pass is to compose no project memory, as the pass above
+/// composes none on a route opened behind such a save.
+#[tokio::test]
+async fn a_pass_on_a_route_opened_inside_a_save_of_the_projects_file_composes_no_project_memory() {
+    let data = tempfile::tempdir().unwrap();
+    let file = data.path().join("project/.eidnara/eidnara.jsonc");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "").unwrap();
+    let daemon = KernelDaemon::start_with(StartOptions {
+        data: Some(data),
+        harness: "opencode".to_owned(),
+        ..StartOptions::default()
+    })
+    .await;
+    std::fs::write(&file, r#"{"memory":{"enabled":false}}"#).unwrap();
+    let asserted = daemon.commit("asserted", vec![insert_decision(1)]).await;
+    assert_eq!(state_kind(&asserted), "available");
+    let scope_id = format!("project:{}", daemon.project_digest());
+    commit_verified_memory(
+        &daemon.store(),
+        "rule",
+        "mem-rule",
+        &scope_id,
+        "PROJECT_RULES",
+        "Keep the public contract.",
+    );
+
+    let response = daemon.call(transform_request()).await;
+    assert_eq!(response["status"], "ok", "{response}");
+    assert!(
+        !served_text(&response).contains("<project-memory>"),
+        "{response}"
+    );
+    assert!(response.get("project_memory").is_none(), "{response}");
+    daemon.shutdown().await;
+}
+
 /// The reader trims injectable rows to the configured memory budget before
 /// pinning them, so a row the budget cannot admit is neither rendered nor
 /// digested into the revision, and the block's `ALSO_IN_MEMORY` element says
