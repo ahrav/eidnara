@@ -641,18 +641,17 @@ fn an_honest_provider_passes_cases_at_the_bounds_over_two_gateways_and_of_one_pr
 }
 
 /// The stub compares a text as it is stored, so the case of its letter decides which memories of the list it finds:
-/// both or neither passes and one alone fails. Both found under their keys at a revision past their latest fail too,
-/// as they do under `includes`.
+/// both or neither passes and one alone fails, also beside a count that the one result meets, which a run that held
+/// a list only where the Find states no count would pass. Both found under their keys at a revision past their
+/// latest fail too, as they do under `includes`.
 #[test]
 fn an_all_or_none_list_fails_a_stub_that_finds_some_of_it() {
-    let case = |one: &str, other: &str| {
-        let find = find_of(
-            "g",
-            r#"["memory"]"#,
-            3,
-            r#""expect": {"all_or_none": ["one", "other"],
-              "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}"#,
+    let case = |one: &str, other: &str, count: &str| {
+        let expect = format!(
+            r#""expect": {{{count}"all_or_none": ["one", "other"],
+              "sources": [{{"source": "memory", "outcome": "complete", "freshness": "current"}}]}}"#
         );
+        let find = find_of("g", r#"["memory"]"#, 3, &expect);
         format!(
             r#"{{"name": "t", "steps": [{{"workspace": {{"name": "a"}}}}, {}, {}, {BIND}{find}]}}"#,
             put_as("one", one),
@@ -660,17 +659,17 @@ fn an_all_or_none_list_fails_a_stub_that_finds_some_of_it() {
         )
     };
     let stub = || Stub::new(memory_only);
-    assert_eq!(alone(&mut stub(), &case("q", "q")), CaseResult::Pass);
-    assert_eq!(alone(&mut stub(), &case("Q", "Q")), CaseResult::Pass);
-    for (mut stub, one, other) in [
-        (stub(), "q", "Q"),
-        (stub(), "Q", "q"),
-        (faulty(Fault::ResultsAhead), "q", "q"),
+    assert_eq!(alone(&mut stub(), &case("q", "q", "")), CaseResult::Pass);
+    assert_eq!(alone(&mut stub(), &case("Q", "Q", "")), CaseResult::Pass);
+    for (mut stub, one, other, count) in [
+        (stub(), "q", "Q", ""),
+        (stub(), "Q", "q", r#""count": 1, "#),
+        (faulty(Fault::ResultsAhead), "q", "q", ""),
     ] {
-        let result = alone(&mut stub, &case(one, other));
+        let result = alone(&mut stub, &case(one, other, count));
         assert!(
             matches!(&result, CaseResult::Fail { step: Some(4), reason } if reason.contains("neither all found nor all absent")),
-            "{one} {other}: {result:?}"
+            "{one} {other} {count}: {result:?}"
         );
     }
 }
