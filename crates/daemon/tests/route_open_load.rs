@@ -3,6 +3,9 @@
 //!
 //! The tests hold a tier's read at the reader the handler is built with. The refusals run under a shortened bound,
 //! but for the one through a host, which runs under the daemon's own; the host's bind callback keeps its 30 s.
+//!
+//! The last test runs the shipped `eidnara-host` and holds a status call of one project's config with `strace`,
+//! which must be installed; it attaches to nothing, since the daemon is started under it.
 
 #![cfg(unix)]
 
@@ -679,4 +682,250 @@ async fn the_hosts_client_gets_one_bind_rejected_and_the_host_goes_on() {
     // `stop` fails where the host tripped its fatal latch.
     host.stop().await;
     assert_eq!(refusals.load(Ordering::SeqCst), 1, "the client asked once");
+}
+
+/// The shipped host with a status call of one project's config held, as a file system that does not answer holds it.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+mod shipped {
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::path::{Path, PathBuf};
+    use std::process::{Child, Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    use rustix::process::{Pid, Signal, kill_process};
+    use serde_json::{Value, json};
+
+    use super::PROMPT;
+    use super::support::gateway_process::{
+        GatewayProcess, WAIT, bind, find, handle_of, signals_child,
+    };
+
+    const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
+
+    /// The bound of a route's open that the daemon ships, by its ticket.
+    const SHIPPED: Duration = Duration::from_secs(4);
+
+    /// How long `strace` holds each status call of the project's config: past everything the test waits for.
+    const HELD: Duration = Duration::from_secs(120);
+
+    /// How long the daemon's main thread may run behind the answer to a `stop`: the 10 s that `stop` gives a teardown
+    /// outside tests (`STOP_TEARDOWN`), and ten times what the serving mode gives its runtime's threads.
+    const TEARDOWN: Duration = Duration::from_secs(10);
+
+    /// A daemon on a data root of its own, started under a `strace` that holds each `statx` of the config file of
+    /// the project `harborzq` for [`HELD`]. The trace follows the daemon that `start` spawns, so it needs no leave to
+    /// attach.
+    struct Host {
+        _scratch: tempfile::TempDir,
+        data: PathBuf,
+        project: PathBuf,
+        strace: Child,
+        /// The daemon's process. Its lifecycle record names it until the daemon removes the record at its shutdown.
+        pid: u32,
+    }
+
+    /// Gives `command` an environment that holds the data root and nothing of the test's own.
+    fn environment<'a>(command: &'a mut Command, data: &Path) -> &'a mut Command {
+        command
+            .env_clear()
+            .env("XDG_DATA_HOME", data)
+            .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000")
+            .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1")
+            .stdin(Stdio::null())
+    }
+
+    /// Runs one command of the host under `data` and returns its record, or `null` where it gave none.
+    fn run(data: &Path, args: &[&str]) -> Value {
+        let output = environment(Command::new(BIN).args(args), data).output();
+        output.map_or(Value::Null, |output| {
+            serde_json::from_slice(&output.stdout).unwrap_or(Value::Null)
+        })
+    }
+
+    /// Whether the main thread of the process `pid` has ended. While a tracer holds another thread of it, the
+    /// process stays as a zombie, and its stores' leases with it.
+    fn main_thread_ended(pid: u32) -> bool {
+        // The state stands behind the command's name, which is in brackets.
+        std::fs::read_to_string(format!("/proc/{pid}/stat")).map_or(true, |stat| {
+            stat.rsplit_once(") ")
+                .is_some_and(|(_, state)| state.starts_with('Z'))
+        })
+    }
+
+    impl Host {
+        fn started() -> Self {
+            let scratch = tempfile::tempdir().expect("a scratch directory");
+            let payload = scratch.path().join("payload");
+            std::fs::create_dir_all(payload.join("bin")).expect("the payload's directory");
+            std::fs::write(payload.join("bin/tool"), b"#dev-binary-bytes")
+                .expect("the payload's tool");
+            let mode = std::fs::Permissions::from_mode(0o700);
+            std::fs::set_permissions(payload.join("bin/tool"), mode).expect("the tool's mode");
+            std::fs::write(payload.join("notices.txt"), b"dev notices")
+                .expect("the payload's notices");
+            let real = |name: &str| {
+                std::fs::create_dir_all(scratch.path().join(name))
+                    .expect("a directory of the scene");
+                std::fs::canonicalize(scratch.path().join(name)).expect("it resolves")
+            };
+            let (data, project) = (real("data"), real("harborzq"));
+            // The gateway maps a directory to its nearest ancestor that holds `.git`.
+            std::fs::create_dir(project.join(".git")).expect("the project's marker");
+            // The traced command runs with no `PATH`, so `strace` is searched on the test's own.
+            let path = std::env::var_os("PATH").expect("a PATH");
+            let strace = std::env::split_paths(&path)
+                .map(|directory| directory.join("strace"))
+                .find(|candidate| candidate.is_file())
+                .expect("strace is installed");
+            let mut traced = Command::new(strace);
+            // With `-I 2` a fatal signal ends `strace` between two calls, which detaches the daemon and lets a held call go.
+            traced.args([
+                "-I",
+                "2",
+                "-f",
+                "-qq",
+                "-o",
+                "/dev/null",
+                "-e",
+                "trace=statx",
+                "-e",
+            ]);
+            traced.arg(format!("inject=statx:delay_enter={}", HELD.as_micros()));
+            traced.arg("-P").arg(project.join(".eidnara/eidnara.jsonc"));
+            traced
+                .arg(BIN)
+                .args(["start", "--payload-dir"])
+                .arg(&payload);
+            let strace = environment(&mut traced, &data)
+                .stdout(Stdio::null())
+                .spawn()
+                .expect("strace starts");
+            let mut host = Self {
+                _scratch: scratch,
+                data,
+                project,
+                strace,
+                pid: 0,
+            };
+            // The kernel store opens behind the start, and a Find ahead of it reads `unavailable`.
+            let ready = |data: &Path| {
+                run(data, &["status"])["state"] == "running"
+                    && run(data, &["search", "status"])["kind"] == "status"
+            };
+            let deadline = Instant::now() + WAIT;
+            while !ready(&host.data) {
+                let ended = host.strace.try_wait();
+                assert!(matches!(ended, Ok(None)), "strace ended: {ended:?}");
+                assert!(Instant::now() < deadline, "the traced start gave no daemon");
+                std::thread::sleep(Duration::from_millis(250));
+            }
+            host.pid = host.recorded().expect("the daemon's process id");
+            host
+        }
+
+        /// The daemon's process, by its lifecycle record.
+        fn recorded(&self) -> Option<u32> {
+            let record = std::fs::read(self.data.join("eidnara/run/host-lifecycle.json")).ok()?;
+            let record: Value = serde_json::from_slice(&record).ok()?;
+            u32::try_from(record["pid"].as_u64()?).ok()
+        }
+
+        fn gateway(&self) -> GatewayProcess {
+            GatewayProcess::start(&self.data, &[])
+        }
+    }
+
+    impl Drop for Host {
+        /// Ends `strace`, which lets the held call go, and leaves no daemon behind, also behind a failed assertion.
+        fn drop(&mut self) {
+            // A start that failed has read no process id, and the record may hold one.
+            let pid = self.recorded().unwrap_or(self.pid);
+            // A `strace` that has ended gets no signal: its process id may name another process by now.
+            if signals_child(&self.strace.try_wait()) {
+                let _ = kill_process(Pid::from_child(&self.strace), Signal::INT);
+                let deadline = Instant::now() + TEARDOWN;
+                while Instant::now() < deadline && matches!(self.strace.try_wait(), Ok(None)) {
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                let _ = self.strace.kill();
+                let _ = self.strace.wait();
+            }
+            let _ = run(&self.data, &["stop"]);
+            let ours = std::fs::canonicalize(BIN).ok();
+            let runs = std::fs::read_link(format!("/proc/{pid}/exe")).ok();
+            let pid = Pid::from_raw(pid.cast_signed());
+            if let Some(pid) = pid.filter(|_| ours.is_some() && runs == ours) {
+                let _ = kill_process(pid, Signal::KILL);
+            }
+        }
+    }
+
+    /// A gateway's Bind of the held project is refused `daemon_unreachable` at the daemon's bound. With the call
+    /// still held, another workspace binds, a gateway bound before is served and the daemon reads `running`. A
+    /// `stop` then ends the daemon's main thread inside its teardown.
+    ///
+    /// A serving mode that drops its runtime at its end, which waits for every thread of the blocking pool, answers
+    /// `stopped` as well and then stays for as long as the file system holds the load.
+    #[test]
+    fn a_held_project_refuses_its_own_bind_and_a_stop_ends_the_shipped_daemon_meanwhile() {
+        let mut host = Host::started();
+        let pid = host.pid;
+        let mut standing = host.gateway();
+        let handle = handle_of(
+            &standing.exchange(&bind("standing", "ws-standing")),
+            "standing",
+        );
+        let mut held = bind("held", "ws-held");
+        held["bind"]["directory"] = json!(host.project);
+        held["bind"]["existing_project"] = json!(true);
+        let mut mapped = host.gateway();
+        let sent = Instant::now();
+        let refusal = mapped.exchange(&held);
+        let took = sent.elapsed();
+        assert_eq!(refusal["refusal"], "daemon_unreachable", "{refusal}");
+        // A handler built with a bound of 10 s, in place of the daemon's own, refuses behind twice the bound.
+        assert!(
+            (SHIPPED..2 * SHIPPED).contains(&took),
+            "refused after {took:?}"
+        );
+
+        // The load's thread is still in the held call.
+        let mut other = host.gateway();
+        handle_of(&other.exchange(&bind("other", "ws-other")), "other");
+        let found = standing.exchange(&find("find", &handle, "harborzq"));
+        assert_eq!(found["sources"][0]["outcome"], "complete", "{found}");
+        let status = run(&host.data, &["status"]);
+        assert_eq!(status["state"], "running", "{status}");
+        // A thread of its own writes the log.
+        let log = || std::fs::read_to_string(host.data.join(".eidnara-coordination/eidnara.log"));
+        while !log().is_ok_and(|log| log.contains("daemon: refused a route's open: ")) {
+            assert!(
+                sent.elapsed() < PROMPT,
+                "no line of the refusal: {:?}",
+                log()
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(!log().unwrap().contains("harborzq"), "{:?}", log());
+
+        // The call is held and the main thread runs: the reader tells that from one that has ended.
+        let traced = host.strace.try_wait();
+        assert!(matches!(traced, Ok(None)), "strace ended: {traced:?}");
+        assert!(
+            !main_thread_ended(pid),
+            "the daemon ended ahead of its stop"
+        );
+        let stopped = run(&host.data, &["stop"]);
+        assert_eq!(stopped["state"], "stopped", "{stopped}");
+        let answered = Instant::now();
+        while !main_thread_ended(pid) {
+            let waited = answered.elapsed();
+            assert!(
+                waited < TEARDOWN,
+                "the daemon runs {waited:?} behind its stop"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(sent.elapsed() < HELD, "the hold ended ahead of the daemon");
+    }
 }
