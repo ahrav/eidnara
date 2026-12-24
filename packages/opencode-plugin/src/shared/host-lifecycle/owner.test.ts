@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
+import * as fs from "node:fs";
 import {
     chmodSync,
     existsSync,
@@ -10,7 +11,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, sep } from "node:path";
 import { BootstrapError } from "./bootstrap";
 import { prepareManagedLaunchTarget, resolveManagedPayloadDir } from "./owner";
 
@@ -439,18 +440,44 @@ describe("managed lifecycle owner", () => {
             ...f.manifest,
             files: [{ ...files[0], sha256: "f".repeat(64) }, files[1]],
         });
-        expect(() => prepare(f, true)).toThrow(/payload file bytes/);
+        expect(() => prepare(f, true)).toThrow(/launcher source digest mismatch/);
     });
 
-    test("non-launcher payload mutation and symlink substitution fail before staging", () => {
+    test("a process whose launcher is staged opens no payload file, whatever bytes one of them has", () => {
+        const f = fixture();
+        const staged = prepare(f, true);
+        const payload = join(f.packageDir, "payload");
+        // The same size, so that the bytes alone differ from the manifest.
+        writeFileSync(join(payload, "model", "model.onnx"), "qualified MODEL bytes\n");
+
+        const opened: string[] = [];
+        const openFile = fs.openSync;
+        const open = spyOn(fs, "openSync").mockImplementation((file, flags, mode) => {
+            opened.push(String(file));
+            return openFile(file, flags, mode);
+        });
+        try {
+            expect(prepare(f, true)).toMatchObject({
+                retained: { path: staged?.retained.path },
+                payloadManifestDigest: f.manifestDigest,
+                payloadDir: f.packageDir,
+            });
+        } finally {
+            open.mockRestore();
+        }
+        expect(opened).toContain(f.manifestPath);
+        expect(opened.filter((file) => file.startsWith(payload + sep))).toEqual([]);
+    });
+
+    test("a payload file of another size and a link in its place fail before staging", () => {
         const f = fixture();
         const modelPath = join(f.packageDir, "payload", "model", "model.onnx");
         writeFileSync(modelPath, "mutated model bytes\n", { mode: 0o644 });
-        expect(() => prepare(f, true)).toThrow(/payload file/);
+        expect(() => prepare(f, true)).toThrow(/metadata does not match/);
 
         rmSync(modelPath);
         symlinkSync(join(f.packageDir, "payload", "bin", "eidnara-host"), modelPath);
-        expect(() => prepare(f, true)).toThrow(/without following links/);
+        expect(() => prepare(f, true)).toThrow(/metadata does not match/);
     });
 
     test("resolveManagedPayloadDir returns the verified package directory", () => {
