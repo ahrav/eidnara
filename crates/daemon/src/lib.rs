@@ -7349,6 +7349,12 @@ impl HandlerCore {
                     })?;
                 // The gate keeps the id, so a `memory.capture` request that waits behind this delete, or comes after it, stores nothing.
                 fence.session_deleted();
+                // A source capture handed off before this delete rechecks its ticket under the same gate and publishes nothing.
+                // The advance stands ahead of the memos below: a panic at one of them leaves the gate to later holders, and none of them may write for the deleted session.
+                // A lineage lookup compares the epoch as well: the advance stays behind the store's delete and ahead of the purge below.
+                core.source_capture.invalidate_sessions();
+                // The second advance fences a pass observed while this delete held the gate.
+                core.named_files.delete_session(&session_id);
                 core.capture_memo
                     .lock()
                     .expect("capture memo mutex")
@@ -7360,11 +7366,6 @@ impl HandlerCore {
                     .lock()
                     .expect("native capture leases mutex")
                     .forget_session_readings(&session_id);
-                // The second advance fences a pass observed while this delete held the gate.
-                core.named_files.delete_session(&session_id);
-                // A source capture handed off before this delete rechecks its ticket under the same gate and publishes nothing.
-                // A lineage lookup compares the epoch as well: the advance stays behind the store's delete and ahead of the purge below.
-                core.source_capture.invalidate_sessions();
                 deleted
             };
             core.cancel_history_summarizer_work(&session_id);

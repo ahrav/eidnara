@@ -1110,6 +1110,45 @@ async fn a_window_is_published_behind_a_panic_under_the_capture_commit_gate() {
     assert_eq!(live(&store, OccurrenceClass::Messages).len(), 1);
 }
 
+/// A deletion that panics behind its store commit, here at a poisoned memo, has already invalidated a publication
+/// handed off ahead of it: the gate it poisons is taken again, and nothing of the deleted session goes live. Where
+/// the deletion takes the memo first, the window is published.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_delete_that_panics_behind_its_store_commit_leaves_nothing_to_a_queued_window() {
+    let (handler, _dir, _) = capture_handler(capture_config(true), true).await;
+    let (entered, go) = park_source_publish(&handler);
+    let window = [opencode_user(
+        "msg_u1",
+        1_700_000_000_000,
+        "deleted before publication",
+    )];
+    pass(&handler, transform_with(&window, "base-1")).await;
+    wait_parked(entered).await;
+    let leases = Arc::clone(&handler.native_capture);
+    let holder = std::thread::spawn(move || {
+        let _held = leases.lock();
+        panic!("a holder of the memo panics in this test");
+    });
+    assert!(holder.join().is_err());
+    let deleted = handler
+        .core
+        .handle_session_delete_value(
+            test_route(7),
+            &json!({"method": "session.delete", "session_id": SESSION}),
+        )
+        .await;
+    assert!(
+        matches!(&deleted, PreparedOutcome::Error { code, .. } if code == "store_unavailable"),
+        "{deleted:?}"
+    );
+    assert!(handler.capture_commit_gate.is_poisoned());
+    go.send(()).unwrap();
+    settle(&handler).await;
+    let store = kernel_store(&handler);
+    assert!(live(&store, OccurrenceClass::Messages).is_empty());
+    assert_eq!(report(&handler)["session_invalidated"], 1);
+}
+
 /// C3: a budget spent before the kernel writer is acquired commits nothing; the response was already returned, and the slot and charges are released.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_spent_budget_before_the_writer_commits_nothing() {
