@@ -2120,4 +2120,6 @@ fn no_kernel_source_changes_a_stored_scope() {
         let module = format!("\n#[cfg(test)]\nmod tests {{\n    {planted}\n}}\n");
         assert_eq!(changes("write.rs", &module), Vec::<String>::new());
     }
+    // Once for each table.
+    assert_eq!(changes("scope.rs", "ON CONFLICT DO UPDATE").len(), 2);
 }

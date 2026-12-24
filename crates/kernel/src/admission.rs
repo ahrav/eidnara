@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "d638c73e7ac1e6b42d3a9037a1d1dfedb2a5488c77c6b58a531e6b2dc0ee4f0c";
+    "53af1b4f58125805d2b4ff5116ab938907f5618ef9f4f980788ace817d64f0a3";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -4837,7 +4837,7 @@ const MOST_KEPT_SCOPES: i64 = 512;
 /// The scopes whose rows the scope prefilter can keep under `scope`, for a domain read and for the lists of a
 /// [`ScopeListSlot`]: the scopes that can match the term and the scopes with no term on its dimension, read from
 /// the scopes the store holds, where the schema's foreign key gives every decision or observation that names a scope
-/// a row. `None` leaves a slot without lists, and sends a domain read through the
+/// a row. `None` gives a slot no lists, and sends a domain read through the
 /// domain's index, whose statement keeps its own scans of the scope terms: where the store holds more than
 /// [`MOST_KEPT_SCOPES`] such scopes, which the listing finds at one more than that, where it stops, so the
 /// list it builds holds no more; and where the listing fails with a plain SQL error (a stored set it cannot
