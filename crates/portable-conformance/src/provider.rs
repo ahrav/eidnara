@@ -45,7 +45,12 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// supplied, which a result equal to them in source, key and revision is, and which alone a source that takes
 /// candidates returns, the run fails a result under a key no put returned, and holds a memory the case hid or retired,
 /// one whose head lies past a field's bound, or one of a workspace the binding does not reach, out of every source by
-/// that key.
+/// that key. It takes any other result of `memory` only at a revision whose text lies within those bounds: the memory's
+/// latest or, only where the answer reports `memory` as `stale`, the one it held when a store state last put a copy of
+/// `memory` behind. The key and revision pairs of such results in one answer all fit the latest revisions, or all fit
+/// those of that copy: the run compares the pairs, and does not see which state the provider searched. Once the store is
+/// unavailable the run takes no such result of `memory`, nor of a source that a store state put behind, and no report of
+/// either as `partial` or `stale`.
 pub trait Provider {
     /// The identity of the build behind this provider, which the report names.
     fn build_identity(&self) -> String;

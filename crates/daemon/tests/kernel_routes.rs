@@ -10288,7 +10288,8 @@ async fn others_are_served_beside(hold: Hold) {
             }
         }
     });
-    let daemon = Arc::new(Daemon::start_with(handler).await);
+    let daemon =
+        Arc::new(Daemon::start_with(handler.with_open_load_bound_for_test(5 * BOUND)).await);
     *gate.lock().unwrap() = Some(held);
 
     let open = |name: &'static str, channel: u16| {

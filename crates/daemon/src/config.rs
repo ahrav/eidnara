@@ -2309,7 +2309,7 @@ impl crate::Handler {
     pub fn without_user_tier_for_test(mut self) -> Self {
         Arc::get_mut(&mut self.core)
             .expect("the handler is not shared yet")
-            .tier_reader = Box::new(|project_root, held| {
+            .tier_reader = Arc::new(|project_root, held| {
             project_root.and_then(|root| read_tier(Some(root), held))
         });
         self

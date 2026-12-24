@@ -16,7 +16,7 @@ const originalEnv = {
 };
 const originalCwd = process.cwd();
 const tempRoots: string[] = [];
-const RELOAD = "Run /reload after fixing the file (/reload-plugins in OMP).";
+const RELOAD = "Run /reload after fixing the file.";
 const RESTART = "Restart Pi after fixing the file to retry loading it.";
 const RERUN = "Run the command again after fixing the file to retry loading it.";
 const RAW_DISPLAY_UNSAFE =
@@ -223,15 +223,12 @@ describe("Pi factory with a config file that holds an unknown key", () => {
         expect(drainSharedStartNotices()).toEqual([]);
     });
 
-    it("writes one stderr line for the first factory run in print, JSON, and OMP headless modes", async () => {
+    it("writes one stderr line for the first factory run in print and JSON modes", async () => {
         const root = isolateXdgEnv();
         const configPath = writeConfig(userConfigPath(root), { future_feature_flag: true });
         const line = `[eidnara] ${refusalText("future_feature_flag", configPath)} ${RERUN}`;
-        for (const ctx of [
-            { hasUI: false, mode: "print" },
-            { hasUI: false, mode: "json" },
-            { hasUI: false },
-        ]) {
+        for (const mode of ["print", "json"]) {
+            const ctx = { hasUI: false, mode };
             __test.resetFirstFactoryRun();
             const run = await refusedFactory();
             const streams = spyOnStreams();

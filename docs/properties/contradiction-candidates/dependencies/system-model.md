@@ -103,7 +103,7 @@ kernel store, budget, units, memo, commit gate mutex (`:811`),
 `publish_locked` (`:883-975`): delete epoch, scope, budget,
 `publish_screened_between` for the window (`:907-915`), then
 `capture_documents` in its own batch (`:905-...`). `capture_after_response`
-(`crates/daemon/src/lib.rs:9597-9643`). The request owner runs the
+(`crates/daemon/src/lib.rs:9598-9644`). The request owner runs the
 `AfterResponse` after `settle_prepared` (`lib.rs:13660-13664`;
 `crates/daemon/src/dispatch.rs:24-35`, `:422-437`). `publish_batch`
 (`crates/daemon/src/harness_sources.rs:1341-1347`), `Published` (`:598-611`),
@@ -114,7 +114,7 @@ kernel store, budget, units, memo, commit gate mutex (`:811`),
 `harness_sources.rs:1557`, `:1602-1603`.
 
 S5 memory store baseline. `BASELINE = include_str!("../baseline.sql")`
-(`crates/memory-store/src/lib.rs:335`), `baseline_digest()` (`:338-340`) =
+(`crates/memory-store/src/lib.rs:351`), `baseline_digest()` (`:354-356`) =
 `storage::baseline_digest(BASELINE)` (`crates/storage/src/lib.rs:2631`:
 SHA-256 of the storage baseline, a newline, the consumer's). `MemoryStore::open`
 (`lib.rs:8157-8158`) goes through `open_sqlite` (`storage/src/lib.rs:2032`).
@@ -198,9 +198,9 @@ exclusion of the context_researcher is by registration
 - The lifecycle loop is one task; `kernel_slice` runs on `spawn_blocking`
   and checks `cancelled()` between sweeps.
 - Kernel reader pool: `lock_reader_within` polls `try_lock` across readers
-  under an `AcquireLimit` (`crates/kernel/src/open.rs:749-778`);
+  under an `AcquireLimit` (`crates/kernel/src/open.rs:764-793`);
   `LimitedConnection` installs a SQLite progress handler and zero busy
-  timeout only when the limit has control (`:1915-1957`).
+  timeout only when the limit has control (`:1930-1972`).
 - `EvalBudget::linked` gives a child a private interrupt the parent still
   raises (`checkout.rs:162-168`).
 
