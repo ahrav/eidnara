@@ -2,13 +2,14 @@ import { beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { clip } from "@eidnara/opencode/shared/error-message";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import type { SubagentRunOptions } from "@eidnara/opencode/shared/subagent-runner";
 
-import { __test, isOmpHostProcess, PiSubagentRunner } from "./subagent-runner";
+import { __test, errorForLog, PiSubagentRunner } from "./subagent-runner";
 
 const baseOptions: SubagentRunOptions = {
     agent: "context-researcher",
@@ -16,6 +17,8 @@ const baseOptions: SubagentRunOptions = {
     userMessage: "summarize this session",
 };
 const TEST_SYSTEM_PROMPT_PATH = "/tmp/eidnara-pi-system-prompt.txt";
+const TOKEN_PREFIX = ["ghp", "_"].join("");
+const TOKEN = `${TOKEN_PREFIX}${"N".repeat(36)}`;
 const COLLISION_STDERR =
     "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.";
 const ISOLATED_RETRY_LOG_MESSAGE =
@@ -24,14 +27,6 @@ const ISOLATED_RETRY_MODEL_UNAVAILABLE_LOG_MESSAGE =
     "model unavailable in isolated retry: it is provided by a disabled extension; configure it through models.json or add a built-in/provider-configured fallback";
 const ISOLATED_RETRY_SILENT_LOG_MESSAGE =
     "pi subagent: child exited successfully but emitted no protocol output (no agent_end, zero stdout); a loaded Pi extension likely broke print mode; retrying with an isolated extension set (user extensions disabled for this run)";
-const OMP_ALLOWLISTABLE_TOOLS: Readonly<Record<string, true>> = {
-    read: true,
-    grep: true,
-    glob: true,
-    bash: true,
-    edit: true,
-    write: true,
-};
 
 beforeEach(() => {
     __test.resetProviderFormCache();
@@ -276,171 +271,6 @@ describe("subagent-runner pure helpers", () => {
         }
     });
 
-    it("reads an OMP manifest only where it is a regular file of bounded size", () => {
-        const root = mkdtempSync(join(homedir(), ".eidnara-omp-manifest-test-"));
-        const previousPackageDir = process.env.PI_PACKAGE_DIR;
-        // An OMP manifest padded past the bound names no OMP host; a directory in its place neither.
-        writeFileSync(
-            join(root, "package.json"),
-            JSON.stringify({ name: "@oh-my-pi/pi-coding-agent", pad: "x".repeat(300 * 1024) }),
-        );
-        const directory = join(root, "nested");
-        mkdirSync(join(directory, "package.json"), { recursive: true });
-        try {
-            for (const packageDir of [root, directory]) {
-                process.env.PI_PACKAGE_DIR = packageDir;
-                expect(isOmpHostProcess()).toBe(false);
-            }
-        } finally {
-            rmSync(root, { recursive: true, force: true });
-            if (previousPackageDir === undefined) delete process.env.PI_PACKAGE_DIR;
-            else process.env.PI_PACKAGE_DIR = previousPackageDir;
-        }
-    });
-
-    it("uses PI_CODING_AGENT_DIR only for a positively identified OMP host", () => {
-        const root = mkdtempSync(join(homedir(), ".eidnara-omp-host-test-"));
-        const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
-        const previousPackageDir = process.env.PI_PACKAGE_DIR;
-        writeFileSync(
-            join(root, "package.json"),
-            JSON.stringify({ name: "@oh-my-pi/pi-coding-agent" }),
-        );
-        process.env.PI_PACKAGE_DIR = root;
-        process.env.PI_CODING_AGENT_DIR = "/tmp/omp-profile/agent";
-        try {
-            const args = buildArgsForTest(
-                { ...baseOptions, model: "anthropic/claude-sonnet" },
-                { subagentExtensions: ["provider-package"] },
-            );
-            const firstExtension = args.indexOf("--extension");
-            expect(args.slice(firstExtension, firstExtension + 2)).toEqual([
-                "--extension",
-                "/tmp/omp-profile/agent/provider-package",
-            ]);
-        } finally {
-            rmSync(root, { recursive: true, force: true });
-            if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
-            else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
-            if (previousPackageDir === undefined) delete process.env.PI_PACKAGE_DIR;
-            else process.env.PI_PACKAGE_DIR = previousPackageDir;
-        }
-    });
-
-    it("uses the OMP default agent dir when PI_CODING_AGENT_DIR is unset", () => {
-        const root = mkdtempSync(join(homedir(), ".eidnara-omp-default-host-test-"));
-        const previous = {
-            agentDir: process.env.PI_CODING_AGENT_DIR,
-            packageDir: process.env.PI_PACKAGE_DIR,
-            configDir: process.env.PI_CONFIG_DIR,
-            ompProfile: process.env.OMP_PROFILE,
-            piProfile: process.env.PI_PROFILE,
-        };
-        writeFileSync(
-            join(root, "package.json"),
-            JSON.stringify({ name: "@oh-my-pi/pi-coding-agent" }),
-        );
-        process.env.PI_PACKAGE_DIR = root;
-        delete process.env.PI_CODING_AGENT_DIR;
-        delete process.env.PI_CONFIG_DIR;
-        delete process.env.OMP_PROFILE;
-        delete process.env.PI_PROFILE;
-        try {
-            const args = buildArgsForTest(
-                { ...baseOptions, model: "anthropic/claude-sonnet" },
-                { subagentExtensions: ["provider-package"] },
-            );
-            const firstExtension = args.indexOf("--extension");
-            expect(args.slice(firstExtension, firstExtension + 2)).toEqual([
-                "--extension",
-                join(homedir(), ".omp/agent/provider-package"),
-            ]);
-        } finally {
-            rmSync(root, { recursive: true, force: true });
-            for (const [key, value] of [
-                ["PI_CODING_AGENT_DIR", previous.agentDir],
-                ["PI_PACKAGE_DIR", previous.packageDir],
-                ["PI_CONFIG_DIR", previous.configDir],
-                ["OMP_PROFILE", previous.ompProfile],
-                ["PI_PROFILE", previous.piProfile],
-            ] as const) {
-                if (value === undefined) delete process.env[key];
-                else process.env[key] = value;
-            }
-        }
-    });
-
-    it("gives a named OMP profile precedence over a stale agent-dir override", () => {
-        const root = mkdtempSync(join(homedir(), ".eidnara-omp-profile-host-test-"));
-        const previous = {
-            agentDir: process.env.PI_CODING_AGENT_DIR,
-            packageDir: process.env.PI_PACKAGE_DIR,
-            configDir: process.env.PI_CONFIG_DIR,
-            ompProfile: process.env.OMP_PROFILE,
-            piProfile: process.env.PI_PROFILE,
-        };
-        writeFileSync(
-            join(root, "package.json"),
-            JSON.stringify({ name: "@oh-my-pi/pi-coding-agent" }),
-        );
-        process.env.PI_PACKAGE_DIR = root;
-        process.env.PI_CODING_AGENT_DIR = "/tmp/stale-omp-agent";
-        process.env.PI_CONFIG_DIR = ".omp-test";
-        process.env.OMP_PROFILE = "work";
-        delete process.env.PI_PROFILE;
-        try {
-            const args = buildArgsForTest(
-                { ...baseOptions, model: "anthropic/claude-sonnet" },
-                { subagentExtensions: ["provider-package"] },
-            );
-            const firstExtension = args.indexOf("--extension");
-            expect(args.slice(firstExtension, firstExtension + 2)).toEqual([
-                "--extension",
-                join(homedir(), ".omp-test/profiles/work/agent/provider-package"),
-            ]);
-        } finally {
-            rmSync(root, { recursive: true, force: true });
-            for (const [key, value] of [
-                ["PI_CODING_AGENT_DIR", previous.agentDir],
-                ["PI_PACKAGE_DIR", previous.packageDir],
-                ["PI_CONFIG_DIR", previous.configDir],
-                ["OMP_PROFILE", previous.ompProfile],
-                ["PI_PROFILE", previous.piProfile],
-            ] as const) {
-                if (value === undefined) delete process.env[key];
-                else process.env[key] = value;
-            }
-        }
-    });
-
-    it("emits only OMP-supported startup flags and tool names on an OMP host", () => {
-        const root = mkdtempSync(join(homedir(), ".eidnara-omp-argv-test-"));
-        const previousPackageDir = process.env.PI_PACKAGE_DIR;
-        writeFileSync(
-            join(root, "package.json"),
-            JSON.stringify({ name: "@oh-my-pi/pi-coding-agent" }),
-        );
-        process.env.PI_PACKAGE_DIR = `~/${basename(root)}`;
-        try {
-            const context_researcherArgs = buildArgsForTest({
-                ...baseOptions,
-                agent: "context-researcher",
-            });
-            expect(context_researcherArgs).toContain("--no-rules");
-            expect(context_researcherArgs).not.toContain("--no-prompt-templates");
-            expect(context_researcherArgs).not.toContain("--no-context-files");
-            expect(context_researcherArgs).not.toContain("--append-system-prompt");
-            expect(context_researcherArgs).not.toContain("--no-mcp");
-            expect(context_researcherArgs).toEqual(
-                expect.arrayContaining(["--tools", "read,grep,glob"]),
-            );
-        } finally {
-            rmSync(root, { recursive: true, force: true });
-            if (previousPackageDir === undefined) delete process.env.PI_PACKAGE_DIR;
-            else process.env.PI_PACKAGE_DIR = previousPackageDir;
-        }
-    });
-
     it("translates the canonical (OpenCode) provider to Pi's form at --model", () => {
         // `--model` receives Pi provider IDs rather than canonical provider IDs.
         expect(buildArgsForTest({ ...baseOptions, model: "openai/gpt-5.5" })).toEqual(
@@ -449,36 +279,18 @@ describe("subagent-runner pure helpers", () => {
         expect(
             buildArgsForTest({
                 ...baseOptions,
-                model: "google/antigravity-gemini-3.5-flash",
+                model: "google/gemini-2.5-flash",
             }),
-        ).toEqual(
-            expect.arrayContaining(["--model", "google-antigravity/antigravity-gemini-3.5-flash"]),
-        );
+        ).toEqual(expect.arrayContaining(["--model", "google/gemini-2.5-flash"]));
+        expect(
+            buildArgsForTest({
+                ...baseOptions,
+                model: "google-antigravity/gemini-2.5-flash",
+            }),
+        ).toEqual(expect.arrayContaining(["--model", "google-antigravity/gemini-2.5-flash"]));
         expect(buildArgsForTest({ ...baseOptions, model: "anthropic/claude-opus-4-8" })).toEqual(
             expect.arrayContaining(["--model", "anthropic/claude-opus-4-8"]),
         );
-    });
-
-    it("translates every strict Pi allow-list into valid OMP built-ins", () => {
-        expect(__test.resolveHostToolAllowlist(["read", "grep", "find", "ls"], true)).toEqual([
-            "read",
-            "grep",
-            "glob",
-        ]);
-        expect(
-            __test.resolveHostToolAllowlist(["read", "aft_search", "eidnara_search"], true),
-        ).toEqual(["read"]);
-        expect(
-            __test.resolveHostToolAllowlist(["read", "find", "ls", "aft_search"], false),
-        ).toEqual(["read", "find", "ls", "aft_search"]);
-
-        for (const [agent, tools] of __test.STRICT_TOOL_ALLOWLIST) {
-            const resolved = __test.resolveHostToolAllowlist(tools, true);
-            for (const tool of resolved) {
-                expect(OMP_ALLOWLISTABLE_TOOLS[tool] === true, agent).toBe(true);
-            }
-            expect(new Set(resolved).size, agent).toBe(resolved.length);
-        }
     });
 
     it("emits an explicit tool gate for every known Pi subagent agent", () => {
@@ -512,6 +324,23 @@ describe("subagent-runner pure helpers", () => {
         } else {
             throw new Error("malformed JSON must be an error, not noise");
         }
+        // The line is cut at 200 characters, and what is left is redacted.
+        for (const line of [
+            `{not-json ${"y".repeat(180)} ${TOKEN}`,
+            `{"credentials":["${"c ".repeat(110)}"],"api_key":"hunter2`,
+        ]) {
+            const cut = __test.parsePiEventLine(line);
+            expect("error" in cut && cut.error).toContain("…");
+            expect("error" in cut && cut.error).not.toContain("hunter2");
+            expect("error" in cut && cut.error).not.toContain(TOKEN_PREFIX);
+            expect("error" in cut && cut.rawError).toEndWith(` | line=${line.slice(0, 200)}`);
+        }
+        // Bun's parser names the word that it did not expect, the whole of it.
+        const named = __test.parsePiEventLine(`{"a":${TOKEN}}`);
+        if (!("error" in named)) throw new Error("a bare word is no value");
+        expect(named.rawError.split(" | line=")[0]).toContain(TOKEN);
+        expect(named.error.split(" | line=")[0]).toContain("<GITHUB_TOKEN_REDACTED>");
+        expect(named.error).not.toContain(TOKEN_PREFIX);
 
         // Ignore non-event stdout only when an intact terminal `message_end` arrives.
         const noise = __test.parsePiEventLine("[Worker] Ready");
@@ -1148,13 +977,131 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         }
     });
 
+    const STDERR_ENDS: Array<[name: string, reason: string, end: (child: MockChild) => void]> = [
+        ["a failed exit", "non_zero_exit", (child) => child.emitClose(7)],
+        ["an exit without output", "no_assistant", (child) => child.emitClose(0)],
+        [
+            "a turn without an assistant message",
+            "no_assistant",
+            (child) => {
+                child.writeStdoutLine(agentEnd([{ role: "user", content: [] }]));
+                child.emitClose(0);
+            },
+        ],
+        [
+            "a failed model",
+            "model_failed",
+            (child) => {
+                const failed = { role: "assistant", content: [], stopReason: "error" };
+                child.writeStdoutLine(agentEnd([failed]));
+                child.emitClose(0);
+            },
+        ],
+        [
+            "a malformed event",
+            "parse_failed",
+            (child) => {
+                child.writeRawStdoutLine("{not-json");
+                child.emitClose(0);
+            },
+        ],
+        ["a timeout", "timeout", () => {}],
+        [
+            "an answer",
+            "ok",
+            (child) => {
+                const answer = { role: "assistant", content: [{ type: "text", text: "done" }] };
+                child.writeStdoutLine(agentEnd([answer]));
+                child.emitClose(0);
+            },
+        ],
+    ];
+    for (const [name, reason, end] of STDERR_ENDS) {
+        it(`shows a child's stderr redacted after ${name}`, async () => {
+            const child = createMockChild();
+            // Without user extensions an exit without output is not tried again.
+            const { runner } = runnerWith(child, { subagentExtensions: [] });
+            const resultPromise = runner.run({
+                ...baseOptions,
+                timeoutMs: reason === "timeout" ? 20 : 60_000,
+            });
+            child.writeStderr(`auth missing for ${TOKEN}`);
+            end(child);
+
+            const result = await resultPromise;
+            expect(result.ok ? "ok" : result.reason).toBe(reason as never);
+            expect(result.meta?.stderr).toBe("auth missing for <GITHUB_TOKEN_REDACTED>");
+            expect(JSON.stringify(result)).not.toContain(TOKEN_PREFIX);
+        });
+    }
+
+    for (const [reason, code] of [
+        ["non_zero_exit", 7],
+        ["no_assistant", 0],
+        ["timeout", undefined],
+    ] as const) {
+        it(`cuts a child's stderr where it always did, ahead of the redaction, in a ${reason}`, async () => {
+            const words = (characters: number) => "y ".repeat(characters / 2);
+            const early = `password="${"p".repeat(480)}" then `;
+            for (const [stderr, error, kept] of [
+                // The token stands across the 500 characters of the error.
+                [`${words(480)}${TOKEN}`, words(480), `${words(480)}<GITHUB_TOKEN_REDACTED>`],
+                // It stands across the 16,000 characters of the result.
+                [`${words(15_980)}${TOKEN}`, words(500), `${words(15_980)}…`],
+                // The marker of the early value makes no room for the later one in the error.
+                [`${early}api_key="hunter2`, clip(early, 500), undefined],
+            ] as const) {
+                const child = createMockChild();
+                // Without user extensions an exit without output is not tried again.
+                const { runner } = runnerWith(child, { subagentExtensions: [] });
+                const resultPromise = runner.run({
+                    ...baseOptions,
+                    timeoutMs: code === undefined ? 20 : 60_000,
+                });
+                child.writeStderr(stderr);
+                if (code !== undefined) child.emitClose(code);
+
+                const result = await resultPromise;
+                if (result.ok) throw new Error("the child gave no answer");
+                expect(result.reason).toBe(reason);
+                expect(result.error).toEndWith(`stderr: ${error}…`);
+                if (kept !== undefined) expect(result.meta?.stderr).toBe(kept);
+                // The report on Pi redacts the log itself, by the line as it was.
+                expect(errorForLog(result)).toEndWith(`stderr: ${stderr.slice(0, 500)}`);
+            }
+        });
+    }
+
+    it("reads a character of a child's stderr that comes in two chunks", async () => {
+        const child = createMockChild();
+        const { runner } = runnerWith(child);
+        const resultPromise = runner.run(baseOptions);
+        const bytes = Buffer.from("caf\u00e9 closed");
+        child.stderr.write(bytes.subarray(0, 4));
+        child.stderr.write(bytes.subarray(4));
+        child.emitClose(7);
+        expect((await resultPromise).meta?.stderr).toBe("caf\u00e9 closed");
+    });
+
+    it("retries by what a child wrote, where its result shows that redacted", async () => {
+        const first = createMockChild();
+        const second = createMockChild();
+        const { runner, spawnImpl } = runnerWith([first, second]);
+        const resultPromise = runner.run(baseOptions);
+        first.writeStderr(`token: ${COLLISION_STDERR}`);
+        first.emitClose(1);
+        await nextTick();
+        second.writeStderr(`token: ${COLLISION_STDERR}`);
+        second.emitClose(1);
+
+        const result = await resultPromise;
+        expect(result.meta?.stderr).not.toContain("already processing");
+        expect(spawnImpl).toHaveBeenCalledTimes(2);
+        expect(spawnImpl.mock.calls[1]?.[1]).toContain("--no-extensions");
+    });
+
     it("retries a translated provider with the canonical form after a missing-key exit", async () => {
-        // Every provider with two host forms takes the same path: the translated form
-        // spawns first, its missing-key exit triggers one canonical-form retry.
-        for (const [model, translated] of [
-            ["openai/gpt-5.5", "openai-codex/gpt-5.5"],
-            ["google/gemini-2.5-pro", "google-antigravity/gemini-2.5-pro"],
-        ] as const) {
+        for (const [model, translated] of [["openai/gpt-5.5", "openai-codex/gpt-5.5"]] as const) {
             __test.resetProviderFormCache();
             const first = createMockChild();
             const second = createMockChild();
@@ -1189,6 +1136,27 @@ describe("PiSubagentRunner spawn lifecycle", () => {
                 expect.arrayContaining(["--model", translated]),
             );
             expect(spawnImpl.mock.calls[1]?.[1], model).toEqual(
+                expect.arrayContaining(["--model", model]),
+            );
+        }
+    });
+
+    it("runs each Google spelling once as the user wrote it", async () => {
+        for (const model of ["google/gemini-2.5-pro", "google-antigravity/gemini-2.5-pro"]) {
+            __test.resetProviderFormCache();
+            const child = createMockChild();
+            const { runner, spawnImpl } = runnerWith([child, createMockChild()]);
+
+            const resultPromise = runner.run({ ...baseOptions, model });
+            child.writeStderr(
+                `No API key found for ${model.split("/")[0]}. Use /login to authenticate.`,
+            );
+            child.emitClose(1);
+
+            const result = await resultPromise;
+            expect(result.ok, model).toBe(false);
+            expect(spawnImpl, model).toHaveBeenCalledTimes(1);
+            expect(spawnImpl.mock.calls[0]?.[1], model).toEqual(
                 expect.arrayContaining(["--model", model]),
             );
         }
@@ -2232,12 +2200,18 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         });
         expect(result.ok).toBe(false);
         const settledEventCount = eventTypes.length;
-        child.writeStderr("late diagnostics while terminating");
-        child.writeStdoutLine({ type: "agent_start" });
-        child.emitClose(null, "SIGTERM");
-        await nextTick();
+        const parse = spyOn(JSON, "parse");
+        try {
+            child.writeStderr("late diagnostics while terminating");
+            child.writeStdoutLine({ type: "agent_start" });
+            child.emitClose(null, "SIGTERM");
+            await Bun.sleep(20);
 
-        expect(eventTypes).toHaveLength(settledEventCount);
+            expect(eventTypes).toHaveLength(settledEventCount);
+            expect(parse.mock.calls.some(([line]) => line.includes("agent_start"))).toBe(false);
+        } finally {
+            parse.mockRestore();
+        }
     });
 
     it("gives later attempts only the time left under one run deadline", async () => {

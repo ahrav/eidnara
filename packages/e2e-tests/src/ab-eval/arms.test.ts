@@ -2,21 +2,47 @@ import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
+import lock from "../../../../release/production-inputs.lock.json";
 import { processStartTimeMs } from "../rust-runner/hermetic-host";
 import {
     Arm,
     armSpec,
     inheritedHarnessEnv,
+    MODEL_REF,
     OpencodeArm,
     PiArm,
     type PromptResult,
+    piArmLaunch,
     piOutcome,
 } from "./arms";
 import { descendants } from "./procs";
 
 describe("Pi arm process", () => {
+    it("runs the closure's pinned bundle entrypoint with Node's and jiti's caches off", () => {
+        const entry = `/install/${lock.harnesses.pi.closure.anchors["pi-install"].source_path}`;
+        const plugin = resolve(import.meta.dir, "../../../pi-plugin");
+        const flags = [
+            "--mode",
+            "rpc",
+            "--no-extensions",
+            "--no-skills",
+            "--no-prompt-templates",
+            "--no-themes",
+        ];
+        for (const [name, extension] of [
+            ["pi-off", []],
+            ["pi-on", ["--extension", plugin]],
+            ["pi-onraw", ["--extension", plugin]],
+        ] as const) {
+            expect(piArmLaunch(armSpec(name), "/install")).toEqual({
+                args: [entry, ...flags, ...extension, "--model", MODEL_REF],
+                switches: { NODE_DISABLE_COMPILE_CACHE: "1", JITI_FS_CACHE: "false" },
+            });
+        }
+    });
+
     it("keeps ambient secrets out of the agent's inherited environment", () => {
         const env = inheritedHarnessEnv({
             PATH: "/usr/bin",

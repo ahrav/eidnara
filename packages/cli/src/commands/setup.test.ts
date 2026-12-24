@@ -1,20 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { execFileSync } from "node:child_process";
-import {
-    existsSync,
-    mkdirSync,
-    mkdtempSync,
-    readdirSync,
-    readFileSync,
-    rmSync,
-    writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import * as adapters from "../adapters";
-import { OMP_UNSUPPORTED } from "../lib/omp-helpers";
+import { describe, expect, it, spyOn } from "bun:test";
 import * as prompts from "../lib/prompts";
 import { runSetup, unknownSetupArguments } from "./setup";
+import * as openCodeSetup from "./setup-opencode";
+import * as piSetup from "./setup-pi";
 
 describe("setup argument validation", () => {
     it("accepts the supported flags and the harness value", () => {
@@ -31,8 +19,8 @@ describe("setup argument validation", () => {
     });
 
     it("reports a repeated --harness instead of silently using the first", () => {
-        expect(unknownSetupArguments(["--harness", "pi", "--harness", "omp"])).toEqual([
-            "--harness omp (repeated)",
+        expect(unknownSetupArguments(["--harness", "pi", "--harness", "opencode"])).toEqual([
+            "--harness opencode (repeated)",
         ]);
         expect(unknownSetupArguments(["--harness", "pi", "--harness"])).toEqual([
             "--harness (repeated)",
@@ -45,81 +33,21 @@ describe("setup argument validation", () => {
     });
 });
 
-describe("setup for Oh My Pi", () => {
-    const saved = new Map<string, string | undefined>();
-    let root: string;
-    let commandLog: string;
-    let errors: string[];
-    let questions: string[];
-    let spies: { mockRestore(): void }[];
-
-    beforeEach(() => {
-        root = mkdtempSync(join(tmpdir(), "eidnara-setup-omp-"));
-        commandLog = join(root, "commands.log");
-        const bin = join(root, "bin");
-        mkdirSync(bin);
-        writeFileSync(join(bin, "omp"), `#!/bin/sh\necho "$*" >> "${commandLog}"\n`, {
-            mode: 0o755,
+describe("setup for a harness Eidnara does not know", () => {
+    it("names the harnesses it knows and sets nothing up", async () => {
+        const errors: string[] = [];
+        const error = spyOn(prompts.log, "error").mockImplementation((message: string) => {
+            errors.push(message);
         });
-        for (const [key, value] of [
-            ["PATH", bin],
-            ["HOME", root],
-            ["XDG_CONFIG_HOME", join(root, ".config")],
-            ["PI_CODING_AGENT_DIR", undefined],
-        ] as const) {
-            saved.set(key, process.env[key]);
-            if (value === undefined) delete process.env[key];
-            else process.env[key] = value;
+        const openCode = spyOn(openCodeSetup, "runSetup").mockResolvedValue(0);
+        const pi = spyOn(piSetup, "runSetup").mockResolvedValue(0);
+        try {
+            expect(await runSetup(["--harness", "omp"])).toBe(1);
+            expect(errors).toEqual(["Invalid --harness value: omp (expected opencode or pi)"]);
+            expect(openCode).not.toHaveBeenCalled();
+            expect(pi).not.toHaveBeenCalled();
+        } finally {
+            for (const spy of [error, openCode, pi]) spy.mockRestore();
         }
-        errors = [];
-        questions = [];
-        const asked = (message: string): never => {
-            questions.push(message);
-            throw new Error(`unexpected question: ${message}`);
-        };
-        spies = [
-            spyOn(prompts.log, "error").mockImplementation((message: string) => {
-                errors.push(message);
-            }),
-            spyOn(prompts, "selectOne").mockImplementation(async (message) => asked(message)),
-            spyOn(prompts.promptIO, "selectOne").mockImplementation(async (m) => asked(m)),
-            spyOn(prompts.promptIO, "confirm").mockImplementation(async (m) => asked(m)),
-            spyOn(prompts.promptIO, "text").mockImplementation(async (m) => asked(m)),
-        ];
-    });
-
-    afterEach(() => {
-        for (const spy of spies) spy.mockRestore();
-        for (const [key, value] of saved) {
-            if (value === undefined) delete process.env[key];
-            else process.env[key] = value;
-        }
-        rmSync(root, { recursive: true, force: true });
-    });
-
-    const expectStopped = async (argv: string[]) => {
-        expect(await runSetup(argv)).toBe(1);
-        expect(errors).toEqual([`${OMP_UNSUPPORTED} Setup changed nothing.`]);
-        expect(questions).toEqual([]);
-        expect(existsSync(commandLog)).toBe(false);
-        expect(readdirSync(root)).toEqual(["bin"]);
-    };
-
-    it("stops ahead of every question and every change where --harness names it", async () => {
-        await expectStopped(["--harness", "omp"]);
-        errors.length = 0;
-        await expectStopped(["--harness", "omp", "--dry-run"]);
-        // The launcher does record a start, so its silence above says that there was none.
-        execFileSync(join(root, "bin", "omp"), ["config", "get", "x"]);
-        expect(readFileSync(commandLog, "utf-8")).toBe("config get x\n");
-    });
-
-    it("stops as well where it is the only harness that setup finds", async () => {
-        const installed = spyOn(adapters, "getInstalledAdapters").mockReturnValue([
-            adapters.getAdapter("omp"),
-        ]);
-        spies.push(installed);
-        await expectStopped([]);
-        expect(installed).toHaveBeenCalledTimes(1);
     });
 });

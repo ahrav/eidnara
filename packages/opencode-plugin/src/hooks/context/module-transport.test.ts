@@ -1,15 +1,17 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
     realpathSync,
+    renameSync,
     rmSync,
     symlinkSync,
     unlinkSync,
+    writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
 import hostRelease from "../../../../../release/host-release.json";
 import productionInputs from "../../../../../release/production-inputs.lock.json";
@@ -17,7 +19,7 @@ import {
     _resetProcessAwsSourceForTesting,
     Deadline,
     HostCallError,
-    type HostClient,
+    HostClient,
     HostClientError,
     type HostClientOptions,
     MODEL_EXECUTION_CREDENTIAL_NAMES,
@@ -28,6 +30,7 @@ import {
     sameDaemonId,
     sourceClaimVersion,
 } from "../../shared/host-client";
+import { closeProcessHostClients } from "../../shared/host-client/owner";
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/memory-capture";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
@@ -51,7 +54,7 @@ type TransportInternals = {
     routes: Map<string, { route: RouteHandle; generation: number }>;
     connectionGeneration: number;
     nextProbeMs: number;
-    clientOptions(deadline?: Deadline): HostClientOptions;
+    clientOptions(): HostClientOptions;
     canonicalRoot(root: string): string;
     invalidateConnection(client?: HostClient | null): Promise<void>;
     ensureConnected(
@@ -107,6 +110,55 @@ describe("HostModuleTransport forgetRoute", () => {
         transport.forgetRoute("session-a", "/repo/missing-project");
 
         expect(closed).toEqual([]);
+    });
+});
+
+describe("the connection of one process", () => {
+    /** Transports of one process over one connection file, and the dials that they made. */
+    async function overOneFile(
+        run: (args: {
+            transport: () => TransportInternals;
+            dials: () => number;
+            answer: (client: HostClient) => void;
+        }) => Promise<void>,
+    ): Promise<void> {
+        const dialed = Promise.withResolvers<HostClient>();
+        const connect = spyOn(HostClient, "connect").mockImplementation(() => dialed.promise);
+        const connectionFile = join(tmpdir(), `eidnara-host-${crypto.randomUUID()}.json`);
+        try {
+            await run({
+                transport: () => internals(new HostModuleTransport(connectionFile)),
+                dials: () => connect.mock.calls.length,
+                answer: dialed.resolve,
+            });
+        } finally {
+            connect.mockRestore();
+            closeProcessHostClients();
+        }
+    }
+    const live = { isClosed: false, closeAsync: async () => {} } as unknown as HostClient;
+
+    test("is one for all its transports, whatever time the call that dials has left", async () => {
+        await overOneFile(async ({ transport, dials, answer }) => {
+            answer(live);
+            // The transform's first call has a second at most, and a memory tool has ten.
+            for (const leftMs of [1_000, 700, 10_000]) {
+                const { client } = await transport().ensureConnected(Deadline.start(leftMs));
+                expect(client).toBe(live);
+            }
+            expect(dials()).toBe(1);
+        });
+    });
+
+    test("is dialed on for the next call where the one that dialed had no time left", async () => {
+        await overOneFile(async ({ transport, dials, answer }) => {
+            const hurried = transport().ensureConnected(Deadline.start(20));
+            await expect(hurried).rejects.toBeInstanceOf(WaiterDetachedError);
+            const patient = transport().ensureConnected(Deadline.start(10_000));
+            answer(live);
+            expect((await patient).client).toBe(live);
+            expect(dials()).toBe(1);
+        });
     });
 });
 
@@ -1577,6 +1629,208 @@ describe("managed startup envelope harness closures", () => {
             );
             expect(envelope, parent).toEqual({ schema: 2 });
         }
+    });
+
+    test("@eidnara/pi carries the Pi closure only for an install whose pinned packages sit at their paths", () => {
+        const closure = __moduleTransportTest.lockedHarnessClosure("pi");
+        const install = closure.anchors["pi-install"];
+        const runtime = closure.anchors.runtime;
+        if (install?.packages === undefined || runtime === undefined) {
+            throw new Error("the Pi closure names its pi-install packages and runtime anchor");
+        }
+        const packages = install.packages;
+        const piPackage = `node_modules/${productionInputs.harnesses.pi.package}`;
+        const jiti = `${piPackage}/node_modules/jiti`;
+        const jitiVersion = packages[jiti];
+        if (jitiVersion === undefined)
+            throw new Error("the Pi closure pins jiti under Pi's own node_modules");
+        const fitting = () => {
+            const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-fit-")));
+            const writePackage = (directory: string, version: string) => {
+                mkdirSync(join(root, directory), { recursive: true });
+                const name = directory.slice(
+                    directory.lastIndexOf("node_modules/") + "node_modules/".length,
+                );
+                writeFileSync(
+                    join(root, directory, "package.json"),
+                    JSON.stringify({ name, version }),
+                );
+            };
+            for (const [directory, version] of Object.entries(packages))
+                writePackage(directory, version);
+            return { root, writePackage };
+        };
+        const envelope = (
+            root: string,
+            interpreterVersion = productionInputs.harness_runtimes.node,
+        ) => {
+            const reasons: string[] = [];
+            const built = buildManagedStartupEnvelope(
+                "@eidnara/pi",
+                {},
+                `/opt/node/bin/${runtime.source_path}`,
+                `${root}/${install.source_path}`,
+                (path) => path,
+                interpreterVersion,
+                (harness, reason) => reasons.push(`${harness}: ${reason}`),
+            );
+            return { built, reasons };
+        };
+        const withheld = (root: string, reason: string, interpreterVersion?: string) => {
+            const result = envelope(root, interpreterVersion);
+            expect(result.built, reason).toEqual({ schema: 2 });
+            expect(result.reasons).toEqual([`pi: ${reason}`]);
+        };
+        const roots: string[] = [];
+        try {
+            const fit = fitting();
+            roots.push(fit.root);
+            expect(envelope(fit.root)).toEqual({
+                built: {
+                    schema: 2,
+                    pi: {
+                        manifest_sha256: productionInputs.harnesses.pi.closure.sha256,
+                        source_roots: { "pi-install": fit.root, runtime: "/opt/node/bin" },
+                    },
+                },
+                reasons: [],
+            });
+            withheld(
+                fit.root,
+                `Node 24.20.0 is not the pinned Node ${productionInputs.harness_runtimes.node}`,
+                "24.20.0",
+            );
+            const defaults: string[] = [];
+            buildManagedStartupEnvelope(
+                "@eidnara/pi",
+                {},
+                `/opt/node/bin/${runtime.source_path}`,
+                `${fit.root}/${install.source_path}`,
+                (path) => path,
+                undefined,
+                (harness, reason) => defaults.push(`${harness}: ${reason}`),
+            );
+            const pinned = productionInputs.harness_runtimes.node;
+            expect(defaults).toEqual(
+                process.versions.node === pinned
+                    ? []
+                    : [`pi: Node ${process.versions.node} is not the pinned Node ${pinned}`],
+            );
+            fit.writePackage(piPackage, "1.11.0");
+            withheld(fit.root, `${piPackage} holds another version`);
+
+            const hoisted = fitting();
+            roots.push(hoisted.root);
+            rmSync(join(hoisted.root, jiti), { recursive: true });
+            hoisted.writePackage("node_modules/jiti", jitiVersion);
+            withheld(hoisted.root, `${jiti} is missing or linked`);
+
+            const otherExternal = fitting();
+            roots.push(otherExternal.root);
+            otherExternal.writePackage(jiti, "2.6.0");
+            withheld(otherExternal.root, `${jiti} holds another version`);
+
+            const renamed = fitting();
+            roots.push(renamed.root);
+            writeFileSync(
+                join(renamed.root, jiti, "package.json"),
+                JSON.stringify({ name: "jiti-fork", version: jitiVersion }),
+            );
+            withheld(renamed.root, `${jiti} holds another package`);
+
+            const linkedDirectory = fitting();
+            roots.push(linkedDirectory.root);
+            const elsewhere = join(linkedDirectory.root, "jiti-real");
+            renameSync(join(linkedDirectory.root, jiti), elsewhere);
+            symlinkSync(elsewhere, join(linkedDirectory.root, jiti));
+            withheld(linkedDirectory.root, `${jiti} is missing or linked`);
+
+            const linkedParent = fitting();
+            roots.push(linkedParent.root);
+            const scope = join(linkedParent.root, `${piPackage}/node_modules`);
+            renameSync(scope, join(linkedParent.root, "node_modules-real"));
+            symlinkSync(join(linkedParent.root, "node_modules-real"), scope);
+            withheld(
+                linkedParent.root,
+                `${piPackage}/node_modules/@silvia-odwyer/photon-node is missing or linked`,
+            );
+
+            const linkedManifest = fitting();
+            roots.push(linkedManifest.root);
+            const manifestCopy = join(linkedManifest.root, "jiti-package.json");
+            renameSync(join(linkedManifest.root, jiti, "package.json"), manifestCopy);
+            symlinkSync(manifestCopy, join(linkedManifest.root, jiti, "package.json"));
+            withheld(linkedManifest.root, `${jiti} has no readable package.json`);
+        } finally {
+            for (const root of roots) rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("the default withhold reporter logs a harness and reason once per process", async () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-withhold-log-")));
+        try {
+            const logPath = join(root, "eidnara.log");
+            const script = [
+                `const transport = await import(${JSON.stringify(new URL("./module-transport.ts", import.meta.url).href)});`,
+                `const logger = await import(${JSON.stringify(new URL("../../shared/logger.ts", import.meta.url).href)});`,
+                `for (let call = 0; call < 2; call++) {`,
+                `    transport.buildManagedStartupEnvelope("@eidnara/pi", {}, "/opt/node/bin/node", "relative/cli.js");`,
+                `}`,
+                `logger.flushLogger();`,
+            ].join("\n");
+            const child = Bun.spawn({
+                cmd: [process.execPath, "--eval", script],
+                cwd: import.meta.dir,
+                env: {
+                    ...process.env,
+                    NODE_ENV: "production",
+                    TMPDIR: root,
+                    EIDNARA_LOG_PATH: logPath,
+                    EIDNARA_LOG_LEVEL: "info",
+                },
+                stdout: "pipe",
+                stderr: "pipe",
+            });
+            const [code, stderr] = await Promise.all([
+                child.exited,
+                new Response(child.stderr).text(),
+            ]);
+            expect(code, stderr).toBe(0);
+            const lines = readFileSync(logPath, "utf8")
+                .split("\n")
+                .filter((line) => line.includes("[managed-start]"));
+            expect(lines.length).toBe(1);
+            expect(lines[0]).toContain(
+                "[managed-start] pi sends the daemon no closure candidate: the entrypoint path is not absolute",
+            );
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("the lock's pi-install anchor and packages are the bin and exact dependencies of the pinned Pi", () => {
+        const entry = Bun.resolveSync(
+            productionInputs.harnesses.pi.package,
+            join(REPO_ROOT, "packages/pi-plugin"),
+        );
+        const pi = JSON.parse(readFileSync(join(dirname(entry), "..", "package.json"), "utf8")) as {
+            name: string;
+            version: string;
+            bin: { pi: string };
+            dependencies: Record<string, string>;
+        };
+        expect(pi.name).toBe(productionInputs.harnesses.pi.package);
+        expect(pi.version).toBe(productionInputs.harnesses.pi.version);
+        const install = productionInputs.harnesses.pi.closure.anchors["pi-install"];
+        const piPackage = `node_modules/${pi.name}`;
+        expect(install.source_path).toBe(`${piPackage}/${posix.normalize(pi.bin.pi)}`);
+        const expected: Record<string, string> = { [piPackage]: pi.version };
+        for (const name of ["@silvia-odwyer/photon-node", "jiti", "typebox"]) {
+            const version = pi.dependencies[name];
+            if (version === undefined) throw new Error(`the pinned Pi depends on ${name}`);
+            expected[`${piPackage}/node_modules/${name}`] = version;
+        }
+        expect(install.packages).toEqual(expected);
     });
 
     test("a route version derives from the process-captured selector for every credential snapshot", () => {

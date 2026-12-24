@@ -115,6 +115,7 @@ struct Inner {
     events: Mutex<Vec<Event>>,
     identities: Mutex<Vec<(RouteHandle, RouteIdentity)>>,
     dispatches: AtomicUsize,
+    output_asks: AtomicUsize,
     output_reservations: AtomicUsize,
     bind_policy: Mutex<BindPolicy>,
     bind_gate: tokio::sync::Semaphore,
@@ -181,6 +182,7 @@ impl TestHandler {
                 events: Mutex::new(Vec::new()),
                 identities: Mutex::new(Vec::new()),
                 dispatches: AtomicUsize::new(0),
+                output_asks: AtomicUsize::new(0),
                 output_reservations: AtomicUsize::new(0),
                 bind_policy: Mutex::new(BindPolicy::AcceptAll),
                 bind_gate: tokio::sync::Semaphore::new(0),
@@ -258,6 +260,11 @@ impl TestHandler {
     /// How many `direct_fill` serializers ran after the handler that produced them had ended.
     pub fn direct_outlived_handler_count(&self) -> usize {
         self.inner.direct_outlived_handler.load(Ordering::SeqCst)
+    }
+
+    /// How many `reserve_then_await_completion` handlers have asked for their reservation.
+    pub fn output_ask_count(&self) -> usize {
+        self.inner.output_asks.load(Ordering::SeqCst)
     }
 
     pub fn output_reservation_count(&self) -> usize {
@@ -562,6 +569,7 @@ impl HostHandler for TestHandler {
             }
             "reserve_then_await_completion" => {
                 let len = request["bytes"].as_u64().unwrap_or(1) as usize;
+                self.inner.output_asks.fetch_add(1, Ordering::SeqCst);
                 let Ok(mut body) = ctx.reserve_output(len).await else {
                     return output_error();
                 };

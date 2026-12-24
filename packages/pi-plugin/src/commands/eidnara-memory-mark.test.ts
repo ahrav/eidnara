@@ -24,7 +24,6 @@ async function loggedBy(act: () => Promise<unknown>): Promise<unknown[][]> {
 function harness(
     options: {
         memoryNotice?: string;
-        omp?: boolean;
         /** Pi refuses to register the renderer of our entries. */
         rendererFails?: boolean;
         project?: string | null;
@@ -39,14 +38,9 @@ function harness(
     let leave = () => {};
     const pi = {
         ...fake.pi,
-        // Oh My Pi has no way to draw an extension's entries.
-        ...(options.omp
-            ? {}
-            : {
-                  registerEntryRenderer: () => {
-                      if (options.rendererFails) throw new Error("no renderer");
-                  },
-              }),
+        registerEntryRenderer: () => {
+            if (options.rendererFails) throw new Error("no renderer");
+        },
         appendEntry: (_type: string, data: CtxStatusEntryData) => {
             entries.push(data);
         },
@@ -236,34 +230,28 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.kernel.objects.get("mem_foreign")?.disposition).toBe("active");
     });
 
-    for (const omp of [false, true]) {
-        it(`keeps ids, words and evidence out of the log on ${omp ? "Oh My Pi" : "Pi"}`, async () => {
-            const h = harness({ omp });
-            h.kernel.seedDecision({
-                object_id: "mem_rule",
-                decision_kind: "PROJECT_RULES",
-                summary: "User stated: Always run clippy.",
-                labeled: false,
-            });
-            const evidence = "--path src/private.rs@0123456789abcdef0123456789abcdef01234567";
-            for (const [args, kept, hasUI] of [
-                ["", "listed stored memories", true],
-                ["list clippy", "listed stored memories", true],
-                [`contradict mem_rule ${evidence}`, "contradict: needs_confirmation", false],
-                ["mark_stale mem_rule", "mark_stale: applied", true],
-                [
-                    "mark_stale mem_gone",
-                    "mark_stale: refused at the preview, invalid:not_found",
-                    true,
-                ],
-                ["mark_stale --private", "invalid arguments", true],
-            ] as const) {
-                expect(await loggedBy(() => h.run(args, hasUI))).toEqual([
-                    ["pi-status", `/eidnara-memory-mark: ${kept}`],
-                ]);
-            }
+    it("keeps ids, words and evidence out of the log", async () => {
+        const h = harness();
+        h.kernel.seedDecision({
+            object_id: "mem_rule",
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Always run clippy.",
+            labeled: false,
         });
-    }
+        const evidence = "--path src/private.rs@0123456789abcdef0123456789abcdef01234567";
+        for (const [args, kept, hasUI] of [
+            ["", "listed stored memories", true],
+            ["list clippy", "listed stored memories", true],
+            [`contradict mem_rule ${evidence}`, "contradict: needs_confirmation", false],
+            ["mark_stale mem_rule", "mark_stale: applied", true],
+            ["mark_stale mem_gone", "mark_stale: refused at the preview, invalid:not_found", true],
+            ["mark_stale --private", "invalid arguments", true],
+        ] as const) {
+            expect(await loggedBy(() => h.run(args, hasUI))).toEqual([
+                ["pi-status", `/eidnara-memory-mark: ${kept}`],
+            ]);
+        }
+    });
 
     it("asks about an id of any shape in the form that the command takes back", async () => {
         const h = harness();
@@ -282,31 +270,26 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.kernel.objects.get("my\nrule")?.disposition).toBe("quarantined");
     });
 
-    for (const [who, host] of [
-        ["on Oh My Pi, which draws no entry", { omp: true }],
-        ["where Pi did not register the renderer", { rendererFails: true }],
-    ] as const) {
-        it(`shows its answers in a notification ${who}, and stores none`, async () => {
-            const h = harness(host);
-            h.kernel.seedDecision({
-                object_id: "mem_rule",
-                decision_kind: "PROJECT_RULES",
-                summary: "User stated: Always run clippy.",
-                labeled: false,
-            });
-            await h.run("list");
-            await h.run("mark_stale mem_rule");
-            await h.run("mark_stale mem_rule");
-            await h.run("stale");
-            expect(h.notified).toEqual([
-                [expect.stringContaining("- mem_rule\n  block: User stated: Always"), "info"],
-                [expect.stringContaining("active -> stale"), "info"],
-                [expect.stringContaining("mem_rule is stale already"), "info"],
-                [expect.stringContaining("Invalid Arguments"), "error"],
-            ]);
-            expect(h.entries).toEqual([]);
+    it("shows its answers in a notification where Pi did not register the renderer, and stores none", async () => {
+        const h = harness({ rendererFails: true });
+        h.kernel.seedDecision({
+            object_id: "mem_rule",
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Always run clippy.",
+            labeled: false,
         });
-    }
+        await h.run("list");
+        await h.run("mark_stale mem_rule");
+        await h.run("mark_stale mem_rule");
+        await h.run("stale");
+        expect(h.notified).toEqual([
+            [expect.stringContaining("- mem_rule\n  block: User stated: Always"), "info"],
+            [expect.stringContaining("active -> stale"), "info"],
+            [expect.stringContaining("mem_rule is stale already"), "info"],
+            [expect.stringContaining("Invalid Arguments"), "error"],
+        ]);
+        expect(h.entries).toEqual([]);
+    });
 
     it("reads and marks nothing in a home directory that is no project", async () => {
         const h = harness({ project: null });

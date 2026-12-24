@@ -353,7 +353,7 @@ Checks added with the mode-gated authorizer (implementation base
 [mode-restore-test]: ../../../crates/storage/src/lib.rs#L5413-L5465
 [baseline-gate-test]: ../../../crates/storage/src/lib.rs#L5471-L5501
 [surface-guard-test]: ../../../crates/storage/src/lib.rs#L5508-L5528
-[gate-tests]: ../../../crates/storage/src/lib.rs#L2315-L2654
+[gate-tests]: ../../../crates/storage/src/lib.rs#L3028-L3368
 [flush-unwind-test]: ../../../crates/storage/src/lib.rs#L5530-L5572
 
 ## History render
@@ -488,7 +488,7 @@ that no related check exists anywhere in the repository.
 [upload-keep-test]: ../../../crates/daemon/src/kernel_routes/ingest.rs#L1103
 [scope-install]: ../../../crates/storage/src/lib.rs#L1210-L1235
 [scope-restore]: ../../../crates/storage/src/lib.rs#L1237-L1292
-[facade-scope]: ../../../crates/memory-store/src/lib.rs#L5755-L5778
+[facade-scope]: ../../../crates/memory-store/src/lib.rs#L5771-L5794
 [shadow-create-test]: ../../../crates/storage/src/lib.rs#L3488
 [shadow-test]: ../../../crates/storage/src/lib.rs#L3534
 [lower-test]: ../../../crates/storage/src/lib.rs#L3579
@@ -513,14 +513,14 @@ that no related check exists anywhere in the repository.
 [shape-test]: ../../../crates/daemon/src/decay_render.rs#L644
 [tight-test]: https://github.com/ahrav/eidnara/blob/9132344/crates/daemon/src/decay_render.rs#L765-L800
 [cache-test]: ../../../crates/daemon/src/token_cache.rs#L188-L205
-[preparation]: ../../../crates/memory-store/src/lib.rs#L2339-L2377
-[audit-tx]: ../../../crates/memory-store/src/lib.rs#L2380-L2407
-[receipt-test]: ../../../crates/memory-store/src/lib.rs#L18826-L18867
-[bound-test]: ../../../crates/memory-store/src/lib.rs#L23217-L23248
-[scan-rollback-test]: ../../../crates/memory-store/src/lib.rs#L23044-L23129
-[identity-test]: ../../../crates/memory-store/src/lib.rs#L16042
-[json-identity-test]: ../../../crates/memory-store/src/lib.rs#L15899
-[trace-identity-test]: ../../../crates/memory-store/src/lib.rs#L16109
+[preparation]: ../../../crates/memory-store/src/lib.rs#L2355-L2393
+[audit-tx]: ../../../crates/memory-store/src/lib.rs#L2396-L2423
+[receipt-test]: ../../../crates/memory-store/src/lib.rs#L18846-L18887
+[bound-test]: ../../../crates/memory-store/src/lib.rs#L23237-L23268
+[scan-rollback-test]: ../../../crates/memory-store/src/lib.rs#L23064-L23149
+[identity-test]: ../../../crates/memory-store/src/lib.rs#L16062
+[json-identity-test]: ../../../crates/memory-store/src/lib.rs#L15919
+[trace-identity-test]: ../../../crates/memory-store/src/lib.rs#L16129
 [served-columns]: ../../../crates/kernel/src/admission.rs#L4866
 [cross-project]: ../../../crates/daemon/tests/kernel_routes.rs#L1368
 [project-scope]: ../../../crates/daemon/tests/kernel_routes.rs#L1805
@@ -532,7 +532,7 @@ that no related check exists anywhere in the repository.
 [render-content-cap]: ../../../crates/daemon/src/memory_render.rs#L308
 [render-vocabulary]: ../../../crates/daemon/src/memory_render.rs#L352
 [render-order]: ../../../crates/daemon/src/memory_render.rs#L375
-[parse-admission]: ../../../crates/daemon/src/lib.rs#L16400-L16413
+[parse-admission]: ../../../crates/daemon/src/lib.rs#L16401-L16414
 [byte-charge]: ../../../crates/host-runtime/src/wire.rs#L430-L481
 [decode-admission]: ../../../crates/daemon/src/kernel_routes/ingest.rs#L406-L425
 [route-overlap]: ../../../crates/host-runtime/tests/dispatch.rs#L1135
@@ -549,10 +549,10 @@ that no related check exists anywhere in the repository.
 [egress-exhaustion]: ../../../crates/host-runtime/tests/dispatch.rs#L1034
 [reserved-isolation]: ../../../crates/host-runtime/tests/dispatch.rs#L1262
 [general-isolation]: ../../../crates/host-runtime/tests/dispatch.rs#L1384
-[request-cap]: ../../../crates/daemon/src/lib.rs#L19921
-[parse-nodes]: ../../../crates/daemon/src/lib.rs#L20653-L20659
-[parse-copies]: ../../../crates/daemon/src/lib.rs#L20660-L20669
-[parse-dense]: ../../../crates/daemon/src/lib.rs#L20670-L20681
+[request-cap]: ../../../crates/daemon/src/lib.rs#L19922
+[parse-nodes]: ../../../crates/daemon/src/lib.rs#L20654-L20660
+[parse-copies]: ../../../crates/daemon/src/lib.rs#L20661-L20670
+[parse-dense]: ../../../crates/daemon/src/lib.rs#L20671-L20682
 [upload-restore]: ../../../crates/daemon/src/kernel_routes/ingest.rs#L1130
 [upload-begin]: ../../../crates/daemon/src/kernel_routes/ingest.rs#L1203
 [upload-replace]: ../../../crates/daemon/src/kernel_routes/ingest.rs#L1258
@@ -620,8 +620,8 @@ that no related check exists anywhere in the repository.
 [rename-test]: ../../../crates/storage/src/lib.rs#L5187
 [resource-pragma-test]: ../../../crates/storage/src/lib.rs#L5233
 [eviction-probe]: ../../../crates/storage/src/lib.rs#L5277
-[profile-test]: ../../../crates/memory-store/src/lib.rs#L16020
-[pass-probe]: ../../../crates/daemon/src/lib.rs#L27160
+[profile-test]: ../../../crates/memory-store/src/lib.rs#L16040
+[pass-probe]: ../../../crates/daemon/src/lib.rs#L27161
 [t-host-work]: ../../../crates/host-runtime/tests/dispatch.rs#L1956
 [t-secondary-work]: ../../../crates/host-runtime/src/handler.rs#L943
 [t-cooperative-work]: ../../../crates/host-runtime/tests/dispatch.rs#L1542
@@ -630,7 +630,7 @@ that no related check exists anywhere in the repository.
 [t-refused-work]: ../../../crates/host-runtime/src/handler.rs#L901
 [t-deadline-work]: ../../../crates/host-runtime/src/runtime/close_tests.rs#L861
 [t-rejection-work]: ../../../crates/host-runtime/src/runtime/close_tests.rs#L897
-[sort-spill]: ../../../crates/memory-store/src/lib.rs#L16054
+[sort-spill]: ../../../crates/memory-store/tests/sorter_spill.rs#L12
 [rescan-flush-test]: ../../../crates/storage/src/lib.rs#L5664
 [foreign-wal-test]: ../../../crates/storage/src/lib.rs#L5627
 [unretained-policy-test]: ../../../crates/storage/src/lib.rs#L5748

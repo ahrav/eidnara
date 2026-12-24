@@ -3655,12 +3655,12 @@ impl KernelStore {
             let MatchingWalk {
                 mut listed, cut, ..
             } = walk;
-            listed.sort_unstable_by(|left, right| {
-                right
-                    .created
-                    .cmp(&left.created)
-                    .then_with(|| left.object_id.cmp(&right.object_id))
-            });
+            // Both forms list the decisions of one commit together, newest commit first, so serving order is
+            // each commit's decisions by their ids.
+            debug_assert!(listed.is_sorted_by(|newer, older| newer.created >= older.created));
+            for commit in listed.chunk_by_mut(|left, right| left.created == right.created) {
+                commit.sort_unstable_by(|left, right| left.object_id.cmp(&right.object_id));
+            }
             let mut statement = tx.prepare_cached(PAYLOAD_SQL).map_err(map_sqlite)?;
             let mut candidates = Vec::new();
             for row in listed {
