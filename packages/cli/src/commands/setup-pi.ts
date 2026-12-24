@@ -4,6 +4,7 @@ import { resolveEidnaraProjectConfigPath } from "@eidnara/opencode/config/config
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { stringify as stringifyJsonc } from "comment-json";
+import { ensurePiPackageEntry, type PiPackagePreview, previewPiPackageEntry } from "../adapters/pi";
 import type { PluginEntryResult } from "../adapters/types";
 import { type AgentBlockKind, pruneInvalidAgentFields } from "../lib/agent-config";
 import { writeFileAtomic } from "../lib/atomic-write";
@@ -15,9 +16,8 @@ import {
     detectPiBinary,
     getAvailableModels,
     getPiVersion,
-    isEidnaraPiPackageEntry,
     PI_MINIMUM_VERSION,
-    PI_PACKAGE_SOURCE,
+    PI_PACKAGE_NAME,
 } from "../lib/pi-helpers";
 import type { PromptIO } from "../lib/prompts";
 import { standaloneVersion } from "../lib/semver";
@@ -45,6 +45,8 @@ export interface PiCompatibleSetupHost {
     versionWarning?: (version: string, minimum: string) => string;
     /** Convert this host's model selector to the shared canonical config form. */
     modelRefToCanonical?: (ref: string) => string;
+    /** What `ensurePluginEntry` would do, without a write. */
+    previewPluginEntry?: (settingsPath: string) => PiPackagePreview;
     ensurePluginEntry: (settingsPath: string) => Promise<PluginEntryResult>;
     beforeWrite?: (options: {
         binaryPath: string;
@@ -87,46 +89,16 @@ const DEFAULT_ENV: SetupEnvironment = {
 const DEFAULT_HOST: PiCompatibleSetupHost = {
     displayName: "Pi",
     cliName: "pi",
-    packageSource: PI_PACKAGE_SOURCE,
+    packageSource: PI_PACKAGE_NAME,
     minimumVersion: PI_MINIMUM_VERSION,
     versionWarning: (version, minimum) =>
         `Pi ${version} is older than the required ${minimum}.\n` +
-        `${PI_PACKAGE_SOURCE} declares \`@earendil-works/pi-coding-agent\` ^${minimum} as its peer range, ` +
+        `${PI_PACKAGE_NAME} declares \`@earendil-works/pi-coding-agent\` ^${minimum} as its peer range, ` +
         `so older Pi installs may not load this extension.\n` +
         `Run \`pi update --self\` (or \`npm install -g @earendil-works/pi-coding-agent@latest\`) before continuing.`,
-    ensurePluginEntry: async (settingsPath) => {
-        const settings = readJsoncConfigForUpdate(settingsPath);
-        const packagesFieldExisted = Object.hasOwn(settings, "packages");
-        try {
-            const added = writePiSettingsPackage(settingsPath);
-            return {
-                ok: true,
-                action: added ? "added" : "already_present",
-                message: added
-                    ? `Added ${PI_PACKAGE_SOURCE} to ${settingsPath}`
-                    : `Eidnara package already present in ${settingsPath}`,
-                configPath: settingsPath,
-                packagesFieldExisted,
-            };
-        } catch (error) {
-            return {
-                ok: false,
-                action: "error",
-                message: error instanceof Error ? error.message : String(error),
-                configPath: settingsPath,
-            };
-        }
-    },
-    rollbackPluginEntry: async (registration) => {
-        if (registration.action === "added") {
-            removePiSettingsPackage(
-                registration.configPath,
-                PI_PACKAGE_SOURCE,
-                (registration as PluginEntryResult & { packagesFieldExisted?: boolean })
-                    .packagesFieldExisted === false,
-            );
-        }
-    },
+    previewPluginEntry: (settingsPath) => previewPiPackageEntry(settingsPath),
+    ensurePluginEntry: async (settingsPath) => ensurePiPackageEntry(settingsPath),
+    rollbackPluginEntry: async (registration) => registration.undo?.(),
 };
 
 function ensureDir(path: string): void {
@@ -143,62 +115,6 @@ function compactObject<T extends Record<string, unknown>>(obj: T): T {
         if (obj[key] === undefined) delete obj[key];
     }
     return obj;
-}
-
-export function writePiSettingsPackage(
-    settingsPath: string,
-    packageSource = PI_PACKAGE_SOURCE,
-): boolean {
-    const settings = readJsoncConfigForUpdate(settingsPath);
-    if (settings.packages !== undefined && !Array.isArray(settings.packages)) {
-        // Refuse to replace a non-array `packages` value; overwriting it would discard user configuration.
-        throw new Error(
-            `Refusing to rewrite ${settingsPath}: "packages" is ${typeof settings.packages}, expected an array. Fix it by hand, then rerun setup.`,
-        );
-    }
-    const packages = Array.isArray(settings.packages) ? settings.packages : [];
-    // A version-pinned source (`npm:@eidnara/pi@0.1.0`), a local checkout, or the object form of
-    // the same package counts as present; a second entry would load the extension twice.
-    const present = packages.some(
-        (entry) =>
-            matchesPackageSource(entry, packageSource) ||
-            (packageSource === PI_PACKAGE_SOURCE &&
-                isEidnaraPiPackageEntry(entry, dirname(settingsPath))),
-    );
-    if (present) return false;
-
-    packages.push(packageSource);
-    settings.packages = packages;
-    writeFileAtomic(settingsPath, `${stringifyJsonc(settings, null, 2)}\n`);
-    return true;
-}
-function matchesPackageSource(entry: unknown, packageSource: string): boolean {
-    return (
-        typeof entry === "string" &&
-        (entry === packageSource || entry.startsWith(`${packageSource}@`))
-    );
-}
-
-export function removePiSettingsPackage(
-    settingsPath: string,
-    packageSource = PI_PACKAGE_SOURCE,
-    removeFieldWhenEmpty = false,
-): boolean {
-    const settings = readJsoncConfigForUpdate(settingsPath);
-    if (!Array.isArray(settings.packages)) return false;
-    const packages = settings.packages;
-    // Splicing in place preserves comments that comment-json attaches to
-    // remaining entries; `filter` drops them.
-    let removed = false;
-    for (let index = packages.length - 1; index >= 0; index -= 1) {
-        if (packages[index] !== packageSource) continue;
-        packages.splice(index, 1);
-        removed = true;
-    }
-    if (!removed) return false;
-    if (removeFieldWhenEmpty && packages.length === 0) delete settings.packages;
-    writeFileAtomic(settingsPath, `${stringifyJsonc(settings, null, 2)}\n`);
-    return true;
 }
 
 export function writeEidnaraConfig(
@@ -313,6 +229,15 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
             : `${host.displayName} detected at ${binary.path}`,
     );
 
+    const settingsPath = env.paths.getPiUserExtensionsPath();
+    // Ahead of the first question: without a package to register, every answer would be for nothing.
+    const missing = host.previewPluginEntry?.(settingsPath);
+    if (missing?.packageMissing) {
+        prompts.log.error(missing.message);
+        prompts.outro("Setup stopped: install the missing package, then rerun setup.");
+        return 1;
+    }
+
     const minimum = host.minimumVersion;
     const versionTooOld =
         minimum !== undefined && version !== null && compareVersionStrings(version, minimum) < 0;
@@ -344,7 +269,6 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     const allModels = env.getAvailableModels(binary.path);
     spinner.stop(`Found ${allModels.length} model choices`);
 
-    const settingsPath = env.paths.getPiUserExtensionsPath();
     const configPath = env.paths.getPiUserConfigPath();
     if (configPath === undefined) {
         prompts.log.error(
@@ -368,9 +292,15 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         prompts.outro("Setup stopped — fix the malformed config and rerun setup.");
         return 1;
     }
+    const preview = configureHost ? host.previewPluginEntry?.(settingsPath) : undefined;
+    if (preview?.ok === false) {
+        prompts.log.error(preview.message);
+        prompts.outro(`Setup stopped: ${settingsPath} stays as it is.`);
+        return 1;
+    }
     if (configureHost && dryRun) {
         prompts.log.message(
-            `[dry-run] would register ${host.packageSource} for ${host.displayName} in ${settingsPath}`,
+            `[dry-run] ${preview?.message ?? `would register ${host.packageSource} for ${host.displayName} in ${settingsPath}`}`,
         );
     } else if (!configureHost) {
         prompts.log.warn(`Skipped ${host.displayName} package registration.`);
@@ -466,10 +396,12 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
                 prompts.log.error(
                     rollbackError instanceof Error ? rollbackError.message : String(rollbackError),
                 );
-                prompts.log.warn(
-                    `Left ${host.displayName} native settings as configured for Eidnara: ` +
-                        `restoring them while the Eidnara plugin is still registered would run two context managers at once.`,
-                );
+                if (host.beforeWrite) {
+                    prompts.log.warn(
+                        `Left ${host.displayName} native settings as configured for Eidnara: ` +
+                            `restoring them while the Eidnara plugin is still registered would run two context managers at once.`,
+                    );
+                }
                 prompts.outro(
                     `Setup stopped — undo the ${host.displayName} plugin registration by hand, then rerun setup.`,
                 );
