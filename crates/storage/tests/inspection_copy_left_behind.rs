@@ -306,6 +306,64 @@ fn an_open_beside_a_living_inspection_leaves_that_openers_copy() {
     assert!(left.is_empty(), "beside the store: {left:?}");
 }
 
+/// An inspection keeps the store's exclusive lease, under which an open sweeps, from every other opener until its
+/// copy is gone. The test asks for that lease again and again beside a living opener's copy: it is refused while
+/// the copy stands, and once it is granted nothing stands beside the store. An inspection that gave its shared
+/// lease back when the copy was made, and read the copy under none, would have the copy swept under its read.
+#[test]
+fn an_inspection_keeps_the_exclusive_lease_from_others_until_its_copy_is_gone() {
+    let root = fresh_root("leased");
+    let leases = lease::FileLeaseStore::new(&*root).expect("the store's leases");
+    let key = lease::LeaseKey::new("test-module", "sqlite", "main/store.db");
+    let mut refused_beside = 0;
+    for _attempt in 0..8 {
+        a_writer_is_killed(&root);
+        let _ = std::fs::remove_file(outcome_file(&root));
+        let mut opener = role(OPENER_ROLE, &root);
+        let deadline = Instant::now() + WAIT;
+        while opener.try_wait().expect("the opener's status").is_none() {
+            assert!(Instant::now() < deadline, "the opener never ended");
+            if beside_the_store(&root).is_empty() {
+                std::thread::sleep(Duration::from_micros(200));
+                continue;
+            }
+            match leases.acquire(&key) {
+                Err(LeaseError::Held { .. }) => {
+                    if !beside_the_store(&root).is_empty() {
+                        refused_beside += 1;
+                    }
+                    std::thread::sleep(Duration::from_micros(200));
+                }
+                granted => {
+                    let _exclusive = granted.expect("the store's lease");
+                    let beside = beside_the_store(&root);
+                    if !beside.is_empty() {
+                        let _ = opener.kill();
+                        let _ = opener.wait();
+                        panic!(
+                            "the exclusive lease was granted beside a living opener's copy: {beside:?}"
+                        );
+                    }
+                }
+            }
+        }
+        let status = opener.wait().expect("the opener is reaped");
+        let outcome = std::fs::read_to_string(outcome_file(&root)).unwrap_or_default();
+        assert!(
+            status.success() && (outcome == "opened" || outcome == "held"),
+            "the opener's open ended: {status:?}, {outcome:?}"
+        );
+        if refused_beside > 0 {
+            break;
+        }
+    }
+    assert!(
+        refused_beside > 0,
+        "the lease was never asked for beside a living inspection in 8 attempts"
+    );
+    assert_eq!(rows_of_an_open_and_a_close(&root), ROWS as i64);
+}
+
 fn family_of(root: &Path) -> Vec<(String, Vec<u8>)> {
     [
         "store.db",
@@ -352,6 +410,14 @@ fn an_open_whose_copy_is_refused_names_the_stores_file_and_the_bytes_it_needed()
         outcome.starts_with("refused: storage io: ")
             && outcome.contains("File too large (os error 27)"),
         "the refusal keeps its class and the system's words: {outcome:?}"
+    );
+    assert_eq!(
+        outcome,
+        format!(
+            "refused: storage io: {database} needs a copy of {needed} bytes beside it to be inspected: \
+             File too large (os error 27)"
+        ),
+        "the refusal's line holds the path, the count and the system's words, and nothing of the store"
     );
 
     let left = beside_the_store(&root);

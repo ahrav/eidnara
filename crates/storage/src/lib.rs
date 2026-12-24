@@ -3656,18 +3656,21 @@ mod tests {
         (root, d, path, left)
     }
 
-    /// Refuses a copy beside another as a disk with room for one does; no test fills a disk.
-    fn room_for_one_copy(copy: &Path) -> std::io::Result<()> {
-        let copies = std::fs::read_dir(copy.parent().expect("a copy stands in a directory"))?
-            .filter(|entry| {
-                let name = entry.as_ref().expect("an entry").file_name();
-                name.to_string_lossy().starts_with(".inspect-")
-            })
-            .count();
-        if copies > 1 {
-            return Err(std::io::ErrorKind::StorageFull.into());
+    /// Refuses a copy where more than `most` would stand, as a disk with room for that many does; no test fills a
+    /// disk.
+    fn room_for_copies(most: usize) -> impl Fn(&Path) -> std::io::Result<()> {
+        move |copy| {
+            let copies = std::fs::read_dir(copy.parent().expect("a copy stands in a directory"))?
+                .filter(|entry| {
+                    let name = entry.as_ref().expect("an entry").file_name();
+                    name.to_string_lossy().starts_with(".inspect-")
+                })
+                .count();
+            if copies > most {
+                return Err(std::io::ErrorKind::StorageFull.into());
+            }
+            Ok(())
         }
-        Ok(())
     }
 
     /// Rejects an inspection whose shared lease ends ahead of its copy, which another opener's sweep then takes.
@@ -3692,9 +3695,9 @@ mod tests {
     }
 
     /// An open refused because its copy had no room names the store's file and keeps the refusal's kind.
-    fn assert_refused_for_room(refused: &Result<(), StoreError>) {
+    fn assert_refused_for_room(refused: &Result<(), StoreError>, kind: std::io::ErrorKind) {
         assert!(
-            matches!(refused, Err(StoreError::Io(error)) if error.kind() == std::io::ErrorKind::StorageFull
+            matches!(refused, Err(StoreError::Io(error)) if error.kind() == kind
                 && error.to_string().contains("store.db needs a copy of")),
             "{refused:?}"
         );
@@ -3713,7 +3716,7 @@ mod tests {
         })));
         let refused = open_sqlite(&d, KV_BASELINE).map(drop);
         AT_EACH_COPY.set(None);
-        assert_refused_for_room(&refused);
+        assert_refused_for_room(&refused, std::io::ErrorKind::StorageFull);
         assert_eq!(copies.get(), 1);
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -3748,9 +3751,76 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// The copy listed first cannot be removed, so a sweep that stops there leaves the other. A family's removal
-    /// reports it, since its callers take the removal's answer for the copies too, and an open whose own copy is
-    /// refused beside it answers with that refusal.
+    /// Rejects a sweep that leaves a copy for the member of the family it holds beside the database (a log, a
+    /// wal-index, a rollback journal) or behind the first copy it removed, and one that takes what it cannot prove
+    /// a copy: a directory that holds a file whose name only starts as the database's, one whose name has no number
+    /// for its process id or for its time, one whose member is no file, and a link to a directory.
+    #[test]
+    fn an_open_removes_each_left_copy_and_no_other_directory_of_the_inspections_name() {
+        let (root, d, path, left) = store_beside_left_copies(2);
+        let name = path.file_name().expect("database file name");
+        let named = |suffix: &str| format!("{}{suffix}", name.to_string_lossy());
+        for (copy, suffix) in [(0, "-wal"), (0, "-shm"), (1, "-journal")] {
+            std::fs::write(left[copy].join(named(suffix)), b"left")
+                .expect("plant a copied sidecar");
+        }
+        let tag = inspection_scratch_tag(name);
+        let scratch = |rest: &str| root.join(format!(".inspect-{tag}-{rest}"));
+        let kept = [
+            scratch("3-3").join(named(".bak")),
+            scratch("kept-4").join(name),
+            scratch("4-kept").join(name),
+            scratch("-4").join(name),
+            scratch("5-5").join(name).join("inner"),
+        ];
+        for file in &kept {
+            std::fs::create_dir_all(file.parent().expect("a directory"))
+                .expect("plant a directory");
+            std::fs::write(file, b"keep").expect("plant what it holds");
+        }
+        #[cfg(unix)]
+        let kept = {
+            let link = scratch("6-6");
+            std::os::unix::fs::symlink(scratch("kept-4"), &link).expect("plant a link");
+            kept.into_iter()
+                .chain([link.join(name)])
+                .collect::<Vec<_>>()
+        };
+
+        drop(open_sqlite(&d, KV_BASELINE).expect("the store opens"));
+        let standing: Vec<_> = left.iter().filter(|copy| copy.exists()).collect();
+        assert!(standing.is_empty(), "left copies stand: {standing:?}");
+        let taken: Vec<_> = kept.iter().filter(|file| !file.exists()).collect();
+        assert!(
+            taken.is_empty(),
+            "the sweep took what is no copy: {taken:?}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Rejects a sweep behind the store's own open, which an open that fails under its lease never reaches. The
+    /// database file is read-only to its owner here, which the inspection reads and the open refuses.
+    #[cfg(unix)]
+    #[test]
+    fn an_open_that_fails_under_its_lease_has_removed_the_left_copy() {
+        use std::os::unix::fs::PermissionsExt;
+        let (root, d, path, left) = store_beside_left_copies(1);
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o400))
+            .expect("a read-only database file");
+        let outcome = open_sqlite(&d, KV_BASELINE).map(drop);
+        assert!(
+            matches!(&outcome, Err(StoreError::Io(error)) if error.kind() == std::io::ErrorKind::PermissionDenied),
+            "{outcome:?}"
+        );
+        assert!(!left[0].exists(), "the failed open left the copy");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The copy listed first cannot be removed, so a sweep that stops there leaves the other. The first open's own
+    /// copy is refused beside the two, and it opens in the room of the one the sweep removes: a sweep that met a
+    /// copy it cannot remove counts the one it removed. A family's removal reports the copy that stays, since its
+    /// callers take the removal's answer for the copies too, and an open whose own copy is refused beside it answers
+    /// with that refusal and copies the store once: a copy that stays is no room freed.
     #[cfg(unix)]
     #[test]
     fn a_left_copy_that_cannot_be_removed_keeps_neither_the_store_shut_nor_the_others() {
@@ -3765,25 +3835,44 @@ mod tests {
             std::fs::set_permissions(&stuck, std::fs::Permissions::from_mode(bits))
                 .expect("set the copy's mode")
         };
+        let copies = std::rc::Rc::new(std::cell::Cell::new(0));
+        let counted = |most| {
+            let (seen, room) = (std::rc::Rc::clone(&copies), room_for_copies(most));
+            move |copy: &Path| {
+                seen.set(seen.get() + 1);
+                room(copy)
+            }
+        };
+        let log = format!("{}-wal", path.display());
+        std::fs::write(&log, b"").expect("plant a log");
         mode(0o500);
+        AT_EACH_COPY.set(Some(Box::new(counted(2))));
         let opened = open_sqlite(&d, KV_BASELINE).map(drop);
         let standing: Vec<_> = left.iter().filter(|copy| copy.exists()).collect();
-        std::fs::write(format!("{}-wal", path.display()), b"").expect("plant a log");
-        AT_EACH_COPY.set(Some(Box::new(room_for_one_copy)));
+        let first = copies.replace(0);
+        let planted = std::fs::write(&log, b"");
+        AT_EACH_COPY.set(Some(Box::new(counted(1))));
         let refused = open_sqlite(&d, KV_BASELINE).map(drop);
         AT_EACH_COPY.set(None);
         let removal = delete_sqlite_family(&d);
         mode(0o700);
+        planted.expect("plant a log");
         opened.expect("the store opens beside a copy that cannot be removed");
         assert_eq!(standing, [&stuck]);
-        assert_refused_for_room(&refused);
+        assert_refused_for_room(&refused, std::io::ErrorKind::StorageFull);
+        assert_eq!(
+            (first, copies.get()),
+            (2, 1),
+            "the copies each open made of the store"
+        );
         assert!(matches!(removal, Err(StoreError::Io(_))), "{removal:?}");
         let _ = std::fs::remove_dir_all(&root);
     }
 
     /// A disk with room for one copy of the store and not for two: without a sweep behind the refusal, the copy a
     /// killed opener left refuses this open and each later one. Where the copy may be a living opener's, whose shared
-    /// lease stands, it stays and the refusal is the answer.
+    /// lease stands, it stays and the refusal is the answer. The refusal is a quota's here: a sweep behind a full
+    /// disk's error alone leaves the store shut.
     #[test]
     fn a_left_copy_that_takes_the_room_for_another_is_removed_and_the_store_opens() {
         let (root, d, path, left) = store_beside_left_copies(1);
@@ -3793,13 +3882,17 @@ mod tests {
             .expect("lease store")
             .acquire_shared(&lease_key(&d, "store.db").expect("key"))
             .expect("the other opener's shared lease");
-        AT_EACH_COPY.set(Some(Box::new(room_for_one_copy)));
+        let quota = std::io::ErrorKind::QuotaExceeded;
+        let room = room_for_copies(1);
+        AT_EACH_COPY.set(Some(Box::new(move |copy| {
+            room(copy).map_err(|_| quota.into())
+        })));
         let refused = open_sqlite(&d, KV_BASELINE).map(drop);
         let stands = left[0].exists();
         drop(inspecting);
         let outcome = open_sqlite(&d, KV_BASELINE);
         AT_EACH_COPY.set(None);
-        assert_refused_for_room(&refused);
+        assert_refused_for_room(&refused, quota);
         assert!(stands, "the copy stands under the other opener's lease");
         let store = outcome.expect("the store opens in the room the left copy took");
         assert_eq!(
