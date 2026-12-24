@@ -710,3 +710,51 @@ describe("OpenCode native memory capture executor", () => {
         expect(isNativeCaptureProject(first)).toBe(false);
     });
 });
+
+// What the executor tells the daemon when the endpoint of the extraction model is at fault. The records
+// are the ones OpenCode 1.19.6 answered `session.prompt` with against a local peer that ended, delayed or
+// corrupted its answer, read by the outside seat `outside-attack-faults` (h96) of the portable memory
+// interface campaign. The daemon erases a queued statement at a model failure of its ninth dispatch, so
+// a fault of the endpoint reported as `model_failed` costs the user the statement they typed.
+describe("OpenCode native memory capture executor at an endpoint at fault", () => {
+    const reported = async (overrides: Parameters<typeof harness>[0], maxDurationMs = 90000) => {
+        const h = harness(overrides);
+        lastClient = h.client;
+        try {
+            await openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
+                { ...work, maxDurationMs },
+                new AbortController().signal,
+            );
+        } catch (error) {
+            return (error as { code?: string }).code;
+        }
+        return "answered";
+    };
+    const apiError = (statusCode: number, message: string, isRetryable: boolean) => ({
+        name: "APIError",
+        data: { message, statusCode, isRetryable, metadata: { url: "http://127.0.0.1/messages" } },
+    });
+
+    it("reports a refused key as provider_unavailable", async () => {
+        expect(await reported({ error: apiError(401, "invalid x-api-key", false) })).toBe(
+            "provider_unavailable",
+        );
+    });
+
+    // OpenCode records a 400 as not retryable, whatever it says.
+    it("reports a 400 that names an expired credential as provider_unavailable", async () => {
+        const expired = "The security token included in the request is expired";
+        expect(await reported({ error: apiError(400, expired, false) })).toBe(
+            "provider_unavailable",
+        );
+    });
+
+    // OpenCode asks a throttled, overloaded, closed or cut endpoint again by itself and answers the prompt
+    // with nothing while it does, as it answers nothing for a stream that stalls: no answer of the model's
+    // was seen when the executor's own bound ends the call.
+    it("reports a prompt that OpenCode does not answer inside the time limit as provider_unavailable", async () => {
+        expect(await reported({ answerGate: new Promise(() => {}) }, 50)).toBe(
+            "provider_unavailable",
+        );
+    });
+});
