@@ -3874,6 +3874,8 @@ impl<'a> MatchingWalk<'a> {
             if !self.close(tests)? {
                 return Ok(false);
             }
+            // A closed commit leaves none of its payloads with the walk.
+            debug_assert!(self.payloads.is_empty());
             self.current = Some(created);
         }
         Ok(true)
@@ -3900,6 +3902,8 @@ impl<'a> MatchingWalk<'a> {
             let read = row.payload.take().map(|payload| &self.payloads[payload]);
             row.kept = tests.keeps(row, read)?;
         }
+        // The walk held no more of the commit's payloads than its bound.
+        debug_assert!(self.payloads.len() as u64 <= WALK_COPIED_BYTES);
         self.payloads.clear();
         self.listed.append(&mut self.commit);
         Ok(true)

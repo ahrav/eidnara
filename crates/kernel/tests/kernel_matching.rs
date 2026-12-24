@@ -1301,3 +1301,109 @@ fn a_walk_that_gives_way_shares_its_bound_with_the_walk_by_commits_behind_it() {
         assert_eq!(found.cut, Some(written[cut * COMMIT_ROWS].created));
     }
 }
+
+/// A row out of the order of the commits that stands in the newest commit is tested though the walk that gave way
+/// has spent the call's bound: the walk by commits tests its first commit whole, as every walk does, so the call
+/// passes its bound by that row alone and names an older commit as its cut. A row of commit 6 is moved to commit 11,
+/// the newest: the first walk tests the 20 decisions of commits 11 to 7 and gives way at it. Under a bound of 20
+/// decisions, and under one in bytes that those 20 pass, the second walk tests the moved row, 21 in all, and ends
+/// before commit 6, the next with a decision left; the walks that go on behind each cut list each candidate once. A
+/// wrong walk by commits that holds its first commit to what the first walk left of the bound tests nothing and
+/// names the newest commit as its cut, so the walk behind that cut starts where this one did.
+#[test]
+fn a_row_out_of_order_in_the_newest_commit_is_tested_past_a_spent_bound() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, mut written) = store(root.path(), false);
+    let tip = store.tip().unwrap();
+    let newest = written[(COMMITS - 1) * COMMIT_ROWS].created;
+    let sixth = written[6 * COMMIT_ROWS].created;
+    move_a_row(root.path(), &mut written, newest);
+    let (_, handed) = walk(&store, tip, None, None, 20).unwrap();
+    let bytes = handed[..20].iter().map(String::len).sum::<usize>() as u64;
+    let by_decisions = WalkBounds {
+        decisions: 20,
+        ..UNBOUNDED
+    };
+    let by_bytes = WalkBounds {
+        payload_bytes: bytes - 1,
+        ..UNBOUNDED
+    };
+    for bounds in [by_decisions, by_bytes] {
+        let mut listed = Vec::new();
+        let mut after: Option<i64> = None;
+        loop {
+            let position = after.map(|cut| (cut, ""));
+            let (found, handed) = walk_within(&store, tip, position, None, bounds).unwrap();
+            let tested = handed_once(&handed);
+            if after.is_none() {
+                assert!(!found.by_scope, "{bounds:?}");
+                assert_eq!(tested, 21, "the first walk's 20 and the moved row");
+                assert_eq!(found.cut, Some(sixth), "{bounds:?}");
+            }
+            listed.extend(ids(&found));
+            match found.cut {
+                Some(cut) => {
+                    assert!(cut < after.unwrap_or(newest), "the walk makes no progress");
+                    after = Some(cut);
+                }
+                None => break,
+            }
+        }
+        assert_eq!(listed, expected(&written, tip), "{bounds:?}");
+    }
+}
+
+/// A walk of one scope's rows holds at most 32 MiB of one commit's payloads, those it read with their rows, and reads
+/// the rest of that commit's by their rows when it tests them. Either way its test is handed each stored payload
+/// whole and once: here a commit of 8,200 decisions whose payloads, each of 4,094 or 4,095 bytes and so read with its
+/// row, come to more than 32 MiB together. A wrong walk that takes down a place in its buffer for a payload it did
+/// not keep there finds no such place for the last of them, and one that does not ask the bound fails the walk's
+/// assertion that it held no more.
+#[test]
+fn a_commit_of_more_short_payloads_than_a_walk_holds_is_tested_whole() {
+    const DECISIONS: usize = 8_200;
+    let root = tempfile::tempdir().unwrap();
+    let (store, written) = store(root.path(), false);
+    let rationale = |index: usize| {
+        let tail = if index.is_multiple_of(2) {
+            "needle"
+        } else {
+            "nothing"
+        };
+        format!("{} {tail} {index:05}", "x".repeat(4_046))
+    };
+    store
+        .commit(intent("many"), |envelope| {
+            for index in 0..DECISIONS {
+                let object = format!("many-{index:05}");
+                envelope.insert_decision(under_scope_a(&object, "a line", rationale(index)))?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    let stored: Vec<String> = (0..DECISIONS)
+        .map(|index| {
+            let rationale = rationale(index);
+            format!("{{\"summary\":\"a line\",\"rationale\":\"{rationale}\"}}")
+        })
+        .collect();
+    let longest = stored.iter().map(String::len).max();
+    assert_eq!(longest, Some(4_095), "each payload is read with its row");
+    let bytes: usize = stored.iter().map(String::len).sum();
+    assert!(bytes > 32 * 1024 * 1024, "{bytes} bytes");
+    let tip = store.tip().unwrap();
+    let (found, handed) = walk(&store, tip, None, None, usize::MAX).unwrap();
+    assert!(found.by_scope, "one scope is read by its own rows");
+    assert_eq!(handed.len(), DECISIONS + tested_at(&written, tip));
+    // The newest commit is tested first, by its ids, which sort as they were written.
+    let differs = (0..DECISIONS).find(|&index| handed[index] != stored[index]);
+    assert_eq!(
+        differs, None,
+        "the first payload handed otherwise than stored"
+    );
+    let kept: Vec<(i64, String)> = (0..DECISIONS)
+        .step_by(2)
+        .map(|index| (tip, format!("many-{index:05}")))
+        .collect();
+    assert_eq!(ids(&found)[..kept.len()], kept[..]);
+}
