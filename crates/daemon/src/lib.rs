@@ -34744,7 +34744,10 @@ mod tests {
 
     /// A `strace` attached to this process, which takes one at a time. Its drop ends strace with the signal strace detaches and writes its record out on, also behind a failed assertion, and kills it where it has not ended in 5 s. A call that strace delays goes on once strace has detached.
     #[cfg(target_os = "linux")]
-    struct Tracer(std::process::Child);
+    struct Tracer {
+        strace: std::process::Child,
+        _attached: std::sync::MutexGuard<'static, ()>,
+    }
 
     #[cfg(target_os = "linux")]
     impl Tracer {
@@ -34752,15 +34755,19 @@ mod tests {
         fn attach(args: impl IntoIterator<Item = impl AsRef<std::ffi::OsStr>>) -> Self {
             use std::io::BufRead as _;
             use std::process::{Command, Stdio};
+            // A second attach waits until the first `Tracer` drops and ends its `strace` session. If an assertion unwinds through the `Tracer`, cleanup ends the session and poisons `ATTACHED`; the next attach recovers the guard.
+            static ATTACHED: Mutex<()> = Mutex::new(());
+            let attached = ATTACHED.lock().unwrap_or_else(|poison| poison.into_inner());
             let mut strace = Command::new("strace");
             strace.args(["-f", "-e", "trace=readlink,readlinkat", "-p"]);
             strace.arg(std::process::id().to_string()).args(args);
-            let mut strace = Tracer(
-                (strace.stdin(Stdio::null()).stderr(Stdio::piped()))
+            let mut tracer = Tracer {
+                strace: (strace.stdin(Stdio::null()).stderr(Stdio::piped()))
                     .spawn()
                     .expect("this test needs strace on the PATH"),
-            );
-            let said = std::io::BufReader::new(strace.0.stderr.take().unwrap());
+                _attached: attached,
+            };
+            let said = std::io::BufReader::new(tracer.strace.stderr.take().unwrap());
             let (lines, heard) = std::sync::mpsc::channel();
             // The thread reads to the stream's end, so that strace never waits on a reader of its notes.
             std::thread::spawn(move || {
@@ -34779,21 +34786,21 @@ mod tests {
                     ),
                 }
             }
-            strace
+            tracer
         }
     }
 
     #[cfg(target_os = "linux")]
     impl Drop for Tracer {
         fn drop(&mut self) {
-            let id = self.0.id().to_string();
+            let id = self.strace.id().to_string();
             let _ = std::process::Command::new("kill").arg(id).status();
             let deadline = Instant::now() + Duration::from_secs(5);
-            while Instant::now() < deadline && matches!(self.0.try_wait(), Ok(None)) {
+            while Instant::now() < deadline && matches!(self.strace.try_wait(), Ok(None)) {
                 std::thread::sleep(Duration::from_millis(10));
             }
-            let _ = self.0.kill();
-            let _ = self.0.wait();
+            let _ = self.strace.kill();
+            let _ = self.strace.wait();
         }
     }
 
@@ -34816,7 +34823,8 @@ mod tests {
         let thread = std::fs::read_link("/proc/thread-self").unwrap();
         let thread = thread.file_name().unwrap().to_str().unwrap().to_owned();
 
-        let mut follow = vec![Path::new("-o"), &record];
+        // `-xx` makes strace print every byte of a path as `\xNN`, quotes and non-ASCII bytes included.
+        let mut follow = vec![Path::new("-xx"), Path::new("-o"), &record];
         for path in [&link, &resolved, &mark] {
             follow.extend([Path::new("-P"), path]);
         }
@@ -34882,7 +34890,11 @@ mod tests {
             let (id, call) = line.split_once(' ')?;
             (call.trim_start().starts_with("readlink")).then_some((id == thread, call))
         });
-        let read_of = |call: &str, path: &Path| call.split('"').nth(1) == path.to_str();
+        let read_of = |call: &str, path: &Path| {
+            let bytes = path.as_os_str().as_encoded_bytes();
+            let printed: String = bytes.iter().map(|byte| format!("\\x{byte:02x}")).collect();
+            call.split('"').nth(1) == Some(&printed)
+        };
         // The serving thread's reads of each part, and beside them the reads of every other thread.
         let (mut parts, mut elsewhere) = (vec![Vec::new()], vec![Vec::new()]);
         for (own, read) in reads {
@@ -34929,6 +34941,7 @@ mod tests {
     #[test]
     fn a_lookup_held_on_a_second_project_keeps_the_store_from_no_other_caller() {
         use std::sync::mpsc;
+        const HOLD: Duration = Duration::from_secs(30);
         const OWED: Duration = Duration::from_secs(8);
         const TRANSFORM: &str = "a transform's start";
         const BESIDE: [(&str, u16); 3] = [
@@ -34967,16 +34980,19 @@ mod tests {
         on_this_thread(pass(&handler, 9));
         let handler = Arc::new(handler);
 
-        let hold = "inject=readlink,readlinkat:delay_enter=30000000";
+        let delay = HOLD.as_micros();
+        let hold = format!("inject=readlink,readlinkat:delay_enter={delay}");
         let record = dir.path().join("record");
         let (at, out) = (second.to_str().unwrap(), record.to_str().unwrap());
-        let strace = Tracer::attach(["-o", out, "-e", hold, "-P", at]);
+        let strace = Tracer::attach(["-o", out, "-e", &hold, "-P", at]);
+        let asked = Instant::now();
         let held = std::thread::spawn({
             let handler = Arc::clone(&handler);
             move || on_this_thread(note(&handler, 8))
         });
-        let asked = Instant::now();
-        while !std::fs::read_to_string(&record).is_ok_and(|calls| calls.contains(at)) {
+        // `-P` filters by `at`, so the loop can match the syscall name even when strace escapes the path.
+        while !std::fs::read_to_string(&record).is_ok_and(|calls| calls.contains("readlink")) {
+            assert!(!held.is_finished(), "the call ended with no lookup on {at}");
             assert!(asked.elapsed() < OWED, "no lookup reached {at}");
             std::thread::sleep(Duration::from_millis(10));
         }
@@ -34986,20 +35002,25 @@ mod tests {
         for (name, channel) in BESIDE {
             let (handler, answers) = (Arc::clone(&handler), answers.clone());
             std::thread::spawn(move || {
-                if name == TRANSFORM {
-                    on_this_thread(pass(&handler, channel));
-                } else {
-                    assert!(!tool_is_error(on_this_thread(note(&handler, channel))));
-                }
-                let _ = answers.send((name, began.elapsed()));
+                let call = std::panic::AssertUnwindSafe(|| {
+                    if name == TRANSFORM {
+                        on_this_thread(pass(&handler, channel));
+                    } else {
+                        assert!(!tool_is_error(on_this_thread(note(&handler, channel))));
+                    }
+                });
+                let served = std::panic::catch_unwind(call).is_ok();
+                let _ = answers.send((name, served, began.elapsed()));
             });
         }
         let mut waiting = BESIDE.map(|(name, _)| name).to_vec();
         while !waiting.is_empty()
-            && let Ok((name, took)) = answered.recv_timeout(OWED.saturating_sub(began.elapsed()))
+            && let Ok((name, served, took)) =
+                answered.recv_timeout(OWED.saturating_sub(began.elapsed()))
         {
+            assert!(served, "{name} failed in {took:?}");
             println!("{name} answered in {took:?}");
-            waiting.retain(|other| *other != name);
+            waiting.retain(|other| *other != name || took > OWED);
         }
 
         let four = tokio::runtime::Builder::new_multi_thread()
@@ -35018,13 +35039,12 @@ mod tests {
         });
         let calls: Vec<_> = calls.collect();
         each_has_a_thread.wait();
-        std::thread::sleep(Duration::from_millis(200));
         let (ran, task) = mpsc::channel();
         let queued = Instant::now();
         four.spawn(async move { ran.send(queued.elapsed()) });
         let ran = task.recv_timeout(OWED).ok();
         println!("a task behind four note calls on four runtime threads ran: {ran:?}");
-        if !waiting.is_empty() || ran.is_none() {
+        if !waiting.is_empty() || ran.is_none_or(|took| took > OWED) {
             // The drop of a runtime waits for a call that holds one of its threads.
             four.shutdown_background();
             panic!(
@@ -35036,6 +35056,7 @@ mod tests {
             assert!(!tool_is_error(four.block_on(call).unwrap()));
         }
         assert!(!held.is_finished(), "the lookup on {at} ended");
+        assert!(asked.elapsed() < HOLD, "its first link read may have ended");
         drop(strace);
         let refused = (
             "session_unresolved".to_string(),
