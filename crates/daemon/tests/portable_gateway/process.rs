@@ -760,6 +760,10 @@ fn help_exits_0_with_the_usage_in_lines() {
     for (args, reason) in [
         (&["zebra"][..], "unknown command: zebra"),
         (&["status", "--help"], "unexpected argument: --help"),
+        (
+            &["search", "--help"],
+            "search takes status, rebuild, disable, recover --authorization <ref>, or abandon --operator <id> --reason <text>",
+        ),
     ] {
         let refused = format!("eidnara-host: {reason}\n{usage}");
         assert_eq!(ran(args), (2, String::new(), refused), "{args:?}");

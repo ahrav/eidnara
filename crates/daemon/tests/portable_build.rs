@@ -320,8 +320,9 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
         memory,
     };
     let stored = (provider.seed(&put).expect("the memory is seeded")).expect("a put stores a pair");
-    let (code, lines, _) = run_client(&client, &build.data_root(), workspace, "lantern stair");
+    let (code, lines, said) = run_client(&client, &build.data_root(), workspace, "lantern stair");
     assert_eq!(code, 0, "{lines:?}");
+    assert!(said.is_empty(), "{said:?}");
     let [bound, found, read] = lines.as_slice() else {
         panic!("three answers: {lines:?}");
     };
@@ -346,10 +347,11 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
     assert_eq!(said, ["reference_client: the Find named no result"]);
     provider.stop().expect("the daemon stops");
     assert_eq!(build.state(), "stopped");
-    let (code, lines, _) = run_client(&client, &build.data_root(), workspace, "lantern stair");
+    let (code, lines, said) = run_client(&client, &build.data_root(), workspace, "lantern stair");
     assert_eq!(code, 1, "{lines:?}");
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert_eq!(lines[0]["refusal"], "daemon_unreachable", "{lines:?}");
+    assert!(said.is_empty(), "{said:?}");
     let unknown = r#"read -r line; echo '{"request_id":"c1","refusal":"a_word_of_a_later_build"}'; read -r line"#;
     let output = Command::new(&client)
         .args([workspace, "lantern", "sh", "-c", unknown])

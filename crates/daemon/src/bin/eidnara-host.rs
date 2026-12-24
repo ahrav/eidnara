@@ -689,8 +689,8 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
         Ok(written) => written,
         Err(error) => {
             gateway_error(&format!("seeding {error}"));
-            if error
-                == portable_gateway::SeedError::Rejected(portable_gateway::NO_MARKER.to_owned())
+            if let portable_gateway::SeedError::Rejected(word) = &error
+                && word == portable_gateway::NO_MARKER
             {
                 let marker = managed.join(portable_gateway::SEEDING_MARKER);
                 gateway_error(&format!(
@@ -722,9 +722,9 @@ const USAGE: &str = "\
 usage: eidnara-host <command>
 
   serve
-  start [--payload-dir <dir> --payload-manifest-digest <sha256>]
+  start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
   stop
-  restart [--payload-dir <dir> --payload-manifest-digest <sha256>]
+  restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
   status
       (the lifecycle observation; also asks a running daemon's host.status once)
   probe
