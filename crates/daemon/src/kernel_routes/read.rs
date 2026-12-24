@@ -2337,14 +2337,34 @@ mod tests {
     /// A read of a ranked page: which of its two reads it is, and the ids it names.
     type Read = (&'static str, Vec<String>);
 
-    /// The ids a page of `candidates` holds, with its count, at `top` and `room`, and the reads it makes: a decision
-    /// whose id starts with `served` is served, one that starts with `served-best` holds two terms and any other one,
-    /// and `by_id` changes what a read by id answers.
+    /// What a ranked page holds: the ids of its rows with its count, or nothing where it gave way.
+    type Held = Option<(Vec<String>, RankedCount)>;
+
+    /// The ids a page of `candidates` holds, with its count, at `top` and `room`, and the reads it makes, as
+    /// [`ranked_reads`] gives them, where `by_id` changes what a read by id answers and no read fails.
     fn ranked_ids(
         candidates: &[MatchingCandidate],
-        (top, room): (usize, u64),
+        at: (usize, u64),
         by_id: impl Fn(&mut ReadResponse),
-    ) -> (Option<(Vec<String>, RankedCount)>, Vec<Read>) {
+    ) -> (Held, Vec<Read>) {
+        let (ranked, reads) = ranked_reads(candidates, at, |read, _, response| {
+            if read == "by id" {
+                by_id(response);
+            }
+            Ok(())
+        });
+        (ranked.unwrap(), reads)
+    }
+
+    /// The ids a page of `candidates` holds, with its count, at `top` and `room`, or its error, and the reads it makes:
+    /// a decision whose id starts with `served` is served, one that starts with `served-best` holds two terms and any
+    /// other one, and `answer` changes or fails what a read answers, given which of the two it is and how many reads
+    /// stood before it.
+    fn ranked_reads(
+        candidates: &[MatchingCandidate],
+        (top, room): (usize, u64),
+        answer: impl Fn(&str, usize, &mut ReadResponse) -> Result<(), KernelError>,
+    ) -> (Result<Held, KernelError>, Vec<Read>) {
         let matching = Matching {
             top: Some(top),
             room,
@@ -2358,42 +2378,40 @@ mod tests {
             .map(|candidate| (candidate.object_id.clone(), terms(&candidate.object_id)))
             .collect();
         let reads = std::cell::RefCell::new(Vec::new());
-        let serve = |read, ids: &[String]| -> Vec<VisibleRow> {
+        let serve = |read, ids: &[String]| -> Result<ReadResponse, KernelError> {
+            let before = reads.borrow().len();
             reads.borrow_mut().push((read, ids.to_vec()));
             let served = ids.iter().filter(|id| id.starts_with("served"));
-            served
-                .map(|id| {
-                    let mut row = row("decision", "");
-                    row.object.object_id.clone_from(id);
-                    row
-                })
-                .collect()
-        };
-        let visible = |ids: &[String]| {
-            Ok(VisibleAsOf {
-                known_as_of: 1,
-                tip: 1,
-                rows: serve("visible", ids),
-            })
-        };
-        let read = |ids: &[String], _, _| {
+            let rows = served.map(|id| {
+                let mut row = row("decision", "");
+                row.object.object_id.clone_from(id);
+                row
+            });
             let mut response = ReadResponse {
                 known_as_of: 1,
                 tip: 1,
-                rows: serve("by id", ids),
+                rows: rows.collect(),
                 truncated: false,
                 decisions: ids.iter().map(|id| (id.clone(), decision(id))).collect(),
             };
-            by_id(&mut response);
+            answer(read, before, &mut response)?;
             Ok(response)
         };
-        let ranked = ranked_rows(&matching, candidates, &listed, matched, visible, read).unwrap();
-        let ranked = ranked.map(|(rows, count)| {
+        let visible = |ids: &[String]| {
+            serve("visible", ids).map(|response| VisibleAsOf {
+                known_as_of: 1,
+                tip: 1,
+                rows: response.rows,
+            })
+        };
+        let read = |ids: &[String], _, _| serve("by id", ids);
+        let ranked = ranked_rows(&matching, candidates, &listed, matched, visible, read);
+        let ids = |(rows, count): (PageRows, RankedCount)| {
             assert!(rows.iter().all(|(_, decision)| decision.is_some()));
             let ids = rows.into_iter().map(|(row, _)| row.object.object_id);
             (ids.collect(), count)
-        });
-        (ranked, reads.into_inner())
+        };
+        (ranked.map(|ranked| ranked.map(ids)), reads.into_inner())
     }
 
     /// The reads of a ranked page end at their number of decisions or at the byte budget. Of 40 decisions of 500,000
@@ -2401,7 +2419,8 @@ mod tests {
     /// registry texts, and one that reads best first, where a row weighs six times its text, two at a time; of 2,000
     /// light ones the first names 1,024 and the rest, and the second 16, 64 and then 256. Sixteen rows of 500,000
     /// bytes of payload that the page holds leave 0.4 MiB of the budget, and the decisions of 300,000 bytes behind
-    /// them are read three at a time, within 1 MiB, and not one by one.
+    /// them are read three at a time, within 1 MiB, and not one by one. The ids a read holds and does not serve weigh
+    /// too: decisions of 3 MiB of them are read two at a time.
     #[test]
     fn the_reads_of_a_ranked_page_end_at_their_number_or_at_the_byte_budget() {
         let light = [vec![16, 64], vec![256; 7], vec![128]].concat();
@@ -2410,7 +2429,12 @@ mod tests {
             sized("hidden", 40, 300_000, 0),
         ]
         .concat();
+        let mut unserved = sized("hidden", 4, 0, 0);
+        for candidate in &mut unserved {
+            candidate.unserved_bytes = 3 << 20;
+        }
         for (candidates, top, room, read, sizes, count) in [
+            (unserved, 1, 4, "by id", vec![2, 2], RankedCount::AtMost(4)),
             (
                 sized("hidden", 40, 0, 500_000),
                 1,
@@ -2460,24 +2484,111 @@ mod tests {
         }
     }
 
-    /// A page that counts names no decision whose text alone passes the byte budget to the serving view: it gives way.
+    /// A page that counts names no decision to the serving view whose text and unserved ids together pass the byte
+    /// budget: it gives way. One whose payload alone passes it is named, since that view reads no payload.
     #[test]
     fn a_page_that_counts_gives_way_ahead_of_a_text_past_the_byte_budget() {
         let budget = MAX_READ_ROW_BYTES as u64;
-        for (text_bytes, unserved_bytes, statements) in
-            [(budget, 0, 2), (budget, 1, 1), (0, budget + 1, 1)]
-        {
-            let mut later = sized("later", 1, 0, text_bytes);
+        for (payload_bytes, text_bytes, unserved_bytes, statements) in [
+            (0, budget, 0, 2),
+            (budget + 1, 0, 0, 2),
+            (0, budget, 1, 1),
+            (0, 0, budget + 1, 1),
+        ] {
+            let mut later = sized("later", 1, payload_bytes, text_bytes);
             later[0].unserved_bytes = unserved_bytes;
             let candidates = [sized("hidden", 16, 0, 500_000), later].concat();
             let (ranked, reads) = ranked_ids(&candidates, (1, 0), |_| {});
-            assert_eq!(
-                ranked.is_none(),
-                statements == 1,
-                "{text_bytes}, {unserved_bytes}"
-            );
-            assert_eq!(reads.len(), statements, "{text_bytes}, {unserved_bytes}");
+            let case = format!("{payload_bytes}, {text_bytes}, {unserved_bytes}");
+            assert_eq!(ranked.is_none(), statements == 1, "{case}");
+            assert_eq!(reads.len(), statements, "{case}");
             assert_eq!(reads[0].1.len(), 16);
+        }
+    }
+
+    /// A candidate whose registry row names another commit than its decision, an older or a newer, makes the page give
+    /// way ahead of its reads and is no error, also where the surface hides it; one with no registry row ranks.
+    #[test]
+    fn a_ranked_page_gives_way_for_a_candidate_of_two_commits_and_not_for_one_of_no_registry_row() {
+        let mut candidates = [sized("hidden", 1, 40, 100), sized("served", 4, 40, 100)].concat();
+        for (named, ranks) in [(None, true), (Some(0), false), (Some(2), false)] {
+            candidates[0].registry_commit_seq = named;
+            for room in [0, 5] {
+                let (ranked, reads) = ranked_ids(&candidates, (2, room), |_| {});
+                let answered = (ranked.is_some(), !reads.is_empty());
+                assert_eq!(answered, (ranks, ranks), "{named:?}, {room}");
+            }
+        }
+    }
+
+    /// A row served at another commit than its decision's fails the page where the walk read the same commit twice: at
+    /// the count, for a row that ranks behind `top` and is not read, and at the read by id, for the row it holds.
+    #[test]
+    fn a_row_counted_or_read_at_another_commit_than_its_decisions_fails_the_ranked_page() {
+        let candidates = [
+            sized("served", 1, 40, 100),
+            sized("served-best", 1, 40, 100),
+        ]
+        .concat();
+        for (moved, at, made) in [
+            ("served-0000", "visible", 1),
+            ("served-best-0000", "by id", 2),
+        ] {
+            let (ranked, reads) = ranked_reads(&candidates, (1, 0), |read, _, response| {
+                for row in &mut response.rows {
+                    if read == at && row.object.object_id == moved {
+                        row.object.created_commit_seq = 2;
+                    }
+                }
+                Ok(())
+            });
+            assert_eq!(ranked, Err(KernelError::CorruptCanonicalRow), "{at}");
+            assert_eq!(reads.len(), made, "{at}");
+        }
+    }
+
+    /// A read that fails ends the page with its error and no further read: the second statement of a count that has
+    /// counted a row, and the second read best first. A page that gave way there would start the page asked without
+    /// `top` for a request whose budget is spent. The reads are stand-ins, so this says nothing of the budget they
+    /// run under.
+    #[test]
+    fn a_ranked_page_ends_with_the_error_of_a_later_read() {
+        let candidates = [sized("served", 1, 40, 100), sized("hidden", 2_048, 40, 100)].concat();
+        for (room, named) in [(0, "visible"), (2_049, "by id")] {
+            let (ranked, reads) =
+                ranked_reads(&candidates, (1, room), |_, before, _| match before {
+                    0 => Ok(()),
+                    _ => Err(KernelError::Deadline),
+                });
+            assert_eq!(ranked, Err(KernelError::Deadline), "{named}");
+            let made: Vec<_> = reads.iter().map(|(read, _)| *read).collect();
+            assert_eq!(made, [named; 2]);
+        }
+    }
+
+    /// A row's [`weight`] is no less than what the body writes for it with a separator: for texts of one byte, where
+    /// the names and numbers of its members decide, and for texts of 4,096 control bytes, each written as six, the
+    /// object id twice. The stored sizes are those the kernel's walk sums: the payload, and the kind, the scope and the
+    /// registry's id, kind, domain, source kind and lineage. A served row holds no `superseded_by`.
+    #[test]
+    fn a_rows_weight_is_no_less_than_its_encoding() {
+        for text in ["a".to_owned(), "\u{1}".repeat(4_096)] {
+            let mut row = row(&text, &text);
+            row.object.object_id.clone_from(&text);
+            row.object.source_kind.clone_from(&text);
+            row.object.source_id.clone_from(&text);
+            row.object.source_revision = i64::MIN;
+            row.object.created_commit_seq = i64::MIN;
+            row.scope_id = Some(text.clone());
+            let mut decision = decision(&text);
+            decision.decision_kind.clone_from(&text);
+            let payload = serde_json::to_vec(&decision.payload).unwrap();
+            let mut candidate = sized("", 1, payload.len() as u64, 7 * text.len() as u64).remove(0);
+            candidate.object_id.clone_from(&text);
+            let mut written = Vec::new();
+            write_row(&mut written, &row, Some(&content(&decision)), i64::MIN);
+            let (weight, written) = (weight(&candidate), written.len() as u64 + 1);
+            assert!(written <= weight, "{written} for {weight}");
         }
     }
 
@@ -2532,13 +2643,13 @@ mod tests {
         for count in [RankedCount::Ranked(3), RankedCount::AtMost(3)] {
             assert!(body(&cut, count).is_err(), "{count:?}");
         }
-        let cut = body(&cut, RankedCount::Ranked(2)).unwrap();
-        assert_eq!(cut["rows"].as_array().unwrap().len(), 1);
-        assert_eq!(
-            cut["next"],
-            json!({"created_commit_seq": 1, "object_id": "a"})
-        );
-        assert!(cut.get("ranked").is_none() && cut["truncated"] == true);
+        for count in [RankedCount::Ranked(2), RankedCount::AtMost(2)] {
+            let cut = body(&cut, count).unwrap();
+            assert_eq!(cut["rows"].as_array().unwrap().len(), 1);
+            let next = json!({"created_commit_seq": 1, "object_id": "a"});
+            assert_eq!((&cut["next"], &cut["truncated"]), (&next, &json!(true)));
+            assert!(cut.get("ranked").is_none() && cut.get("ranked_at_most").is_none());
+        }
         let whole = body(&page(10), RankedCount::Ranked(3)).unwrap();
         assert_eq!(
             (&whole["ranked"], &whole["truncated"]),
