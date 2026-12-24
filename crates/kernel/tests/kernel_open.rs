@@ -869,6 +869,24 @@ fn a_handle_that_lost_the_fence_cannot_lower_its_successors_record() {
     assert_eq!(record, record_bytes([3, 2]), "as the successor left it");
 }
 
+/// `AUTOINCREMENT` gives no negative key and the schema refuses none. A store that holds one alone opens as one of no
+/// commit does, with no record and beside the record that open made.
+#[test]
+fn a_store_whose_only_commit_has_a_negative_key_opens_again_beside_the_record_it_was_given() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(KernelStore::open(dir.path()).unwrap());
+    fs::remove_file(record_path(dir.path())).unwrap();
+    Connection::open(core_path(dir.path()))
+        .unwrap()
+        .execute_batch("INSERT INTO commit_log VALUES(-3,'t',1,'p','k','d',0,'a','c')")
+        .unwrap();
+    for record in ["none", "its own"] {
+        let opened = KernelStore::open(dir.path()).map(drop);
+        assert_eq!(opened, Ok(()), "beside {record}");
+        assert_eq!(recorded(dir.path()), 0);
+    }
+}
+
 /// A restore puts the record of the family it installs in place of the displaced one's: behind a restore of an older
 /// backup the store opens again and its later commits are guarded, and a restore that ends between the displacement
 /// and the installation is rolled back to the displaced family with that family's record.

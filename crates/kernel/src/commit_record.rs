@@ -66,6 +66,8 @@ impl CommitRecord {
     /// refuses the store below it. A root with none gets one at `highest`. The store is compared with the file that
     /// this handle keeps, and one that appears behind the first look is never replaced.
     pub(crate) fn open(root: &File, highest: i64) -> Result<Self, KernelError> {
+        // A store whose keys are all negative counts as one of no commit, since no slot holds such a position.
+        let highest = highest.max(0);
         if Self::position(root)?.is_none() {
             publish(root, highest).map_err(|_| KernelError::Io)?;
         }

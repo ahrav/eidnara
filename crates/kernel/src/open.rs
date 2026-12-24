@@ -372,7 +372,7 @@ impl KernelStore {
             )?,
             HeaderState::Kernel => match classify_existing_family(&db_path)? {
                 OpenIdentity::Exact { highest_commit } => {
-                    if recorded? > Some(highest_commit) {
+                    if recorded? > Some(highest_commit.max(0)) {
                         // Ahead of the writer, whose close would move what is left of a damaged log into the store.
                         return Err(KernelError::Inconclusive);
                     }
@@ -1054,7 +1054,7 @@ pub fn store_refused_by_its_record(root: &Path) -> Option<[PathBuf; 2]> {
     };
     let refused = recorded.map_or_else(
         |error| error == KernelError::Inconclusive,
-        |position| position > Some(highest_commit),
+        |position| position > Some(highest_commit.max(0)),
     );
     refused.then(|| [store, root.join(COMMIT_RECORD_NAME)])
 }
