@@ -19241,7 +19241,8 @@ pub fn managed_store_descriptor(data_dir: &Path) -> Result<StorageDescriptor, &'
 /// # Errors
 ///
 /// Returns a stable message when `data_dir` is relative, too long for a data root or not UTF-8, when the directory
-/// cannot be made or is not this user's alone, or when SQLite does not take it.
+/// cannot be made, is another user's, can be written by others or lies behind a link or an unsafe ancestor, or when
+/// SQLite does not take it. A directory of this user's that others can only read is closed to them.
 pub fn name_sqlite_temporary_directory(data_dir: &Path) -> Result<(), &'static str> {
     let path = host_runtime::managed_dir_path(Some(data_dir))
         .map_err(|_| "managed directory path failed")?
