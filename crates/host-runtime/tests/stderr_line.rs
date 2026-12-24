@@ -1,5 +1,5 @@
 //! A report's caller, and what the writer keeps, beside a standard error whose reader has stopped reading, and what
-//! the writer does behind a report that standard error refused.
+//! the writer does behind a report that standard error refused, and behind one that met no new thread to write it.
 
 #![cfg(unix)]
 #![forbid(unsafe_code)]
@@ -188,6 +188,83 @@ fn child_reports_behind_a_refused_report() {
     }
     host_runtime::reportln!("{}", "r".repeat(REFUSED));
     host_runtime::reportln!("{}", "t".repeat(TAKEN));
+    // A report that is queued when its process ends is lost, so the parent ends this process once it has read.
+    let _ = std::io::stdin().read(&mut [0]);
+}
+
+#[cfg(target_os = "linux")]
+const BEHIND: &str = "the report behind the moment";
+
+#[cfg(target_os = "linux")]
+const UNBOUND: &str = "the lowered limit refused no thread, so this run shows nothing";
+
+/// The child's first report falls in a moment in which the system gives it no new thread, so its writer does not
+/// start, and that report is lost. The next one, behind the moment, arrives alone. Where the outcome of the first
+/// start is kept, nothing arrives; where the first report waits for a writer, it arrives too.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_report_behind_one_that_met_no_new_thread_arrives() {
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "child_reports_inside_and_behind_a_moment_with_no_new_thread",
+        ])
+        .args(["--ignored", "--nocapture"])
+        .env(CHILD, "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let reports = BufReader::new(child.stderr.take().unwrap());
+    let (sender, arrived) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut seen = Vec::new();
+        for line in reports.lines().map_while(Result::ok) {
+            let end = line == END;
+            seen.push(line);
+            if end {
+                break;
+            }
+        }
+        sender.send(seen)
+    });
+    let arrived = arrived.recv_timeout(WAIT);
+    let _ = child.kill();
+    let _ = child.wait();
+
+    let reports = arrived.expect("the report behind the moment with no new thread did not arrive");
+    if reports == [UNBOUND] {
+        assert!(std::env::var_os("CI").is_none(), "{UNBOUND}");
+        eprintln!("{UNBOUND}");
+        return;
+    }
+    assert_eq!(reports, [BEHIND, END]);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "a child role that its parent test starts"]
+fn child_reports_inside_and_behind_a_moment_with_no_new_thread() {
+    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+    if std::env::var_os(CHILD).is_none() {
+        return;
+    }
+    let whole = getrlimit(Resource::Nproc);
+    let short = Rlimit {
+        current: Some(1),
+        maximum: whole.maximum,
+    };
+    setrlimit(Resource::Nproc, short).unwrap();
+    if std::thread::Builder::new().spawn(|| {}).is_ok() {
+        // The limit does not bind root or a process that holds CAP_SYS_RESOURCE or CAP_SYS_ADMIN.
+        eprintln!("{UNBOUND}");
+        return;
+    }
+    host_runtime::reportln!("the report inside the moment");
+    setrlimit(Resource::Nproc, whole).unwrap();
+    host_runtime::reportln!("{BEHIND}");
+    host_runtime::reportln!("{END}");
     // A report that is queued when its process ends is lost, so the parent ends this process once it has read.
     let _ = std::io::stdin().read(&mut [0]);
 }

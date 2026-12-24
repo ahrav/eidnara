@@ -2,13 +2,19 @@
 //! JSON value, and every other line is refused with `malformed_request`, nothing clamped.
 
 use portable_contract::{
-    BindRequest, Candidate, FindRequest, Malformed, Operation, ReadRequest, Request, decode_request,
+    BindRequest, Candidate, FindRequest, Malformed, Operation, ReadRequest, Request,
+    decode_request, decode_request_or_fault, request_fault,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 
+/// The request `line` decodes to; a line that decodes has no fault.
 fn decoded(line: &str) -> Request {
     let request = decode_request(line.as_bytes())
         .unwrap_or_else(|refusal| panic!("{line} is refused: {refusal:?}"));
+    assert_eq!(request_fault(line.as_bytes()), None, "{line}");
+    let fed = format!("{line}\n");
+    assert_eq!(request_fault(fed.as_bytes()), None, "{line}");
+    assert_eq!(decode_request_or_fault(fed.as_bytes()), Ok(request.clone()));
     let encoded = serde_json::to_string(&request).unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(&encoded).unwrap(),
@@ -18,7 +24,16 @@ fn decoded(line: &str) -> Request {
     request
 }
 
+/// The refusal of `line`; a line that is refused has a fault.
 fn refused(line: &str) -> Malformed {
+    let fault = request_fault(line.as_bytes());
+    assert!(fault.is_some(), "{line}");
+    // The decode that answers both gives the same two.
+    let both = decode_request_or_fault(line.as_bytes()).expect_err(line);
+    assert_eq!(
+        (decode_request(line.as_bytes()), fault),
+        (Err(both.0), Some(both.1))
+    );
     match decode_request(line.as_bytes()) {
         Ok(request) => panic!("{line} decodes: {request:?}"),
         Err(refusal) => refusal,
@@ -841,4 +856,288 @@ fn a_bounded_list_ends_its_decode_at_the_first_entry_past_its_limit() {
         }
         assert_eq!(small_bytes, large_bytes, "the entry past {limit} was built");
     }
+}
+
+/// Asserts that `line` is refused with the fault `what` at `member`, as a log writes it.
+fn faults(line: &str, what: &str, member: Option<&str>) {
+    refused(line);
+    let mut expected = json!({"what": what});
+    if let Some(member) = member {
+        expected["member"] = json!(member);
+    }
+    let fault = serde_json::to_value(request_fault(line.as_bytes())).unwrap();
+    assert_eq!(fault, expected, "{line}");
+}
+
+/// A member of a request's table: its name, a value within its bounds, one of its type outside them, and whether it
+/// is required.
+type Member = (&'static str, &'static str, String, bool);
+
+/// Each request's members as its table of the contract document lists them.
+fn tables() -> [(&'static str, Vec<Member>); 3] {
+    let member = |name, good, bad: &str, required| (name, good, bad.to_owned(), required);
+    let long_query = format!("\"{}\"", "q".repeat(4097));
+    let bind = vec![
+        member("request_id", r#""r-1""#, r#""""#, true),
+        member("versions", "[1]", "[0]", true),
+        member("workspace", r#""ws""#, r#""""#, true),
+        member("principal", r#""p""#, r#""""#, true),
+        member("host_session", r#""s""#, r#""""#, true),
+        member("sources", r#"["memory"]"#, "[]", true),
+        member("operations", r#"["find"]"#, r#"["Find"]"#, true),
+        member("directory", r#""/srv/app""#, r#""srv/app""#, false),
+        member("existing_project", "true", "", false),
+    ];
+    let find = vec![
+        member("request_id", r#""r-1""#, r#""""#, true),
+        member("handle", r#""h""#, r#""""#, true),
+        member("query", r#""tabs""#, &long_query, true),
+        member("sources", r#"["memory"]"#, "[]", true),
+        member("limit", "5", "-1", true),
+        member("deadline_ms", "500", "4294967296", true),
+        member(
+            "candidates",
+            "[]",
+            r#"[{"source":"other","key":"k","revision":1,"fields":[]}]"#,
+            false,
+        ),
+    ];
+    let read = vec![
+        member("request_id", r#""r-1""#, r#""""#, true),
+        member("handle", r#""h""#, r#""""#, true),
+        member("source", r#""memory""#, r#""Memory""#, true),
+        member("key", r#""k""#, r#""""#, true),
+        member("revision", "4", "9007199254740992", true),
+        member("deadline_ms", "500", "0", true),
+    ];
+    [("bind", bind), ("find", find), ("read", read)]
+}
+
+/// Each member of each request, at its place in a whole line, taken out, written twice, given a value of another type
+/// and given one out of its range, names that rule and that member; a member no table lists, put at each place, is
+/// counted and not named. A decoder that names a fixed member, the one ahead of the fault or the one behind it fails.
+#[test]
+fn each_member_at_fault_is_named_with_the_rule_it_broke() {
+    let past_every_type = "9".repeat(400);
+    for (operation, table) in tables() {
+        let line = |members: &[(&str, &str)]| {
+            let members = members
+                .iter()
+                .map(|(name, value)| format!("\"{name}\": {value}"));
+            let members = members.collect::<Vec<_>>().join(" , ");
+            format!(r#" {{"{operation}" : {{ {members} }} }}"#)
+        };
+        let whole: Vec<(&str, &str)> = table
+            .iter()
+            .map(|(name, good, ..)| (*name, *good))
+            .collect();
+        decoded(&line(&whole));
+        for (at, (name, good, bad, required)) in table.iter().enumerate() {
+            let with = |value| {
+                let mut members = whole.clone();
+                members[at].1 = value;
+                line(&members)
+            };
+            let joined = |member| {
+                let mut members = whole.clone();
+                members.insert(at, member);
+                line(&members)
+            };
+            let mut without = whole.clone();
+            without.remove(at);
+            let without = line(&without);
+            if *required {
+                faults(&without, "missing_member", Some(name));
+            } else if *name == "directory" {
+                // The statement that is left needs a directory.
+                faults(&without, "out_of_range", Some("existing_project"));
+            } else {
+                decoded(&without);
+            }
+            // The second one stands at the end, behind the table's last member.
+            let mut twice = whole.clone();
+            twice.push((*name, *good));
+            faults(&line(&twice), "repeated_member", Some(name));
+            for value in ["null", r#"{"a":[1]}"#, "1.5", "1e999", &past_every_type] {
+                faults(&with(value), "wrong_type", Some(name));
+            }
+            if !bad.is_empty() {
+                faults(&with(bad), "out_of_range", Some(name));
+            }
+            faults(&joined(("no_member_of_any", "1")), "unknown_member", None);
+            // The decode's error quotes the name, which is longer than what is read of the error.
+            faults(&joined((&"é".repeat(64), "1")), "unknown_member", None);
+        }
+    }
+}
+
+/// JSON of another outer form than a request is `no_operation`, also where the derived decode reads it, and text that
+/// is no JSON is `not_json`; the typed decode gives most of both one class of error.
+#[test]
+fn a_line_of_another_outer_form_is_told_from_one_that_is_no_json() {
+    let read = &READ[1..READ.len() - 1];
+    for line in [
+        "[]".to_owned(),
+        "{}".to_owned(),
+        "5".to_owned(),
+        r#""bind""#.to_owned(),
+        r#"{"bind":5}"#.to_owned(),
+        r#"{"find":[5]}"#.to_owned(),
+        r#"{"read":["r-1","h","memory","k",4,500]}"#.to_owned(),
+        r#"{"write":{"request_id":"r-1"}}"#.to_owned(),
+        format!("{{{read},{read}}}"),
+        format!(r#"{{{read},"find":{{}}}}"#),
+        // The first operation is at fault, and the second is whole or names members of its own.
+        format!(r#"{{"find":null,{read}}}"#),
+        format!(r#"{{{read},"find":{{"query":"q"}}}}"#),
+        r#"{"find":1e999}"#.to_owned(),
+        r#"{"read":["r-1","h","memory","k",4,500,6]}"#.to_owned(),
+        // A request written as a list is no operation's object, also where a value of it is out of its range.
+        r#"{"read":["r-1","h","memory","",4,500]}"#.to_owned(),
+    ] {
+        faults(&line, "no_operation", None);
+    }
+    for line in [
+        String::new(),
+        format!("{READ} x"),
+        READ[..READ.len() - 1].to_owned(),
+        r#"{"read":{"request_id":"\ud800"}}"#.to_owned(),
+        r#"{"read":{"request_id":"\udc00"}}"#.to_owned(),
+        r#"{"read":{"request_id":"\ud800\u0041"}}"#.to_owned(),
+    ] {
+        faults(&line, "not_json", None);
+    }
+    for unread in [b"{\"find\":\xff}".as_slice(), b"{}\n{}"] {
+        let fault = serde_json::to_value(request_fault(unread)).unwrap();
+        assert_eq!(fault, json!({"what": "unread"}));
+    }
+}
+
+/// A fault inside an entry names the list where a value is at fault, and no member where the entry lacks, repeats or
+/// adds one: `key` is a member of a candidate, and named alone it would read as the Find's own.
+#[test]
+fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
+    let candidates = |entry: &str| {
+        find(&format!(
+            r#""query":"q","sources":["memory"],"candidates":[{entry}],"limit":5,"deadline_ms":500"#
+        ))
+    };
+    let versions = BIND.replace("[1,2]", "[1,4294967296]");
+    faults(&versions, "out_of_range", Some("versions"));
+    let sources = BIND.replace(r#"["memory"]"#, r#"["memory",7]"#);
+    faults(&sources, "wrong_type", Some("sources"));
+    // What stands behind the value at fault is not read, also where it is no JSON.
+    let broken = BIND.replace(r#"["memory"]"#, r#"["memory",7 x]"#);
+    faults(&broken, "wrong_type", Some("sources"));
+    let past = BIND.replace("[1,2]", &format!("{:?}", (1..=17).collect::<Vec<_>>()));
+    faults(&past, "out_of_range", Some("versions"));
+    for (entry, what, member) in [
+        (
+            r#"{"source":"memory","key":7,"revision":1,"fields":[]}"#,
+            "wrong_type",
+            Some("candidates"),
+        ),
+        (r#"["memory","k",1,[]]"#, "wrong_type", Some("candidates")),
+        (r#"["memory","k",1,[],5]"#, "wrong_type", Some("candidates")),
+        (
+            r#"{"source":"memory","key":"","revision":1,"fields":[]}"#,
+            "out_of_range",
+            Some("candidates"),
+        ),
+        (
+            r#"{"source":"memory","revision":1,"fields":[]}"#,
+            "missing_member",
+            None,
+        ),
+        (
+            r#"{"source":"memory","key":"k","key":"k","revision":1,"fields":[]}"#,
+            "repeated_member",
+            None,
+        ),
+        (
+            r#"{"source":"memory","key":"k","revision":1,"fields":[],"handle":"h"}"#,
+            "unknown_member",
+            None,
+        ),
+    ] {
+        faults(&candidates(entry), what, member);
+    }
+}
+
+/// The place of a fault is counted in bytes of the line as it stands: a member behind text of several bytes a
+/// character, and one whose name is written with an escape, are named.
+#[test]
+fn a_member_at_fault_is_named_behind_multi_byte_text_and_an_escaped_name() {
+    faults(
+        &find_with("\"5\"", "500", &"é".repeat(40)),
+        "wrong_type",
+        Some("limit"),
+    );
+    let escaped = find_with("\"5\"", "500", "é").replace("limit", r"lim\u0069t");
+    faults(&escaped, "wrong_type", Some("limit"));
+}
+
+/// Each member of the request types is one a fault can name: a member added to a type and not to the list the fault
+/// takes its names from would be passed over, and the member behind it named.
+#[test]
+fn every_member_of_the_request_types_can_be_named() {
+    let text = || "k".to_owned();
+    let requests = [
+        Request::Bind(BindRequest {
+            request_id: text(),
+            versions: vec![1],
+            workspace: text(),
+            principal: text(),
+            host_session: text(),
+            sources: vec![text()],
+            operations: vec![text()],
+            directory: Some("/".to_owned()),
+            existing_project: true,
+        }),
+        Request::Find(FindRequest {
+            request_id: text(),
+            handle: text(),
+            query: text(),
+            sources: vec![text()],
+            limit: 1,
+            deadline_ms: 1,
+            candidates: Some(Vec::new()),
+        }),
+        Request::Read(ReadRequest {
+            request_id: text(),
+            handle: text(),
+            source: text(),
+            key: text(),
+            revision: 1,
+            deadline_ms: 1,
+        }),
+    ];
+    for request in requests {
+        let whole = serde_json::to_value(&request).unwrap();
+        let (operation, body) = whole.as_object().unwrap().iter().next().unwrap();
+        for member in body.as_object().unwrap().keys() {
+            let mut line = whole.clone();
+            line[operation][member] = Value::Null;
+            faults(&line.to_string(), "wrong_type", Some(member));
+        }
+    }
+}
+
+/// The fault of this one line costs no more memory than its refusal: its decode ends with a data error that quotes a
+/// value at up to six times its length, and a `request_fault` that copied the error's text would allocate those bytes
+/// again. The test bounds no other line. For a syntax error the fault reads the line once more and holds a byte for
+/// each list or object open around its place, which for a line of opened lists alone is more than its refusal costs.
+#[test]
+fn the_fault_of_a_line_whose_error_quotes_a_value_allocates_no_more_than_its_refusal() {
+    let quoted = "\u{7f}".repeat(1 << 20);
+    let line = find_with(&format!("\"{quoted}\""), "500", "q");
+    let (refusal, answer) = allocated(|| decode_request(line.as_bytes()));
+    assert!(answer.is_err());
+    let (fault, named) = allocated(|| request_fault(line.as_bytes()));
+    assert!(named.is_some());
+    assert!(refusal > 6 << 20, "the error quotes the value: {refusal}");
+    assert!(
+        fault <= refusal,
+        "the fault allocated {fault} bytes, the refusal {refusal}"
+    );
 }

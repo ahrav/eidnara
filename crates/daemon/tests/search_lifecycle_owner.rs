@@ -47,10 +47,12 @@ use serde_json::Value;
 use support::embedding_fixtures::{
     Corpus, GENERATION, TestEngine, budget, component, identity, kernel_incarnation_id,
 };
+use support::in_process_host::{lifecycle_state, start_host, watchdog};
 use support::kernel_daemon::KernelDaemon;
 use support::projection_gate::{
     LAG_LIMIT, LIMIT, campaign_json, manifest_json, manifest_json_with, write_records,
 };
+use tokio_util::sync::CancellationToken;
 
 /// The consumer the rebuilt family registers; the corpus fixture already registers `search`.
 const CONSUMER: &str = "search-lifecycle";
@@ -5349,6 +5351,82 @@ async fn the_component_reports_an_owner_that_did_not_drain() {
         .await
         .unwrap();
     assert!(daemon.handler().search_lifecycle().is_none());
+}
+
+/// A host whose maintenance slice outlasts the drain grace its records approve reads `stopping` until the slice has
+/// ended. The owner's shutdown gives up on such a slice, so a host that waits for its tasks alone ends, and reads
+/// `stopped`, while the slice still holds the kernel store.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_host_reads_stopped_only_once_a_slice_held_past_its_drain_grace_has_ended() {
+    use host_runtime::{Client, LifecycleState, RouteTarget, TargetKind, runtime_dir_path};
+    let data = tempfile::tempdir().unwrap();
+    let home = data.path().canonicalize().unwrap();
+    let kernel_root = home.join("eidnara").join("context");
+    drop(KernelStore::open(kernel_root.join("kernel")).unwrap());
+    let identity = identity(&kernel_incarnation_id(&kernel_root));
+    let approve = |limits: &[(&str, u64)]| {
+        let manifest = manifest_json_with(&identity, &ProjectionHook::ALL, limits);
+        write_records(&home, &manifest, &campaign_json(&identity));
+    };
+    approve(&[]);
+    support::flock::open_lifecycle(&home)
+        .record(
+            &support::projection_gate::open_gate(),
+            &rebuild(&kernel_root),
+            now(),
+        )
+        .unwrap();
+    let handler = daemon::Handler::new().with_local_embeddings(lane());
+    let core = handler.core_for_test();
+    let stop = CancellationToken::new();
+    let mut host = start_host(&home, handler, stop.clone()).await;
+    // Maintenance runs for the one project that a route binds.
+    let connection = runtime_dir_path(Some(&home))
+        .unwrap()
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let client = Client::connect(connection).await.unwrap();
+    let project = home.join("project");
+    std::fs::create_dir(&project).unwrap();
+    let target = RouteTarget {
+        module_id: "context".to_owned(),
+        kind: TargetKind::ToolProvider,
+    };
+    let route = daemon::kernel_route_fixtures::route_identity(&project, "test", "held-slice");
+    let _route = client.open_route(target, route).await.unwrap();
+    let maintenance = watchdog(async {
+        loop {
+            let owner = core.search_lifecycle();
+            if let Some(handle) = owner.and_then(|owner| owner.maintenance()) {
+                break handle;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await;
+    let (reached_tx, reached) = std::sync::mpsc::channel();
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let held = std::sync::Mutex::new(held);
+    maintenance.before_pass_for_test(move || {
+        let _ = reached_tx.send(());
+        let _ = held.lock().unwrap().recv_timeout(Duration::from_secs(20));
+    });
+    tokio::task::spawn_blocking(move || reached.recv_timeout(Duration::from_secs(20)))
+        .await
+        .unwrap()
+        .expect("a slice reaches its pause");
+
+    approve(&[("physical_drain_ms", 500)]);
+    stop.cancel();
+    let early = tokio::time::timeout(Duration::from_secs(3), &mut host).await;
+    let beside = lifecycle_state(&home);
+    release.send(()).expect("the slice is still held");
+    assert_eq!(
+        (early.is_ok(), beside),
+        (false, LifecycleState::Stopping),
+        "whether the host ended, and its state, while the slice still ran"
+    );
+    watchdog(host).await.unwrap().expect("the host stops");
+    assert_eq!(lifecycle_state(&home), LifecycleState::Stopped);
 }
 
 /// A grace of nothing still releases an uncontended manager: shutdown takes a free manager at once and only waits, within the grace, for a held one.
