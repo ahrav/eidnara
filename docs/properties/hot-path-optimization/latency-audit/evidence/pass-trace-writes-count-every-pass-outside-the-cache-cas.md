@@ -84,7 +84,7 @@ list six pass-trace tests ([`t-success`][t-success],
 `receive_count` after a rerun, or a trace failure beside a commit.
 
 Add a CAS conflict on the first commit attempt so the retry loop
-(`transform.rs:1940-1979`) reruns `apply_once` and commits once, and assert
+(`transform.rs:1926-1965`) reruns `apply_once` and commits once, and assert
 one breadcrumb, not zero or two. No store seam injects the `pass_trace`
 failure at HEAD: the four `fail_next_*_for_test` seams
 (`memory-store/src/lib.rs:5921-5922`, `:5935`, `:5942`, `:5949`) cover the side
@@ -326,5 +326,5 @@ as well.
 [two-writer-test]: ../../../../../crates/memory-store/src/lib.rs#L17382-L17431
 [fingerprint-test]: ../../../../../crates/memory-store/src/lib.rs#L17211-L17258
 [reassign-test]: ../../../../../crates/memory-store/src/lib.rs#L24917-L24940
-[outcome-test]: ../../../../../crates/daemon/src/lib.rs#L31659-L31700
+[outcome-test]: ../../../../../crates/daemon/src/lib.rs#L31652-L31693
 [receive-fail]: ../../../../../crates/memory-store/src/lib.rs#L9808

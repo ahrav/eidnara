@@ -29,8 +29,8 @@ Clauses and their disposition at HEAD:
   longer exists.
 - "Stops TUI initialization": replaced. The TUI shows the dialog for any
   non-`none` result and returns only on `disable`
-  (`packages/opencode-plugin/src/tui/index.tsx:1110-1116`); at `265df096` it
-  returned on any conflict (`:1055-1058`).
+  (`packages/opencode-plugin/src/tui/index.tsx:1114-1120`); at `265df096` it
+  returned on any conflict (`:1059-1062`).
 - "Compaction repair writes only `false`": replaced. `fixConflicts`
   (`packages/opencode-plugin/src/shared/conflict-fixer.ts:110`) writes each
   patched key's target value (`:120-145`) into the layer
@@ -39,7 +39,7 @@ Clauses and their disposition at HEAD:
   of `false`. At `265df096` the writes were literal `false`
   (`conflict-fixer.ts:146`, `:156`). Doctor's direction follows the patch,
   including `auto = true` under native folds
-  (`packages/cli/src/commands/doctor-opencode.ts:571-574`).
+  (`packages/cli/src/commands/doctor-opencode.ts:583-586`).
 - "The environment flag forces `auto` false in the file-based fallback":
   preserved. `checkCompaction` applies `OPENCODE_DISABLE_AUTOCOMPACT` after
   the layer merge (`packages/opencode-plugin/src/shared/conflict-detector.ts:350-364`,
@@ -107,7 +107,7 @@ flag with the file-based arm and with a supplied resolved configuration.
 
 ### Q: Is the TUI boot branch witnessed?
 
-- Sources examined: `tui/index.tsx:1106-1116`; #899's description.
+- Sources examined: `tui/index.tsx:1110-1120`; #899's description.
 - Findings: No runtime witness; see FA-N07.
 - Missing evidence: A TUI startup harness.
 - Conclusion: unresolved, needs a TUI startup witness.

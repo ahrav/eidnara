@@ -355,8 +355,8 @@ candidate was not committed and has no immutable source revision.
 [host-test]: ../../../../../crates/daemon/tests/serialized_transform_pages.rs#L11
 
 [current-page-check]: ../../../../../crates/daemon/src/lib.rs#L9394-L9416
-[current-parse]: ../../../../../crates/daemon/src/lib.rs#L11898-L11919
-[current-shape]: ../../../../../crates/daemon/src/lib.rs#L12798-L12810
+[current-parse]: ../../../../../crates/daemon/src/lib.rs#L11891-L11912
+[current-shape]: ../../../../../crates/daemon/src/lib.rs#L12791-L12803
 [prior-record]: https://github.com/ahrav/eidnara/blob/90f75bbe5606c4f6b52ffa3bdc4fe52dcce59253/docs/properties/hot-path-optimization/latency-audit/catalog.md#L1024-L1073
 
 [paged]: https://github.com/ahrav/eidnara/blob/913234433ae36a80a6e22c6aac14c7f9aab74386/packages/opencode-plugin/src/hooks/context/module-wire.ts#L635-L640
