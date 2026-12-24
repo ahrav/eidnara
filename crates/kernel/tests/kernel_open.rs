@@ -971,20 +971,40 @@ fn a_store_beside_the_journal_of_a_cut_schema_keeps_its_bytes() {
         fs::write(core_path(root), main).unwrap();
         halve(root);
     };
-    // A file of 1,024-byte pages holds fewer pages of 4,096 bytes by its length than its header counts.
+    // A file of 1,024-byte pages holds fewer pages of 4,096 bytes by its length than its header counts. This one is
+    // whole, and its page 1 has every mark of the part that a cut lets through but the page size: the first change
+    // counter, this build's epoch and count of schema changes, and as many pages as this build's schema takes. Its
+    // one row fills an overflow page of 1,020 bytes for each of those pages but page 1 and the table's own.
     let smaller_pages: Lay = |root| {
-        let id = KERNEL_APPLICATION_ID;
-        let held = "CREATE TABLE held(value BLOB); INSERT INTO held VALUES(zeroblob(8000));";
+        let (id, epoch) = (KERNEL_APPLICATION_ID, DIRECT_FORMAT_EPOCH);
+        let pages = u32::from_be_bytes(first_open_header()[28..32].try_into().unwrap());
+        let held = format!(
+            "CREATE TABLE held(value BLOB); INSERT INTO held VALUES(zeroblob({}));",
+            1020 * (pages - 2)
+        );
         execute(
             root,
-            &format!("PRAGMA page_size=1024; BEGIN; PRAGMA application_id={id}; {held} COMMIT;"),
+            &format!(
+                "PRAGMA page_size=1024; BEGIN; PRAGMA application_id={id}; PRAGMA user_version={epoch}; {held} COMMIT;"
+            ),
         );
         count_the_changes_of_this_builds_schema(root);
         let main = fs::read(core_path(root)).unwrap();
-        assert!(main.len() > 8192 && main[16..18] == [4, 0]);
+        assert!(main[16..18] == [4, 0] && main.len() / 1024 == usize::try_from(pages).unwrap());
+        assert!(reads_as_a_first_opens(&main));
+    };
+    // A whole copy of a store that holds a commit, with page 1 as the part that a cut lets through has it: the first
+    // change counter, this build's epoch and as many pages, and the count of schema changes that a copy has where its
+    // source's schema takes one change fewer than this build's. The file is as long as page 1 says, which alone tells
+    // it from that part.
+    let whole_copy_of_as_many_changes: Lay = |root| {
+        vacuumed(root);
+        count_the_changes_of_this_builds_schema(root);
+        let main = fs::read(core_path(root)).unwrap();
+        assert!(reads_as_a_first_opens(&main) && main[28..32] == pages(&main).to_be_bytes());
     };
     // Each row says whether the file's change counter is the residue's.
-    let cases: [(&str, Lay, bool); 15] = [
+    let cases: [(&str, Lay, bool); 16] = [
         ("a commit", committed, false),
         ("a commit in WAL mode", committed_wal, false),
         ("an opened store", opened, false),
@@ -1004,6 +1024,11 @@ fn a_store_beside_the_journal_of_a_cut_schema_keeps_its_bytes() {
         ),
         ("another epoch, half the pages", half_of_another_epoch, true),
         ("a whole store of smaller pages", smaller_pages, true),
+        (
+            "a whole copy of as many changes",
+            whole_copy_of_as_many_changes,
+            true,
+        ),
     ];
     let mut changed = Vec::new();
     for (name, family, first_change) in cases {
@@ -1020,11 +1045,25 @@ fn a_store_beside_the_journal_of_a_cut_schema_keeps_its_bytes() {
     assert_eq!(changed, Vec::<String>::new());
 }
 
-/// Gives the main file below `root` the count of schema changes that this build's first open leaves.
-fn count_the_changes_of_this_builds_schema(root: &Path) {
+/// The database header of the main file that this build's first open leaves behind its schema.
+fn first_open_header() -> Vec<u8> {
     let dir = tempfile::tempdir().unwrap();
     first_open_schema(dir.path());
-    let schema = fs::read(core_path(dir.path())).unwrap();
+    fs::read(core_path(dir.path())).unwrap()[..100].to_vec()
+}
+
+/// Whether page 1 of `main` holds what the part of this build's first open is known by, beside the first change
+/// counter: the counts of pages and of schema changes, and the format epoch.
+fn reads_as_a_first_opens(main: &[u8]) -> bool {
+    let schema = first_open_header();
+    [28..32, 40..44, 60..64]
+        .into_iter()
+        .all(|field| main[field.clone()] == schema[field])
+}
+
+/// Gives the main file below `root` the count of schema changes that this build's first open leaves.
+fn count_the_changes_of_this_builds_schema(root: &Path) {
+    let schema = first_open_header();
     let mut main = fs::read(core_path(root)).unwrap();
     assert_ne!(main[40..44], schema[40..44]);
     main[40..44].copy_from_slice(&schema[40..44]);
@@ -1105,12 +1144,12 @@ fn a_cut_first_open_beside_another_entry_keeps_its_bytes_and_its_journal() {
 #[test]
 fn a_foreign_database_beside_a_journal_of_no_page_keeps_its_bytes() {
     let foreign: Lay = |root| execute(root, "CREATE TABLE theirs(value TEXT);");
+    // Half of this build's schema under an application id that is not the kernel's: page 1 has every mark of the part
+    // that a cut lets through, and the header alone tells that the file is no kernel store's.
     let foreign_cut: Lay = |root| {
-        execute(root, "CREATE TABLE theirs(value TEXT);");
-        count_the_changes_of_this_builds_schema(root);
-        let main = fs::read(core_path(root)).unwrap();
-        assert!(main.len() > 4096);
-        fs::write(core_path(root), &main[..4096]).unwrap();
+        half_a_schema(root);
+        let main = altered(fs::read(core_path(root)).unwrap(), 68, 0x5a);
+        fs::write(core_path(root), main).unwrap();
     };
     for family in [foreign, foreign_cut] {
         let dir = tempfile::tempdir().unwrap();
