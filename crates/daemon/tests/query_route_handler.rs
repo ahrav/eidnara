@@ -953,3 +953,87 @@ async fn installed_records_alone_register_a_family_the_route_serves() {
     );
     daemon.shutdown().await;
 }
+
+/// An embedding call that returns, but later than the search's budget. Under the production limits a stored memory
+/// is committed and served; then each of three searches meets a native call that takes 5.5 s, half a second more
+/// than the budget of 5 s. The lexical and exact lanes hold the memory within milliseconds, as the search that
+/// meets a busy or a disabled lane shows, so the search answers it with the dense lane reported as it is. Found by
+/// the outside seat `outside-attack-faults` (h96) of the portable memory interface campaign: each such search
+/// waits its whole budget for the call and answers `deadline` with no entry.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_budget() {
+    let daemon = converged_daemon_with(&[("catchup_lag_commits", 1_000)]).await;
+    daemon
+        .handler()
+        .set_query_route_limits(Some(QueryRouteLimits::production()))
+        .unwrap();
+    let created = daemon
+        .commit(
+            "create",
+            vec![json!({"op": "insert_decision", "spec": {
+                "decision_id": "rule-decision",
+                "object_id": "rule",
+                "domain_id": "memory",
+                "decision_kind": "PROJECT_RULES",
+                "payload": {"summary": "Keep the public contract explicit.", "rationale": "because rule"},
+                "source_id": "rule-lineage",
+                "source_revision": 1,
+            }})],
+        )
+        .await;
+    assert_eq!(created["state"]["kind"], "available", "{created}");
+    daemon.handler().resume_claim_sources_for_test();
+    let project = daemon.project().to_owned();
+    let started = Instant::now();
+    loop {
+        let fused = body(
+            daemon
+                .outcome(request(&project, "id:rule explicit contract"))
+                .await,
+        );
+        if fused["kind"] == "fused" && !fused["entries"].as_array().unwrap().is_empty() {
+            break;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
+            "the committed memory never reached the route: {fused}"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+
+    let mut answers = Vec::new();
+    for _ in 0..3 {
+        let gate = daemon.engine().block_calls();
+        let release = {
+            let gate = Arc::clone(&gate);
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(5_500));
+                support::embedding_fixtures::TestEngine::release(&gate);
+            })
+        };
+        let asked = Instant::now();
+        let answer = body(
+            daemon
+                .outcome(request(&project, "id:rule explicit contract"))
+                .await,
+        );
+        answers.push(format!(
+            "{} ms: kind {}, terminal {}, entries {}, dense {}",
+            asked.elapsed().as_millis(),
+            answer["kind"],
+            answer["terminal"],
+            answer["entries"].as_array().map_or(0, Vec::len),
+            answer["lanes"]["dense"]
+        ));
+        release.join().unwrap();
+        // The call has returned; the lane takes the next search.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    daemon.shutdown().await;
+    assert!(
+        answers
+            .iter()
+            .all(|answer| answer.contains("kind \"fused\"") && !answer.contains("entries 0")),
+        "each search answers the stored memory: {answers:#?}"
+    );
+}
