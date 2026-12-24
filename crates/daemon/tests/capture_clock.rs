@@ -21,11 +21,22 @@ const HOUR_MS: i64 = 3_600_000;
 /// second (`capture_retry_delay_ms`), and the longest wait any dispatch asks for is 128 seconds.
 const ASKED_FOR: Duration = Duration::from_secs(8);
 
+/// What the test does to the daemon's clock behind the failed dispatch.
+enum Afterwards {
+    /// Sets it to the host's clock and this many milliseconds.
+    SetTo(i64),
+    /// Holds it at the reading it has.
+    StandsStill,
+}
+
 /// Queues one turn, issues its extraction, and answers that the provider could not be reached, with the
-/// daemon's clock `at_failure_ms` from the host's. Then sets the clock to `afterwards_ms` and asks for the
+/// daemon's clock `at_failure_ms` from the host's. Then does `afterwards` to the clock and asks for the
 /// queue's next work until it is the turn again or [`ASKED_FOR`] has passed. Returns each distinct answer's
 /// state in the order met.
-async fn states_behind_a_failed_dispatch(at_failure_ms: i64, afterwards_ms: i64) -> Vec<String> {
+async fn states_behind_a_failed_dispatch(
+    at_failure_ms: i64,
+    afterwards: Afterwards,
+) -> Vec<String> {
     let root = tempfile::tempdir().expect("fixture state root");
     let config_home = root.path().join("config-home");
     std::fs::create_dir_all(config_home.join("eidnara")).expect("user tier directory");
@@ -67,7 +78,10 @@ async fn states_behind_a_failed_dispatch(at_failure_ms: i64, afterwards_ms: i64)
     .await;
     assert_eq!(failed["state"], "pending", "{failed}");
 
-    clock.step_to(afterwards_ms);
+    match afterwards {
+        Afterwards::SetTo(step_ms) => clock.step_to(step_ms),
+        Afterwards::StandsStill => clock.stand_still_at(at_failure_ms),
+    }
 
     let mut states: Vec<String> = Vec::new();
     let until = Instant::now() + ASKED_FOR;
@@ -92,7 +106,7 @@ async fn states_behind_a_failed_dispatch(at_failure_ms: i64, afterwards_ms: i64)
 /// The control: with a clock that does not move, the turn is offered again inside the eight seconds.
 #[tokio::test]
 async fn a_failed_dispatch_is_offered_again_after_its_backoff() {
-    let states = states_behind_a_failed_dispatch(0, 0).await;
+    let states = states_behind_a_failed_dispatch(0, Afterwards::SetTo(0)).await;
     assert_eq!(
         states.last().map(String::as_str),
         Some("work"),
@@ -107,7 +121,20 @@ async fn a_failed_dispatch_is_offered_again_after_its_backoff() {
 #[tokio::test]
 async fn a_failed_dispatch_is_offered_again_after_its_backoff_where_the_clock_was_set_back_an_hour()
 {
-    let states = states_behind_a_failed_dispatch(HOUR_MS, 0).await;
+    let states = states_behind_a_failed_dispatch(HOUR_MS, Afterwards::SetTo(0)).await;
+    assert_eq!(
+        states.last().map(String::as_str),
+        Some("work"),
+        "the states of `memory.capture.next` over eight seconds behind the failure: {states:?}"
+    );
+}
+
+/// The daemon's wall clock stands still from the failure on, while its monotonic time runs. The failure
+/// stored `retry_at_ms` as the standing reading and one second, which the clock never reaches: the turn
+/// waits for as long as the clock stands.
+#[tokio::test]
+async fn a_failed_dispatch_is_offered_again_after_its_backoff_where_the_clock_stands_still() {
+    let states = states_behind_a_failed_dispatch(0, Afterwards::StandsStill).await;
     assert_eq!(
         states.last().map(String::as_str),
         Some("work"),

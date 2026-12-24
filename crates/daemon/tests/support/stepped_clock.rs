@@ -1,7 +1,8 @@
 //! A wall clock that one child process reads, and that a test steps while the child runs.
 //!
 //! `stepped_clock.c` is built into a shared object that the child preloads. In the child, `CLOCK_REALTIME`
-//! reads the host's clock and the signed count of milliseconds in a file the test holds; the monotonic clocks
+//! reads the host's clock and the signed count of milliseconds in a file the test holds, or stands still at
+//! the reading the test names; the monotonic clocks
 //! pass through. So the child's wall clock steps while its elapsed time keeps its pace, which is what a time
 //! service's correction, a resume or an operator's `date` does to a running daemon. Nothing sets the host's
 //! clock, and the test's own process reads it unchanged.
@@ -49,6 +50,8 @@ impl SteppedClock {
             .write(true)
             .open(&step_path)
             .expect("the file that holds the step");
+        // Two counts: the step, and the reading the clock stands at where it is not zero.
+        step.set_len(16).expect("the file's two counts");
         let clock = Self {
             library,
             step_path,
@@ -70,7 +73,18 @@ impl SteppedClock {
     /// Sets the child's wall clock to the host's and `step_ms`, from its next read.
     pub fn step_to(&self, step_ms: i64) {
         self.step
-            .write_all_at(&step_ms.to_le_bytes(), 0)
+            .write_all_at(&step_ms.to_ne_bytes(), 0)
             .expect("write the step");
+    }
+
+    /// Holds the child's wall clock at the reading it has now, the host's and `step_ms`, from its next read.
+    pub fn stand_still_at(&self, step_ms: i64) {
+        let host = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("the host's clock reads past 1970");
+        let reading = i64::try_from(host.as_millis()).expect("a count of milliseconds") + step_ms;
+        self.step
+            .write_all_at(&reading.to_ne_bytes(), 8)
+            .expect("write the standing reading");
     }
 }

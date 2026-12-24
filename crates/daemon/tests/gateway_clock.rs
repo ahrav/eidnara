@@ -30,6 +30,8 @@ const ONE_CLEANUP_PASS: Duration = Duration::from_secs(40);
 enum Stepped {
     Daemon,
     Gateway,
+    /// Neither steps: both clocks stand still at the reading they have.
+    Both,
 }
 
 /// What a Find and a Read of one session answer, without their request ids.
@@ -109,6 +111,10 @@ async fn differences(who: Stepped, step_ms: i64, wait: Option<Duration>) -> Vec<
     match who {
         Stepped::Daemon => daemon_clock.step_to(step_ms),
         Stepped::Gateway => gateway_clock.step_to(step_ms),
+        Stepped::Both => {
+            daemon_clock.stand_still_at(step_ms);
+            gateway_clock.stand_still_at(step_ms);
+        }
     }
     if let Some(wait) = wait {
         tokio::time::sleep(wait).await;
@@ -183,6 +189,15 @@ async fn a_gateway_whose_clock_is_set_back_an_hour_answers_as_before() {
 async fn a_gateway_whose_clock_steps_a_day_ahead_answers_as_before() {
     assert_eq!(
         differences(Stepped::Gateway, DAY_MS, None).await,
+        Vec::<String>::new()
+    );
+}
+
+/// Both wall clocks stand still from the middle of the session on, while monotonic time runs.
+#[tokio::test]
+async fn a_gateway_and_a_daemon_whose_clocks_stand_still_answer_as_before() {
+    assert_eq!(
+        differences(Stepped::Both, 0, None).await,
         Vec::<String>::new()
     );
 }
