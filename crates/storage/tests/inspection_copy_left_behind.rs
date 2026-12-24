@@ -177,11 +177,31 @@ fn rows_of_an_open_and_a_close(root: &Path) -> i64 {
     rows
 }
 
-fn fresh_root(name: &str) -> PathBuf {
+/// A store's directory of a test, removed with the files the roles write beside it when the test ends, also where
+/// an assertion fails.
+struct Root(PathBuf);
+
+impl std::ops::Deref for Root {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Root {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = std::fs::remove_file(ready_file(&self.0));
+        let _ = std::fs::remove_file(outcome_file(&self.0));
+    }
+}
+
+fn fresh_root(name: &str) -> Root {
     let root =
         std::env::temp_dir().join(format!("storage-inspection-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    root
+    Root(root)
 }
 
 #[test]
@@ -227,8 +247,6 @@ fn an_open_ended_inside_its_inspection_leaves_a_copy_that_no_later_open_removes(
     assert_eq!(rows_of_an_open_and_a_close(&root), ROWS as i64);
 
     let left = beside_the_store(&root);
-    let _ = std::fs::remove_dir_all(&root);
-    let _ = std::fs::remove_file(ready_file(&root));
     assert!(
         left.is_empty(),
         "behind two opens and closes the store's directory still holds the ended opener's copy of the store, \
@@ -243,8 +261,6 @@ fn an_open_that_runs_to_its_end_leaves_nothing_beside_the_store() {
     a_writer_is_killed(&root);
     assert_eq!(rows_of_an_open_and_a_close(&root), ROWS as i64);
     let left = beside_the_store(&root);
-    let _ = std::fs::remove_dir_all(&root);
-    let _ = std::fs::remove_file(ready_file(&root));
     assert!(left.is_empty(), "beside the store: {left:?}");
 }
 
@@ -289,8 +305,5 @@ fn an_open_beside_a_living_inspection_leaves_that_openers_copy() {
     );
     assert_eq!(rows_of_an_open_and_a_close(&root), ROWS as i64);
     let left = beside_the_store(&root);
-    let _ = std::fs::remove_dir_all(&root);
-    let _ = std::fs::remove_file(ready_file(&root));
-    let _ = std::fs::remove_file(outcome_file(&root));
     assert!(left.is_empty(), "beside the store: {left:?}");
 }
