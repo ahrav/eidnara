@@ -1191,6 +1191,9 @@ enum Rule {
     /// A put behind a retirement stored under the retired memory's key, on a provider that serves `memory` alone, as a
     /// build of release 1 does: the cases of the derived source that hold such a put are not served on it.
     ReusesARetiredKey,
+    /// A put stored under the key of an earlier put of the same workspace that equals it in every field, on such a
+    /// provider: one that derives a memory's key from what its put holds.
+    KeysAPutByItsFields,
 }
 
 /// An end of a value's range.
@@ -1240,7 +1243,7 @@ struct Broken {
 impl Broken {
     fn new(rule: Rule) -> Self {
         let inner = match rule {
-            Rule::ReusesARetiredKey => ScriptedProvider::memory_only(),
+            Rule::ReusesARetiredKey | Rule::KeysAPutByItsFields => ScriptedProvider::memory_only(),
             _ => ScriptedProvider::new(),
         };
         Self {
@@ -1321,10 +1324,17 @@ impl Provider for Broken {
         };
         let statement = latest.as_ref().unwrap_or(statement);
         let mut stored = self.inner.seed(statement)?;
-        if let (Rule::ReusesARetiredKey, Statement::Put { .. }, Some(stored), Some(key)) =
-            (self.rule, statement, &mut stored, self.retired.last())
-        {
-            stored.key.clone_from(key);
+        if let (Statement::Put { memory, workspace }, Some(stored)) = (statement, &mut stored) {
+            let earlier = match self.rule {
+                Rule::ReusesARetiredKey => self.retired.last(),
+                Rule::KeysAPutByItsFields => (self.memories.iter())
+                    .find(|(key, put)| *put == memory && self.homes.get(*key) == Some(workspace))
+                    .map(|(key, _)| key),
+                _ => None,
+            };
+            if let Some(key) = earlier {
+                stored.key.clone_from(key);
+            }
         }
         if let Some(Stored { key, revision }) = &stored {
             self.latest.clone_from(&stored);
@@ -1724,6 +1734,12 @@ fn a_provider_that_breaks_a_rule_fails_the_case_file_that_holds_it_at_the_step_t
             14,
             "the provider stored the memory under another memory's key",
         ),
+        (
+            Rule::KeysAPutByItsFields,
+            "read-missing.json",
+            14,
+            "the provider stored the memory under another memory's key",
+        ),
     ];
     for (rule, file, step, words) in held {
         let report = release_run(&mut Broken::new(rule));
@@ -1735,8 +1751,8 @@ fn a_provider_that_breaks_a_rule_fails_the_case_file_that_holds_it_at_the_step_t
             "{rule:?}: {result:?}"
         );
         // No other case file holds a value out of its range, so a provider that clamps passes them all; and none that
-        // a provider of `memory` alone serves holds a put behind a retirement.
-        let of_memory_alone = rule == Rule::ReusesARetiredKey;
+        // a provider of `memory` alone serves holds a put behind a retirement, or a put that equals an earlier one.
+        let of_memory_alone = matches!(rule, Rule::ReusesARetiredKey | Rule::KeysAPutByItsFields);
         if file == "out-of-range.json" || of_memory_alone {
             let others = report.cases.iter().filter(|case| case.name != name);
             assert!(

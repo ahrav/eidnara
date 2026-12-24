@@ -26,6 +26,6 @@
       "excludes": ["gone"],
       "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
     }}},
-    {"put": {"memory": "later", "workspace": "a", "category": "DECISION", "summary": "yankee", "rationale": "a memory put behind the retirement, which takes a key of its own", "writer": "assistant", "lineage": "gone"}}
+    {"put": {"memory": "again", "workspace": "a", "category": "DECISION", "summary": "yankee", "rationale": "a memory that is retired", "writer": "assistant", "lineage": "gone"}}
   ]
 }
