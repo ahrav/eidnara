@@ -1234,6 +1234,42 @@ fn an_orphan_that_holds_what_a_restore_displaced_is_reclaimed_whole_and_kept_wit
     );
 }
 
+/// On Linux a root with the set-group-ID bit hands the bit to each directory made in it, and the sweep takes a directory
+/// of mode 0700 alone. The directory that a plain `mkdir` makes here is the control: it carries the bit and stays.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_restores_directory_is_reclaimed_under_a_root_that_hands_on_its_group_bit() {
+    use std::os::unix::fs::DirBuilderExt as _;
+    let root = private_dir();
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o2700)).unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    let recovery_dir = store.abandon_restore_marker_for_test().unwrap();
+    fs::remove_file(root.path().join("kernel.sqlite.restore")).unwrap();
+    drop(store);
+    let plain = root
+        .path()
+        .join("kernel.sqlite.restore-00000000000000000001");
+    fs::DirBuilder::new().mode(0o700).create(&plain).unwrap();
+    let mode = |directory: &Path| {
+        fs::metadata(directory).map_or("gone".to_owned(), |held| {
+            format!("{:o}", held.permissions().mode() & 0o7777)
+        })
+    };
+    assert_eq!(
+        [mode(root.path()), mode(&recovery_dir), mode(&plain)],
+        ["2700", "700", "2700"],
+        "the root lost its bit, the restore's directory carries it, or a plain one does not"
+    );
+
+    drop(KernelStore::open(root.path()).unwrap());
+
+    assert_eq!(
+        [mode(&recovery_dir), mode(&plain)],
+        ["gone", "2700"],
+        "the restore's directory still stands, or the sweep took one of mode 02700"
+    );
+}
+
 #[test]
 fn an_oversized_or_special_restore_marker_is_refused_before_it_is_read() {
     let root = private_dir();

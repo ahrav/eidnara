@@ -23,6 +23,8 @@ const COPY: (&str, &[u8]) = ("kernel.sqlite", b"a copy of the store");
 /// A foreign entry whose name opens with the store's.
 const NOTE: (&str, &[u8]) = ("kernel.sqlite.note", b"why the copy was taken");
 const LOG: (&str, &[u8]) = ("kernel.sqlite-wal", b"a log");
+const INDEX: (&str, &[u8]) = ("kernel.sqlite-shm", b"an index of the log");
+const JOURNAL: (&str, &[u8]) = ("kernel.sqlite-journal", b"a journal");
 const ROOT_ENV: &str = "EIDNARA_TEST_KERNEL_ORPHAN_SWEEP_ROOT";
 
 /// A root that holds a store no process has open.
@@ -41,7 +43,10 @@ fn beside(root: &Path, number: &str) -> PathBuf {
 }
 
 fn plant_directory(root: &Path, number: &str, entries: &[(&str, &[u8])]) -> PathBuf {
-    let directory = beside(root, number);
+    plant_at(beside(root, number), entries)
+}
+
+fn plant_at(directory: PathBuf, entries: &[(&str, &[u8])]) -> PathBuf {
     fs::create_dir(&directory).unwrap();
     fs::set_permissions(&directory, fs::Permissions::from_mode(0o700)).unwrap();
     for (name, bytes) in entries {
@@ -142,8 +147,11 @@ fn an_empty_directory_of_a_short_number_and_files_of_no_scratch_name_are_kept() 
 
 /// Numbers the sweep does not take. In order: a time in milliseconds, one digit short of the least number it takes; 18
 /// and 19 digits that open with a zero; 21 digits; a time of 19 characters and a name of 20 that opens with a zero,
-/// neither of digits alone; and a time in microseconds, of the 20 digits the store writes but with no zero ahead.
-const REFUSED: [&str; 7] = [
+/// neither of digits alone; a time in microseconds, of the 20 digits the store writes but with no zero ahead; three of
+/// the width of a number it takes, one that ends in a letter, one with a sign ahead and one that ends in a digit of
+/// another script, which has that width in bytes and in characters; and a number it takes with `.tmp` behind it, which
+/// names no scratch file as a directory or with `.tmp` twice.
+const REFUSED: [&str; 11] = [
     "20251224143015123",
     "012345678901234567",
     "0123456789012345678",
@@ -151,6 +159,10 @@ const REFUSED: [&str; 7] = [
     "2025-12-24T14-30-15",
     "00-before-the-update",
     "20251224143015123456",
+    "31205803265317929a",
+    "+31205803265317929",
+    "31205803265317929\u{0663}",
+    "312058032653179295.tmp",
 ];
 
 #[test]
@@ -187,6 +199,43 @@ fn directories_of_numbers_the_sweep_does_not_take_are_kept() {
     );
 }
 
+/// A name the sweep takes opens with the store's name. The entries of the same number with no text ahead are the
+/// control: the sweep takes them.
+#[test]
+fn entries_with_text_ahead_of_the_stores_name_are_kept() {
+    let root = closed_store();
+    let number = "312058032653179290";
+    let ahead = |behind: &str| {
+        let name = format!("copy-of-kernel.sqlite.restore-{number}{behind}");
+        root.path().join(name)
+    };
+    let directory = plant_at(ahead(""), &[COPY]);
+    let file = ahead(".tmp");
+    let leftovers = [
+        plant_directory(root.path(), number, &[COPY]),
+        beside(root.path(), &format!("{number}.tmp")),
+    ];
+    for scratch in [&file, &leftovers[1]] {
+        fs::write(scratch, COPY.1).unwrap();
+    }
+
+    open_again(root.path());
+
+    assert_eq!(
+        contents(&directory),
+        Some(planted(&[COPY])),
+        "the sweep took a directory with text ahead of the store's name"
+    );
+    assert_eq!(
+        fs::read(&file).ok().as_deref(),
+        Some(COPY.1),
+        "the sweep took a file with text ahead of the store's name"
+    );
+    for leftover in &leftovers {
+        assert!(!leftover.exists(), "a leftover still stands: {leftover:?}");
+    }
+}
+
 /// The foreign entry is listed behind a file of the family, so a sweep that removes while it reads fails here.
 #[test]
 fn a_directory_of_an_earlier_builds_width_keeps_a_foreign_entry_and_all_beside_it() {
@@ -217,21 +266,31 @@ fn a_directory_of_an_earlier_builds_width_keeps_a_foreign_entry_and_all_beside_i
     }
 }
 
-/// A subdirectory or a link of a family name keeps the directory whole, the copy beside it too.
+/// A subdirectory, a link or a pipe of a family name keeps the directory whole, the copy beside it too.
 #[test]
 fn directories_with_an_entry_of_a_family_name_that_is_no_file_are_kept() {
+    use std::os::unix::fs::FileTypeExt as _;
     let root = closed_store();
-    let [with_subdirectory, with_link] = ["312058032653179290", "312058032653179291"]
-        .map(|number| plant_directory(root.path(), number, &[COPY]));
+    let [with_subdirectory, with_link, with_pipe] = [
+        "312058032653179290",
+        "312058032653179291",
+        "312058032653179292",
+    ]
+    .map(|number| plant_directory(root.path(), number, &[COPY]));
     fs::create_dir(with_subdirectory.join(LOG.0)).unwrap();
     std::os::unix::fs::symlink(COPY.0, with_link.join(LOG.0)).unwrap();
+    let pipe = std::process::Command::new("mkfifo")
+        .arg(with_pipe.join(LOG.0))
+        .status()
+        .expect("the test needs `mkfifo` on the PATH");
+    assert!(pipe.success());
     let scratch = beside(root.path(), "312058032653179294.tmp");
     fs::write(&scratch, COPY.1).unwrap();
 
     for _ in 0..2 {
         open_again(root.path());
 
-        for directory in [&with_subdirectory, &with_link] {
+        for directory in [&with_subdirectory, &with_link, &with_pipe] {
             assert_eq!(
                 fs::read(directory.join(COPY.0)).ok().as_deref(),
                 Some(COPY.1),
@@ -243,6 +302,8 @@ fn directories_with_an_entry_of_a_family_name_that_is_no_file_are_kept() {
             fs::read_link(with_link.join(LOG.0)).ok().as_deref(),
             Some(Path::new(COPY.0))
         );
+        let pipe = fs::symlink_metadata(with_pipe.join(LOG.0));
+        assert!(pipe.is_ok_and(|held| held.file_type().is_fifo()));
         assert!(!scratch.exists(), "the sweep ended at a directory it kept");
     }
 }
@@ -284,6 +345,8 @@ fn directories_of_a_mode_no_restore_gives_are_kept() {
         "312058032653179291",
         "312058032653179292",
         "312058032653179293",
+        "312058032653179295",
+        "312058032653179296",
     ];
     for number in numbers {
         plant_directory(root.path(), number, &[COPY]);
@@ -291,7 +354,14 @@ fn directories_of_a_mode_no_restore_gives_are_kept() {
     let scratch = beside(root.path(), "312058032653179294.tmp");
     fs::write(&scratch, COPY.1).unwrap();
     let directories = as_listed(root.path(), &numbers);
-    let modes = [(0o755, true), (0o700, false), (0o500, true), (0o1700, true)];
+    let modes = [
+        (0o755, true),
+        (0o700, false),
+        (0o500, true),
+        (0o1700, true),
+        (0o2700, true),
+        (0o4700, true),
+    ];
     let mode_of = |directory: &Path| {
         fs::symlink_metadata(directory).map(|held| held.permissions().mode() & 0o7777)
     };
@@ -417,8 +487,8 @@ fn a_directory_whose_mode_changes_ahead_of_the_sweeps_lock_is_kept() {
 }
 
 /// Control: a leftover of mode 0700 whose number has the 18 or 19 digits of an earlier build is still reclaimed, also
-/// where the kill came before the family was moved in or between two removals, and also behind a directory that the
-/// sweep keeps.
+/// where the kill came before the family was moved in or between two removals, where it holds every name of the
+/// family, and also behind a directory that the sweep keeps.
 #[test]
 fn directories_of_an_earlier_builds_width_that_hold_the_family_alone_are_removed() {
     let root = closed_store();
@@ -427,6 +497,7 @@ fn directories_of_an_earlier_builds_width_that_hold_the_family_alone_are_removed
         "3120580326531792901",
         "312058032653179292",
         "3120580326531792903",
+        "312058032653179295",
     ];
     for number in numbers {
         plant_directory(root.path(), number, &[]);
@@ -434,7 +505,13 @@ fn directories_of_an_earlier_builds_width_that_hold_the_family_alone_are_removed
     let scratch = beside(root.path(), "312058032653179294.tmp");
     fs::write(&scratch, COPY.1).unwrap();
     let directories = as_listed(root.path(), &numbers);
-    let entries: [&[(&str, &[u8])]; 4] = [&[COPY, NOTE], &[COPY], &[LOG], &[]];
+    let entries: [&[(&str, &[u8])]; 5] = [
+        &[COPY, NOTE],
+        &[COPY],
+        &[LOG],
+        &[],
+        &[COPY, LOG, INDEX, JOURNAL],
+    ];
     for (directory, entries) in directories.iter().zip(entries) {
         for (name, bytes) in entries {
             fs::write(directory.join(name), bytes).unwrap();
@@ -443,11 +520,14 @@ fn directories_of_an_earlier_builds_width_that_hold_the_family_alone_are_removed
 
     open_again(root.path());
 
-    for directory in &directories[1..] {
+    for (directory, entries) in directories.iter().zip(entries).skip(1) {
+        let names: Vec<_> = entries.iter().map(|(name, _)| name).collect();
         assert_eq!(
-            fs::symlink_metadata(directory).unwrap_err().kind(),
-            ErrorKind::NotFound,
-            "a leftover still stands: {directory:?}"
+            fs::symlink_metadata(directory)
+                .err()
+                .map(|error| error.kind()),
+            Some(ErrorKind::NotFound),
+            "a leftover that held {names:?} still stands: {directory:?}"
         );
     }
     assert!(
