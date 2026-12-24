@@ -164,8 +164,12 @@ export class WaiterDetachedError extends Error {
      */
     readonly code?: string;
 
-    constructor(readonly cause_kind: "aborted" | "deadline") {
-        super(`managed startup waiter detached: ${cause_kind}`);
+    /** `message` names what the caller waited for where that is no managed startup. */
+    constructor(
+        readonly cause_kind: "aborted" | "deadline",
+        message = `managed startup waiter detached: ${cause_kind}`,
+    ) {
+        super(message);
         this.name = "WaiterDetachedError";
         if (cause_kind === "deadline") {
             this.code = "ETIMEDOUT";

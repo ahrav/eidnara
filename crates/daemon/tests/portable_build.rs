@@ -26,13 +26,13 @@ use std::time::Instant;
 
 use portable_conformance::{
     BuildProvider, CAUTIONED_SOURCE, CaseResult, Caution, Launch, Memory, Needed, Provider,
-    ProviderError, Routes, ScriptedProvider, Sent, Statement, StoreState, ThroughClient,
+    ProviderError, Routes, ScriptedProvider, Sent, Statement, StoreState, Stored, ThroughClient,
     comparison, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, FindAnswer, FindBody,
-    FindRequest, MemoryContent, Operation, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    SourceReport,
+    FindRequest, FindResult, Freshness, MemoryContent, Operation, ReadAnswer, ReadBody,
+    ReadOutcome, ReadRequest, Refusal, SourceReport,
 };
 use serde_json::Value;
 use sha2::Digest as _;
@@ -641,6 +641,112 @@ fn sent<T>(request: T) -> Sent<T> {
         request,
         extra: serde_json::Map::new(),
     }
+}
+
+/// The build finds a term in a summary and in a rationale, in any letter case of either side, and inside a longer
+/// word. The release's cases ask for no one of these results: which words of a query are terms, and whether one
+/// matches inside a word, is a provider's. A build that lowers the text and not the query answers `MIKE` and `Lima`
+/// with no result.
+#[test]
+fn a_term_is_found_in_either_text_field_in_any_letter_case_and_inside_a_word() {
+    let mut steps = vec![
+        put("by-summary", "Lima stands in the summary", "plain words"),
+        put(
+            "by-rationale",
+            "plain words",
+            "Mike stands in the rationale",
+        ),
+        put(
+            "seam",
+            "the summary ends with no",
+            "vember starts the rationale",
+        ),
+        bind_g(),
+    ];
+    for (query, memory) in [
+        ("lima", "by-summary"),
+        ("mike", "by-rationale"),
+        ("MIKE", "by-rationale"),
+        ("Lima", "by-summary"),
+        ("vember", "seam"),
+        ("ember", "seam"),
+    ] {
+        steps.push(serde_json::json!({"find": {"gateway": "g", "query": query, "sources": ["memory"], "limit": 5,
+            "deadline_ms": 5000, "expect": {"count": 1, "includes": [memory]}}}));
+    }
+    let build = Build::new();
+    let report = run(
+        &mut build.provider(),
+        &[one_workspace_case(Value::from(steps))],
+        HOST_REVISION,
+    );
+    assert_eq!(report.cases[0].result, CaseResult::Pass, "{report:?}");
+}
+
+/// A case file cannot send a put's key as a query. The build takes one as any other query and finds no record by it,
+/// where a word of the record's text finds the record.
+#[test]
+fn a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it() {
+    let build = Build::new();
+    let mut provider = build.provider();
+    provider.open(None).expect("the build starts");
+    let workspace = Statement::Workspace {
+        workspace: "ws".to_owned(),
+        directory: None,
+        existing_project: false,
+        resolves: true,
+    };
+    provider.seed(&workspace).expect("the workspace is stated");
+    let put = |provider: &mut BuildProvider, summary: &str| {
+        let put = Statement::Put {
+            workspace: "ws".to_owned(),
+            memory: Memory {
+                content: MemoryContent {
+                    category: "DECISION".to_owned(),
+                    summary: summary.to_owned(),
+                    rationale: String::new(),
+                },
+                writer: "assistant".to_owned(),
+                lineage: "kept".to_owned(),
+            },
+        };
+        (provider.seed(&put).expect("the put is stored")).expect("a put returns its pair")
+    };
+    let stored = put(&mut provider, "plain words");
+    let BindBody::Bound { handle, .. } = provider.bind("g", &sent(bind_ws())).expect("a Bind").body
+    else {
+        panic!("the Bind is refused");
+    };
+    let find = |provider: &mut BuildProvider, request_id: &str, query: &str| {
+        let find = sent(FindRequest {
+            request_id: request_id.to_owned(),
+            handle: handle.clone(),
+            query: query.to_owned(),
+            sources: vec!["memory".to_owned()],
+            limit: 5,
+            deadline_ms: 5000,
+            candidates: None,
+        });
+        let answer = provider.find("g", &find).expect("a Find");
+        assert_eq!(answer.request_id.as_deref(), Some(request_id));
+        let FindBody::Found { results, sources } = answer.body else {
+            panic!("the Find of {query:?} is refused");
+        };
+        let complete = SourceReport {
+            source: "memory".to_owned(),
+            coverage: Coverage::Complete {
+                freshness: Freshness::Current,
+            },
+        };
+        assert_eq!(sources, [complete], "{query:?}");
+        let pair = |found: FindResult| (found.source, found.key, found.revision);
+        results.into_iter().map(pair).collect::<Vec<_>>()
+    };
+    let hit = |stored: &Stored| ("memory".to_owned(), stored.key.clone(), stored.revision);
+    assert_eq!(find(&mut provider, "f-key", &stored.key), []);
+    assert_eq!(find(&mut provider, "f-word", "plain"), [hit(&stored)]);
+    let cites = put(&mut provider, &format!("cites {}", stored.key));
+    assert_eq!(find(&mut provider, "f-cited", &stored.key), [hit(&cites)]);
 }
 
 /// Each case gets a root of its own, so a directory name that two cases of one run map to a project names a

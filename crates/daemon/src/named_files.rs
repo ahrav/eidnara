@@ -550,7 +550,9 @@ impl NamedFileRecord {
         let owner = NamedFiles::owner(&self.project, &self.session);
         let (mut written, mut failed) = (0, 0);
         {
-            let _gate = gate.lock().expect("capture publication mutex");
+            let _gate = gate
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             if files.memo().deletes != self.deletes {
                 return 0;
             }
@@ -735,6 +737,18 @@ impl NamedFiles {
         .unwrap();
     }
 
+    /// Leaves the memo as a holder that panics under it leaves it.
+    #[cfg(test)]
+    pub(crate) fn poison_for_test(&self) {
+        std::thread::scope(|scope| {
+            let holder = scope.spawn(|| {
+                let _held = self.memo.lock();
+                panic!("a holder of the memo panics in this test");
+            });
+            assert!(holder.join().is_err());
+        });
+    }
+
     /// Takes every place `session` has in `project`.
     #[cfg(test)]
     pub(crate) fn fill_session_for_test(&self, project: &ProjectBinding, session: &str) {
@@ -745,9 +759,15 @@ impl NamedFiles {
     }
 
     /// Forgets the paths `session` recorded and advances the deletion count.
-    /// The caller holds the gate the record writes take.
+    /// The caller holds the gate the record writes take. `session.delete` calls
+    /// this ahead of either store's change, which fences earlier passes also
+    /// where the delete is refused, and again once the store has committed.
+    /// Both calls advance past a poisoned memo, which every other user reports.
     pub(crate) fn delete_session(&self, session: &str) {
-        self.memo().delete_session(session);
+        self.memo
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .delete_session(session);
     }
 
     /// The record of what an admitted pass showed: the first
@@ -900,14 +920,15 @@ fn day(at_ms: i64) -> String {
 /// ([`changes::last_changes`]). The read holds the newest
 /// records under the read's row and byte bounds, counts the rows this
 /// recorder wrote, and looks for the files of the first [`MAX_CHECKED`]
-/// paths.
+/// paths. It also returns the paths that pass those checks after the first
+/// [`MAX_DELIVERED`] lines.
 pub(crate) fn delivered(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
     session: &str,
     tip: i64,
     wait: &changes::PassWait,
-) -> Result<(Vec<CanonicalMemory>, bool), kernel::KernelError> {
+) -> Result<(Vec<CanonicalMemory>, Vec<String>, bool), kernel::KernelError> {
     #[derive(serde::Deserialize)]
     struct Use {
         session: String,
@@ -958,7 +979,7 @@ pub(crate) fn delivered(
         file.sessions.insert(used.session);
     }
     if files.is_empty() {
-        return Ok((Vec::new(), read.truncated));
+        return Ok((Vec::new(), Vec::new(), read.truncated));
     }
     let mut ordered: Vec<(&str, File)> = files.into_iter().collect();
     ordered.sort_by(|(left_path, left), (right_path, right)| {
@@ -970,17 +991,18 @@ pub(crate) fn delivered(
             .then_with(|| left_path.cmp(right_path))
     });
     let Some(root) = open_root(project.root()) else {
-        return Ok((Vec::new(), read.truncated));
+        return Ok((Vec::new(), Vec::new(), read.truncated));
     };
-    let listed: Vec<(&str, File)> = ordered
+    let mut listed: Vec<(&str, File)> = ordered
         .into_iter()
         .take(MAX_CHECKED)
         .filter(|(path, _)| is_recordable(path) && is_project_file(root.as_fd(), path))
-        .take(MAX_DELIVERED)
         .collect();
+    let past = listed.split_off(listed.len().min(MAX_DELIVERED));
+    let unlisted = past.into_iter().map(|(path, _)| path.to_owned()).collect();
     let paths: Vec<&str> = listed.iter().map(|(path, _)| *path).collect();
     let changed = changes::last_changes(
-        changes::History::shared(),
+        changes::History::shared,
         project.root(),
         root.as_fd(),
         &paths,
@@ -1005,7 +1027,7 @@ pub(crate) fn delivered(
             })
         })
         .collect();
-    Ok((lines, read.truncated))
+    Ok((lines, unlisted, read.truncated))
 }
 
 /// What opens the clause of a `NAMED_FILES` line that says when the file
@@ -1022,6 +1044,12 @@ pub(crate) fn revised_part(line: &str) -> &str {
         .map_or(line, |(revised, _)| revised)
 }
 
+/// The path a `NAMED_FILES` line lists: the line up to its first space, since a recordable path
+/// holds none.
+pub(crate) fn listed_path(line: &str) -> &str {
+    line.split_once(' ').map_or(line, |(path, _)| path)
+}
+
 /// The UTC minute of `at_ms`, as `2026-03-01T09:30Z`, for a time in the
 /// years 0000 to 9999, which that form writes with four digits. Any other
 /// time is [`UNDATED`].
@@ -1031,12 +1059,20 @@ fn minute(at_ms: i64) -> String {
         .filter(|at| (0..=9999).contains(&at.year()))
         .map_or_else(
             || UNDATED.to_owned(),
-            |at| at.format("%Y-%m-%dT%H:%MZ").to_string(),
+            |at| at.format(MINUTE_FORM).to_string(),
         )
 }
 
+/// The form of the UTC minute [`minute`] writes.
+const MINUTE_FORM: &str = "%Y-%m-%dT%H:%MZ";
+
 /// What stands for a time no four-digit year holds.
 const UNDATED: &str = "at an unknown time";
+
+/// Whether `text` is a minute as [`minute`] writes it.
+pub(crate) fn is_recorded_minute(text: &str) -> bool {
+    text == UNDATED || chrono::NaiveDateTime::parse_from_str(text, MINUTE_FORM).is_ok()
+}
 
 /// The words of a line's last-change clause after [`LAST_CHANGE_CLAUSE`]:
 /// the minute of the commit that gave the file its bytes; no time for a
@@ -1064,10 +1100,12 @@ const HISTORY_UNREAD: &str = "at a time the read history does not show";
 pub(crate) const CHARGED_CLAUSE: &str = "; last changed 2888-08-28T18:58Z on disk)";
 
 /// A statement of the user that a read serves: its id, the commit that
-/// first recorded it, and the length of its stored text.
+/// first recorded it, the commit that wrote its row, and the length of its
+/// stored text.
 pub(crate) struct UserStatement {
     id: String,
     stated_seq: i64,
+    row_seq: i64,
     stored_len: usize,
 }
 
@@ -1094,6 +1132,7 @@ pub(crate) fn user_statements(response: &kernel_routes::read::ReadResponse) -> V
                 .then(|| UserStatement {
                     id: decision.object_id.clone(),
                     stated_seq: crate::memory_capture::stated_commit(decision),
+                    row_seq: row.object.created_commit_seq,
                     stored_len: decision.payload.summary.len(),
                 })
         })
@@ -1131,17 +1170,19 @@ pub(crate) fn date_statements(
 /// holds for the commit that first recorded it. A line another mark
 /// already rewrote, which is longer than the stored text, is left as that
 /// mark wrote it: a contest mark dates its statement itself. A statement
-/// whose commit `recorded_ms` holds no time for keeps its stored text.
+/// whose commit `recorded_ms` holds no time for, or whose commit is later
+/// than the one that wrote its row, keeps its stored text.
 pub(crate) fn mark_recorded(
     response: &mut kernel_routes::read::ReadResponse,
     statements: &[UserStatement],
     recorded_ms: &HashMap<i64, i64>,
 ) {
     for statement in statements {
-        let (Some(decision), Some(at_ms)) = (
-            response.decisions.get_mut(&statement.id),
-            recorded_ms.get(&statement.stated_seq),
-        ) else {
+        let recorded = recorded_ms
+            .get(&statement.stated_seq)
+            .filter(|_| statement.stated_seq <= statement.row_seq);
+        let (Some(decision), Some(at_ms)) = (response.decisions.get_mut(&statement.id), recorded)
+        else {
             continue;
         };
         if decision.payload.summary.len() == statement.stored_len {

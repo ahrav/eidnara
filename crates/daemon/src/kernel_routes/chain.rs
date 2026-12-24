@@ -19,8 +19,8 @@
 
 use context_core::redaction::reject_secret_text;
 use kernel::{
-    Disposition, Envelope, KernelError, Preview, SupersessionPredecessor, SupersessionPredecessors,
-    SupersessionRow, Surface, SurfaceVisibility,
+    Disposition, Envelope, KernelError, Preview, ScopeList, SupersessionPredecessor,
+    SupersessionPredecessors, SupersessionRow, Surface, SurfaceVisibility,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -300,16 +300,60 @@ struct Walks<'a, 'tx> {
     filter: &'a mut ScopeFilter,
     bounds: Bounds,
     memo: Option<&'a ProjectMemo<'a>>,
+    /// The scope id of the project's own scope.
+    own_scope: String,
+    /// The scopes that can name the bound project, listed at the request's
+    /// first id that the project's own scope does not hold.
+    listed_scopes: Option<ScopeList>,
 }
 
 impl Walks<'_, '_> {
+    /// Whether a scope that can name the bound project may hold `object_id`,
+    /// asked of no registry row, decision or observation: the project's own
+    /// scope, which every decision and observation a route writes for it names,
+    /// and where that misses each listed scope, the scopes whose project term
+    /// the listing does not rule out. `true` also where the store answers no
+    /// list, which leaves the id to the read by the id and its scope test.
+    fn may_be_held(&mut self, object_id: &str) -> Result<bool, KernelError> {
+        if self
+            .envelope
+            .scope_holds_object(&self.own_scope, object_id)?
+        {
+            return Ok(true);
+        }
+        let scopes = match &self.listed_scopes {
+            Some(scopes) => scopes,
+            None => {
+                let listed = self
+                    .envelope
+                    .scopes_that_can_match(self.filter.scope_term())?;
+                self.listed_scopes.insert(listed)
+            }
+        };
+        Ok(self
+            .envelope
+            .listed_scopes_hold_object(scopes, object_id)?
+            .unwrap_or(true))
+    }
+
     /// The supersession columns of `object_id` when it passes the bound
-    /// project's scope test, else `None`: an unwritten or foreign object, and
-    /// an object of a row with no scope, answer for this id alone instead of
-    /// refusing the request, as the `NotFound` of the commit route's scoped
-    /// object-state test would. The test is that route's, on the scope the
-    /// kernel reads for both.
+    /// project's scope test, else `None`: on a store whose scopes and registry
+    /// rows load, an unwritten or foreign object, and an object of a row with
+    /// no scope, answer for this id alone instead of refusing the request, as
+    /// the `NotFound` of the commit route's scoped object-state test would. The
+    /// test is that route's, on the scope the kernel reads for both.
+    ///
+    /// Where the store answers a list of scopes, the id is read only once
+    /// [`Self::may_be_held`] finds it under the project's own scope or a listed
+    /// one, so an id another project holds under a scope the list leaves out
+    /// takes the seeks of an id nobody wrote, but for finding the id's own
+    /// index entry. The list can also leave out a further scope of the project
+    /// whose project value is damaged, and an id under one left out answers as
+    /// one nobody wrote.
     fn in_project(&mut self, object_id: &str) -> Result<Option<SupersessionRow>, KernelError> {
+        if !self.may_be_held(object_id)? {
+            return Ok(None);
+        }
         let Some(row) = self.envelope.supersession_row(object_id)? else {
             return Ok(None);
         };
@@ -366,11 +410,11 @@ impl Walks<'_, '_> {
     }
 
     /// Walks from `named` along the supersession link to the object that has
-    /// none, the head. Each object the walk steps onto is scope-tested, and
-    /// its load is one row of the request's total. Where the memo holds a
-    /// member ahead of the named id ([`Self::known_ahead`]), the walk charges
-    /// the hops to that member, loads it and goes on from it over the links
-    /// added since.
+    /// none, the head. Each step onto an object is charged one row of the
+    /// request's total, whether or not [`Self::in_project`] finds the object
+    /// and reads it. Where the memo holds a member ahead of the named id
+    /// ([`Self::known_ahead`]), the walk charges the hops to that member, loads
+    /// it and goes on from it over the links added since.
     fn walk_to_head(
         &mut self,
         named_id: &str,
@@ -614,9 +658,10 @@ impl Walks<'_, '_> {
 
 /// The entries of `ids` in request order, read from `preview`. Each id's
 /// scope test comes before any walk, also once the row total or the reply's
-/// byte cap is spent, so a foreign id answers `absent` wherever it stands in
-/// the request. On a store the kernel's writers wrote the answer is the same
-/// with a memo and with none. The lookup
+/// byte cap is spent, so on a store whose scopes and registry rows load a
+/// foreign id answers `absent` wherever it stands in the request. On a store
+/// the kernel's writers wrote the answer is the same with a memo and with
+/// none. The lookup
 /// takes a preview and no envelope of a commit, so what it learns for the
 /// memo is committed state. A memo taken for another history than
 /// `preview`'s is left unread and learns nothing: the lookup walks.
@@ -629,9 +674,11 @@ pub(crate) fn chain_entries(
 ) -> Result<Vec<ChainEntry>, KernelError> {
     let mut walks = Walks {
         envelope: preview,
+        own_scope: filter.scope_id(),
         filter,
         bounds,
         memo: memo.filter(|memo| memo.reads(preview)),
+        listed_scopes: None,
     };
     let mut spent = false;
     ids.iter()

@@ -932,7 +932,7 @@ fn unverified(anchor: &NamespaceAnchor) -> Option<(&'static str, &'static str)> 
 /// The command's refusal of a data root that the rule refuses, from a look ahead of the wait for the launcher's
 /// envelope. It is the command's whole answer: a root made safe behind this look starts no daemon without the envelope.
 fn refused_root(command: &'static str) -> Option<DaemonResult> {
-    let refused = NamespaceAnchor::capture(None).err();
+    let refused = host_runtime::check_data_root(None).err();
     let (state, reason) = instance_failure(&refused.filter(refuses_data_root)?);
     Some(DaemonResult::new(command, false, state, reason))
 }

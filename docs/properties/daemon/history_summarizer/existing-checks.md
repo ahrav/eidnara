@@ -481,11 +481,11 @@ proves.
 8. **The three consumer deadline budgets are cross-language constants with one
    hand-written mirror and no cross-check.** `MAX_WRAPUP_REQUEST_BUDGET`
    (`history_summarizer.rs:962`, `Duration::from_secs(3_800)`) is duplicated by hand as
-   `MAX_WRAPUP_REQUEST_BUDGET_MS = 3_800_000` at `module-transport.ts:74-75`.
+   `MAX_WRAPUP_REQUEST_BUDGET_MS = 3_800_000` at `module-transport.ts:76-77`.
    `MAX_EMERGENCY_REQUEST_BUDGET` (`history_summarizer.rs:983`, 1500 s) appears to have no
    TypeScript mirror at all. The Rust comments explain in detail what breaks when
    a consumer gets these wrong (`:974-982`). One assertion
-   (`command-handler.test.ts:1154`) pins the TypeScript side to its own constant,
+   (`command-handler.test.ts:813`) pins the TypeScript side to its own constant,
    not to the Rust one.
 
 9. **Two documented configuration keys have no implementation and no test that

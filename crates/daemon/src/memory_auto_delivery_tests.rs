@@ -3573,7 +3573,7 @@ fn statement_plan(quote: &str) -> String {
 
 /// Holds the Kernel writer on its own thread until the returned sender is
 /// sent to or dropped.
-fn hold_writer(
+pub(super) fn hold_writer(
     kernel: &Arc<kernel::KernelStore>,
 ) -> (std::sync::mpsc::Sender<()>, std::thread::JoinHandle<()>) {
     let (release, released) = std::sync::mpsc::channel::<()>();
@@ -9090,6 +9090,58 @@ async fn a_panic_under_the_gate_leaves_the_gate_usable_and_the_call_unjudged() {
         matches!(deleted, PreparedOutcome::Response(_)),
         "{deleted:?}"
     );
+}
+
+/// The recorder that meets a poisoned memo under the gate ends alone: it releases its place while it unwinds. Where
+/// that release panics too, the process ends here.
+#[tokio::test]
+async fn a_recorder_that_meets_a_poisoned_memo_ends_alone() {
+    let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+    let binding = failure_binding(&project, "pi", "s1");
+    let window = command_window("s1", &[failed_run("call-1", "cargo test -p api", 1_000)]);
+    let checkpoint = handler.failure_checkpoint(&binding, &window).unwrap();
+    // The memo is healthy when the recorder takes the gate, and poisoned when it asks there.
+    let memo = Arc::clone(&handler.failure_memo);
+    handler.failure_memo.lock().unwrap().under_gate = Some(Arc::new(move || poison(&memo)));
+    let joined = tokio::spawn(checkpoint.run()).await;
+    assert!(joined.is_err_and(|error| error.is_panic()));
+    assert!(
+        handler.capture_commit_gate.try_lock().is_ok(),
+        "the gate is free and holds no poison"
+    );
+    let memo = handler
+        .failure_memo
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    assert_eq!(memo.active_for_test(), 0);
+}
+
+/// The recorder takes a gate that an earlier holder's panic poisoned, holds it while it judges, and writes
+/// its row. Where it panics at that gate no row is written, and where it gives the gate up the gate is free
+/// at the judgment. The gate keeps the id of a session deleted ahead of the panic, and its poison lifts no fence:
+/// a checkpoint handed off ahead of a deletion records nothing.
+#[tokio::test]
+async fn a_failure_is_recorded_behind_a_panic_under_the_capture_commit_gate() {
+    let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+    poison_the_gate_behind_a_deletion(&handler, &project).await;
+    let gate = Arc::clone(&handler.capture_commit_gate);
+    let held = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&held);
+    handler.failure_memo.lock().unwrap().under_gate = Some(Arc::new(move || {
+        let taken = matches!(gate.try_lock(), Err(std::sync::TryLockError::WouldBlock));
+        seen.lock().unwrap().push(taken);
+    }));
+    let runs = [failed_run("call-1", "cargo test -p api", 1_000)];
+    assert_eq!(record_failures(&handler, &project, "s1", &runs).await, 1);
+    assert_eq!(*held.lock().unwrap(), [true]);
+    assert_the_gate_kept_the_deleted_session(&handler).await;
+
+    let later = command_window("s2", &[failed_run("call-2", "cargo test -p api", 2_000)]);
+    let binding = failure_binding(&project, "pi", "s2");
+    let stale = handler.failure_checkpoint(&binding, &later).unwrap();
+    delete_session(&handler, SECOND, "s2").await;
+    assert!(handler.capture_commit_gate.is_poisoned());
+    assert_eq!(stale.run().await, 0);
 }
 
 /// A daemon that shuts down ends a recorder task that waits for the capture

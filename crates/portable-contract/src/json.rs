@@ -1,6 +1,11 @@
 //! Reads one answer line from its text, once and in place: a value of another kind than the defined one, a
 //! string where a number is defined among them, and every value of a member no shape defines are passed over
 //! with their form checked and nothing kept.
+//!
+//! The request decode reads here too, for a provider's log alone: with the [`Reader`] it walks a request line of
+//! 64 KiB or less that holds an object at its root and that it has refused, other than unread or as no JSON, to find
+//! the member at fault. How far the walk goes, the module of the requests says. The reader accepts and refuses no
+//! request line.
 
 use crate::{MAX_LINE_BYTES, WORD_BYTES};
 
@@ -316,8 +321,12 @@ impl<'a> Reader<'a> {
         Self { text, at: 0 }
     }
 
+    pub(crate) fn at(&self) -> usize {
+        self.at
+    }
+
     /// The next byte that is no white space, left unread.
-    fn peek(&mut self) -> Option<u8> {
+    pub(crate) fn peek(&mut self) -> Option<u8> {
         self.at = blank(self.text.as_bytes(), self.at);
         self.text.as_bytes().get(self.at).copied()
     }

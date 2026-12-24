@@ -341,6 +341,45 @@ describe("daemon command contract", () => {
         expect(await daemonStorageCheck(async () => noStorage)).toBeUndefined();
     });
 
+    test("a start that a daemon not confirmed as ours refuses names the stop ahead of the advice", async () => {
+        const refused = (command: LifecycleCommand) =>
+            result(command, {
+                ok: false,
+                state: "running",
+                reason: "native_payload_invalid",
+                remediation: "reinstall_eidnara",
+                checks: [
+                    {
+                        id: "artifact.current_generation",
+                        status: "fail",
+                        reason: "native_payload_invalid",
+                        remediation: "reinstall_eidnara",
+                    },
+                ],
+            });
+        const h = harness(refused);
+        expect(await runDaemonCommand(["start"], h.dependencies)).toBe(1);
+        const text = h.stdout.pop();
+        expect(text).toContain(
+            "\nThe daemon that runs is not confirmed as this install's. It can be from before an upgrade. " +
+                "Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, " +
+                "and open the harness again. If this comes back and you use two harnesses, " +
+                "install the same release for both.\nRemediation: reinstall_eidnara\n",
+        );
+        expect(text).toContain(
+            "Check artifact.current_generation: fail (native_payload_invalid) remediation=reinstall_eidnara",
+        );
+        // The JSON object is the lifecycle contract's alone.
+        await runDaemonCommand(["start", "--json"], h.dependencies);
+        expect(h.stdout.pop()).not.toContain("daemon stop");
+
+        // A restart that finds its own package damaged leaves the daemon that runs in service.
+        await runDaemonCommand(["restart"], h.dependencies);
+        const restart = h.stdout.pop();
+        expect(restart).toContain("\nRemediation: reinstall_eidnara");
+        expect(restart).not.toContain("daemon stop");
+    });
+
     test("a running daemon that gave no report is not called healthy", async () => {
         const silent = (command: LifecycleCommand) =>
             result(command, {

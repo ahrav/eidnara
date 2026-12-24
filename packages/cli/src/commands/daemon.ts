@@ -6,6 +6,7 @@ import {
     resolveLifecycleDataRoot,
     sensitiveRootsFor,
 } from "@eidnara/opencode/shared/host-lifecycle";
+import { unconfirmedDaemon } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import {
     formatAwsCredentialsHealth,
@@ -196,6 +197,12 @@ export function renderDaemonHuman(result: DaemonResultV1): string {
             ? "no report"
             : result.reason;
     const lines = [`Daemon ${result.command}: ${result.state} (${reason})`];
+    // A restart that finds its own package damaged leaves the running daemon in service, and says so by the same pair.
+    const unconfirmed =
+        result.command === "start" && !result.ok
+            ? unconfirmedDaemon(result.state, result.reason)
+            : undefined;
+    if (unconfirmed !== undefined) lines.push(unconfirmed);
     if (result.remediation !== null) {
         lines.push(`Remediation: ${result.remediation}`);
     }

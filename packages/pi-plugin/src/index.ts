@@ -45,6 +45,7 @@ import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map"
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
+import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
 import { createStartRefusalAnnouncer } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import { log } from "@eidnara/opencode/shared/logger";
 import {
@@ -121,7 +122,7 @@ startRefusals.listen((notice) => {
 const managedDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/pi",
-    onRefusal: (reason, remediation) => startRefusals.refused(reason, remediation),
+    onRefusal: startRefusals.refused,
     onStorageUnavailable: () => startRefusals.storageUnavailable(),
 });
 
@@ -1849,6 +1850,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
         // `session_shutdown` ends this runtime: the next runtime builds its own client from its own configuration, so the transport this one dialed is torn down here or its socket, poller, and ring mappings stay cached for the process lifetime.
         moduleClient.disconnect();
+        // The memory tools have a transport of their own on the same connection, which would hold it open.
+        // The next runtime can need the place that this one has at the daemon, so it begins behind the close,
+        // which has bounds of its own and does not fail.
+        await closeProcessHostClients();
         // `session_shutdown` with reason `reload` fires before `/reload` re-imports the extension.
         clearPiEidnaraActive();
     });
