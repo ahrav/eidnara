@@ -163,7 +163,7 @@ pub enum Fault {
     ResultsAtPut,
     /// `ResultsAtPut` for the row of the first put alone.
     FirstAtPut,
-    /// `ResultsAtPut`, with the lag of the source behind on every other source's report in place of its own.
+    /// `ResultsAtPut`, with the lag of the source behind on every other scanned source's report in place of its own.
     LagElsewhere,
 }
 
@@ -185,6 +185,8 @@ pub struct Stub {
     pub received_handles: Vec<String>,
     /// The revision of each Read the stub was sent.
     pub received_revisions: Vec<u64>,
+    /// The body of the last Find the stub answered with results, kept across cases.
+    pub found: Option<FindBody>,
     scan_bound: Option<u32>,
     scopes: HashMap<String, String>,
     rows: Vec<Row>,
@@ -232,6 +234,7 @@ impl Stub {
             received_ids: Vec::new(),
             received_handles: Vec::new(),
             received_revisions: Vec::new(),
+            found: None,
             scan_bound: None,
             scopes: HashMap::new(),
             rows: Vec::new(),
@@ -679,7 +682,9 @@ impl Provider for Stub {
         if self.is(Fault::DropsReports) {
             sources.clear();
         }
-        Ok(answer(FindBody::Found { results, sources }))
+        let body = FindBody::Found { results, sources };
+        self.found = Some(body.clone());
+        Ok(answer(body))
     }
 
     fn read(
@@ -877,9 +882,13 @@ impl Stub {
         limit: usize,
         ranked: &mut Vec<(usize, usize, FindResult)>,
     ) -> Coverage {
-        let lags = self.behind.as_deref() == Some(source) && !self.is(Fault::CurrentWhenBehind);
-        let elsewhere = self.is(Fault::LagElsewhere) && self.behind.is_some();
-        let freshness = if lags != elsewhere {
+        let behind = self.behind.as_deref();
+        let stale = match self.fault {
+            Some(Fault::CurrentWhenBehind) => false,
+            Some(Fault::LagElsewhere) => behind.is_some_and(|lags| lags != source),
+            _ => behind == Some(source),
+        };
+        let freshness = if stale {
             Freshness::Stale
         } else {
             Freshness::Current

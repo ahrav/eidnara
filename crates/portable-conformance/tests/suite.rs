@@ -10,8 +10,9 @@ use portable_conformance::{
     UNWRITTEN_KEY, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
-    Candidate, Capability, FindRequest, MAX_LINE_BYTES, MAX_LINEAGE_BYTES, MAX_REVISION,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, NAME_BYTES, Operation,
+    Candidate, Capability, Coverage, FindBody, FindRequest, Freshness, MAX_LINE_BYTES,
+    MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, NAME_BYTES,
+    Operation,
 };
 use serde_json::{Map, Value};
 use stub::{BUILD, Fault, Stub, capability, memory_only};
@@ -730,13 +731,14 @@ fn a_find_with_candidates_is_answered_exactly_where_a_bind_lists_them_for_its_so
         vec![capability("memory"), notes]
     }
     let bind = BIND.replace(r#"["memory"]"#, r#"["memory", "notes"]"#);
-    let find = |source: &str, expect: &str| {
+    let find_over = |sources: &str, source: &str, expect: &str| {
         format!(
             r#"{{"name": "t", "steps": [{{"workspace": {{"name": "a"}}}}, {bind}, {{"find": {{"gateway": "g",
-              "query": "q", "sources": ["{source}"], "limit": 5, "deadline_ms": 1000, "candidates":
+              "query": "q", "sources": {sources}, "limit": 5, "deadline_ms": 1000, "candidates":
               [{{"source": "{source}", "key": "n-1", "revision": 0, "fields": ["q r"]}}], "expect": {expect}}}}}]}}"#
         )
     };
+    let find = |source: &str, expect: &str| find_over(&format!(r#"["{source}"]"#), source, expect);
     let (refused, found) = (r#"{"refused": "malformed_request"}"#, r#"{"count": 1}"#);
     let misjudging = |listing| {
         let mut stub = Stub::new(listing);
@@ -772,12 +774,10 @@ fn a_find_with_candidates_is_answered_exactly_where_a_bind_lists_them_for_its_so
     );
     fails(alone(&mut wrong, &find("notes", found)), "takes is refused");
     // A candidate of a source that takes none refuses the Find, though the Find asks `notes` too.
-    let mixed = find("memory", refused)
-        .replace(r#"["memory"], "limit""#, r#"["notes", "memory"], "limit""#);
+    let mixed = find_over(r#"["notes", "memory"]"#, "memory", refused);
     assert_eq!(alone(&mut honest, &mixed), CaseResult::Pass);
     // A Find of both sources with a candidate of `notes` is answered, and one sent before any Bind is not judged.
-    let shared =
-        find("notes", found).replace(r#"["notes"], "limit""#, r#"["notes", "memory"], "limit""#);
+    let shared = find_over(r#"["notes", "memory"]"#, "notes", found);
     assert_eq!(alone(&mut honest, &shared), CaseResult::Pass);
     let denied = r#"{"count": 0, "sources": [{"source": "notes", "outcome": "denied"}]}"#;
     let unbound = find("notes", denied).replace(&bind, r#"{"workspace": {"name": "b"}}"#);
@@ -2219,7 +2219,8 @@ fn a_prefix_may_vouch_for_its_cut_where_its_longer_find_reports_the_scan_bound()
         "{result:?}"
     );
     // The same cut at `stale`: a fourth memory, a copy of `memory` behind and a retirement of the oldest. A run or a
-    // loader that takes a vouched cut at `current` alone fails the first or refuses the second.
+    // loader that takes a vouched cut at `current` alone fails the first or refuses the second, and the loader refuses a
+    // prefix stated at another freshness there too.
     let stale = |prefix: &str| {
         let partial = report(r#""partial", "gap": "scan_bound""#, "stale");
         let steps = format!(
@@ -2236,6 +2237,12 @@ fn a_prefix_may_vouch_for_its_cut_where_its_longer_find_reports_the_scan_bound()
     assert_eq!(alone(&mut vouching(), &stale("")), CaseResult::Pass);
     let complete = format!(r#", "sources": {}"#, report(r#""complete""#, "stale"));
     assert_eq!(alone(&mut vouching(), &stale(&complete)), CaseResult::Pass);
+    let complete = format!(r#", "sources": {}"#, report(r#""complete""#, "current"));
+    let result = alone(&mut vouching(), &stale(&complete));
+    assert!(
+        matches!(&result, CaseResult::Fail { step: None, reason } if reason.contains("a prefix expects another answer")),
+        "{result:?}"
+    );
 }
 
 #[test]
@@ -2446,16 +2453,42 @@ fn a_result_of_memory_at_a_revision_its_memory_never_held_or_held_past_a_bound_f
         matches!(&result, CaseResult::Fail { step: Some(6), reason } if reason.contains("past a field's bound")),
         "{result:?}"
     );
+    // What the stub's last Find answered: each result's revision, and the freshness each source reported.
+    let answered = |stub: &Stub| {
+        let Some(FindBody::Found { results, sources }) = &stub.found else {
+            panic!("the stub's last Find holds results: {:?}", stub.found);
+        };
+        let words = sources.iter().map(|report| match &report.coverage {
+            Coverage::Complete { freshness } | Coverage::Partial { freshness, .. } => {
+                (report.source.clone(), *freshness)
+            }
+            other => panic!("the stub searched {:?}: {other:?}", report.source),
+        });
+        let revisions: Vec<u64> = results.iter().map(|result| result.revision).collect();
+        (revisions, words.collect::<Vec<_>>())
+    };
+    let word = |source: &str, freshness| (source.to_owned(), freshness);
+    let both = |fault: Option<Fault>| {
+        let mut stub = Stub::new(|_| vec![capability("memory"), capability("derived")]);
+        stub.fault = fault;
+        stub
+    };
+    let bind_both = bind_of("g", r#"["memory", "derived"]"#, r#"["find", "read"]"#);
     // A copy read up to a scan bound, whose report is `partial`, answers at its revision too, beside `stale` alone: a run
-    // that takes that revision beside `complete` alone, or beside any `partial`, fails one of the two.
-    let steps = format!(
-        r#", {}, {BIND}, {{"store": {{"behind": {{"source": "memory"}}}}}}{correct}{find}"#,
-        put_as("n", "q")
-    );
-    let cut = named(with_memory(&steps), "memory").replacen('{', r#"{"scan_bound": 1, "#, 1);
+    // that takes that revision beside `complete` alone, or beside any `partial`, fails one of the two. The stub keeps no
+    // copy: it scans its live rows and answers at the put's revision, which the copy holds. `n`, the memory corrected, is
+    // the latest write of the copy and of the records.
+    let correct_n = correct.replace(r#""m""#, r#""n""#);
+    let behind = r#"{"store": {"behind": {"source": "memory"}}}"#;
+    let bounded = |case: &str| case.replacen('{', r#"{"scan_bound": 1, "#, 1);
+    let steps = format!(", {}, {BIND}, {behind}{correct_n}{find}", put_as("n", "q"));
+    let cut = bounded(&named(with_memory(&steps), "memory"));
+    let mut at_put = faulty(Fault::ResultsAtPut);
+    assert_eq!(alone(&mut at_put, &cut), CaseResult::Pass);
+    let of_copy = vec![at_put.issued_revisions[1]];
     assert_eq!(
-        alone(&mut faulty(Fault::ResultsAtPut), &cut),
-        CaseResult::Pass
+        answered(&at_put),
+        (of_copy, vec![word("memory", Freshness::Stale)])
     );
     let result = alone(&mut faulty(Fault::LagElsewhere), &cut);
     assert!(
@@ -2465,51 +2498,62 @@ fn a_result_of_memory_at_a_revision_its_memory_never_held_or_held_past_a_bound_f
     // A copy of another source behind is no copy of `memory`: with `derived` behind, the put's revision is one that
     // `memory` no longer holds, also beside the stub's report of `memory` as `stale`. A run that lets a copy of any
     // source excuse a superseded revision passes the stub.
-    let both = |_: usize| vec![capability("memory"), capability("derived")];
     let steps = format!(
-        r#", {}, {{"store": {{"behind": {{"source": "derived"}}}}}}{correct}{find}"#,
-        bind_of("g", r#"["memory", "derived"]"#, r#"["find", "read"]"#)
+        r#", {bind_both}, {{"store": {{"behind": {{"source": "derived"}}}}}}{correct}{find}"#
     );
     let other = named(with_memory(&steps), "derived");
-    assert_eq!(alone(&mut Stub::new(both), &other), CaseResult::Pass);
-    let mut elsewhere = Stub::new(both);
-    elsewhere.fault = Some(Fault::LagElsewhere);
+    assert_eq!(alone(&mut both(None), &other), CaseResult::Pass);
+    let mut elsewhere = both(Some(Fault::LagElsewhere));
     let result = alone(&mut elsewhere, &other);
     assert!(
         matches!(&result, CaseResult::Fail { step: Some(5), reason } if reason.contains("no longer holds")),
         "{result:?}"
     );
-    // Another source's `stale` excuses no result of `memory`: with a copy of `memory` behind, the stub answers from it
-    // and reports `memory` as `current` and `derived` as `stale`. A run that reads the freshness of any report passes it.
-    let lag = steps
-        .replace(
-            r#"{"behind": {"source": "derived"}}"#,
-            r#"{"behind": {"source": "memory"}}"#,
-        )
-        .replace(
-            r#"["memory"], "limit""#,
-            r#"["memory", "derived"], "limit""#,
+    assert_eq!(answered(&elsewhere).1, [word("memory", Freshness::Stale)]);
+    // The report is that of `memory`, by its name: with a copy of `memory` behind, the revision the copy holds passes
+    // beside `memory` as `stale` and `derived` as `current`, and fails beside the reverse, in either order of the two and
+    // where both are `partial`. A run that reads the first report, the last, any or all fails one of the rows.
+    let over = |sources: &str, count: usize| {
+        let expect = format!(r#""expect": {{"count": {count}}}"#);
+        let steps = format!(
+            ", {}, {bind_both}, {behind}{correct_n}{}",
+            put_as("n", "q"),
+            find_of("g", sources, 5, &expect)
         );
-    let lag = named(with_memory(&lag), "memory").replace(r#""count": 1"#, r#""count": 2"#);
-    assert_eq!(alone(&mut Stub::new(both), &lag), CaseResult::Pass);
-    let result = alone(&mut elsewhere, &lag);
-    assert!(
-        matches!(&result, CaseResult::Fail { step: Some(5), reason } if reason.contains("no longer holds")),
-        "{result:?}"
-    );
+        named(with_memory(&steps), "memory")
+    };
+    for sources in [r#"["memory", "derived"]"#, r#"["derived", "memory"]"#] {
+        for case in [over(sources, 4), bounded(&over(sources, 2))] {
+            let (mut own, mut elsewhere) = (
+                both(Some(Fault::ResultsAtPut)),
+                both(Some(Fault::LagElsewhere)),
+            );
+            assert_eq!(alone(&mut own, &case), CaseResult::Pass);
+            let words = answered(&own).1;
+            assert!(words.contains(&word("memory", Freshness::Stale)));
+            assert!(words.contains(&word("derived", Freshness::Current)));
+            let result = alone(&mut elsewhere, &case);
+            assert!(
+                matches!(&result, CaseResult::Fail { step: Some(6), reason } if reason.contains("no longer holds")),
+                "{result:?}"
+            );
+            let words = answered(&elsewhere).1;
+            assert!(words.contains(&word("memory", Freshness::Current)));
+            assert!(words.contains(&word("derived", Freshness::Stale)));
+        }
+    }
     // The bound of the returned revision is a rule of `memory` alone: another source numbers its records itself, so the
     // number of `memory`'s put past a summary's bound says nothing of its record once a correction is within the bound.
     // A run that reads the returned revision's bound on every source fails the stub.
     let steps = format!(
-        r#", {}, {}, {{"correct": {{"memory": "big", "summary": "q", "rationale": "r"}}}}{}"#,
+        r#", {}, {bind_both}, {{"correct": {{"memory": "big", "summary": "q", "rationale": "r"}}}}{}"#,
         put_as("big", &big),
-        bind_of("g", r#"["memory", "derived"]"#, r#"["find", "read"]"#),
         find_of("g", r#"["derived"]"#, 5, r#""expect": {"count": 2}"#)
     );
-    assert_eq!(
-        alone(&mut elsewhere, &with_memory(&steps)),
-        CaseResult::Pass
-    );
+    let mut at_put = both(Some(Fault::ResultsAtPut));
+    assert_eq!(alone(&mut at_put, &with_memory(&steps)), CaseResult::Pass);
+    let past = at_put.issued_revisions[1];
+    assert!(answered(&at_put).0.contains(&past));
     // A put past a summary's bound that a correction brings within it, behind a copy of `memory` taken at the put: the
     // stub that returns the put's revision, which the copy holds, serves the record past its bound; a run that reads
     // the bound of the latest text alone passes it.
