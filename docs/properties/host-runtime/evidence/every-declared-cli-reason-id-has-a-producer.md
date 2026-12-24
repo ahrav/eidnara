@@ -25,7 +25,7 @@ Seventeen have a Rust producer. `internal_error`, `no_data_dir`,
 `unsupported_platform` also at `:1557`. `insufficient_storage`,
 `native_payload_invalid`, and `unsupported_state_schema` come from
 `generation_failure` (`eidnara-host.rs:887-894`), with `native_payload_invalid` also at
-`:1613`, `:1616` and `:1628`. `native_payload_missing` is at `eidnara-host.rs:1733` and
+`:1613`, `:1616` and `:1628`. `native_payload_missing` is at `crates/daemon/src/bin/eidnara-host.rs:1733` and
 `:1751`; `startup_timeout` at `eidnara-host.rs:1308` and `:1445`;
 `incompatible_daemon` at `eidnara-host.rs:1164`, `:1377` and `:2145`;
 `not_running` at `eidnara-host.rs:1168`; `authentication_failed` at
