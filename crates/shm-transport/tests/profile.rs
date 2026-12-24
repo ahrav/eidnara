@@ -308,6 +308,7 @@ fn profile_refuses_a_geometry_that_cannot_place_a_maximum_frame() {
 
 /// Rejects a return that refunds at once and one that leaves the quarantined total as it was. The
 /// second backing stays active through the return and the refund, so a refund made twice takes its charge too.
+/// A returned charge reads as one that a drop refunds, and a quarantined one does not.
 #[test]
 fn a_quarantined_backing_charge_returns_and_refunds_with_its_last_holder() {
     let profile = pool_profile(
@@ -323,11 +324,14 @@ fn a_quarantined_backing_charge_returns_and_refunds_with_its_last_holder() {
     };
     let (_, backing) = controller.admit(&profile, None).unwrap().split();
     assert_eq!(totals(), (one, ResourceCharges::ZERO));
+    assert!(backing.is_active());
     backing.quarantine().unwrap();
     assert_eq!(totals(), (ResourceCharges::ZERO, one));
+    assert!(!backing.is_active());
     let (_, second) = controller.admit(&profile, None).unwrap().split();
     assert_eq!(totals(), (one, one));
     backing.return_quarantined().unwrap();
+    assert!(backing.is_active(), "a drop refunds a returned charge");
     assert_eq!(totals().1, ResourceCharges::ZERO);
     assert_eq!(totals().0.client_instances, 2 * one.client_instances);
     assert!(controller.admit(&profile, None).is_err());

@@ -5677,4 +5677,105 @@ mod tests {
         publisher.pump(&rings.first).expect("pump after return");
         assert_eq!(credits.available_permits(), 1, "the block returned");
     }
+
+    /// Rejects a pass that takes a doorbell it did not read to its end as released, which returns
+    /// the charge of a peer that holds its rings behind more tokens than one pass reads; and a pass
+    /// that takes a token waiting ahead of end-of-file as the peer's hold.
+    #[test]
+    fn tokens_at_the_hosts_end_neither_stand_for_the_peers_release_nor_hide_it() {
+        use std::io::{Read, Write};
+        let (host, mut peer) = UnixStream::pair().unwrap();
+        host.set_nonblocking(true).unwrap();
+        peer.set_nonblocking(true).unwrap();
+        // As many tokens as the socket takes.
+        let mut written = 0;
+        while let Ok(count) = peer.write(&[1; 1 << 15]) {
+            written += count;
+        }
+        assert!(!doorbell_at_eof(&host), "the peer holds its end");
+        assert_eq!(
+            (&host).read(&mut [0]).ok(),
+            Some(1),
+            "the pass ended at its bound, with tokens unread"
+        );
+        drop(peer);
+        let mut passes = 0;
+        while !doorbell_at_eof(&host) {
+            passes += 1;
+            assert!(
+                passes < written,
+                "the peer's release is read behind its tokens"
+            );
+        }
+
+        let (host, mut peer) = UnixStream::pair().unwrap();
+        host.set_nonblocking(true).unwrap();
+        peer.write_all(&[1]).unwrap();
+        drop(peer);
+        assert!(
+            doorbell_at_eof(&host),
+            "one pass reads through a token to the end-of-file behind it"
+        );
+    }
+
+    /// `host.status` reads the transport's quantities under the member names it had before a
+    /// quarantined charge could return. Rejects a status that gains, loses or renames a member of
+    /// the object or of an object inside it.
+    #[test]
+    fn the_status_object_keeps_its_members() {
+        let status = RingTransport::for_ring_profile(per_connection_limits()).diagnostics();
+        let charges = [
+            "client_instances",
+            "descriptors",
+            "file_descriptors",
+            "leases",
+            "ledger_bytes",
+            "mapping_bytes",
+            "mappings",
+            "pinned_workers",
+            "wake_handles",
+            "workers",
+        ];
+        let returns = [
+            "live_backings",
+            "outstanding",
+            "released_backing_bytes",
+            "released_backings",
+        ];
+        let top = [
+            "accounting",
+            "activation",
+            "artifact",
+            "bounds",
+            "direct_serialize_failure",
+            "endpoint_panic",
+            "error_class",
+            "exhaustion",
+            "peer_death",
+            "reclamation",
+            "returns",
+            "state",
+        ];
+        let objects: [(&str, &[&str]); 13] = [
+            ("", &top),
+            ("/accounting", &["active", "quarantined"]),
+            ("/accounting/active", &charges),
+            ("/accounting/quarantined", &charges),
+            ("/activation", &["completed"]),
+            ("/artifact", &["profile"]),
+            ("/bounds", &charges),
+            ("/direct_serialize_failure", &["observed"]),
+            ("/endpoint_panic", &["observed"]),
+            ("/exhaustion", &["by_resource", "observed"]),
+            ("/peer_death", &["observed"]),
+            ("/reclamation", &["completed", "meaning"]),
+            ("/returns", &returns),
+        ];
+        for (object, members) in objects {
+            let value = status.pointer(object).and_then(|value| value.as_object());
+            let mut names: Vec<_> = value.expect("an object").keys().cloned().collect();
+            names.sort();
+            assert_eq!(names, members, "the members of {object:?}");
+        }
+    }
 }
