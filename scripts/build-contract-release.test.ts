@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,6 +27,24 @@ function versionInfo(highest: string): string {
         `  0x0020:   Name: GLIBC_${highest}  Flags: none  Version: 3`,
         "",
     ].join("\n");
+}
+
+const ENTRIES = [
+    "drwxr-xr-x 0/0 build/",
+    "drwxr-xr-x 0/0 build/payload/",
+    "drwxr-xr-x 0/0 build/payload/bin/",
+    "-rwxr-xr-x 0/0 build/payload/bin/eidnara-host",
+    "-rw-r--r-- 0/0 build/payload-manifest.json",
+    "-rwxr-xr-x 0/0 build/reference_client",
+];
+
+function entriesOf(file: string): string[] {
+    const list = spawnSync("sh", ["-c", 'base32 -d "$0" | tar -tvJf - --numeric-owner --full-time', file], {
+        encoding: "utf8",
+        env: { ...process.env, TZ: "UTC" },
+    });
+    expect(list.status).toBe(0);
+    return list.stdout.trim().split("\n").map((line) => line.replace(/\s+\d+ 1970-01-01 00:00:00 /, " "));
 }
 
 describe.skipIf(process.platform !== "linux")("build-contract-release", () => {
@@ -69,7 +87,7 @@ describe.skipIf(process.platform !== "linux")("build-contract-release", () => {
             "cargo-zigbuild",
             `[ "$1" = --version ] && exec cat '${join(tmp, "cargo-zigbuild.version")}'
 out="$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/release"; mkdir -p "$out/examples"
-printf '%s\\n' "$*" "$RUSTFLAGS" "$SOURCE_DATE_EPOCH" "python=\${CARGO_ZIGBUILD_PYTHON_PATH-unset}." >> '${join(tmp, "cargo.log")}'
+printf '%s\\n' "$*" "$CARGO_ENCODED_RUSTFLAGS" "$SOURCE_DATE_EPOCH" "python=\${CARGO_ZIGBUILD_PYTHON_PATH-unset}." >> '${join(tmp, "cargo.log")}'
 for dir in "$CARGO_TARGET_DIR" "$XDG_CACHE_HOME"; do
   case "$dir" in "$TMPDIR"/*) ;; *) echo "not this build's own: $dir" >> '${join(tmp, "cargo.log")}' ;; esac
 done
@@ -77,15 +95,16 @@ cat > "$out/eidnara-host" <<'EOF'\n${launcher}\nEOF
 echo client > "$out/examples/reference_client"
 chmod 700 "$out/eidnara-host"`,
         );
-        tool("strip", "exit 0");
+        tool("strip", `for file; do [ "$file" = --version ] || echo '# stripped' >> "$file"; done`);
         said("rustc", "rustc 1.98.1");
-        env = { PATH: `${bin}:${process.env.PATH}`, HOME: join(tmp, "home") };
+        env = { PATH: `${bin}:${process.env.PATH}`, HOME: join(tmp, "a home") };
     });
 
     test("the build packs in a fixed form that decodes to the two programs and the payload manifest", () => {
         said("zig", "0.15.2");
         zigbuild("0.24.1");
         said("readelf", versionInfo("2.28"));
+        rmSync(join(tmp, "cargo.log"), { force: true });
         const built = buildContract(root, env);
         const umask = process.umask(0o077);
         const again = buildContract(root, { ...env, XZ_OPT: "-0", TAR_OPTIONS: "--mode=a+w", RUSTFLAGS: "-Cdebuginfo=2" });
@@ -96,7 +115,7 @@ chmod 700 "$out/eidnara-host"`,
 
         const calls = readFileSync(join(tmp, "cargo.log"), "utf8").trimEnd().split("\n");
         const target = "zigbuild --release --locked --target x86_64-unknown-linux-gnu.2.28";
-        const flags = [`--remap-path-prefix=${join(tmp, "home", ".cargo")}=/cargo`, "0", "python=."];
+        const flags = [`--remap-path-prefix=${join(tmp, "a home", ".cargo")}=/cargo`, "0", "python=."];
         const one = [
             `${target} -p daemon --bin eidnara-host`,
             ...flags,
@@ -107,20 +126,7 @@ chmod 700 "$out/eidnara-host"`,
 
         const file = join(tmp, "built.b32");
         writeFileSync(file, built.text);
-        const list = spawnSync("sh", ["-c", 'base32 -d "$0" | tar -tvJf - --numeric-owner --full-time', file], {
-            encoding: "utf8",
-            env: { ...process.env, TZ: "UTC" },
-        });
-        expect(list.status).toBe(0);
-        const entries = list.stdout.trim().split("\n").map((line) => line.replace(/\s+\d+ 1970-01-01 00:00:00 /, " "));
-        expect(entries).toEqual([
-            "drwxr-xr-x 0/0 build/",
-            "drwxr-xr-x 0/0 build/payload/",
-            "drwxr-xr-x 0/0 build/payload/bin/",
-            "-rwxr-xr-x 0/0 build/payload/bin/eidnara-host",
-            "-rw-r--r-- 0/0 build/payload-manifest.json",
-            "-rwxr-xr-x 0/0 build/reference_client",
-        ]);
+        expect(entriesOf(file)).toEqual(ENTRIES);
         spawnSync("sh", ["-c", 'base32 -d "$0" | tar -xJf - -C "$1"', file, tmp]);
         const manifest = JSON.parse(readFileSync(join(tmp, "build/payload-manifest.json"), "utf8"));
         const host = readFileSync(join(tmp, "build/payload/bin/eidnara-host"));
@@ -128,6 +134,8 @@ chmod 700 "$out/eidnara-host"`,
             { path: "payload/bin/eidnara-host", type: "file", size: host.length, mode: "755", sha256: sha256Hex(host) },
         ]);
         expect([manifest.mode, manifest.launcher]).toEqual(["production", "payload/bin/eidnara-host"]);
+        expect(host.toString()).toEndWith("esac\n# stripped\n");
+        expect(readFileSync(join(tmp, "build/reference_client"), "utf8")).toBe("client\n# stripped\n");
     });
 
     test("another tool version or a glibc symbol above the floor stops the build", () => {
@@ -149,16 +157,43 @@ chmod 700 "$out/eidnara-host"`,
         expect(() => buildContract(root, env)).toThrow("names no glibc symbol version");
     });
 
-    test("the proof stops on a token at the start of a line, and the manifest keeps its pin", () => {
-        const before = readFileSync(join(root, RELEASE_MANIFEST), "utf8");
+    test("a cargo configuration file outside the checkout stops the build ahead of a compilation", () => {
+        said("zig", "0.15.2");
+        zigbuild("0.24.1");
+        for (const dir of [join(tmp, "a home"), tmp]) {
+            const config = join(dir, ".cargo", "config.toml");
+            mkdirSync(dirname(config), { recursive: true });
+            writeFileSync(config, "[profile.release]\nopt-level = 0\n");
+            rmSync(join(tmp, "cargo.log"), { force: true });
+            expect(() => buildContract(root, env)).toThrow(`cargo would read ${config}`);
+            expect(existsSync(join(tmp, "cargo.log"))).toBe(false);
+            rmSync(config);
+        }
+    });
+
+    test("the proof stops on a token at the start of a line, and the last release keeps its build and its pin", () => {
+        const files = [join(root, BUILD_FILE), join(root, RELEASE_MANIFEST)];
+        const state = () => files.map((file) => readFileSync(file, "utf8"));
+        writeRelease(root, "LASTRELEASE");
+        const before = state();
         for (const [text, step, token] of [
             [`${PREDECESSOR}\nABC`, "Predecessor tokens", PREDECESSOR],
             [`ABC\n${PREDECESSOR.toUpperCase()}`, "Predecessor tokens", PREDECESSOR.toUpperCase()],
             [`${RETIRED}ABC`, "Retired memory-plane identifiers", RETIRED],
         ] as const) {
             expect(() => writeRelease(root, text)).toThrow(`the gates step "${step}" finds the token "${token}"`);
+            expect(state()).toEqual(before);
         }
-        expect(readFileSync(join(root, RELEASE_MANIFEST), "utf8")).toBe(before);
+        writeFileSync(join(root, RELEASE_MANIFEST), "[]");
+        expect(() => writeRelease(root, "NEXT")).toThrow("must be an object");
+        expect(state()).toEqual(["LASTRELEASE", "[]"]);
+        writeFileSync(join(root, RELEASE_MANIFEST), before[1] ?? "");
+        const workflow = readFileSync(join(root, WORKFLOW), "utf8");
+        writeFileSync(join(root, WORKFLOW), workflow.replaceAll("TOKENS=", "OTHER="));
+        expect(() => writeRelease(root, "NEXT")).toThrow("no longer has the form");
+        expect(state()).toEqual(before);
+        writeFileSync(join(root, WORKFLOW), workflow);
+        expect(readdirSync(join(root, "release")).filter((name) => name.startsWith(".contract"))).toEqual([]);
         // In the middle of a line the same letters are no token of either step.
         writeRelease(root, `ABC${PREDECESSOR.toUpperCase()}ABC`);
         const manifest = JSON.parse(readFileSync(join(root, RELEASE_MANIFEST), "utf8"));
@@ -174,16 +209,36 @@ chmod 700 "$out/eidnara-host"`,
         });
     });
 
-    test("the proof passes on the tracked build, and refuses a workflow whose steps it cannot read", () => {
+    test("the proof passes on the tracked build, which holds the packed entries alone in one line", () => {
         const tracked = join(rootDir, BUILD_FILE);
         expect(existsSync(tracked)).toBe(true);
         proveAgainstGates(rootDir, tracked);
+        expect(readFileSync(tracked, "latin1")).toMatch(/^[A-Z2-7]+$/);
+        expect(entriesOf(tracked)).toEqual(ENTRIES);
+    }, 60_000);
+
+    test("the proof refuses a file it cannot open and a workflow whose scans it cannot read", () => {
+        const file = join(tmp, "clean.b32");
+        writeFileSync(file, "ABC");
+        proveAgainstGates(root, file);
+        expect(() => proveAgainstGates(root, join(tmp, "absent.b32"))).toThrow('the pass of "Predecessor tokens" failed');
         const workflow = join(root, WORKFLOW);
         const text = readFileSync(workflow, "utf8");
-        writeFileSync(workflow, text.replace("name: Retired memory-plane identifiers", "name: Renamed"));
-        expect(() => proveAgainstGates(root, tracked)).toThrow('"Retired memory-plane identifiers" no longer has the form');
+        const scan = 'grep -I -i -z -E -e "$TOKENS" >/dev/null; then';
+        const [head, first, last] = text.split(scan);
+        const refused = (changed: string, message: string) => {
+            writeFileSync(workflow, changed);
+            expect(() => proveAgainstGates(root, file)).toThrow(message);
+        };
+        const wider = scan.replace(" >", ' -e "ABC" >');
+        refused([head, wider, first, scan, last].join(""), '"Predecessor tokens" no longer has the form');
+        refused([head, scan, first, wider, last].join(""), '"Retired memory-plane identifiers" no longer has the form');
+        const late = text.replaceAll("          found=0\n", "          TOKENS+='|ABC'\n          found=0\n");
+        refused(late, '"Predecessor tokens" no longer has the form');
+        refused([head, scan, first, "true; then", last].join(""), '"Retired memory-plane identifiers" no longer has the form');
+        refused(text.replace('git show ":$file"', "true"), "holds 1 whole-file scans");
         writeFileSync(workflow, text);
-    }, 60_000);
+    });
 
     afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 });

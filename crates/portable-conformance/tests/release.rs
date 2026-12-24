@@ -2,11 +2,12 @@
 //! and its pinned build against the suite. Nothing is rebuilt.
 
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use portable_conformance::{ScriptedProvider, run_dir};
+use portable_conformance::{ScriptedProvider, fixtures_dir, run_dir};
 use portable_contract::CONTRACT_VERSION;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 const MANIFEST: &str = "release/contract-release.json";
 const HOST_REVISION: &str = "release-check";
@@ -21,17 +22,18 @@ fn manifest(root: &Path) -> Value {
     serde_json::from_slice(&text).expect("the release manifest is JSON")
 }
 
-fn sha256(path: &Path) -> String {
-    let ran = Command::new("sha256sum").arg(path).output();
-    let said = String::from_utf8(ran.expect("sha256sum runs").stdout).expect("a digest is ASCII");
-    said.split(' ').next().expect("a digest").to_owned()
+fn sha256(path: &Path) -> Result<String, String> {
+    let bytes = std::fs::read(path).map_err(|cause| format!("gives {:?}", cause.kind()))?;
+    Ok(format!("{:x}", Sha256::digest(bytes)))
 }
 
 struct Scratch(PathBuf);
 
 impl Scratch {
     fn new(name: &str) -> Self {
-        let name = format!("release-{name}-{}", std::process::id());
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH);
+        let nanos = nanos.expect("a time past the epoch").as_nanos();
+        let name = format!("release-{name}-{}-{nanos:x}", std::process::id());
         let path = std::env::temp_dir().join(name);
         let mut directory = std::fs::DirBuilder::new();
         #[cfg(unix)]
@@ -47,20 +49,25 @@ impl Drop for Scratch {
     }
 }
 
-/// The real path `named` gives in `root`, a file or a directory with a file in it.
-fn part(root: &Path, named: &Value) -> Result<PathBuf, String> {
-    fn holds_a_file(path: &Path) -> bool {
-        path.is_file()
-            || std::fs::read_dir(path)
-                .is_ok_and(|entries| (entries.flatten()).any(|entry| holds_a_file(&entry.path())))
-    }
+fn plain(named: &Value) -> Result<&Path, String> {
     let named = named.as_str().filter(|named| !named.is_empty());
     let named = Path::new(named.ok_or("names no path")?);
     let plain = (named.components()).all(|part| matches!(part, Component::Normal(_)));
-    let real = root.join(named).canonicalize();
-    let real = real.map_err(|cause| cause.to_string())?;
-    if !plain || !real.starts_with(root) {
-        return Err("leaves the repository".to_owned());
+    plain.then_some(named).ok_or("leaves its root".to_owned())
+}
+
+/// `part` resolves `named` under `root` and requires a file or a directory that contains a file.
+fn part(root: &Path, named: &Value) -> Result<PathBuf, String> {
+    fn holds_a_file(path: &Path) -> bool {
+        let entries = || std::fs::read_dir(path).into_iter().flatten().flatten();
+        std::fs::symlink_metadata(path).is_ok_and(|meta| {
+            meta.is_file() || meta.is_dir() && entries().any(|entry| holds_a_file(&entry.path()))
+        })
+    }
+    let real = root.join(plain(named)?).canonicalize();
+    let real = real.map_err(|cause| format!("gives {:?}", cause.kind()))?;
+    if !real.starts_with(root) {
+        return Err("leaves its root".to_owned());
     }
     let holds = holds_a_file(&real);
     holds.then_some(real).ok_or("holds no file".to_owned())
@@ -87,10 +94,17 @@ fn faults(root: &Path) -> Vec<String> {
     match part(root, &manifest["build"]["path"]) {
         Err(fault) => faults.push(format!("build {fault}")),
         Ok(path) if !path.is_file() => faults.push("build is no file".to_owned()),
-        Ok(path) => {
-            if manifest["build"]["sha256"] != sha256(&path) {
+        Ok(path) => match sha256(&path) {
+            Err(fault) => faults.push(format!("build {fault}")),
+            Ok(sum) if manifest["build"]["sha256"] != sum => {
                 faults.push("build has another SHA-256".to_owned());
             }
+            Ok(_) => {}
+        },
+    }
+    for name in ["launcher", "payload_dir"] {
+        if let Err(fault) = plain(&manifest["build"][name]) {
+            faults.push(format!("build {name} {fault}"));
         }
     }
     if let Ok(fixtures) = part(root, &manifest["fixtures"]) {
@@ -105,7 +119,19 @@ fn faults(root: &Path) -> Vec<String> {
 
 #[test]
 fn the_release_manifest_names_what_the_checkout_holds() {
-    assert_eq!(faults(&repository()), Vec::<String>::new());
+    let root = repository();
+    assert_eq!(faults(&root), Vec::<String>::new());
+    let own = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let manifest = manifest(&root);
+    for (name, path) in [
+        ("contract", root.join("docs/portable-contract.md")),
+        ("fixtures", fixtures_dir()),
+        ("reference_client", own.join("examples/reference_client.rs")),
+        ("conformance_tests", own.to_owned()),
+    ] {
+        let path = path.canonicalize().map_err(|cause| cause.to_string());
+        assert_eq!(part(&root, &manifest[name]), path, "{name}");
+    }
 }
 
 /// Each planted fault of a manifest over a small checkout is named, and the checkout without one has none.
@@ -115,11 +141,11 @@ fn a_manifest_with_one_fault_fails_the_check() {
     let outside = scratch.0.join("outside");
     std::fs::write(&outside, b"a file outside").expect("a file outside");
     let root = scratch.0.join("checkout");
-    for directory in ["release", "fixtures", "empty/below"] {
+    for directory in ["release", "fixtures", "empty/below", "linked"] {
         std::fs::create_dir_all(root.join(directory)).expect("a directory");
     }
     let root = root.canonicalize().expect("the checkout's real path");
-    for case in std::fs::read_dir(portable_conformance::fixtures_dir()).expect("the case files") {
+    for case in std::fs::read_dir(fixtures_dir()).expect("the case files") {
         let case = case.expect("a case file");
         let copy = root.join("fixtures").join(case.file_name());
         std::fs::copy(case.path(), copy).expect("a case file's copy");
@@ -128,7 +154,9 @@ fn a_manifest_with_one_fault_fails_the_check() {
     // `printf MFRGG | sha256sum`
     let pin = "d6ec0367e3b311a901d60c8fb99c3ce7397ba348eb1fff51e88db0f5ee9910e9";
     #[cfg(unix)]
-    std::os::unix::fs::symlink(&outside, root.join("link")).expect("a link that leaves");
+    for link in ["link", "linked/file"] {
+        std::os::unix::fs::symlink(&outside, root.join(link)).expect("a link that leaves");
+    }
     let sound = json!({
         "contract_version": "1",
         "contract": "build.b32",
@@ -136,7 +164,7 @@ fn a_manifest_with_one_fault_fails_the_check() {
         "reference_client": "build.b32",
         "conformance_tests": "fixtures",
         "not_served": manifest(&repository())["not_served"],
-        "build": {"path": "build.b32", "sha256": pin},
+        "build": {"path": "build.b32", "sha256": pin, "launcher": "build/launcher", "payload_dir": "build"},
     });
     let with = |pointer: &str, value: Value| {
         let mut planted = sound.clone();
@@ -159,35 +187,51 @@ fn a_manifest_with_one_fault_fails_the_check() {
             json!(""),
             "contract_version is another",
         ),
+        (
+            "/contract_version",
+            json!("2"),
+            "contract_version is another",
+        ),
         ("/contract", json!(""), "contract names no path"),
-        (
-            "/contract",
-            json!("../outside"),
-            "contract leaves the repository",
-        ),
-        (
-            "/contract",
-            json!(absolute),
-            "contract leaves the repository",
-        ),
+        ("/contract", json!("../outside"), "contract leaves its root"),
+        ("/contract", json!(absolute), "contract leaves its root"),
+        #[cfg(unix)]
         (
             "/reference_client",
             json!("link"),
-            "reference_client leaves the repository",
+            "reference_client leaves its root",
+        ),
+        #[cfg(unix)]
+        (
+            "/conformance_tests",
+            json!("linked"),
+            "conformance_tests holds no file",
         ),
         (
             "/conformance_tests",
             json!("empty"),
             "conformance_tests holds no file",
         ),
-        ("/fixtures", json!("missing"), "fixtures No such file"),
-        (
-            "/build/path",
-            json!("../outside"),
-            "build leaves the repository",
-        ),
-        ("/build/path", json!(own), "build leaves the repository"),
+        ("/fixtures", json!("missing"), "fixtures gives NotFound"),
+        ("/build/path", json!("../outside"), "build leaves its root"),
+        ("/build/path", json!(own), "build leaves its root"),
         ("/build/path", json!("fixtures"), "build is no file"),
+        ("/build/sha256", json!(""), "build has another SHA-256"),
+        (
+            "/build/launcher",
+            json!(null),
+            "build launcher names no path",
+        ),
+        (
+            "/build/launcher",
+            json!("../launcher"),
+            "build launcher leaves its root",
+        ),
+        (
+            "/build/payload_dir",
+            json!(""),
+            "build payload_dir names no path",
+        ),
         ("/not_served", one_less, "not_served is not"),
         ("/not_served", one_more, "not_served is not"),
     ] {
@@ -212,7 +256,7 @@ fn the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists() {
     use portable_conformance::BuildProvider;
     let root = repository();
     let manifest = manifest(&root);
-    let fixtures = root.join(manifest["fixtures"].as_str().expect("a path"));
+    let fixtures = part(&root, &manifest["fixtures"]).expect("the case files");
     let data = Scratch::new("data");
     let mut provider = BuildProvider::from_release(&root, &data.0).expect("the pinned build");
     let report = run_dir(&mut provider, &fixtures, HOST_REVISION).expect("the cases load");
@@ -237,11 +281,25 @@ fn a_release_whose_build_file_has_another_sum_gives_no_provider() {
     let scratch = Scratch::new("provider");
     let root = scratch.0.join("checkout");
     std::fs::create_dir_all(root.join("release")).expect("the checkout");
-    std::fs::write(root.join("build.b32"), b"changed").expect("a build file");
-    let build =
-        json!({"path": "build.b32", "sha256": "0".repeat(64), "launcher": "l", "payload_dir": "p"});
-    std::fs::write(root.join(MANIFEST), json!({"build": build}).to_string()).expect("the manifest");
-    let made = portable_conformance::BuildProvider::from_release(&root, &scratch.0);
-    let said = made.err().expect("no provider").to_string();
-    assert!(said.contains("not its pin"), "{said}");
+    let outside = scratch.0.join("outside");
+    for file in [&root.join("build.b32"), &outside] {
+        std::fs::write(file, b"changed").expect("a build file");
+    }
+    std::os::unix::fs::symlink(&outside, root.join("link")).expect("a link that leaves");
+    let sum = sha256(&outside).expect("a digest");
+    let absolute = outside.to_str().expect("a UTF-8 path");
+    for (path, sum, fault) in [
+        ("build.b32", "0".repeat(64), "not its pin"),
+        ("../outside", sum.clone(), "leaves the repository"),
+        (absolute, sum.clone(), "leaves the repository"),
+        ("link", sum, "leaves the repository"),
+        ("missing", String::new(), "the build file missing"),
+    ] {
+        let build = json!({"path": path, "sha256": sum, "launcher": "l", "payload_dir": "p"});
+        std::fs::write(root.join(MANIFEST), json!({"build": build}).to_string())
+            .expect("the manifest");
+        let made = portable_conformance::BuildProvider::from_release(&root, &scratch.0);
+        let said = made.err().expect("no provider").to_string();
+        assert!(said.contains(fault), "{path}: {said}");
+    }
 }

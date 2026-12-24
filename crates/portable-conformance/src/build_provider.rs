@@ -178,8 +178,16 @@ impl BuildProvider {
         let text = std::fs::read(&manifest).map_err(|cause| failed(&what, cause))?;
         let Release { build } =
             serde_json::from_slice(&text).map_err(|cause| failed(&what, cause))?;
+        let root =
+            std::fs::canonicalize(repository).map_err(|cause| failed("the repository", cause))?;
+        let what = format!("the build file {}", build.path.display());
+        let build_file = std::fs::canonicalize(root.join(&build.path));
+        let build_file = build_file.map_err(|cause| failed(&what, cause))?;
+        if !build_file.starts_with(&root) {
+            return Err(error(format!("{what} leaves the repository")));
+        }
         Self::unpacked(
-            &repository.join(&build.path),
+            &build_file,
             Some(&build.sha256),
             &build.launcher,
             &build.payload_dir,
