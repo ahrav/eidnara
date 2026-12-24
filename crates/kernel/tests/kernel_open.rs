@@ -939,6 +939,20 @@ fn a_store_beside_the_journal_of_a_cut_schema_keeps_its_bytes() {
         prior_baseline_at_once(root);
         count_the_changes_of_this_builds_schema(root);
     };
+    // The two rows above at once: the count is this build's and the file is short, but page 1 counts the pages of
+    // the earlier baseline's schema.
+    let half_of_as_many_changes: Lay = |root| {
+        prior_baseline_at_once(root);
+        count_the_changes_of_this_builds_schema(root);
+        halve(root);
+    };
+    // This build's schema cut short, under a format epoch that is not this build's.
+    let half_of_another_epoch: Lay = |root| {
+        first_open_schema(root);
+        let main = altered(fs::read(core_path(root)).unwrap(), 63, 7);
+        fs::write(core_path(root), main).unwrap();
+        halve(root);
+    };
     // A file of 1,024-byte pages holds fewer pages of 4,096 bytes by its length than its header counts.
     let smaller_pages: Lay = |root| {
         let id = KERNEL_APPLICATION_ID;
@@ -952,7 +966,7 @@ fn a_store_beside_the_journal_of_a_cut_schema_keeps_its_bytes() {
         assert!(main.len() > 8192 && main[16..18] == [4, 0]);
     };
     // Each row says whether the file's change counter is the residue's.
-    let cases: [(&str, Lay, bool); 13] = [
+    let cases: [(&str, Lay, bool); 15] = [
         ("a commit", committed, false),
         ("a commit in WAL mode", committed_wal, false),
         ("an opened store", opened, false),
@@ -965,6 +979,12 @@ fn a_store_beside_the_journal_of_a_cut_schema_keeps_its_bytes() {
         ("an earlier baseline", prior_baseline_at_once, true),
         ("an earlier baseline, half the pages", half_a_baseline, true),
         ("one of as many changes", as_many_changes, true),
+        (
+            "one of as many changes, half the pages",
+            half_of_as_many_changes,
+            true,
+        ),
+        ("another epoch, half the pages", half_of_another_epoch, true),
         ("a whole store of smaller pages", smaller_pages, true),
     ];
     let mut changed = Vec::new();
