@@ -52,14 +52,12 @@ const QUEUE_DEPTH = SPARE_FILLERS.length + 1;
  */
 const BASELINE_TURNS = 12;
 /**
- * Low-usage turns after a seeded source. The newest two fill the 2,000 tokens of protected tail. The
- * older two stay in the source's chunk, which the daemon caps at 4,000 tokens, because the summarizer
- * leaves its last row to a later firing unless more than two messages of the chunk follow that row.
- * The estimate of an assistant message counts its random IDs, so the sizes leave hundreds of tokens
- * of room on both sides.
+ * Short turns seeded right behind the case source. The summarizer leaves the last row of an answer
+ * to a later firing unless more than two messages of its chunk follow that row, and the proactive
+ * trigger needs twelve messages outside the protected tail. The lead-in turn, the shortest corpus
+ * source of four messages, and three turns make twelve.
  */
-const TRAILING_TURNS = 4;
-const TRAILING_BALLAST = 1_500;
+const LOOKAHEAD_TURNS = 3;
 /** Synthetic message pairs an aging step seeds at least, so its chunk is worth a firing. */
 const MIN_AGING_PAIRS = 8;
 /** Turns allowed to bring a fire-ready summarizer pass before the campaign fails. */
@@ -409,14 +407,20 @@ export class CaseDriver {
     }
 
     /**
-     * Seeds the case source after the baseline, and adds low-usage turns that move the source out
-     * of the protected tail without firing.
+     * Seeds the case source, the short turns its row needs behind it, and two ballast turns, which
+     * put the start of the protected tail at the first of them. Nothing is prompted here, so no
+     * baseline filler takes the source, and what follows the source has the same size on whatever
+     * turn the baseline published.
      */
     async seed(): Promise<ScriptSource> {
         const source = await this.h.host.scriptSource(this.scenario.id);
-        await seedSource(this.h, this.sessionId, source);
-        for (let i = 1; i <= TRAILING_TURNS; i += 1) {
-            await this.send(`trailing turn ${i}: ${this.h.ballast(TRAILING_BALLAST)}`, QUIET_USAGE);
+        for (const seeded of [
+            source,
+            syntheticSource(LOOKAHEAD_TURNS, "lookahead", (k) => `lookahead turn ${k}`),
+            ballastTurn(this.h, "case ballast 1"),
+            ballastTurn(this.h, "case ballast 2"),
+        ]) {
+            await seedSource(this.h, this.sessionId, seeded);
         }
         this.source = source;
         return source;
