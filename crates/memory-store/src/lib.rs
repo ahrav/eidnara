@@ -8434,7 +8434,9 @@ impl MemoryStore {
         project_root: &str,
     ) -> Result<bool, MemoryStoreError> {
         let candidate = canonical_root(project_root);
-        self.any_committed_transform_session_root(session_id, |root| root == candidate)
+        self.any_committed_transform_session_root(session_id, |root| {
+            canonical_root(root) == candidate
+        })
     }
 
     pub fn knows_transform_session_root_other_than(
@@ -8443,29 +8445,36 @@ impl MemoryStore {
         project_root: &Path,
     ) -> Result<bool, MemoryStoreError> {
         let candidate = canonical_root(project_root);
-        self.any_committed_transform_session_root(session_id, |root| root != candidate)
+        self.any_committed_transform_session_root(session_id, |root| {
+            canonical_root(root) != candidate
+        })
     }
 
     fn any_committed_transform_session_root(
         &self,
         session_id: &str,
-        mut accept: impl FnMut(&Path) -> bool,
+        mut accept: impl FnMut(&str) -> bool,
     ) -> Result<bool, MemoryStoreError> {
-        let stored: Vec<String> = self.inner.with_conn(|conn| {
-            conn.prepare_cached(
-                "SELECT project_root
-                   FROM transform_session_roots
-                  WHERE session_id = ?1",
-            )?
-            .query_map(params![session_id], |row| row.get(0))?
-            .collect()
+        let stored: Vec<rusqlite::Result<String>> = self.inner.with_conn(|conn| {
+            Ok(conn
+                .prepare_cached(
+                    "SELECT project_root
+                       FROM transform_session_roots
+                      WHERE session_id = ?1",
+                )?
+                .query_map(params![session_id], |row| row.get(0))?
+                .collect())
         })?;
-        // Older stores may contain symlink spellings. Canonicalize both sides in Rust rather than
-        // relying on SQL string equality; this keeps migration compatibility without changing the
-        // durable schema. Each root is resolved with the connection released: the call does not
-        // return while the root's file system does not answer, and every other caller of the store
-        // needs the one connection.
-        Ok(stored.iter().any(|root| accept(&canonical_root(root))))
+        // Older stores may contain symlink spellings. A caller can invoke `canonical_root` on a
+        // stored root in `accept`, which can block on that root's file system. The loop therefore
+        // runs outside `with_conn`, where the connection is free for other callers of the store.
+        for root in stored {
+            // The first match ends root resolution and takes precedence over later row errors.
+            if accept(&root.map_err(|error| StoreError::Backend(error.to_string()))?) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Execute a command-aware facade mutation in one fenced transaction. The operation callback
@@ -23678,6 +23687,11 @@ mod tests {
                 .knows_transform_session_root("legacy-row", link_text)
                 .unwrap()
         );
+        assert!(
+            !store
+                .knows_transform_session_root_other_than("legacy-row", Path::new(target_text))
+                .unwrap()
+        );
 
         let missing = dir.path().join("gone");
         assert_eq!(canonical_root(&missing), missing);
@@ -23708,46 +23722,59 @@ mod tests {
         );
     }
 
-    /// A stored root is resolved and compared with the store's connection released. The first comparison asks the store, which refuses a second take of its connection on the thread that holds it. Two rows, as an older build stored them, spell one link, which that comparison turns to another directory; the second row then names that directory, so it was not resolved ahead of the comparisons, under the connection.
-    #[cfg(unix)]
-    #[test]
-    fn a_sessions_stored_roots_are_compared_with_the_connection_released() {
-        use std::os::unix::fs::symlink;
-
-        let dir = tempfile::tempdir().unwrap();
-        let root = canonical_root(dir.path());
-        let [before, behind, link] = ["before", "behind", "link"].map(|name| root.join(name));
-        std::fs::create_dir(&before).unwrap();
-        std::fs::create_dir(&behind).unwrap();
-        symlink(&before, &link).unwrap();
-        let store = MemoryStore::open(&descriptor(&root)).unwrap();
+    fn insert_stored_roots(store: &MemoryStore, roots: &[&dyn rusqlite::ToSql]) {
         store
             .inner
             .with_conn_unfenced(|conn| {
-                for spelling in [link.clone(), link.join(".")] {
+                for root in roots {
                     conn.execute(
                         "INSERT INTO transform_session_roots
                              (session_id, project_root, observed_at)
                          VALUES ('ses', ?1, 1)",
-                        params![spelling.to_str()],
+                        params![root],
                     )?;
                 }
                 Ok(())
             })
             .unwrap();
-        let (mut answers, mut resolved) = (Vec::new(), Vec::new());
-        let known = store.any_committed_transform_session_root("ses", |stored| {
-            if resolved.is_empty() {
+    }
+
+    /// `has_cache_state` fails when the calling thread holds the connection. The distinct spellings `.` and `./.` test whether the closure receives each root exactly as stored.
+    #[test]
+    fn a_sessions_stored_roots_are_compared_with_the_connection_released() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let [first, second] = [".", "./."].map(|end| format!("{}/{end}", dir.path().display()));
+        insert_stored_roots(&store, &[&first, &second]);
+        let ask = |accepts: bool| {
+            let (mut answers, mut given) = (Vec::new(), Vec::new());
+            let known = store.any_committed_transform_session_root("ses", |root| {
                 answers.push(store.has_cache_state("ses").is_ok());
-                std::fs::remove_file(&link).unwrap();
-                symlink(&behind, &link).unwrap();
-            }
-            resolved.push(stored.to_path_buf());
-            false
-        });
-        assert!(!known.unwrap());
-        assert_eq!(answers, [true], "the store answers beside a comparison");
-        assert_eq!(resolved, [before, behind]);
+                given.push(std::ffi::OsString::from(root));
+                accepts
+            });
+            assert_eq!(known.unwrap(), accepts);
+            (answers, given)
+        };
+        let (answers, _) = ask(true);
+        assert_eq!(answers, [true], "the store answers beside the one match");
+        let (answers, given) = ask(false);
+        assert_eq!(answers, [true, true], "the store answers beside each root");
+        assert_eq!(given, [first.as_str(), second.as_str()]);
+    }
+
+    #[test]
+    fn an_unreadable_stored_root_fails_only_a_lookup_with_no_match_ahead_of_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        // SQLite stores a blob unconverted in a TEXT column and sorts it after every text value.
+        insert_stored_roots(&store, &[&"/readable", &b"/a-blob".as_slice()]);
+        let known = |root| store.knows_transform_session_root("ses", root);
+        let other = |root| store.knows_transform_session_root_other_than("ses", Path::new(root));
+        assert!(known("/readable").unwrap());
+        assert!(other("/another").unwrap());
+        assert!(known("/another").is_err());
+        assert!(other("/readable").is_err());
     }
 
     #[test]
