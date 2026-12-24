@@ -14,7 +14,7 @@ Issue #1105 Part A lens pass (claimed guarantees): `tool_outcome` reads
   to `EXIT_CODE_TOOL` (`tv.rs:35`, `"bash"`) under `NameRule::Exact` reads
   `metadata.exit` with `as_i64`; every other case is `None`.
 - `tool_outcome.rs:61-78` `pi`: `exit_code: None` at `:74`.
-- Callers: `crates/daemon/src/harness_sources.rs:350` and `:432`, both inside
+- Callers: `crates/daemon/src/harness_sources.rs:365` and `:443`, both inside
   the capture adapters.
 - Tests: `crates/daemon/src/tool_vocabulary_tests.rs:145` over the OpenCode
   1.19.0 trace fixture (`bash` exit 1 and 0, four `bash` cases without an

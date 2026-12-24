@@ -24,14 +24,14 @@ A batch where one memory quotes another message; an invented `message_id`; a dup
 
 ### Q: Do the cited checks exist at the branch tip under the cited names?
 
-- Sources examined (current locations; first read on the branch based on `3a3b916b7`): `crates/daemon/src/memory_capture.rs:6799`, `:6832`, `:6919`, `:7066`, `:13135`; `crates/daemon/src/lib.rs:26923` (`automatic_capture_rejection_stays_pending_not_successful_empty_memory`, a route-level check that rejected output stays pending).
+- Sources examined (current locations; first read on the branch based on `3a3b916b7`): `crates/daemon/src/memory_capture.rs:6958`, `:6991`, `:7078`, `:7236`, `:13306`; `crates/daemon/src/lib.rs:27012` (`automatic_capture_rejection_stays_pending_not_successful_empty_memory`, a route-level check that rejected output stays pending).
 - Findings: Each cited line is the first line of the named test or function.
 - Missing evidence: none.
 - Conclusion: resolved with answer.
 
 ### Q: Does a test construct quotations that join?
 
-- Sources examined (current location): `crates/daemon/src/memory_capture.rs:10066` (`sentences_quoted_one_by_one_after_a_colon_join_the_statement_they_follow`), read at the branch that adds `join_sentence_runs`.
+- Sources examined (current location): `crates/daemon/src/memory_capture.rs:10241` (`sentences_quoted_one_by_one_after_a_colon_join_the_statement_they_follow`), read at the branch that adds `join_sentence_runs`.
 - Findings: The test parses proposals whose quotations follow one another in a paragraph and compares each stored quotation with the paragraph's text. It is a parse-level check against the source text; it reads no frozen plan.
 - Missing evidence: none.
 - Conclusion: resolved with answer.

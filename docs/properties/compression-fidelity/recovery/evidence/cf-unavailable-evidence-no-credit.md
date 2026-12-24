@@ -25,7 +25,7 @@ and owns pressure setup, rather than defining another disposition oracle.
 
 ## Evidence trail
 
-- [Native publication errors, lines 408-434](../../../../../crates/daemon/src/harness_sources.rs#L408)
+- [Native publication errors, lines 419-445](../../../../../crates/daemon/src/harness_sources.rs#L419)
   distinguish artifact refusal, identity reuse, descriptor refusal, and
   kernel failure. They are not alternative successful source values.
 - [Daemon refusal test, lines 1748-1772](../../../../../crates/daemon/tests/harness_sources.rs#L1748)

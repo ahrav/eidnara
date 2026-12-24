@@ -24,9 +24,9 @@ or executed wrong-source result is claimed.
   distinguishes native timestamps from a separate edit revision. Changing
   bytes at the same identity/timestamp conflicts at publication; C6 must use
   actual distinct accepted revisions for its revision-selection control.
-- [Publication key, lines 641-670](../../../../../crates/daemon/src/harness_sources.rs#L641)
+- [Publication key, lines 647-676](../../../../../crates/daemon/src/harness_sources.rs#L647)
   binds occurrence, revision, and representation. A digest does not replace
-  these fields. [Lines 531-546 and 782-799](../../../../../crates/daemon/src/harness_sources.rs#L531)
+  these fields. [Lines 537-552 and 788-805](../../../../../crates/daemon/src/harness_sources.rs#L537)
   distinguish descriptor replay from exact artifact ingestion.
 - [Daemon checks, lines 1572-1624](../../../../../crates/daemon/tests/harness_sources.rs#L1572)
   keep equal text under three native identities distinct and reject changed

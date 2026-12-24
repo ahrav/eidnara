@@ -27,7 +27,7 @@ once (`prepare_memory_capture`, `crates/memory-store/src/memory_capture.rs:450`,
 returns the stored text to a later call), and `publish` reads the stored
 text, so a retry publishes the value frozen at submit. The commit's request
 digest is the SHA-256 of the frozen text
-(`crates/daemon/src/memory_capture.rs:5990`), so the receipt covers the head.
+(`crates/daemon/src/memory_capture.rs:6149`), so the receipt covers the head.
 
 The observation runs inside the `kernel_routes::blocking` hop of the submit
 handler (`crates/daemon/src/memory_capture/native.rs:541`), before `publish`
@@ -57,7 +57,7 @@ store trigger, so both frozen plans stay readable; a new commit on the
 checked-out branch; a retry while the trigger still refuses completion, after
 which both plans still hold the submit-time head; then the trigger dropped and
 a drain that publishes the frozen plans. `a_submission_freezes_one_checkout_head_in_every_plan_and_a_retry_keeps_it`
-(`crates/daemon/src/lib.rs:26381`) does this for a repository with
+(`crates/daemon/src/lib.rs:26396`) does this for a repository with
 commits, a detached HEAD, an unborn HEAD, a plain directory, and a
 repository declaring SHA-256. The head-observation tests freeze a HEAD
 commit stored whole, as an offset delta, and as an id delta in a pack
@@ -90,7 +90,7 @@ aliased branch loose and in `packed-refs`.
   writes requires (a plan of another version that decodes and whose commit
   the Kernel holds completes by replay); `head` is `#[serde(default)]`, so a plan of that
   version without it reads as `HeadUnavailable`
-  (`crates/daemon/src/memory_capture.rs:16053`).
+  (`crates/daemon/src/memory_capture.rs:16432`).
 - Missing evidence: none.
 - Conclusion: resolved with answer.
 
