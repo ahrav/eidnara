@@ -7,7 +7,8 @@
 //! exits with 0 when Bind succeeds, Find returns a result, Read returns content, and every attempted standard output
 //! write succeeds. A Find that names no result is said in one line on standard error. The client exits with 2 for a
 //! usage error and 1 otherwise. When its round trip ends, the client closes the gateway's input and waits up to 2
-//! seconds for the gateway's exit, so the gateway's log on standard error holds each answer's line.
+//! seconds for the gateway's exit, past which it kills the gateway, so that the gateway's log on standard error can
+//! hold each answer's line.
 
 use std::ffi::OsString;
 use std::io::Write;
