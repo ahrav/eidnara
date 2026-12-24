@@ -1123,9 +1123,9 @@ async fn a_window_is_published_behind_a_panic_under_the_capture_commit_gate() {
     assert_eq!(*held.lock().unwrap(), [true]);
 }
 
-/// A deletion that panics behind its store commit, here at a poisoned memo, has already invalidated a publication
-/// handed off ahead of it: the gate it poisons is taken again, and nothing of the deleted session goes live. Where
-/// the deletion takes the memo first, the window is published.
+/// A deletion that panics behind its store commit, here at the first of two poisoned memos, has already invalidated a
+/// publication handed off ahead of it: the gate it poisons is taken again, and nothing of the deleted session goes
+/// live. Where the deletion takes either memo first, the window is published.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_delete_that_panics_behind_its_store_commit_leaves_nothing_to_a_queued_window() {
     let (handler, _dir, _) = capture_handler(capture_config(true), true).await;
@@ -1137,6 +1137,7 @@ async fn a_delete_that_panics_behind_its_store_commit_leaves_nothing_to_a_queued
     )];
     pass(&handler, transform_with(&window, "base-1")).await;
     wait_parked(entered).await;
+    poison(&handler.capture_memo);
     poison(&handler.native_capture);
     let deleted = handler
         .core
