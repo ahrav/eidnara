@@ -450,6 +450,7 @@ export function observePassLedgers(listener: (ledger: PassLedger) => void): () =
 export function formatRustPassLog(args: {
     decision: string;
     reason: string;
+    projectMemoryEpoch?: string;
     servedFrom: string;
     admission?: InvocationAdmission;
     /** The history body budget the request carried, when it carried one. */
@@ -475,7 +476,7 @@ export function formatRustPassLog(args: {
     const unattributed = Math.max(0, args.elapsedMs - measured);
     const rowVersion = Number.isSafeInteger(args.rowVersion) ? args.rowVersion : 0;
     const admission = args.admission ?? NO_ADMISSION;
-    return `rust pass: decision=${args.decision} reason=${args.reason} served_from=${args.servedFrom} in=${args.inputCount} out=${args.outputCount} applied=${args.applied} row_version=${rowVersion} emergency_wait=${(args.emergencyWaitMs ?? 0).toFixed(1)} rediscovered=${args.rediscovered === true} admission=${admission.branch} invocation_bytes=${admission.bytes} invocation_charged=${admission.chargedTokens} history_budget=${args.historyBudgetTokens ?? "none"} elapsed=${args.elapsedMs.toFixed(1)} ms module=${args.moduleElapsedMs.toFixed(1)} ms stages=prefix_guard:${timings.prefixGuard.toFixed(1)} prepare:${timings.prepare.toFixed(1)} wire_build:${timings.wireBuild.toFixed(1)} wire_messages:${timings.wireMessages} serialize:${timings.serialize.toFixed(1)} transport:${timings.transport.toFixed(1)} transport_pages:${timings.transportPages} transport_bytes:${timings.transportBytes} apply:${timings.apply.toFixed(1)} other:${unattributed.toFixed(1)} work=scanned:${timings.scannedItems} charged:${timings.chargedBytes} retained:${timings.retainedBytes}`;
+    return `rust pass: decision=${args.decision} reason=${args.reason} served_from=${args.servedFrom} in=${args.inputCount} out=${args.outputCount} applied=${args.applied} project_memory_epoch=${args.projectMemoryEpoch ?? "none"} row_version=${rowVersion} emergency_wait=${(args.emergencyWaitMs ?? 0).toFixed(1)} rediscovered=${args.rediscovered === true} admission=${admission.branch} invocation_bytes=${admission.bytes} invocation_charged=${admission.chargedTokens} history_budget=${args.historyBudgetTokens ?? "none"} elapsed=${args.elapsedMs.toFixed(1)} ms module=${args.moduleElapsedMs.toFixed(1)} ms stages=prefix_guard:${timings.prefixGuard.toFixed(1)} prepare:${timings.prepare.toFixed(1)} wire_build:${timings.wireBuild.toFixed(1)} wire_messages:${timings.wireMessages} serialize:${timings.serialize.toFixed(1)} transport:${timings.transport.toFixed(1)} transport_pages:${timings.transportPages} transport_bytes:${timings.transportBytes} apply:${timings.apply.toFixed(1)} other:${unattributed.toFixed(1)} work=scanned:${timings.scannedItems} charged:${timings.chargedBytes} retained:${timings.retainedBytes}`;
 }
 
 function responseValue(response: unknown): Record<string, unknown> {
@@ -1019,6 +1020,7 @@ export function createTransformSessionClient(
         let inputCount = 0;
         let decision = "error";
         let materializeReason = "none";
+        let projectMemoryEpoch = "none";
         let servedFrom = "none";
         let admission = NO_ADMISSION;
         let historyBudgetTokens: number | undefined;
@@ -1054,6 +1056,7 @@ export function createTransformSessionClient(
                 formatRustPassLog({
                     decision,
                     reason: materializeReason,
+                    projectMemoryEpoch,
                     servedFrom,
                     admission,
                     historyBudgetTokens,
@@ -1084,6 +1087,11 @@ export function createTransformSessionClient(
                 typeof response.materialize_reason === "string" &&
                 response.materialize_reason.length > 0
                     ? response.materialize_reason
+                    : "none";
+            projectMemoryEpoch =
+                typeof response.project_memory_epoch === "string" &&
+                /^[a-z_]{1,32}$/.test(response.project_memory_epoch)
+                    ? response.project_memory_epoch
                     : "none";
             const timings = isRecord(response.timings) ? response.timings : undefined;
             daemonLedger = isRecord(timings?.ledger) ? timings.ledger : undefined;

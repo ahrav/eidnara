@@ -151,8 +151,8 @@ read `kernel.read`.
 - Sources examined: `PreviewRun::disposition`
   (`crates/daemon/src/kernel_routes/commit.rs:1007-1046`), `changes_to`
   (`commit.rs:544-549`), the route module header (`commit.rs:60-63`), the command
-  usage (`packages/opencode-plugin/src/shared/memory-mark-command.ts:54`)
-  and its test (`memory-mark-command.test.ts:167`), and PR A's
+  usage (`packages/opencode-plugin/src/shared/memory-mark-command.ts:56`)
+  and its test (`memory-mark-command.test.ts:181`), and PR A's
   `a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents`
   (`crates/daemon/tests/kernel_routes.rs:6258`).
 - Findings: the preview computes `current` and `projected` for the

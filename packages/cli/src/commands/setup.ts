@@ -3,8 +3,8 @@
  */
 import type { HarnessAdapter } from "../adapters/types";
 import { resolveAdaptersForCommand } from "../lib/harness-select";
+import { OMP_UNSUPPORTED } from "../lib/omp-helpers";
 import { intro, isPromptCancelledError, log, note, outro } from "../lib/prompts";
-import { runSetup as runOmpSetup } from "./setup-omp";
 import { runSetup as runOpenCodeSetup } from "./setup-opencode";
 import { runSetup as runPiSetup } from "./setup-pi";
 
@@ -105,7 +105,9 @@ async function dispatchSetup(adapter: HarnessAdapter, dryRun: boolean): Promise<
         case "pi":
             return runPiSetup({ dryRun });
         case "omp":
-            return runOmpSetup({ dryRun });
+            // Ahead of every question: a plugin that cannot load must switch nothing off.
+            log.error(`${OMP_UNSUPPORTED} Setup changed nothing.`);
+            return 1;
     }
 }
 
@@ -125,15 +127,6 @@ function printNextSteps(adapter: HarnessAdapter): void {
             [
                 "Restart your Pi session so the extension registers.",
                 "Verify with: eidnara doctor --harness pi",
-            ].join("\n"),
-            "Next steps",
-        );
-    }
-    if (adapter.kind === "omp") {
-        note(
-            [
-                "Restart OMP (or run /reload-plugins) so Eidnara registers.",
-                "Verify with: eidnara doctor --harness omp",
             ].join("\n"),
             "Next steps",
         );

@@ -193,7 +193,7 @@ every prepared text is bounded by [`MAX_DURABLE_TEXT_BYTES`][max-text].
   `!committed`). Consumers: [session status][status-read] and
   [health][health-read] JSON, the `newest_pass_at` age computation at
   [lib.rs:6309-6320][age], and the plugin's `Passes: N received, M rejected`
-  line at [command-handler.ts:265-268][plugin]. No scheduler decision reads
+  line at [command-handler.ts:324-327][plugin]. No scheduler decision reads
   `pass_trace`; [`load_pass_scheduler_history`][sched-history] has one
   non-store caller and it is a test at [transform.rs:13578][sched-test].
 - Fault/timing angle: A fold moves the bump after `run_transform`, so a
@@ -551,7 +551,7 @@ tree's line numbers: `MemoryStore::load` closes at 6223, not
 [cfg-compaction]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L121
 [cfg-models]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L119
 [cfg-user-mem]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L126
-[plugin]: ../../../../../packages/opencode-plugin/src/hooks/context/command-handler.ts#L265-L268
+[plugin]: ../../../../../packages/opencode-plugin/src/hooks/context/command-handler.ts#L324-L327
 
 [cas-retry]: ../../../../../crates/daemon/src/transform.rs#L1951-L1990
 [stable-call]: ../../../../../crates/daemon/src/transform.rs#L1823-L1847

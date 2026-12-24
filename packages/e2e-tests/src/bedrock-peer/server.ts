@@ -28,7 +28,7 @@ export interface CapturedBedrockRequest {
     headerNames: string[];
     userAgent: string;
     status: number;
-    systemHead: string;
+    system: string;
     lastUser: string;
 }
 
@@ -179,7 +179,7 @@ export class BedrockPeer {
             headerNames: Object.keys(received.headers).sort(),
             userAgent: received.headers["user-agent"] ?? "",
             status: 0,
-            systemHead: "",
+            system: "",
             lastUser: "",
         };
         this.requests.push(capture);
@@ -197,7 +197,7 @@ export class BedrockPeer {
                 return errorReply(400, "ValidationException", "malformed body");
             }
             capture.caller = callerOf(request);
-            capture.systemHead = request.system.slice(0, 200);
+            capture.system = request.system;
             capture.lastUser = request.lastUser.slice(0, 4_000);
             const text = answer(capture.caller, request);
             const inputTokens =

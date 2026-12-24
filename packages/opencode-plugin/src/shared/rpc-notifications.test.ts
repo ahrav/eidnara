@@ -1,13 +1,18 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import {
     __resetNotificationStateForTests,
+    __setAnswerWaitForTests,
     acknowledgeNotifications,
     drainNotifications,
+    dropWaitingAnswers,
     isTuiConnected,
     type NotificationSink,
+    offerWaitingAnswers,
     pushNotification,
+    type RpcNotification,
     registerNotificationSink,
     scopeSeesSession,
+    showAnswerDialog,
 } from "./rpc-notifications";
 
 describe("rpc notifications", () => {
@@ -258,5 +263,90 @@ describe("rpc notifications", () => {
             pushNotification("one-per-session", { i }, `ses_${i}`);
         }
         expect(drainNotifications(0)).toHaveLength(100);
+    });
+
+    test("an answer goes to the clients that name its session alone", () => {
+        const received: Record<string, unknown[]> = {};
+        const connect = (name: string, scope: Omit<NotificationSink, "send">) => {
+            received[name] = [];
+            return registerNotificationSink({
+                ...scope,
+                send: (notification) => received[name]?.push(notification),
+            });
+        };
+        connect("other", { sessionId: "ses_B", protocol: 2 });
+        connect("home", { protocol: 2 });
+        connect("legacy", {});
+        const answer = { title: "List", message: "a memory" };
+        expect(showAnswerDialog(answer, "ses_A")).toBe(false);
+        registerNotificationSink({
+            sessionId: "ses_A",
+            send: () => {
+                throw new Error("socket dead");
+            },
+        });
+        expect(showAnswerDialog(answer, "ses_A")).toBe(false);
+        connect("own", { sessionId: "ses_A", protocol: 2 });
+        connect("own legacy", { sessionId: "ses_A" });
+        expect(showAnswerDialog(answer, "ses_A")).toBe(true);
+        const sent = {
+            id: expect.any(Number),
+            type: "action",
+            payload: { action: "show-result-dialog", ...answer },
+            sessionId: "ses_A",
+        };
+        expect(received).toEqual({
+            other: [],
+            home: [],
+            legacy: [],
+            own: [sent],
+            "own legacy": [sent],
+        });
+        expect(drainNotifications(0, "ses_A")).toEqual([]);
+        expect(drainNotifications(0)).toEqual([]);
+    });
+
+    test("an answer waits for a connected client to name its session, and is given up once", async () => {
+        const home = registerNotificationSink({ protocol: 2, send: () => undefined });
+        const unshown: string[] = [];
+        const answer = (title: string) =>
+            showAnswerDialog({ title, message: "a memory" }, "ses_A", () => unshown.push(title));
+        __setAnswerWaitForTests(20);
+        expect(answer("never named")).toBe(false);
+        expect(unshown).toEqual([]);
+        await Bun.sleep(60);
+        expect(unshown).toEqual(["never named"]);
+        const offered: string[] = [];
+        const take = (accepted: boolean) => (notification: RpcNotification) => {
+            offered.push(String(notification.payload.title));
+            return accepted;
+        };
+        offerWaitingAnswers("ses_A", take(true));
+        expect(offered).toEqual([]);
+
+        answer("named in time");
+        offerWaitingAnswers("ses_B", take(true));
+        offerWaitingAnswers("ses_A", take(false));
+        offerWaitingAnswers("ses_A", take(true));
+        offerWaitingAnswers("ses_A", take(true));
+        expect(offered).toEqual(["named in time", "named in time"]);
+        answer("of a deleted session");
+        dropWaitingAnswers("ses_A");
+        await Bun.sleep(60);
+        expect(unshown).toEqual(["never named"]);
+
+        home();
+        registerNotificationSink({ send: () => undefined });
+        answer("no client that can name it");
+        expect(unshown).toEqual(["never named", "no client that can name it"]);
+    });
+
+    test("a frame that every client dropped is no showing, and one that took it is enough", () => {
+        const answer = { title: "List", message: "a memory" };
+        registerNotificationSink({ sessionId: "ses_A", protocol: 2, send: () => false });
+        expect(showAnswerDialog(answer, "ses_A")).toBe(false);
+        registerNotificationSink({ sessionId: "ses_A", protocol: 2, send: () => true });
+        registerNotificationSink({ sessionId: "ses_A", protocol: 2, send: () => false });
+        expect(showAnswerDialog(answer, "ses_A")).toBe(true);
     });
 });

@@ -170,7 +170,7 @@ that a rewrite restoring the mtime is read.
 | "isCompactionEnabled requires a summarizer chain and a compaction setting that is not false" | `packages/opencode-plugin/src/config/compaction-accessor-guard.test.ts:67` | FA-E02 (replacing clause) | #898 (#852); #904 (#856) last `check:repo` | unaudited |
 | "compaction-off tool set = mode-on tool set minus exactly the reduce factory's IDs, with the other tools' fields intact" | `packages/opencode-plugin/src/plugin/tool-registry.test.ts:127` | FA-E02 (surviving clause) | #904 (#856) `check:repo` | unaudited |
 | "an empty summarizer chain registers the compaction-off tool set" | `packages/opencode-plugin/src/plugin/tool-registry.test.ts:154` | FA-E02 | #898 (#852); #904 (#856) `check:repo` | unaudited |
-| "refuses /${command} without a daemon call when compaction is off" | `packages/opencode-plugin/src/hooks/context/command-handler.test.ts:144` | FA-E02 (surviving clause) | #904 (#856) `check:repo` | unaudited |
+| "refuses /${command} without a daemon call when compaction is off" | `packages/opencode-plugin/src/hooks/context/command-handler.test.ts:162` | FA-E02 (surviving clause) | #904 (#856) `check:repo` | unaudited |
 | "resolves to an existing eidnara.json when no eidnara.jsonc exists" | `packages/opencode-plugin/src/config/config-paths.test.ts:66` | FA-E11 | #904 (#856) | unaudited |
 | "keeps {env:} and {file:} expansion enabled for user config" | `packages/opencode-plugin/src/config/index.test.ts:689` | FA-E11 | #904 (#856) | unaudited |
 | "leaves {env:} and {file:} tokens literal in project config and warns" | `packages/opencode-plugin/src/config/index.test.ts:715` | FA-E11 | #904 (#856) | unaudited |

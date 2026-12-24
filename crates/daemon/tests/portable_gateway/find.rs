@@ -328,8 +328,8 @@ impl Seam for Between<'_> {
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         match rows {
-            Rows::Tip => self.limits.lock().unwrap().push(limit),
-            Rows::Next(_) => {
+            Rows::Tip(_) => self.limits.lock().unwrap().push(limit),
+            Rows::Next(..) => {
                 self.limits.lock().unwrap().push(limit);
                 let writes = self.writes.lock().unwrap().take();
                 if let Some(writes) = writes {
@@ -373,7 +373,7 @@ async fn a_scan_reads_one_snapshot_while_the_store_moves() {
         &put("oldest", "alpha beta, the oldest"),
     )
     .await;
-    large_rows(&daemon, "ws-alpha", "", LARGE_ROWS).await;
+    large_rows(&daemon, "ws-alpha", "alpha ", LARGE_ROWS).await;
     let newest = seeded(
         &daemon,
         "ws-alpha",
@@ -536,7 +536,7 @@ impl Seam for Shaped {
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         let heads = matches!(rows, Rows::Objects { .. });
-        let first = matches!(rows, Rows::Tip);
+        let first = matches!(rows, Rows::Tip(_));
         let body = self.wire.read(route, rows, limit).await?;
         Ok(match self.shape {
             Shape::BudgetEndsAtTheHeads if heads => {
@@ -681,7 +681,7 @@ impl Seam for Staged {
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         let starved = match rows {
-            Rows::Next(_) => self.reached(Moment::SecondPage).await,
+            Rows::Next(..) => self.reached(Moment::SecondPage).await,
             Rows::Objects { as_of: Some(_), .. } => self.reached(Moment::SecondHeads).await,
             _ => false,
         };

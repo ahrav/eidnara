@@ -41,6 +41,21 @@ pub struct M1RevisionSignal {
     pub user_profile_version: u64,
 }
 
+impl M1RevisionSignal {
+    /// The in-session digest of this signal's history, note, and profile inputs with
+    /// `memory_revision` as the project-memory revision. The additive path passes the revision m0
+    /// was frozen with, so a held epoch leaves the digest as stored.
+    pub fn in_session_revision(&self, memory_revision: Option<u64>) -> u64 {
+        let mut in_session = DefaultHasher::new();
+        "eidnara-m1-claim-in-session-v1".hash(&mut in_session);
+        memory_revision.hash(&mut in_session);
+        self.max_history_segment_seq.hash(&mut in_session);
+        self.note_status_version.hash(&mut in_session);
+        self.user_profile_version.hash(&mut in_session);
+        in_session.finish() | 1
+    }
+}
+
 /// Wall-clock read timings in milliseconds.
 ///
 /// `notes_ms` remains available to callers but this module currently records
@@ -89,22 +104,18 @@ pub fn m1_revision_signal_timed(
         timings.memories_ms += snapshot_started_at.elapsed().as_secs_f64() * 1_000.0;
     }
     let memory_revision = memory_enabled.then_some(project_memory_revision).flatten();
-    let mut in_session = DefaultHasher::new();
-    "eidnara-m1-claim-in-session-v1".hash(&mut in_session);
-    memory_revision.hash(&mut in_session);
-    snapshot.max_history_segment_seq.hash(&mut in_session);
-    snapshot.note_status_version.hash(&mut in_session);
-    user_profile_version.hash(&mut in_session);
     let mut external = DefaultHasher::new();
     "eidnara-m1-claim-external-v1".hash(&mut external);
     memory_revision.hash(&mut external);
-    Ok(M1RevisionSignal {
-        revision: in_session.finish() | 1,
+    let mut signal = M1RevisionSignal {
+        revision: 0,
         external_revision: external.finish() | 1,
         max_history_segment_seq: snapshot.max_history_segment_seq,
         note_status_version: snapshot.note_status_version,
         user_profile_version,
-    })
+    };
+    signal.revision = signal.in_session_revision(memory_revision);
+    Ok(signal)
 }
 
 /// Rendered M1 body plus state that the caller must publish after delivery.
