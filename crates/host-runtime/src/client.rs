@@ -4249,7 +4249,8 @@ mod tests {
     }
 
     /// The writer task's end by the drop of its future, before its first poll too, retires the generation while
-    /// its queues are open and settles the pending call with its own send outcome.
+    /// its queues are open, stops the generation's other tasks, and settles the pending call and the pending
+    /// stream, each with its own send outcome.
     #[test]
     fn the_writers_end_retires_the_generation_and_settles_the_pending_calls() {
         for (polled, state, outcome) in [
@@ -4264,6 +4265,16 @@ mod tests {
                 .admit(route(1), Vec::new(), false, kind, deadline)
                 .expect("the call is queued");
             let settlement = watch_settlement(&inner, &mut rx);
+            let (items_tx, _items_rx) = mpsc::channel(1);
+            let (terminal_tx, mut terminal_rx) = oneshot::channel();
+            let stream_kind = PendingKind::Stream {
+                items: items_tx,
+                terminal: terminal_tx,
+                _settled: CancellationToken::new().drop_guard(),
+            };
+            inner
+                .admit(route(1), Vec::new(), false, stream_kind, deadline)
+                .expect("the stream is queued");
             // `_writes` keeps the write uncompleted, so the writer's drop settles the call and no failed write does.
             let (write, _writes, _control_writes) = fake_ring_writer();
             let runtime = writer_runtime();
@@ -4285,6 +4296,10 @@ mod tests {
                 "polled={polled}: the writer's end retires the generation"
             );
             assert!(
+                inner.cancel.is_cancelled(),
+                "polled={polled}: the writer's end stops the reader and the bridge"
+            );
+            assert!(
                 settlement.open.load(Ordering::Acquire),
                 "polled={polled}: the queues stand open at the retirement"
             );
@@ -4294,6 +4309,13 @@ mod tests {
                 .expect_err("with an error");
             assert_eq!(settled.code(), "connection_retired");
             assert_eq!(settled.outcome(), outcome);
+            // No case starts the stream's write.
+            let ended = terminal_rx
+                .try_recv()
+                .expect("the pending stream is settled at once")
+                .expect_err("with an error");
+            assert_eq!(ended.code(), "connection_retired");
+            assert_eq!(ended.outcome(), SendOutcome::NotSent);
             assert_eq!(inner.queue_budget.used(), 0);
         }
     }
@@ -4347,6 +4369,51 @@ mod tests {
         assert_eq!(settled.code(), "connection_retired");
         assert_eq!(settled.outcome(), SendOutcome::NotSent);
         assert_eq!(inner.queue_budget.used(), 0);
+    }
+
+    /// The waker of the data queue's reader. A frame's send wakes it on the sending thread, and it keeps whether
+    /// the admission is held there.
+    struct AdmissionAtSend {
+        inner: Arc<Inner>,
+        held: Mutex<Option<bool>>,
+    }
+
+    impl std::task::Wake for AdmissionAtSend {
+        fn wake(self: Arc<Self>) {
+            let held = matches!(
+                self.inner.admission.try_lock(),
+                Err(std::sync::TryLockError::WouldBlock)
+            );
+            *lock_unpoisoned(&self.held) = Some(held);
+        }
+    }
+
+    /// A call's send runs inside its admission, the lock a retirement waits for
+    /// (`closing_under_admission_blocks_a_late_enqueue`).
+    #[test]
+    fn a_call_holds_the_admission_through_its_send() {
+        let (inner, mut data_rx, _control_rx) = test_inner(CLIENT_QUEUED_BYTES);
+        let at_send = Arc::new(AdmissionAtSend {
+            inner: Arc::clone(&inner),
+            held: Mutex::new(None),
+        });
+        let waker = std::task::Waker::from(Arc::clone(&at_send));
+        assert!(
+            data_rx
+                .poll_recv(&mut Context::from_waker(&waker))
+                .is_pending(),
+            "the queue is empty"
+        );
+        let (kind, _rx) = unary_sender();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        inner
+            .admit(route(1), Vec::new(), false, kind, deadline)
+            .expect("the call is queued");
+        assert_eq!(
+            *lock_unpoisoned(&at_send.held),
+            Some(true),
+            "the send wakes the queue's reader inside the admission"
+        );
     }
 
     /// A panic inside the writer's loop retires as every other end does: ahead of the queues' close, and behind the
@@ -7639,6 +7706,60 @@ mod tests {
             .expect_err("closed generation admits nothing");
         assert_eq!(error.code(), "connection_retired");
         assert_eq!(data_rx.len(), 0);
+    }
+
+    /// A call that passed the admission's first check and then waited for its lock behind a retirement reads the
+    /// recorded close under that lock: it is refused, not sent, and queues nothing, while the queues are open.
+    /// A control call, which no cleared route refuses.
+    #[test]
+    fn a_call_that_waits_for_the_admission_behind_a_retirement_is_refused_under_its_lock() {
+        let (inner, data_rx, _control_rx) = test_inner(CLIENT_QUEUED_BYTES);
+        // The retirement takes the admission and waits here, ahead of its record.
+        let routes = lock_unpoisoned(&inner.routes);
+        let retiring = std::thread::spawn({
+            let inner = Arc::clone(&inner);
+            move || inner.retire("connection_retired")
+        });
+        let waited = StdInstant::now();
+        while inner.admission.try_lock().is_ok() {
+            assert!(
+                waited.elapsed() < Duration::from_secs(5),
+                "the retirement takes the admission ahead of the routes"
+            );
+            std::thread::yield_now();
+        }
+        let (started_tx, started) = std::sync::mpsc::channel();
+        let calling = std::thread::spawn({
+            let inner = Arc::clone(&inner);
+            move || {
+                let control = RouteHandle {
+                    channel: 0,
+                    epoch: 0,
+                };
+                let (kind, _rx) = unary_sender();
+                let deadline = Instant::now() + Duration::from_secs(30);
+                started_tx.send(()).expect("the test waits");
+                inner.admit(control, Vec::new(), false, kind, deadline)
+            }
+        });
+        // Time for the started call to pass its first check and wait for the admission. A call that comes later is
+        // refused by that check, so no assertion on a right client rests on the wait.
+        started.recv().expect("the call starts");
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(
+            !inner.retired.load(Ordering::Acquire),
+            "the retirement waits for the routes"
+        );
+        drop(routes);
+        retiring.join().expect("the retirement ends");
+        let error = calling
+            .join()
+            .expect("the call ends")
+            .expect_err("a retired generation admits nothing");
+        assert_eq!(error.code(), "connection_retired");
+        assert_eq!(error.outcome(), SendOutcome::NotSent);
+        assert!(lock_unpoisoned(&inner.pending).is_empty());
+        assert!(data_rx.is_empty(), "no frame is queued");
     }
 
     #[test]
