@@ -16,13 +16,14 @@ The [PR's decisions](https://github.com/ahrav/eidnara/pull/330) establish the
 tier policy of that snapshot, which kept `memory.enabled` and
 `memory.auto_promote` project-allowed. [#1308](https://github.com/ahrav/eidnara/pull/1308)
 replaces that decision for these two switches only: a project may only turn
-either off, as `docs/host-wire-protocol.md:1740-1741` and the schema descriptions
+either off, as `docs/host-wire-protocol.md:1727-1728` and the schema descriptions
 (`packages/opencode-plugin/src/config/schema/eidnara.ts:792` and `:819`) state.
 Source and tests establish implementation evidence. The absent source-catalog
 `CONFIGURATION.md` is not current evidence. A Rust reference labeled "in the
-current tree" names its line in the tree of #1660, any other reference with that
-label names the tree of #1308, and every other Rust line reference names the
-snapshot.
+current tree" names its line in the tree of #1660, a reference to a `packages/`
+or `docs/` path names its line at the merge of #1308 (`17207f324`), and every
+other line reference names the snapshot. The historical discovery notes keep
+the sources of their time.
 
 ## Evidence trail
 
@@ -53,9 +54,9 @@ removes any project leaf other than a literal `false` over a user `false`. The
 daemon and the loaders differ for a `memory.enabled` that is no boolean. Over a
 user `false` all three warn, and the effective value is `false`. Where neither
 tier holds a literal `false`, the daemon reads such a value of either tier as
-`false` and warns, and the loaders read the default. For a non-boolean project
-`memory.auto_promote` over a user `false` the loaders warn, and the daemon reads
-no value and stays silent; the effective value is `false`.
+`false` and warns, and a loader that returns a configuration reads `true`. For a
+non-boolean project `memory.auto_promote` over a user `false` the loaders warn, and
+the daemon reads no value and stays silent; the effective value is `false`.
 
 The loaders keep a literal `false` through schema recovery with
 `keepMemorySwitchOptOuts`
@@ -166,6 +167,11 @@ Existing checks remain `unaudited`. The first seven are snapshot evidence at
   switches" assert the agreeing-false row, a non-boolean project value over a
   user `false` (the loaders warn; the daemon warns for `memory.enabled` alone),
   both switches in one project block, and the opt-outs through schema recovery.
+- In the current tree,
+  `memory_reads_off_wherever_a_parsed_tier_does_not_leave_it_on` loads sequences
+  of both files through one configuration cache and asserts `memory.enabled`, the
+  admission and each warning that names `/memory/enabled`: for values that are no
+  boolean, a `memory` that is no object, and the opt-out of a rejected tier.
 
 These checks justify partial exercise, not a complete independent policy oracle.
 
@@ -217,7 +223,7 @@ claim; the current disposition follows them.
 - Sources examined: the PR's explicit decision to retain `smart_drops` and
   `temporal_awareness` as project-allowed; `config.rs:657-693`; the merge at
   `:710-755`; the tests listed above; for the two memory switches, #1308,
-  `docs/host-wire-protocol.md:1740-1741`, and the schema descriptions named in
+  `docs/host-wire-protocol.md:1727-1728`, and the schema descriptions named in
   the source snapshot section.
 - Findings: the policy explicitly permits both flags, denies project docs
   injection and schedules, and only lets a project close the user-memory gate.

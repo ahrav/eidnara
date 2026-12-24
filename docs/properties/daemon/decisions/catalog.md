@@ -262,8 +262,8 @@ across the eleven scope files, including 43 in `config.rs` and three in
 
 Workspace nextest includes daemon library and integration targets
 (`.github/workflows/ci.yml:413-417`). The budget-reader integration check loads
-a 500-token user config, asserts row trimming, and checks revision stability
-after an excluded-row edit
+a 500-token user config, asserts row trimming, and checks that a second excluded
+row leaves the revision and the rendered block as they were
 (`crates/daemon/tests/transform_canonical_memory.rs:390-523`). The absence of
 CI or integration execution is therefore not an open config-layer gap. Every
 check remains `unaudited`; source inclusion does not establish oracle adequacy.
@@ -337,7 +337,7 @@ that source-catalog contract, not a census of all current user-facing docs.
 | `execute_threshold_percentage` (object form) | not parsed | documented, example at `:791` | none | **No.** `number_at` (`config.rs:963-968`) returns `None` for an object; 4b's `sel-per-model-and-token-thresholds-inert-in-module` |
 | `execute_threshold_tokens` | not parsed | documented (`:168`, `:319-338`), doc claims clamp to `90% x context_limit` | none in the config reader | Not through this reader: the adapter sets token thresholds to `None` (`transform.rs:5447-5454`). The scheduler does implement a token cap when supplied directly (`scheduler.rs:419-427`); parser absence is not implementation absence |
 | `compaction.enabled` | `true` (`config.rs:116`) | `true` (`:172`) | none; user-only (`config.rs:663-672`) | Yes, user tier (`config.rs:812-816`); project warns (`config.rs:729-732`) |
-| `memory.enabled` | `true` (`config.rs:117`) | `true` (`:589`) | none | Yes, read at `config.rs:817-821`. A project may only turn it off; a project `true` over a user `false` warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs:1547-1550` in the current tree) |
+| `memory.enabled` | `true` (`config.rs:117`) | `true` (`:589`) | none | Yes, read at `config.rs:817-821`. A project may only turn it off; a project `true` over a user `false` warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs:1547-1550` in the current tree). In the current tree a value that is no boolean, and a `memory` that is no object, read as `false` in either tier with a warning (`memory_enabled_at`), and a tier that parsed and is rejected keeps its opt-out |
 | `memory.injection_budget_tokens` | `4000.0` (`config.rs:23`, `config.rs:123`) | `4000`, range `500-20000` (`:591`) | `.max(1.0)` only (`config.rs:847-851`); in the current tree `apply_memory_budget` (`crates/daemon/src/config.rs`) keeps `500` through `20000` and warns and keeps the default outside it | Yes, user tier only: `UserOnly` and `privileged()` (`config.rs:627-693`); project warns (`config.rs:729-732`). Divergent at the snapshot: neither documented bound existed |
 | `memory.budget_tokens` (deprecated) | falls back to the same field (`config.rs:852-864`) | absent from the documented table | `.max(1.0)` (`config.rs:856`); the snapshot applied the same range as the standard key | No in the current reader: the key is not read, so it does not change the budget and adds no warning |
 | `memory.user_profile_budget_tokens` | `4000.0` (`config.rs:25`, `config.rs:124`) | **undocumented** | snapshot `.max(1.0)` (`config.rs:865-869`) | No in the current reader: the key is not read, so the field stays at 4000 |
@@ -683,6 +683,11 @@ loader tests named "project memory switches" in the OpenCode and Pi
 agreeing-false row. For a non-boolean project value over a user `false`, both
 loaders warn; the daemon warns for `memory.enabled`, and reads no value and stays
 silent for `memory.auto_promote`; the effective value is `false` in all three.
+Where neither tier holds a literal `false`, the daemon reads such a
+`memory.enabled` as `false`, and a loader that returns a configuration reads
+`true`. For `memory.enabled` alone,
+`memory_reads_off_wherever_a_parsed_tier_does_not_leave_it_on` asserts the
+daemon's value and each warning that names `/memory/enabled`.
 Status `unaudited` for each check; their presence is
 not a full independent policy oracle.
 Impact: a policy regression can let repository configuration select a model,
