@@ -577,6 +577,18 @@ const PRIOR_BASELINE_DIGEST: &str =
 fn prior_baseline(root: &Path) {
     let mut conn = Connection::open(core_path(root)).unwrap();
     apply_kernel_connection_profile(&mut conn, 5_000).unwrap();
+    apply_prior_baseline(&conn);
+}
+
+/// [`prior_baseline`] as a first open of its own build writes it: in the database's first transaction, in rollback mode.
+fn prior_baseline_at_once(root: &Path) {
+    let conn = Connection::open(core_path(root)).unwrap();
+    conn.execute_batch("BEGIN").unwrap();
+    apply_prior_baseline(&conn);
+    conn.execute_batch("COMMIT").unwrap();
+}
+
+fn apply_prior_baseline(conn: &Connection) {
     conn.pragma_update(None, "application_id", KERNEL_APPLICATION_ID)
         .unwrap();
     conn.pragma_update(None, "user_version", DIRECT_FORMAT_EPOCH)
@@ -584,7 +596,7 @@ fn prior_baseline(root: &Path) {
     conn.execute_batch(PRIOR_BASELINE).unwrap();
     conn.execute("INSERT INTO writer_fence(id) VALUES(0)", [])
         .unwrap();
-    let digest = kernel_schema_digest(&conn).unwrap();
+    let digest = kernel_schema_digest(conn).unwrap();
     assert_eq!(digest, PRIOR_BASELINE_DIGEST);
     assert_ne!(
         kernel::kernel_baseline_digest().unwrap(),
@@ -779,9 +791,6 @@ fn open_over(root: &Path) -> (Option<KernelError>, bool) {
 /// A family that lacks one mark of a cut first open is refused byte for byte with its journal in place. Each row pairs
 /// a store that is none with a journal of the right shape, or an unused schema with a journal of another shape; the
 /// commit beside a journal of a data page is neither.
-///
-/// The schema's own journal beside the kernel's header is no row here: the open empties that family, whatever its
-/// pages hold.
 #[test]
 fn a_family_that_no_cut_first_open_left_keeps_its_bytes_and_its_journal() {
     let sibling: Lay = |root| {
@@ -875,6 +884,102 @@ fn a_family_that_no_cut_first_open_left_keeps_its_bytes_and_its_journal() {
     assert_eq!(changed, Vec::<String>::new());
 }
 
+/// The schema's journal says that the database held no page, and a store may stand beside it that is no cut first open:
+/// one put into the root of a first open that was cut, or another build's. None is emptied, whole or damaged. A copy that
+/// SQLite writes in one transaction has the residue's change counter, whatever it holds.
+#[test]
+fn a_store_beside_the_journal_of_a_cut_schema_keeps_its_bytes() {
+    fn vacuumed(root: &Path) {
+        let copy = root.with_file_name("copy");
+        committed(root);
+        execute(root, &format!("VACUUM INTO '{}'", copy.display()));
+        fs::rename(copy, core_path(root)).unwrap();
+    }
+    fn halve(root: &Path) {
+        let main = fs::read(core_path(root)).unwrap();
+        assert!(main.len() >= 8192);
+        fs::write(core_path(root), &main[..main.len() / 8192 * 4096]).unwrap();
+    }
+    let half: Lay = |root| {
+        committed(root);
+        halve(root);
+    };
+    let unread_copy: Lay = |root| {
+        vacuumed(root);
+        let mut main = fs::read(core_path(root)).unwrap();
+        main[4096..].fill(0);
+        fs::write(core_path(root), main).unwrap();
+    };
+    let half_a_copy: Lay = |root| {
+        vacuumed(root);
+        halve(root);
+    };
+    let half_a_backup: Lay = |root| {
+        let copy = root.with_file_name("copy");
+        committed_wal(root);
+        let store = Connection::open(core_path(root)).unwrap();
+        store.backup("main", &copy, None).unwrap();
+        drop(store);
+        fs::rename(copy, core_path(root)).unwrap();
+        halve(root);
+    };
+    let sibling: Lay = |root| {
+        let id = storage::APPLICATION_ID;
+        let legacy = "CREATE TABLE legacy(value TEXT);";
+        execute(
+            root,
+            &format!("BEGIN; PRAGMA application_id={id}; {legacy} COMMIT;"),
+        );
+    };
+    let half_a_baseline: Lay = |root| {
+        prior_baseline_at_once(root);
+        halve(root);
+    };
+    let as_many_changes: Lay = |root| {
+        prior_baseline_at_once(root);
+        count_the_changes_of_this_builds_schema(root);
+    };
+    // Each row says whether the file's change counter is the residue's.
+    let cases: [(&str, Lay, bool); 12] = [
+        ("a commit", committed, false),
+        ("a commit in WAL mode", committed_wal, false),
+        ("an opened store", opened, false),
+        ("a commit, half the pages", half, false),
+        ("a vacuumed copy", vacuumed, true),
+        ("a vacuumed copy, one page left", unread_copy, true),
+        ("a vacuumed copy, half the pages", half_a_copy, true),
+        ("a backup, half the pages", half_a_backup, true),
+        ("a sibling store", sibling, true),
+        ("an earlier baseline", prior_baseline_at_once, true),
+        ("an earlier baseline, half the pages", half_a_baseline, true),
+        ("one of as many changes", as_many_changes, true),
+    ];
+    let mut changed = Vec::new();
+    for (name, family, first_change) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("kernel");
+        lay(&root, family, no_page);
+        let counter = fs::read(core_path(&root)).unwrap()[24..28].to_vec();
+        assert_eq!(counter == [0, 0, 0, 1], first_change, "{name}: {counter:?}");
+        let (error, kept) = open_over(&root);
+        if !kept || error != Some(KernelError::Inconclusive) {
+            changed.push(format!("{name}: kept {kept}, answered {error:?}"));
+        }
+    }
+    assert_eq!(changed, Vec::<String>::new());
+}
+
+/// Gives the main file below `root` the count of schema changes that this build's first open leaves.
+fn count_the_changes_of_this_builds_schema(root: &Path) {
+    let dir = tempfile::tempdir().unwrap();
+    first_open_schema(dir.path());
+    let schema = fs::read(core_path(dir.path())).unwrap();
+    let mut main = fs::read(core_path(root)).unwrap();
+    assert_ne!(main[40..44], schema[40..44]);
+    main[40..44].copy_from_slice(&schema[40..44]);
+    fs::write(core_path(root), main).unwrap();
+}
+
 /// `bytes` with `value` at `at`.
 fn altered(mut bytes: Vec<u8>, at: usize, value: u8) -> Vec<u8> {
     assert_ne!(bytes[at], value);
@@ -935,14 +1040,24 @@ fn a_cut_first_open_beside_another_entry_keeps_its_bytes_and_its_journal() {
     assert_eq!(changed, Vec::<String>::new());
 }
 
-/// A database that is not Eidnara's is told apart by its header, beside a journal that would empty it.
+/// A database that is not Eidnara's is told apart by its header, beside a journal that would empty it, whether or not a
+/// connection can read the rest of it.
 #[test]
 fn a_foreign_database_beside_a_journal_of_no_page_keeps_its_bytes() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("kernel");
     let foreign: Lay = |root| execute(root, "CREATE TABLE theirs(value TEXT);");
-    lay(&root, foreign, no_page);
-    assert_eq!(open_over(&root), (Some(KernelError::Foreign), true));
+    let foreign_cut: Lay = |root| {
+        execute(root, "CREATE TABLE theirs(value TEXT);");
+        count_the_changes_of_this_builds_schema(root);
+        let main = fs::read(core_path(root)).unwrap();
+        assert!(main.len() > 4096);
+        fs::write(core_path(root), &main[..4096]).unwrap();
+    };
+    for family in [foreign, foreign_cut] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("kernel");
+        lay(&root, family, no_page);
+        assert_eq!(open_over(&root), (Some(KernelError::Foreign), true));
+    }
 }
 
 /// SQLite follows a super-journal's name at a journal's end, in any directory, and removes the file it names once the

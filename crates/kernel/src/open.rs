@@ -258,13 +258,16 @@ impl KernelStore {
     /// refused with [`KernelError::IdentityMismatch`]; foreign or inconclusive
     /// content is left untouched.
     ///
-    /// One family is emptied and made as a new store whatever its pages hold:
-    /// an owner-only main file with the application id every Eidnara store
-    /// shares, no `-wal` and no `-shm`, beside the journal a first open writes
-    /// for its schema, whose header says the database held no page before its
-    /// transaction. That header is what SQLite itself acts on. A restore cut
-    /// inside its own switch to WAL is resumed by its marker ahead of any such
-    /// rollback.
+    /// One family is emptied and made as a new store: an unused store of this
+    /// build, or the part of one that a cut let through, beside the journal a
+    /// first open writes for its schema, whose header says the database held no
+    /// page before its transaction. The part is known by its first page: the
+    /// database's first transaction wrote it, changing the schema as often as
+    /// this build's does, and the file is shorter than its header says. That is
+    /// the limit: the part of another build's first open passes where its
+    /// schema takes as many changes, and a `VACUUM INTO` copy that was cut
+    /// short where its source's takes one fewer. A restore cut inside its own
+    /// switch to WAL is resumed by its marker ahead of any such rollback.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, KernelError> {
         let identity =
             probe_sqlite_engine_identity_off_path().map_err(|_| KernelError::EngineUnsupported)?;
@@ -996,8 +999,8 @@ struct CutFirstOpen {
 impl CutFirstOpen {
     /// The family below `root`, where it has these marks: no `-wal` and no `-shm`; a main file and a journal that are
     /// their owner's alone, with one link, as the first open makes them; the kernel's header; and a journal of the
-    /// shape that one of the two transactions writes. The schema's journal is taken at its word, whatever the main
-    /// file's pages hold: the schema, the fence and the commits are checked for the switch's journal alone.
+    /// shape that one of the two transactions writes. The main file is this build's schema with no commit and an
+    /// unstamped fence, or beside the schema's journal the part of it that the cut let through.
     fn find(root: &File, path: &Path) -> Option<Self> {
         let absent = |suffix| entry_exists(&suffix_path(path, suffix)).is_ok_and(|exists| !exists);
         if !absent("-wal") || !absent("-shm") {
@@ -1008,15 +1011,23 @@ impl CutFirstOpen {
         let (mut page, mut bytes) = ([0_u8; PAGE_BYTES], Vec::new());
         main.read_exact_at(&mut page, 0).ok()?;
         (&journal).take(8_192).read_to_end(&mut bytes).ok()?;
-        // A page cut short counts as a page, as SQLite counts it, so no first open's journal names this many.
+        // A page cut short counts as a page, as SQLite counts it, so it makes the file longer than the journal says.
         let length = main.metadata().ok()?.len();
         let pages = u32::try_from(length.div_ceil(PAGE_BYTES as u64)).ok()?;
+        // SQLite writes a transaction's new pages in order, and page 1 names their final count, so a cut among the
+        // schema's leaves a file shorter than its own header says. A copy that SQLite writes of a whole database has
+        // the first change counter too, but not its source's count of schema changes: `VACUUM INTO` adds one to that,
+        // and a backup into a new file counts one.
+        let cut_short = page[24..28] == FIRST_CHANGE
+            && page[40..44] == expected_identity().ok()?.schema_changes.to_be_bytes()
+            && pages.to_be_bytes()[..] < page[28..32];
+        let schema_journal = bytes == first_open_journal(&bytes, 0, None);
+        let switch_journal = bytes == first_open_journal(&bytes, pages, Some(page));
         // A main file that cannot be told to be unused is left to the classification, which refuses it while its
         // journal stands.
         let marked = matches!(classify_header(&page), Ok(HeaderState::Kernel))
-            && (bytes == first_open_journal(&bytes, 0, None)
-                || bytes == first_open_journal(&bytes, pages, Some(page))
-                    && is_unused_store(path).unwrap_or(false));
+            && (schema_journal && cut_short
+                || (schema_journal || switch_journal) && is_unused_store(path).unwrap_or(false));
         marked.then_some(Self { main, journal })
     }
 
@@ -1100,6 +1111,8 @@ fn is_unused_store(path: &Path) -> Result<bool, KernelError> {
 struct ExpectedIdentity {
     digest: String,
     inventory: Vec<(String, String)>,
+    /// SQLite's count of the schema's changes behind the transaction that installs it.
+    schema_changes: u32,
 }
 
 static EXPECTED_IDENTITY: LazyLock<Option<ExpectedIdentity>> = LazyLock::new(|| {
@@ -1108,6 +1121,9 @@ static EXPECTED_IDENTITY: LazyLock<Option<ExpectedIdentity>> = LazyLock::new(|| 
     Some(ExpectedIdentity {
         digest: kernel_schema_digest(&conn).ok()?,
         inventory: kernel_schema_object_inventory(&conn).ok()?,
+        schema_changes: conn
+            .query_row("PRAGMA schema_version", [], |row| row.get(0))
+            .ok()?,
     })
 });
 
@@ -1132,8 +1148,8 @@ pub fn kernel_baseline_digest() -> Result<&'static str, KernelError> {
 /// that has no writer.
 ///
 /// One journal is rolled back ahead of this: the journal of a first open that its process's end cut ([`CutFirstOpen`]).
-/// A cut first open holds no commit, since a store takes its first commit behind the switch to WAL. The schema's
-/// journal is taken at its word for that; the switch's needs a main file with no commit too.
+/// A cut first open holds no commit, since a store takes its first commit behind the switch to WAL, the database's
+/// second transaction, which such a journal shows unfinished.
 fn classify_existing_family(path: &Path) -> Result<OpenIdentity, KernelError> {
     let journal = fs::symlink_metadata(suffix_path(path, "-journal"));
     if journal.is_ok_and(|journal| !journal.is_file()) {
