@@ -7,7 +7,8 @@
 //! holds one test, so the lowered limit meets no other test of its process.
 //!
 //! What the test holds: behind such a moment a route deletes its session as it did before it, and the delete inside
-//! the moment answers the retryable `kernel_unavailable` and retires nothing. At the commit that added this file it
+//! the moment answers the retryable `kernel_unavailable`, retires nothing and marks no use-outcome record deleted.
+//! At the commit that added this file it
 //! did not. `session.delete` retires the session's captured sources under the capture commit gate, and
 //! `source_capture::retire_session_pages` started its listing thread with `Scope::spawn`, which panics where the
 //! start fails: the panic poisoned the gate, and every later `session.delete`, `memory.capture`, capture
@@ -27,6 +28,7 @@ use daemon::harness_sources::{Representation, SourcePublisher, SourceUnit};
 use kernel::source_identity::{OccurrenceClass, identity_digest};
 use kernel::{
     CommitIntent, Dimension, DomainSpec, ProviderEgress, ScopeSpec, ScopeTermSpec, Sensitivity,
+    SessionRole, UseOutcomeSpec, served_set_digest,
 };
 use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
 use serde_json::json;
@@ -106,6 +108,43 @@ fn retired_at(daemon: &KernelDaemon, source: &str) -> Option<i64> {
     state.object.invalidated_commit_seq
 }
 
+/// Records that the daemon's bound session was served an empty composition: a live use-outcome record of the
+/// session, which names no decision.
+fn serve(daemon: &KernelDaemon) {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let spec = UseOutcomeSpec {
+        project_digest: daemon.project_digest(),
+        harness: "opencode".to_owned(),
+        session_id: SESSION.to_owned(),
+        served_set_digest: served_set_digest([]),
+        composition_revision: 1,
+        served_commit_seq: daemon.tip(),
+        session_role: SessionRole::Primary,
+        recorded_at: i64::try_from(now.expect("a clock past 1970").as_millis()).expect("the time"),
+        decision_object_ids: Vec::new(),
+    };
+    let intent = CommitIntent {
+        producer: "shortage-test".to_owned(),
+        operation_key: "serve".to_owned(),
+        request_digest: identity_digest(b"serve"),
+        actor: "test".to_owned(),
+        cause: "fixture".to_owned(),
+    };
+    let served =
+        (daemon.store()).commit(intent, |envelope| envelope.insert_use_outcome(spec.clone()));
+    served.expect("the serve is recorded");
+}
+
+/// When the bound session's one use-outcome record was marked deleted, or `None` while it is live.
+fn marked_deleted_at(daemon: &KernelDaemon) -> Option<i64> {
+    let served = (daemon.store()).served_set(&daemon.project_digest(), "opencode", SESSION);
+    let records = served
+        .expect("the served set")
+        .expect("the session's record");
+    assert_eq!(records.len(), 1);
+    records[0].serve.deleted_at
+}
+
 /// The answer of a `session.delete` of the daemon's bound session: `ok`, or what it said instead.
 async fn delete(daemon: &KernelDaemon) -> String {
     let request = json!({"method": "session.delete", "session_id": SESSION});
@@ -135,6 +174,7 @@ async fn a_session_delete_behind_a_moment_with_no_new_thread_is_served() {
     assert_eq!(delete(&daemon).await, "ok");
     let source = capture_source(&daemon);
     assert_eq!(retired_at(&daemon, &source), None);
+    serve(&daemon);
     let tip = daemon.tip();
 
     let whole = getrlimit(Resource::Nproc);
@@ -155,7 +195,11 @@ async fn a_session_delete_behind_a_moment_with_no_new_thread_is_served() {
     }
     let started = std::thread::Builder::new().spawn(|| {});
     (started.expect("a thread starts again").join()).expect("the thread ends");
-    let kept = (retired_at(&daemon, &source), daemon.tip());
+    let kept = (
+        retired_at(&daemon, &source),
+        marked_deleted_at(&daemon),
+        daemon.tip(),
+    );
 
     let behind = delete(&daemon).await;
     assert_eq!(
@@ -165,12 +209,13 @@ async fn a_session_delete_behind_a_moment_with_no_new_thread_is_served() {
     // The retryable word, where a delete that panics answers `store_unavailable`, of the step that lists.
     let refused = "kernel_unavailable: captured sources not retired: ";
     assert!(inside.starts_with(refused), "{inside}");
-    // The refused delete retired nothing and committed nothing. Its retry retired the source, and one more delete
-    // leaves it as it is.
-    assert_eq!(kept, (None, tip));
-    let retired = retired_at(&daemon, &source);
-    assert!(retired.is_some());
+    // The refused delete retired nothing, marked nothing and committed nothing. Its retry retired the source and
+    // marked the session's record, and one more delete commits nothing. Where the record is marked ahead of the
+    // retirement, the refused delete has marked it.
+    assert_eq!(kept, (None, None, tip));
+    let ended = (retired_at(&daemon, &source), marked_deleted_at(&daemon));
+    assert!(ended.0.is_some() && ended.1.is_some(), "{ended:?}");
     let tip = daemon.tip();
     assert_eq!(delete(&daemon).await, "ok");
-    assert_eq!((retired_at(&daemon, &source), daemon.tip()), (retired, tip));
+    assert_eq!((retired_at(&daemon, &source), daemon.tip()), (ended.0, tip));
 }

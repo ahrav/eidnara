@@ -1095,11 +1095,12 @@ async fn a_delete_after_the_handoff_publishes_nothing_for_the_queued_window() {
 
 /// The publication takes a gate that an earlier holder's panic poisoned, holds it while it publishes, and the
 /// window's one source is live. Where it panics at that gate nothing is published, and where it gives the gate up
-/// the gate is free at the commit.
+/// the gate is free at the commit. The gate keeps the id of a session deleted ahead of the panic, and its poison
+/// lifts no fence: a window handed off ahead of a deletion publishes nothing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_window_is_published_behind_a_panic_under_the_capture_commit_gate() {
-    let (handler, _dir, _) = capture_handler(capture_config(true), true).await;
-    poison(&handler.capture_commit_gate);
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    poison_the_gate_behind_a_deletion(&handler, &project).await;
     let gate = Arc::clone(&handler.capture_commit_gate);
     let held = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::clone(&held);
@@ -1121,6 +1122,27 @@ async fn a_window_is_published_behind_a_panic_under_the_capture_commit_gate() {
     let store = kernel_store(&handler);
     assert_eq!(live(&store, OccurrenceClass::Messages).len(), 1);
     assert_eq!(*held.lock().unwrap(), [true]);
+    assert_the_gate_kept_the_deleted_session(&handler).await;
+
+    let (entered, go) = park_source_publish(&handler);
+    let later = [opencode_user(
+        "msg_u2",
+        1_700_000_000_001,
+        "said ahead of the deletion",
+    )];
+    pass(&handler, transform_with(&later, "base-2")).await;
+    wait_parked(entered).await;
+    let request = json!({"method": "session.delete", "session_id": SESSION});
+    let deleted = handler
+        .core
+        .handle_session_delete_value(test_route(7), &request)
+        .await;
+    assert_eq!(tool_body(deleted)["ok"], json!(true));
+    go.send(()).unwrap();
+    settle(&handler).await;
+    assert!(handler.capture_commit_gate.is_poisoned());
+    assert!(live(&store, OccurrenceClass::Messages).is_empty());
+    assert_eq!(report(&handler)["session_invalidated"], 1);
 }
 
 /// A deletion takes three poisoned memos past their poison, so it ends as a whole one does: it answers `ok`, and a

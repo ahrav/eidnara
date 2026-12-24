@@ -9118,11 +9118,12 @@ async fn a_recorder_that_meets_a_poisoned_memo_ends_alone() {
 
 /// The recorder takes a gate that an earlier holder's panic poisoned, holds it while it judges, and writes
 /// its row. Where it panics at that gate no row is written, and where it gives the gate up the gate is free
-/// at the judgment.
+/// at the judgment. The gate keeps the id of a session deleted ahead of the panic, and its poison lifts no fence:
+/// a checkpoint handed off ahead of a deletion records nothing.
 #[tokio::test]
 async fn a_failure_is_recorded_behind_a_panic_under_the_capture_commit_gate() {
     let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
-    poison(&handler.capture_commit_gate);
+    poison_the_gate_behind_a_deletion(&handler, &project).await;
     let gate = Arc::clone(&handler.capture_commit_gate);
     let held = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::clone(&held);
@@ -9133,6 +9134,14 @@ async fn a_failure_is_recorded_behind_a_panic_under_the_capture_commit_gate() {
     let runs = [failed_run("call-1", "cargo test -p api", 1_000)];
     assert_eq!(record_failures(&handler, &project, "s1", &runs).await, 1);
     assert_eq!(*held.lock().unwrap(), [true]);
+    assert_the_gate_kept_the_deleted_session(&handler).await;
+
+    let later = command_window("s2", &[failed_run("call-2", "cargo test -p api", 2_000)]);
+    let binding = failure_binding(&project, "pi", "s2");
+    let stale = handler.failure_checkpoint(&binding, &later).unwrap();
+    delete_session(&handler, SECOND, "s2").await;
+    assert!(handler.capture_commit_gate.is_poisoned());
+    assert_eq!(stale.run().await, 0);
 }
 
 /// A daemon that shuts down ends a recorder task that waits for the capture

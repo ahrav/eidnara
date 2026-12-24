@@ -3100,7 +3100,8 @@ mod tests {
     /// A run whose spawner does not start, since the system gives the process no new thread, leaves none of its
     /// handshake pipes open while every blocking slot is taken. The process's limit and its one spawner are the
     /// subject, so the test runs itself again as a child. Where the registrar starts ahead of the refusal, it waits
-    /// for a slot with two pipe ends.
+    /// for a slot with two pipe ends. A private directory dropped in the same moment stays, and no thread owes its
+    /// removal.
     #[cfg(target_os = "linux")]
     #[test]
     fn a_run_refused_at_the_spawner_leaves_no_pipe_open() {
@@ -3134,6 +3135,8 @@ mod tests {
         });
         let data = tempfile::tempdir().expect("a data root");
         let root = super::group_registry::StateRoot::resolve(Some(data.path())).expect("a root");
+        let dropped = super::PrivateDir::create(&root, "refused-cleanup").expect("a private dir");
+        let left = dropped.path().to_owned();
         let spec = super::SubprocessSpec {
             executable: "/bin/true".into(),
             args: Vec::new(),
@@ -3172,6 +3175,13 @@ mod tests {
         let reason = inner.and_then(std::io::Error::raw_os_error);
         assert_eq!(reason, Some(libc::EAGAIN), "{refused:?}");
         assert_eq!(open(), before);
+
+        // The cleanup thread does not start either. Where its refused removal is counted as one it still owes, the
+        // filesystem jobs of this process never read idle again.
+        drop(dropped);
+        assert!(left.is_dir(), "no thread removed the dropped directory");
+        let owed = super::DEFERRED_REMOVALS.load(std::sync::atomic::Ordering::Acquire);
+        assert_eq!(owed, 0, "no thread owes the refused removal");
     }
 
     /// A FIFO that takes a record's place after the directory was listed has no writer, and a blocking open of it never returns. The pinned read opens without blocking and refuses the FIFO as no regular file.

@@ -27318,6 +27318,49 @@ mod tests {
         assert!(lock.is_poisoned());
     }
 
+    /// The route and the session of [`poison_the_gate_behind_a_deletion`].
+    const DELETED_AHEAD: (u16, &str) = (97, "deleted-ahead");
+
+    /// The answer to a `memory.capture` of one message of `session`, asked on `route`.
+    async fn capture_answer(handler: &Handler, route: u16, session: &str) -> Value {
+        let request = json!({"method":"memory.capture","session_id":session,"messages":[
+            {"id":"u1","role":"user","text":"Use port 4321 for staging."}]});
+        tool_body(
+            handler
+                .handle_memory_capture(test_route(route), &request)
+                .await,
+        )
+    }
+
+    /// Deletes a session of `project` on a route of its own and then poisons the gate, as a holder that panics
+    /// behind that deletion leaves it.
+    async fn poison_the_gate_behind_a_deletion(handler: &Handler, project: &Path) {
+        let (route, session) = DELETED_AHEAD;
+        let binding = SessionBinding {
+            session: session.to_owned(),
+            ..capture_binding(project, "pi")
+        };
+        handler.bind_route(test_route(route), binding);
+        let request = json!({"method":"session.delete","session_id":session});
+        let deleted = handler
+            .core
+            .handle_session_delete_value(test_route(route), &request)
+            .await;
+        assert_eq!(tool_body(deleted)["ok"], json!(true));
+        poison(&handler.capture_commit_gate);
+    }
+
+    /// Holds that the gate still has the id of the session deleted ahead of its poison: a capture of that session
+    /// is accepted with no job. Where a holder behind the poison empties the gate's ids as it takes the gate, the
+    /// capture gets a job.
+    async fn assert_the_gate_kept_the_deleted_session(handler: &Handler) {
+        let (route, session) = DELETED_AHEAD;
+        assert_eq!(
+            capture_answer(handler, route, session).await,
+            json!({"state":"accepted","jobs":[]})
+        );
+    }
+
     /// Whether a holder has the capture commit gate now. A poisoned gate that nobody holds is free.
     fn gate_is_held(handler: &Handler) -> bool {
         matches!(
@@ -27475,7 +27518,10 @@ mod tests {
     /// Behind a holder's panic that poisons the gate alone, a capture, a frozen plan's publication, a
     /// checkpoint and a deletion do their work, and the gate still knows the session deleted ahead of it.
     /// Where one of them panics at the gate instead, its answer or the queue's count differs. The
-    /// publication and the checkpoint hold the gate while another writer holds up their write.
+    /// publication and the checkpoint hold the gate while another writer holds up their write. Once each
+    /// of the four has held the gate it knows both deleted sessions: where one of them empties the gate's
+    /// ids as it takes the gate, or the deletion behind the panic leaves none, a last capture gets a job.
+    /// The gate's poison lifts no fence: a checkpoint admitted ahead of the first deletion stores nothing.
     #[tokio::test]
     async fn a_panic_under_the_capture_commit_gate_ends_no_later_holder() {
         let state = Arc::new(ProducerState::default());
@@ -27487,18 +27533,6 @@ mod tests {
         };
         handler.bind_route(test_route(7), pi("ses"));
         handler.bind_route(test_route(8), pi("another"));
-        let capture = |route: u16, session: &str| {
-            let request = json!({"method":"memory.capture","session_id":session,"messages":[
-                {"id":"u1","role":"user","text":"Use port 4321 for staging."}]});
-            let handler = &handler;
-            async move {
-                tool_body(
-                    handler
-                        .handle_memory_capture(test_route(route), &request)
-                        .await,
-                )
-            }
-        };
         let delete = |route: u16, session: &str| {
             let request = json!({"method":"session.delete","session_id":session});
             let core = Arc::clone(&handler.core);
@@ -27511,16 +27545,29 @@ mod tests {
         };
         let key = capture_key(&project);
         let pending = || store.memory_capture_status(&key).unwrap().pending;
+        let checkpoint_of = |session: &str, id: &str, text: &str| {
+            handler
+                .capture_checkpoint(
+                    Arc::clone(&store),
+                    &pi(session),
+                    &capture_transform_request(&[capture_ingress(id, "assistant", text, 1)]),
+                    1,
+                    &metered_decode::unbounded_reserve(),
+                )
+                .expect("an unseen fragment needs the store")
+        };
 
+        let stale = checkpoint_of("ses", "m0", "Staging listens on 4321.");
         assert_eq!(delete(7, "ses").await["ok"], json!(true));
         poison(&handler.capture_commit_gate);
 
+        assert_eq!(stale.run().await, 0);
         assert_eq!(
-            capture(7, "ses").await,
+            capture_answer(&handler, 7, "ses").await,
             json!({"state":"accepted","jobs":[]})
         );
         assert_eq!(pending(), 0);
-        let taken = capture(8, "another").await;
+        let taken = capture_answer(&handler, 8, "another").await;
         assert_eq!(taken["state"], "accepted", "{taken}");
         assert_eq!(pending(), 1);
 
@@ -27544,25 +27591,17 @@ mod tests {
         );
         assert_eq!(pending(), 0, "{drained:?}");
 
-        let messages = [capture_ingress(
-            "m1",
-            "assistant",
-            "Production listens on 8080.",
-            1,
-        )];
-        let checkpoint = handler
-            .capture_checkpoint(
-                Arc::clone(&store),
-                &pi("another"),
-                &capture_transform_request(&messages),
-                1,
-                &metered_decode::unbounded_reserve(),
-            )
-            .expect("an unseen fragment needs the store");
+        let checkpoint = checkpoint_of("another", "m1", "Production listens on 8080.");
         assert_eq!(tokio::join!(checkpoint.run(), held_up()).0, 1);
         assert_eq!(pending(), 1);
 
         assert_eq!(delete(8, "another").await["ok"], json!(true));
+        assert_eq!(pending(), 0);
+
+        for (route, session) in [(7, "ses"), (8, "another")] {
+            let refused = capture_answer(&handler, route, session).await;
+            assert_eq!(refused, json!({"state":"accepted","jobs":[]}), "{session}");
+        }
         assert_eq!(pending(), 0);
     }
 

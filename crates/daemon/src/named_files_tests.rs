@@ -804,11 +804,13 @@ async fn a_pass_observed_before_a_deletion_writes_no_record() {
 }
 
 /// The record's write takes a gate that an earlier holder's panic poisoned, holds it while its commit waits for
-/// the Kernel's writer, and is kept. Where it panics at that gate or gives it up nobody holds the gate.
+/// the Kernel's writer, and is kept. Where it panics at that gate or gives it up nobody holds the gate. The gate
+/// keeps the id of a session deleted ahead of the panic, and its poison lifts no fence: the record of a pass
+/// observed ahead of a deletion over its route still writes nothing.
 #[tokio::test]
 async fn a_file_is_recorded_behind_a_panic_under_the_capture_commit_gate() {
     let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
-    poison(&handler.capture_commit_gate);
+    poison_the_gate_behind_a_deletion(&handler, &project).await;
     let (binding, observed) = observed_use(&handler, &project, "s1");
     let kernel = handler.kernel.kernel_store().unwrap();
     let (release, holder) = memory_auto_delivery_tests::hold_writer(&kernel);
@@ -817,6 +819,28 @@ async fn a_file_is_recorded_behind_a_panic_under_the_capture_commit_gate() {
     drop(release);
     holder.join().unwrap();
     settle(&handler).await;
+    assert_eq!(stored_records(&handler, &project).len(), 1);
+    assert_the_gate_kept_the_deleted_session(&handler).await;
+
+    handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+    let (binding, observed) = observed_use(&handler, &project, "writer");
+    let record = handler
+        .named_files
+        .keep(
+            &binding.kernel_project,
+            &binding.session,
+            &observed,
+            now_ms(),
+        )
+        .expect("the file exists");
+    let request = json!({"method": "session.delete", "session_id": "writer"});
+    let deleted = handler
+        .core
+        .handle_session_delete_value(test_route(WRITER), &request)
+        .await;
+    assert_eq!(tool_body(deleted)["ok"], json!(true));
+    assert!(handler.capture_commit_gate.is_poisoned());
+    assert_eq!(write(&handler, record), 0);
     assert_eq!(stored_records(&handler, &project).len(), 1);
 }
 
