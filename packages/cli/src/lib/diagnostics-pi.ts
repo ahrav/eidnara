@@ -449,11 +449,7 @@ export type PiSessionDiscovery =
     | { status: "ok" | "partial"; sessions: PiRecentSessionSummary[] }
     | { status: "unavailable"; sessions: [] };
 
-/**
- * Pi stores session JSONL files under `~/.pi/agent/sessions/<slug>/*.jsonl`.
- * OMP keeps the same `<slug>/<timestamp>_<id>.jsonl` layout under its own
- * root, so the OMP doctor passes `getOmpSessionsRoot()`.
- */
+/** Pi stores session JSONL files under `~/.pi/agent/sessions/<slug>/*.jsonl`. */
 export function collectPiRecentSessions(
     sessionsRoot: string = getPiSessionsRoot(),
 ): PiSessionDiscovery {

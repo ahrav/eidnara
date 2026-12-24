@@ -584,8 +584,8 @@ the kernel. Five adjacent observations, not disagreements:
 [native-reserve]: ../../../../../packages/shm-native/src/lib.rs#L1024
 [measure]: ../../../../../crates/daemon/src/dispatch.rs#L334-L352
 [write-to]: ../../../../../crates/daemon/src/dispatch.rs#L475-L501
-[settle-with]: ../../../../../crates/daemon/src/lib.rs#L12124-L12179
-[settle-prepared]: ../../../../../crates/daemon/src/lib.rs#L12181-L12196
+[settle-with]: ../../../../../crates/daemon/src/lib.rs#L12125-L12180
+[settle-prepared]: ../../../../../crates/daemon/src/lib.rs#L12182-L12197
 [ingest]: ../../../../../crates/kernel/src/cas/ingest.rs#L361-L663
 [ingest-temp]: ../../../../../crates/kernel/src/cas/ingest.rs#L379-L405
 [ingest-lock]: ../../../../../crates/kernel/src/cas/ingest.rs#L407-L416
@@ -610,8 +610,8 @@ the kernel. Five adjacent observations, not disagreements:
 [cap-default]: ../../../../../crates/kernel/src/cas/mod.rs#L23
 [cap-error]: ../../../../../crates/kernel/src/cas/mod.rs#L317-L324
 [tmp-sweep]: ../../../../../crates/kernel/src/cas/mod.rs#L485-L511
-[recover]: ../../../../../crates/kernel/src/open.rs#L493-L498
-[lock-writer]: ../../../../../crates/kernel/src/open.rs#L510-L527
+[recover]: ../../../../../crates/kernel/src/open.rs#L508-L513
+[lock-writer]: ../../../../../crates/kernel/src/open.rs#L525-L542
 [facts]: ../../../../../crates/kernel/src/facts.rs#L202-L222
 [maintenance]: ../../../../../crates/kernel/src/retention.rs#L190-L211
 [delete]: ../../../../../crates/kernel/src/cas/deletion.rs#L237

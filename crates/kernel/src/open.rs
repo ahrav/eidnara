@@ -315,7 +315,11 @@ impl KernelStore {
         let db_path = root.join("kernel.sqlite");
         let lease_store = FileLeaseStore::new(root.join("leases")).map_err(|_| KernelError::Io)?;
         let lease_key = LeaseKey::new("eidnara-kernel", "sqlite", "kernel");
-        let mut lease = lease_store.acquire(&lease_key).map_err(map_lease_error)?;
+        // The floor of 0 takes a lease file a power cut left empty. Its low epoch fences
+        // nothing yet: a lease not above the durable fence is raised above it below.
+        let mut lease = lease_store
+            .acquire_above(&lease_key, 0)
+            .map_err(map_lease_error)?;
         // The lease was taken by pathname. It fences the database of the directory
         // that pathname named at the time; if that is no longer the held root, the
         // lease covers nothing this open is about to touch.
@@ -389,14 +393,17 @@ impl KernelStore {
         // running writer issues epochs from one again. The durable fence is the
         // record that survives that. A lease whose epoch does not exceed the fence
         // the database already carries is not the lease that last fenced it, so it
-        // is re-acquired above that fence; the stamp then only ever raises the
+        // is raised above that fence, under the lock it holds since before the census
+        // and the restore marker were read; the stamp then only ever raises the
         // fence, and a database another writer has fenced higher since is refused.
         let durable = durable_fence_epoch(&writer)?;
+        // The raise would write an epoch into the lease file that no fence row can hold,
+        // and the store would stay refused behind a repaired row.
+        if durable >= i64::MAX as u64 {
+            return Err(KernelError::IdentityMismatch);
+        }
         if lease.epoch() <= durable {
-            drop(lease);
-            lease = lease_store
-                .acquire_above(&lease_key, durable)
-                .map_err(map_lease_error)?;
+            lease.raise_above(durable).map_err(map_lease_error)?;
         }
         let lease_epoch = lease.epoch();
         raise_writer_fence(&mut writer, lease_epoch)?;

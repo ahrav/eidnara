@@ -83,7 +83,7 @@ The following cannot be settled from this repository:
 
 ## Implementability synthesis
 
-- Public `LeaseKey::identity`, `fnv1a`, and `fnv1a_hex` support external derivation checks; only `FileLeaseStore::lease_path` requires an in-crate check or a manually reconstructed `.lease` path convention.
+- Public `LeaseKey::identity`, `fnv1a`, and `fnv1a_hex` and `FileLeaseStore::lease_path` support external derivation checks.
 - Cross-process holder counts need an external witness ledger keyed by the logical tuple and root, never by derived path alone.
 - Inode and permission races need deterministic pause points or real process coordination.
 - Shared-handle write provenance cannot be checked dynamically until the API exposes mode; source-level consumer inspection is the available check.
