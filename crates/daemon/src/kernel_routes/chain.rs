@@ -122,7 +122,8 @@ struct ChainRequest {
 /// foreign or unwritten id draws zero rows. Such an id answers `unresolved`
 /// when the walks require more rows than the request's shared row budget
 /// allows, or when a preceding entry exceeds the row budget or the byte cap
-/// ([`chain_entries`]).
+/// ([`chain_entries`]). On a route whose memory is off each id answers
+/// `absent`, and no walk runs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub(crate) enum ChainEntry {
@@ -669,7 +670,7 @@ impl HandlerCore {
         request: Value,
     ) -> PreparedOutcome {
         let (scope, parsed) =
-            match self.kernel_request::<ChainRequest>(entry.route, request, OPERATION) {
+            match self.kernel_memory_request::<ChainRequest>(entry.route, request, OPERATION) {
                 Ok(bound) => bound,
                 Err(outcome) => return outcome,
             };
@@ -678,6 +679,10 @@ impl HandlerCore {
                 "{OPERATION} ids must name 1 to {MAX_CHAIN_IDS} objects"
             ));
         }
+        let Some(scope) = scope else {
+            let chains = vec![ChainEntry::Absent; parsed.ids.len()];
+            return kernel_response(&KernelOutcome::Available, json!({ "chains": chains }));
+        };
         let store = scope.store;
         let project = scope.project;
         let kernel = std::sync::Arc::clone(&self.kernel);

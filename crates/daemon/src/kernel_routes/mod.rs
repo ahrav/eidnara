@@ -30,7 +30,7 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use crate::dispatch::PreparedOutcome;
-use crate::{HandlerCore, StoreOpenPolicy, jittered_store_open_delay};
+use crate::{HandlerCore, SessionBinding, StoreOpenPolicy, jittered_store_open_delay};
 pub(crate) use project::ProjectBinding;
 pub use state::{ConflictReason, InvalidReason, KernelOutcome, UnavailableReason};
 
@@ -454,6 +454,16 @@ impl HandlerCore {
         request: &Value,
         operation: &str,
     ) -> Result<RouteScope, PreparedOutcome> {
+        self.scope_of(self.checked_binding(channel, request, operation)?)
+    }
+
+    /// The binding of `channel`, once the request names the route's session and its project root.
+    fn checked_binding(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+        operation: &str,
+    ) -> Result<SessionBinding, PreparedOutcome> {
         let (_, binding) = self.management_binding(channel, request, operation)?;
         let Some(requested_root) = request.get("project_root").and_then(Value::as_str) else {
             return Err(crate::invalid_params_error(format!(
@@ -465,6 +475,11 @@ impl HandlerCore {
                 InvalidReason::ProjectMismatch,
             )));
         }
+        Ok(binding)
+    }
+
+    /// `binding` with the open store, or the store's state where it is not open.
+    fn scope_of(&self, binding: SessionBinding) -> Result<RouteScope, PreparedOutcome> {
         let store = self.kernel.kernel_store().map_err(state_only)?;
         Ok(RouteScope {
             store,
@@ -485,6 +500,23 @@ impl HandlerCore {
         operation: &str,
     ) -> Result<(RouteScope, T), PreparedOutcome> {
         let scope = self.kernel_route_scope(channel, &request, operation)?;
+        let parsed = parse_request_body(request, operation)?;
+        Ok((scope, parsed))
+    }
+
+    /// [`Self::kernel_request`] for `kernel.read` and `kernel.chain`, the two `kernel.*` methods the memory switch
+    /// gates. The scope is `None` where the configuration the route was opened with sets `memory.enabled` to `false`:
+    /// the route then answers as a project with no memory, and neither its answer nor the answer's time depends on the
+    /// store, so the store's state is not asked either.
+    pub(crate) fn kernel_memory_request<T: DeserializeOwned>(
+        &self,
+        channel: RouteHandle,
+        request: Value,
+        operation: &str,
+    ) -> Result<(Option<RouteScope>, T), PreparedOutcome> {
+        let binding = self.checked_binding(channel, &request, operation)?;
+        let memory_on = binding.config.memory_enabled;
+        let scope = memory_on.then(|| self.scope_of(binding)).transpose()?;
         let parsed = parse_request_body(request, operation)?;
         Ok((scope, parsed))
     }

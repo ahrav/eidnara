@@ -13,11 +13,11 @@ use kernel::{
     VisibleRow,
 };
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::project::{ProjectBinding, ScopeFilter, stored_terms};
 use super::serving;
-use super::{InvalidReason, KernelOutcome, read_unit, state_only};
+use super::{InvalidReason, KernelOutcome, kernel_response, read_unit, state_only};
 use crate::HandlerCore;
 use crate::dispatch::{PreparedOutcome, PreparedOutput, PreparedOutputError};
 use crate::json_string::{canonical_string_end, json_string_len, push_json_string};
@@ -1086,7 +1086,7 @@ impl HandlerCore {
         request: Value,
     ) -> PreparedOutcome {
         let (scope, parsed) =
-            match self.kernel_request::<ReadRequest>(entry.route, request, OPERATION) {
+            match self.kernel_memory_request::<ReadRequest>(entry.route, request, OPERATION) {
                 Ok(bound) => bound,
                 Err(outcome) => return outcome,
             };
@@ -1107,6 +1107,16 @@ impl HandlerCore {
         };
         let Ok(surface) = Surface::try_from(parsed.surface.as_str()) else {
             return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
+        };
+        let Some(scope) = scope else {
+            let page = json!({
+                "gated": parsed.gated,
+                "known_as_of": 0,
+                "rows": [],
+                "tip": 0,
+                "truncated": false,
+            });
+            return kernel_response(&KernelOutcome::Available, page);
         };
         let mut as_of = parsed.as_of;
         // The read is judged by the consumers whose output a search serves.

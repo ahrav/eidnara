@@ -353,10 +353,8 @@ async fn a_memory_disabled_pass_takes_no_canonical_read() {
         KernelDaemon::start_with_project_config(Some(json!({"memory": {"enabled": false}}))).await;
     let asserted = daemon.commit("asserted", vec![insert_decision(1)]).await;
     assert_eq!(state_kind(&asserted), "available");
-    let scope_id = daemon.read("explicit_search", None, None).await["rows"][0]["scope_id"]
-        .as_str()
-        .unwrap()
-        .to_string();
+    // `kernel.read` serves no row on this route, so the scope is the one of the project's root.
+    let scope_id = format!("project:{}", daemon.project_digest());
     commit_verified_memory(
         &daemon.store(),
         "rule",
