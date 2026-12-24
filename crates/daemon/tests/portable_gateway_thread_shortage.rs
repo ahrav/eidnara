@@ -19,10 +19,12 @@
 //! interface campaign.
 //!
 //! A second test holds the daemon's log: a configuration warning owed behind the shortage reaches it. At the
-//! commit that added the test it did not. `host_runtime::stderr_line` starts its writer thread at the first line
-//! it is given and keeps the outcome of that one start for the life of the process, so a first line inside the
-//! shortage leaves every later line dropped: the configuration warnings, the memory store's open failure and the
-//! host runtime's lines on a route's deferred close. Its control, the same steps with no shortage, passes.
+//! commit the finding was made on it did not. `host_runtime::stderr_line` started its writer thread at the first
+//! line it was given and kept the outcome of that one start for the life of the process, so a first line inside the
+//! shortage left every later line dropped: the configuration warnings, the memory store's open failure and the
+//! host runtime's lines on a route's deferred close. The daemon's first report has since become a line of its
+//! start, ahead of this shortage, so the writer's first start is held by `crates/host-runtime/tests/stderr_line.rs`.
+//! Its control, the same steps with no shortage, passes.
 //!
 //! Like the lifecycle tests that start the binary, this file compiles for Linux on x86-64 with glibc alone.
 
@@ -334,6 +336,13 @@ async fn gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread
         status["reason"],
         build.log()
     );
+    // Inside it the delete answered the word of a Kernel that is short for the moment, and the log says so.
+    assert_eq!(inside["error"], "host.kernel_unavailable", "{inside}");
+    let logged = within(Duration::from_secs(10), || {
+        (build.log().lines())
+            .any(|line| line == "daemon: use-outcome lifecycle write: delete_kernel_unavailable")
+    });
+    assert!(logged, "{}", build.log());
 }
 
 /// Opens a session's route under a project whose configuration file does not parse at `line`, which the daemon
@@ -362,8 +371,7 @@ fn warned(build: &Build, line: usize) -> bool {
 
 /// Starts a daemon and opens two routes that each owe a configuration warning, the first inside a moment with no
 /// new thread where `short` says so; returns whether the second route's warning, owed behind that moment, reached
-/// the log. The first is the first line the daemon hands to the host runtime's log writer, whose thread starts at
-/// that line.
+/// the log.
 async fn second_warning_is_logged(short: bool) -> bool {
     let build = Build::new();
     let started = build.start();

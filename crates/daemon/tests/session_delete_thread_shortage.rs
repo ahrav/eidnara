@@ -72,4 +72,6 @@ async fn a_session_delete_behind_a_moment_with_no_new_thread_is_served() {
         behind, "ok",
         "a session.delete behind the shortage was not served; the delete inside the shortage answered: {inside}"
     );
+    // The retryable word, where a delete that panics answers `store_unavailable`.
+    assert!(inside.starts_with("kernel_unavailable: "), "{inside}");
 }
