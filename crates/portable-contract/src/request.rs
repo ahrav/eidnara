@@ -1,6 +1,13 @@
 //! Requests are closed: a line decodes only when it holds exactly the fields the contract defines, each within
 //! its bounds. Bind's `sources` and `operations`, a Find's `sources` and a Read's `source` take any word of the
 //! name form, and a candidate's source is one of its Find's sources.
+//!
+//! For a provider's log, a line of 64 KiB or less that holds an object at its root and that the decode has refused,
+//! other than unread or as no JSON, is read once more through the `Reader` of `json.rs`, to find the member at
+//! fault. That read accepts and refuses nothing. It goes no further than the line's first operation, and in it no
+//! further than the first value of a member of that request's table that reaches the place where the decode stopped;
+//! an object that holds no operation it reads to its end. A longer line is not read for its member, and not every
+//! fault names one.
 
 use std::collections::HashSet;
 use std::io::Write as _;
@@ -216,6 +223,11 @@ fn checked(line: &[u8]) -> Result<Request, Refused> {
 /// Why a request line was refused, for a provider's log: the rule the line broke and the member that broke it.
 /// Both are words of this crate, so a fault holds no value, no id and no unknown name of the line. Only this crate
 /// makes one.
+///
+/// A provider writes a fault to its log by serializing it. As JSON a fault is one object: `what`, the word of its
+/// [`Rule`], and `member`, a string, which is left out where the fault has none and is never `null`:
+/// `{"what":"wrong_type","member":"limit"}`, `{"what":"not_json"}`. The gateway's log holds a fault in this form. It
+/// is a provider's diagnostic: the contract defines no form of a log's line, and no answer line holds a fault.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Fault {
     what: Rule,
@@ -224,7 +236,7 @@ pub struct Fault {
     member: Option<&'static str>,
 }
 
-/// The rule a refused line broke.
+/// The rule a refused line broke. Serialized, a rule is its name in snake case: `NotJson` is `not_json`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
@@ -295,9 +307,11 @@ const REREAD_BYTES: usize = 64 * 1024;
 ///
 /// A line with several faults names one. A fault inside a list's entry names the list or no member. An integer past
 /// 64 bits is `wrong_type`. A line over 64 KiB is not read for its member: it names one only for a value out of its
-/// range, and there an integer that its type cannot hold and an operation whose value is no object are `wrong_type`
-/// too, where a shorter line reads `out_of_range` and `no_operation`. A bare operation word is such an operation; one
-/// written as a list of its values, one of them out of its range, names that value's member there.
+/// range in a request that the decode read whole. A list past its entry bound ends the decode, so there it is
+/// `out_of_range` with no member, where a shorter line names the list. There an integer that its type cannot hold and
+/// an operation whose value is no object are `wrong_type` too, where a shorter line reads `out_of_range` and
+/// `no_operation`. A bare operation word is such an operation; one written as a list of its values, one of them out
+/// of its range, names that value's member there.
 pub fn request_fault(line: &[u8]) -> Option<Fault> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
     checked(line).err().map(|refused| fault_of(line, &refused))
@@ -328,8 +342,9 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
     let _ = write!(&mut opening[..], "{error}");
     let message = String::from_utf8_lossy(&opening);
     let syntax = matches!(error.classify(), Category::Syntax | Category::Eof);
-    // The second read keeps nothing, and it passes over an escape that stands for no character, which the first
-    // one's error names.
+    // The second read keeps no value of the line; it holds one byte for each list or object open around its place,
+    // which no depth bounds but the line's length. It passes over an escape that stands for no character, which the
+    // first one's error names.
     if syntax && (message.contains("escape") || serde_json::from_slice::<IgnoredAny>(line).is_err())
     {
         return Fault::of(Rule::NotJson, None);
@@ -361,6 +376,12 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
     if !short {
         return Fault::of(what, None);
     }
+    // The column is a place in `line`, counted in bytes from its start as [`stopped`] counts: [`checked`] refuses a
+    // line feed within the line, behind which the decoder would count anew, and the decoder's reader of a slice counts
+    // a column in bytes, not in characters. The second is how that reader behaves and no promise of its documentation;
+    // `a_member_at_fault_is_named_behind_multi_byte_text_and_an_escaped_name` holds it. The column is the count of
+    // bytes the decode took, or one more where the error is at a byte it looked at and did not take. It is 0 where
+    // the decoder gives its error no place, as for a bare operation word, whose line holds no object.
     let member = match (what, stopped(line, error.column())) {
         (_, Stop::NoObject) => return Fault::of(Rule::NoOperation, None),
         (Rule::WrongType | Rule::OutOfRange, Stop::In(member)) => Some(member),

@@ -1123,8 +1123,10 @@ fn every_member_of_the_request_types_can_be_named() {
     }
 }
 
-/// The fault of a line costs no more memory than its refusal: the decode's error quotes a value at up to six times
-/// its length, and a `request_fault` that copied the error's text would allocate those bytes again.
+/// The fault of this one line costs no more memory than its refusal: its decode ends with a data error that quotes a
+/// value at up to six times its length, and a `request_fault` that copied the error's text would allocate those bytes
+/// again. The test bounds no other line. For a syntax error the fault reads the line once more and holds a byte for
+/// each list or object open around its place, which for a line of opened lists alone is more than its refusal costs.
 #[test]
 fn a_fault_allocates_no_more_than_the_refusal_of_its_line() {
     let quoted = "\u{7f}".repeat(1 << 20);
