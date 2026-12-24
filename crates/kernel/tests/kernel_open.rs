@@ -987,10 +987,10 @@ fn a_store_beside_the_journal_of_a_cut_schema_keeps_its_bytes() {
     // one row fills an overflow page of 1,020 bytes for each of those pages but page 1 and the table's own.
     let smaller_pages: Lay = |root| {
         let (id, epoch) = (KERNEL_APPLICATION_ID, DIRECT_FORMAT_EPOCH);
-        let pages = u32::from_be_bytes(first_open_header()[28..32].try_into().unwrap());
+        let schema_pages = u32::from_be_bytes(first_open_header()[28..32].try_into().unwrap());
         let held = format!(
             "CREATE TABLE held(value BLOB); INSERT INTO held VALUES(zeroblob({}));",
-            1020 * (pages - 2)
+            1020 * (schema_pages - 2)
         );
         execute(
             root,
@@ -1000,7 +1000,8 @@ fn a_store_beside_the_journal_of_a_cut_schema_keeps_its_bytes() {
         );
         count_the_changes_of_this_builds_schema(root);
         let main = fs::read(core_path(root)).unwrap();
-        assert!(main[16..18] == [4, 0] && main.len() / 1024 == usize::try_from(pages).unwrap());
+        assert_eq!(main[16..18], [4, 0]);
+        assert_eq!(main.len() / 1024, usize::try_from(schema_pages).unwrap());
         assert!(reads_as_a_first_opens(&main));
     };
     // A whole copy of a store that holds a commit, with page 1 as the part that a cut lets through has it: the first
@@ -1011,7 +1012,8 @@ fn a_store_beside_the_journal_of_a_cut_schema_keeps_its_bytes() {
         vacuumed(root);
         count_the_changes_of_this_builds_schema(root);
         let main = fs::read(core_path(root)).unwrap();
-        assert!(reads_as_a_first_opens(&main) && main[28..32] == pages(&main).to_be_bytes());
+        assert!(reads_as_a_first_opens(&main));
+        assert_eq!(main[28..32], pages(&main).to_be_bytes());
     };
     // Each row says whether the file's change counter is the residue's.
     let cases: [(&str, Lay, bool); 16] = [
@@ -1155,7 +1157,8 @@ fn a_cut_first_open_beside_another_entry_keeps_its_bytes_and_its_journal() {
 fn a_foreign_database_beside_a_journal_of_no_page_keeps_its_bytes() {
     let foreign: Lay = |root| execute(root, "CREATE TABLE theirs(value TEXT);");
     // Half of this build's schema under an application id that is not the kernel's: page 1 has every mark of the part
-    // that a cut lets through, and the header alone tells that the file is no kernel store's.
+    // that a cut lets through, and the header alone tells that the file is no kernel store's. The same half under the
+    // kernel's id is taken: `a_first_open_cut_between_its_page_writes_is_made_again`.
     let foreign_cut: Lay = |root| {
         half_a_schema(root);
         let main = altered(fs::read(core_path(root)).unwrap(), 68, 0x5a);
@@ -1396,13 +1399,12 @@ fn a_first_open_cut_in_the_switch_to_wal_keeps_its_store() {
 
 /// A first open cut while it writes the schema's pages leaves a main file that no connection can read as a database.
 /// The journal's header says that the database held no page, so the open makes the store anew, under an incarnation
-/// of its own.
+/// of its own. The family is [`half_a_schema`] beside the schema's journal, which the rows that are refused for one
+/// mark start from.
 #[test]
 fn a_first_open_cut_between_its_page_writes_is_made_again() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("kernel");
-    lay(&root, first_open_schema, no_page);
-    let main = fs::read(core_path(&root)).unwrap();
-    fs::write(core_path(&root), &main[..main.len() / 4096 / 2 * 4096]).unwrap();
+    lay(&root, half_a_schema, no_page);
     assert_ne!(recovered_incarnation(&root), INCARNATION);
 }

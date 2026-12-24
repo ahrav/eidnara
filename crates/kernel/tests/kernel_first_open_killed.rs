@@ -150,10 +150,30 @@ fn main_file_and_journal(root: &Path) -> [Option<Vec<u8>>; 2] {
     ["kernel.sqlite", "kernel.sqlite-journal"].map(|name| std::fs::read(root.join(name)).ok())
 }
 
-/// The open that recovers a cut first open is itself ended at each of its sync calls, those of the rollback among them:
-/// the rollback writes the main file, syncs it and removes the journal, so behind a cut at that sync the journal
-/// stands as the first cut left it and the main file does not. Such a cut falls inside the rollback of each of the
-/// two journals.
+/// Whether `behind` is `family` in the middle of its journal's rollback: the journal stands as it stood, and the main
+/// file is what the rollback writes and no longer what it was. Behind the schema's journal, which holds no record, that
+/// is a main file of no page; behind the switch's it is the same pages with page 1 as the journal's record holds it.
+fn is_inside_the_rollback(family: &[Option<Vec<u8>>; 2], behind: &[Option<Vec<u8>>; 2]) -> bool {
+    let ([Some(main), Some(journal)], [Some(main_behind), Some(journal_behind)]) = (family, behind)
+    else {
+        return false;
+    };
+    let rolled_back = match journal.get(516..4612) {
+        None => main_behind.is_empty(),
+        Some(page) => {
+            main_behind.len() == main.len()
+                && main_behind.get(..4096) == Some(page)
+                && main_behind.get(4096..) == main.get(4096..)
+        }
+    };
+    journal_behind == journal && main_behind != main && rolled_back
+}
+
+/// The open that recovers a cut first open is itself ended at each of its sync calls, those of the rollback among them.
+/// The rollback writes the main file, syncs it and removes the journal, so a cut at that sync leaves the journal as it
+/// stood beside the main file rolled back. Where the rollback changes a byte, the sweep can tell that state: behind
+/// the schema's journal, and behind the switch's where the first cut fell behind the write of page 1. It holds one
+/// such cut for each of the two journals.
 #[test]
 fn a_root_whose_recovering_open_was_killed_at_a_sync_opens_again() {
     let (mut cut_from, mut rolled_back, mut refused) = (Vec::new(), Vec::new(), Vec::new());
@@ -168,13 +188,12 @@ fn a_root_whose_recovering_open_was_killed_at_a_sync_opens_again() {
                 break;
             };
             cut_from.push(pages);
-            let [main, journal] = main_file_and_journal(&root);
+            let family = main_file_and_journal(&root);
             if let Some(syncs) = open_cut_at(&root, second) {
                 assert_eq!(syncs, second - 1, "the recovery's syncs, and the cuts made");
                 break;
             }
-            let [main_behind, journal_behind] = main_file_and_journal(&root);
-            if journal_behind == journal && main_behind != main {
+            if is_inside_the_rollback(&family, &main_file_and_journal(&root)) {
                 rolled_back.push(pages);
             }
             if let Err(error) = holds_a_commit_across_an_open(&root) {
@@ -185,7 +204,8 @@ fn a_root_whose_recovering_open_was_killed_at_a_sync_opens_again() {
     assert_both_transactions_were_cut(&cut_from);
     assert!(
         rolled_back.contains(&0) && rolled_back.iter().any(|pages| *pages > 0),
-        "no cut fell inside the rollback of the schema's journal, or none inside the switch's: {rolled_back:?}"
+        "no cut fell inside the rollback of the schema's journal, or none inside the switch's: {rolled_back:?}; \
+         refused: {refused:?}"
     );
     assert!(
         refused.is_empty(),
