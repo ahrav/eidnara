@@ -27509,33 +27509,50 @@ mod tests {
 
     /// A deletion whose checkpoint a foreign reader holds off is not answered `ok`: the session's rows are gone
     /// and the gate refuses its captures, while the log still holds its text. The next deletion, with the
-    /// reader gone, deletes nothing twice and leaves none of the text in the store's three files.
+    /// reader gone, deletes nothing twice and leaves none of the text in the store's three files. Ahead of both
+    /// stands the passing sibling: the deletion of another session, which nothing holds off, is answered `ok`
+    /// for the rows it removed with none of their text in the three files. It fails a checkpoint that runs ahead
+    /// of the store's delete, which the held-off deletion and its repeat let pass.
     #[tokio::test]
     async fn a_deletion_whose_checkpoint_a_reader_holds_off_is_not_ok_until_the_next_one() {
         const MARKER: &str = "zebra-quartz-7731";
         let (handler, store, dir, project) =
             handler_with_store(Arc::new(ProducerState::default()), default_test_config());
         handler.bind_route(test_route(7), capture_binding(&project, "opencode"));
+        handler.bind_route(
+            test_route(8),
+            SessionBinding {
+                session: "another".to_owned(),
+                ..capture_binding(&project, "opencode")
+            },
+        );
         let database =
             sqlite_store_path(dir.path().join("data").to_str().unwrap(), DEFAULT_MODULE_ID);
         let marks = |suffix: &str| {
             let bytes = std::fs::read(format!("{database}{suffix}")).unwrap();
             memchr::memmem::find_iter(&bytes, MARKER).count()
         };
-        let capture = |id: &str| {
-            let request = json!({"method":"memory.capture","session_id":"ses","messages":[
+        let capture = |route: u16, session: &str, id: &str| {
+            let request = json!({"method":"memory.capture","session_id":session,"messages":[
                 {"id":id,"role":"user","text":format!("{MARKER}: use port 4321 for {id}.")}]});
             let handler = &handler;
-            async move { tool_body(handler.handle_memory_capture(test_route(7), &request).await) }
-        };
-        let delete = || async {
-            handler
-                .core
-                .handle_session_delete_value(
-                    test_route(7),
-                    &json!({"method":"session.delete","session_id":"ses"}),
+            async move {
+                tool_body(
+                    handler
+                        .handle_memory_capture(test_route(route), &request)
+                        .await,
                 )
-                .await
+            }
+        };
+        let delete = |route: u16, session: &str| {
+            let request = json!({"method":"session.delete","session_id":session});
+            let handler = &handler;
+            async move {
+                handler
+                    .core
+                    .handle_session_delete_value(test_route(route), &request)
+                    .await
+            }
         };
         let pending = || {
             store
@@ -27545,7 +27562,33 @@ mod tests {
         };
 
         assert_eq!(
-            capture("staging").await["jobs"].as_array().map(Vec::len),
+            capture(8, "another", "canary").await["jobs"]
+                .as_array()
+                .map(Vec::len),
+            Some(1)
+        );
+        // A checkpoint ahead of the deletion moves the text into the database file.
+        store.truncate_write_ahead_log().unwrap();
+        assert!(
+            marks("") > 0,
+            "the search finds the text in the database file while its session stands"
+        );
+        let unhindered = tool_body(delete(8, "another").await);
+        assert_eq!(unhindered["ok"], json!(true), "{unhindered}");
+        assert!(
+            unhindered["deleted_rows"].as_u64() > Some(0),
+            "{unhindered}"
+        );
+        assert_eq!(
+            ["", "-wal", "-shm"].map(marks),
+            [0, 0, 0],
+            "behind an `ok` for rows that the deletion removed"
+        );
+
+        assert_eq!(
+            capture(7, "ses", "staging").await["jobs"]
+                .as_array()
+                .map(Vec::len),
             Some(1)
         );
         assert_eq!(pending(), 1);
@@ -27563,7 +27606,7 @@ mod tests {
             .unwrap()
             .insert("ses".to_owned(), HashSet::from([project.clone()]));
 
-        let held_off = delete().await;
+        let held_off = delete(7, "ses").await;
         assert!(
             matches!(&held_off, PreparedOutcome::Error { code, .. } if code == "store_write_failed"),
             "{held_off:?}"
@@ -27579,7 +27622,7 @@ mod tests {
             "the session's state in memory is purged"
         );
         assert_eq!(
-            capture("production").await,
+            capture(7, "ses", "production").await,
             json!({"state":"accepted","jobs":[]}),
             "the gate knows the session as deleted"
         );
@@ -27587,7 +27630,7 @@ mod tests {
 
         reader.execute_batch("ROLLBACK").unwrap();
         assert_eq!(
-            tool_body(delete().await),
+            tool_body(delete(7, "ses").await),
             json!({"ok": true, "deleted_rows": 0})
         );
         assert_eq!(
