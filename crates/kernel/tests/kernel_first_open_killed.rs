@@ -145,10 +145,18 @@ fn a_root_whose_first_open_was_killed_at_a_sync_opens_again() {
     );
 }
 
-/// The open that recovers a cut first open is itself ended at each of its sync calls, those of the rollback among them.
+/// The main file and the journal below `root`, each by its bytes where it stands.
+fn main_file_and_journal(root: &Path) -> [Option<Vec<u8>>; 2] {
+    ["kernel.sqlite", "kernel.sqlite-journal"].map(|name| std::fs::read(root.join(name)).ok())
+}
+
+/// The open that recovers a cut first open is itself ended at each of its sync calls, those of the rollback among them:
+/// the rollback writes the main file, syncs it and removes the journal, so behind a cut at that sync the journal
+/// stands as the first cut left it and the main file does not. Such a cut falls inside the rollback of each of the
+/// two journals.
 #[test]
 fn a_root_whose_recovering_open_was_killed_at_a_sync_opens_again() {
-    let (mut cut_from, mut refused) = (Vec::new(), Vec::new());
+    let (mut cut_from, mut rolled_back, mut refused) = (Vec::new(), Vec::new(), Vec::new());
     'first: for first in 1.. {
         for second in 1.. {
             let scratch = tempfile::tempdir().expect("a scratch directory");
@@ -160,9 +168,14 @@ fn a_root_whose_recovering_open_was_killed_at_a_sync_opens_again() {
                 break;
             };
             cut_from.push(pages);
+            let [main, journal] = main_file_and_journal(&root);
             if let Some(syncs) = open_cut_at(&root, second) {
                 assert_eq!(syncs, second - 1, "the recovery's syncs, and the cuts made");
                 break;
+            }
+            let [main_behind, journal_behind] = main_file_and_journal(&root);
+            if journal_behind == journal && main_behind != main {
+                rolled_back.push(pages);
             }
             if let Err(error) = holds_a_commit_across_an_open(&root) {
                 refused.push((first, second, error));
@@ -170,6 +183,10 @@ fn a_root_whose_recovering_open_was_killed_at_a_sync_opens_again() {
         }
     }
     assert_both_transactions_were_cut(&cut_from);
+    assert!(
+        rolled_back.contains(&0) && rolled_back.iter().any(|pages| *pages > 0),
+        "no cut fell inside the rollback of the schema's journal, or none inside the switch's: {rolled_back:?}"
+    );
     assert!(
         refused.is_empty(),
         "behind a kill at these syncs of the first open and of the second the root was refused: {refused:?}"
