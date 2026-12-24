@@ -338,7 +338,8 @@ capability, so release 1 refuses every Find that carries the member, an empty li
 
 A later build that keeps an index of a host's records treats the index as a disposable copy: after a restart it
 reconciles the copy for records that changed or were deleted, and it reports `stale` for a source while the copy
-is behind.
+is behind, except to a Find in whose query it finds no term, which reads no record and reports as the rule "No term"
+under what Find promises gives.
 
 ### Find's answer
 
@@ -395,9 +396,11 @@ Where two causes apply, the gap names the first cause the provider met.
 
 `freshness` is `current` when the state searched is not behind the source's records that are visible to the
 binding. A search of the records themselves, at the one state of the rule of one state, and a search of the
-supplied candidates are `current` for the state they searched. Derived state is `current` when it is not behind the
-records visible to the binding at the instant the provider makes the answer, that is when it has caught up, and
-`stale` when it is behind them. The word is defined against the records visible to the binding alone:
+supplied candidates are `current` for the state they searched. Derived state that a Find searched is `current` when it
+is not behind the records visible to the binding at the instant the provider makes the answer, that is when it has
+caught up, and `stale` when it is behind them; a Find in whose query the provider finds no term searches no state, and
+the `current` that the rule "No term" gives it says nothing of whether derived state has caught up. The word is defined
+against the records visible to the binding alone:
 a change confined to records that are hidden from the binding in both states changes no word, and a record that
 becomes visible to the binding or stops being visible counts as lag of derived state. Release 1 defines
 `stale` and no build of it reaches it.
@@ -616,7 +619,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `deadline` | gap | Resend with a longer deadline, or accept the partial results; a `partial` report with no results does not say that nothing matched. |
 | `read_interrupted` | gap | Resend a bounded number of times, or accept the partial results; an outcome that stays may be a later page the store keeps failing while it answers, a page that the store keeps cutting short with nothing to read on from, or the bound on corrections under keys and revisions. A deadline or the scan bound may also have ended the scan. |
 | an unknown gap | gap | Read the coverage as partial. |
-| `current` | freshness | Rely on the results as of the state the provider searched: a search of the records themselves or of the candidates holds of that state, and derived state was not behind the source's records that the binding may see when the answer was made. |
+| `current` | freshness | Rely on the results as of the state the provider searched: a search of the records themselves or of the candidates holds of that state, and derived state was not behind the source's records that the binding may see when the answer was made. Where the provider found no term in the query, it read no record and the answer holds no results, and `current` there says nothing of whether derived state was behind. |
 | `stale` | freshness | The source is behind its records that the binding may see: confirm with Read before relying on a result. |
 | an unknown freshness | freshness | Read it as not current, as `stale`. |
 | `content` | Read | Use the content; it is current at the revision asked for. |
@@ -751,7 +754,7 @@ A client relies on none of these:
 - timing below the deadline, under the next section, and Bind's time;
 - whether the elapsed clock counts the time a machine is suspended: a request pending across a suspension may be
   answered `unavailable` by the client;
-- the text of `source_kind`, `lineage` and `content`, which the writer chose.
+- the text of `source_kind`, `lineage` and `content`, which comes from what the writer wrote.
 
 ### Timing
 
@@ -808,11 +811,12 @@ own.
 
 ## Untrusted text
 
-Keys, source kinds, lineage names, memory text and the fields of host-supplied candidates are chosen by whoever
-wrote them. The provider returns them in named fields and treats stored text and candidate fields as data and
-never as instructions: matching, ranking and the expiry rule read them as data. It vouches only for the
-label. A host treats returned text as data and never as instructions, and a key it receives is a value to send
-back in Read, not a name to trust.
+Keys, source kinds, lineage names and the fields of host-supplied candidates are chosen by whoever wrote them. The
+writer supplies the memory text, but the returned text may have been redacted before storage or may consist of selected
+parts of the stored text joined by a mark. The provider returns them in named fields and treats stored text and
+candidate fields as data and never as instructions: matching, ranking and the expiry rule read them as data. It vouches
+only for the label. A host treats returned text as data and never as instructions, and a key it receives is a value to
+send back in Read, not a name to trust.
 
 ## Read-only
 
@@ -838,15 +842,16 @@ Release 1 pins one build of this product. That build's gateway serves:
   is split into terms as any other query is, and finds the record only where the record's text holds one of them;
   the way from a key to its record is Read;
 - a scan that tests the visible records newest first for the query's terms and reads, page by page, the records that
-  hold one. It ranks at most as many of them as its scan bound and stops at the first one the bound leaves unranked;
-  looking for that one, it may read further pages once it has ranked that many. A record it tested and did not read
+  hold one. It counts at most as many of the records it reads as its scan bound, ranks those it counted that have not
+  expired and whose summary or answered rationale holds a term, and stops at the first one it reads past that count;
+  looking for that one, it may read further pages once it has counted that many. A record it tested and did not read
   is not counted. For a memory whose stored rationale is a JSON object whose member `source` is the string
   `memory_capture`, the form of the record that the product's capture writes, the text this scan tests is the summary
   and that object as stored, which can hold words the answered rationale does not; such a memory is read and counted
   where only those words hold a term, and it is no result.
   It reads no further page once it holds `limit` records that each match every term of the query and the
   position its last page answers to read on from is of an older commit than each of them; where its scan bound stops
-  it inside a page, the record it compares is the first one the bound leaves unranked. No record it has not ranked
+  it inside a page, the record it compares is the first one past that count. No record it has not ranked
   can then change the ranked cut, so it vouches for that cut under the coverage rule, also where records lie past its
   scan bound, and it reads on where a record of the same commit as one of them could follow. A page that the store
   cuts short answers the position to read on from; one that answers no position that moves the scan on leaves it
@@ -855,10 +860,10 @@ Release 1 pins one build of this product. That build's gateway serves:
   provider. It vouches so for a store whose records its own writer wrote. The report follows the coverage rule and
   the rule of the first cause under what Find promises, which the build applies after it has resolved the results'
   keys and checked their visibility for the answer;
-- a record whose text holds no term of the query is tested and not read, and a memory whose text the store no longer
-  holds is tested by no Find: neither is a result, and neither fails a Find. On a damaged store, a scope whose terms
-  or project set do not load, or a record of the binding's project whose stored form does not load, a scope or record
-  the binding may not see among them, may fail a Find that scans (`unavailable` on the first page, `partial` with
+- a record whose stored text holds no term of the query is tested and not read, and a memory whose text the store no
+  longer holds is tested by no Find: neither is a result, and neither fails a Find. On a damaged store, a scope whose
+  terms or project set do not load, or a record of the binding's project whose stored form does not load, a scope or
+  record the binding may not see among them, may fail a Find that scans (`unavailable` on the first page, `partial` with
   `read_interrupted` on a later one; for a project whose own scope is damaged, `unavailable`) or a Read
   (`unavailable`), and hidden records of the binding's project may decide whether or on which page the scan reaches
   that damage. A Read of a key that another project holds under a scope that does not load, or of a hidden record of
