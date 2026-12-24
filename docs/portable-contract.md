@@ -153,7 +153,8 @@ operations `find` and `read`.
 - `workspace` is a stable id the host chooses for the workspace. Two Binds with one workspace id and no statement
   reach one workspace's memory. Two Binds with different ids that no statement maps share nothing, whatever else
   they hold in common, under the condition that the paragraph below on a workspace that no statement maps gives;
-  Binds whose statements map one existing project reach that project's memory, whatever their workspace ids.
+  Binds whose statements map one existing project reach that project's memory, whatever their workspace ids. A
+  binding made while memory is turned off reaches no memory, as this section gives below.
 - `principal` names who the binding acts for; it is returned in the binding's scope.
 - `host_session` names the host's own session. The gateway derives its session with the daemon from the
   workspace, the principal and the host session, so two Binds that differ in any of the three get different
