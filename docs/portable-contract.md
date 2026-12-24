@@ -685,10 +685,11 @@ A client keeps these rules whatever the provider does:
   the old process.
 - It may end its gateway by closing the gateway's input, behind which the gateway finishes a line it had taken
   and exits; a gateway whose later answer's write fails ends there.
-- It sends every Read the caller asks and answers none from content it holds. Content it holds from a Read of the
-  binding may stand, for that binding's life alone, beside a later Find's result that names the same source, key
-  and revision, with that result's own label: it says what the pair names and not that the pair is still current,
-  so it is no `content` answer of a Read and no confirmation where the caller's action for a word asks for a Read.
+- It answers no Read from content it holds: a Read of a pair whose content it holds is sent as any other Read is.
+  Content it holds from a Read of the binding may stand, for that binding's life alone, beside a later Find's
+  result that names the same source, key and revision, with that result's own label: it says what the pair names
+  and not that the pair is still current, so it is no `content` answer of a Read and no confirmation where the
+  caller's action for a word asks for a Read.
 
 ## Evolution
 
