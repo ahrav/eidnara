@@ -25,9 +25,12 @@ import {
 import {
     __resetNotificationStateForTests,
     __setAnswerWaitForTests,
+    __waitingAnswersForTests,
+    answerSession,
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
 import { TimeoutError } from "../../shared/with-timeout";
+import { answerOf, expectSentinel } from "../../testing/command-answer";
 import * as permissionAvailability from "./eidnara-reduce-availability";
 import {
     clearToolPermissionDenied,
@@ -223,15 +226,6 @@ function requireHook(
 ): NonNullable<ReturnType<typeof createEidnaraHook>> {
     expect(hook).not.toBeNull();
     return hook!;
-}
-
-async function expectSentinel(promise: Promise<unknown>, sentinel: string): Promise<void> {
-    try {
-        await promise;
-        throw new Error(`Expected sentinel ${sentinel}`);
-    } catch (error) {
-        expect(String(error)).toContain(sentinel);
-    }
 }
 
 describe("eidnara hook", () => {
@@ -3246,13 +3240,13 @@ describe("eidnara hook", () => {
             await Bun.sleep(0);
             for (action of ["deny", "allow"]) {
                 if (boundary === "eidnara-flush") {
-                    await expectSentinel(
+                    const answer = await answerOf(
                         hook["command.execute.before"](
                             { command: "eidnara-flush", sessionID: sessionId, arguments: "" },
                             { parts: [{ type: "text", text: "" }] },
                         ),
-                        "__CONTEXT_MANAGEMENT_EIDNARA-FLUSH_HANDLED__",
                     );
+                    expect(answer).toStartWith("Eidnara Flush: ");
                 } else {
                     await hook.event({
                         event: { type: boundary, properties: { info: { id: sessionId } } },
@@ -4093,10 +4087,20 @@ describe("eidnara hook", () => {
         );
         expect(liveSessionState.historyRefreshSessions.has(sessionId)).toBe(true);
 
+        // The answer of a command that no terminal has shown goes with its session.
+        answerSession({
+            command: "eidnara-status",
+            sessionId,
+            type: "action",
+            payload: { action: "show-status-dialog" },
+            onUnshown: () => undefined,
+        });
+        expect(__waitingAnswersForTests(sessionId)).toHaveLength(1);
         await hook.event({
             event: { type: "session.deleted", properties: { info: { id: sessionId } } },
         });
         await Bun.sleep(0);
+        expect(__waitingAnswersForTests(sessionId)).toEqual([]);
 
         // Session deletion uses the transform's recorded project root, not the plugin launch directory.
         expect(fake.deleteSession).toHaveBeenCalledWith(sessionId, "/other/repo");
@@ -4184,7 +4188,7 @@ describe("eidnara hook", () => {
                     body: {
                         title: "Eidnara Memory",
                         message:
-                            "/eidnara-memory-mark was answered, but its text could not be shown in a terminal. To check Eidnara's plugin, run:\neidnara doctor",
+                            "/eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
                         variant: "info",
                     },
                 },
@@ -4208,6 +4212,30 @@ describe("eidnara hook", () => {
         for (const send of [client.session.prompt, client.session.promptAsync])
             expect(send).not.toHaveBeenCalled();
         __resetNotificationStateForTests();
+    });
+
+    it("tells the command handler that toasts are off, so a short reply opens a dialog", async () => {
+        useTempDataHome("hook-toasts-off-");
+        const { config } = createDeps();
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ config: { ...config, toast_duration_ms: 0 } })),
+        );
+        const received: unknown[] = [];
+        registerNotificationSink({
+            sessionId: "ses-toasts-off",
+            protocol: 2,
+            send: ({ type, payload }) => received.push([type, payload.action]),
+        });
+        try {
+            const answer = hook["command.execute.before"](
+                { command: "eidnara-recomp", sessionID: "ses-toasts-off", arguments: "" },
+                { parts: [] } as never,
+            );
+            await expect(answer).rejects.toMatchObject({ status: 400 });
+            expect(received).toEqual([["action", "show-result-dialog"]]);
+        } finally {
+            __resetNotificationStateForTests();
+        }
     });
 
     it("routes rust cleanup from the deleted event directory without an SDK read", async () => {
@@ -4262,7 +4290,7 @@ describe("eidnara hook", () => {
         expect(fake.deleteSession).toHaveBeenCalledWith("ses-delete-pinned", "/pinned/repo");
     });
 
-    it("forwards /eidnara-flush to session.flush and throws the sentinel", async () => {
+    it("forwards /eidnara-flush to session.flush and answers the request without a prompt", async () => {
         useTempDataHome("hook-flush-");
         const fake = createFakeModuleClient(() => ({ result: { armed: false } }));
         const promptMock = mock((..._args: unknown[]) => undefined);
@@ -4277,13 +4305,13 @@ describe("eidnara hook", () => {
             ),
         );
 
-        await expectSentinel(
+        const answer = await answerOf(
             hook["command.execute.before"](
                 { command: "eidnara-flush", sessionID: "ses-flush", arguments: "" },
                 { parts: [{ type: "text", text: "" }] },
             ),
-            "__CONTEXT_MANAGEMENT_EIDNARA-FLUSH_HANDLED__",
         );
+        expect(answer).toBe("Eidnara Flush: Nothing Pending\n\nNo pending operations to flush.");
 
         expect(fake.calls).toEqual([
             {
@@ -4296,22 +4324,7 @@ describe("eidnara hook", () => {
         expect(liveSessionState.historyRefreshSessions.has("ses-flush")).toBe(true);
         expect(liveSessionState.systemPromptRefreshSessions.has("ses-flush")).toBe(true);
         expect(liveSessionState.pendingMaterializationSessions.has("ses-flush")).toBe(true);
-        expect(promptMock).toHaveBeenCalledTimes(1);
-        const callArg = promptMock.mock.calls[0]?.[0] as Record<string, unknown>;
-        expect(callArg).toEqual(
-            expect.objectContaining({
-                path: { id: "ses-flush" },
-                body: expect.objectContaining({
-                    parts: [
-                        {
-                            type: "text",
-                            text: expect.stringContaining("No pending operations to flush."),
-                            ignored: true,
-                        },
-                    ],
-                }),
-            }),
-        );
+        expect(promptMock).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -4331,19 +4344,17 @@ describe("eidnara hook", () => {
             ),
         );
 
-        await expectSentinel(
+        const answer = await answerOf(
             hook["command.execute.before"](
                 { command: "eidnara-status", sessionID: "ses-status-memory", arguments: "" },
                 { parts: [{ type: "text", text: "" }] },
             ),
-            "__CONTEXT_MANAGEMENT_EIDNARA-STATUS_HANDLED__",
         );
 
         expect(fake.calls.map((call) => call.method)).toEqual(["session.status"]);
-        expect(promptMock).toHaveBeenCalledTimes(1);
-        const sent = JSON.stringify(promptMock.mock.calls[0]);
-        expect(sent).toContain("## Eidnara Status");
-        expect(sent.includes(MEMORY_EXTRACTION_WAITS_NOTICE)).toBe(named);
+        expect(promptMock).not.toHaveBeenCalled();
+        expect(answer).toStartWith("Eidnara Status\n\n");
+        expect(answer.includes(MEMORY_EXTRACTION_WAITS_NOTICE)).toBe(named);
     });
 
     it("routes ctx commands by the session's own directory like the transform", async () => {
@@ -4360,13 +4371,13 @@ describe("eidnara hook", () => {
             ),
         );
 
-        await expectSentinel(
+        const answer = await answerOf(
             hook["command.execute.before"](
                 { command: "eidnara-flush", sessionID: "ses-routed-cmd", arguments: "" },
                 { parts: [{ type: "text", text: "" }] },
             ),
-            "__CONTEXT_MANAGEMENT_EIDNARA-FLUSH_HANDLED__",
         );
+        expect(answer).toStartWith("Eidnara Flush: ");
 
         expect(fake.calls.map((call) => [call.method, call.projectRoot])).toEqual([
             ["session.flush", "/other/repo"],
@@ -4419,7 +4430,7 @@ describe("eidnara hook", () => {
             event: { type: "session.deleted", properties: { info: { id: sessionId } } },
         });
         releaseDirectoryRead();
-        await expectSentinel(command, "__CONTEXT_MANAGEMENT_EIDNARA-FLUSH_HANDLED__");
+        await expectSentinel(command, "eidnara-flush");
 
         expect(fake.calls.filter((call) => call.method === "session.flush")).toHaveLength(0);
         expect(liveSessionState.sessionDirectoryBySession.has(sessionId)).toBe(false);

@@ -325,10 +325,10 @@ not whether the focused tests ran.
 | [rust-mode-transform.test.ts:473][permission-empty-timeout] | A hung `app.agents()` with an empty cache yields `todo_tool_present: false` after about 2 s. | unaudited |
 | [hook-handlers.test.ts:126][permission-capture-timeout] | A hung permission read suppresses capture within the 2 s deadline. | unaudited |
 | [eidnara-reduce-availability.test.ts:241][permission-evaluator] | `permissionDisabled` last-match semantics, session overlay after agent rules, wildcard escaping, and distinct active-agent inputs. | unaudited |
-| [hook.test.ts:179][permission-witness] | Rejection and fake-time timeout after a stored deny reach the constant P5 marker for transform and capture; outcome checks require false wire verdicts and no capture. The marker establishes reachability, not a distinct fallback outcome. | unaudited |
-| [hook.test.ts:267][permission-hit] | Transform and capture share fresh hits without another SDK permission read; missing-client cases suppress both. | unaudited |
-| [hook.test.ts:314][permission-lifecycle] | Session update, native compaction, and flush invalidate every agent for one session; deletion clears entries; another session stays fresh. An overlapping capture allow cannot clear a newer transform deny. | unaudited |
-| [hook.test.ts:437][permission-overlap] | Real transform and capture hooks share one fill. Empty host agents normalize to absence: the agent-list API is not called, session allow/deny rules decide, and undefined or empty capture reuses the same key. | unaudited |
+| [hook.test.ts:2827][permission-witness] | Rejection and fake-time timeout after a stored deny reach the constant P5 marker for transform and capture; outcome checks require false wire verdicts and no capture. The marker establishes reachability, not a distinct fallback outcome. | unaudited |
+| [hook.test.ts:3160][permission-hit] | Transform and capture share fresh hits without another SDK permission read; missing-client cases suppress both. | unaudited |
+| [hook.test.ts:3207][permission-lifecycle] | Session update, native compaction, and flush invalidate every agent for one session; deletion clears entries; another session stays fresh. An overlapping capture allow cannot clear a newer transform deny. | unaudited |
+| [hook.test.ts:3329][permission-overlap] | Real transform and capture hooks share one fill. Empty host agents normalize to absence: the agent-list API is not called, session allow/deny rules decide, and undefined or empty capture reuses the same key. | unaudited |
 | [eidnara-reduce-availability.test.ts:347][permission-lifetime] | Identity isolation, shared pending reads and timeout, 30 s read-start expiry at lookup and settlement, empty/allow/deny failures, missing named agents, malformed/error SDK payloads, invalidation fencing, and settled/pending LRU eviction. | unaudited |
 | [eidnara-reduce-availability.test.ts:29-125][tavaildb] | DB-derived frozen verdicts: fail-open freeze, tie by id, malformed JSON row. | unaudited |
 | [Frozen differential and example states][tmidturn] | Every valid example compares against the frozen base before and after rollback-scoped second-session rows. The reference file is hash-pinned; its shared primitives are live on both sides. Malformed/dynamic values and tuple sentinels remain covered. Approved inconsistent associations have both old-false/new-true and old-true/new-false checks. Equality applies to static snapshots only. | unaudited |
@@ -377,7 +377,7 @@ attachment; that mechanism is unavailable on the tested Bun and Node runtimes.
 [serialized-client]: ../../../../packages/opencode-plugin/src/shared/host-client/client.test.ts#L110-L177
 [serialized-unpaged]: https://github.com/ahrav/eidnara/blob/fe1d267b5e2dd254631d27c2cb3535c71082582a/packages/opencode-plugin/src/hooks/context/module-wire.test.ts#L1509-L1526
 [serialized-pager]: ../../../../packages/opencode-plugin/src/hooks/context/module-wire.test.ts#L1427
-[serialized-hook]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L1850
+[serialized-hook]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L4443
 [serialized-host]: ../../../../crates/daemon/tests/serialized_transform_pages.rs#L11
 [serialized-campaign]: evidence/paged-body-measure-equals-declared-frame-length-and-fits-host-caps.md#q-what-do-the-unpaged-correction-and-registered-cargo-test-prove
 
@@ -386,10 +386,10 @@ attachment; that mechanism is unavailable on the tested Bun and Node runtimes.
 [permission-empty-timeout]: ../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L473
 [permission-capture-timeout]: ../../../../packages/opencode-plugin/src/hooks/context/hook-handlers.test.ts#L126
 [permission-evaluator]: ../../../../packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.test.ts#L241
-[permission-witness]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L179
-[permission-hit]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L267
-[permission-lifecycle]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L314
-[permission-overlap]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L437
+[permission-witness]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L2827
+[permission-hit]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L3160
+[permission-lifecycle]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L3207
+[permission-overlap]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L3329
 [permission-lifetime]: ../../../../packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.test.ts#L347
 
 Stage logging and event line counts are exercised by the real transform/event

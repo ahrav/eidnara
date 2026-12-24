@@ -107,7 +107,8 @@ Every record is labelled individually. The shared evidence for
 `handle_kernel_commit` with no `#[cfg]` attribute, in a default build with
 no configuration. The TypeScript command is registered in both harnesses:
 `packages/pi-plugin/src/index.ts:776` and
-`packages/opencode-plugin/src/hooks/context/command-handler.ts:566,631`.
+`packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`,
+which `packages/opencode-plugin/src/index.ts:443-456` installs.
 Records on Kernel internals name the production writer that reaches them.
 
 ## Index
@@ -592,8 +593,8 @@ Reachability: default-production - every `kernel.commit` carries an intent
 (`project.rs:138-146`); the command derives `operationId = sessionId SEP
 event SEP objectId`, followed at the PR A tip by the evidence flags
 (`memoryMarkOperationId`, `memory-mark-command.ts:252-263`), and both
-command callers pass it in (`command-handler.ts:478`,
-`pi-plugin/src/commands/eidnara-memory-mark.ts:127`). A user's command given again
+command callers pass it in (in the current tree `command-handler.ts:534`,
+`pi-plugin/src/commands/eidnara-memory-mark.ts:123`). A user's command given again
 under a recorded identity is judged anew under a fresh one
 (`memory-mark-command.ts:342-353`), so replay serves the client's reissue, the
 model's tool, and a user's line whose first commit has an unknown outcome.
@@ -648,7 +649,8 @@ Open questions:
 
 Type: safety
 Reachability: default-production - command registered in both plugins
-(`pi-plugin/src/index.ts:776`; `command-handler.ts:631`).
+(`pi-plugin/src/index.ts:832`;
+`packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`).
 Status: active
 Exercised: partial - `memory-mark-command.test.ts:357-1007` covers
 confirmation, decline, denial, replay, cancellation, separator refusal,

@@ -49,11 +49,17 @@ sessions, and a long session keeps working inside its context window.
   store it as a new rule. After `explicit_reject` no read shows the memory. If it is a rule of yours that capture had
   approved for the block, the same words stated again are normally kept out as well; a memory stored for search alone
   is only hidden. To take a rejection back, run the command that the reply to it names, then state the rule again: it
-  is normally stored as a new memory with its own id. That command is refused if the memory has no valid approval. In
-  OpenCode's terminal the answers open through Eidnara's terminal plugin, and without it a notice names the outcome
-  alone. Every other client of OpenCode gets the answer as the text of a failed request, also when the list or the
-  mark succeeded: the web app shows it as its error message, and `opencode run` prints it behind `Error:` and exits
-  with 1. The text says what was done, and the exit status does not.
+  is normally stored as a new memory with its own id. That command is refused if the memory has no valid approval.
+  In OpenCode the answers of Eidnara's commands are no part of the conversation. In its terminal they open through
+  Eidnara's terminal plugin. An answer that comes while the terminal shows another session or an open dialog waits
+  until that is over, and of one command in one session the newest waits alone. Where no terminal has shown it at
+  once, or none has the plugin, a notice names the outcome alone, and of `/eidnara-status` and the list of memories
+  only whether they could be read. Every other client of OpenCode gets the answer as the text of a failed request,
+  also when the command succeeded: the web app shows it as its error message, under a title that says that sending
+  failed, and puts the command back into the input if nothing was typed there since, and `opencode run` prints it
+  behind `Error:`, or in the `error` field of one JSON line with `--format json`, and exits with 1. The text says what
+  was done, and neither the title nor the exit status does. `/eidnara-aug` alone returns no text when it succeeds: it
+  sends your prompt, and the agent's turn follows. For scripts, `eidnara doctor` exits with 1 on a failure.
   When you change a convention that a document of the project states, change the document too: Eidnara does not compare
   the two, and a session can be given both.
 - **Search.** The agent searches stored memory through the `eidnara_search` tool, including the statements and

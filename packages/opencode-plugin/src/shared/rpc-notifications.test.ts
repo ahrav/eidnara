@@ -2,17 +2,19 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import {
     __resetNotificationStateForTests,
     __setAnswerWaitForTests,
+    __waitingAnswersForTests,
     acknowledgeNotifications,
+    answerSession,
     drainNotifications,
     dropWaitingAnswers,
     isTuiConnected,
     type NotificationSink,
+    notifySession,
     offerWaitingAnswers,
     pushNotification,
     type RpcNotification,
     registerNotificationSink,
     scopeSeesSession,
-    showAnswerDialog,
 } from "./rpc-notifications";
 
 describe("rpc notifications", () => {
@@ -277,22 +279,25 @@ describe("rpc notifications", () => {
         connect("other", { sessionId: "ses_B", protocol: 2 });
         connect("home", { protocol: 2 });
         connect("legacy", {});
-        const answer = { title: "List", message: "a memory" };
-        expect(showAnswerDialog(answer, "ses_A")).toBe(false);
+        const answer = { action: "show-result-dialog", title: "List", message: "a memory" };
+        const notify = () => notifySession("action", answer, "ses_A");
+        expect(notify()).toBe(false);
         registerNotificationSink({
             sessionId: "ses_A",
             send: () => {
                 throw new Error("socket dead");
             },
         });
-        expect(showAnswerDialog(answer, "ses_A")).toBe(false);
+        expect(notify()).toBe(false);
+        registerNotificationSink({ sessionId: "ses_A", protocol: 2, send: () => false });
+        expect(notify()).toBe(false);
         connect("own", { sessionId: "ses_A", protocol: 2 });
         connect("own legacy", { sessionId: "ses_A" });
-        expect(showAnswerDialog(answer, "ses_A")).toBe(true);
+        expect(notify()).toBe(true);
         const sent = {
             id: expect.any(Number),
             type: "action",
-            payload: { action: "show-result-dialog", ...answer },
+            payload: answer,
             sessionId: "ses_A",
         };
         expect(received).toEqual({
@@ -306,47 +311,164 @@ describe("rpc notifications", () => {
         expect(drainNotifications(0)).toEqual([]);
     });
 
-    test("an answer waits for a connected client to name its session, and is given up once", async () => {
+    /** Answers `command` with `title` and notes in `unshown` each notice, with whether the answer still waits. */
+    function answersOf(unshown: [string, boolean][]) {
+        return (command: string, title = command, sessionId = "ses_A") =>
+            answerSession({
+                command,
+                sessionId,
+                type: "action",
+                payload: { action: "show-result-dialog", title },
+                onUnshown: (waits) => unshown.push([title, waits]),
+            });
+    }
+
+    const waitingTitles = (sessionId: string) =>
+        __waitingAnswersForTests(sessionId).map(({ payload }) => payload.title);
+
+    function acknowledge(title: string, sessionId = "ses_A"): void {
+        const waiting = __waitingAnswersForTests(sessionId);
+        const id = waiting.find(({ payload }) => payload.title === title)?.id as number;
+        acknowledgeNotifications([id], { sessionId, protocol: 2 });
+    }
+
+    test("an answer is shown once a protocol 2 client acknowledges it, and its notice goes out where none does in time", async () => {
+        const unshown: [string, boolean][] = [];
+        const answer = answersOf(unshown);
         const home = registerNotificationSink({ protocol: 2, send: () => undefined });
-        const unshown: string[] = [];
-        const answer = (title: string) =>
-            showAnswerDialog({ title, message: "a memory" }, "ses_A", () => unshown.push(title));
+        const own = registerNotificationSink({
+            sessionId: "ses_A",
+            protocol: 2,
+            send: () => undefined,
+        });
         __setAnswerWaitForTests(20);
-        expect(answer("never named")).toBe(false);
+        // The socket takes both frames. What its client shows, only the acknowledgement says.
+        answer("shown");
+        answer("declined");
+        acknowledge("shown");
+        answer("no client", "no client", "ses_B");
+        answer("deleted", "deleted", "ses_C");
+        dropWaitingAnswers("ses_C");
         expect(unshown).toEqual([]);
         await Bun.sleep(60);
-        expect(unshown).toEqual(["never named"]);
-        const offered: string[] = [];
-        const take = (accepted: boolean) => (notification: RpcNotification) => {
-            offered.push(String(notification.payload.title));
-            return accepted;
-        };
-        offerWaitingAnswers("ses_A", take(true));
-        expect(offered).toEqual([]);
+        expect(unshown).toEqual([
+            ["declined", true],
+            ["no client", true],
+        ]);
+        expect(waitingTitles("ses_A")).toEqual(["declined"]);
+        acknowledge("declined");
+        expect(waitingTitles("ses_A")).toEqual([]);
 
-        answer("named in time");
-        offerWaitingAnswers("ses_B", take(true));
-        offerWaitingAnswers("ses_A", take(false));
-        offerWaitingAnswers("ses_A", take(true));
-        offerWaitingAnswers("ses_A", take(true));
-        expect(offered).toEqual(["named in time", "named in time"]);
-        answer("of a deleted session");
-        dropWaitingAnswers("ses_A");
-        await Bun.sleep(60);
-        expect(unshown).toEqual(["never named"]);
-
+        own();
         home();
         registerNotificationSink({ send: () => undefined });
         answer("no client that can name it");
-        expect(unshown).toEqual(["never named", "no client that can name it"]);
+        expect(unshown.at(-1)).toEqual(["no client that can name it", true]);
+        expect(waitingTitles("ses_A")).toEqual(["no client that can name it"]);
+    });
+
+    test("an answer that a hello brings waits for its acknowledgement as well", async () => {
+        const unshown: [string, boolean][] = [];
+        const answer = answersOf(unshown);
+        registerNotificationSink({ protocol: 2, send: () => undefined });
+        __setAnswerWaitForTests(40);
+        answer("taken");
+        answer("shown");
+        const offered: unknown[] = [];
+        const offer = (sessionId: string, accepted: boolean) =>
+            offerWaitingAnswers(sessionId, ({ payload }) => {
+                offered.push(payload.title);
+                return accepted;
+            });
+        offer("ses_B", true);
+        offer("ses_A", false);
+        expect(offered.splice(0)).toEqual(["taken"]);
+        offer("ses_A", true);
+        offer("ses_A", true);
+        expect(offered).toEqual(["taken", "shown", "taken", "shown"]);
+        acknowledge("shown");
+        await Bun.sleep(100);
+        expect(unshown).toEqual([["taken", true]]);
+        expect(waitingTitles("ses_A")).toEqual(["taken"]);
+    });
+
+    test("a legacy client of the session has shown an answer that its socket took", async () => {
+        const unshown: [string, boolean][] = [];
+        const answer = answersOf(unshown);
+        registerNotificationSink({ protocol: 2, send: () => undefined });
+        const legacy = registerNotificationSink({ sessionId: "ses_A", send: () => undefined });
+        __setAnswerWaitForTests(20);
+        answer("taken");
+        expect(waitingTitles("ses_A")).toEqual([]);
+        legacy();
+        registerNotificationSink({ sessionId: "ses_A", send: () => false });
+        answer("dropped");
+        expect(waitingTitles("ses_A")).toEqual(["dropped"]);
+        await Bun.sleep(60);
+        expect(unshown).toEqual([["dropped", true]]);
+    });
+
+    test("of one command and session the newest answer waits and no other", async () => {
+        const unshown: [string, boolean][] = [];
+        const answer = answersOf(unshown);
+        registerNotificationSink({ protocol: 2, send: () => undefined });
+        __setAnswerWaitForTests(20);
+        answer("wrapup", "wrapup 1");
+        answer("recomp");
+        answer("wrapup", "wrapup elsewhere", "ses_B");
+        answer("wrapup", "wrapup 2");
+        expect(waitingTitles("ses_A")).toEqual(["recomp", "wrapup 2"]);
+        expect(waitingTitles("ses_B")).toEqual(["wrapup elsewhere"]);
+        await Bun.sleep(60);
+        expect(unshown.map(([title]) => title)).toEqual(["recomp", "wrapup elsewhere", "wrapup 2"]);
+    });
+
+    test("an answer that leaves the list for room gets its notice first, and each answer one", async () => {
+        const unshown: [string, boolean][] = [];
+        const answer = answersOf(unshown);
+        registerNotificationSink({ protocol: 2, send: () => undefined });
+        __setAnswerWaitForTests(20);
+        const names = Array.from({ length: 26 }, (_, index) => `command ${index}`);
+        for (const name of names) answer(name);
+        expect(unshown).toEqual([["command 0", false]]);
+        expect(waitingTitles("ses_A")).toEqual(names.slice(1));
+        await Bun.sleep(60);
+        expect(unshown.slice(1)).toEqual(names.slice(1).map((name) => [name, true]));
+        // The oldest has had its notice by now.
+        answer("one more");
+        expect(waitingTitles("ses_A")).toEqual([...names.slice(2), "one more"]);
+        expect(unshown).toHaveLength(26);
     });
 
     test("a frame that every client dropped is no showing, and one that took it is enough", () => {
         const answer = { title: "List", message: "a memory" };
         registerNotificationSink({ sessionId: "ses_A", protocol: 2, send: () => false });
-        expect(showAnswerDialog(answer, "ses_A")).toBe(false);
+        expect(notifySession("action", answer, "ses_A")).toBe(false);
         registerNotificationSink({ sessionId: "ses_A", protocol: 2, send: () => true });
         registerNotificationSink({ sessionId: "ses_A", protocol: 2, send: () => false });
-        expect(showAnswerDialog(answer, "ses_A")).toBe(true);
+        expect(notifySession("action", answer, "ses_A")).toBe(true);
+    });
+
+    test("an answer that waits is given up to its own session alone, by its id or its deletion", () => {
+        const answer = answersOf([]);
+        const sent: RpcNotification[] = [];
+        const send = (notification: RpcNotification) => sent.push(notification);
+        registerNotificationSink({ sessionId: "ses_A", protocol: 2, send });
+        answer("first");
+        answer("second");
+        answer("other", "other", "ses_B");
+        const ids = sent.map(({ id }) => id);
+        expect(__waitingAnswersForTests("ses_A").map(({ id }) => id)).toEqual(ids);
+        // Neither a cursor nor another scope takes them, and the queue never holds them.
+        expect(drainNotifications(Number.MAX_SAFE_INTEGER)).toEqual([]);
+        drainNotifications(Number.MAX_SAFE_INTEGER, "ses_A", { sessionOnly: true });
+        for (const scope of [undefined, {}, { protocol: 2 }, { sessionId: "ses_B", protocol: 2 }])
+            acknowledgeNotifications(ids, scope);
+        expect(waitingTitles("ses_A")).toEqual(["first", "second"]);
+        acknowledgeNotifications(ids.slice(0, 1), { sessionId: "ses_A", protocol: 2 });
+        expect(waitingTitles("ses_A")).toEqual(["second"]);
+        dropWaitingAnswers("ses_A");
+        expect(waitingTitles("ses_A")).toEqual([]);
+        expect(waitingTitles("ses_B")).toEqual(["other"]);
     });
 });

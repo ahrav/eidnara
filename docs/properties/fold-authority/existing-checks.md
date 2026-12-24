@@ -23,6 +23,11 @@ exists only at that tree; the current tree has
 `tier_cache_reloads_a_rewrite_that_keeps_its_mtime` in its place, which asserts
 that a rewrite restoring the mtime is read.
 
+The current tree has "a pending authority reaches both RPCs, and the poll alone raises a warn
+conflict" in place of "a pending authority reaches both RPCs and raises a warn conflict while they
+keep answering". Both RPCs still report the pending authority; the sidebar poll alone raises the
+warning.
+
 ## Daemon and store
 
 | Check | Location | Records | Recorded run | Status |
