@@ -766,7 +766,8 @@ const OPTIONS: [&str; 10] = [
     "-h",
 ];
 
-/// `reason`, with `arg` behind it only where `arg` is one of `OPTIONS`.
+/// `reason`, with `arg` behind it only where `arg` is one of `OPTIONS`. `reason` is printed as it is, and its
+/// `'static` keeps an argument borrowed from the command line out of its place.
 fn refusal(reason: &'static str, arg: &str) -> String {
     if OPTIONS.contains(&arg) {
         format!("{reason}: {arg}")
@@ -3331,77 +3332,83 @@ mod tests {
         assert_eq!(named, BTreeSet::from(OPTIONS));
     }
 
-    /// I3: behind each command and one unknown word, a refusal of the lines below repeats a caller's word only where
-    /// the whole word is one of the binary's options.
+    /// I3: a refusal repeats a caller's word only where the whole word is one of the binary's options. The first table
+    /// runs each command of the usage and an unknown word, and looks for the marked word alone; the two behind it
+    /// compare the whole reason.
     #[test]
     fn no_refusal_repeats_a_word_that_is_not_an_option() {
+        use std::os::unix::ffi::OsStringExt as _;
         let refused = |line: &[&str]| {
-            let line: Vec<_> = line.iter().map(std::ffi::OsString::from).collect();
-            parse_args(&line).err()
+            // `!` stands for a byte outside UTF-8.
+            let byte = |byte| if byte == b'!' { 0xff } else { byte };
+            let os = |word: &&str| std::ffi::OsString::from_vec(word.bytes().map(byte).collect());
+            parse_args(&line.iter().map(os).collect::<Vec<_>>()).err()
         };
-        for command in [
-            "serve",
-            "start",
-            "stop",
-            "restart",
-            "status",
-            "probe",
-            "release-info",
-            "input-lock-digest",
-            "build-profile",
-            "install-search-admission",
-            "search",
-            "gateway",
-            "--version",
-            "--help",
-            "-h",
-            "zebrine",
-        ] {
+        // The first word of every line of the usage; its notes give words that are no command.
+        let commands = USAGE
+            .lines()
+            .filter_map(|line| line.split_whitespace().next());
+        for command in commands.chain(["-h", "zebrine"]) {
             for tail in [
-                &["zebrine"][..],
-                &["--zebrine"],
-                &["--seed", "zebrine"],
-                &["--seed=zebrine"],
-                &["--payload-dir", "zebrine", "zebrine"],
-                &["--payload-manifest-digest", "zebrine"],
-                &["--scan-bound", "zebrine"],
-                &[
-                    "recover",
-                    "--authorization",
-                    "zebrine",
-                    "--authorization=zebrine",
-                ],
-                &[
-                    "abandon",
-                    "--operator",
-                    "zebrine",
-                    "--reason",
-                    "zebrine",
-                    "--reason=zebrine",
-                ],
+                "zebrine",
+                "--zebrine",
+                "--seed zebrine",
+                "--seed=zebrine",
+                "--payload-dir zebrine zebrine",
+                "--payload-manifest-digest zebrine",
+                "--scan-bound zebrine",
+                "recover --authorization zebrine --authorization=zebrine",
+                "abandon --operator zebrine --reason zebrine --reason=zebrine",
             ] {
-                let line = [&[command], tail].concat();
-                let reason = refused(&line).unwrap_or_default();
+                let line: Vec<&str> = [command].into_iter().chain(tail.split(' ')).collect();
+                let reason = refused(&line);
+                // `install-search-admission` takes any two of these words as its paths.
+                let taken = command == "install-search-admission" && line.len() == 3;
+                assert_eq!(reason.is_none(), taken, "{line:?}");
+                let reason = reason.unwrap_or_default();
                 assert!(!reason.contains("zebrine"), "{line:?}: {reason}");
             }
         }
+        let digest = "a".repeat(64);
+        for row in [
+            "zebrine!: command is not valid UTF-8",
+            "zebrine zebrine! zebrine: unknown command",
+            "status zebrine!: argument is not valid UTF-8",
+            "gateway zebrine!: argument is not valid UTF-8",
+            "start --payload-dir --zebrine: --payload-dir requires a nonempty value",
+            "start --payload-dir zebrine --payload-dir: duplicate --payload-dir",
+            "start --payload-manifest-digest zebrine!: --payload-manifest-digest requires a UTF-8 value",
+            "start --payload-manifest-digest --zebrine: --payload-manifest-digest requires a value",
+            "start --payload-manifest-digest DIGEST --payload-manifest-digest zebrine: duplicate --payload-manifest-digest",
+            "search recover --authorization zebrine --authorization: --authorization requires a value",
+            "search recover --authorization zebrine --authorization zebrine: duplicate --authorization",
+            "search abandon --operator zebrine: search requires --reason",
+        ] {
+            let (line, reason) = row.split_once(": ").expect("a line and its reason");
+            let line = line.replace("DIGEST", &digest);
+            let line: Vec<&str> = line.split(' ').collect();
+            assert_eq!(refused(&line).as_deref(), Some(reason), "{row}");
+        }
         for option in OPTIONS {
-            assert_eq!(
-                refused(&["status", option]),
-                Some(format!("unexpected argument: {option}"))
-            );
+            let named = format!("unexpected argument: {option}");
+            assert_eq!(refused(&["status", option]), Some(named));
             for other in [
                 format!("{option}=zebrine"),
                 format!("{option} zebrine"),
                 format!("{option}zebrine"),
+                format!("zebrine {option}"),
                 option.to_uppercase(),
                 option[..option.len() - 1].to_owned(),
             ] {
-                assert_eq!(
-                    refused(&["status", &other]),
-                    Some("unexpected argument".to_owned()),
-                    "{other}"
-                );
+                for (ahead, reason) in [
+                    ("", "unknown command"),
+                    ("status", "unexpected argument"),
+                    ("search recover", "unknown search argument"),
+                    ("search abandon", "unknown search argument"),
+                ] {
+                    let line: Vec<&str> = ahead.split_whitespace().chain([&*other]).collect();
+                    assert_eq!(refused(&line).as_deref(), Some(reason), "{line:?}");
+                }
             }
         }
     }
