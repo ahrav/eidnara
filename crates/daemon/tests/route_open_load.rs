@@ -1,8 +1,8 @@
 //! A route's open whose config files do not answer is refused at the daemon's own bound, off the runtime's threads,
 //! while the daemon, its standing routes and the opens of other projects go on.
 //!
-//! The tests hold a tier's read at the reader the handler is built with. The refusals run under a shortened bound;
-//! the host runtime's bind callback keeps its own.
+//! The tests hold a tier's read at the reader the handler is built with. The refusals run under a shortened bound,
+//! but for the one through a host, which runs under the daemon's own; the host's bind callback keeps its 30 s.
 
 #![cfg(unix)]
 
@@ -11,11 +11,14 @@ mod support;
 use std::io::{BufRead as _, BufReader, Read as _};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use daemon::dispatch::PreparedOutcome;
-use daemon::kernel_route_fixtures::{read_request, route_identity};
+use daemon::kernel_route_fixtures::{read_request, route_identity, sha256_hex};
+use host_runtime::ring_transport::PublishHook;
+use host_runtime::wire::FrameType;
 use host_runtime::{BindOutcome, CompositeComponent, RouteHandle, RouteTarget, TargetKind};
 use serde_json::json;
 use support::in_process_host::{Host, watchdog};
@@ -64,6 +67,12 @@ impl Gate {
         while read.try_recv().is_ok() {}
         *closed.0.lock().unwrap() = true;
         (Arc::new(daemon), Self { closed, read })
+    }
+
+    /// Waits until a load reaches a tier read it names.
+    async fn reached(&mut self) {
+        let read = tokio::time::timeout(PROMPT, self.read.recv()).await;
+        read.expect("a load reaches its tier read").unwrap();
     }
 
     fn release(&self) {
@@ -146,12 +155,16 @@ fn turn_memory_off(root: &Path) {
     std::fs::write(root.join(".eidnara/eidnara.jsonc"), tier).unwrap();
 }
 
-/// The route serves under a project tier that turns memory off.
-async fn assert_memory_is_off(daemon: &KernelDaemon, channel: u16) {
+/// Whether the route serves under a config that has memory on.
+async fn assert_memory_is(on: bool, daemon: &KernelDaemon, channel: u16) {
     let memory = json!({ "name": "eidnara_memory", "arguments": { "action": "get" } });
     let answer = daemon.call_on(route(channel), memory).await.to_string();
-    let refusal = "memory is disabled for this project";
-    assert!(answer.contains(refusal), "route {channel}: {answer}");
+    let expected = if on {
+        "memory reads are served from canonical kernel state"
+    } else {
+        "memory is disabled for this project"
+    };
+    assert!(answer.contains(expected), "route {channel}: {answer}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -159,7 +172,7 @@ async fn opens_of_a_held_root_are_refused_at_their_own_bound_and_alone() {
     let (daemon, mut gate) = Gate::close(is_held_project, Some(BOUND)).await;
     let held = project(&daemon, "held");
     let first = open(&daemon, 21, &held);
-    gate.read.recv().await.unwrap();
+    gate.reached().await;
 
     bound(open(&daemon, 31, &project(&daemon, "other")).await.unwrap());
     let joined = open(&daemon, 22, &held);
@@ -196,9 +209,10 @@ async fn opens_of_a_held_root_are_refused_at_their_own_bound_and_alone() {
     let answer = daemon.call_on(route(24), read).await;
     assert_eq!(state_kind(&answer), "available", "{answer}");
     // Nor does the late load serve a later open its config.
+    assert_memory_is(true, &daemon, 24).await;
     turn_memory_off(&held);
     bound(open(&daemon, 25, &held).await.unwrap());
-    assert_memory_is_off(&daemon, 25).await;
+    assert_memory_is(false, &daemon, 25).await;
     daemon.handler().shutdown().await.unwrap();
 }
 
@@ -208,7 +222,7 @@ async fn a_joined_open_binds_where_the_load_answers_inside_its_own_bound() {
     let held = project(&daemon, "held");
     let began = Instant::now();
     let first = open(&daemon, 21, &held);
-    gate.read.recv().await.unwrap();
+    gate.reached().await;
     while began.elapsed() < BOUND / 2 {
         standing_route_is_served(&daemon).await;
     }
@@ -232,7 +246,7 @@ async fn two_opens_of_one_root_share_a_load_and_each_binds_its_own_route() {
     };
     // `biased` polls in order, so the second open has joined the held load by the time it is released.
     let (first, second, ()) = tokio::join!(biased; bind(21, "first"), bind(22, "second"), async {
-        gate.read.recv().await.unwrap();
+        gate.reached().await;
         gate.release();
     });
     assert!(gate.read.try_recv().is_err(), "one load read for both");
@@ -242,7 +256,7 @@ async fn two_opens_of_one_root_share_a_load_and_each_binds_its_own_route() {
         let answer = daemon.call_on(route(channel), read).await;
         assert_eq!(state_kind(&answer), "available", "{session}: {answer}");
         // The project's tier is in force before the route's first request.
-        assert_memory_is_off(&daemon, channel).await;
+        assert_memory_is(false, &daemon, channel).await;
     }
     daemon.handler().shutdown().await.unwrap();
 }
@@ -260,7 +274,7 @@ async fn the_held_loads_of_four_roots_park_none_of_four_runtime_threads() {
         })
         .collect();
     for _ in &opens {
-        gate.read.recv().await.unwrap();
+        gate.reached().await;
     }
     bound(open(&daemon, 31, &project(&daemon, "other")).await.unwrap());
     standing_route_is_served(&daemon).await;
@@ -312,11 +326,13 @@ async fn a_held_user_tier_refuses_an_open_at_the_bound_and_leaves_the_standing_r
     }
     let (daemon, mut gate) = Gate::close(|root| root.is_none(), Some(BOUND)).await;
     let opened = open(&daemon, 21, &project(&daemon, "other"));
-    gate.read.recv().await.unwrap();
+    gate.reached().await;
     standing_route_is_served(&daemon).await;
     let took = refused(opened.await.unwrap());
     assert!((BOUND..3 * BOUND).contains(&took), "refused after {took:?}");
     gate.release();
+    // The user's tier answers again, and so does the next Bind.
+    bound(open(&daemon, 22, &project(&daemon, "fresh")).await.unwrap());
     daemon.handler().shutdown().await.unwrap();
     // A thread writes the log and its queue ends with the process, so the process stays until the parent, which has read the line, closes its input.
     let (ended, input) = std::sync::mpsc::channel();
@@ -330,18 +346,97 @@ async fn a_held_user_tier_refuses_an_open_at_the_bound_and_leaves_the_standing_r
 async fn the_handlers_shutdown_does_not_wait_for_a_held_load() {
     let (daemon, mut gate) = Gate::close(is_held_project, Some(BOUND)).await;
     let opened = open(&daemon, 21, &project(&daemon, "held"));
-    gate.read.recv().await.unwrap();
+    gate.reached().await;
     refused(opened.await.unwrap());
     let began = Instant::now();
     daemon.handler().shutdown().await.unwrap();
     assert!(began.elapsed() < PROMPT, "it took {:?}", began.elapsed());
+    // Nor does the load keep the handler's state, whose stores hold their leases while a reference stands.
+    let state = Arc::downgrade(&daemon.handler().core_for_test());
+    drop(daemon);
+    assert!(state.upgrade().is_none(), "the held load keeps the handler");
+}
+
+/// The two paths compare equal in Rust, and as they do not resolve, each is a project of its own.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_spellings_of_a_root_that_does_not_resolve_share_no_load() {
+    let (daemon, mut gate) = Gate::close(is_held_project, None).await;
+    let gone = daemon.data_home().join("gone");
+    let roots = [gone.join("held"), gone.join("./held")];
+    assert_eq!(roots[0], roots[1]);
+    let opens = [21, 22].map(|channel| open(&daemon, channel, &roots[usize::from(channel) - 21]));
+    gate.reached().await;
+    gate.reached().await;
+    gate.release();
+    for opened in opens {
+        bound(opened.await.unwrap());
+    }
+    let digest = |channel| daemon.handler().project_digest_for_test(route(channel));
+    for (channel, root) in [21, 22].into_iter().zip(&roots) {
+        let expected = sha256_hex(root.as_os_str().as_encoded_bytes());
+        assert_eq!(digest(channel), Some(expected), "{root:?}");
+    }
+    daemon.handler().shutdown().await.unwrap();
+}
+
+/// A load that panics behind its refused open is gone, and the root's next open binds.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_late_load_that_panics_refuses_no_later_open() {
+    let (fail, failing) = std::sync::mpsc::channel::<()>();
+    let once = Mutex::new(Some(failing));
+    let daemon = KernelDaemon::start_with(StartOptions {
+        before_tier_read: Some(Box::new(move |root| {
+            let held = is_held_project(root).then(|| once.lock().unwrap().take());
+            if let Some(failing) = held.flatten() {
+                let _ = failing.recv_timeout(HOLD);
+                panic!("the load fails");
+            }
+        })),
+        open_load_bound: Some(BOUND),
+        ..StartOptions::default()
+    })
+    .await;
+    let (daemon, began) = (Arc::new(daemon), Instant::now());
+    let held = project(&daemon, "held");
+    refused(open(&daemon, 21, &held).await.unwrap());
+    fail.send(()).unwrap();
+    while let (BindOutcome::Reject { .. }, _) = open(&daemon, 22, &held).await.unwrap() {
+        assert!(began.elapsed() < PROMPT, "no open binds behind the panic");
+    }
+    daemon.handler().shutdown().await.unwrap();
+}
+
+/// `/proc/thread-self` resolves to the directory of the thread that asks, so a route of that root names the thread its open resolved it on.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn an_opens_root_is_resolved_on_no_runtime_thread() {
+    let daemon = Arc::new(KernelDaemon::start().await);
+    let root = Path::new("/proc/thread-self");
+    let digest = |thread: &Path| sha256_hex(thread.as_os_str().as_encoded_bytes());
+    let runtime = digest(&root.canonicalize().unwrap());
+    let threads: Vec<String> = std::fs::read_dir(root.canonicalize().unwrap().parent().unwrap())
+        .unwrap()
+        .map(|thread| digest(&thread.unwrap().path()))
+        .collect();
+    bound(open(&daemon, 21, root).await.unwrap());
+    let resolved = daemon.handler().project_digest_for_test(route(21)).unwrap();
+    assert_ne!(resolved, runtime, "the runtime's one thread resolved it");
+    assert!(threads.contains(&resolved), "a thread of this process did");
+    daemon.handler().shutdown().await.unwrap();
 }
 
 /// Under the bound the daemon ships, which has to stand below the 30 s of the host's bind callback, whose expiry ends the host.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_hosts_client_gets_one_bind_rejected_and_the_host_goes_on() {
     let (daemon, mut gate) = Gate::close(is_held_project, None).await;
-    let host = Host::start(Arc::clone(&daemon), None).await;
+    let refusals = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&refusals);
+    let hook: PublishHook = Arc::new(move |kind, channel| {
+        if kind == FrameType::Error && channel == 0 {
+            counted.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+    let host = Host::start(Arc::clone(&daemon), Some(hook)).await;
     let target = RouteTarget {
         module_id: CompositeComponent::manifest(daemon.handler()).module_id,
         kind: TargetKind::ToolProvider,
@@ -352,7 +447,7 @@ async fn the_hosts_client_gets_one_bind_rejected_and_the_host_goes_on() {
     // A client that opened again on the code would do so until its own deadline of 30 s.
     assert_eq!(refusal.unwrap_err().code(), "host.bind_rejected");
     assert!(began.elapsed() < PROMPT, "it took {:?}", began.elapsed());
-    gate.read.recv().await.unwrap();
+    gate.reached().await;
 
     let read = read_request(daemon.project(), SESSION, "explicit_search", None);
     let body = serde_json::to_vec(&read).unwrap();
@@ -361,4 +456,5 @@ async fn the_hosts_client_gets_one_bind_rejected_and_the_host_goes_on() {
     assert_eq!(state_kind(&answer), "available", "{answer}");
     // `stop` fails where the host tripped its fatal latch.
     host.stop().await;
+    assert_eq!(refusals.load(Ordering::SeqCst), 1, "the client asked once");
 }

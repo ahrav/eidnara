@@ -1412,7 +1412,7 @@ pub fn run() -> Result<(), &'static str> {
     })
 }
 
-/// How long the end of the serving mode waits for the runtime's threads, such as one that removes the lifecycle record behind a failed shutdown.
+/// How long the end of the serving mode waits for the runtime's threads, such as one that removes the lifecycle record behind a failed shutdown. A graceful shutdown has joined every store writer by then; behind a failed one, a write that outlasts this is cut at the process's exit.
 const RUNTIME_END: Duration = Duration::from_secs(1);
 
 /// Runs `work` on `runtime` and ends the runtime within [`RUNTIME_END`]. Dropping the runtime would wait for every thread of its blocking pool, also for one that loads a route's open from files that do not answer.
@@ -1448,7 +1448,7 @@ mod tests {
         });
         assert_eq!(ended, "ended");
         assert!(
-            began.elapsed() < Duration::from_secs(15),
+            began.elapsed() < Duration::from_secs(5),
             "{:?}",
             began.elapsed()
         );
