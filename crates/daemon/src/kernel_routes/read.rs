@@ -645,22 +645,23 @@ fn candidate_of<'a>(
 /// tell whether each text is within the contract's bound.
 fn scan_counts(row: &VisibleRow, candidate: &MatchingCandidate) -> Option<bool> {
     let object = &row.object;
-    // The payload is no shorter than each of its two texts, and the other texts together than the kind among them.
-    let longest_text = candidate.payload_bytes.max(candidate.text_bytes);
-    let bound = portable_contract::MAX_TEXT_FIELD_BYTES as u64;
-    let scanned = portable_contract::ScannedRow {
+    // Asked with no text first, for the other clauses alone.
+    let mut scanned = portable_contract::ScannedRow {
         visibility: row.visibility.as_str(),
         labeled: row.labeled,
         sensitivity: object.sensitivity.as_str(),
         source_revision: object.source_revision,
         source_kind: &object.source_kind,
         source_id: &object.source_id,
-        longest_text: longest_text.min(bound) as usize,
+        longest_text: 0,
     };
     if !scanned.counts() {
         return Some(false);
     }
-    (longest_text <= bound).then_some(true)
+    // The payload is no shorter than each of its two texts, and the other texts together than the kind among them.
+    let longest_text = candidate.payload_bytes.max(candidate.text_bytes);
+    scanned.longest_text = usize::try_from(longest_text).unwrap_or(usize::MAX);
+    scanned.counts().then_some(true)
 }
 
 /// `candidates` in the order of [`portable_contract::rank_counted`], best first, by the number of terms each holds in

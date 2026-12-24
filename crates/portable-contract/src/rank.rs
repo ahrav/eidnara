@@ -182,7 +182,8 @@ pub struct ScannedRow<'a> {
     /// The lineage.
     pub source_id: &'a str,
     /// The bytes of the longest of the decision's kind, summary and rationale. A caller that knows only a bound none
-    /// of them passes gives that bound where it is itself within [`MAX_TEXT_FIELD_BYTES`]; a higher one tells nothing.
+    /// of them passes can give that bound: a row that counts with it counts, and one that does not tells nothing of its
+    /// texts.
     pub longest_text: usize,
 }
 
