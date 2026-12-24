@@ -1,8 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { EVAL_RUNNER } from "../rust-runner/daemon-examples";
 import {
@@ -143,16 +143,18 @@ export function buildBinaries(): Promise<Binaries> {
 }
 
 /**
- * Seeds `sessions` into a fresh store under `root`, `segments` two-message segments each, then
- * starts the fixture over it.
+ * Seeds `sessions` into a fresh store under `parent`, or under a root it makes, `segments`
+ * two-message segments each, then starts the fixture over it. Where the stores do not open, it stops
+ * the fixture and removes the root it made.
  */
 export async function startFixture(
     binaries: Binaries,
     sessions: string[],
-    root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-rust-"))),
+    parent?: string,
     segments = COVERED / 2,
 ): Promise<{ root: string; stack: HermeticHostStack }> {
     const { fixtureBin, evalRunner } = binaries;
+    const root = parent ?? realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-rust-")));
     const dataDir = join(root, `data-${Date.now()}`);
     mkdirSync(dataDir, { recursive: true });
     for (const session of sessions) {
@@ -172,7 +174,17 @@ export async function startFixture(
         if (result.status !== 0) throw new Error(`scale-seed failed: ${result.stderr}`);
     }
     const stack = await HermeticHostStack.start({ dataDir, fixtureBin, startTimeoutMs: 120_000 });
-    await awaitStore(stack, root);
+    try {
+        await awaitStore(stack, root);
+    } catch (error) {
+        try {
+            await stack.stop();
+            if (parent === undefined) rmSync(root, { recursive: true, force: true });
+        } catch {
+            // The caller needs the reason the stores did not open more than the failed teardown.
+        }
+        throw error;
+    }
     return { root, stack };
 }
 
@@ -180,22 +192,36 @@ export async function startFixture(
  * The fixture opens its context store and then its kernel store after it reports ready. A pass sent
  * before the first is open declines. A session's first pass sent before the second is open renders m0
  * without project memory, and the pass that finds the kernel store open rebuilds m0 from every
- * published row.
+ * published row. The kernel read names no object, so its answer is small whatever the store holds.
  */
 export async function awaitStore(stack: HermeticHostStack, root: string): Promise<void> {
     const deadline = Date.now() + 60_000;
+    const project = resolve(root);
+    const identity = { project_root: project, harness: "opencode", session: "store-probe" };
+    const ask = (method: string, extra: Json = {}) =>
+        stack.contextRequest(
+            identity,
+            { ...extra, method, session_id: identity.session },
+            Math.max(0, deadline - Date.now()),
+        );
     for (;;) {
+        let opening: unknown;
         try {
-            await stack.primaryStatus("store-probe", root, "session.status");
-            await stack.liveSourceDescriptors();
-            return;
+            await ask("session.status");
+            const { state } = (await ask("kernel.read", {
+                project_root: project,
+                surface: "explicit_search",
+                object_ids: [],
+            })) as { state?: { kind?: string; reason?: string } };
+            if (state?.kind === "available") return;
+            opening = new Error(`the kernel store did not open: ${JSON.stringify(state)}`);
+            if (state?.reason !== "store_starting") throw opening;
         } catch (error) {
-            const opening =
-                (error as { code?: unknown }).code === "store_unavailable" ||
-                String(error).endsWith("rejected: kernel_unavailable");
-            if (!opening || Date.now() > deadline) throw error;
-            await Bun.sleep(100);
+            if ((error as { code?: unknown }).code !== "store_unavailable") throw error;
+            opening = error;
         }
+        await Bun.sleep(100);
+        if (Date.now() > deadline) throw opening;
     }
 }
 
