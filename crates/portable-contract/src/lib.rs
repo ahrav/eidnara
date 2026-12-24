@@ -1,8 +1,8 @@
 //! Version 1 of the portable contract: the messages of Bind, Find and Read.
 //!
 //! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types, and they change
-//! only together with it. Requests are closed: [`decode_request`], the one entry point that checks a line's shape
-//! and ranges, refuses every line the contract does not define, and nothing is clamped; a provider adds the one
+//! only together with it. Requests are closed: [`decode_request`], whose check of a line's shape and ranges every
+//! entry point shares, refuses every line the contract does not define, and nothing is clamped; a provider adds the one
 //! range check that needs its capabilities, on `candidates`, before it weighs the handle. Answers are open:
 //! [`decode_answer`], the one entry point for an answer line's own bytes, ignores unknown fields and capabilities
 //! and reads each unknown word as its documented fallback.
@@ -24,8 +24,9 @@
 //! rank with their own code. The daemon's matching page of `kernel.read` asks a [`TermMatcher`] whether a
 //! decision's text holds a term at all, to choose the candidates it reads, as the host wire document defines.
 //!
-//! For a provider's log, which the contract does not define, [`request_fault`] names why a line was refused: a [`Rule`]
-//! and a member of the request tables, never text of the line.
+//! For a provider's log, which the contract does not define, [`decode_request_or_fault`] gives beside the refusal why
+//! the line was refused, and [`request_fault`] gives it alone: a [`Rule`] and a member of the request tables, never
+//! text of the line.
 
 #![forbid(unsafe_code)]
 
@@ -46,7 +47,7 @@ pub use expiry::{REJECTED_APPROACH, expired};
 pub use rank::{Counted, RankEntry, TermMatcher, matched_terms, query_terms, rank, rank_counted};
 pub use request::{
     BindRequest, Candidate, Fault, FindRequest, Malformed, Operation, ReadRequest, Request, Rule,
-    decode_request, request_fault,
+    decode_request, decode_request_or_fault, request_fault,
 };
 
 /// The contract version this crate describes.

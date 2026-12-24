@@ -442,8 +442,8 @@ impl<D: Daemon> Gateway<D> {
         self.bind_with_cause(request, &mut None).await
     }
 
-    /// [`Gateway::bind`] for a caller that logs: `cause` holds behind it why the Bind answered `daemon_unreachable`, and
-    /// `None` under any other answer.
+    /// [`Gateway::bind`] for a caller that logs: `cause` holds behind it why the Bind answered `daemon_unreachable`,
+    /// and `None` under any other answer.
     pub(crate) async fn bind_with_cause(
         &mut self,
         request: &BindRequest,

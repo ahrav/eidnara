@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use portable_contract::{
     BindBody, CLIENT_GRACE_MS, Fault, FindBody, MAX_LINE_BYTES, Malformed, ReadBody, ReadOutcome,
-    Refusal, Request, decode_request, request_fault,
+    Refusal, Request, decode_request_or_fault,
 };
 use serde::Serialize;
 
@@ -62,6 +62,9 @@ pub enum Served {
 /// Run `serve` on a dedicated thread because its input reads block. On a single-threaded runtime, a blocking read
 /// prevents the client's connection tasks from processing daemon frames until the read returns. `serve` uses the
 /// gateway's clock to timestamp receipt and measure elapsed time.
+///
+/// [`decode_request`]: portable_contract::decode_request
+/// [`request_fault`]: portable_contract::request_fault
 pub async fn serve<D: Daemon>(
     gateway: &mut Gateway<D>,
     mut input: impl BufRead,
@@ -137,7 +140,7 @@ async fn respond<D: Daemon>(
     let waited = received.at.saturating_duration_since(arrived);
     let mut answered = match line {
         Some(line) => answer(gateway, line, arrived, waited, received).await?,
-        None => refused(None, Some(Fault::UNREAD))?,
+        None => refused(None, Fault::UNREAD)?,
     };
     answered.line.push(b'\n');
     output.write_all(&answered.line)?;
@@ -399,13 +402,16 @@ struct MalformedAnswer {
     refusal: Refusal,
 }
 
-fn refused(request_id: Option<String>, fault: Option<Fault>) -> io::Result<Answered> {
+fn refused(request_id: Option<String>, fault: Fault) -> io::Result<Answered> {
     let answer = MalformedAnswer {
         request_id: request_id.clone(),
         refusal: Refusal::MalformedRequest,
     };
     let answered = Answered::of(&answer, request_id, word(&Refusal::MalformedRequest))?;
-    Ok(Answered { fault, ..answered })
+    Ok(Answered {
+        fault: Some(fault),
+        ..answered
+    })
 }
 
 /// The answer to one line within the bound that arrived at `arrived` and is taken up at `received`, `waited` later.
@@ -431,8 +437,8 @@ async fn answer<D: Daemon>(
             received
         }
     };
-    match decode_request(line) {
-        Err(Malformed { request_id }) => refused(request_id, request_fault(line)),
+    match decode_request_or_fault(line) {
+        Err((Malformed { request_id }, fault)) => refused(request_id, fault),
         Ok(Request::Bind(request)) => {
             let mut cause = None;
             let answer = gateway.bind_with_cause(&request, &mut cause).await;

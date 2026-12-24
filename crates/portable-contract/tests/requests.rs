@@ -3,7 +3,7 @@
 
 use portable_contract::{
     BindRequest, Candidate, FindRequest, Malformed, Operation, ReadRequest, Request,
-    decode_request, request_fault,
+    decode_request, decode_request_or_fault, request_fault,
 };
 use serde_json::{Value, json};
 
@@ -12,7 +12,9 @@ fn decoded(line: &str) -> Request {
     let request = decode_request(line.as_bytes())
         .unwrap_or_else(|refusal| panic!("{line} is refused: {refusal:?}"));
     assert_eq!(request_fault(line.as_bytes()), None, "{line}");
-    assert_eq!(request_fault(format!("{line}\n").as_bytes()), None);
+    let fed = format!("{line}\n");
+    assert_eq!(request_fault(fed.as_bytes()), None, "{line}");
+    assert_eq!(decode_request_or_fault(fed.as_bytes()), Ok(request.clone()));
     let encoded = serde_json::to_string(&request).unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(&encoded).unwrap(),
@@ -24,7 +26,14 @@ fn decoded(line: &str) -> Request {
 
 /// The refusal of `line`; a line that is refused has a fault.
 fn refused(line: &str) -> Malformed {
-    assert!(request_fault(line.as_bytes()).is_some(), "{line}");
+    let fault = request_fault(line.as_bytes());
+    assert!(fault.is_some(), "{line}");
+    // The decode that answers both gives the same two.
+    let both = decode_request_or_fault(line.as_bytes()).expect_err(line);
+    assert_eq!(
+        (decode_request(line.as_bytes()), fault),
+        (Err(both.0), Some(both.1))
+    );
     match decode_request(line.as_bytes()) {
         Ok(request) => panic!("{line} decodes: {request:?}"),
         Err(refusal) => refusal,

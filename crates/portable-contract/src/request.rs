@@ -19,7 +19,8 @@ use crate::{
 
 /// One request line: a JSON object with one member, named for the operation, whose value is its request.
 ///
-/// [`decode_request`] is the one entry point that checks a line's shape and ranges. The derived `Deserialize` of
+/// [`decode_request`], and [`decode_request_or_fault`] over the same check, are the entry points that check a line's
+/// shape and ranges. The derived `Deserialize` of
 /// these types checks field names, JSON types and that no list the contract bounds holds more entries than its
 /// bound, but no other range, and it also reads a struct from a JSON array, so a provider decodes request lines
 /// through `decode_request`. The derived `Debug` of a request and of a candidate prints the handle, the query, the
@@ -156,12 +157,24 @@ pub struct Malformed {
 /// `candidates: true`, before it weighs the handle.
 pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
-    checked(line).map_err(|refused| Malformed {
+    checked(line).map_err(|refused| malformed(line, &refused))
+}
+
+/// [`decode_request`] for a provider that logs why it refused a line: the refusal and the fault that [`request_fault`]
+/// names, from one decode of the line.
+pub fn decode_request_or_fault(line: &[u8]) -> Result<Request, (Malformed, Fault)> {
+    let line = line.strip_suffix(b"\n").unwrap_or(line);
+    checked(line).map_err(|refused| (malformed(line, &refused), fault_of(line, &refused)))
+}
+
+/// The refusal of a line without its line feed.
+fn malformed(line: &[u8], refused: &Refused) -> Malformed {
+    Malformed {
         request_id: match refused {
             Refused::Unread => None,
             _ => loose_request_id(line),
         },
-    })
+    }
 }
 
 /// Why [`checked`] refuses a line.
@@ -173,7 +186,8 @@ enum Refused {
     Listed,
 }
 
-/// The one check behind [`decode_request`] and [`request_fault`], of a line without its line feed.
+/// The one check behind [`decode_request`], [`decode_request_or_fault`] and [`request_fault`], of a line without its
+/// line feed.
 fn checked(line: &[u8]) -> Result<Request, Refused> {
     if line.len() >= MAX_LINE_BYTES || line.contains(&b'\n') || std::str::from_utf8(line).is_err() {
         return Err(Refused::Unread);
@@ -205,6 +219,7 @@ fn checked(line: &[u8]) -> Result<Request, Refused> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Fault {
     what: Rule,
+    /// A member of the request's table; `None` where the fault has none, as [`request_fault`] states.
     #[serde(skip_serializing_if = "Option::is_none")]
     member: Option<&'static str>,
 }
@@ -229,8 +244,9 @@ pub enum Rule {
     RepeatedMember,
     /// A value is of another JSON type than its table gives; `null` and a number with a fraction or an exponent are.
     WrongType,
-    /// A value of the right type is outside its bounds. A list with an entry twice is, and so are a statement of
-    /// `existing_project` with no `directory` and a candidate of a source the Find does not ask.
+    /// A value of the right type is outside its bounds. Also outside them are a word that `versions`, `sources` or
+    /// `operations` holds twice, `existing_project` with no `directory`, and a candidate that names a source the Find
+    /// does not ask or repeats another's source and key.
     OutOfRange,
     /// The line carries what the build's capabilities do not list. The decoder holds no capabilities, so a provider
     /// finds this fault behind it.
@@ -246,16 +262,6 @@ impl Fault {
 
     const fn of(what: Rule, member: Option<&'static str>) -> Self {
         Self { what, member }
-    }
-
-    /// The rule the line broke.
-    pub const fn what(self) -> Rule {
-        self.what
-    }
-
-    /// The member of the request's table at fault; `None` where the fault has none, as [`request_fault`] states.
-    pub const fn member(self) -> Option<&'static str> {
-        self.member
     }
 }
 
@@ -284,18 +290,25 @@ const MEMBERS: [&str; 17] = [
 const REREAD_BYTES: usize = 64 * 1024;
 
 /// The fault of a line that [`decode_request`] refuses, given with or without its line feed; `None` for a line it
-/// decodes. The line is checked anew, so a provider asks for a refused line alone.
+/// decodes. The line is decoded for it; a provider that also wants the refusal takes both from
+/// [`decode_request_or_fault`].
 ///
 /// A line with several faults names one. A fault inside a list's entry names the list or no member. An integer past
 /// 64 bits is `wrong_type`. A line over 64 KiB is not read for its member: it names one only for a value out of its
 /// range, and there an integer that its type cannot hold and an operation whose value is no object are `wrong_type`
-/// too, where a shorter line reads `out_of_range` and `no_operation`. A bare operation word is such an operation.
+/// too, where a shorter line reads `out_of_range` and `no_operation`. A bare operation word is such an operation; one
+/// written as a list of its values, one of them out of its range, names that value's member there.
 pub fn request_fault(line: &[u8]) -> Option<Fault> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
+    checked(line).err().map(|refused| fault_of(line, &refused))
+}
+
+/// The fault of `line`, given without its line feed, that [`checked`] refused.
+fn fault_of(line: &[u8], refused: &Refused) -> Fault {
     let short = line.len() <= REREAD_BYTES;
-    Some(match checked(line).err()? {
+    match refused {
         Refused::Unread => Fault::UNREAD,
-        Refused::Undecoded(error) => undecoded_fault(line, short, &error),
+        Refused::Undecoded(error) => undecoded_fault(line, short, error),
         // The derived decode also reads a request written as a list of its values.
         _ if short && matches!(stopped(line, 0), Stop::NoObject) => {
             Fault::of(Rule::NoOperation, None)
@@ -303,7 +316,7 @@ pub fn request_fault(line: &[u8]) -> Option<Fault> {
         Refused::OutOfRange(member) => Fault::of(Rule::OutOfRange, Some(member)),
         // On a line read for its member the request is an object, so the list is a candidate.
         Refused::Listed => Fault::of(Rule::WrongType, short.then_some("candidates")),
-    })
+    }
 }
 
 /// The fault of a line the typed decode refused with `error`: the rule from the class and the first words of the
