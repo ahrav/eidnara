@@ -900,11 +900,19 @@ mod tests {
             ));
             assert!(matches!(classify_errno(errno), StorageError::Other(_)));
         }
-        assert!(matches!(
-            classify_open(Errno::NOSPC),
-            StorageError::Exhausted(_)
-        ));
+        for errno in [Errno::NOSPC, Errno::DQUOT] {
+            let kind = classify_open(errno);
+            assert!(matches!(kind, StorageError::Exhausted(_)), "{errno:?}");
+        }
         assert!(matches!(classify_open(Errno::IO), StorageError::Other(_)));
+        // No other code is the third kind: an open refused for lack of memory, or interrupted, is a failure like any other.
+        let named = [Errno::MFILE, Errno::NFILE, Errno::NOSPC, Errno::DQUOT];
+        for errno in (1..4096).map(Errno::from_raw_os_error) {
+            if !named.contains(&errno) {
+                let kind = classify_open(errno);
+                assert!(matches!(kind, StorageError::Other(_)), "{errno:?}");
+            }
+        }
     }
 
     #[test]

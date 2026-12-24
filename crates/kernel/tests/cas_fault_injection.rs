@@ -1408,6 +1408,31 @@ fn the_codes_of_a_refused_descriptor_latch_at_the_collectors_removal() {
     }
 }
 
+/// `MFILE` or `NFILE` at `Unlink` or `UnlinkSync` during a purge latches the store: a purge that maps the failure of
+/// its removal with no latch leaves the store open here.
+#[test]
+fn the_codes_of_a_refused_descriptor_latch_at_a_purges_removal() {
+    for step in [ArtifactStorageStep::Unlink, ArtifactStorageStep::UnlinkSync] {
+        for errno in [Errno::MFILE, Errno::NFILE] {
+            let case = format!("{step:?}, {errno:?}");
+            let (root, store) = seeded_store();
+            let handle = store
+                .ingest_artifact(ingest_request("purged", b"purged"))
+                .unwrap();
+            refuse(&store, step, Some(errno));
+            let refused = store.delete_artifact(purge_request("purge", &handle.digest));
+            let kind = refused.unwrap_err().kind();
+            assert_eq!(kind, ArtifactErrorKind::PurgeUnlinkPending, "{case}");
+            let kept = step == ArtifactStorageStep::Unlink;
+            let object = object_path(root.path(), &handle.digest);
+            assert_eq!(object.exists(), kept, "{case}");
+            let cause = store.artifact_latch_cause().unwrap_or("not latched");
+            let code = format!("(os error {})", errno.raw_os_error());
+            assert!(cause.ends_with(&code), "{case}: {cause}");
+        }
+    }
+}
+
 const CLEANED: &[u8] = b"cleaned behind a refused sync";
 
 /// A store behind an ingest of [`CLEANED`] whose directories' sync a full device refused, and whose cleanup was
@@ -1551,7 +1576,12 @@ fn a_batchs_cleanup_latches_only_for_a_failure_other_than_exhausted_storage() {
 #[test]
 fn a_cleanup_that_fails_for_another_reason_latches_the_store() {
     for step in [ArtifactStorageStep::Unlink, ArtifactStorageStep::UnlinkSync] {
-        for (errno, rolled_back) in [(Errno::IO, false), (Errno::IO, true), (Errno::MFILE, false)] {
+        for (errno, rolled_back) in [
+            (Errno::IO, false),
+            (Errno::IO, true),
+            (Errno::MFILE, false),
+            (Errno::NFILE, false),
+        ] {
             let (_root, store) = behind_a_refused_cleanup(step, errno, rolled_back);
             assert!(
                 store.artifact_ingestion_fail_closed(),
