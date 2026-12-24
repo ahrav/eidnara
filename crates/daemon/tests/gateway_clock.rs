@@ -201,3 +201,97 @@ async fn a_gateway_and_a_daemon_whose_clocks_stand_still_answer_as_before() {
         Vec::<String>::new()
     );
 }
+
+/// The one rule of the contract that reads the system clock, with one process stepped at a time. A rejected
+/// approach expires an hour from now. A gateway whose clock reads a day ahead leaves it out of a Find, since the
+/// rule reads the provider's clock at the request; a daemon whose clock reads a day ahead changes nothing, since
+/// the gateway applies the rule; and once the gateway's clock is set back, the memory that had expired is found
+/// again, which is what a rule on a clock that can be set gives. Read answers it throughout.
+#[tokio::test]
+async fn the_expiry_rule_reads_the_gateways_clock_and_a_clock_set_back_serves_what_had_expired() {
+    let state = tempfile::tempdir().expect("state root");
+    let config_home = state.path().join("config-home");
+    std::fs::create_dir(&config_home).expect("user tier");
+    let daemon_clock = SteppedClock::starting_at(0);
+    let gateway_clock = SteppedClock::starting_at(0);
+    let mut launch = Launch::at(state.path().to_path_buf()).config_home(&config_home);
+    for (key, value) in daemon_clock.env() {
+        launch = launch.env(key, &value);
+    }
+    let fixture = launch.start();
+    {
+        let client = fixture.client().await;
+        let route = fixture
+            .open_route(&client, "context", TargetKind::ToolProvider, "readiness")
+            .await;
+        wait_for_store(&client, route, "readiness").await;
+        client.close().await.expect("the readiness client closes");
+    }
+    std::fs::write(
+        fixture
+            .root()
+            .join("eidnara")
+            .join("portable-seeding.marker"),
+        b"",
+    )
+    .expect("the seeding marker");
+    let host_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("the host's clock reads past 1970")
+        .as_millis();
+    let expires_at = host_ms + u128::try_from(HOUR_MS).unwrap();
+    let statement = json!({"workspace": WORKSPACE, "write": {"put": {"name": "detour", "memory": {
+        "category": "REJECTED_APPROACH",
+        "summary": format!(
+            "Trigger: lantern stair\nRejected strategy: carry it up\nRejection reason: it goes out\nExpires at: {expires_at}"
+        ),
+        "rationale": "", "source_kind": "assistant", "lineage": "eidnara_memory",
+    }}}})
+    .to_string();
+    let seeded = gateway_command(fixture.root(), &["--seed", &statement])
+        .stdin(Stdio::null())
+        .output()
+        .expect("the seeding run");
+    assert_eq!(seeded.status.code(), Some(0), "{seeded:?}");
+    let written: Value = serde_json::from_slice(&seeded.stdout).expect("the written memory");
+    let key = written["object_id"]
+        .as_str()
+        .expect("an object id")
+        .to_owned();
+
+    let mut command = gateway_command(fixture.root(), &[]);
+    command.envs(gateway_clock.env());
+    let mut process = GatewayProcess::spawn(command);
+    let handle = handle_of(&process.exchange(&bind("b-1", WORKSPACE)), "b-1");
+    let mut round = 0;
+    let mut found_and_read = |process: &mut GatewayProcess| {
+        round += 1;
+        let found = process.exchange(&find(&format!("f-{round}"), &handle, QUERY));
+        let content = process.exchange(&read(&format!("r-{round}"), &handle, &key, 1));
+        (
+            found["results"].as_array().expect("results").len(),
+            content["outcome"].as_str().expect("an outcome").to_owned(),
+        )
+    };
+    let mut met = Vec::new();
+    met.push(("both clocks right", found_and_read(&mut process)));
+    gateway_clock.step_to(DAY_MS);
+    met.push(("the gateway a day ahead", found_and_read(&mut process)));
+    gateway_clock.step_to(0);
+    met.push(("the gateway set back", found_and_read(&mut process)));
+    daemon_clock.step_to(DAY_MS);
+    met.push(("the daemon a day ahead", found_and_read(&mut process)));
+    let (status, left, stderr) = process.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()), "{stderr}");
+    fixture.shutdown();
+    let content = || "content".to_owned();
+    assert_eq!(
+        met,
+        [
+            ("both clocks right", (1, content())),
+            ("the gateway a day ahead", (0, content())),
+            ("the gateway set back", (1, content())),
+            ("the daemon a day ahead", (1, content())),
+        ]
+    );
+}
