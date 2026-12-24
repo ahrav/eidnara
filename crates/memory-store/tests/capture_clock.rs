@@ -158,3 +158,52 @@ fn a_clock_that_was_ahead_at_one_enqueue_sends_no_completed_turn_to_the_model_ag
         "the completed turn, offered again two minutes of real time after its capture"
     );
 }
+
+/// The clock reads eight days behind when a turn is queued, as a machine with no clock of its own reads after
+/// a week switched off, and is put right a minute later. The turn then waits for extraction, as one does
+/// whose project has no summarizer chain yet. The first prune behind the step expires nothing: in the daemon
+/// that saw the step because the step is longer than two hours, and in a daemon started behind it because a
+/// first prune has one reading alone. The next prune, an hour of real time after the turn was typed, reads the
+/// turn's age from its stamp and abandons it as one that waited more than seven days: its text is dropped.
+#[test]
+fn a_turn_queued_by_a_clock_that_was_behind_waits_its_seven_days_once_the_clock_is_right() {
+    let mut dropped = Vec::new();
+    for restarted_behind_the_step in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = MemoryStore::open_for_test(dir.path(), "capture");
+        let typed = queued(
+            &store,
+            "typed-after-a-week-off",
+            "Never push to the release branch.",
+            NOON - 8 * DAY_MS,
+        );
+        if restarted_behind_the_step {
+            drop(store);
+            store = MemoryStore::open_for_test(dir.path(), "capture");
+        }
+        let typed = store.capture_row_for_test("/project", &typed);
+        for (message_id, real_time_since_typed_ms) in [
+            ("a-minute-later", MINUTE_MS),
+            ("an-hour-later", HOUR_MS + 2 * MINUTE_MS),
+        ] {
+            queued(
+                &store,
+                message_id,
+                "Another turn.",
+                NOON + real_time_since_typed_ms,
+            );
+            if !store.memory_capture_awaits_extraction(typed).unwrap() {
+                dropped.push((
+                    restarted_behind_the_step,
+                    real_time_since_typed_ms / MINUTE_MS,
+                ));
+            }
+        }
+    }
+    assert_eq!(
+        dropped,
+        Vec::<(bool, i64)>::new(),
+        "(the daemon was started again behind the step, minutes of real time since the turn was typed) at which \
+         the turn waited no longer"
+    );
+}
