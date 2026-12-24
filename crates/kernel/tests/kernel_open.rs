@@ -969,24 +969,64 @@ fn a_handle_that_lost_the_fence_cannot_lower_its_successors_record() {
     assert_eq!(record, record_bytes([3, 2]), "as the successor left it");
 }
 
-/// Another holder of the record's lock that does not let go fails the write in a bounded time, as a device that refuses
-/// it does: the commit is durable and unacknowledged, and its retry is answered once the lock is free.
+/// Takes the lock on the record of `root` and keeps it until the store there holds its first commit and for `past`
+/// more. A commit's record is written behind the commit, so the lock is held when that write first asks for it.
+fn hold_the_records_lock_past_the_first_commit(
+    root: &Path,
+    past: std::time::Duration,
+) -> std::thread::JoinHandle<()> {
+    use std::time::{Duration, Instant};
+    let held = fs::File::open(record_path(root)).unwrap();
+    held.lock().unwrap();
+    let root = root.to_path_buf();
+    std::thread::spawn(move || {
+        let gives_up = Instant::now() + Duration::from_secs(20);
+        let commits = |conn: &Connection| {
+            conn.query_row("SELECT COUNT(*) FROM commit_log", [], |row| row.get(0))
+        };
+        while inspect(&root, commits) != Ok(1) && Instant::now() < gives_up {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        std::thread::sleep(past);
+        drop(held);
+    })
+}
+
+/// Another holder of the record's lock that keeps it past the quarter second fails the write, as a device that refuses
+/// it does: the commit is durable and unacknowledged, and its retry is answered once the lock is free. The holder lets
+/// go a second behind the commit: a write that waited that long would take the lock and answer the commit, and one
+/// that gave up at its first try would answer inside the quarter second.
 #[test]
-fn a_lock_on_the_record_that_is_never_released_fails_the_commit_and_does_not_hold_it() {
+fn a_lock_on_the_record_kept_past_the_quarter_second_fails_the_commit_and_does_not_hold_it() {
+    use std::time::{Duration, Instant};
     let dir = tempfile::tempdir().unwrap();
     let store = KernelStore::open(dir.path()).unwrap();
-    let held = fs::File::open(record_path(dir.path())).unwrap();
-    held.lock().unwrap();
-    let (answered, wait) = std::sync::mpsc::channel::<()>();
-    let holder = std::thread::spawn(move || {
-        let _ = wait.recv_timeout(std::time::Duration::from_secs(20));
-        drop(held);
-    });
+    let holder = hold_the_records_lock_past_the_first_commit(dir.path(), Duration::from_secs(1));
+    let started = Instant::now();
     assert_eq!(commit_domain(&store, "a").map(drop), Err(KernelError::Io));
-    answered.send(()).unwrap();
+    let waited = started.elapsed();
+    assert!(
+        waited >= Duration::from_millis(250),
+        "the commit waited {waited:?} for the record's lock"
+    );
     holder.join().unwrap();
     let repeat = commit_domain(&store, "a").unwrap();
     assert_eq!((repeat.replayed, repeat.commit_seq), (true, 1));
+    assert_eq!(recorded(dir.path()), 1);
+}
+
+/// A lock on the record that its holder lets go inside the quarter second fails nothing: the write tries again until
+/// it has the lock, and the commit is answered and recorded. The holder lets go once it reads the commit in the store,
+/// so a write that gave up at its first try would fail here.
+#[test]
+fn a_lock_on_the_record_that_is_let_go_inside_the_wait_fails_no_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(dir.path()).unwrap();
+    let past = std::time::Duration::from_millis(10);
+    let holder = hold_the_records_lock_past_the_first_commit(dir.path(), past);
+    let committed = commit_domain(&store, "a").unwrap();
+    holder.join().unwrap();
+    assert_eq!((committed.replayed, committed.commit_seq), (false, 1));
     assert_eq!(recorded(dir.path()), 1);
 }
 
