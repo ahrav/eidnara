@@ -614,7 +614,7 @@ impl KernelStore {
     ///
     /// # Errors
     ///
-    /// Returns [`KernelError::InvalidInput`] when `consumer_id` is empty, [`KernelError::CorruptCanonicalRow`] when the database identity is missing or malformed, and [`KernelError::Deadline`] when the budget is exhausted.
+    /// Returns [`KernelError::InvalidInput`] when `consumer_id` is empty, [`KernelError::CorruptCanonicalRow`] when the database identity is missing or malformed, [`KernelError::Deadline`] when the budget is exhausted, and [`KernelError::Io`] when the tip, which the answer rests on, cannot be recorded as acknowledged.
     pub fn capture_consumer_tip_within_budget(
         &self,
         budget: &crate::applicability::EvalBudget,

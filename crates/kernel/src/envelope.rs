@@ -1079,7 +1079,8 @@ impl KernelStore {
     /// range only grows. The statement reads at most `limit` entries of the
     /// `(producer, operation_key)` index. The wait for a pooled reader and
     /// the statement stop at the budget's deadline or interrupt with
-    /// `KernelError::Deadline`.
+    /// `KernelError::Deadline`. A count above zero proves commits, so the tip
+    /// is recorded as acknowledged first; `KernelError::Io` where that fails.
     pub fn commit_count_in_key_range_within_budget(
         &self,
         budget: &crate::applicability::EvalBudget,
@@ -1717,8 +1718,8 @@ fn commit_prepared_with_writer(
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(map_sqlite)?;
     check_fence(&tx, lease_epoch)?;
-    // A replay rests on the tip. For a new commit the store is behind only where an earlier record could not be
-    // written, and a commit there would be one more that is durable and answered as failed.
+    // A replay rests on the tip. For a new commit the record stands below the tip only where an earlier write of
+    // it failed, and a commit there would be one more that is durable and answered as failed.
     store.record_acknowledged_tip(&tx)?;
 
     if let Some(receipt) = stored_receipt(&tx, &intent)? {

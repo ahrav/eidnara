@@ -255,7 +255,9 @@ impl KernelStore {
     /// identity is refused with [`KernelError::IdentityMismatch`]; foreign or
     /// inconclusive content is left untouched. A family that stands below its
     /// record of acknowledged commits, as one whose log was lost does, is
-    /// inconclusive; [`store_refused_by_its_record`] tells it apart. The record,
+    /// inconclusive, and so is one beside a record that cannot be read or that
+    /// holds bytes and no whole position; an empty record reads as none.
+    /// [`store_refused_by_its_record`] tells them apart. The record,
     /// `acknowledged-commits`, belongs to the family: a root whose store file is
     /// moved aside or replaced by hand is refused while the store there stands
     /// below the record that was left.
@@ -1040,8 +1042,8 @@ enum OpenIdentity {
 /// Where an open of `root` is refused because its store stands below its record of acknowledged commits, or because
 /// that record is damaged: the paths of the store's file and of the record. Writes to neither. The store opens again
 /// with its directory restored from a backup, or with the record removed, which gives up the commits behind it. To be
-/// asked behind an open that answered [`KernelError::Inconclusive`]: beside a running store, whose record rises between
-/// the two reads, the answer means nothing.
+/// asked behind an open that answered [`KernelError::Inconclusive`]: the record is read first,
+/// so a running store that commits between the two reads is not named, and one that restores there can be.
 pub fn store_refused_by_its_record(root: &Path) -> Option<[PathBuf; 2]> {
     let store = root.join("kernel.sqlite");
     let recorded = CommitRecord::position(&open_root_directory(root).ok()?);
