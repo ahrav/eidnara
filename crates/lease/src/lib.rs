@@ -971,10 +971,13 @@ fn bump_epoch_above(file: &mut File, recovery_floor: Option<u64>) -> std::io::Re
 
 /// Caller ensures `epoch` exceeds every valid epoch already represented by the
 /// file. With ordered writes, a partial most-significant-first overwrite cannot
-/// leave a lower parseable epoch; it may leave invalid content.
+/// leave a lower parseable epoch; it may leave invalid content. An empty file
+/// represents no epoch and gets one write, so a process that ends at it leaves
+/// the file empty or whole. A short write there can leave a low epoch, which
+/// the callers that recover such a file raise above their fence as they do 0.
 fn persist_epoch(file: &mut (impl Write + Seek), epoch: u64) -> std::io::Result<()> {
     let current_len = file.seek(SeekFrom::End(0))?;
-    if current_len < EPOCH_WIDTH as u64 {
+    if (1..EPOCH_WIDTH as u64).contains(&current_len) {
         file.write_all(&[b'x'; EPOCH_WIDTH][current_len as usize..])?;
     }
     file.seek(SeekFrom::Start(0))?;
@@ -1373,10 +1376,10 @@ mod tests {
         let cases = [
             Case {
                 seed: b"",
-                previous: 41,
+                previous: 0,
                 next: 42,
                 expected_bytes: b"00000000000000000042",
-                expected_parseable: 0,
+                expected_parseable: EPOCH_WIDTH - 1,
             },
             Case {
                 seed: b"41",
@@ -1409,7 +1412,12 @@ mod tests {
         ];
 
         for case in cases {
-            let total_write_len = (EPOCH_WIDTH - case.seed.len()) + EPOCH_WIDTH;
+            let padding = if case.seed.is_empty() {
+                0
+            } else {
+                EPOCH_WIDTH - case.seed.len()
+            };
+            let total_write_len = padding + EPOCH_WIDTH;
             let mut parseable = 0usize;
             for limit in 0..total_write_len {
                 let mut writer = ShortWriter {

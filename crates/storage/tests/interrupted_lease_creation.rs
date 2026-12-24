@@ -88,6 +88,37 @@ fn interrupt_the_first_open(database: &Path) -> PathBuf {
     left
 }
 
+/// A lease file that a cut left empty is recovered in place. An open that ends at any of its writes to that file must
+/// leave it to the next one, empty or whole: bytes that hold no epoch are refused for good.
+#[test]
+fn an_open_killed_while_it_recovers_an_empty_lease_file_leaves_it_to_the_next() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let database = scratch.path().join("store.db");
+    let first = open_sqlite(&descriptor(&database), "").expect("the first open");
+    let mut epoch = first.epoch();
+    drop(first);
+    let lease = (std::fs::read_dir(scratch.path()).expect("the store's directory"))
+        .map(|entry| entry.expect("a directory entry").path())
+        .find(|path| path.extension().is_some_and(|end| end == "lease"))
+        .expect("the lease file");
+    let file = lease.to_str().expect("UTF-8");
+
+    let mut kills = 0;
+    for write in 1..=2 {
+        std::fs::write(&lease, b"").expect("an empty lease file");
+        let kill = format!("inject=write:signal=KILL:when={write}");
+        let status = traced(OPENS, &database, &["-P", file, "-e", &kill]);
+        kills += u32::from(status.signal() == Some(9));
+        let next = open_sqlite(&descriptor(&database), "").expect("the open behind the kill");
+        assert!(
+            next.epoch() > epoch,
+            "the epoch behind a kill at write {write}"
+        );
+        epoch = next.epoch();
+    }
+    assert!(kills > 0, "no write of the recovery was reached");
+}
+
 /// A cleanup that fails ends the removal. Behind the family's unlink it would leave the unlink with no sync.
 #[test]
 fn a_removal_whose_cleanup_fails_leaves_the_family_whole() {

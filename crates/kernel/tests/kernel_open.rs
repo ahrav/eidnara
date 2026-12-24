@@ -621,7 +621,7 @@ fn a_family_created_under_the_previous_baseline_is_refused_untouched() {
 
 /// A power cut can leave a lease file that an earlier build made a name with no bytes: that build never synced it,
 /// and the syncs of the root's other entries make the name durable. The durable fence is the floor the open already
-/// re-acquires above where a lease's epoch does not exceed it, as behind a lease directory that was lost. An
+/// raises the lease above where its epoch does not exceed it, as behind a lease directory that was lost. An
 /// open that reads the file's epoch before it has read that fence refuses this root at every open from then on.
 #[test]
 fn a_lease_file_left_empty_reopens_above_the_durable_fence() {
