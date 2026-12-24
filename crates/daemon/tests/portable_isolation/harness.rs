@@ -1,5 +1,5 @@
 use std::any::Any;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -32,20 +32,23 @@ fn start_daemon(config_home: &Path) -> (Box<dyn Any>, PathBuf) {
 /// A daemon that `eidnara-host start` started with a development payload.
 #[cfg(target_os = "linux")]
 fn start_build() -> (Box<dyn Any>, PathBuf) {
+    use std::os::unix::fs::PermissionsExt as _;
     let scene = super::support::held_calls::Scene::new();
+    let root = scene.data_root();
+    let mode = std::fs::Permissions::from_mode(0o700);
+    std::fs::set_permissions(&root, mode).expect("the data root's mode");
     let started = scene.start();
     assert_eq!(
         (&started["ok"], &started["state"]),
         (&json!(true), &json!("running")),
         "{started}"
     );
-    let root = scene.data_root();
     (Box::new(scene), root)
 }
 
 #[cfg(not(target_os = "linux"))]
 fn start_build() -> (Box<dyn Any>, PathBuf) {
-    panic!("{DAEMON_VARIABLE}=build runs on Linux alone");
+    panic!("{DAEMON_VARIABLE}=build serves Linux x64 gnu alone");
 }
 
 /// A route at `root` with the harness `opencode`, as a plugin opens one.
@@ -106,10 +109,16 @@ impl Site {
         root
     }
 
-    /// The connections the daemon has charged, by `host.status`. A connection's worker charge refunds last, behind
-    /// its peer's release, and until then the daemon can refuse a Bind as busy.
+    /// The connections that count against the daemon's bound, by `host.status`: those it activated less those that
+    /// ended, or the charges it holds where they are more. A connection's worker charge refunds behind its peer's
+    /// release or the grace's end, and one whose peer held on past the grace keeps its instance in quarantine.
     async fn live(&self) -> u64 {
         let status = self.client.host_status().await.expect("host.status");
+        let count = |member: &str| {
+            status.shared_memory[member]["completed"]
+                .as_u64()
+                .expect("host.status counts connections")
+        };
         let charged = |bucket: &str, name: &str| {
             status.shared_memory["accounting"][bucket][name]
                 .as_u64()
@@ -117,7 +126,9 @@ impl Site {
         };
         let instances =
             charged("active", "client_instances") + charged("quarantined", "client_instances");
-        instances.max(charged("active", "workers"))
+        (count("activation") - count("reclamation"))
+            .max(instances)
+            .max(charged("active", "workers"))
     }
 
     /// Waits until the daemon holds at most `held` connections: the test's own client and the gateways that run.
@@ -182,21 +193,69 @@ impl Site {
         answer
     }
 
-    /// The object ids a route at `root` with the harness `opencode` is served on the explicit-search surface, and
-    /// the scope id of the rows.
-    pub async fn plugin_read(&self, root: &Path) -> (BTreeSet<String>, BTreeSet<String>) {
+    /// What a route at `root` with the harness `opencode` is served on the explicit-search surface: the object ids of
+    /// the memories, the memories that the other rows copy, and the scope ids of all rows. A daemon copies each memory
+    /// to source descriptors for the search projection some time behind its write, and the read serves those beside
+    /// it. A row that is neither a memory nor a copy of a memory served here fails the probe.
+    pub async fn plugin_read(
+        &self,
+        root: &Path,
+    ) -> (BTreeSet<String>, BTreeSet<String>, BTreeSet<String>) {
         let route = open_route(&self.client, root, "reader").await;
         let request = read_request(root, "reader", "explicit_search", None);
         let read = request_json(&self.client, route, request).await;
         self.client.close_route(route).await.expect("route closes");
         let rows = read["rows"].as_array().unwrap_or_else(|| panic!("{read}"));
         let text = |value: &Value| value.as_str().expect("a string").to_owned();
-        (
-            (rows.iter())
-                .map(|row| text(&row["object"]["object_id"]))
-                .collect(),
-            rows.iter().map(|row| text(&row["scope_id"])).collect(),
-        )
+        let (memories, others): (Vec<&Value>, Vec<&Value>) =
+            (rows.iter()).partition(|row| row["object"]["object_kind"] == "decision");
+        let served: BTreeSet<String> = (memories.iter())
+            .map(|row| text(&row["object"]["object_id"]))
+            .collect();
+        let copies = self.copies();
+        let copied = (others.iter())
+            .map(|row| {
+                let memory = copies.get(&text(&row["object"]["object_id"]));
+                let memory = memory.filter(|memory| served.contains(*memory));
+                memory.unwrap_or_else(|| {
+                    panic!("a row that is no memory and no copy of one served: {row}")
+                })
+            })
+            .cloned()
+            .collect();
+        let scopes = rows.iter().map(|row| text(&row["scope_id"])).collect();
+        (served, copied, scopes)
+    }
+
+    /// The source descriptors in the kernel's store, each with the object id of the memory it copies.
+    fn copies(&self) -> BTreeMap<String, String> {
+        let store = self.store();
+        let sql = "SELECT object_id, observation_payload FROM observations \
+                   WHERE observation_kind = 'source_descriptor'";
+        let mut statement = store.prepare(sql).expect("a query of the descriptors");
+        let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get::<_, Vec<u8>>(1)?)));
+        (rows.expect("the descriptors"))
+            .map(|row| {
+                let (descriptor, detail) = row.expect("a descriptor");
+                let payload: Value = serde_json::from_slice(&detail).expect("a JSON payload");
+                let detail = payload["detail"].as_str().expect("the payload's detail");
+                let detail: Value = serde_json::from_str(detail).expect("a JSON detail");
+                let [field, memory] = [0, 1].map(|index| detail["identity"][0][index].as_str());
+                let of_a_memory = matches!(field, Some("object_id" | "decision_object_id"));
+                assert!(of_a_memory, "a descriptor of no memory: {detail}");
+                (descriptor, memory.expect("an id").to_owned())
+            })
+            .collect()
+    }
+
+    /// Waits until the daemon has copied each of `memories` to a source descriptor.
+    pub async fn await_copies(&self, memories: &[&Written]) {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let wanted = set(memories);
+        while !wanted.is_subset(&self.copies().into_values().collect()) {
+            assert!(Instant::now() < deadline, "a memory was never copied");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
     }
 
     /// The files under the data root that hold the bytes of `needle`, by their paths below the root.
@@ -544,7 +603,7 @@ fn the_registry_counts_its_rows_by_class() {
 }
 
 /// Whether [`DAEMON_VARIABLE`] chooses a real build.
-fn real_build() -> bool {
+pub fn real_build() -> bool {
     std::env::var_os(DAEMON_VARIABLE).is_some_and(|kind| kind == "build")
 }
 

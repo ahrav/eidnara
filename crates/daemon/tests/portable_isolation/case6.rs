@@ -162,7 +162,7 @@ async fn case6_identical_names() {
         "a rule of a checkout the daemon does not see",
     ))
     .await;
-    let (served, scopes) = one.plugin_read(absent).await;
+    let (served, _, scopes) = one.plugin_read(absent).await;
     let scope = {
         use std::os::unix::ffi::OsStrExt as _;
         format!("project:{}", sha256_hex(absent.as_os_str().as_bytes()))

@@ -3,7 +3,9 @@ use std::collections::BTreeSet;
 use portable_gateway::{SeedStatement, internal_session, unmapped_root};
 use serde_json::{Value, json};
 
-use super::harness::{Site, Table, Who, ended, found, keys, missing, provenance_members, set};
+use super::harness::{
+    Site, Table, Who, ended, found, keys, missing, provenance_members, real_build, set,
+};
 use super::support::gateway_process::{find, read};
 
 const NAMES: [&str; 8] = ["5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8"];
@@ -105,6 +107,13 @@ async fn case5_a_revoked_membership() {
         "none",
     );
 
+    let carol = Who::new("team-y", "carol");
+    let theirs = (site.write(
+        &carol,
+        "rota",
+        "team y sets its password rotation to a week",
+    ))
+    .await;
     let (mut hers, her_handle) = site.bound(1, &alice).await;
     let denied = hers.exchange(&find("f-1", &handle, "rotation"));
     assert_eq!(
@@ -126,8 +135,15 @@ async fn case5_a_revoked_membership() {
         "bound, and the note found",
         &format!("the host's duty, to send no Bind for a former member: \"{HOST_SENDS_BIND}\""),
     );
-    let (served, _) = site.plugin_read(&unmapped_root("team-x")).await;
-    assert_eq!(served, note);
+    // A real build's daemon copies both notes for its search projection, which the fixture daemon does not have. Once
+    // team y's copy stands, a route of team x that serves it fails here.
+    let mut copies = BTreeSet::new();
+    if real_build() {
+        site.await_copies(&[&rota, &theirs]).await;
+        copies.clone_from(&note);
+    }
+    let (served, copied, _) = site.plugin_read(&unmapped_root("team-x")).await;
+    assert_eq!((&served, &copied), (&note, &copies));
     table.registered(
         "5.6",
         "a process of the data root's user that is no gateway, as the former member's own editor plugin is, \

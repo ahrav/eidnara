@@ -29,8 +29,9 @@
 //!
 //! Each data root gets the fixture daemon, or, with `PORTABLE_ISOLATION_DAEMON=build` in the environment, a
 //! daemon that this crate's debug-profile `eidnara-host start` starts with a development payload, as the
-//! conformance suite's real-build provider starts one. The switch serves Linux x64 gnu alone; elsewhere `start`
-//! answers `unsupported_platform`. The answers are the same for both daemons.
+//! conformance suite's real-build provider starts one. The switch serves Linux x64 gnu alone: on another Linux
+//! `start` answers `unsupported_platform`, and off Linux a case fails before it starts a daemon. The answers are
+//! the same for both daemons.
 
 #![cfg(unix)]
 #![forbid(unsafe_code)]
