@@ -584,13 +584,11 @@ impl Envelope<'_> {
         load_object_state(self.tx, object_id)
     }
 
-    /// Whether a decision or an observation of the scope `scope_id` holds `object_id`, asked of two indexes every
-    /// store has and of no row: the row id an object id names in each table, from that table's own index of object
-    /// ids, is sought under the scope in the table's index of scopes, whose entries end in the row id. An id that
-    /// names no row is sought as a row id no row has, so an id another scope holds and an id nobody wrote run the
-    /// same four seeks and read no row of either table.
+    /// Whether `object_id` names a decision or an observation of the scope `scope_id`, asked of the two tables'
+    /// indexes and of no row. An id another scope holds and an id nobody wrote run the same four seeks, but for
+    /// finding the held id's own index entry.
     pub fn scope_holds_object(&self, scope_id: &str, object_id: &str) -> Result<bool, KernelError> {
-        sought_under(self.tx, &SCOPE_HOLDS_SQL, &scope_id, object_id)
+        sought_under(self.tx, &UNDER_SCOPE_SQL, &scope_id, object_id)
     }
 
     /// The supersession columns and the scope of `object_id`, as
@@ -600,6 +598,8 @@ impl Envelope<'_> {
         &self,
         object_id: &str,
     ) -> Result<Option<SupersessionRow>, KernelError> {
+        #[cfg(feature = "test-support")]
+        SUPERSESSION_ROW_READS.set(SUPERSESSION_ROW_READS.get() + 1);
         static SQL: LazyLock<String> = LazyLock::new(|| {
             format!(
                 "SELECT o.source_revision,o.created_commit_seq,o.invalidated_commit_seq,
@@ -2193,50 +2193,59 @@ fn token_check(state: &ObjectState, known_as_of: i64) -> TokenCheck {
 /// A row id no row of the two tables holds: the engine gives each row a positive id, and no writer names one.
 const NO_ROW: i64 = -1;
 
-/// Whether one of the scopes bound as `scopes` holds `object_id` in either table of `statements`: the first
-/// statement of each pair answers the row id the object id names, and the second seeks that row id, or
-/// [`NO_ROW`], under the scopes. Both tables are asked whatever the first answers, and no statement opens a table.
+/// For each of the two tables [`OBJECT_SCOPE_SQL`] reads an object's scope from, the row id an object id names,
+/// from the table's index of object ids.
+pub(crate) const ROW_ID_SQL: [&str; 2] = [
+    "SELECT rowid FROM decisions WHERE object_id=?1",
+    "SELECT rowid FROM observations WHERE object_id=?1",
+];
+
+/// For each table of [`ROW_ID_SQL`], whether the row `?2` is of the scope `?1`, from the table's index of scopes,
+/// whose entries end in the row id.
+pub(crate) const UNDER_SCOPE_SQL: [&str; 2] = [
+    "SELECT 1 FROM decisions INDEXED BY idx_decisions_scope_fk WHERE scope_id=?1 AND rowid=?2",
+    "SELECT 1 FROM observations INDEXED BY idx_observations_scope_fk WHERE scope_id=?1 AND rowid=?2",
+];
+
+/// Whether a scope bound as `scopes` holds `object_id` in a table of [`ROW_ID_SQL`], by the table's statement of
+/// `under_scopes`. An id the scopes do not hold is sought in both tables, as [`NO_ROW`] where it names no row, so
+/// the seeks do not tell an id the scopes leave out from an unwritten one.
 pub(crate) fn sought_under(
     tx: &Transaction<'_>,
-    statements: &[(&str, &str); 2],
+    under_scopes: &[&str; 2],
     scopes: &dyn rusqlite::ToSql,
     object_id: &str,
 ) -> Result<bool, KernelError> {
-    let mut held = false;
-    for (row_of, under_scopes) in statements {
-        let named: Option<i64> = tx
-            .prepare_cached(row_of)
-            .and_then(|mut statement| {
-                statement
-                    .query_row([object_id], |row| row.get(0))
-                    .optional()
-            })
+    for (row_id, under) in ROW_ID_SQL.iter().zip(under_scopes) {
+        let row = tx
+            .query_row_cached(row_id, [object_id], |row| row.get(0))
+            .optional()
+            .map_err(map_sqlite)?
+            .unwrap_or(NO_ROW);
+        let held = tx
+            .query_row_cached(under, params![scopes, row], |_| Ok(()))
+            .optional()
             .map_err(map_sqlite)?;
-        let found: Option<i64> = tx
-            .prepare_cached(under_scopes)
-            .and_then(|mut statement| {
-                statement
-                    .query_row(params![scopes, named.unwrap_or(NO_ROW)], |row| row.get(0))
-                    .optional()
-            })
-            .map_err(map_sqlite)?;
-        held |= found.is_some();
+        if held.is_some() {
+            return Ok(true);
+        }
     }
-    Ok(held)
+    Ok(false)
 }
 
-/// For the two tables whose rows name a scope: the row id an object id names, read from the table's index of
-/// object ids, and whether the scope's entries of the table's index of scopes hold that row id.
-pub(crate) const SCOPE_HOLDS_SQL: [(&str, &str); 2] = [
-    (
-        "SELECT rowid FROM decisions WHERE object_id=?1",
-        "SELECT 1 FROM decisions INDEXED BY idx_decisions_scope_fk WHERE scope_id=?1 AND rowid=?2",
-    ),
-    (
-        "SELECT rowid FROM observations WHERE object_id=?1",
-        "SELECT 1 FROM observations INDEXED BY idx_observations_scope_fk WHERE scope_id=?1 AND rowid=?2",
-    ),
-];
+#[cfg(feature = "test-support")]
+thread_local! {
+    static SUPERSESSION_ROW_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(feature = "test-support")]
+impl KernelStore {
+    /// Returns and resets the number of registry reads by an object id that this thread made through
+    /// [`Envelope::supersession_row`].
+    pub fn take_supersession_row_reads_for_test() -> usize {
+        SUPERSESSION_ROW_READS.take()
+    }
+}
 
 /// The scope of the typed row of registry row `o`, a decision's or else an
 /// observation's: the value [`object_state_sql`] selects as
