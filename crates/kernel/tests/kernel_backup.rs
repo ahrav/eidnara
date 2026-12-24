@@ -1,6 +1,7 @@
 #![cfg(feature = "test-support")]
 
 use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, OpenOptions};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -1138,6 +1139,97 @@ fn an_orphaned_recovery_directory_is_reclaimed_on_the_next_open() {
 }
 
 #[test]
+fn a_restore_names_its_directory_and_its_scratch_file_by_twenty_digits() {
+    let root = private_dir();
+    let destination = private_dir();
+    let store = KernelStore::open(root.path()).unwrap();
+    insert_domain(&store, 1, Sensitivity::Normal);
+    let backup = store.backup(request(destination.path())).unwrap();
+
+    let mut numbers = Vec::new();
+    store
+        .restore_with_hook_for_test(&backup.destination_path, || {
+            numbers = destination_entries(root.path())
+                .iter()
+                .filter_map(|path| {
+                    let name = path.file_name().unwrap().to_str().unwrap();
+                    Some(name.strip_prefix("kernel.sqlite.restore-")?.to_owned())
+                })
+                .collect();
+        })
+        .unwrap();
+
+    numbers.sort_by_key(|number| !number.ends_with(".tmp"));
+    let [scratch, directory] = numbers.as_slice() else {
+        panic!("the restore holds one scratch file and one directory: {numbers:?}");
+    };
+    let written = |number: &str| {
+        number.len() == 20
+            && number.starts_with('0')
+            && number.bytes().all(|byte| byte.is_ascii_digit())
+    };
+    assert!(
+        scratch.strip_suffix(".tmp").is_some_and(written) && written(directory),
+        "the restore wrote a name whose number is not twenty digits that open with a zero: {numbers:?}"
+    );
+}
+
+#[test]
+fn an_orphan_that_holds_what_a_restore_displaced_is_reclaimed_whole_and_kept_with_a_note() {
+    let root = private_dir();
+    let destination = private_dir();
+    let store = KernelStore::open(root.path()).unwrap();
+    insert_domain(&store, 1, Sensitivity::Normal);
+    let backup = store.backup(request(destination.path())).unwrap();
+    // The files beside the store that carry its name are the family a restore displaces.
+    let names = |directory: &Path| {
+        destination_entries(directory)
+            .into_iter()
+            .filter(|path| path.is_file())
+            .map(|path| path.file_name().unwrap().to_str().unwrap().to_owned())
+            .filter(|name| name.starts_with("kernel.sqlite"))
+            .collect::<BTreeSet<_>>()
+    };
+    let family = names(root.path());
+    assert!(family.contains("kernel.sqlite") && family.len() > 1);
+    assert_eq!(
+        store
+            .restore_with_fault_for_test(&backup.destination_path, RestoreFault::RecoveryFailure)
+            .unwrap_err(),
+        KernelError::InvalidRestore
+    );
+    drop(store);
+    fs::remove_file(root.path().join("kernel.sqlite.restore")).unwrap();
+    let orphan = destination_entries(root.path())
+        .into_iter()
+        .find(|path| path.is_dir() && path.to_str().unwrap().contains(".restore-"))
+        .expect("the restore leaves its recovery directory");
+    assert_eq!(names(&orphan), family);
+
+    let note = orphan.join("note.txt");
+    fs::write(&note, b"why the copy is kept").unwrap();
+    let bytes = || {
+        destination_entries(&orphan)
+            .into_iter()
+            .map(|path| (path.clone(), fs::read(path).unwrap()))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let planted = bytes();
+    drop(KernelStore::open(root.path()).unwrap());
+    assert!(
+        bytes() == planted,
+        "the sweep removed an entry of a directory that holds a foreign entry"
+    );
+
+    fs::remove_file(&note).unwrap();
+    drop(KernelStore::open(root.path()).unwrap());
+    assert!(
+        !orphan.exists(),
+        "the orphan of a real restore still stands"
+    );
+}
+
+#[test]
 fn an_oversized_or_special_restore_marker_is_refused_before_it_is_read() {
     let root = private_dir();
     let store = KernelStore::open(root.path()).unwrap();
@@ -1177,7 +1269,7 @@ fn a_recovery_directory_not_created_by_the_store_is_left_untouched() {
     insert_domain(&store, 1, Sensitivity::Normal);
     drop(store);
 
-    // `allocate_recovery_dir` appends only digits, so an operator copy sharing the
+    // `RecoveryDir::create` appends only digits, so an operator copy sharing the
     // prefix must survive an open, contents included.
     let operator_copy = root.path().join("kernel.sqlite.restore-incident-4821");
     fs::create_dir(&operator_copy).unwrap();
@@ -1246,7 +1338,8 @@ fn orphan_cleanup_does_not_follow_symlinks_out_of_the_store_root() {
     fs::write(&victim_wal, b"someone else's wal").unwrap();
     std::os::unix::fs::symlink(
         outside.path(),
-        root.path().join("kernel.sqlite.restore-123"),
+        root.path()
+            .join("kernel.sqlite.restore-00000000000000000123"),
     )
     .unwrap();
 
@@ -1266,7 +1359,9 @@ fn scratch_cleanup_spares_files_the_store_could_not_have_written() {
     // `restore_temp_path` writes only decimal digits between the prefix and suffix.
     let operator = root.path().join("kernel.sqlite.restore-incident.tmp");
     fs::write(&operator, b"operator diagnostic").unwrap();
-    let generated = root.path().join("kernel.sqlite.restore-4242.tmp");
+    let generated = root
+        .path()
+        .join("kernel.sqlite.restore-00000000000000004242.tmp");
     fs::write(&generated, b"leftover staging").unwrap();
 
     let reopened = KernelStore::open(root.path()).unwrap();

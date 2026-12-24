@@ -1498,16 +1498,7 @@ pub(super) fn resume_restore(path: &Path, root: File) -> Result<(), KernelError>
 
 // A crash between removing the marker and cleaning up leaves the prior family,
 // which may hold sensitive rows, under `.restore-*` with nothing to reclaim it.
-// `allocate_recovery_dir` appends only decimal digits, so anything else sharing
-// the prefix was created by someone else and is left alone.
-fn generated_recovery_suffix(name: &std::ffi::OsStr, prefix: &str) -> bool {
-    let name = name.to_string_lossy();
-    match name.strip_prefix(prefix) {
-        Some(suffix) => !suffix.is_empty() && suffix.chars().all(|c| c.is_ascii_digit()),
-        None => false,
-    }
-}
-
+// A name or a content the store does not write is someone else's and is left alone.
 pub(super) fn reap_orphan_restore_recovery(
     path: &Path,
     parent_dir: &File,
@@ -1525,7 +1516,11 @@ pub(super) fn reap_orphan_restore_recovery(
     for entry in entries {
         let entry = entry.map_err(|_| KernelError::Inconclusive)?;
         let name = std::ffi::OsStr::from_bytes(entry.file_name().to_bytes()).to_os_string();
-        if !generated_recovery_suffix(&name, &prefix) {
+        if !name
+            .to_string_lossy()
+            .strip_prefix(&prefix)
+            .is_some_and(is_restore_number)
+        {
             continue;
         }
         let Ok(candidate) = rfs::openat(
@@ -1541,6 +1536,9 @@ pub(super) fn reap_orphan_restore_recovery(
         // may have displaced the live family into it; only an unlocked directory
         // is an orphan.
         if rfs::flock(&candidate, rfs::FlockOperation::NonBlockingLockExclusive).is_err() {
+            continue;
+        }
+        if !holds_only(&candidate, &members) {
             continue;
         }
         for member in &members {
@@ -1561,6 +1559,19 @@ pub(super) fn reap_orphan_restore_recovery(
     remove_restore_scratch(path, parent_dir)
 }
 
+/// Whether every entry of `directory` is named in `names`. A directory that
+/// cannot be read is taken to hold another entry.
+fn holds_only(directory: &File, names: &[std::ffi::OsString]) -> bool {
+    rfs::Dir::read_from(directory).is_ok_and(|mut entries| {
+        entries.all(|entry| {
+            entry.is_ok_and(|entry| {
+                let name = entry.file_name().to_bytes();
+                matches!(name, b"." | b"..") || names.iter().any(|known| known.as_bytes() == name)
+            })
+        })
+    })
+}
+
 // Enumeration, the type check, and the unlink all run relative to the held root
 // descriptor, so a root pathname pointing at another store cannot have its
 // scratch files removed by this store's recovery.
@@ -1568,7 +1579,7 @@ fn remove_restore_scratch(path: &Path, root: &File) -> Result<(), KernelError> {
     let Some(stem) = path.file_name() else {
         return Ok(());
     };
-    let prefix = format!("{}.restore-", stem.to_string_lossy());
+    let prefix = format!("{}{RESTORE_INFIX}", stem.to_string_lossy());
     let entries = rfs::Dir::read_from(root).map_err(|_| KernelError::Inconclusive)?;
     for entry in entries {
         let entry = entry.map_err(|_| KernelError::Inconclusive)?;
@@ -1581,9 +1592,7 @@ fn remove_restore_scratch(path: &Path, root: &File) -> Result<(), KernelError> {
         else {
             continue;
         };
-        // `restore_temp_path` writes only decimal digits here, so anything else in
-        // the store root belongs to someone else.
-        if middle.is_empty() || !middle.chars().all(|c| c.is_ascii_digit()) {
+        if !is_restore_number(middle) {
             continue;
         }
         // The type check, the lock probe, and the unlink share one descriptor; a
@@ -1739,7 +1748,7 @@ impl RecoveryDir {
     /// Creates the directory and takes its lock for the life of the restore.
     fn create(path: &Path, root: File) -> Result<Self, KernelError> {
         for _ in 0..10_000 {
-            let candidate = suffix_path(path, &format!("{RESTORE_INFIX}{}", next_unique_id()));
+            let candidate = suffix_path(path, &format!("{RESTORE_INFIX}{}", restore_number()));
             let name = candidate.file_name().ok_or(KernelError::Io)?.to_os_string();
             match create_secure_directory(&root, &name) {
                 Ok(dir) => {
@@ -1864,7 +1873,25 @@ impl Drop for StagedRestore<'_> {
 }
 
 fn restore_temp_path(path: &Path) -> PathBuf {
-    suffix_path(path, &format!(".restore-{}.tmp", next_unique_id()))
+    suffix_path(path, &format!("{RESTORE_INFIX}{}.tmp", restore_number()))
+}
+
+/// The number in the names a restore writes, at the width
+/// [`is_restore_number`] takes: an identifier has at most 19 digits, so the first
+/// of the 20 is `0`.
+fn restore_number() -> String {
+    format!("{:020}", next_unique_id())
+}
+
+/// Whether `number` has a form the store writes in a restore's names: 20 digits
+/// that open with `0`, or the 18 or 19 digits that nearly every number of an
+/// earlier build has, which wrote no leading zero. The shorter numbers of such
+/// a build are not taken, because a person's date or time has those widths.
+fn is_restore_number(number: &str) -> bool {
+    matches!(
+        (number.len(), number.starts_with('0')),
+        (20, true) | (18 | 19, false)
+    ) && number.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 /// Copies `source` into a fresh owner-only file named `name` inside `root` and
