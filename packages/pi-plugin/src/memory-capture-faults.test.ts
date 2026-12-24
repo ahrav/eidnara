@@ -90,6 +90,15 @@ async function peer(fault: Fault): Promise<string> {
     return `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`;
 }
 
+/** An Anthropic error answer: the status line and the error's type and message. */
+function anthropicError(status: string, type: string, message: string): Fault {
+    const body = JSON.stringify({ type: "error", error: { type, message } });
+    return (socket) =>
+        socket.end(
+            `HTTP/1.1 ${status}\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n${body}`,
+        );
+}
+
 /** The longest a test waits for the executor past the call's own time limit. */
 const PAST_THE_LIMIT_MS = 3_000;
 
@@ -214,6 +223,13 @@ describe("the capture executor at an endpoint it does not reach", () => {
         );
         expect(await reported(url)).toBe("provider_unavailable");
     });
+
+    it("reports a throttled call as provider_unavailable", async () => {
+        const url = await peer(
+            anthropicError("429 Too Many Requests", "rate_limit_error", "Rate limited."),
+        );
+        expect(await reported(url)).toBe("provider_unavailable");
+    });
 });
 
 // Each of these faults is the endpoint's or the way's to it, and none shows an answer of the model's, so
@@ -243,16 +259,23 @@ describe("the capture executor at an endpoint whose answer is ended, held or rep
     });
 
     it("reports a 400 that names an expired credential as provider_unavailable", async () => {
-        const body = JSON.stringify({
-            type: "error",
-            error: {
-                type: "invalid_request_error",
-                message: "The security token included in the request is expired",
-            },
-        });
-        const url = await peer((socket) =>
-            socket.end(
-                `HTTP/1.1 400 Bad Request\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n${body}`,
+        const url = await peer(
+            anthropicError(
+                "400 Bad Request",
+                "invalid_request_error",
+                "The security token included in the request is expired",
+            ),
+        );
+        expect(await reported(url)).toBe("provider_unavailable");
+    });
+
+    // The account's fault: Anthropic answers an account with no credit so, whatever the request holds.
+    it("reports an account with no credit as provider_unavailable", async () => {
+        const url = await peer(
+            anthropicError(
+                "400 Bad Request",
+                "invalid_request_error",
+                "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.",
             ),
         );
         expect(await reported(url)).toBe("provider_unavailable");
