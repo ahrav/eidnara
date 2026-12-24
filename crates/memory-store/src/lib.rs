@@ -72,7 +72,23 @@ static NEXT_TAG_CACHE_NAMESPACE: AtomicU64 = AtomicU64::new(1);
 /// instead of turning canonicalization into a request failure.
 pub fn canonical_root(path: impl AsRef<Path>) -> PathBuf {
     let path = path.as_ref();
+    #[cfg(test)]
+    BEFORE_ROOT_RESOLUTION.with_borrow_mut(|observer| {
+        if let Some(observe) = observer {
+            observe(path);
+        }
+    });
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+#[cfg(test)]
+type RootResolutionObserver = Box<dyn FnMut(&Path)>;
+
+#[cfg(test)]
+thread_local! {
+    /// A test's observer of this thread's root resolutions, called with each path ahead of its file-system call.
+    static BEFORE_ROOT_RESOLUTION: std::cell::RefCell<Option<RootResolutionObserver>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -23677,6 +23693,13 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+        let changed = || {
+            store
+                .inner
+                .with_conn(|conn| Ok(conn.total_changes()))
+                .unwrap()
+        };
+        let written = changed();
         assert!(
             store
                 .knows_transform_session_root("legacy-row", target_text)
@@ -23692,6 +23715,12 @@ mod tests {
                 .knows_transform_session_root_other_than("legacy-row", Path::new(target_text))
                 .unwrap()
         );
+        assert!(
+            store
+                .knows_transform_session_root_other_than("legacy-row", dir.path())
+                .unwrap()
+        );
+        assert_eq!(changed(), written, "a lookup writes nothing");
 
         let missing = dir.path().join("gone");
         assert_eq!(canonical_root(&missing), missing);
@@ -23761,6 +23790,31 @@ mod tests {
         let (answers, given) = ask(false);
         assert_eq!(answers, [true, true], "the store answers beside each root");
         assert_eq!(given, [first.as_str(), second.as_str()]);
+    }
+
+    /// Each lookup resolves the root it is asked about and every stored root it compares with the connection released: ahead of each resolution the store answers `has_cache_state`, which fails on a thread that holds the connection, as the last resolution shows, which this test makes under the connection. The first lookup is asked about a directory beneath a stored root, which that root does not prove, so it resolves both stored roots; the second stops at the first stored root, which is another.
+    #[test]
+    fn each_lookup_resolves_every_root_with_the_connection_released() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = std::rc::Rc::new(MemoryStore::open(&descriptor(dir.path())).unwrap());
+        let [a, b, beneath_a] =
+            ["a", "b", "a/beneath"].map(|end| format!("{}/{end}", dir.path().display()));
+        insert_stored_roots(&store, &[&a, &b]);
+        let resolved = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let (asked, seen) = (store.clone(), resolved.clone());
+        BEFORE_ROOT_RESOLUTION.set(Some(Box::new(move |root: &Path| {
+            let free = asked.has_cache_state("ses").is_ok();
+            seen.borrow_mut().push((root.to_owned(), free));
+        })));
+        let proven = store.knows_transform_session_root("ses", &beneath_a);
+        let other = store.knows_transform_session_root_other_than("ses", Path::new(&b));
+        let held = store.inner.with_conn(|_| Ok(canonical_root(&a)));
+        BEFORE_ROOT_RESOLUTION.set(None);
+        assert_eq!((proven.unwrap(), other.unwrap()), (false, true));
+        assert!(held.is_ok());
+        let released = [&beneath_a, &a, &b, &b, &a].map(|root| (PathBuf::from(root), true));
+        let expected = [&released[..], &[(PathBuf::from(&a), false)]].concat();
+        assert_eq!(*resolved.borrow(), expected);
     }
 
     #[test]
