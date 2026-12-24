@@ -46,7 +46,7 @@ pub(crate) struct ReadRequest {
     /// `None` reads the tip.
     #[serde(default)]
     as_of: Option<i64>,
-    /// Filters the read to these objects before the row cap applies, so a targeted lookup addresses a row the bounded unfiltered read drops; `None` reads the whole surface.
+    /// Filters the read to these objects before the row cap applies, so a targeted lookup addresses a row the bounded unfiltered read drops; `None` reads the whole surface. An entry that is the start of a memory's id, as a block of prefixes opens a line (`memory_render::is_id_prefix`), is read as the id it names in the inventory frozen beside the session's m0 ([`whole_ids`]), and as it stands where it names none there.
     #[serde(default)]
     object_ids: Option<Vec<String>>,
     /// Serves only the rows after this position in serving order; a caller sets it to the last row of the previous page to read the next page, or to a matching page's `next`, and sets `as_of` to the first page's `known_as_of` so every page reads one snapshot.
@@ -1079,12 +1079,45 @@ fn write_rows(body: &mut Vec<u8>, page: &Page) -> (usize, bool) {
     (page.rows.len(), false)
 }
 
+/// The ids a read by id names, with each start of an id read as the id it names in the block of
+/// `session_id`: the one fact of the inventory frozen beside that session's m0 whose id starts
+/// with it (`MemoryInventory::whole_id`). An entry that names no fact there, a session with no
+/// such inventory, and a session the store does not load leave the entry as it was asked, which
+/// then reads the object of that very id or none. An id named twice is read once.
+fn whole_ids(
+    sessions: &memory_store::MemoryStore,
+    session_id: &str,
+    ids: Vec<String>,
+) -> Vec<String> {
+    let inventory = sessions
+        .load(session_id)
+        .ok()
+        .and_then(|loaded| crate::transform::m0_inventory(&loaded.core));
+    let Some(inventory) = inventory else {
+        return ids;
+    };
+    let mut whole: Vec<String> = Vec::with_capacity(ids.len());
+    for id in ids {
+        let named = inventory.whole_id(&id).map(str::to_owned);
+        let id = named.unwrap_or(id);
+        if !whole.contains(&id) {
+            whole.push(id);
+        }
+    }
+    whole
+}
+
 impl HandlerCore {
     pub(crate) async fn handle_kernel_read(
         &self,
         entry: &PassEntry<'_>,
         request: Value,
     ) -> PreparedOutcome {
+        // The session whose block may have shown a start of an id the read names.
+        let session_id = request
+            .get("session_id")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
         let (scope, parsed) =
             match self.kernel_request::<ReadRequest>(entry.route, request, OPERATION) {
                 Ok(bound) => bound,
@@ -1116,10 +1149,21 @@ impl HandlerCore {
         let store = scope.store;
         let project = scope.project;
         let object_ids = parsed.object_ids;
+        // The session's store is asked only for a read that names a start of an id.
+        let shown_to = object_ids
+            .as_ref()
+            .filter(|ids| ids.iter().any(|id| crate::memory_render::is_id_prefix(id)))
+            .and_then(|_| self.store().zip(session_id));
         let before = parsed.before;
         let gated = parsed.gated;
         // The gate's reads and the page are one unit of the request, so the host joins the whole read at a cancel.
         read_unit(entry.runner, move |budget| {
+            let object_ids = match (object_ids, shown_to) {
+                (Some(ids), Some((sessions, session_id))) => {
+                    Some(whole_ids(&sessions, &session_id, ids))
+                }
+                (ids, _) => ids,
+            };
             if let Some((now_ms, unserved)) = gate {
                 let lag = store.snapshot_tip_within_budget(budget).and_then(|tip| {
                     store

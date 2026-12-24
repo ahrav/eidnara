@@ -746,7 +746,7 @@ fn memory_disable_due(meta: &ModuleMeta, ctx: &ProducerContext<'_>) -> bool {
 
 /// The m0 inventory an additive HARD froze beside m0; `None` when the core holds none or it does
 /// not parse, as for a session stored before the inventory existed.
-fn m0_inventory(core: &CoreState) -> Option<MemoryInventory> {
+pub(crate) fn m0_inventory(core: &CoreState) -> Option<MemoryInventory> {
     let unit = core
         .frozen_units
         .iter()
@@ -764,6 +764,18 @@ fn m0_inventory_unit(ctx: &ProducerContext<'_>) -> FrozenUnit {
     inventory.project = ctx.memory_project.to_owned();
     inventory.history = history;
     inventory_unit(&inventory)
+}
+
+/// Whether a HARD of a session Eidnara folds freezes the m0 inventory beside its m0, as an
+/// additive HARD always does: where the block opens its lines with the start of an id
+/// (`RowHandle::Prefix`), so that a read by id finds the fact a prefix names
+/// (`kernel_routes::read`). A block of whole ids or of numbers freezes none there, and the
+/// core such a session stores is the core it stored before.
+fn freezes_inventory_beside_folded_m0(ctx: &ProducerContext<'_>) -> bool {
+    matches!(
+        ctx.project_memory_block().1,
+        crate::memory_render::RowHandle::Prefix { .. }
+    )
 }
 
 /// `inventory` as the frozen unit [`m0_inventory`] reads, or its oversized form past
@@ -5043,6 +5055,10 @@ fn apply_once(
                 };
                 let mut rendered = vec![synth_region("m0", comp.m0_bytes)];
                 rendered.push(m1_unit);
+                let inventory_frozen = freezes_inventory_beside_folded_m0(ctx);
+                if inventory_frozen {
+                    rendered.push(m0_inventory_unit(ctx));
+                }
                 rendered.extend(survivors);
                 rendered.extend(strip_survivors);
                 rendered.extend(terse_text_compression_survivors);
@@ -5055,6 +5071,9 @@ fn apply_once(
                     queued: Vec::new(),
                     run_started: false,
                 })?;
+                if inventory_frozen {
+                    bound_core_with_inventory(&mut core);
+                }
                 meta.initialized = true;
                 meta.bootstrap_seed_fold_pending = false;
                 if meta.descent_completed {
@@ -5217,6 +5236,10 @@ fn apply_once(
                     };
                     let mut rendered = vec![synth_region("m0", comp.m0_bytes)];
                     rendered.push(refold_m1_unit);
+                    let inventory_frozen = freezes_inventory_beside_folded_m0(ctx);
+                    if inventory_frozen {
+                        rendered.push(m0_inventory_unit(ctx));
+                    }
                     rendered.extend(survivors);
                     rendered.extend(strip_survivors);
                     rendered.extend(terse_text_compression_survivors);
@@ -5228,6 +5251,9 @@ fn apply_once(
                         queued: Vec::new(),
                         run_started: false,
                     })?;
+                    if inventory_frozen {
+                        bound_core_with_inventory(&mut core);
+                    }
                     plan = PassPlan::Hard;
                     materialize_reason = Some(MaterializeReason::PressureRefold);
                     meta.initialized = true;
@@ -14746,6 +14772,80 @@ pub(crate) mod tests {
             bytes.contains(crate::memory_render::NUMBERED_PROJECT_MEMORY_NOTE),
             "{bytes}"
         );
+    }
+
+    /// A HARD of a session Eidnara folds freezes the m0 inventory beside a block of prefixes,
+    /// which holds no whole id, and names each fact there by the start its line opens with. It
+    /// freezes none beside a block of whole ids or of numbers, as before. An additive HARD
+    /// freezes the inventory under every handle.
+    #[test]
+    fn a_folding_hard_freezes_the_inventory_beside_a_block_of_prefixes_alone() {
+        use crate::memory_render::RowHandle;
+        let first = "mem_0123456a9f3c1e7a5b2d8c4f6a0e1b3d";
+        let second = "mem_0123456b9f3c1e7a5b2d8c4f6a0e1b3d";
+        let rows = [
+            (first, "PROJECT_RULES", "First rule."),
+            (second, "PROJECT_RULES", "Second rule."),
+        ];
+        let frozen = |folds: bool, handle: RowHandle| {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+            ctx.fold_authority.eidnara_folds = folds;
+            let Some(CanonicalMemoryRead::Available(read)) = canonical_read(5, &rows) else {
+                unreachable!("canonical_read answers an available read");
+            };
+            ctx.project_memory = Some(CanonicalMemoryRead::Available(
+                crate::canonical_memory::CanonicalMemorySnapshot::with_row_handle(
+                    5,
+                    false,
+                    read.rows().to_vec(),
+                    handle,
+                )
+                .with_inventory(read.inventory().clone()),
+            ));
+            let request = req(
+                "memory-inventory",
+                "cfg",
+                vec![item("u1", 1, "live prompt")],
+            );
+            let response = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(response.action, "HARD", "{folds} {handle:?}");
+            let bytes = served_bytes(&response);
+            let inventory = m0_inventory(&store.load("memory-inventory").unwrap().core);
+            (bytes, inventory)
+        };
+
+        let (bytes, inventory) = frozen(true, RowHandle::Prefix { hex: 8 });
+        assert!(bytes.contains("\\nmem_0123456a: First rule.\\n"), "{bytes}");
+        assert!(
+            bytes.contains("\\nmem_0123456b: Second rule.\\n"),
+            "{bytes}"
+        );
+        assert!(!bytes.contains(first), "{bytes}");
+        let inventory = inventory.expect("a block of prefixes has its inventory beside it");
+        assert_eq!(inventory.whole_id("mem_0123456a"), Some(first));
+        assert_eq!(inventory.whole_id("mem_0123456b"), Some(second));
+        assert_eq!(inventory.whole_id("mem_0123456"), None);
+
+        for handle in [RowHandle::ObjectId, RowHandle::Number] {
+            let (_, inventory) = frozen(true, handle);
+            assert_eq!(inventory, None, "{handle:?}");
+        }
+        for handle in [
+            RowHandle::ObjectId,
+            RowHandle::Number,
+            RowHandle::Prefix { hex: 8 },
+        ] {
+            let (_, inventory) = frozen(false, handle);
+            let facts: Vec<String> = inventory
+                .expect("an additive HARD freezes its inventory")
+                .facts
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect();
+            assert_eq!(facts, [first, second], "{handle:?}");
+        }
     }
 
     /// Pi's plugin cuts the block out of what a fold writes into Pi's session file, by the place

@@ -222,9 +222,10 @@ pub(crate) const NUMBERED_BLOCK: bool = false;
 /// Whether the `<project-memory>` block of a Pi or OpenCode session opens each
 /// line that stands for a stored object with the start of its object id in
 /// place of the whole id (`RowHandle::Prefix`), where [`NUMBERED_BLOCK`] is
-/// off. Off in this build: the form is a prototype, and no route of the memory
-/// tools takes a prefix for an id yet; `MemoryInventory::whole_id` is the
-/// lookup such a route makes in the inventory frozen beside the block.
+/// off. Off in this build: the form is a prototype. `kernel.read` reads a
+/// prefix among its `object_ids` as the id it names in the inventory frozen
+/// beside the session's m0 (`MemoryInventory::whole_id`), which answers
+/// `eidnara_memory`'s `get`; the tool's other actions take whole ids.
 pub(crate) const PREFIX_HANDLES: bool = false;
 
 #[derive(Debug, Clone, PartialEq)]

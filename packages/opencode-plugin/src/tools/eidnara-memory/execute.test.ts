@@ -1,6 +1,7 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
 import { KernelClient } from "../../shared/kernel-client";
 import { MemoryInputError, renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
+import type { KernelTransportCall } from "../../shared/kernel-client/client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES } from "./constants";
 import {
@@ -88,6 +89,51 @@ describe("executeEidnaraMemory", () => {
         expect(reply.memories[0]?.objectId).toBe(objectId);
         expect(reply.memories[0]?.content).toBe(CONTENT);
         expect(reply.missingObjectIds).toEqual([]);
+    });
+
+    test("get takes the start of an id that the daemon reads as the id it names", async () => {
+        // A daemon whose session's block holds the memory reads the start of its id as the whole id: here the transport does, for the one start it is given.
+        const whole = "mem_0123456a9f3c1e7a5b2d8c4f6a0e1b3d";
+        const kernel = new FakeKernel();
+        kernel.seedDecision({ object_id: whole, decision_kind: "ARCHITECTURE", summary: "A." });
+        class NamingTransport extends FakeKernelTransport {
+            override async call(args: KernelTransportCall): Promise<unknown> {
+                const body = args.body as { object_ids?: string[] };
+                if (args.method !== "kernel.read" || body.object_ids === undefined) {
+                    return super.call(args);
+                }
+                const named = body.object_ids.map((id) => (id === "mem_0123456a" ? whole : id));
+                return super.call({ ...args, body: { ...body, object_ids: named } });
+            }
+        }
+        const client = new KernelClient({
+            transport: new NamingTransport(kernel),
+            enabled: true,
+            sessionId: SESSION,
+            projectRoot: PROJECT,
+        });
+        const text = await run(
+            client,
+            "get",
+            { objectIds: ["mem_0123456a", "mem_fedcba98", "mem_0123"] },
+            "call-get-start",
+        );
+        const reply = JSON.parse(text) as {
+            memories: { objectId: string; content: string }[];
+            missingObjectIds: string[];
+        };
+        // The entry answers with its whole id; a start no row answers and a text too short to be one are missing.
+        expect(reply.memories.map((memory) => memory.objectId)).toEqual([whole]);
+        expect(reply.memories[0]?.content).toBe("A.");
+        expect(reply.missingObjectIds).toEqual(["mem_fedcba98", "mem_0123"]);
+        // A row is no answer to a longer text that merely starts as its id does, nor to a start in upper case.
+        const other = await run(
+            client,
+            "get",
+            { objectIds: [`${whole}00`, "mem_0123456A"] },
+            "call-get-longer",
+        );
+        expect((JSON.parse(other) as { memories: unknown[] }).memories).toEqual([]);
     });
 
     test("a redelivered revise lists the retired predecessor alongside the successor", async () => {

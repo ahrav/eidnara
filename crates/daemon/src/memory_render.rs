@@ -265,6 +265,17 @@ pub(crate) fn id_prefix(object_id: &str, hex: u8) -> &str {
     if shaped { &object_id[..cut] } else { object_id }
 }
 
+/// Whether `text` reads as a cut [`id_prefix`] makes of a stored memory's id: `mem_` and
+/// [`MIN_PREFIX_HEX`] to 31 lower-case hex digits, fewer than the 32 such an id holds.
+pub(crate) fn is_id_prefix(text: &str) -> bool {
+    text.strip_prefix("mem_").is_some_and(|digits| {
+        (usize::from(MIN_PREFIX_HEX)..32).contains(&digits.len())
+            && digits
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    })
+}
+
 /// The fewest digits, [`MIN_PREFIX_HEX`] at least, at which [`id_prefix`]
 /// gives every id of `ids` a prefix no other id of them has; `u8::MAX`,
 /// under which every prefix is the whole id, where no count of digits does,
@@ -489,8 +500,8 @@ pub(crate) const NUMBERED_PROJECT_MEMORY_NOTE: &str = "The lines above are a par
 
 /// The note of a delivered block whose lines open with the start of their
 /// ids ([`RowHandle::Prefix`]): [`PROJECT_MEMORY_NOTE`] and a sentence that
-/// says what opens a line and where an entry's whole id is.
-pub(crate) const PREFIX_PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. A line opens with the start of its memory's id, which names one entry of this block: `eidnara_search` on an entry's words returns the entries that match with their whole ids.";
+/// says what opens a line and which call answers an entry's whole id.
+pub(crate) const PREFIX_PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. A line opens with the start of its memory's id, which names one entry of this block: `eidnara_memory` with the action `get` takes it among `objectIds` and returns the entry with its whole id.";
 
 /// The note a delivered block ends with under `handle`.
 pub(crate) fn project_memory_note(handle: RowHandle) -> &'static str {

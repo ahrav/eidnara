@@ -50,6 +50,9 @@ export const EIDNARA_MEMORY_DOMAIN_ID = MEMORY_DOMAIN_ID;
 export const EIDNARA_MEMORY_SOURCE_ID = "eidnara_memory";
 export const EIDNARA_MEMORY_ACTOR = "agent:opencode";
 
+/** The start of a stored memory's id as a `<project-memory>` block of prefixes opens a line: `mem_` and 6 to 31 lower-case hex digits, fewer than the 32 an id holds (`is_id_prefix` in `crates/daemon/src/memory_render.rs`). */
+const ID_PREFIX = /^mem_[0-9a-f]{6,31}$/;
+
 function uniqueIds(ids: readonly string[] | undefined): string[] {
     // The wrappers fall back to unvalidated raw arguments when schema parsing fails, so the check rejects non-string entries before `.trim()` throws a TypeError.
     if (ids !== undefined && (!Array.isArray(ids) || ids.some((id) => typeof id !== "string"))) {
@@ -613,19 +616,22 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         if (!read.ok) return renderEidnaraMemoryStateText(read.state, []);
         // An expired anti-memory reads as missing, the same served-row rule list, search, and status apply, so `get` cannot resurface a rejected strategy past its horizon.
         const nowMs = Date.now();
-        const returnedIds = new Set(read.rows.map((row) => row.object.object_id));
+        // Whether a returned row answers the entry `id` of `wanted`: its id as asked, or the start of its id as a block of prefixes opens the row's line, which the daemon reads as the id it names in the session's block.
+        const answers = (id: string, row: ReadRow): boolean =>
+            id === row.object.object_id ||
+            (ID_PREFIX.test(id) && row.object.object_id.startsWith(id));
         const found = read.rows.filter(
-            (row) => wanted.includes(row.object.object_id) && isServedMemoryDecisionRow(row, nowMs),
+            (row) => wanted.some((id) => answers(id, row)) && isServedMemoryDecisionRow(row, nowMs),
         );
-        const foundIds = new Set(found.map((row) => row.object.object_id));
         // Each named id serializes complete when it fits; ids past the response byte budget are elided by name so the caller can re-request them in smaller batches.
         const packed = packMemoryViews(found, memoryView);
         const elidedObjectIds = packed.elidedRows.map((row) => row.object.object_id);
         // Ids the read did not serve echo back as the caller wrote them. They are caller input the packer never measures and the daemon caps their count but not their length, so the echo shares the response budget with the packed views: each id is field-bounded, and ids past the remaining budget are counted instead of named.
-        const notServed = wanted.filter((id) => !foundIds.has(id));
+        const notServed = wanted.filter((id) => !found.some((row) => answers(id, row)));
         // A truncated read cannot prove an absent id is missing — it can live beyond the daemon's row cap — so such ids report as unresolved. An id the daemon did return and the served-row filter hid is known missing even on a truncated read.
-        const hidden = notServed.filter((id) => returnedIds.has(id));
-        const absent = notServed.filter((id) => !returnedIds.has(id));
+        const returned = (id: string): boolean => read.rows.some((row) => answers(id, row));
+        const hidden = notServed.filter(returned);
+        const absent = notServed.filter((id) => !returned(id));
         let remainingBytes =
             EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES -
             packed.views.reduce((total, view) => total + serializedBytes(view), 0);

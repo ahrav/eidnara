@@ -14,7 +14,7 @@ use kernel::{
 use serde_json::{Value, json};
 use support::applied::applied_messages;
 use support::kernel_daemon::{
-    DOMAIN, KernelDaemon, SESSION, StartOptions, insert_decision, state_kind,
+    DOMAIN, KernelDaemon, SESSION, StartOptions, insert_decision, object_ids, state_kind,
 };
 
 fn transform_request() -> Value {
@@ -602,4 +602,85 @@ async fn an_opencode_session_and_another_harness_open_their_lines_with_ids() {
             "{harness}: {text}"
         );
     }
+}
+
+/// A read by id names a memory by the start of its id once a pass has frozen the session's
+/// block beside its m0: a start that one fact of the block has reads that fact, and a start
+/// that two facts share reads nothing. Before any pass the session holds no block to answer
+/// from, and a start reads nothing, whatever the store holds. A whole id reads its object
+/// throughout.
+#[tokio::test]
+async fn a_read_by_id_takes_the_start_of_an_id_the_sessions_block_holds() {
+    let daemon = KernelDaemon::start().await;
+    let asserted = daemon.commit("asserted", vec![insert_decision(1)]).await;
+    assert_eq!(state_kind(&asserted), "available");
+    let scope_id = daemon.read("explicit_search", None, None).await["rows"][0]["scope_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    // The two ids agree through seven digits and differ at the eighth.
+    let rule = "mem_0123456a9f3c1e7a5b2d8c4f6a0e1b3d";
+    let constraint = "mem_0123456b9f3c1e7a5b2d8c4f6a0e1b3d";
+    let store = daemon.store();
+    commit_verified_memory(
+        &store,
+        "rule",
+        rule,
+        &scope_id,
+        "PROJECT_RULES",
+        "Keep the public contract.",
+    );
+    commit_verified_memory(
+        &store,
+        "constraint",
+        constraint,
+        &scope_id,
+        "CONSTRAINTS",
+        "Ship on Tuesdays.",
+    );
+    let nothing: [&str; 0] = [];
+
+    let named = daemon
+        .read("explicit_search", None, Some(&["mem_0123456a"]))
+        .await;
+    assert_eq!(object_ids(&named), nothing, "{named}");
+    let whole = daemon.read("explicit_search", None, Some(&[rule])).await;
+    assert_eq!(object_ids(&whole), [rule], "{whole}");
+
+    let pass = daemon.call(transform_request()).await;
+    assert_eq!(pass["status"], "ok", "{pass}");
+    assert_eq!(pass["action"], "HARD", "{pass}");
+    let text = served_text(&pass);
+    assert!(
+        text.contains(&format!("{rule}: Keep the public contract.")),
+        "{text}"
+    );
+    assert!(
+        text.contains(&format!("{constraint}: Ship on Tuesdays.")),
+        "{text}"
+    );
+
+    let named = daemon
+        .read("explicit_search", None, Some(&["mem_0123456a"]))
+        .await;
+    assert_eq!(object_ids(&named), [rule], "{named}");
+    let both = daemon
+        .read("explicit_search", None, Some(&["mem_0123456b", rule]))
+        .await;
+    assert_eq!(object_ids(&both), [rule, constraint], "{both}");
+    // A start and the id it names are one object, read once.
+    let once = daemon
+        .read("explicit_search", None, Some(&["mem_0123456a", rule]))
+        .await;
+    assert_eq!(object_ids(&once), [rule], "{once}");
+    // Seven digits, which both facts start with, name neither, and five are no start a block shows.
+    for start in ["mem_0123456", "mem_01234"] {
+        let read = daemon.read("explicit_search", None, Some(&[start])).await;
+        assert_eq!(object_ids(&read), nothing, "{start}: {read}");
+    }
+    let whole = daemon
+        .read("explicit_search", None, Some(&[constraint]))
+        .await;
+    assert_eq!(object_ids(&whole), [constraint], "{whole}");
+    daemon.shutdown().await;
 }
