@@ -2147,7 +2147,44 @@ source that names a replacement meets a conflict and is planned again. The
 `<project-memory>` block of a session's m0 holds the live, project-scoped,
 positive-category facts visible on `auto_inject`, selected newest first until
 `memory.injection_budget_tokens` is spent and rendered grouped by category,
-and leaves out facts captured from that session's own messages. Where it is there, the block is the last section of m0: one blank line stands before it, and its closing tag, on a line of its own, ends the text. The Pi plugin reads it by that place, and writes m0 without it into Pi's session file when it folds. The agent
+and leaves out facts captured from that session's own messages. Where it is there, the block is the last section of m0: one blank line stands before it, and its closing tag, on a line of its own, ends the text. The Pi plugin reads it by that place, and writes m0 without it into Pi's session file when it folds.
+A change of
+the block's revision is a project-memory epoch. Under native fold authority,
+a `pi` or `opencode-aisdk` pass whose m0 was composed from a served read keeps
+that m0 as composed across an epoch while memory stays injected, the session
+stays in the project m0 was composed for, the pass's pinned read comes from
+the kernel history m0 was read from at a commit no older than m0's, and that
+read still serves everything m0's block rendered. The `HARD` that composes m0
+records that inventory with it: the project, the kernel history, each
+rendered fact with the source revision the read served it at, each contesting
+fact a line quotes, and each `NAMED_FILES` line's record; a synthetic line
+such as `ALSO_IN_MEMORY` or `CHANGED_DOCS` enters none of it. A fact is still
+served while `auto_inject` shows it at that revision, so a correction, which
+replaces the fact with a successor, rebuilds m0. A quoted contesting fact is
+served while it stays quotable, and a file record while `explicit_search`
+shows it unhidden at normal sensitivity. Every pass whose pinned read is newer
+than m0's composition checks the inventory, whether or not the block's
+revision moved. A withheld read is no change for an m0 that holds no
+kernel memory. The first pass that keeps m0 across a changed revision or a
+pending state-sync epoch answers `project_memory_epoch: "held"` (Section
+7.10.5). The memory such an epoch brings reaches the session at its next
+`HARD` from another cause, such as a render-configuration change, the idle
+TTL, or the first render after a fold-authority change resets the session.
+Turning memory off, a move to another project, a withheld read of an m0 that
+holds kernel memory, a read of another kernel history or below m0's commit
+(a kernel restore, and the first pass after the daemon reopens its kernel),
+an inventory item the pinned read no longer serves, a failed inventory read,
+and an m0 with no readable inventory, such as one a build before the
+inventory composed, rebuild m0 at the next pass as `HARD`, with
+`materialize_reason` `project_memory_epoch` unless a cause of higher priority
+names it. An inventory past 256 KiB, or one that lists an item and whose core
+would pass the 512 KiB that a lineage copy scans the whole core under after a
+`HARD` or a `SOFT`, is recorded as oversized: such
+an m0 holds no epoch and rebuilds at the first one, or at the next pass if it had already
+held one. A pending state-sync
+epoch waits for an available read. Every other profile, and a session under
+Eidnara fold authority, rebuilds m0 at the first pass that observes an epoch.
+The agent
 guidance says that a line of the block which opens with a `mem_` id names
 an `eidnara_memory` handle, and that a line which opens with a number names
 none and `eidnara_search` on a few distinctive words of that entry returns
@@ -2220,8 +2257,9 @@ while the ids of the rows it serves, each with 32 bytes of overhead, stay
 within 512 KiB together, the bytes a block of ids could hold; a row past
 that is skipped before its tokens are charged and stays out of the block
 and the served set. The handle enters the block's
-revision, which digests a numbered row's id and its text apart, so a Pi or
-OpenCode session recomposes, when `NUMBERED_BLOCK` differs between two builds, the m0 the earlier build composed. A session of another harness, such as a host
+revision, which digests a numbered row's id and its text apart, so a
+`NUMBERED_BLOCK` that differs between two builds is an epoch (above) at the first pass of
+the later build. A session of another harness, such as a host
 that serves only the daemon's tool facade, whose `eidnara_search` reads
 session history and notes, keeps the ids. Ids are unchanged everywhere
 else: the served set, use-outcome records, judging, and search. The
@@ -3541,11 +3579,16 @@ An `ok` response carries:
 | `boundary` | the rendered coverage boundary after the pass, `{"mid", "sequence"}` as `transform.boundary` lists it, or `null` when the session holds no coverage; the consumer declares it on its next pass |
 | `boundary_id`, `reconcile_pending`, `version`, `row_version`, `surface_state`, `committed` | the session's state after the pass |
 | `project_memory` | what the session's `<project-memory>` block was composed from: `{"kind": "canonical", "known_as_of", "truncated", "revision"}`, or `{"kind": "withheld", "state"}` when the Kernel read was not served and no block was composed. `state` is the outcome key of that Kernel read, such as `abstained` or `unavailable:store_starting`, and while no block is composed it is that of the latest pass. `unavailable:store_unsupported` says that this build cannot use the Kernel store; a consumer tells its user once. Absent before the first composition, and with memory or automatic injection off |
-| `served_from`, `materialize_reason`, `first_divergence`, `timings`, `cache_ttl`, `history_summarizer`, `host_directives`, `channel2_directive`, `note_deliveries`, `lineage_switch_consumed_id`, `lineage_descent_disposition` | optional diagnostics and host directives |
+| `served_from`, `materialize_reason`, `first_divergence`, `timings`, `project_memory_epoch`, `cache_ttl`, `history_summarizer`, `host_directives`, `channel2_directive`, `note_deliveries`, `lineage_switch_consumed_id`, `lineage_descent_disposition` | optional diagnostics and host directives |
 
 No response member carries a message ordinal.
 
 The `ok` response of a pass the daemon transformed carries `history_summarizer` diagnostics. Under native fold authority they hold `"no_fire": "native_authority"`; a consumer reads that member as the pass's fold authority (Section 7.10.3).
+
+`project_memory_epoch` is `"held"` on the pass that keeps m0 as composed across a changed
+project-memory revision or a pending state-sync epoch (Section 7.9) and is absent otherwise. It
+travels only in the `ok` response of the pass that committed the hold, and a later pass does not
+repeat it. A consumer reads it as a diagnostic only and records it in its pass log.
 
 The `timings` diagnostics of the `ok` response of a pass the daemon transformed include `ledger`, the daemon's additive stage ledger of the pass in whole microseconds: `admit_us`, `lane_gate_and_decode_us`, `derivation_us` (the native window's CK derivation; `null` for a profile whose window is CK), `transform_core_us`, `native_attach_us`, and `residual_us`, which sum to `total_us`, measured from the handler taking the body to just before the response encode, plus `window_messages` and `window_blocks`, the CK messages and blocks the pass served. A `session_busy`, `boundary_unknown`, or error answer, and the raw `ok` answer of a pass the daemon serves untransformed, carry no ledger. A consumer reads it as a measurement only.
 
