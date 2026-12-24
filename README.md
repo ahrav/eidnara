@@ -239,22 +239,30 @@ contract, its case files, the reference client, the conformance suite and one pi
 The build holds the daemon's binary and the reference client, and needs no coding agent and no model.
 
 It runs on x86-64 Linux with kernel 4.18 or newer, glibc 2.28 or newer, and a process file system at `/proc` from whose
-`/proc/self/fd` a program can be executed. `start` and `restart` check the kernel and `/proc` before they change
-anything and answer the reason `unsupported_platform` where one is missing; with an older glibc the program does not
-load at all.
+`/proc/self/fd` a program can be executed. `start` and `restart` check the kernel and that `/proc/self/fd` is there
+before they stage a build or stop a running daemon, and answer the reason `unsupported_platform` where one is missing;
+empty directories and lock files of the product can then stand under the data root. With an older glibc the program does
+not load at all.
 
 From the root of a checkout, check the sum, unpack the build and start it:
 
 ```bash
 build=release/contract-build-linux-x64-gnu.tar.xz.b32
-echo "$(jq -r .build.sha256 release/contract-release.json)  $build" | sha256sum -c
-mkdir -m 755 ../contract && base32 -d "$build" | tar -xJf - -C ../contract
-cd ../contract
-mkdir -m 700 data
-host() { XDG_DATA_HOME="$PWD/data" build/payload/bin/eidnara-host "$@"; }
-digest=$(head -c -1 build/payload-manifest.json | sha256sum | cut -d ' ' -f 1)
-host start --payload-dir "$PWD/build" --payload-manifest-digest "$digest" < /dev/null
+host() { XDG_DATA_HOME="$contract/data" "$contract/build/payload/bin/eidnara-host" "$@"; }
+pin=$(jq -er .build.sha256 release/contract-release.json) &&
+  echo "$pin  $build" | sha256sum -c &&
+  mkdir -m 755 ../contract &&
+  (set -o pipefail; base32 -d "$build" | tar -xJf - -C ../contract) &&
+  cd -P ../contract && contract=$PWD && mkdir -m 700 data &&
+  digest=$(set -o pipefail; head -c -1 build/payload-manifest.json | sha256sum | cut -d ' ' -f 1) &&
+  host start --payload-dir "$contract/build" --payload-manifest-digest "$digest" < /dev/null
 ```
+
+Each step runs only behind the success of the one before it, so a file with another sum is not unpacked and an existing
+`../contract` is not entered. A failed unpack can leave that directory with no `data` in it: remove it and run the block
+again. To replace a build that ran, run `host stop`, see `host status` read `stopped`, and only then remove the directory,
+which holds the data root and its memories too, or name another one. `host` works from any directory of the shell that ran
+the block; a new shell sets `contract` to the directory's path and defines `host` again.
 
 - **Data root.** `XDG_DATA_HOME` names it as an absolute path of at most 84 bytes. Give the build a root of its own and
   never one whose plugins run the product: memory there is reached through the installed product's own
@@ -274,35 +282,47 @@ host start --payload-dir "$PWD/build" --payload-manifest-digest "$digest" < /dev
   threads that eases while it starts, a gateway can come up with one of its two workers: its first Bind can then answer
   `daemon_unreachable` beside a running daemon, and it exits 0 at the end of its input. Start such a gateway anew.
 - **Stopping.** `host stop` ends the daemon. Beside a client that has stopped reading its answers it can take 10 seconds.
-  If it then answers `shutdown_timeout` with the state `stopping`, the stop is made, and `host status` reads `stopped`
-  shortly after. If it answers `running` with `lifecycle_busy`, nothing was stopped: send it again, for up to 30 seconds.
+  If it then answers `shutdown_timeout` with the state `stopping`, the stop is asked for and not confirmed: run `host
+  status` until it reads `stopped`, and take a daemon that stays `stopping` or reads `wedged` for one that makes no
+  progress. If it answers `running` with `lifecycle_busy`, nothing was stopped: send it again, for up to 30 seconds.
 - **A daemon that makes no progress.** A daemon whose process is stopped by a signal, sits in a frozen container or waits
   in a read that does not end keeps its data root and answers nothing. `host status` then answers `running` with the
   warning `host_status_unobserved`, each new Bind answers `daemon_unreachable` after 2 seconds, `start` fails with
   `startup_timeout` and `stop` and `restart` with `shutdown_timeout`, each with the state `running` and the
-  remediation `inspect_daemon_process`, and nothing changes. No command of release 1 ends such a process, and a host
-  that binds again gets the same answer until a person acts. Find the daemon among your own processes with `ps -u
-  "$(id -un)" -o pid,stat,args`: its command is `eidnara-host serve`, and its standard output, `/proc/<process>/fd/1`,
-  is `.eidnara-coordination/eidnara.log` under its data root. Compare it with the member `pid` of
-  `data/eidnara/run/host-lifecycle.json`, and end the process with `kill -KILL` only where both name the same one.
-  That member is a hint for a person: no program may signal it, since the number can name another process by the time
-  it is read. Then run `host start` with its arguments again.
+  remediation `inspect_daemon_process`. The daemon is left as it is, though a `restart` with `--payload-dir` can have
+  made that payload the current one, and a `stop` that reached the daemon can take effect once it runs again. No command of
+  release 1 ends such a process, and a host that binds again gets the same answer until a person acts. Find the daemon
+  among your own processes with `ps -u "$(id -un)" -o pid,stat,args`: its command is `eidnara-host serve`, and its
+  standard output, `/proc/<process>/fd/1`, is `.eidnara-coordination/eidnara.log` under its data root. Compare it with
+  the member `pid` of `$contract/data/eidnara/run/host-lifecycle.json`, and signal the process only where both name the
+  same one. A `stat` that begins with `T` is a stopped process: leave one that somebody holds on purpose, as under a
+  debugger, to that person, and let another go on with `kill -CONT`. `host status` then loses the warning, or reads
+  `stopped` where an earlier `stop` took effect. Where the warning stays, end the process with `kill -KILL`; one whose
+  `stat` begins with `D` ends only when its wait does. The member `pid` is a hint for a person: no program may signal it, since
+  the number can name another process by the time it is read. Once `host status` reads `stopped`, run `host start` with
+  its arguments again.
 
 To see Bind, Find and Read answer, write one test memory and run the reference client. The seeding mode is test support
 and is to be removed. It acts only where its marker file stands, which the first start makes the directory for:
 
 ```bash
-touch data/eidnara/portable-seeding.marker
-host gateway --seed '{"workspace":"ws-1","existing_project":false,"write":{"put":{"name":"first","memory":{"category":"FACT","summary":"the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
-XDG_DATA_HOME="$PWD/data" build/reference_client ws-1 harbor build/payload/bin/eidnara-host gateway
+touch "$contract/data/eidnara/portable-seeding.marker" &&
+  host gateway --seed '{"workspace":"ws-1","existing_project":false,"write":{"put":{"name":"first","memory":{"category":"FACT","summary":"the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
 ```
 
-Right after a start the store may not be ready yet: the statement then answers `seeding outcome unknown (unavailable:
-store_starting)`, and sending it again writes it. Give the statement as one quoted argument. The parts of repeated
-`--seed` options are joined with nothing between them, so a statement that the shell split at a word `--seed` of its
-own text is written without that word. A statement over 1 MiB of JSON is refused before it is read: nothing is
-written, and sending it again is refused again. To build the client from a checkout, run `cargo build -p
-portable-conformance --example reference_client`.
+It prints the memory's `object_id` and `revision`. Right after a start the store may not be ready yet: the statement then
+answers `seeding outcome unknown (unavailable: store_starting)`, and the same statement is sent again until it prints
+them. Then run the client:
+
+```bash
+XDG_DATA_HOME="$contract/data" "$contract/build/reference_client" ws-1 harbor "$contract/build/payload/bin/eidnara-host" gateway
+```
+
+Give the statement as one quoted argument. The parts of repeated `--seed` options are joined with nothing between them,
+so a statement that the shell split at a word `--seed` of its own text is written without that word. The gateway makes
+one commit request of the statement, and the daemon refuses a request over 1 MiB of JSON before it reads it: the
+statement answers `seeding rejected (host.invalid_params); nothing was written`, and is refused again when it is sent
+again. To build the client from a checkout, run `cargo build -p portable-conformance --example reference_client`.
 
 A second repository takes both crates at the release's tag and runs the suite against the pinned build:
 
@@ -316,20 +336,23 @@ portable-conformance = { git = "https://github.com/ahrav/eidnara", tag = "contra
 use portable_conformance::{BuildProvider, fixtures_dir, run_dir};
 use std::os::unix::fs::DirBuilderExt;
 
-let data = std::path::Path::new("/tmp/contract-data"); // new for each run
-std::fs::DirBuilder::new().mode(0o700).create(data).unwrap();
+let data = std::env::temp_dir().join(format!("contract-{}", std::process::id())); // new for each run
+std::fs::DirBuilder::new().mode(0o700).create(&data).unwrap();
 let fixtures = fixtures_dir();
 let repository = fixtures.ancestors().nth(3).unwrap(); // the checkout cargo made
-let mut provider = BuildProvider::from_release(repository, data).unwrap();
+let mut provider = BuildProvider::from_release(repository, &data).unwrap();
 let report = run_dir(&mut provider, &fixtures, "the revision of your host").unwrap();
+assert!(report.passed, "{:#?}", report.cases);
 provider.stop().unwrap();
-assert!(report.passed);
+std::fs::remove_dir_all(&data).unwrap();
 ```
 
 The run passes 31 cases, and `report.not_served` holds the 6 that the manifest's `not_served` lists. They need a source
 that no build of release 1 lists: `find-stale.json`, `find-stale-corrected.json`, `find-stale-retired.json` and
 `find-stale-scan-bound.json` the source `derived`, `hide.json` and `label-cautioned.json` the source `cautioned`. A provider
-of your own implements `Provider`, and a client of yours runs through `ThroughClient` or `ThroughProgram`.
+of your own implements `Provider`, and a client of yours runs through `ThroughClient` or `ThroughProgram`. The contract leaves
+it to a provider which records a bounded scan reads; the cases with a scan bound hold a provider to the latest write first, a
+correction counting as a write.
 
 ## Turning Eidnara off
 
