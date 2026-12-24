@@ -22,8 +22,8 @@
 //! or a rejected tier's settings outside `history_summarizer` and `compaction` when none was
 //! admitted, and leaves folding to the host's native compaction. A rejected tier that reads
 //! `memory.enabled` as off keeps memory off in either case; a value that is no boolean is off. A
-//! route's load takes a file that turned memory off for removed only where two lookups at least
-//! [`REMOVAL_WAIT`] apart found none.
+//! route's load takes the file of a held document that turned memory off for removed only where two
+//! lookups at least [`REMOVAL_WAIT`] apart found none.
 
 use std::fs;
 use std::io;
@@ -5508,8 +5508,12 @@ mod memory_switch {
             assert!(held.misses_file(&mut read, looked));
             (read.1.value.is_some(), held.tier.missed.unwrap())
         };
-        let (first, missed) = stands(Instant::now());
-        assert!(first);
+        let looked = Instant::now();
+        let (first, missed) = stands(looked);
+        assert!(
+            first && missed > looked,
+            "the wait begins behind the lookup"
+        );
         assert!(stands(missed + REMOVAL_WAIT - Duration::from_millis(1)).0);
         assert!(!stands(missed + REMOVAL_WAIT).0);
         let oldest = missed + crate::OPEN_LOAD_BOUND + REMOVAL_WAIT;
