@@ -2021,6 +2021,28 @@ fn equal_finds_join_across_no_write_of_a_memory_they_exclude_but_a_caution() {
     );
 }
 
+/// The `DirEntry` identifies the file in the directory that was listed, so `read_case` refuses a file of the same name
+/// in the directory that replaced it.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn an_entry_is_refused_once_its_directory_s_path_names_another_directory() {
+    let base = std::env::temp_dir().join(format!("case-rebound-{}", std::process::id()));
+    std::fs::create_dir(&base).expect("no other run holds this directory");
+    for name in ["listed", "other"] {
+        std::fs::create_dir(base.join(name)).unwrap();
+        std::fs::write(base.join(name).join("a.json"), name).unwrap();
+    }
+    let dir = base.join("cases");
+    std::os::unix::fs::symlink(base.join("listed"), &dir).unwrap();
+    let entry = std::fs::read_dir(&dir).unwrap().next().unwrap().unwrap();
+    assert_eq!(super::read_case(&entry), Ok(b"listed".to_vec()));
+    std::fs::remove_file(&dir).unwrap();
+    std::os::unix::fs::symlink(base.join("other"), &dir).unwrap();
+    let refused = super::read_case(&entry).expect_err("a file of another directory");
+    assert!(refused.contains("took the entry's place"), "{refused}");
+    std::fs::remove_dir_all(&base).unwrap();
+}
+
 /// SplitMix64, so that one seed gives every case of the run.
 struct Seeded(u64);
 

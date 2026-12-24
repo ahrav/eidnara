@@ -13,6 +13,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
+use std::fs::DirEntry;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -464,7 +465,7 @@ fn closed<'de, D: Deserializer<'de>, T: Serialize + DeserializeOwned>(
     }
 }
 
-/// A case file the suite refuses, with the reason.
+/// A case file or a case directory the suite refuses, with the reason.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CaseError {
     pub file: PathBuf,
@@ -481,34 +482,33 @@ impl std::error::Error for CaseError {}
 
 /// Reads and checks every case file of `dir`, in the order of their names, and refuses the whole set at the
 /// first file that fails or that holds a second case of one name. A directory that cannot be read, holds no case
-/// file or more than 1,024 entries, or holds a link or anything else but a regular `.json` file of at most
-/// 1,048,576 bytes is refused. `CaseError.file` names `dir` when listing fails, yields no entries or passes the
-/// bound, and names the entry otherwise. The bounds hold what is read and not what a case costs to check, and `dir`
-/// itself is followed where it is a link.
+/// file or more than 1,024 entries, or holds a symbolic link or anything else but a regular `.json` file of at most
+/// 1,048,576 bytes is refused; a hard link is a regular file. Two texts at the contract's bound of 524,288 bytes do
+/// not fit a file, so a case that holds them is built in memory and given to [`run`](crate::run). `CaseError.file`
+/// names `dir` when listing fails, yields no entries or passes the bound, and names the entry otherwise. The bounds
+/// hold what is read and not what a case costs to check, and `dir` itself is followed where it is a symbolic link. On
+/// Unix alone, the loader checks behind the open that the opened file is the entry.
 pub fn load_cases(dir: &Path) -> Result<Vec<Case>, CaseError> {
     let refuse = |file: &Path, reason: String| CaseError {
         file: file.to_path_buf(),
         reason,
     };
-    let listed: Result<Vec<PathBuf>, _> = std::fs::read_dir(dir).and_then(|entries| {
-        entries
-            .take(MAX_ENTRIES + 1)
-            .map(|entry| entry.map(|entry| entry.path()))
-            .collect()
-    });
-    let mut files = listed.map_err(|error| refuse(dir, error.to_string()))?;
-    if files.len() > MAX_ENTRIES {
+    let listed: Result<Vec<DirEntry>, _> =
+        std::fs::read_dir(dir).and_then(|entries| entries.take(MAX_ENTRIES + 1).collect());
+    let mut entries = listed.map_err(|error| refuse(dir, error.to_string()))?;
+    if entries.len() > MAX_ENTRIES {
         let reason = format!("the directory holds more than {MAX_ENTRIES} entries");
         return Err(refuse(dir, reason));
     }
-    files.sort();
-    if files.is_empty() {
+    entries.sort_by_cached_key(DirEntry::path);
+    if entries.is_empty() {
         return Err(refuse(dir, "the directory holds no case file".into()));
     }
     let mut names = HashSet::new();
     let mut cases = Vec::new();
-    for file in files {
-        let case = load_case(&file).map_err(|reason| refuse(&file, reason))?;
+    for entry in entries {
+        let file = entry.path();
+        let case = load_case(&entry).map_err(|reason| refuse(&file, reason))?;
         if !names.insert(case.name.clone()) {
             let reason = format!("a second case is named {:?}", case.name);
             return Err(refuse(&file, reason));
@@ -518,8 +518,8 @@ pub fn load_cases(dir: &Path) -> Result<Vec<Case>, CaseError> {
     Ok(cases)
 }
 
-fn load_case(file: &Path) -> Result<Case, String> {
-    let text = read_case(file)?;
+fn load_case(entry: &DirEntry) -> Result<Case, String> {
+    let text = read_case(entry)?;
     let Unique(value) = serde_json::from_slice(&text).map_err(|error| error.to_string())?;
     let case: Case = serde_json::from_slice(&text).map_err(|error| error.to_string())?;
     if serde_json::to_value(&case).ok() != Some(value) {
@@ -529,21 +529,30 @@ fn load_case(file: &Path) -> Result<Case, String> {
     Ok(case)
 }
 
-/// Reads a case file through one handle. The entry is examined without following a link, and on Unix an opened file
-/// other than that entry, as where a link took its place since, is refused unread. A named pipe that takes its place
-/// holds the open until a writer comes.
-fn read_case(file: &Path) -> Result<Vec<u8>, String> {
+/// On Unix, `read_case` reads the opened file only where its device and inode numbers are the entry's, as examined
+/// ahead of the open and as it stands behind it, a regular file at both. On Linux with glibc, both metadata checks
+/// resolve the entry in the directory that was listed, even if the directory's path has been rebound; where the
+/// standard library resolves an entry by its path, they follow the path. If the path names a named pipe when
+/// `File::open` runs, the open waits for a writer.
+fn read_case(entry: &DirEntry) -> Result<Vec<u8>, String> {
     let failed = |error: std::io::Error| error.to_string();
-    let entry = std::fs::symlink_metadata(file).map_err(failed)?;
-    if !entry.is_file() || file.extension().is_none_or(|extension| extension != "json") {
+    let file = entry.path();
+    let examined = entry.metadata().map_err(failed)?;
+    if !examined.is_file() || file.extension().is_none_or(|extension| extension != "json") {
         return Err("a case directory holds regular `.json` files alone, and no link".into());
     }
-    let opened = std::fs::File::open(file).map_err(failed)?;
+    let opened = std::fs::File::open(&file).map_err(failed)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt as _;
         let held = opened.metadata().map_err(failed)?;
-        if (held.dev(), held.ino()) != (entry.dev(), entry.ino()) {
+        // The open handle keeps its inode number from another file, so the entry's equal number behind the open is the
+        // same file; the number taken ahead of the open may have passed to another since.
+        let named = entry.metadata().map_err(failed)?;
+        let same = |seen: &std::fs::Metadata| {
+            seen.is_file() && (held.dev(), held.ino()) == (seen.dev(), seen.ino())
+        };
+        if !same(&examined) || !same(&named) {
             return Err("another file took the entry's place while it was read".into());
         }
     }
@@ -1690,9 +1699,10 @@ impl Case {
                         write.marks() && class.expect.memory.as_ref() == Some(memory)
                     })
                 };
-                // A write of the memory a Read's key names, which the binding reaches, changes its answer: a caution
-                // only where the answer may be content, at its latest pair. Behind the loss the Read answers
-                // `unavailable`, and the rule of the loss judges the class.
+                // A write of the memory a Read's key names, which the binding reaches, changes its answer, but not one
+                // that the Reads up to here state as `unavailable`: a provider past its bound on corrections gives it
+                // whatever the memory's state. A caution changes only an answer of content, at the latest pair. Behind
+                // the loss the Read answers `unavailable`, and the rule of the loss judges the class.
                 let grant = declared.grant(&read.gateway, read.handle_of.as_ref());
                 let allowed = grant
                     .is_some_and(|grant| grant.allows(MEMORY_SOURCE, Operation::Read))
@@ -1700,7 +1710,6 @@ impl Case {
                 let keyed =
                     (read.keyed()).filter(|m| allowed && declared.reaches(grant, m).is_ok());
                 let labelled = match &read.key {
-                    _ if !content && class.expect.outcome.is_some() => false,
                     KeyRef::First(memory) => declared.corrections(memory) == 0,
                     key => matches!(key, KeyRef::Latest(_)),
                 };
@@ -1732,6 +1741,7 @@ impl Case {
                 let reading = read.reply() == Some(false)
                     && class.expect.refused.is_none()
                     && class.expect.outcome != Some(ReadWord::Denied)
+                    && class.expect.outcome != Some(ReadWord::Unavailable)
                     && (class.calls.iter()).all(|m| m.allows(MEMORY_SOURCE, Operation::Read));
                 let seen = |then: &Declared, grant: Option<&Grant>, memory: &str| {
                     then.served(memory).is_ok() && then.reaches(grant, memory).is_ok()

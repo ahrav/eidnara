@@ -81,6 +81,14 @@ fn a_directory_with_no_case_another_entry_or_two_cases_of_one_name_is_refused() 
             .reason
             .contains("`.json` files alone")
     );
+    let nested = scratch("cases-nested");
+    std::fs::write(nested.join("a.json"), &valid).unwrap();
+    std::fs::create_dir(nested.join("b.json")).unwrap();
+    let error = load_cases(&nested).unwrap_err();
+    assert!(
+        error.file.ends_with("b.json") && error.reason.contains("`.json` files alone"),
+        "{error}"
+    );
     let twice = scratch("cases-twice");
     std::fs::write(twice.join("a.json"), &valid).unwrap();
     std::fs::write(twice.join("b.json"), &valid).unwrap();
