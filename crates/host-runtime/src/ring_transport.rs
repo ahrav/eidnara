@@ -7,7 +7,7 @@
 //! when the thread exits.
 
 use std::collections::VecDeque;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
@@ -24,6 +24,7 @@ use shm_transport::profile::{
     AdmissionController, BackingAdmission, HostLimits as ShmHostLimits, ResourceCharges,
     TargetProfile,
 };
+use tokio::io::unix::AsyncFd;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -201,7 +202,7 @@ pub(crate) struct PreparedRing {
     pub(crate) read_cancel: CancellationToken,
 }
 
-/// Return obligations and released backing at one instant; see `RingTransport::return_snapshot`.
+/// Return obligations and released backing, sampled independently; see `RingTransport::return_snapshot`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReturnSnapshot {
     /// Payload leases this host holds across every mapped backing: the host's own return
@@ -217,10 +218,10 @@ pub struct ReturnSnapshot {
 }
 
 /// Every retained backing this transport created, weakly. A backing that no longer upgrades
-/// has unmapped in this process: its leases returned and its handles dropped. Admission
-/// and endpoint exit prune dead entries, so the registry is bounded by live backings, those
-/// whose leases are still in flight, and those whose charge is quarantined, not by the number
-/// of connections ever prepared.
+/// has lost its last holder in this process, whose drop unmaps it: its leases returned and its
+/// handles dropped. Admission and endpoint exit prune dead entries, so the registry is bounded
+/// by live backings, those whose leases are still in flight, and those whose charge is
+/// quarantined, not by the number of connections ever prepared.
 #[derive(Default)]
 struct BackingRegistry {
     entries: Mutex<Vec<Weak<Retained>>>,
@@ -341,6 +342,9 @@ impl RingTransport {
     /// `released_backings` counts backings whose last holder has dropped, each of which
     /// returned `mapping_bytes_per_direction` bytes. Leases return on other threads while the
     /// pass runs, so the two counts are independent samples, not one atomic snapshot.
+    ///
+    /// The pass also returns the charge of each quarantined connection whose peer has let go,
+    /// which [`Self::accounting`] then reads; that method makes no pass of its own.
     pub fn return_snapshot(&self) -> ReturnSnapshot {
         let mut outstanding = 0u64;
         let mut live = 0u64;
@@ -608,12 +612,15 @@ impl RingTransport {
                         Ok(transfer)
                     }
                 });
-                // Taken while a failure still refunds every charge: without them a peer's release
-                // could not be read once the endpoint has exited.
+                // Every descriptor the endpoint needs is taken before any reaches the peer, so a
+                // connection refused for want of one refunds every charge with the drops.
                 let (Ok((descriptor, descriptors)), Some(doorbells)) =
                     (transfer, data_doorbells(&rings))
                 else {
-                    // No descriptor reached a peer, so every charge refunds with the drops.
+                    let _ = initialized_tx.send(Err(RingUnavailable));
+                    return;
+                };
+                let Ok(wakes) = register_wakes(runtime.handle(), &rings, &doorbells) else {
                     let _ = initialized_tx.send(Err(RingUnavailable));
                     return;
                 };
@@ -623,6 +630,7 @@ impl RingTransport {
                 let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     runtime.block_on(run_endpoint(
                         &rings,
+                        wakes,
                         queue,
                         queue_frames,
                         inbound,
@@ -654,14 +662,15 @@ impl RingTransport {
                     backing_registry.quarantine(&rings, doorbells, Arc::clone(&backing_admission));
                 }
                 drop(rings);
-                // A released backing with no lease in flight unmaps here; one still leased is
-                // pruned by a later admission or snapshot.
-                backing_registry.prune(|_| {});
                 if quarantined && backing_admission.quarantine().is_err() {
                     // Quarantine accounting failed: the charge stays counted rather than falling
                     // through to a refund of storage nobody proved released.
                     backing_admission.retain_uncertain();
                 }
+                // A released backing with no lease in flight has unmapped; one still leased is
+                // pruned by a later admission or snapshot. A peer that let go since the grace ended
+                // gives its charge back here.
+                backing_registry.prune(|_| {});
                 // The backing charge refunds when the last lease returns and this clone drops;
                 // the worker charge refunds with the thread.
                 drop(backing_admission);
@@ -727,7 +736,7 @@ pub(crate) fn worker_descriptor(
 /// backing charge is treated as retained by the peer.
 const PEER_RELEASE_GRACE: Duration = Duration::from_secs(2);
 
-/// A stream doorbell reads end-of-file only after its peer end is closed, which is how a peer that exited or dropped its attachment appears to the host.
+/// Whether the peer releases both rings within `grace`.
 fn await_peer_release(doorbells: &[UnixStream; 2], grace: Duration) -> bool {
     let deadline = StdInstant::now() + grace;
     loop {
@@ -741,9 +750,12 @@ fn await_peer_release(doorbells: &[UnixStream; 2], grace: Duration) -> bool {
     }
 }
 
-/// Duplicates of the host's ends of both data doorbells, which the rings create non-blocking.
+/// Duplicates of the host's ends of both data doorbells, set non-blocking for `doorbell_at_eof`.
 fn data_doorbells(rings: &DuplexRing) -> Option<[UnixStream; 2]> {
-    let end = |ring: &Ring| ring.duplicate_data_ready().ok().map(UnixStream::from);
+    let end = |ring: &Ring| {
+        let end = UnixStream::from(ring.duplicate_data_ready().ok()?);
+        end.set_nonblocking(true).ok().map(|()| end)
+    };
     Some([end(&rings.first)?, end(&rings.second)?])
 }
 
@@ -753,12 +765,14 @@ fn peer_released(doorbells: &[UnixStream; 2]) -> bool {
     doorbells.iter().all(doorbell_at_eof)
 }
 
+/// A stream doorbell reads end-of-file only after its peer end is closed, which is how a peer that
+/// exited or dropped its attachment appears to the host.
 fn doorbell_at_eof(mut doorbell: &UnixStream) -> bool {
     use std::io::{ErrorKind, Read};
     // The ring is already retired, so consuming pending wake tokens here has no reader to
     // starve. A peer that exited with a token unread surfaces as `ECONNRESET` once, then EOF.
-    let mut buffer = [0u8; 64];
-    for _ in 0..1024 {
+    let mut buffer = [0u8; 4096];
+    for _ in 0..16 {
         match doorbell.read(&mut buffer) {
             Ok(0) => return true,
             Ok(_) => {}
@@ -814,9 +828,25 @@ impl ShmReceiver {
     }
 }
 
+/// Registers what an endpoint parks on: the readiness of the peer's publications, on the end that
+/// later reads its release, and the capacity of the outbound direction. Descriptor acknowledgements
+/// and payload returns from the peer ring the second, so a blocked ticket waits there instead of
+/// parking the owner inside an uninterruptible reserve.
+fn register_wakes<'a>(
+    runtime: &tokio::runtime::Handle,
+    rings: &DuplexRing,
+    doorbells: &'a [UnixStream; 2],
+) -> io::Result<(AsyncFd<BorrowedFd<'a>>, AsyncFd<OwnedFd>)> {
+    let _context = runtime.enter();
+    let capacity = rings.first.duplicate_capacity_ready();
+    let capacity = AsyncFd::new(capacity.map_err(io::Error::other)?)?;
+    Ok((AsyncFd::new(doorbells[1].as_fd())?, capacity))
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn run_endpoint(
     rings: &DuplexRing,
+    (readiness, capacity): (AsyncFd<BorrowedFd<'_>>, AsyncFd<OwnedFd>),
     mut queue: SenderQueue,
     queue_capacity: usize,
     inbound: Inbound,
@@ -830,37 +860,6 @@ async fn run_endpoint(
     let discard = queue.discard.clone();
     let finish = queue.finish.clone();
     let mut inbound = Some(inbound);
-    let async_fd = |fd: OwnedFd| {
-        tokio::io::unix::AsyncFd::new(fd)
-            .map_err(|_| shm_transport::backend::ring::RingError::ObjectSetupFailed)
-    };
-    let readiness = match rings.second.duplicate_data_ready().and_then(async_fd) {
-        Ok(readiness) => readiness,
-        Err(_) => {
-            fail(
-                &mut inbound,
-                &mut queue,
-                &root,
-                ReadClose::Corrupt("shared-memory readiness setup failed"),
-            );
-            return;
-        }
-    };
-    // Capacity readiness of the outbound direction: descriptor acknowledgements and payload
-    // returns from the peer ring it, so a blocked ticket waits here instead of parking the
-    // owner inside an uninterruptible reserve.
-    let capacity = match rings.first.duplicate_capacity_ready().and_then(async_fd) {
-        Ok(capacity) => capacity,
-        Err(_) => {
-            fail(
-                &mut inbound,
-                &mut queue,
-                &root,
-                ReadClose::Corrupt("shared-memory readiness setup failed"),
-            );
-            return;
-        }
-    };
     let mut publisher = Publisher::new(&rings.first, queue_capacity, frame_deadline, observers);
     // One descriptor depth of receives after `read_cancel` covers every frame committed before it.
     let post_cancel_depth =
@@ -3491,8 +3490,10 @@ mod tests {
             terminal: events.clone().try_reserve_owned().unwrap(),
             sender: events,
         };
+        let doorbells = data_doorbells(&rings).unwrap();
         let endpoint = run_endpoint(
             &rings,
+            register_wakes(&tokio::runtime::Handle::current(), &rings, &doorbells).unwrap(),
             queue,
             8,
             inbound,
@@ -4355,23 +4356,30 @@ mod tests {
         );
     }
 
-    /// Rejects a host that returns every charge when one peer lets go, and one that stops at the
-    /// first quarantined connection.
+    /// Rejects a host that returns every charge when one peer lets go, one that returns another's,
+    /// and one that stops at the first quarantined connection.
     #[tokio::test]
     async fn five_quarantined_charges_return_with_their_own_peers() {
         let transport = RingTransport::for_ring_profile(process_limits(5).expect("five fit"));
         let mut peers = Vec::new();
+        let mut held = Vec::new();
         for _ in 0..5 {
-            peers.push(retired_beside_its_peer(&transport).await.0);
+            let (peer, frame) = retired_beside_its_peer(&transport).await;
+            peers.push(peer);
+            held.push(frame);
         }
         wait_until(|| transport.accounting().unwrap().active == ResourceCharges::ZERO);
         assert_eq!(status_counts(&transport), (0, 5, 0));
-        // The second and the fourth stay, so peers let go ahead of, between and behind them.
+        // The second and the fourth stay, so peers let go ahead of, between and behind them. The
+        // host keeps a frame of those two alone, so a charge of theirs that returns stays active.
         for index in [4, 2, 0] {
+            drop(held.remove(index));
             drop(peers.remove(index));
         }
         assert_eq!(status_counts(&transport), (0, 2, 6));
         drop(peers);
+        assert_eq!(status_counts(&transport), (2, 0, 8));
+        drop(held);
         assert_eq!(status_counts(&transport), (0, 0, 10));
 
         let prepare = || transport.prepare(ByteBudget::new(1 << 20), 8, Duration::from_secs(1));
@@ -5397,6 +5405,81 @@ mod tests {
         );
     }
 
+    /// The variable that makes [`prepare_under_each_descriptor_limit`] act.
+    const SHORTAGE_CHILD: &str = "EIDNARA_TEST_DESCRIPTOR_SHORTAGE_CHILD";
+
+    /// The child process of the test below, since the descriptor limit is the whole process's.
+    /// From a limit that leaves no descriptor to one that leaves enough, each `prepare` is
+    /// refused with every charge refunded, until one gives a connection whose endpoint publishes a
+    /// frame while the limit still stands.
+    #[test]
+    #[ignore = "the child process of a_connection_is_given_only_with_every_descriptor_its_endpoint_needs"]
+    fn prepare_under_each_descriptor_limit() {
+        use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+        if std::env::var_os(SHORTAGE_CHILD).is_none() {
+            return;
+        }
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let unlimited = getrlimit(Resource::Nofile);
+        let open = std::fs::File::open("/dev/null").unwrap();
+        let lowest_free = u64::try_from(std::os::fd::AsRawFd::as_raw_fd(&open)).unwrap();
+        drop(open);
+        let transport = RingTransport::for_ring_profile(per_connection_limits());
+        let (publishing, published) = std::sync::mpsc::channel();
+        transport.set_publish_hook(Arc::new(move |_, _| {
+            let _ = publishing.send(());
+        }));
+        for spare in 0..64 {
+            let limit = Rlimit {
+                current: Some(lowest_free + spare),
+                ..unlimited
+            };
+            setrlimit(Resource::Nofile, limit).unwrap();
+            let prepared = transport.prepare(ByteBudget::new(1 << 20), 4, Duration::from_secs(1));
+            let served = prepared.as_ref().map(|given| {
+                let frame = frame(FrameType::Response, 7, 1, b"served");
+                runtime.block_on(given.sender.send(frame)).is_ok()
+                    && published.recv_timeout(Duration::from_secs(5)).is_ok()
+            });
+            setrlimit(Resource::Nofile, unlimited).unwrap();
+            let Ok(served) = served else {
+                wait_until(|| transport.accounting().unwrap().active == ResourceCharges::ZERO);
+                let (active, quarantined, _) = status_counts(&transport);
+                assert_eq!((active, quarantined), (0, 0), "refused with {spare} spare");
+                continue;
+            };
+            assert!(spare > 0, "the limit refuses no descriptor");
+            assert!(served, "given with {spare} spare, and nobody serves it");
+            return;
+        }
+        panic!("64 spare descriptors give no connection");
+    }
+
+    /// Rejects an endpoint that takes one of its own descriptors once the peer's are handed out:
+    /// short of descriptors, its peer is given a connection that nobody serves.
+    #[test]
+    fn a_connection_is_given_only_with_every_descriptor_its_endpoint_needs() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "ring_transport::tests::prepare_under_each_descriptor_limit",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env(SHORTAGE_CHILD, "1")
+            .output()
+            .unwrap();
+        let told = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && told.contains("1 passed"),
+            "{told}{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
     /// A failure after the endpoint duplicated its descriptors and before they reach a peer
     /// refunds every charge: the accounting returns to its prior value and the next connection
     /// admits under limits sized for one.
@@ -5542,6 +5625,7 @@ mod tests {
             "generation ends are counted separately"
         );
         assert_eq!(transport.diagnostics()["returns"]["outstanding"], 0);
+        assert_eq!(transport.diagnostics()["returns"]["released_backings"], 0);
         root.cancel();
         drop(sender);
         drop(peer);
