@@ -5081,10 +5081,11 @@ impl HandlerCore {
         // A route can close right after its last transform, before that
         // transform's detached checkpoint has run. Only deletion retires the
         // memo; a closed session's admitted text still awaits a later harness.
+        // The deletion has committed by then, so it goes on past the memo's poison.
         if trigger == "session_delete" {
             self.capture_memo
                 .lock()
-                .expect("capture memo mutex")
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .remove_session(session);
         }
         self.prompt_surface_epochs
@@ -7462,7 +7463,7 @@ impl HandlerCore {
                 let capture_gate = core
                     .capture_commit_gate
                     .lock()
-                    .expect("capture publication mutex");
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
                 // A failure recorder task reads its memo entry under the same gate. The fence holds the gate, retires the session's entry before the delete changes either store, and on every way out of this block retires it again and then releases the gate, so a task handed off before the delete or while it holds the gate has nothing to write, also when the delete ends partway.
                 let mut fence = memory_capture::DeleteFence::raise(
                     capture_gate,
@@ -7492,20 +7493,22 @@ impl HandlerCore {
                     })?;
                 // The gate keeps the id, so a `memory.capture` request that waits behind this delete, or comes after it, stores nothing.
                 fence.session_deleted();
-                core.capture_memo
-                    .lock()
-                    .expect("capture memo mutex")
-                    .remove_session(&session_id);
+                // No panic may stand between the store's delete and the two advances below: it would leave the gate to later holders, and one queued ahead of this delete would write for the deleted session. So the memos are taken past their poison. Their other users still report it, but for the release of a pin or a lease and this delete's purge.
                 // The statements a reading named for the session's messages
                 // are released with them; an answer that arrives later finds
                 // its source gone from the queue and is dropped.
                 core.native_capture
                     .lock()
-                    .expect("native capture leases mutex")
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .forget_session_readings(&session_id);
-                // The second advance fences a pass observed while this delete held the gate.
+                // Behind the wait above, so a checkpoint admitted during it is retired too.
+                core.capture_memo
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .remove_session(&session_id);
+                // The second advance fences a pass observed ahead of it, while this delete held the gate.
                 core.named_files.delete_session(&session_id);
-                // A source capture handed off before this delete rechecks its ticket under the same gate and publishes nothing.
+                // A source capture handed off before this delete rechecks its ticket under the same gate and publishes nothing. The advance stands behind the waits above, so a pass that took its ticket during one is fenced too.
                 // A lineage lookup compares the epoch as well: the advance stays behind the store's delete and ahead of the purge below.
                 core.source_capture.invalidate_sessions();
                 deleted
@@ -27454,6 +27457,304 @@ mod tests {
         assert_eq!(pending(), 1);
     }
 
+    /// Leaves `lock` as a holder that panics under it leaves it.
+    fn poison<T: Send + 'static>(lock: &Arc<Mutex<T>>) {
+        let taken = Arc::clone(lock);
+        let holder = std::thread::spawn(move || {
+            let _held = taken.lock();
+            panic!("a holder of the lock panics in this test");
+        });
+        assert!(holder.join().is_err());
+        assert!(lock.is_poisoned());
+    }
+
+    /// The route and the session of [`poison_the_gate_behind_a_deletion`].
+    const DELETED_AHEAD: (u16, &str) = (97, "deleted-ahead");
+
+    /// The answer to a `memory.capture` of one message of `session`, asked on `route`.
+    async fn capture_answer(handler: &Handler, route: u16, session: &str) -> Value {
+        let request = json!({"method":"memory.capture","session_id":session,"messages":[
+            {"id":"u1","role":"user","text":"Use port 4321 for staging."}]});
+        tool_body(
+            handler
+                .handle_memory_capture(test_route(route), &request)
+                .await,
+        )
+    }
+
+    /// Deletes a session of `project` on a route of its own and then poisons the gate, as a holder that panics
+    /// behind that deletion leaves it.
+    async fn poison_the_gate_behind_a_deletion(handler: &Handler, project: &Path) {
+        let (route, session) = DELETED_AHEAD;
+        let binding = SessionBinding {
+            session: session.to_owned(),
+            ..capture_binding(project, "pi")
+        };
+        handler.bind_route(test_route(route), binding);
+        let request = json!({"method":"session.delete","session_id":session});
+        let deleted = handler
+            .core
+            .handle_session_delete_value(test_route(route), &request)
+            .await;
+        assert_eq!(tool_body(deleted)["ok"], json!(true));
+        poison(&handler.capture_commit_gate);
+    }
+
+    /// Holds that the gate still has the id of the session deleted ahead of its poison: a capture of that session
+    /// is accepted with no job. Where a holder behind the poison empties the gate's ids as it takes the gate, the
+    /// capture gets a job.
+    async fn assert_the_gate_kept_the_deleted_session(handler: &Handler) {
+        let (route, session) = DELETED_AHEAD;
+        assert_eq!(
+            capture_answer(handler, route, session).await,
+            json!({"state":"accepted","jobs":[]})
+        );
+    }
+
+    /// Whether a holder has the capture commit gate now. A poisoned gate that nobody holds is free.
+    fn gate_is_held(handler: &Handler) -> bool {
+        matches!(
+            handler.capture_commit_gate.try_lock(),
+            Err(std::sync::TryLockError::WouldBlock)
+        )
+    }
+
+    async fn until_the_gate_is_held(handler: &Handler) {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+        while !gate_is_held(handler) {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "nobody holds the gate"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
+    /// Another writer of the memory store's file, which holds up the daemon's writes until it rolls back.
+    fn hold_store_writer(data: &Path) -> rusqlite::Connection {
+        let store = sqlite_store_path(data.join("data").to_str().unwrap(), DEFAULT_MODULE_ID);
+        let writer = rusqlite::Connection::open(store).unwrap();
+        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+        writer
+    }
+
+    /// Another holder of `lock`, on a thread of its own. The call that is returned ends it.
+    fn hold<T: Send + 'static>(lock: &Arc<Mutex<T>>) -> impl FnOnce() + use<T> {
+        let taken = Arc::clone(lock);
+        let (held, holding) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let holder = std::thread::spawn(move || {
+            let _held = taken.lock().unwrap();
+            held.send(()).unwrap();
+            let _ = released.recv();
+        });
+        holding.recv().unwrap();
+        move || {
+            drop(release);
+            holder.join().unwrap();
+        }
+    }
+
+    /// Runs `beside` while a deletion of `session`, whose rows are gone, waits for the native capture memo that
+    /// another holder has, and `behind` once the deletion has left the gate, ahead of its purge of the session's
+    /// caches. Then the deletion answers `ok`.
+    async fn around_a_delete_at_the_native_memo<T>(
+        handler: &Handler,
+        (route, project, session): (u16, &Path, &str),
+        beside: impl std::future::Future<Output = T>,
+        behind: impl AsyncFnOnce(T),
+    ) {
+        let store = handler.store().unwrap();
+        let key = capture_key(project);
+        let source = memory_store::memory_capture::CaptureSource {
+            project: &key,
+            harness: "pi",
+            session_id: session,
+            message_id: "a row of the session",
+            role: "user",
+            text: "Use port 4321 for staging.",
+        };
+        store.enqueue_memory_capture(source, now_ms()).unwrap();
+        let pending = || store.memory_capture_status(&key).unwrap().pending;
+        assert_eq!(pending(), 1);
+        let release_leases = hold(&handler.native_capture);
+        let core = Arc::clone(&handler.core);
+        let request = json!({"method":"session.delete","session_id":session});
+        let deletion = tokio::spawn(async move {
+            core.handle_session_delete_value(test_route(route), &request)
+                .await
+        });
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+        while pending() > 0 {
+            assert!(tokio::time::Instant::now() < deadline, "the store deletes");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        // From the store's commit to the memo the deletion does no more than memory writes.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let seen = beside.await;
+        assert!(gate_is_held(handler) && !deletion.is_finished());
+        let release_purge = hold(&handler.wrapup_sessions);
+        release_leases();
+        behind(seen).await;
+        assert!(!deletion.is_finished(), "the purge is still to come");
+        release_purge();
+        assert_eq!(tool_body(deletion.await.unwrap())["ok"], json!(true));
+    }
+
+    /// A checkpoint and a claim that meet a poisoned memo end as failures of their own: each releases its pin or its
+    /// lease while it unwinds. Where that release panics too, the process ends here.
+    #[tokio::test]
+    async fn a_holder_that_meets_a_poisoned_memo_ends_alone() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        let binding = capture_binding(&project, "pi");
+        handler.bind_route(test_route(7), binding.clone());
+        let key = capture_key(&project);
+        let capture = json!({"method":"memory.capture","session_id":"ses","messages":[
+            {"id":"u1","role":"user","text":"Use port 4321 for staging."}]});
+        handler.handle_memory_capture(test_route(7), &capture).await;
+        let jobs = store.pending_memory_captures(&key, "pi", now_ms()).unwrap();
+        let plan = json!({"version":3,"model":"custom-native/model","existing":[],"memories":[]});
+        store
+            .prepare_memory_capture(jobs[0].row(), &plan.to_string())
+            .unwrap();
+        let next = json!({"method":"memory.capture.next","session_id":"ses","model":"custom-native/model"});
+        // The claim holds its lease, and the memo is poisoned while another writer holds up its write.
+        let writer = hold_store_writer(dir.path());
+        let (claimed, ()) = tokio::join!(
+            handler.handle_native_capture_next(test_route(7), &next),
+            async {
+                until_the_gate_is_held(&handler).await;
+                poison(&handler.native_capture);
+                writer.execute_batch("ROLLBACK").unwrap();
+            }
+        );
+        assert!(
+            handler.capture_commit_gate.is_poisoned(),
+            "the claim met the memo under the gate: {claimed:?}"
+        );
+        let reserved = handler
+            .native_capture
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .reserved_for_test();
+        assert_eq!(reserved, 0, "the claim released its lease");
+
+        let messages = [capture_ingress(
+            "m1",
+            "assistant",
+            "Production listens on 8080.",
+            1,
+        )];
+        let checkpoint = handler
+            .capture_checkpoint(
+                Arc::clone(&store),
+                &binding,
+                &capture_transform_request(&messages),
+                1,
+                &metered_decode::unbounded_reserve(),
+            )
+            .expect("an unseen fragment needs the store");
+        poison(&handler.capture_memo);
+        assert_eq!(checkpoint.run().await, 0);
+        let memo = handler
+            .capture_memo
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        assert_eq!(memo.outstanding(&key), 0, "the checkpoint released its pin");
+    }
+
+    /// Behind a holder's panic that poisons the gate alone, a capture, a frozen plan's publication, a
+    /// checkpoint and a deletion do their work, and the gate still knows the session deleted ahead of it.
+    /// Where one of them panics at the gate instead, its answer or the queue's count differs. The
+    /// publication and the checkpoint hold the gate while another writer holds up their write. Once each
+    /// of the four has held the gate it knows both deleted sessions: where one of them empties the gate's
+    /// ids as it takes the gate, or the deletion behind the panic leaves none, a last capture gets a job.
+    /// The gate's poison lifts no fence: a checkpoint admitted ahead of the first deletion stores nothing.
+    #[tokio::test]
+    async fn a_panic_under_the_capture_commit_gate_ends_no_later_holder() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        let pi = |session: &str| SessionBinding {
+            session: session.to_owned(),
+            ..capture_binding(&project, "pi")
+        };
+        handler.bind_route(test_route(7), pi("ses"));
+        handler.bind_route(test_route(8), pi("another"));
+        let delete = |route: u16, session: &str| {
+            let request = json!({"method":"session.delete","session_id":session});
+            let core = Arc::clone(&handler.core);
+            async move {
+                tool_body(
+                    core.handle_session_delete_value(test_route(route), &request)
+                        .await,
+                )
+            }
+        };
+        let key = capture_key(&project);
+        let pending = || store.memory_capture_status(&key).unwrap().pending;
+        let checkpoint_of = |session: &str, id: &str, text: &str| {
+            handler
+                .capture_checkpoint(
+                    Arc::clone(&store),
+                    &pi(session),
+                    &capture_transform_request(&[capture_ingress(id, "assistant", text, 1)]),
+                    1,
+                    &metered_decode::unbounded_reserve(),
+                )
+                .expect("an unseen fragment needs the store")
+        };
+
+        let stale = checkpoint_of("ses", "m0", "Staging listens on 4321.");
+        assert_eq!(delete(7, "ses").await["ok"], json!(true));
+        poison(&handler.capture_commit_gate);
+
+        assert_eq!(stale.run().await, 0);
+        assert_eq!(
+            capture_answer(&handler, 7, "ses").await,
+            json!({"state":"accepted","jobs":[]})
+        );
+        assert_eq!(pending(), 0);
+        let taken = capture_answer(&handler, 8, "another").await;
+        assert_eq!(taken["state"], "accepted", "{taken}");
+        assert_eq!(pending(), 1);
+
+        let jobs = store.pending_memory_captures(&key, "pi", now_ms()).unwrap();
+        let plan = json!({"version":3,"model":"custom-native/model","existing":[],"memories":[]});
+        store
+            .prepare_memory_capture(jobs[0].row(), &plan.to_string())
+            .unwrap();
+        let held_up = || {
+            let writer = hold_store_writer(dir.path());
+            let handler = &handler;
+            async move {
+                until_the_gate_is_held(handler).await;
+                writer.execute_batch("ROLLBACK").unwrap();
+            }
+        };
+        let next = json!({"method":"memory.capture.next","session_id":"another","model":"custom-native/model"});
+        let (drained, ()) = tokio::join!(
+            handler.handle_native_capture_next(test_route(8), &next),
+            held_up()
+        );
+        assert_eq!(pending(), 0, "{drained:?}");
+
+        let checkpoint = checkpoint_of("another", "m1", "Production listens on 8080.");
+        assert_eq!(tokio::join!(checkpoint.run(), held_up()).0, 1);
+        assert_eq!(pending(), 1);
+
+        assert_eq!(delete(8, "another").await["ok"], json!(true));
+        assert_eq!(pending(), 0);
+
+        for (route, session) in [(7, "ses"), (8, "another")] {
+            let refused = capture_answer(&handler, route, session).await;
+            assert_eq!(refused, json!({"state":"accepted","jobs":[]}), "{session}");
+        }
+        assert_eq!(pending(), 0);
+    }
+
     #[tokio::test]
     async fn a_capture_request_that_waits_behind_a_deletion_stores_nothing() {
         let state = Arc::new(ProducerState::default());
@@ -27478,14 +27779,7 @@ mod tests {
             )
             .await
         });
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
-        while handler.capture_commit_gate.try_lock().is_ok() {
-            assert!(
-                tokio::time::Instant::now() < deadline,
-                "the deletion takes the gate"
-            );
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
+        until_the_gate_is_held(&handler).await;
         let core = Arc::clone(&handler.core);
         let request = tokio::spawn(async move {
             core.handle_memory_capture(
@@ -27520,12 +27814,7 @@ mod tests {
             handler_with_store(Arc::clone(&state), default_test_config());
         handler.bind_route(test_route(7), capture_binding(&project, "opencode"));
         // Another writer of the store's file holds the request at its first write.
-        let writer = rusqlite::Connection::open(sqlite_store_path(
-            dir.path().join("data").to_str().unwrap(),
-            DEFAULT_MODULE_ID,
-        ))
-        .unwrap();
-        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let writer = hold_store_writer(dir.path());
         let core = Arc::clone(&handler.core);
         let request = tokio::spawn(async move {
             core.handle_memory_capture(
@@ -27536,18 +27825,10 @@ mod tests {
             )
             .await
         });
-        let held = || handler.capture_commit_gate.try_lock().is_err();
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
-        while !held() {
-            assert!(
-                tokio::time::Instant::now() < deadline,
-                "the request takes the gate"
-            );
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
+        until_the_gate_is_held(&handler).await;
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert!(
-            held() && !request.is_finished(),
+            gate_is_held(&handler) && !request.is_finished(),
             "the request keeps the gate while its write waits"
         );
         let core = Arc::clone(&handler.core);
