@@ -5358,9 +5358,7 @@ async fn the_component_reports_an_owner_that_did_not_drain() {
 /// `stopped`, while the slice still holds the kernel store.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_host_reads_stopped_only_once_a_slice_held_past_its_drain_grace_has_ended() {
-    use host_runtime::{
-        Client, LifecycleState, RouteIdentity, RouteTarget, TargetKind, runtime_dir_path,
-    };
+    use host_runtime::{Client, LifecycleState, RouteTarget, TargetKind, runtime_dir_path};
     let data = tempfile::tempdir().unwrap();
     let home = data.path().canonicalize().unwrap();
     let kernel_root = home.join("eidnara").join("context");
@@ -5393,16 +5391,7 @@ async fn a_host_reads_stopped_only_once_a_slice_held_past_its_drain_grace_has_en
         module_id: "context".to_owned(),
         kind: TargetKind::ToolProvider,
     };
-    let route = RouteIdentity {
-        project_root: project,
-        harness: "test".to_owned(),
-        session: "held-slice".to_owned(),
-        consumer_module_id: None,
-        consumer_launch_nonce: None,
-        consumer_capabilities: Vec::new(),
-        admission_facts: None,
-        credential_fingerprints: Default::default(),
-    };
+    let route = daemon::kernel_route_fixtures::route_identity(&project, "test", "held-slice");
     let _route = client.open_route(target, route).await.unwrap();
     let maintenance = watchdog(async {
         loop {

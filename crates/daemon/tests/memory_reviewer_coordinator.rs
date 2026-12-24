@@ -37,7 +37,7 @@ use memory_store::{LeaseAcquireOutcome, MemoryStore};
 use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
-use support::in_process_host::{lifecycle_state, start_host};
+use support::in_process_host::{lifecycle_state, start_host, watchdog};
 use support::memory_reviewer_corpus::{
     Action, CASES, Case, Origin, Relation, Source, cited_range, score,
 };
@@ -3029,7 +3029,7 @@ async fn a_run_cancelled_during_a_read_batch_returns_without_waiting_on_its_side
         (false, LifecycleState::Stopping),
         "the host ended, and its state, while the side renewal still ran"
     );
-    host.await.unwrap().expect("the host stops");
+    watchdog(host).await.unwrap().expect("the host stops");
     assert_eq!(lifecycle_state(&root), LifecycleState::Stopped);
 }
 
