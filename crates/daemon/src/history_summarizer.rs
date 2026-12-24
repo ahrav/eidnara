@@ -206,6 +206,7 @@ pub enum HistorySummarizerStateError {
         bytes: usize,
         limit: usize,
     },
+    /// A write found no session row: a delete removed it, or no pass has committed one.
     #[error("history_summarizer state has no session row to stand on")]
     SessionRowMissing,
     #[error("store: {0}")]
