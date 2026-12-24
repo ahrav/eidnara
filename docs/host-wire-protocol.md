@@ -949,6 +949,36 @@ answer comes, on `store_failed`, where a refusal names a fragment in `accepted`,
 and where the daemon accepted an earlier request of the line, the daemon can hold
 all or part of it.
 
+An agent writes the prompts of a subagent's session, and OpenCode stores them
+under the role `user`. So the OpenCode plugin offers the messages of a session only
+once OpenCode has named it as the user's own: by a session record that holds this
+session's `id` and no `parentID`, and that is whole, with `projectID`, `directory`,
+`title`, `time.created` and `time.updated`. The record is the answer to the plugin's
+read of the session, or the `info` of `session.created` or of `session.updated`,
+which OpenCode sends behind every prompt and command it has stored. A `parentID`
+that is a nonempty string names a subagent's session, which offers nothing, for good.
+Any other record names nothing, and an event that names one session and carries
+the record of another names neither. Neither does the answer to a read that a deletion of
+the session overtook, nor an event behind a deletion the plugin still remembers, one
+of the last 1,000.
+
+A prompt of a session that is not named waits in the plugin for the name, ten seconds
+from its submit at most, and each offer of a session waits behind the one before it.
+Once the session is named as the user's own, what waits is offered in the order it was
+typed; once a parent is named, it is dropped. A prompt that has waited its time stays
+in OpenCode's store alone. A checkpoint, at the end of a turn or at a compaction,
+waits for the name as long, and then for the offers of its session that still run; no
+offer waits for a checkpoint. It offers nothing without a name. The first one of the
+named session offers what the store holds, in order, under its own ids, as far as it
+is at most 48 hours old when the checkpoint reads it. A checkpoint stops ahead of a
+message that still waits in the plugin, whose own offer follows. A prompt that stayed
+in the store alone, also by a restart, can so be offered behind a later one. A message
+that is older than the session's own `time.created` is not offered from the store: a
+fork holds such copies, and a copy of an agent's prompt bears no mark. A clock that is
+set back after the session was created dates an answer so too, and a prompt that was
+refused at its submit. The line of a subtask command, above, asks for no name, since
+an agent submits no command; it waits only for what was typed ahead of it.
+
 `accepted` with `jobs` acknowledges source text that is queued, redacted and durable, or was before, not
 a saved memory. Exact replay is idempotent. `disabled` writes nothing. An `accepted` whose `jobs` is empty answers a request of a deleted session, also when the request reached the daemon before the deletion ended: nothing is stored, and nothing is to be offered again. The daemon keeps the ids of the last 4,096 deleted sessions and forgets them when it stops, so a session that comes back under its old id, as by an import, is captured again after the daemon restarts or behind 4,096 later deletions. A deletion that fails adds no id, and the session is captured as before; one that fails in the memory store has already retired the session's sources in the Kernel. `memory.capture` alone asks for these ids; what a transform stores of a session does not.
 `queue_full`, `project_mismatch`, and `store_failed` include `accepted`, the
