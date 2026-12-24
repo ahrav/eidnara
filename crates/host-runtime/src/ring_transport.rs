@@ -703,16 +703,46 @@ const PEER_RELEASE_GRACE: Duration = Duration::from_secs(2);
 /// A stream doorbell reads end-of-file only after its peer end is closed, which is how a peer that exited or dropped its attachment appears to the host.
 fn peer_released_ring(rings: &DuplexRing, grace: Duration) -> bool {
     // A lease the peer keeps from the host-to-peer pool holds that pool's doorbell end open, so
-    // both directions must read end-of-file before the backing counts as released.
+    // both directions must read end-of-file before the backing counts as released. End-of-file
+    // stays, so the two are waited for in turn under the one deadline.
     let deadline = StdInstant::now() + grace;
+    [&rings.first, &rings.second]
+        .into_iter()
+        .all(|ring| doorbell_reaches_eof(ring, deadline))
+}
+
+/// How long a retiring endpoint waits between two looks at a doorbell it cannot watch.
+const UNWATCHED_DOORBELL_LOOK: Duration = Duration::from_millis(10);
+
+/// Whether `ring`'s doorbell reads end-of-file by `deadline`. Between two looks the thread parks
+/// until the doorbell is readable, which the peer's close makes it at once and for good, so a
+/// release is seen when it happens. A queued token wakes the thread as well, and the next look
+/// consumes it.
+fn doorbell_reaches_eof(ring: &Ring, deadline: StdInstant) -> bool {
     loop {
-        if doorbell_at_eof(&rings.first) && doorbell_at_eof(&rings.second) {
+        if doorbell_at_eof(ring) {
             return true;
         }
-        if StdInstant::now() >= deadline {
+        let left = deadline.saturating_duration_since(StdInstant::now());
+        if left.is_zero() {
             return false;
         }
-        std::thread::sleep(Duration::from_millis(10));
+        let watched = ring.duplicate_data_ready().ok().and_then(|doorbell| {
+            let timeout = rustix::event::Timespec {
+                tv_sec: left.as_secs().try_into().unwrap_or(i64::MAX),
+                tv_nsec: left.subsec_nanos().into(),
+            };
+            let mut fds = [rustix::event::PollFd::new(
+                &doorbell,
+                rustix::event::PollFlags::IN,
+            )];
+            rustix::event::poll(&mut fds, Some(&timeout)).ok()
+        });
+        // A doorbell that gives no duplicate, as under a descriptor shortage, or whose wait
+        // failed or was interrupted is looked at again after a pause.
+        if watched.is_none() {
+            std::thread::sleep(left.min(UNWATCHED_DOORBELL_LOOK));
+        }
     }
 }
 
@@ -4291,6 +4321,33 @@ mod tests {
         // end as `ECONNRESET` on the first read and end-of-file on the next.
         drop(peer);
         assert!(doorbell_at_eof(&rings.first));
+    }
+
+    /// A peer that lets go of both rings while the host waits for its release is seen when it does. Over
+    /// 21 rounds the peer's ends close 1 to 9 ms into the wait, and the median time from the close to the
+    /// answer stays under 2 ms. A wait that looks at the doorbells every 10 ms, which this wait replaced,
+    /// answers 9 to 1 ms behind those closes, a median of 5 ms, and fails.
+    #[test]
+    fn a_peer_that_releases_inside_the_grace_is_seen_when_it_does() {
+        let mut behind: Vec<Duration> = (0..21_u64)
+            .map(|round| {
+                let rings = DuplexRing::create(&ring_profile()).unwrap();
+                let ends = (
+                    rings.first.attachment().unwrap(),
+                    rings.second.attachment().unwrap(),
+                );
+                let peer = std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_micros(1_000 + round * 400));
+                    drop(ends);
+                    StdInstant::now()
+                });
+                assert!(peer_released_ring(&rings, Duration::from_secs(2)));
+                let seen = StdInstant::now();
+                seen.saturating_duration_since(peer.join().unwrap())
+            })
+            .collect();
+        behind.sort();
+        assert!(behind[10] < Duration::from_millis(2), "{behind:?}");
     }
 
     #[tokio::test]
