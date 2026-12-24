@@ -180,6 +180,12 @@ fn a_removal_keeps_a_database_and_a_directory_named_like_its_temporary_lease_fil
     for file in &small {
         std::fs::write(file, b"").expect("an empty file");
     }
+    // A creation writes twenty zeros, so a file of the whole form that holds anything else is of someone else.
+    let notes = [("Note42", "0042"), ("Zero21", "000000000000000000000")]
+        .map(|(end, bytes)| (scratch.path().join(format!("{prefix}{end}")), bytes));
+    for (note, bytes) in &notes {
+        std::fs::write(note, bytes).expect("a small file");
+    }
     let link = scratch.path().join(format!("{prefix}Lnk4y7"));
     std::os::unix::fs::symlink("elsewhere", &link).expect("a link");
     let bytes = others
@@ -189,6 +195,9 @@ fn a_removal_keeps_a_database_and_a_directory_named_like_its_temporary_lease_fil
     delete_sqlite_family(&descriptor(&database)).expect("the family is removed");
     assert!(!own.exists() && directory.is_dir() && link.is_symlink());
     assert!(small.iter().all(|file| file.exists()), "{small:?}");
+    for (note, bytes) in &notes {
+        assert_eq!(std::fs::read_to_string(note).expect("a small file"), *bytes);
+    }
     assert_eq!(
         others.map(|other| std::fs::read(other).expect("its bytes")),
         bytes

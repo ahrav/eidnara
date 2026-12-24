@@ -810,7 +810,7 @@ impl FileLeaseStore {
         })
     }
 
-    /// Removes the temporary files that interrupted creations of `held`'s lease file left: each regular file named `.<lease file name>.` and six ASCII letters or digits that is no longer than an epoch. The name and the size do not prove who made a file, since such a creation can be empty. A `.tmp` file of an earlier build names no lease file and stays.
+    /// Removes the temporary files that interrupted creations of `held`'s lease file left: each regular file named `.<lease file name>.` and six ASCII letters or digits that is no longer than an epoch and holds `0` digits or NUL bytes alone, or nothing. An empty file proves no maker, since a creation can end ahead of its write. A `.tmp` file of an earlier build names no lease file and stays.
     ///
     /// The file `held` locks must be the one that stands at this store's path for its key: a creation that still runs has then lost its race. A directory that may not be listed keeps its files, and the answer is `Ok`; the caller's own sync of the directory needs the same permission.
     ///
@@ -835,9 +835,14 @@ impl FileLeaseStore {
             }) {
                 continue;
             }
-            // A database may have such a name too. One that holds anything is longer than an epoch.
+            // A database may have such a name too. A creation writes the digit `0` alone, and a cut can give its bytes back as NUL: what holds anything else is not one.
             let removed = entry.metadata().and_then(|found| {
-                if found.is_file() && found.len() <= EPOCH_WIDTH as u64 {
+                if found.is_file()
+                    && found.len() <= EPOCH_WIDTH as u64
+                    && std::fs::read(entry.path())?
+                        .iter()
+                        .all(|byte| matches!(byte, b'0' | 0))
+                {
                     std::fs::remove_file(entry.path())?;
                 }
                 Ok(())
@@ -1321,6 +1326,9 @@ mod tests {
         let name = format!("{}Ab3xY9", creation_prefix(&store.lease_path(&k)));
         let running = dir.path().join(name);
         std::fs::write(&running, b"").expect("a creation that still runs");
+        // A cut can keep the length of a file and give its bytes back as zero bytes.
+        let cut = running.with_extension("Cut4y7");
+        std::fs::write(&cut, b"0\0\0").expect("a creation that a cut ended");
 
         let foreign = other.acquire(&k).expect("the other directory's lease");
         assert!(store.remove_interrupted_creations(&foreign).is_err());
@@ -1334,7 +1342,7 @@ mod tests {
         store
             .remove_interrupted_creations(&own)
             .expect("the removal");
-        assert!(!running.exists());
+        assert!(!running.exists() && !cut.exists());
     }
 
     #[test]
