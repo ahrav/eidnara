@@ -26,6 +26,8 @@ mod planted;
 mod process;
 #[path = "portable_gateway/read.rs"]
 mod read;
+#[path = "portable_gateway/reserved_rows.rs"]
+mod reserved_rows;
 #[path = "portable_gateway/scripted.rs"]
 mod scripted;
 #[path = "portable_gateway/sequences.rs"]
