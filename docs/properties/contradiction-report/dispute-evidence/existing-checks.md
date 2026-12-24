@@ -62,14 +62,14 @@ landing.
 
 | Line | Test | What it asserts | Records | Status |
 |---|---|---|---|---|
-| 106 | a dispute takes `--evidence`, `--path` split at the last `@`, or both, in any order | parse shapes | form, identity | unaudited |
-| 137 | a dispute without evidence, and evidence on another event, print usage | requirement at the parser | requirement | unaudited |
-| 148 | a flag without a value, a repeated flag, or a malformed path is refused | parser refusals, including U+001F | form, identity | unaudited |
-| 167 | the usage states the evidence requirement, the refusals, and the preview's limit | usage text | preview (G2 limit) | unaudited |
-| 185 | the evidence rides the preview and the commit byte for byte under the user source kind | both bodies carry the operation and `source_kind: "user"`; `cause` names the flags | reporter, identity | unaudited |
-| 212 | two disputes with different evidence in one session are two commits; the same evidence replays | identity | identity | unaudited |
-| 271 | the fake refuses the reference shapes the route refuses | five path shapes the route refuses are refused at the preview step by the fake kernel | form (fake parity) | unaudited |
-| 325 | a dispute the daemon refuses for its evidence is reported by name and writes nothing | refused preview, no receipt, one call | preview | unaudited |
+| 120 | a dispute takes `--evidence`, `--path` split at the last `@`, or both, in any order | parse shapes | form, identity | unaudited |
+| 151 | a dispute without evidence, and evidence on another event, print usage | requirement at the parser | requirement | unaudited |
+| 162 | a flag without a value, a repeated flag, or a malformed path is refused | parser refusals, including U+001F | form, identity | unaudited |
+| 181 | the usage states the evidence requirement, the refusals, and the preview's limit | usage text | preview (G2 limit) | unaudited |
+| 199 | the evidence rides the preview and the commit byte for byte under the user source kind | both bodies carry the operation and `source_kind: "user"`; `cause` names the flags | reporter, identity | unaudited |
+| 226 | two disputes with different evidence in one session are two commits; the same evidence replays | identity | identity | unaudited |
+| 285 | the fake refuses the reference shapes the route refuses | five path shapes the route refuses are refused at the preview step by the fake kernel | form (fake parity) | unaudited |
+| 339 | a dispute the daemon refuses for its evidence is reported by name and writes nothing | refused preview, no receipt, one call | preview | unaudited |
 
 The fake kernel mirrors the form rule, including the daemon's
 confined-path rule and the percent-escape refusal (`disputeEvidenceWellFormed`,
@@ -99,7 +99,7 @@ its contract test is
 | `tools.test.ts:1376` | sends the evidence under the tool identity, actor, cause, and assistant source kind | preview and commit bodies carry the operation, `source_kind: "assistant"`, no asserted class, `agent:opencode`, and the tool-call cause | reporter, identity, form | unaudited |
 | `tools.test.ts:1454` | an aborted tool call sends nothing | a pre-aborted signal refuses at the preview with no send | preview | unaudited |
 | `tools.test.ts:1464` | an abort while the commit is unbound stops the rebind and the resend | one commit attempt, no rebind, object unchanged | preview, identity | unaudited |
-| `tools.test.ts:1491` | never relaxes a disposition through the memory's stored approval | `denied`, disposition kept, no commit call | reporter | unaudited |
+| `tools.test.ts:1491` | is refused on a memory that rests on a stored approval | refused (`admission_policy`), disposition kept, no commit call | reporter | unaudited |
 | `tools.test.ts:1514` | a retry with the same tool-call id replays; a new tool-call id is a second write | same id replays without `visibilityChanged`; a new id adds one receipt | identity | unaudited |
 | `tools.test.ts:1534` | refuses missing evidence and unsupported events before sending; renders denials and refusals | five invalid shapes refuse with no send; denied and refused results render | requirement, form | unaudited |
 | `packages/pi-plugin/src/tools/eidnara-memory.test.ts:422` | is absent from the default schema and refused by the default allowlist | the default allowlist omits `dispute` | requirement | unaudited |
@@ -108,8 +108,8 @@ its contract test is
 | `eidnara-memory.test.ts:487` | needs a stable tool-call identity and sends an evidence id as evidence_id | no identity refuses; `evidenceId` rides as `evidence_id` | identity, form | unaudited |
 | `eidnara-memory.test.ts:509` | refuses a dispute without evidence before sending anything | the same five invalid shapes refuse with no send | requirement | unaudited |
 
-The shared-runner tests this PR adds (`memory-mark-command.test.ts:601`,
-`:633`, `:660`, `:672`, `:706`) are listed in
+The shared-runner tests this PR adds (`memory-mark-command.test.ts:1010`,
+`:1042`, `:1064`, `:1076`, `:1110`) are listed in
 `../disposition-path/existing-checks.md` under "PR A checks".
 
 ## None found

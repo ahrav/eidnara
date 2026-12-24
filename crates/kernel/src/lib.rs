@@ -49,7 +49,7 @@ pub use admission::{
     EgressSnapshot, Evaluation, EvaluationInputs, EventKind, MatchingCandidate, MatchingDecisions,
     Maturity, Outcome, POLICY_REVISION, PriorDecision, ScopeTermFilter, ServedClass, ServedRow,
     ServingPosition, SourceClass, Surface, SurfaceVisibility, TaintClass, VisibilityRow,
-    VisibleAsOf, VisibleChunk, VisibleRow, evaluate_admission, served_visibility_row,
+    VisibleAsOf, VisibleChunk, VisibleRow, WalkBounds, evaluate_admission, served_visibility_row,
     surface_visibility,
 };
 pub use anchor::{

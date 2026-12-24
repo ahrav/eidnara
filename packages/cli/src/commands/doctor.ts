@@ -63,7 +63,6 @@ async function dispatchDoctor(
             });
         case "omp":
             return runOmpDoctor({
-                force: options.force,
                 issue: options.issue,
                 daemonStorage,
             });

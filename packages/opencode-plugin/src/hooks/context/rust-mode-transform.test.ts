@@ -345,6 +345,17 @@ describe("Rust mode transform request", () => {
             {
                 decision: "SOFT+",
                 served_from: "cache",
+                project_memory_epoch: "held",
+                timings: {
+                    handler_total: 3,
+                    total: 2,
+                    native_cache_reused_messages: 1,
+                },
+            },
+            {
+                decision: "SOFT+",
+                served_from: "cache",
+                project_memory_epoch: "held now",
                 timings: {
                     handler_total: 3,
                     total: 2,
@@ -360,13 +371,18 @@ describe("Rust mode transform request", () => {
             const transform = createRustModeTransform(makeDeps(), {
                 moduleClient: client,
             });
-            for (let index = 0; index < 2; index += 1) {
+            for (let index = 0; index < 3; index += 1) {
                 const messages = makeMessages(sessionId);
                 await transform.run(sessionId, { messages: [...messages] });
             }
             const logged = sessionLogs(logSpy, sessionId);
             const passLines = logged.filter((message) => message.startsWith("rust pass:"));
-            expect(passLines).toHaveLength(2);
+            expect(passLines).toHaveLength(3);
+            for (const [index, epoch] of ["none", "held", "none"].entries()) {
+                const fields = passLines[index]?.split(" ");
+                expect(fields).toContain("applied=true");
+                expect(fields).toContain(`project_memory_epoch=${epoch}`);
+            }
             expect(passLines[0]).toContain("decision=HARD");
             expect(passLines[0]).toContain("served_from=transform");
             expect(passLines[0]).toContain("emergency_wait=1234.5");

@@ -12,6 +12,7 @@ import {
 } from "../../plugin/rust-tool-backends";
 import type { PluginContext } from "../../plugin/types";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
+import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { projectConfigDisabled } from "../../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../../shared/fold-authority-status";
 import { isHostCallError } from "../../shared/host-client/errors";
@@ -35,6 +36,7 @@ import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
 import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
+import { dropWaitingAnswers } from "../../shared/rpc-notifications";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import { createEidnaraCommandHandler } from "./command-handler";
 import { invalidateToolPermissionDenied } from "./eidnara-reduce-availability";
@@ -111,6 +113,8 @@ export interface EidnaraDeps {
     /** Registration owns `promptSurfaceRuntime` and shares it with the tool registry. */
     promptSurfaceRuntime?: PromptSurfaceRuntime;
     foldAuthority?: PluginFoldAuthority;
+    /** The address of this plugin's file as OpenCode runs it; memory capture loads the plugin by it. */
+    pluginUrl?: string;
     /** The daemon client the caller owns and disconnects; the hook never dials a transport of its own. */
     rustModeModuleClient: RustModeModuleClient;
     /** The process's argument list, read once at load; `process.argv` where absent. */
@@ -181,6 +185,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         resolveSessionDirectory(sessionDirectoryDeps, sessionId, fallbackDirectory);
     // Sessions deleted in this process; a detached write that resolves after the deletion must not recreate daemon state for them.
     const deletedSessions = new Set<string>();
+    const commandLifetimes = createCommandLifetimes();
     const clearDeletedSessionRoutingState = (sessionId: string): void => {
         sessionDirectoryBySession.delete(sessionId);
         sessionMetadataReadStateBySession.delete(sessionId);
@@ -263,7 +268,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         }
         listedDirectories.set(directory, true);
     };
-    const executeCapture = openCodeMemoryCaptureExecutor(deps.client);
+    const executeCapture = openCodeMemoryCaptureExecutor(deps.client, deps.pluginUrl);
     /** One warning per project outage: the toast repeats only after that project's drain ends
      * with no work left. A checkpoint alone, a `pending` drain (retry backoff, another claimant),
      * or another project's recovery cannot re-arm it, or a persistent model outage would warn on
@@ -757,6 +762,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 sessionDirectoryBySession.set(sessionId, directory);
             }
             rustTransform.clearSession(sessionId);
+            commandLifetimes.end(sessionId);
+            dropWaitingAnswers(sessionId);
             // Memory reads from hooks, tools, and sidebar polls hold kernel routes on the shared transport; host route capacity is finite.
             closeKernelSession(deps.config, sessionId);
             systemPromptHash.clearSession(sessionId);
@@ -777,6 +784,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         memoryNotice: memoryExtractionNotice(deps.config),
         resolveProjectRoot: projectRootForCommand,
         isSessionDeleted: (sessionId) => deletedSessions.has(sessionId),
+        lifetimes: commandLifetimes,
         isSubagentSession,
         // The DB fallback gives /eidnara-status the model-specific threshold before the first hook after a restart.
         getLiveModelKey: (sessionId) => {
@@ -790,6 +798,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             systemPromptRefreshSessions.add(sessionId);
             pendingMaterializationSessions.add(sessionId);
         },
+        showToast: (toast) => showHostToast(deps.client, toast),
         offerCommandLine,
         sendNotification: async (sessionId, text, params) => {
             const notificationParams = {

@@ -1,8 +1,8 @@
 //! Find's scan against generated surfaces: the scan that stops once its rows are settled answers what the contract
 //! crate's reference ranking of every row of the surface answers.
 //!
-//! The double here serves one surface, held in memory in serving order, in pages of a fixed count of rows, and
-//! counts the pages it serves. The expected results come from [`portable_contract::rank`] and
+//! The double here serves every row of one surface, held in memory in serving order, whatever the scan asks for, in
+//! pages of a fixed count of rows, and counts the pages it serves. The expected results come from [`portable_contract::rank`] and
 //! [`portable_contract::expired`] over all the rows at once, with no page, no bound and no stop, so they do not
 //! depend on how the gateway pages its scan.
 
@@ -16,7 +16,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::{bind_request, handle_of};
+use super::{after_last, bind_request, handle_of};
 
 /// The wall time every Find here is received at.
 const NOW_MS: u64 = 1_800_000_000_000;
@@ -82,14 +82,18 @@ struct Surface<'a> {
 }
 
 impl Surface<'_> {
+    /// A page of `rows`; a truncated one answers its last row's position as `next`.
     fn page<'e>(rows: impl Iterator<Item = &'e Entry>, truncated: bool) -> Vec<u8> {
         let rows: Vec<Value> = rows.map(Entry::row).collect();
-        let page = json!({
+        let mut page = json!({
             "known_as_of": SNAPSHOT,
             "rows": rows,
             "state": {"kind": "available"},
             "truncated": truncated,
         });
+        if truncated {
+            page["next"] = after_last(&rows);
+        }
         serde_json::to_vec(&page).unwrap()
     }
 
@@ -142,8 +146,8 @@ impl Daemon for Surface<'_> {
         _limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         Ok(match rows {
-            Rows::Tip => self.after(None),
-            Rows::Next(next) => self.after(Some(next)),
+            Rows::Tip(_) => self.after(None),
+            Rows::Next(next, _) => self.after(Some(next)),
             Rows::Objects { ids, .. } => {
                 let heads = self.entries.iter();
                 Self::page(

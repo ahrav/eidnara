@@ -45,7 +45,7 @@ export const CAPTURE_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 
 /**
  * The name of the record an adapter writes into its harness's store for a message whose stored
- * text is not what the user typed: a Pi custom entry's type, an OpenCode text part's metadata key.
+ * text it does not offer as the user's: a Pi custom entry's type, an OpenCode text part's metadata key.
  */
 export const TYPED_RECORD = "eidnara-typed";
 
@@ -118,7 +118,7 @@ export function memoryAutoCaptureEnabled(config: {
 }
 
 export const MEMORY_EXTRACTION_WAITS_NOTICE =
-    "Memory extraction waits for a summarizer model; run `eidnara setup` to configure one.";
+    "Memory extraction waits for a summarizer model. To configure one, run: eidnara setup";
 
 /** Memory extraction requires a summarizer model even when auto-capture is enabled. */
 export function memoryExtractionNotice(config: {

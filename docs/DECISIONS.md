@@ -352,8 +352,8 @@ repository, on the evaluation host.
   in the notification queue replays to every session scope that has not acknowledged it, so a retained startup
   toast would show again in later TUIs after the daemon recovered. The cost is that a host with no Eidnara TUI has
   no in-session copy of either notice.
-- Scope: these two OpenCode notices. D22 covers unknown-key refusals. Pi, command results, and the forced conflict
-  and fold authority warnings keep their session writes.
+- Scope: these two OpenCode notices. D22 covers unknown-key refusals. Pi, command results other than those of
+  `/eidnara-memory-mark` (D41), and the forced conflict and fold authority warnings keep their session writes.
 - Evidence: #1311, and the review round of 2026-12-19 on `fix/startup-notices-stay-out-of-the-session`, findings C1,
   C4, C5, and C9.
 
@@ -382,8 +382,8 @@ repository, on the evaluation host.
   Row 160 stays in the owner queue for a design note that records the statement's capture time with the memory
   at commit.
 - Choice: (a) The key is `statement_text`, the key the freeze-time copy link already uses: the stored text
-  without its `User stated: ` or `Assistant reported: ` label, edge whitespace, and closing `.` or `!` marks,
-  with case and inner whitespace kept. The lead rule (`is_same_statement`) and the delivery-class rule
+  without its `User stated: `, `Relayed text: ` or `Assistant reported: ` label, edge whitespace, and closing
+  `.` or `!` marks, with case and inner whitespace kept. The lead rule (`is_same_statement`) and the delivery-class rule
   (`native::matches_delivery_class`) of that link apply to every match. (b) A checked statement is a memory
   that names no `replaces` or `also_replaces` and holds no pasted block; one that names a `duplicate_of` row is
   checked once the duplicate rule writes it beside that row. Before the writer is taken, one read of the
@@ -471,3 +471,26 @@ repository, on the evaluation host.
   `a command that runs in a subagent` in
   `packages/opencode-plugin/src/hooks/context/hook.test.ts`. No development data holds such a command, so how often a
   user meets the case is not measured.
+
+### D41. `/eidnara-memory-mark` in OpenCode answers in the response to its request, as a failed request
+
+- State: in force from 2026-12-22, for this command alone. OpenCode's part was read in its source at 1.19.6; no test
+  of this change fails when the host changes it. Owner-queue row 233 brings one that runs on that release: a command
+  answered while a turn is undone leaves the undo as it is.
+- Choice: the plugin ends the command by throwing a response that OpenCode sends as it is: status 400 with the answer
+  as plain text, for a list, an applied mark and a refusal alike, whichever client asked. It writes no row in the
+  session. A terminal with Eidnara's TUI plugin that shows the session opens the same text in a dialog. Where none
+  takes the text, OpenCode's own toast says that the command was answered, under its outcome, and quotes nothing. The
+  first command of a new session comes ahead of the moment, once a second, at which a terminal names the session it
+  shows, so the dialog is offered for a second and a half while a terminal of ours is connected, and the toast comes
+  only after that. No answer waits longer. A session that was deleted meanwhile gets an empty 204.
+- Reason: OpenCode gives a command hook no way to return a result. A row of the session goes through its prompt,
+  which makes an undo that still waits final and discards the undone messages. The request does not say which client
+  sent it, and a client other than the terminal shows the text of a failed command and nothing of an empty success, so
+  a terminal that shows the same session is no reason to leave the text out.
+- Cost: the status says nothing of the command. `opencode run` prints the answer behind `Error:` and exits with 1
+  also after an applied mark, so a script has to read the text. OpenCode's own terminal ignores the response. The text
+  stays out of the error's message and stack, which OpenCode puts into the traces it exports; an exporter that records
+  response bodies still holds it.
+- Evidence: the review rounds of owner-queue rows 138 part (4) and 148 part (3), findings C5, C7, and C34 of the last,
+  and the tests of `eidnara-memory-mark` in `packages/opencode-plugin/src/hooks/context/command-handler.test.ts`.

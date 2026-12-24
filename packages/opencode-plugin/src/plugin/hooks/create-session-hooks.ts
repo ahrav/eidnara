@@ -25,6 +25,7 @@ export async function createSessionHooksAsync(args: {
     rustModeModuleClient: RustModeModuleClient;
     promptSurfaceRuntime?: PromptSurfaceRuntime;
     foldAuthority?: PluginFoldAuthority;
+    pluginUrl?: string;
 }) {
     const { ctx, pluginConfig, liveSessionState } = args;
 
@@ -43,6 +44,7 @@ export async function createSessionHooksAsync(args: {
         rustModeModuleClient: args.rustModeModuleClient,
         promptSurfaceRuntime: args.promptSurfaceRuntime,
         foldAuthority: args.foldAuthority,
+        pluginUrl: args.pluginUrl,
         config: buildEidnaraHookConfig(pluginConfig),
     });
 
