@@ -118,17 +118,20 @@ export function eidnaraConfig(
 }
 
 /**
- * Prompts a session of its own until Eidnara applies one of its passes. A new OpenCode connects to
- * the daemon during its first pass and declines a pass that runs out of time for it, so without this
- * a case could lose its lead-in turns or its observation to the connection.
+ * Prompts until Eidnara applies the pass of the newest prompt. A new OpenCode connects to the
+ * daemon during its first pass and declines a pass that runs out of time for it, so without this a
+ * case could lose its lead-in turns or its observation to the connection. Each prompt has a session
+ * of its own, because the log can get the pass line of an earlier prompt after a later one was sent.
  */
 async function awaitConnection(h: RustTestHarness): Promise<void> {
     h.mock.setDefault(DEFAULT_MOCK_RESPONSE);
-    const sessionId = await h.createSession();
+    const deadline = Date.now() + WAIT_MS;
     await waitFor(
         "Eidnara to apply a pass",
         async () => {
-            await h.sendPrompt(sessionId, "connection turn");
+            const sessionId = await h.createSession();
+            await h.sendPrompt(sessionId, "connection turn", { timeoutMs: deadline - Date.now() });
+            await Bun.sleep(PASS_LOG_FLUSH_MS);
             return sessionPasses(h, sessionId).some((pass) => pass.applied) ? true : undefined;
         },
         WAIT_MS,

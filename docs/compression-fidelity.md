@@ -360,10 +360,11 @@ as `filled` and reports the importance each kind of fixture row carries.
 source through `src/compression-fidelity/campaign.ts` in one OpenCode session
 per source. Each case owns its OpenCode, direct host, and mock provider, so
 the cases run as concurrent tests up to the runner's `--max-concurrency`
-(`test:rust` passes 6). Each OpenCode the campaign starts first answers a
-session of its own until Eidnara applies a pass, so it is connected to the
-daemon before the case prompts. Each turn waits until no summarizer firing is
-live, so no pass commits while a firing publishes.
+(`test:rust` passes 6). Each OpenCode the campaign starts first answers
+prompts in sessions of their own until Eidnara applies the newest one's pass,
+so it is connected to the daemon before the case prompts. Each turn waits
+until no summarizer firing is live, so no pass commits while a firing
+publishes.
 
 - A baseline of fixture-authored rows publishes first, then the scripted case.
   The next provider request serves the case's P1 body in the m1 window
