@@ -167,9 +167,7 @@ eidnara doctor --harness pi --force
 
 The daemon's own Pi model calls run from a verified copy of Pi 1.10.0 installed with
 `npm install -g @earendil-works/pi-coding-agent@1.10.0` and run by Node.js 24.24.0; a Pi session from another
-install reaches the daemon without that copy, and the plugin log names the reason. Gemini (`google/...`) models do
-not run through the daemon on Pi in this release, so give Eidnara's own model calls on Pi another provider;
-`eidnara doctor --harness pi` says the same.
+install reaches the daemon without that copy, and the plugin log names the reason.
 
 For OpenCode, install the pinned release with npm (`npm install -g opencode-ai@1.19.6`): the daemon runs model calls
 with that package's `bin/opencode.exe`, whose SHA-256 the harness closure pins. `eidnara setup --harness opencode`
@@ -200,7 +198,7 @@ with `harness_unavailable` and runs with the product off until the daemon is sto
 What a fresh install does:
 
 - Memory is on. A later session can receive a statement once background capture has saved it, if its block
-  [takes it](#what-it-does). Capture waits for a summarizer model. A statement typed beside another block of text (a second paragraph, a code fence, or what Pi puts into the prompt: a file named on its command line, the result of `/eidnara-aug`) is kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. It is not delivered as a statement of its own and replaces no earlier one, so type a rule alone or on lines with no blank line between them.
+  [takes it](#what-it-does). Capture waits for a summarizer model. A statement typed beside another block of text (a second paragraph, a code fence, or a file that Pi puts into the prompt from its command line) is kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. It is not delivered as a statement of its own and replaces no earlier one, so type a rule alone or on lines with no blank line between them. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
 - A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
   project only when the user configuration sets `"allow_home_project": true`; a project configuration cannot set
   it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its

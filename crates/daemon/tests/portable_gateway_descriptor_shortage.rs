@@ -1,0 +1,227 @@
+//! The shipped host's source publication behind eight seconds in which the operating system gives the daemon no new
+//! descriptor.
+//!
+//! The daemon publishes each committed memory's sources into its artifact store from a loop of its own. An ingest of
+//! that loop inside the shortage is refused at the create of its temporary file, having written nothing, and behind
+//! the shortage the loop publishes the memory it was refused and every later one. A store that latches at the
+//! refusal publishes none of them until the daemon is started again.
+//!
+//! The shortage is the daemon's soft `RLIMIT_NOFILE`, lowered from outside to the lowest number the process does not
+//! hold: each call that needs a new descriptor fails with `EMFILE`, and what it holds keeps working. A lowered hard
+//! limit and a full table of the system (`ENFILE`) are left out.
+//!
+//! Found by the outside seat `outside-attack-faults` (h50) of the portable memory interface campaign.
+
+#![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#![forbid(unsafe_code)]
+
+mod support;
+
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use rustix::process::{Pid, Resource, Rlimit, getrlimit, prlimit};
+use serde_json::Value;
+use sha2::{Digest as _, Sha256};
+use support::gateway_process::{gateway_command, put};
+
+const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
+
+/// Past the five seconds the daemon's loop idles between two slices, so that a slice runs inside the shortage.
+const SHORTAGE: Duration = Duration::from_secs(8);
+
+/// The bound on publication, at rest and behind the shortage.
+const PUBLISHED_WITHIN: Duration = Duration::from_secs(30);
+
+/// A shipped host with a daemon started on a data root of its own.
+struct Host {
+    _scratch: tempfile::TempDir,
+    data: PathBuf,
+}
+
+impl Host {
+    fn start() -> Self {
+        let scratch = tempfile::tempdir().expect("a scratch directory");
+        let payload = scratch.path().join("payload");
+        std::fs::create_dir_all(payload.join("bin")).expect("the payload's directory");
+        std::fs::write(payload.join("bin/tool"), b"#dev-binary-bytes").expect("the payload's tool");
+        let mode = std::fs::Permissions::from_mode(0o700);
+        std::fs::set_permissions(payload.join("bin/tool"), mode).expect("the tool's mode");
+        std::fs::write(payload.join("notices.txt"), b"dev notices").expect("the payload's notices");
+        std::fs::create_dir(scratch.path().join("data")).expect("the data root");
+        let data = std::fs::canonicalize(scratch.path().join("data")).expect("the data root");
+        let host = Self {
+            _scratch: scratch,
+            data,
+        };
+        let payload = payload.to_str().expect("a UTF-8 path");
+        let started = host.run(&["start", "--payload-dir", payload]);
+        assert_eq!(started["state"], "running", "start answered {started}");
+        let open = within(Duration::from_secs(60), || {
+            let status = host.run(&["search", "status"]);
+            status["kind"] == "status" && status["state"]["reason"] != "store_starting"
+        });
+        assert!(open, "the store did not open within 60 s of the start");
+        let marker = host.data.join("eidnara/portable-seeding.marker");
+        std::fs::write(marker, b"").expect("the seeding marker");
+        host
+    }
+
+    /// Runs a command of the host and returns its record.
+    fn run(&self, args: &[&str]) -> Value {
+        let output = Command::new(BIN)
+            .args(args)
+            .env_clear()
+            .env("XDG_DATA_HOME", &self.data)
+            .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000")
+            .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1")
+            .stdin(Stdio::null())
+            .output()
+            .expect("eidnara-host runs");
+        serde_json::from_slice(&output.stdout).unwrap_or(Value::Null)
+    }
+
+    fn daemon(&self) -> Pid {
+        let record = std::fs::read(self.data.join("eidnara/run/host-lifecycle.json"));
+        let record: Value =
+            serde_json::from_slice(&record.expect("the lifecycle record")).expect("JSON");
+        let pid = record["pid"].as_i64().expect("the daemon's process id");
+        Pid::from_raw(i32::try_from(pid).expect("a process id")).expect("a process id")
+    }
+
+    /// Commits a memory of `summary`.
+    fn commit(&self, summary: &str) {
+        let output = gateway_command(&self.data, &["--seed", &put("ws", summary, summary)])
+            .stdin(Stdio::null())
+            .output()
+            .expect("the seeding mode runs");
+        assert!(output.status.success(), "{summary}: {output:?}");
+    }
+
+    /// The test counts `text` as published when a live `canonical_claims` source descriptor cites evidence whose artifact
+    /// digest matches the SHA-256 digest of `text`.
+    fn published(&self, text: &str) -> bool {
+        let kernel = rusqlite::Connection::open_with_flags(
+            self.data.join("eidnara/context/kernel/kernel.sqlite"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .expect("the kernel's database opens");
+        let query = "SELECT EXISTS(SELECT 1 FROM observations o
+            JOIN object_registry r ON r.object_id=o.object_id
+            JOIN evidence_meta e ON e.evidence_id=o.evidence_id
+            WHERE o.observation_kind='source_descriptor' AND r.source_kind='canonical_claims'
+                AND o.invalidated_commit_seq IS NULL AND e.artifact_digest=?1)";
+        let digest = format!("{:x}", Sha256::digest(text));
+        kernel
+            .query_row(query, [digest], |row| row.get(0))
+            .expect("the source descriptors are read")
+    }
+
+    /// The daemon's log lines about the publication of sources.
+    fn said(&self) -> Vec<String> {
+        let log = std::fs::read(self.data.join(".eidnara-coordination/eidnara.log"));
+        let log = String::from_utf8_lossy(&log.expect("the daemon's log")).into_owned();
+        let lines = log.lines().filter(|line| line.contains("claim sources"));
+        lines.map(str::to_owned).collect()
+    }
+}
+
+impl Drop for Host {
+    fn drop(&mut self) {
+        self.run(&["stop"]);
+    }
+}
+
+/// Whether `condition` holds within `bound`, asked every 100 ms.
+fn within(bound: Duration, mut condition: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + bound;
+    loop {
+        if condition() {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// A process that gets no new descriptor. Dropping it raises the limit back, also behind a failed assertion, so that
+/// the daemon can be stopped.
+struct Shortage {
+    process: Pid,
+    whole: Rlimit,
+}
+
+impl Shortage {
+    fn of(process: Pid) -> Self {
+        let descriptors = PathBuf::from(format!("/proc/{}/fd", process.as_raw_nonzero()));
+        let held = |number: &u64| descriptors.join(number.to_string()).exists();
+        let short = Rlimit {
+            current: (0..).find(|number| !held(number)),
+            // The daemon inherited the test's hard limit, which the shortage leaves as it stands.
+            maximum: getrlimit(Resource::Nofile).maximum,
+        };
+        let whole = prlimit(Some(process), Resource::Nofile, short).expect("the limit lowers");
+        Self { process, whole }
+    }
+}
+
+impl Drop for Shortage {
+    fn drop(&mut self) {
+        // A daemon that has ended has no limit to raise.
+        let _ = prlimit(Some(self.process), Resource::Nofile, self.whole);
+    }
+}
+
+#[test]
+fn sources_committed_around_a_descriptor_shortage_are_published_without_a_restart() {
+    let host = Host::start();
+    let daemon = host.daemon();
+    host.commit("at rest");
+    assert!(
+        within(PUBLISHED_WITHIN, || host.published("at rest")),
+        "at rest the daemon publishes a memory's sources"
+    );
+
+    // A slice may publish the memory between its commit and the shortage; such an attempt shows nothing.
+    let ahead = (1..=5)
+        .map(|attempt| format!("right ahead of shortage {attempt}"))
+        .find(|summary| {
+            let before = host.said().len();
+            host.commit(summary);
+            // The daemon closes the descriptors of the commit's connection behind the exit of its process; a limit set
+            // above them would leave them free.
+            std::thread::sleep(Duration::from_millis(100));
+            let shortage = Shortage::of(daemon);
+            std::thread::sleep(SHORTAGE);
+            let refused = |line: &String| line.contains("IngestionFailClosed");
+            let missed = host.said()[before..].iter().any(refused) && !host.published(summary);
+            drop(shortage);
+            assert!(
+                missed || within(PUBLISHED_WITHIN, || host.published(summary)),
+                "{summary}: neither refused inside its shortage nor published behind it; the daemon said {:?}",
+                host.said()
+            );
+            missed
+        })
+        .expect("no slice was refused inside a shortage that began ahead of its publication");
+
+    let ended = Instant::now();
+    host.commit("behind the shortage");
+    let bound = PUBLISHED_WITHIN.saturating_sub(ended.elapsed());
+    let caught_up = within(bound, || {
+        host.published(&ahead) && host.published("behind the shortage")
+    });
+    assert!(
+        caught_up,
+        "{PUBLISHED_WITHIN:?} behind a shortage of {SHORTAGE:?}: {ahead:?} published {}, the memory committed behind \
+         it published {}; the daemon said {:?}",
+        host.published(&ahead),
+        host.published("behind the shortage"),
+        host.said()
+    );
+    assert_eq!(host.daemon(), daemon, "the daemon was started again");
+}

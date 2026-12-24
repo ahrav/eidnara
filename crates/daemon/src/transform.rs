@@ -28963,7 +28963,7 @@ pub(crate) mod tests {
     fn the_commit_gets_the_composed_payloads_and_one_past_its_bound_is_never_swapped() {
         let line = "password=hunter-two ";
         // The value is no shorter than its marker, so the longest text the store takes still fits.
-        let mut exact = "password=hunter-two-hunter-two ".to_string();
+        let mut exact = format!("password={} ", ["hunter-two"; 2].join("-"));
         exact.push_str(&"a ".repeat(memory_store::MAX_DURABLE_TEXT_BYTES / 2));
         exact.truncate(memory_store::MAX_DURABLE_TEXT_BYTES);
         let over = format!("{exact}a");
