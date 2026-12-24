@@ -13,7 +13,7 @@
  * history budget.
  */
 
-import { waitFor } from "../harness-primitives";
+import { DEFAULT_MOCK_RESPONSE, waitFor } from "../harness-primitives";
 import { type RetainedCapture, type RustPassLine, RustTestHarness } from "../rust-harness";
 import type { ScriptMessage, ScriptSource, ScriptStatus } from "../rust-runner/hermetic-host";
 import type { FidelityCase, FidelityScenario, ServedTier } from "./corpus";
@@ -113,6 +113,25 @@ export function eidnaraConfig(
 }
 
 /**
+ * Prompts a session of its own until Eidnara applies one of its passes. A new OpenCode connects to
+ * the daemon during its first pass and declines a pass that runs out of time for it, so without this
+ * a case could lose its lead-in turns or its observation to the connection.
+ */
+async function awaitConnection(h: RustTestHarness): Promise<void> {
+    h.mock.setDefault(DEFAULT_MOCK_RESPONSE);
+    const sessionId = await h.createSession();
+    await waitFor(
+        "Eidnara to apply a pass",
+        async () => {
+            await h.sendPrompt(sessionId, "connection turn");
+            return sessionPasses(h, sessionId).some((pass) => pass.applied) ? true : undefined;
+        },
+        WAIT_MS,
+        () => h.diagnosticLog().slice(-4_000),
+    );
+}
+
+/**
  * Runs `drive` against its own OpenCode, direct host, and mock provider, started under `serving`,
  * and disposes of them afterward. A case that owns its stack inherits no serving config, session,
  * or capture from another case, so cases can run concurrently.
@@ -126,6 +145,7 @@ export async function withCaseHarness(
         eidnaraConfig: eidnaraConfig(serving),
     });
     try {
+        await awaitConnection(h);
         await drive(h);
     } finally {
         await h.dispose();
@@ -328,6 +348,7 @@ export class CaseDriver {
     ): Promise<void> {
         this.config = config;
         await this.h.restart({ eidnaraConfig: eidnaraConfig(config, extra) });
+        await awaitConnection(this.h);
     }
 
     private async fireUntilConsumed(label: string): Promise<ScriptStatus> {
@@ -374,14 +395,10 @@ export class CaseDriver {
         );
         for (let i = BASELINE_TURNS + 1; i <= BASELINE_TURNS + 20; i += 1) {
             await this.send(`baseline turn ${i}: ${this.h.ballast(40)}`, FIRE_USAGE);
-            if ((await publishedCount(this.h, this.sessionId)) > 0) break;
+            if ((await publishedCount(this.h, this.sessionId)) > 0) return;
         }
-        await waitFor(
-            "the baseline to publish",
-            async () => ((await publishedCount(this.h, this.sessionId)) > 0 ? true : undefined),
-            WAIT_MS,
-            this.diagnostics,
-        );
+        // Each turn waited until no firing was live, so only another turn could publish now.
+        throw new Error(`the baseline did not publish: ${String((await this.status()).summary)}`);
     }
 
     /**
