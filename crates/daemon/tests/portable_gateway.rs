@@ -14,6 +14,8 @@ mod support;
 mod conformance;
 #[path = "portable_gateway/find.rs"]
 mod find;
+#[path = "portable_gateway/held.rs"]
+mod held;
 #[path = "portable_gateway/label.rs"]
 mod label;
 #[path = "portable_gateway/matching.rs"]
