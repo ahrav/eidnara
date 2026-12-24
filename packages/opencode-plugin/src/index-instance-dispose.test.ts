@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { ConnectionTurnoverHarness } from "./hooks/context/__tests__/connection-turnover-harness";
 import * as nativeCapture from "./hooks/context/memory-capture-native";
 import { HostModuleTransport } from "./hooks/context/module-transport";
+import type { HostClient } from "./shared/host-client";
 import { FrameType } from "./shared/host-client/protocol";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
@@ -262,6 +263,40 @@ describe("daemon transport teardown on instance disposal", () => {
             await Bun.sleep(10);
             expect(closed()).toEqual([true]);
             expect(projectsSpy).toHaveBeenCalledTimes(1);
+        });
+
+        test.each([
+            ["the connection to close", false],
+            ["a close that fails, behind a clean-up that failed", true],
+        ])("the end of the last one waits for %s", async (_name, fails) => {
+            const { ending, staying } = await twoInstances();
+            await staying.offer();
+            await accept(await offered());
+            await ending.dispose();
+            const held = Promise.withResolvers<void>();
+            const client = harness.clients[0] as HostClient;
+            const closeSpy = spyOn(client, "closeAsync").mockImplementation(() => held.promise);
+            if (fails) projectsSpy.mockRejectedValue(new Error("no private project"));
+            const flushSpy = spyOn(logger, "flushLogger");
+            try {
+                let ended = false;
+                const end = staying.dispose().then(() => {
+                    ended = true;
+                });
+                await Bun.sleep(10);
+                expect(closeSpy).toHaveBeenCalledTimes(1);
+                expect(projectsSpy).toHaveBeenCalledTimes(1);
+                expect(ended).toBe(false);
+                flushSpy.mockClear();
+                if (fails) held.reject(new Error("the daemon went first"));
+                else held.resolve();
+                await end;
+                // The log is written behind everything else.
+                expect(flushSpy).toHaveBeenCalled();
+            } finally {
+                flushSpy.mockRestore();
+                closeSpy.mockRestore();
+            }
         });
     });
 });

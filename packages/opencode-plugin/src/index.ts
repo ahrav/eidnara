@@ -358,16 +358,19 @@ const server: Plugin = async (ctx) => {
             // Another directory's instance can have a capture running in a shared private project.
             if (liveInstances === 0) {
                 log("[eidnara] last instance disposed: closing the daemon connections");
+                // The memory tools have a transport of their own, which no instance ends. Left
+                // open, its socket, channel poller, route handles, and ring mappings would stay
+                // for the process lifetime.
+                const closed = closeProcessHostClients();
                 try {
-                    // The memory tools have a transport of their own, which no instance ends. Left
-                    // open, its socket, channel poller, route handles, and ring mappings would stay
-                    // for the process lifetime.
-                    void closeProcessHostClients();
                     // A reloaded instance prepares fresh private projects on demand.
                     await disposeNativeCaptureProjects(ctx.client);
                 } catch (error) {
                     log(`[eidnara] native capture project cleanup failed: ${error}`);
                 }
+                // The next instance can need the place that this process has at the daemon, so it begins behind
+                // the close, which has bounds of its own and does not fail.
+                await closed;
             }
             // OpenCode can end the process as soon as this settles, ahead of the log's own timer.
             flushLogger();

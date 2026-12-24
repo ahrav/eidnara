@@ -854,10 +854,20 @@ export class HostClient {
         // Reconnect rereads the file and reauthenticates; credentials are not cached across generations.
         let snapshot: ConnectionSnapshot;
         try {
-            snapshot = await readConnectionFile(this.connectionFile, {
-                deadline: stage,
-                afterOpen: this.connectionFileAfterOpen,
-            });
+            // The reader looks at the stage between its file calls alone, and one of those can hang. The setup ends with its stage
+            // all the same, so whoever closes a client that is still dialing waits no longer; a snapshot that comes later is dropped.
+            snapshot = await raceAgainstStage(
+                readConnectionFile(this.connectionFile, {
+                    deadline: stage,
+                    afterOpen: this.connectionFileAfterOpen,
+                }),
+                stage,
+                () =>
+                    new ConnectionFileError(
+                        "connection file snapshot deadline expired",
+                        "deadline_expired",
+                    ),
+            );
         } catch (error) {
             // Only `ConnectionFileError` with code `deadline_expired` makes `flight` replaceable.
             if (error instanceof ConnectionFileError && error.code === "deadline_expired") {

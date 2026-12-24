@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { FakeDaemon, writeConnectionFile } from "./__tests__/fake-daemon";
 import { HostClient, type HostClientOptions } from "./client";
 import { checkedProcessDaemon, closeProcessHostClients, leaseProcessHostClient } from "./owner";
 
@@ -274,5 +276,32 @@ describe("leaseProcessHostClient", () => {
         await end;
         expect(ended).toBe(true);
         connect.mockRestore();
+    });
+
+    test("the end of the process's connections waits for a dial no longer than its setup may take, where the connection file does not answer", async () => {
+        const held = Promise.withResolvers<void>();
+        const daemon = new FakeDaemon();
+        const directory = await mkdtemp(join(tmpdir(), "eidnara-host-"));
+        try {
+            const dial = processHostClient({
+                connectionFile: await writeConnectionFile(join(directory, "connection.json")),
+                handshakeTimeoutMs: 50,
+                channelFactory: daemon.channelFactory,
+                connectionFileAfterOpen: () => held.promise,
+            }).catch((error: unknown) => error);
+            const end = closeProcessHostClients().then(() => "ended");
+            expect(await Promise.race([end, Bun.sleep(2_000)])).toBe("ended");
+            expect(await dial).toMatchObject({
+                name: "ConnectionFileError",
+                code: "deadline_expired",
+            });
+            // A file that answers later begins no connection.
+            held.resolve();
+            await Bun.sleep(10);
+            expect(daemon.links).toHaveLength(0);
+        } finally {
+            held.resolve();
+            await rm(directory, { recursive: true, force: true });
+        }
     });
 });
