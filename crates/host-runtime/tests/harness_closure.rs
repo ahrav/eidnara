@@ -1461,7 +1461,7 @@ fn pi_closure_hook_holds_the_admitted_generation_at_a_provider_peer() {
     };
     // Each sent case: the request target's prefix, then the body paths of the bound and the temperature.
     // The catalog of each qualified Pi release lists the OpenAI model under `openai`.
-    let sent: [(&str, &str, &str, &str, [&str; 2]); 5] = [
+    let sent: [(&str, &str, &str, &str, [&str; 2]); 6] = [
         (
             "plain",
             "google",
@@ -1503,6 +1503,14 @@ fn pi_closure_hook_holds_the_admitted_generation_at_a_provider_peer() {
             "plain",
             "openai",
             "gpt-5.4-mini",
+            "/responses",
+            ["/max_output_tokens", "/temperature"],
+        ),
+        // Pi takes the thinking level off the name.
+        (
+            "plain",
+            "openai",
+            "gpt-5.4-mini:low",
             "/responses",
             ["/max_output_tokens", "/temperature"],
         ),
@@ -1548,6 +1556,16 @@ fn pi_closure_hook_holds_the_admitted_generation_at_a_provider_peer() {
             "{case}: {terminal:?}"
         );
     }
+    // Each qualified Pi release lists `gpt-5.3-codex` and no `gpt-5.3`, and would use the one for the other.
+    let (terminal, requests) = run("plain", "openai", "gpt-5.3");
+    assert!(requests.is_empty(), "another model got {requests:?}");
+    let BackendTerminal::Failed(error) = terminal else {
+        panic!("a model Pi does not have: {terminal:?}");
+    };
+    assert_eq!(
+        error.message,
+        "pi has no model openai/gpt-5.3; it would use openai/gpt-5.3-codex"
+    );
 }
 
 /// The trusted provider extension of the peer test. `@BASE_URL@` and `@CASE_FILE@` stand for JSON strings, and the

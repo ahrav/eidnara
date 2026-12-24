@@ -7,7 +7,7 @@
 //! Pi loads the bundled ModelExecution payload hook last so it owns the final generation contract.
 //! The Eidnara Pi recursion guard suppresses full plugin startup in the child.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsString;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -18,7 +18,7 @@ use super::aws_refresh::{self, AwsDispatch};
 use super::backend::{
     self, BackendError, BackendEvent, BackendFuture, BackendRequest, BackendTerminal,
     ContextCapabilities, ErrorClass, EventSink, FinishReason, Harness, LlmExecutionBackend,
-    PI_CONTEXT_CAPABILITIES,
+    PI_CONTEXT_CAPABILITIES, PI_NO_MODEL_MESSAGE,
 };
 use super::bedrock::BedrockSettings;
 use super::config::MAX_PI_PROVIDER_EXTENSIONS;
@@ -34,12 +34,17 @@ use crate::harness_closure::ValidatedHarnessClosure;
 /// extension registration).
 pub const EIDNARA_PI_SUBAGENT_ENV: &str = "EIDNARA_PI_SUBAGENT";
 
-/// PiBackend passes requested generation values to the bundled payload hook.
-/// The variables carry only bounded numbers, never requested text.
+/// PiBackend passes the requested model and generation values to the bundled payload hook.
+/// The variables carry a model reference and bounded numbers, never requested text.
 pub const MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV: &str = "EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS";
 pub const MODEL_EXECUTION_TEMPERATURE_ENV: &str = "EIDNARA_MODEL_EXECUTION_TEMPERATURE";
 /// Set to `1` for a request whose system text opens with `backend::PLAIN_SYSTEM_DIRECTIVE`; the bundled hook then gives the model the system text as the caller wrote it.
 pub const MODEL_EXECUTION_PLAIN_SYSTEM_ENV: &str = "EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM";
+/// The `provider/name` the run asks Pi for; the bundled hook ends the run ahead of its first request when Pi took another model.
+pub const MODEL_EXECUTION_MODEL_ENV: &str = "EIDNARA_MODEL_EXECUTION_MODEL";
+
+/// The status with which the bundled hook alone ends a run that would use another model than the named one. Pi ends with 1 for its own failures.
+pub const PI_ANOTHER_MODEL_STATUS: i32 = 86;
 
 /// Pi materializes the hook per run in an owner-only temporary file and loads it last.
 /// explicit extension.
@@ -82,6 +87,44 @@ pub struct PiBackend {
     bedrock: BedrockSettings,
     state_root: StateRoot,
     temperature_refusals: Arc<TemperatureRefusals>,
+    refused_models: RefusedModels,
+}
+
+const MAX_REFUSED_MODELS: usize = 64;
+
+/// The models that requests named and Pi does not have, each with the model Pi would have used in its place, both as
+/// `provider/id` under the provider of the request. The payload hook refuses that other model ahead of the first
+/// request. A later run for a remembered name starts no Pi, since Pi's list of models does not change while the
+/// backend lives. Clones share one record, so the daemon can say what was refused.
+/// The record keeps at most `MAX_REFUSED_MODELS` names. A new one behind them empties it first: the hook refuses each
+/// of the earlier ones once more, and the latest is always held and told.
+#[derive(Clone, Debug, Default)]
+pub struct RefusedModels(Arc<Mutex<BTreeMap<String, String>>>);
+
+impl RefusedModels {
+    /// The model Pi would have used for `named`, when Pi does not have `named`.
+    pub fn taken_for(&self, named: &str) -> Option<String> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(named)
+            .cloned()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_empty()
+    }
+
+    pub fn record(&self, named: &str, taken: &str) {
+        let mut refused = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if refused.len() >= MAX_REFUSED_MODELS && !refused.contains_key(named) {
+            refused.clear();
+        }
+        refused.insert(named.to_owned(), taken.to_owned());
+    }
 }
 
 const MAX_TEMPERATURE_REFUSALS: usize = 64;
@@ -135,7 +178,15 @@ impl PiBackend {
             bedrock: BedrockSettings::default(),
             state_root,
             temperature_refusals: Arc::default(),
+            refused_models: RefusedModels::default(),
         }
+    }
+
+    /// Has this backend write each refused model to `refused_models`, a record that its caller reads and that outlives it.
+    #[must_use]
+    pub fn with_refused_models(mut self, refused_models: RefusedModels) -> Self {
+        self.refused_models = refused_models;
+        self
     }
 
     /// Answers Bedrock runs from the selected AWS profile source, when there is one.
@@ -188,6 +239,7 @@ impl LlmExecutionBackend for PiBackend {
                 bedrock: self.bedrock.clone(),
                 state_root,
                 temperature_refusals: Arc::clone(&self.temperature_refusals),
+                refused_models: self.refused_models.clone(),
                 deadline: None,
             },
             request,
@@ -261,6 +313,7 @@ struct PiRun {
     bedrock: BedrockSettings,
     state_root: StateRoot,
     temperature_refusals: Arc<TemperatureRefusals>,
+    refused_models: RefusedModels,
     /// The retry shares the first attempt's wall-clock budget, so it carries an absolute end instant rather than a duration that setup time would escape.
     deadline: Option<tokio::time::Instant>,
 }
@@ -273,6 +326,7 @@ struct PiRun {
 /// later attempts for remembered refs omit the temperature.
 /// Each retry happens at most once, and every attempt shares one wall-clock budget: a retry receives only the remainder.
 /// A first-attempt cleanup failure or retained crash-ownership record blocks a retry so retry success cannot mask disk or registry residue.
+/// A name that Pi answered with another model fails at once, with the failure of the run that found it.
 /// The request is cloned before an attempt only while a retry can still follow it, so a request with no alias and no
 /// temperature holds one prompt copy rather than two.
 async fn run_pi_with_provider_fallback(
@@ -281,6 +335,10 @@ async fn run_pi_with_provider_fallback(
     events: EventSink,
     cancel: CancellationToken,
 ) -> BackendTerminal {
+    let named = format!("{}/{}", request.provider, request.model);
+    if let Some(taken) = run.refused_models.taken_for(&named) {
+        return BackendTerminal::Failed(refused_model_error(&named, &taken));
+    }
     let (first, retry) = pi_providers(&request.provider);
     let aliased = format!("{first}/{}", request.model);
     let canonical = format!("{retry}/{}", request.model);
@@ -383,6 +441,7 @@ async fn run_pi(
         bedrock,
         state_root,
         temperature_refusals: _,
+        refused_models,
         deadline,
     } = run;
     // One deadline, anchored after the backend permit, covers credential acquisition,
@@ -552,8 +611,12 @@ async fn run_pi(
         args.push(OsString::from("--system-prompt"));
         args.push(path.as_os_str().to_owned());
     }
+    // `--provider` holds the search for a name to one provider. Without it Pi also takes a gateway's model whose id is the whole reference, such as OpenRouter's `openai/gpt-5`.
+    let pi_provider = model_ref.split('/').next().unwrap_or_default().to_owned();
+    args.push(OsString::from("--provider"));
+    args.push(OsString::from(pi_provider.clone()));
     args.push(OsString::from("--model"));
-    args.push(OsString::from(model_ref));
+    args.push(OsString::from(model_ref.clone()));
     if let Some(level) = &thinking_level {
         args.push(OsString::from("--thinking"));
         args.push(OsString::from(level.clone()));
@@ -563,6 +626,10 @@ async fn run_pi(
         child_env.extend(bedrock.child_env());
     }
     child_env.push((OsString::from(EIDNARA_PI_SUBAGENT_ENV), OsString::from("1")));
+    child_env.push((
+        OsString::from(MODEL_EXECUTION_MODEL_ENV),
+        OsString::from(model_ref),
+    ));
     child_env.push((
         OsString::from(MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV),
         OsString::from(request.max_output_tokens.to_string()),
@@ -640,7 +707,48 @@ async fn run_pi(
 
     let parsed = subprocess::parse_clean_transcript(&result, &events, parse_pi_transcript);
     let cleanup = subprocess::bounded_cleanup(dir, limits.termination_grace).await;
-    subprocess::finalize(Harness::Pi, &result, parsed, &limits, cleanup)
+    let mut terminal = subprocess::finalize(Harness::Pi, &result, parsed, &limits, cleanup);
+    if result.end == subprocess::SubprocessEnd::Exited(PI_ANOTHER_MODEL_STATUS)
+        && let BackendTerminal::Failed(error) = &mut terminal
+        && let Some(cleanup) = error.message.strip_prefix(&format!(
+            "pi backend exited with status {PI_ANOTHER_MODEL_STATUS}"
+        ))
+        && let Some(id) = refused_model(&result.stderr, &pi_provider)
+    {
+        let named = format!("{}/{}", request.provider, request.model);
+        let taken = format!("{}/{id}", request.provider);
+        refused_models.record(&named, &taken);
+        let refusal = refused_model_error(&named, &taken);
+        *error = BackendError {
+            message: format!("{}{cleanup}", refusal.message),
+            ..refusal
+        };
+    }
+    terminal
+}
+
+/// The id in the line with which the payload hook refuses a model of `pi_provider` that the run did not name, when a user can read and copy it.
+fn refused_model<'a>(stderr: &'a [u8], pi_provider: &str) -> Option<&'a str> {
+    const REFUSAL: &[u8] = b"model_execution payload hook: another model: ";
+    let id = stderr
+        .rsplit(|byte| *byte == b'\n')
+        .find_map(|line| line.strip_prefix(REFUSAL))?
+        .strip_prefix(pi_provider.as_bytes())?
+        .strip_prefix(b"/")?;
+    let readable = !id.is_empty()
+        && id.len() <= protocol::MAX_ANSWERING_MODEL_BYTES
+        && id.iter().all(u8::is_ascii_graphic);
+    std::str::from_utf8(id).ok().filter(|_| readable)
+}
+
+/// The failure of a run that named a model Pi does not have. No text reached a provider. The name fails again until the configuration changes, so a caller with a second model goes on to that one.
+fn refused_model_error(named: &str, taken: &str) -> BackendError {
+    BackendError {
+        class: ErrorClass::Permanent,
+        message: format!("{PI_NO_MODEL_MESSAGE}{named}; it would use {taken}"),
+        retry_after_secs: None,
+        provider_code: None,
+    }
 }
 
 const PI_STDOUT_FILTER: StdoutFilter = StdoutFilter {
@@ -1529,5 +1637,29 @@ mod tests {
                 error.message
             );
         }
+    }
+
+    /// The user changes the names of the configuration more often than the record has places. The latest one is held each
+    /// time, with the model that Pi would have used, and a name that stands there already empties nothing.
+    #[test]
+    fn a_name_refused_behind_a_full_record_is_held() {
+        let refused = RefusedModels::default();
+        let name = |index: usize| format!("openai/gpt-{index}");
+        for index in 0..MAX_REFUSED_MODELS {
+            refused.record(&name(index), "openai/other");
+        }
+        refused.record(&name(0), "openai/another");
+        assert_eq!(
+            refused.taken_for(&name(0)).as_deref(),
+            Some("openai/another")
+        );
+        assert_eq!(refused.taken_for(&name(1)).as_deref(), Some("openai/other"));
+
+        let latest = name(MAX_REFUSED_MODELS);
+        refused.record(&latest, "openai/other");
+        assert_eq!(refused.taken_for(&latest).as_deref(), Some("openai/other"));
+        assert_eq!(refused.taken_for(&name(1)), None, "the record began anew");
+        refused.record(&name(1), "openai/other");
+        assert!(refused.taken_for(&name(1)).is_some() && refused.taken_for(&latest).is_some());
     }
 }

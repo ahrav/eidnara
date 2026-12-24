@@ -3093,6 +3093,8 @@ pub struct HandlerCore {
     memory_reviewer_acceptance_record: Arc<Mutex<Option<projection_lifecycle::HeldRecord>>>,
     source_health: Mutex<Option<host_runtime::model_execution::source_health::SourceHealthCell>>,
     summarizer_failures: summarizer_failures::SummarizerFailures,
+    /// The models that a Pi run named and Pi does not have, as the Pi backend records them.
+    refused_models: Mutex<host_runtime::model_execution::pi::RefusedModels>,
     memory_reviewer_permits: Arc<memory_reviewer::coordinator::InvestigationPermits>,
     /// Where review runs park classifier requests for the harness; the worker and the `memory.review.classify` handlers share it.
     review_classifiers: Arc<memory_reviewer::classifier::ClassifierExchange>,
@@ -4129,6 +4131,18 @@ impl Handler {
         self
     }
 
+    /// Attaches the Pi backend's record of refused models, which a pass and `session.status` report to a Pi session.
+    pub fn with_refused_models(
+        self,
+        refused_models: host_runtime::model_execution::pi::RefusedModels,
+    ) -> Self {
+        *self
+            .refused_models
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = refused_models;
+        self
+    }
+
     pub fn new_with_connection_file(connection_file: Option<PathBuf>) -> Self {
         let cancel = CancellationToken::new();
         let producer_factory: Arc<dyn HistorySummarizerProducerFactory> = match connection_file {
@@ -4153,6 +4167,7 @@ impl Handler {
             memory_reviewer_acceptance_record: Arc::default(),
             source_health: Mutex::new(None),
             summarizer_failures: Default::default(),
+            refused_models: Mutex::default(),
             memory_reviewer_permits: Arc::default(),
             review_classifiers: Arc::default(),
             pending_storage: Mutex::new(None),
@@ -4759,6 +4774,7 @@ impl Handler {
             memory_reviewer_acceptance_record: Arc::default(),
             source_health: Mutex::new(None),
             summarizer_failures: Default::default(),
+            refused_models: Mutex::default(),
             memory_reviewer_permits: Arc::default(),
             review_classifiers: Arc::default(),
             pending_storage: Mutex::new(None),
@@ -6274,6 +6290,7 @@ impl HandlerCore {
                     progress: None,
                     last_failure: None,
                     project_memory: None,
+                    refused_models: None,
                 });
             }
         };
@@ -6301,6 +6318,7 @@ impl HandlerCore {
             progress: None,
             last_failure: loaded.meta.history_summarizer.last_failure.clone(),
             project_memory: None,
+            refused_models: None,
         };
         // Written once per pending eligibility. A firing persisting its own transitions (entering awaiting, validating, publishing) would lose its row-version race to this write, so only an idle or awaiting row takes it.
         let blocked = |reason: &str| {
@@ -7963,6 +7981,39 @@ impl HandlerCore {
         }
     }
 
+    /// The models the configuration names and Pi does not have, for a Pi session's pass and status. The configuration is read as it stands now, so a name the user has changed is gone while the Pi backend still remembers it.
+    fn refused_models_report(&self, binding: &SessionBinding) -> Option<transform::RefusedModels> {
+        let refused = self
+            .refused_models
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if binding.harness != PI_HARNESS || refused.is_empty() {
+            return None;
+        }
+        let config = self.effective_config(binding);
+        let mut models: Vec<transform::RefusedModel> = Vec::new();
+        for named in config.named_models() {
+            if let Some(taken) = refused.taken_for(named)
+                && !models.iter().any(|model| model.named == named)
+            {
+                models.push(transform::RefusedModel {
+                    named: named.to_owned(),
+                    taken,
+                });
+            }
+        }
+        let summarizer_stopped = config.eidnara_folds()
+            && config
+                .model_chain
+                .iter()
+                .all(|named| refused.taken_for(named).is_some());
+        (!models.is_empty()).then_some(transform::RefusedModels {
+            models,
+            summarizer_stopped,
+        })
+    }
+
     fn handle_session_status_value(
         &self,
         channel: RouteHandle,
@@ -8248,6 +8299,9 @@ impl HandlerCore {
             if self.summarizer_failures.last_gave_way(&session_id) {
                 summarizer["gave_way"] = json!(true);
             }
+        }
+        if let Some(refused) = self.refused_models_report(&binding) {
+            response["refused_models"] = json!(refused);
         }
         if let Some(owner) = self.lifecycle_owner() {
             response["search_admission"] = match owner.admission_state() {
@@ -11124,6 +11178,7 @@ impl HandlerCore {
                 None => pending,
             });
         }
+        diagnostics.refused_models = self.refused_models_report(&env.binding);
         response.history_summarizer = Some(diagnostics);
         let Some(output_revision) = self.output_revisions.allocate() else {
             return revision_exhausted_error();

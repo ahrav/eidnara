@@ -104,7 +104,7 @@ impl ErrorClass {
 #[derive(Clone, PartialEq, Eq)]
 pub struct BackendError {
     pub class: ErrorClass,
-    /// Always host-authored:
+    /// Always host-authored, except for the id of the model Pi would have used in place of a name it does not have (`refused_model` in `pi.rs`):
     /// `BackendError::message` rides the wire into module state and caller logs, where provider output can echo prompt, memory-pool, or credential content.
     pub message: String,
     pub retry_after_secs: Option<u64>,
@@ -158,6 +158,9 @@ pub fn is_provider_stop(message: &str) -> bool {
         .strip_prefix(PI_PROVIDER_STOP_MESSAGE)
         .is_some_and(ends_or_reports_cleanup)
 }
+
+/// The opening of the `BackendError::message` of a run that named a model Pi does not have. The payload hook ends such a run ahead of its first request.
+pub const PI_NO_MODEL_MESSAGE: &str = "pi has no model ";
 
 /// Whether `rest`, the text after a fixed message, is empty or the `; additionally ...` decoration `merge_cleanup` and `merge_record_retained` append. The decoration reports host cleanup, so the fixed message before it still names the run's failure.
 fn ends_or_reports_cleanup(rest: &str) -> bool {

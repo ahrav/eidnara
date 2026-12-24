@@ -17,15 +17,16 @@
 // handler's exception, reports it, and sends the payload as it stood before
 // that handler, so every refusal here, and any exception while the hook
 // validates or rewrites a payload, writes a reason to standard error and ends
-// the process with status 1 before the request leaves. The adapter reports
-// that exit as a failed run.
+// the process with a failing status before the request leaves. The adapter
+// reports that exit as a failed run.
 //
 // The hook also owns where a run writes provider cache entries; see
-// `withoutConversationCacheMarkers`.
+// `withoutConversationCacheMarkers`. It holds the run to the model that its
+// caller named; see `isNamedModel`.
 //
 // The requested values arrive through adapter-owned environment
-// variables set by host-runtime's Pi backend; they are plain bounded numbers
-// and one flag, never prompt or credential material.
+// variables set by host-runtime's Pi backend; they are plain bounded numbers,
+// the name of the model, and one flag, never prompt or credential material.
 //
 // The flag asks for the caller's system text as written. Pi appends its own
 // sections, such as the model and the working directory, to a custom system
@@ -35,6 +36,22 @@
 const MAX_OUTPUT_TOKENS_ENV = "EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS";
 const TEMPERATURE_ENV = "EIDNARA_MODEL_EXECUTION_TEMPERATURE";
 const PLAIN_SYSTEM_ENV = "EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM";
+const MODEL_ENV = "EIDNARA_MODEL_EXECUTION_MODEL";
+
+// What may stand around a model's name in the id Pi lists for it: a region and
+// a vendor before it (`us.anthropic.`), a date and a version after it
+// (`-20251001-v1:0`). Without its second number only `-v1` is a version: any other
+// `-v2` is part of a name, as `nemotron-nano-12b` is another model than
+// `nemotron-nano-12b-v2`. The daemon's `ModelName` in
+// `memory_reviewer/host_execution.rs` has the same rule. `THINKING_LEVEL` is Pi's
+// own suffix of a name. No name leaves `us-gov.` out: GovCloud has its own prices,
+// and an account of the other regions does not reach it.
+const BEFORE_NAME = /^(?!us-gov\.)(?:[a-z-]+\.){0,2}$/;
+const AFTER_NAME = /^(?:-(?:\d{8}|\d{4}-\d{2}-\d{2}))?(?:-v(?:\d+:\d+|1))?$/;
+// Some ids write the version without its `v`. Behind a digit the first number can
+// be one more of another name: `claude-fable-5-1` is not `claude-fable-5`.
+const BARE_VERSION = /^-\d+:\d+$/;
+const THINKING_LEVEL = /:(?:off|minimal|low|medium|high|xhigh|max)$/;
 
 // Each place a payload can carry its output-token cap: a top-level `field`, or
 // `key` inside the nested generation object `object`. `apis` names the Pi model
@@ -54,13 +71,18 @@ const GENERATION_PLACES = [
 	{ object: "config", key: "maxOutputTokens", apis: ["google-generative-ai"], sdk: true },
 ];
 
-// Writes the reason and ends the process with status 1; the exit runs even
-// when standard error cannot be written.
-function refuse(reason) {
+// The exit status of a refused model. Pi ends with 1 for whatever fails in it
+// and writes that to standard error as well, so the adapter reads the line of
+// this refusal behind this status alone.
+const ANOTHER_MODEL_STATUS = 86;
+
+// Writes the reason and ends the process; the exit runs even when standard
+// error cannot be written.
+function refuse(reason, status = 1) {
 	try {
 		process.stderr.write(`model_execution payload hook: ${reason}\n`);
 	} finally {
-		process.exit(1);
+		process.exit(status);
 	}
 }
 
@@ -86,6 +108,25 @@ function requestModel(ctx) {
 	} catch {
 		return undefined;
 	}
+}
+
+// Whether `model` is the one that `named`, a `provider/name`, asks for. For a
+// name that is no listed id, Pi takes a listed model whose id or title holds the
+// name as text: `claude-opus-4-6` finds `us.anthropic.claude-opus-4-6-v1`, which
+// is the named model, and `gpt-6` finds `gpt-6.3-astra`, which is another one at
+// another price. Only what `BEFORE_NAME`, `AFTER_NAME` and `BARE_VERSION` allow may
+// stand around the name.
+function isNamedModel(named, model) {
+	const slash = named.indexOf("/");
+	if (model.provider !== named.slice(0, slash)) return false;
+	const id = model.id.toLowerCase();
+	const name = named.slice(slash + 1).toLowerCase();
+	return [name, name.replace(THINKING_LEVEL, "")].some((text) => {
+		const at = id.lastIndexOf(text);
+		if (at < 0 || !BEFORE_NAME.test(id.slice(0, at))) return false;
+		const behind = id.slice(at + text.length);
+		return AFTER_NAME.test(behind) || (/\D$/.test(text) && BARE_VERSION.test(behind));
+	});
 }
 
 // The Google GenAI SDK sends `config.httpOptions.extraBody` merged over the
@@ -180,6 +221,16 @@ export default function (pi) {
 		return { systemPrompt: custom };
 	});
 	function ownGeneration(event, ctx) {
+		const model = requestModel(ctx);
+		const named = process.env[MODEL_ENV];
+		if (named !== undefined) {
+			if (typeof model?.provider !== "string" || typeof model.id !== "string") {
+				refuse("the request's model could not be read");
+			}
+			if (!isNamedModel(named, model)) {
+				refuse(`another model: ${model.provider}/${model.id}`, ANOTHER_MODEL_STATUS);
+			}
+		}
 		const payload = event?.payload;
 		// Every check below reads `next`, the copy the hook returns, which holds each
 		// top-level member as read once from the payload.
@@ -196,7 +247,6 @@ export default function (pi) {
 		if (!isPlainObject(next)) {
 			refuse("unsupported provider payload shape");
 		}
-		const model = requestModel(ctx);
 		const api = typeof model?.api === "string" ? model.api : undefined;
 		const refusesTemperature = model?.compat?.supportsTemperature === false;
 		const temperature = refusesTemperature ? undefined : requestedTemperature;

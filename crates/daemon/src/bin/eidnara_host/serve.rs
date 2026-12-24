@@ -43,7 +43,7 @@ use host_runtime::model_execution::bedrock::BedrockSettings;
 use host_runtime::model_execution::config::AVAILABILITY_PROBE_BUDGET;
 use host_runtime::model_execution::network::NetworkSettings;
 use host_runtime::model_execution::opencode::{OpenCodeBackend, OpenCodeRuntime};
-use host_runtime::model_execution::pi::{PiBackend, PiRuntimeDescriptor};
+use host_runtime::model_execution::pi::{PiBackend, PiRuntimeDescriptor, RefusedModels};
 use host_runtime::model_execution::source_health::{
     SourceHealthCell, SourceKind, SourceObservation,
 };
@@ -1495,23 +1495,35 @@ fn aws_refresh(
     ))
 }
 
+/// What Pi's backend is given beside its closure, also where a later join brings that.
+#[derive(Clone)]
+struct PiSettings {
+    bedrock: BedrockSettings,
+    /// The backend writes here which models Pi does not have.
+    refused_models: RefusedModels,
+}
+
 fn harness_backend(
     envelope: &StartupEnvelope,
     env: &EnvSnapshot,
     aws: Option<&AwsDispatch>,
     state_root: &StateRoot,
+    refused_models: &RefusedModels,
     committed: &Arc<OnceLock<u128>>,
 ) -> Result<HarnessDispatchBackend, &'static str> {
     let closure_root = closure_root(&envelope.data_dir);
     let backend = |harness: Harness, snapshot: Option<&HarnessSnapshot>| {
         let build = {
-            let (root, env, aws, bedrock, state_root) = (
+            let (root, env, aws, state_root) = (
                 closure_root.clone(),
                 env.clone(),
                 aws.cloned(),
-                envelope.bedrock.clone(),
                 state_root.clone(),
             );
+            let pi = PiSettings {
+                bedrock: envelope.bedrock.clone(),
+                refused_models: refused_models.clone(),
+            };
             move |snapshot: Option<&HarnessSnapshot>| {
                 open_backend(
                     harness,
@@ -1519,7 +1531,7 @@ fn harness_backend(
                     &root,
                     &env,
                     aws.as_ref(),
-                    &bedrock,
+                    &pi,
                     &state_root,
                 )
             }
@@ -1566,7 +1578,7 @@ fn open_backend(
     closure_root: &Path,
     env: &EnvSnapshot,
     aws: Option<&AwsDispatch>,
-    bedrock: &BedrockSettings,
+    pi: &PiSettings,
     state_root: &StateRoot,
 ) -> Result<Arc<dyn LlmExecutionBackend>, &'static str> {
     let store = HarnessClosureStore::open(closure_root).ok();
@@ -1606,7 +1618,8 @@ fn open_backend(
                     state_root.clone(),
                 )
                 .with_aws_source(aws.cloned())
-                .with_bedrock(bedrock.clone()),
+                .with_bedrock(pi.bedrock.clone())
+                .with_refused_models(pi.refused_models.clone()),
             )
         }
     };
@@ -1888,11 +1901,13 @@ pub fn run() -> Result<(), &'static str> {
         .map(|selector| aws_dispatch(selector, &model_execution_state, &network))
         .transpose()?;
     let committed = Arc::new(OnceLock::new());
+    let refused_models = RefusedModels::default();
     let backend: Arc<dyn LlmExecutionBackend> = Arc::new(harness_backend(
         &envelope,
         &env,
         aws.as_ref(),
         &model_execution_state,
+        &refused_models,
         &committed,
     )?);
     let capability_source = Arc::new(daemon::context_capabilities::BackendDeclarations::new(
@@ -1939,6 +1954,7 @@ pub fn run() -> Result<(), &'static str> {
         .with_connection_key_hook(on_instance)
         .with_capability_source(capability_source)
         .with_source_health(model_execution.source_health())
+        .with_refused_models(refused_models)
         .with_local_embeddings(local_embeddings.clone())
         .with_memory_reviewer_host(memory_reviewer_host);
     // The query route serves under #825 D23's limits; admission still decides whether a request reaches the projection.
@@ -3415,7 +3431,15 @@ mod tests {
         let env = EnvSnapshot::capture_from(Vec::new()).expect("empty snapshot");
         let written = Arc::new(OnceLock::new());
         let backend: Arc<dyn LlmExecutionBackend> = Arc::new(
-            harness_backend(&envelope, &env, None, &state_root, &written).expect("backends"),
+            harness_backend(
+                &envelope,
+                &env,
+                None,
+                &state_root,
+                &RefusedModels::default(),
+                &written,
+            )
+            .expect("backends"),
         );
         let ask =
             || [Harness::OpenCode, Harness::Pi].map(|harness| backend.unavailable_reason(harness));

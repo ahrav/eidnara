@@ -476,6 +476,15 @@ impl DaemonConfig {
             .and(self.memory_reviewer.classifier.as_deref())
     }
 
+    /// The `provider/model` references that the configuration names for the daemon's own model calls. A stage-1 model derived from the review model's name is none of them.
+    pub fn named_models(&self) -> impl Iterator<Item = &str> {
+        self.model_chain
+            .iter()
+            .map(String::as_str)
+            .chain(self.memory_reviewer_model())
+            .chain(self.memory_reviewer.stage1_model.as_deref())
+    }
+
     pub fn eidnara_folds(&self) -> bool {
         self.admission == ConfigAdmission::Admitted
             && self.compaction_enabled
@@ -2139,9 +2148,11 @@ fn apply_key(
                 // A reading work item names this model, so the model meets the bounds capture applies to every model a work item names.
                 match model_reference(model) {
                     Ok(model)
-                        if model.is_none_or(crate::memory_capture::valid_capture_model) =>
+                        if model
+                            .as_deref()
+                            .is_none_or(crate::memory_capture::valid_capture_model) =>
                     {
-                        cfg.statement_reading.model = model.map(ToOwned::to_owned);
+                        cfg.statement_reading.model = model;
                     }
                     _ => warnings.push(format!(
                         "ignoring {pointer}: expected a literal provider/model of at most 512 bytes without control characters or {{env:}} or {{file:}} references; a reading names the model that an extraction issued in its place would name"
@@ -2153,7 +2164,7 @@ fn apply_key(
             if let Some(model) = tier.pointer(pointer).and_then(Value::as_str) {
                 // The host's model execution takes a canonical `provider/model`; any other spelling leaves the History Summarizer's model in place.
                 match model_reference(model) {
-                    Ok(model) => cfg.memory_reviewer.model = model.map(ToOwned::to_owned),
+                    Ok(model) => cfg.memory_reviewer.model = model,
                     Err(()) => warnings.push(format!(
                         "ignoring {pointer}: expected a literal provider/model without {{env:}} or {{file:}} references; reviews use the history summarizer's model"
                     )),
@@ -2163,7 +2174,7 @@ fn apply_key(
         ConfigKey::MemoryReviewerStage1Model => {
             if let Some(model) = tier.pointer(pointer).and_then(Value::as_str) {
                 match model_reference(model) {
-                    Ok(model) => cfg.memory_reviewer.stage1_model = model.map(ToOwned::to_owned),
+                    Ok(model) => cfg.memory_reviewer.stage1_model = model,
                     Err(()) => warnings.push(format!(
                         "ignoring {pointer}: expected a literal provider/model without {{env:}} or {{file:}} references; stage 1 uses the default derived from the review model"
                     )),
@@ -2199,7 +2210,7 @@ fn apply_key(
                         if classifier.len() <= MAX_CLASSIFIER_REF_BYTES
                             && !classifier.chars().any(char::is_control) =>
                     {
-                        cfg.memory_reviewer.classifier = Some(classifier.to_string());
+                        cfg.memory_reviewer.classifier = Some(classifier);
                     }
                     _ => warnings.push(format!(
                         "ignoring {pointer}: expected a literal provider/model of at most {MAX_CLASSIFIER_REF_BYTES} bytes without control characters or {{env:}} or {{file:}} references; the stage-1 chat model decides each review"
@@ -2310,21 +2321,36 @@ fn dedup_preserving_order(chain: &mut Vec<String>) {
     chain.retain(|model| seen.insert(model.clone()));
 }
 
-fn literal_chain_model(value: &str) -> Option<&str> {
+/// The model that `value` names, without the white space around it and around its provider. Pi takes `anthropic/ claude`
+/// for `anthropic/claude`, so a name is compared, sent and shown in the one spelling. `literalChainModel` in the plugin's
+/// `config/fold-authority.ts` reads the chain the same way.
+fn model_name(value: &str) -> String {
     let value = value.trim_matches(is_ecmascript_whitespace);
-    (!value.is_empty() && !has_variable_reference(value)).then_some(value)
+    match value.split_once('/') {
+        Some((provider, model)) => format!(
+            "{}/{}",
+            provider.trim_end_matches(is_ecmascript_whitespace),
+            model.trim_start_matches(is_ecmascript_whitespace)
+        ),
+        None => value.to_owned(),
+    }
+}
+
+fn literal_chain_model(value: &str) -> Option<String> {
+    let value = model_name(value);
+    (!value.is_empty() && !has_variable_reference(&value)).then_some(value)
 }
 
 /// A `provider/model` reference a `memory_reviewer` key names: `Ok(None)` for a blank value, which leaves the key unset, and `Err` for a value outside the canonical form or one that holds an `{env:}` or `{file:}` reference. The daemon reads the key as written and resolves no reference, so a reference would name no model.
-fn model_reference(value: &str) -> Result<Option<&str>, ()> {
-    let value = value.trim_matches(is_ecmascript_whitespace);
+fn model_reference(value: &str) -> Result<Option<String>, ()> {
+    let value = model_name(value);
     if value.is_empty() {
         return Ok(None);
     }
     let canonical = value
         .split_once('/')
         .is_some_and(|(provider, model)| !provider.is_empty() && !model.is_empty());
-    if canonical && !has_variable_reference(value) {
+    if canonical && !has_variable_reference(&value) {
         Ok(Some(value))
     } else {
         Err(())
@@ -2355,7 +2381,7 @@ fn chain_models(tier: &Value, pointer: &str, warnings: &mut Vec<String>) -> Vec<
                     "ignoring a {pointer} value: summarizer chain keys take a literal, non-blank model id without {{env:}} or {{file:}} references"
                 ));
             }
-            model.map(ToOwned::to_owned)
+            model
         })
         .collect()
 }
@@ -5108,6 +5134,46 @@ mod tests {
             std::fs::create_dir(&file).unwrap();
             refused_with("could not be read (not a regular file)");
         }
+    }
+
+    /// Each key that names a model reads `anthropic/ claude` as Pi does, in the one spelling that every later comparison
+    /// takes. The spaces inside a name are part of it. The chain's own reading is in the parity fixture as well.
+    #[test]
+    fn the_white_space_around_a_models_provider_is_no_part_of_its_name() {
+        let user = serde_json::json!({
+            "history_summarizer": {
+                "model": " anthropic / claude-opus ",
+                "fallback_models": ["anthropic/claude-opus", "org/ team/ model", "bare "]
+            },
+            "memory_reviewer": {
+                "model": "anthropic/\tclaude-review",
+                "stage1_model": "anthropic /claude-stage",
+                "classifier": "anthropic/ claude-class"
+            },
+            "memory": { "statement_reading": { "enabled": true, "model": "anthropic/ claude-read" } }
+        });
+        let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
+        assert_eq!(
+            cfg.model_chain,
+            ["anthropic/claude-opus", "org/team/ model", "bare"]
+        );
+        let reviewer = &cfg.memory_reviewer;
+        assert_eq!(
+            [
+                &reviewer.model,
+                &reviewer.stage1_model,
+                &reviewer.classifier,
+                &cfg.statement_reading.model
+            ]
+            .map(Option::as_deref),
+            [
+                Some("anthropic/claude-review"),
+                Some("anthropic/claude-stage"),
+                Some("anthropic/claude-class"),
+                Some("anthropic/claude-read")
+            ]
+        );
+        assert!(warnings.is_empty(), "{warnings:?}");
     }
 
     #[test]

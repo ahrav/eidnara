@@ -277,6 +277,11 @@ The daemon's own Pi model calls run from a verified copy of Pi 1.10.0 or 1.11.0,
 install gives the daemon no copy, and the plugin log names the reason. A daemon that it starts goes on with a copy from
 before, where there is one, so an upgrade of Pi or of Node.js does not stop the folding by itself.
 
+Name each model by the whole id in Pi's list, as in `openai/gpt-6.3-astra`; the region, vendor, date and version of an
+Amazon Bedrock id can be left out, but not the region `us-gov.` of GovCloud, nor a `-v2` that ends the id, which belongs
+to the name. For another short name Pi would take a different model. Eidnara refuses that one, goes on with the next
+model you configured, and says in the session and in `/eidnara-status` which name Pi does not have.
+
 For OpenCode, install release 1.19.6: with npm (`npm install -g opencode-ai@1.19.6`), with OpenCode's own install
 script, or from its release archive for Linux x64. All three hold the same program. The daemon makes its OpenCode model
 calls with a copy of it, whose SHA-256 the harness closure pins. An OpenCode of another release, or one that a

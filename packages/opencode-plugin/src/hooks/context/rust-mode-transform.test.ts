@@ -406,6 +406,44 @@ describe("Rust mode transform request", () => {
         }
     });
 
+    it("hands on the configured models that the daemon says Pi does not have", async () => {
+        const sessionId = `rust-refused-models-${Date.now()}`;
+        installRawRows(sessionId, rawRows(1));
+        const told = { named: "openai/gpt-6", taken: "openai/gpt-6.3-astra" };
+        const reports: [unknown, unknown][] = [
+            [
+                { models: [told], summarizer_stopped: true },
+                { models: [told], summarizerStopped: true },
+            ],
+            [
+                { models: [{ named: "openai/gpt-6" }, told, null], summarizer_stopped: false },
+                { models: [told], summarizerStopped: false },
+            ],
+            [{ models: [], summarizer_stopped: true }, undefined],
+            ["openai/gpt-6", undefined],
+            [undefined, undefined],
+        ];
+        const { client } = recordingClient((request, index) => {
+            const report = reports[index]?.[0];
+            return recipeResponse(request, makeMessages(sessionId), {
+                history_summarizer: {
+                    fired: false,
+                    ...(report === undefined ? {} : { refused_models: report }),
+                },
+            });
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        for (const [index, [, expected]] of reports.entries()) {
+            const outcome = await transform.run(sessionId, {
+                messages: [...makeMessages(sessionId)],
+            });
+            expect(outcome?.kind, `report ${index}`).toBe("applied");
+            expect(outcome?.kind === "applied" && outcome.refusedModels, `report ${index}`).toEqual(
+                expected as never,
+            );
+        }
+    });
+
     it("says of an applied pass alone why the daemon did not serve its Kernel store", async () => {
         const sessionId = `rust-kernel-refused-${Date.now()}`;
         installRawRows(sessionId, rawRows(1));

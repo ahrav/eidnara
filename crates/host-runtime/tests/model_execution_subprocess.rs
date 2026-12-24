@@ -42,10 +42,10 @@ use host_runtime::model_execution::opencode::{
     OpenCodeRuntime,
 };
 use host_runtime::model_execution::pi::{
-    EIDNARA_PI_SUBAGENT_ENV, MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV,
-    MODEL_EXECUTION_PLAIN_SYSTEM_ENV, MODEL_EXECUTION_TEMPERATURE_ENV, PI_CHILD_RUNTIME_ENV,
-    PI_MODEL_EXECUTION_EXTENSION_BYTES, PI_MODEL_EXECUTION_EXTENSION_FILE, PiBackend,
-    PiRuntimeDescriptor, pi_model_ref,
+    EIDNARA_PI_SUBAGENT_ENV, MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, MODEL_EXECUTION_MODEL_ENV,
+    MODEL_EXECUTION_PLAIN_SYSTEM_ENV, MODEL_EXECUTION_TEMPERATURE_ENV, PI_ANOTHER_MODEL_STATUS,
+    PI_CHILD_RUNTIME_ENV, PI_MODEL_EXECUTION_EXTENSION_BYTES, PI_MODEL_EXECUTION_EXTENSION_FILE,
+    PiBackend, PiRuntimeDescriptor, RefusedModels, pi_model_ref,
 };
 use host_runtime::model_execution::protocol::SendRequest;
 use host_runtime::model_execution::source_health::{
@@ -210,6 +210,18 @@ fn main() {
         (
             "pi_model_execution_hook_refuses_before_any_request",
             pi_model_execution_hook_refuses_before_any_request,
+        ),
+        (
+            "pi_model_execution_hook_holds_a_run_to_the_named_model",
+            pi_model_execution_hook_holds_a_run_to_the_named_model,
+        ),
+        (
+            "pi_run_for_a_model_pi_does_not_have_names_both_models",
+            pi_run_for_a_model_pi_does_not_have_names_both_models,
+        ),
+        (
+            "pi_refusal_without_a_readable_id_stays_a_plain_failure",
+            pi_refusal_without_a_readable_id_stays_a_plain_failure,
         ),
         (
             "pi_model_execution_hook_cancels_every_compaction",
@@ -1812,11 +1824,20 @@ fn pi_argv_privacy_contract() {
     assert_ne!(extensions[0], extensions[1]);
     assert!(extensions[2].ends_with(PI_MODEL_EXECUTION_EXTENSION_FILE));
     // The argv boundary translates known provider aliases and preserves canonical requests.
+    // `--provider` keeps the search for the name inside the one provider.
     let model_index = args
         .iter()
         .position(|arg| arg == "--model")
         .expect("model flag");
-    assert_eq!(args[model_index + 1], "openai-codex/gpt-5-test");
+    assert_eq!(
+        args[model_index - 2..=model_index + 1],
+        [
+            "--provider",
+            "openai-codex",
+            "--model",
+            "openai-codex/gpt-5-test"
+        ]
+    );
     let thinking_index = args
         .iter()
         .position(|arg| arg == "--thinking")
@@ -1856,6 +1877,10 @@ fn pi_argv_privacy_contract() {
     assert_eq!(
         env.get(MODEL_EXECUTION_TEMPERATURE_ENV).map(String::as_str),
         Some("0.25")
+    );
+    assert_eq!(
+        env.get(MODEL_EXECUTION_MODEL_ENV).map(String::as_str),
+        Some("openai-codex/gpt-5-test")
     );
     assert_eq!(
         env.get("OPENAI_API_KEY").map(String::as_str),
@@ -2105,6 +2130,7 @@ fn hook_driver_output(driver: &str, envs: &[(&str, &str)]) -> std::process::Outp
                 .env_remove(MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV)
                 .env_remove(MODEL_EXECUTION_TEMPERATURE_ENV)
                 .env_remove(MODEL_EXECUTION_PLAIN_SYSTEM_ENV)
+                .env_remove(MODEL_EXECUTION_MODEL_ENV)
                 .envs(envs.iter().copied())
                 .output()
                 .ok()
@@ -2600,7 +2626,16 @@ console.log(JSON.stringify(sent));"#
     let refused = |setup: &str, payload: &str, ctx: &str, envs: &[(&str, &str)], reason: &str| {
         let output = hook_driver_output(&driver(setup, payload, ctx), envs);
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(output.status.code(), Some(1), "{payload} {ctx}: {stderr}");
+        let status = if reason.starts_with("another model: ") {
+            PI_ANOTHER_MODEL_STATUS
+        } else {
+            1
+        };
+        assert_eq!(
+            output.status.code(),
+            Some(status),
+            "{payload} {ctx}: {stderr}"
+        );
         assert_eq!(
             String::from_utf8_lossy(&output.stdout),
             "",
@@ -2733,6 +2768,22 @@ console.log(JSON.stringify(sent));"#
         &[limit, (MODEL_EXECUTION_TEMPERATURE_ENV, "unbounded")],
         "missing or invalid EIDNARA_MODEL_EXECUTION_TEMPERATURE",
     );
+    // A run that names its model sends nothing to another one, nor under a context that names none.
+    let named = (MODEL_EXECUTION_MODEL_ENV, "openai/gpt-6");
+    for (ctx, reason) in [
+        (
+            r#"{ model: { provider: "openai", id: "gpt-6.3-astra", api: "anthropic-messages" } }"#,
+            "another model: openai/gpt-6.3-astra",
+        ),
+        (
+            r#"{ model: { provider: "openrouter", id: "gpt-6", api: "anthropic-messages" } }"#,
+            "another model: openrouter/gpt-6",
+        ),
+        ("undefined", "the request's model could not be read"),
+        (anthropic, "the request's model could not be read"),
+    ] {
+        refused("", valid, ctx, &[limit, named], reason);
+    }
     // An exception inside the rewrite ends the process with one fixed reason.
     let unexpected = "the provider payload could not be checked or rewritten";
     refused(
@@ -2766,6 +2817,190 @@ console.log(JSON.stringify(sent));"#
     );
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(String::from_utf8_lossy(&output.stdout), "");
+}
+
+/// `fixtures/pi-short-model-names.tsv` holds, for each name a user may write that is no listed id, the model that Pi's own search takes for it, whether that is the named model, and the Pi releases of which the line is true. The hook lets a run go on with the named model alone, and the id it gives in a refusal is one it takes once the user writes it.
+fn pi_model_execution_hook_holds_a_run_to_the_named_model() {
+    const NAMES: &str = include_str!("fixtures/pi-short-model-names.tsv");
+    // Spellings that Pi's lists hold no case of.
+    const OTHERS: &str = "\
+openai\tGPT-5.4\tgpt-5.4\ttake
+openai\tgpt-5.4\tgpt-5.4-2026-03-05\ttake
+openai\tgpt-5.4\tgpt-5.4-mini\trefuse
+openai\tgpt-5.4\tgpt-5.4-5\trefuse
+openai\tgpt-5.4\tgpt-5.4-2026\trefuse
+openai\t5.4\tgpt-5.4\trefuse
+amazon-bedrock\tnova-pro\teu.us.amazon.nova-pro\trefuse
+amazon-bedrock\tnova-pro\tus.amazon.nova-pro-v1:0-latest\trefuse
+amazon-bedrock\tclaude-fable-5\tus.anthropic.claude-fable-5-1:0\trefuse
+amazon-bedrock\tclaude-sonnet-4-5\tus.anthropic.claude-sonnet-4-5-v2:0\ttake
+amazon-bedrock\tclaude-sonnet-4-5\tus.anthropic.claude-sonnet-4-5-v1\ttake
+amazon-bedrock\tclaude-sonnet-4-5\tus.anthropic.claude-sonnet-4-5-v10\trefuse
+amazon-bedrock\tgpt-oss-120b\topenai.gpt-oss-120b-1:0\ttake
+amazon-bedrock\topenai.gpt-oss-120b\tus-gov.openai.gpt-oss-120b-1:0\trefuse
+";
+    let scratch = tempfile::tempdir().expect("scratch");
+    let table = scratch.path().join("names.tsv");
+    fs::write(&table, format!("{NAMES}{OTHERS}")).expect("names");
+    // A refusal ends the process, so the driver answers each name with the first line that would have ended it.
+    let stdout = run_hook_driver(
+        r#"import { readFileSync } from "node:fs";
+let handler;
+hook({ on(name, fn) { if (name === "before_provider_request") handler = fn; } });
+let written;
+process.stderr.write = (text) => { written ??= text; return true; };
+process.exit = () => { throw new Error("ended"); };
+const answer = (provider, name, id) => {
+  process.env.EIDNARA_MODEL_EXECUTION_MODEL = `${provider}/${name}`;
+  written = undefined;
+  try {
+    handler({ payload: { model: id, max_tokens: 9, messages: [] } }, { model: { provider, id, api: "anthropic-messages" } });
+  } catch {}
+  return written ?? "take";
+};
+for (const line of readFileSync(process.env.NAMES, "utf8").trimEnd().split("\n")) {
+  const [provider, name, id] = line.split("\t");
+  console.log(JSON.stringify([answer(provider, name, id), answer(provider, `${name}:high`, id), answer(provider, id, id)]));
+}
+"#,
+        &[
+            (MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, "64"),
+            ("NAMES", &table.to_string_lossy()),
+        ],
+    );
+    let answers: Vec<[String; 3]> = stdout
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("answers"))
+        .collect();
+    let rows: Vec<Vec<&str>> = NAMES
+        .lines()
+        .chain(OTHERS.lines())
+        .map(|line| line.split('\t').collect())
+        .collect();
+    assert_eq!(answers.len(), rows.len());
+    for (row, [answer, with_thinking_level, whole_id]) in rows.iter().zip(&answers) {
+        let refusal = format!(
+            "model_execution payload hook: another model: {}/{}\n",
+            row[0], row[2]
+        );
+        let expected = match row[3] {
+            "take" => "take",
+            "refuse" => refusal.as_str(),
+            other => panic!("{row:?}: {other}"),
+        };
+        assert_eq!(answer, expected, "{row:?}");
+        assert_eq!(with_thinking_level, expected, "{row:?} with a level");
+        assert_eq!(whole_id, "take", "{row:?} by its whole id");
+    }
+}
+
+/// A run whose model Pi does not have fails for good with the name and the model Pi would have used, both under the provider the user wrote. Pi is not started for that name again, and another name is run as before.
+fn pi_run_for_a_model_pi_does_not_have_names_both_models() {
+    // The first line alone would read as a missing credential, which gets the canonical provider.
+    const STDERR: &str = "Warning: 401 unauthorized\nmodel_execution payload hook: another model: openai-codex/gpt-6.3-astra\n";
+    let expected = "pi has no model openai/gpt-6; it would use openai/gpt-6.3-astra";
+    let status = &*PI_ANOTHER_MODEL_STATUS.to_string();
+    let setup = RunSetup::new();
+    let started = setup.out.path().join("argv.json");
+    let refused = RefusedModels::default();
+    let backend = pi_backend(
+        &setup,
+        &[(EXIT_ENV, status), (STDERR_ENV, STDERR)],
+        Vec::new(),
+        None,
+    )
+    .with_refused_models(refused.clone());
+    for starts in [true, false] {
+        let (terminal, _) = execute(
+            &backend,
+            request(setup.project.path(), Harness::Pi, "openai/gpt-6", None),
+        );
+        let error = failed(&terminal);
+        assert_eq!(error.message, expected);
+        assert_eq!(error.class, ErrorClass::Permanent);
+        assert_eq!(started.exists(), starts);
+        if starts {
+            fs::remove_file(&started).expect("argv");
+        }
+    }
+    assert_eq!(
+        refused.taken_for("openai/gpt-6").as_deref(),
+        Some("openai/gpt-6.3-astra")
+    );
+    assert_eq!(refused.taken_for("openai/gpt-6.1"), None);
+    let (terminal, _) = execute(
+        &backend,
+        request(setup.project.path(), Harness::Pi, "openai/gpt-6.1", None),
+    );
+    assert!(failed(&terminal).message.contains("openai/gpt-6.1;"));
+    assert!(started.exists());
+
+    // A cleanup that failed stays in the text.
+    let setup = RunSetup::new();
+    let backend = pi_backend(
+        &setup,
+        &[
+            (EXIT_ENV, status),
+            (STDERR_ENV, STDERR),
+            (SABOTAGE_ENV, "1"),
+        ],
+        Vec::new(),
+        None,
+    );
+    let (terminal, _) = execute(
+        &backend,
+        request(
+            setup.project.path(),
+            Harness::Pi,
+            "openai/gpt-6",
+            Some(SYSTEM_SENTINEL),
+        ),
+    );
+    let message = &failed(&terminal).message;
+    assert!(
+        message.starts_with(&format!("{expected}; additionally ")),
+        "{message}"
+    );
+    repair_sabotaged_dir(&setup);
+}
+
+/// Only an id of the provider that was asked for, short and printable, is taken out of the child's standard error, and only behind the hook's own exit status. Pi itself ends with 1 for what fails in it, and the same line on standard error says nothing then.
+fn pi_refusal_without_a_readable_id_stays_a_plain_failure() {
+    let long = "x".repeat(257);
+    let status = &*PI_ANOTHER_MODEL_STATUS.to_string();
+    for (id, exit) in [
+        ("openrouter/gpt-6.3-astra", status),
+        ("openai-codex/", status),
+        ("openai-codex/gpt 6", status),
+        (&*format!("openai-codex/{long}"), status),
+        ("openai-codex/gpt-6.3-astra", "1"),
+    ] {
+        let setup = RunSetup::new();
+        let refused = RefusedModels::default();
+        let backend = pi_backend(
+            &setup,
+            &[
+                (EXIT_ENV, exit),
+                (
+                    STDERR_ENV,
+                    &format!("model_execution payload hook: another model: {id}\n"),
+                ),
+            ],
+            Vec::new(),
+            None,
+        )
+        .with_refused_models(refused.clone());
+        let (terminal, _) = execute(
+            &backend,
+            request(setup.project.path(), Harness::Pi, "openai/gpt-6", None),
+        );
+        assert_eq!(
+            failed(&terminal).message,
+            format!("pi backend exited with status {exit}"),
+            "{id}"
+        );
+        assert!(refused.is_empty(), "{id}");
+    }
 }
 
 /// Pi's registry marks models whose API refuses `temperature`; the hook sends none to them, so the request skips the
