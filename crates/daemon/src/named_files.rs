@@ -539,7 +539,7 @@ impl NamedFileRecord {
     pub(crate) fn write(
         self,
         kernel: &KernelOpenCoordinator,
-        gate: &Mutex<()>,
+        gate: &crate::memory_capture::CommitGate,
         files: &NamedFiles,
     ) -> usize {
         let Ok(store) = kernel.kernel_store() else {

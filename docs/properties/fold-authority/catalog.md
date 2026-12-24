@@ -298,11 +298,11 @@ compaction-off process issuing a fold command.
 Confidence: high -
 [evidence](evidence/fa-e02-raw-mode-controls-host-surfaces.md). Read at HEAD
 and at `265df096`. Corrections: `agent-disable.ts:19-23` is now `:21-29`,
-`tool-registry.ts:34-48` is `:38-48`, `hook.ts:223` is `:226`, and
+`tool-registry.ts:34-48` is `:38-48`, line 223 of `hook.ts` is now `hook.ts:241`, and
 `compaction-accessor-guard.test.ts:66` is `:67`. Pi decides its mode in two
 places, verified at `07ea883b5`: the boot latch `compactionOff`
-(`packages/pi-plugin/src/index.ts:382-384`; at `0ff62b29a` `:349-356`) gates
-`eidnara_reduce` registration and `tool_present` (`:597`), and the
+(`packages/pi-plugin/src/index.ts:391-393`; at `0ff62b29a` `:358-365`) gates
+`eidnara_reduce` registration and `tool_present` (`:606`), and the
 `session_before_compact` answer also reads the session's project
 configuration (`:955-958`); the per-event consequences of the latch are
 KD-P04's record (#1060 OQ-1, owner approval 2026-10-21).
@@ -310,7 +310,7 @@ Existing check: `packages/opencode-plugin/src/config/compaction-accessor-guard.t
 "isCompactionEnabled requires a summarizer chain and a compaction setting
 that is not false"; `packages/opencode-plugin/src/plugin/tool-registry.test.ts:127`
 and `:154` "an empty summarizer chain registers the compaction-off tool set";
-`packages/opencode-plugin/src/hooks/context/command-handler.test.ts:144`
+`packages/opencode-plugin/src/hooks/context/command-handler.test.ts:162`
 "refuses /${command} without a daemon call when compaction is off"; Pi
 tool omission and command refusals `packages/pi-plugin/src/tools/index.test.ts:19`,
 `packages/pi-plugin/src/commands/eidnara-commands.test.ts:109`, `:369`, and
@@ -322,10 +322,10 @@ Impact: High. Before #898, "enabled" did not establish folding capability.
 Open questions:
 - OQ-4 (#1060, catalog owner): the refusal notification and the command
   descriptions say `compaction.enabled: false` even when the cause is an
-  empty chain (`hooks/context/command-handler.ts:505-513`,
-  `features/builtin-commands/commands.ts:7-8`), and the test pins that text.
+  empty chain (`hooks/context/command-handler.ts:616-624`,
+  `features/builtin-commands/commands.ts:19-20`), and the test pins that text.
   Should the text name both causes? Needs human input.
-- The TUI comment at `packages/opencode-plugin/src/tui/index.tsx:1098` (at
+- The TUI comment at `packages/opencode-plugin/src/tui/index.tsx:1099` (at
   `286ffaf81`) said `isCompactionEnabled` defaults to `true` after a
   config-load failure, while `isCompactionEnabled({})` is `false`. Resolved:
   `d7b330113` removed the comment.
@@ -727,7 +727,7 @@ Existing check: `crates/memory-store/src/lib.rs:26001`
 `:3037`); `:4131` `tail_identity_extension_during_await_still_publishes`;
 `crates/memory-store/src/lib.rs:30156`
 `publish_history_summarizer_chunk_rejects_recut_epoch_mismatch_as_conflict`;
-`crates/daemon/src/transform.rs:14638`
+`crates/daemon/src/transform.rs:14685`
 `a_completed_tail_that_turns_provisional_is_removed_and_re_adopted_exactly`
 (#905); `:20472`
 `a_window_that_drops_a_selected_message_fences_the_publication_out_and_keeps_its_rows`
@@ -796,7 +796,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - every plugin boot loads both tiers
-through `loadPluginConfigDetailed` (`packages/opencode-plugin/src/index.ts:77`).
+through `loadPluginConfigDetailed` (`packages/opencode-plugin/src/index.ts:92`).
 Status: invalidated
 Invalidated: PR #898 (#852) replaces two clauses under FA-N01: the module keys
 are declared on the summarizer schema
@@ -909,11 +909,11 @@ Open questions: None.
 
 Type: safety
 Reachability: default-production - every plugin boot with `enabled` runs
-`detectConflicts` (`packages/opencode-plugin/src/index.ts:144`).
+`detectConflicts` (`packages/opencode-plugin/src/index.ts:215`).
 Status: invalidated
 Invalidated: PR #899 (#853) replaces "any detected conflict disables server
 participation and stops TUI initialization" with the disposition of FA-N07
-(`index.ts:149-155`; `tui/index.tsx:1110-1116`) and "compaction repair writes
+(`index.ts:149-155`; `tui/index.tsx:1111-1117`) and "compaction repair writes
 only `false`" with target-value repair (`fixConflicts`,
 `shared/conflict-fixer.ts:110`, writes `:120-145`); PR #900 (#854) carries
 the target values into doctor
@@ -943,7 +943,7 @@ Confidence: high -
 detector, fixer, boot, and TUI branches were read at `0ff62b29a`.
 Corrections to the spec's `265df096` citations: `conflict-detector.ts:79-143`
 is now `:88-161`; `:94` is `:106`; `:295-297` is `:360-363`; `index.ts:111-113`
-is `:144-155`; `tui/index.tsx:1055-1063` is `:1106-1121`;
+is `:144-155`; `tui/index.tsx:1056-1064` is `:1107-1122`;
 `conflict-fixer.ts:87-100` is `:89-104`; `:128-159` is `:118-145`; the checks
 `conflict-detector.test.ts:498-558` are now the `describe` at `:480` (rows
 `:502`, `:558`); `conflict-fixer.test.ts:248` is `:290`; `:598-672` is `:705`
@@ -1021,7 +1021,7 @@ chain and `compaction_enabled: true` (`crates/daemon/src/config.rs:142-144` at `
 so every daemon bind resolves the predicate through
 `ConfigCache::effective_for_project` (`crates/daemon/src/lib.rs:4756`) and
 every plugin boot through `loadPluginConfigDetailed`
-(`packages/opencode-plugin/src/index.ts:77`).
+(`packages/opencode-plugin/src/index.ts:92`).
 Status: active
 Exercised: yes - one 49-row fixture
 (`packages/opencode-plugin/src/config/__fixtures__/fold-authority-parity.json`)
@@ -1407,7 +1407,7 @@ Existing check: `crates/daemon/src/fold_authority_handler_tests.rs:54`,
 `a_native_authority_state_sync_keeps_the_session_free_of_fold_coordinates`;
 `crates/daemon/src/transform_read_bound.rs:764`
 `native_pass_reads_are_bounded_independent_of_stored_rows`; folding-path
-counterpart `crates/daemon/src/transform.rs:15569`
+counterpart `crates/daemon/src/transform.rs:15616`
 `a_completed_tail_that_turns_provisional_is_removed_and_re_adopted_exactly`.
 Impact: High. Native sessions would keep message-proportional state that no
 reader uses.
@@ -1420,7 +1420,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - every plugin boot with `enabled` runs
-`detectConflicts` (`packages/opencode-plugin/src/index.ts:137-155`), and with
+`detectConflicts` (`packages/opencode-plugin/src/index.ts:208-228`), and with
 the default empty chain an OpenCode `compaction.auto = false` left by an
 earlier setup is the `warn` state.
 Status: active
@@ -1435,7 +1435,7 @@ with no fold authority boots with a warning and keeps the RPC server"
 root-mismatch `warn` (`shared/fold-authority-status.test.ts:282`,
 `plugin/rpc-handlers.test.ts:179`). All ran green in #899's and #904's
 `bun run check:repo` gates. No runtime witness covers TUI startup under
-`warn` (`tui/index.tsx:1110-1116`); #899 records typecheck and the
+`warn` (`tui/index.tsx:1111-1117`); #899 records typecheck and the
 compiled-TUI freshness check as its only coverage, and no test asserts the
 sidebar stays up.
 Guarantee: Detection produces one desired compaction target, one actionable
@@ -1466,7 +1466,7 @@ Confidence: high -
 detector, fixer, boot, TUI, setup, doctor, diagnostics, and RPC consumers
 were read at `d7b330113`. At `286ffaf81` two comments disagreed with the
 code, and `d7b330113` corrected both: the TUI said `isCompactionEnabled`
-"defaults to `true`" after a load failure (`tui/index.tsx:1098` there), but
+"defaults to `true`" after a load failure (`tui/index.tsx:1099` there), but
 it is `false` for `{}` (`config/agent-disable.ts:21-29`), and `d7b330113`
 removed the comment; `CompactionOwnership` said `nativeActive` reads `auto`
 or `prune` (`plugin/rpc-handlers.ts:385-386` there), and it now says
@@ -1487,7 +1487,7 @@ no summarizer; a false "native compaction" label hides a session with no
 fold authority.
 Open questions:
 - After a configuration-load failure the TUI detects under native folds
-  (`tui/index.tsx:1098-1106`) and shows `warn`, while the server refuses to
+  (`tui/index.tsx:1099-1107`) and shows `warn`, while the server refuses to
   start (`index.ts:77`). Is native the intended TUI reading of a load failure,
   or should it be unresolved (needs human input)?
 - TUI startup under `warn` has no runtime witness: unresolved, needs a TUI
@@ -1877,7 +1877,7 @@ Existing check: `crates/memory-store/src/lib.rs:23944`
 `:34049` `descent_copies_identity_rows_without_their_scan_owner`; `:33950`
 `receipt_retirement_reads_at_most_one_row_beyond_the_released_ones`;
 `:26001` `publish_rejects_a_selected_message_whose_identity_row_is_gone`;
-`crates/daemon/src/transform.rs:14638`
+`crates/daemon/src/transform.rs:14685`
 `a_completed_tail_that_turns_provisional_is_removed_and_re_adopted_exactly`;
 `:14683` `mid_turn_tail_stays_provisional_and_re_adopts_completed_tail`;
 `:20472`
@@ -2152,7 +2152,7 @@ Existing check: `crates/daemon/src/transform_meta_bound.rs:1273`
 `every_history_summarizer_field_has_an_enforced_bound`; `:1371`
 `request_identity_strings_over_their_bound_are_refused_before_any_read`;
 `:91` `a_hundred_thousand_message_session_commits_a_three_hundred_message_window`;
-`crates/daemon/src/transform.rs:26398`
+`crates/daemon/src/transform.rs:26445`
 `covered_systems_grow_in_m0_while_the_stored_meta_stays_fixed` (#859 PR B);
 `:21651` `a_replacement_pair_over_its_bound_after_redaction_clears_the_persisted_pair`
 and `:21687` `a_replacement_pair_near_its_bound_persists_and_reloads_within_it`
@@ -2271,7 +2271,7 @@ specification's open questions with the owner's approval on 2026-10-21:
 Type: safety
 Reachability: default-production - since #1069 a compaction-off Pi session
 submits a pass on every `context` event
-(`packages/pi-plugin/src/index.ts:565-611`), and an empty chain, the default,
+(`packages/pi-plugin/src/index.ts:574-620`), and an empty chain, the default,
 binds native authority; before #1069 the shipped Pi transform ran only with a
 configured chain.
 Status: active
@@ -2364,8 +2364,8 @@ The replacement oracle runs in default production: an empty chain binds
 native authority and every cold native pass reaches `coldHead`.
 Status: invalidated
 Invalidated: #1069 supplies Pi's `measure` only when the session's project
-lets Eidnara fold (`packages/pi-plugin/src/index.ts:571`, `:586`,
-`packages/pi-plugin/src/transform/pi-transform.ts:268-275`); #1070 supplies
+lets Eidnara fold (`packages/pi-plugin/src/index.ts:820`, `:853-857`,
+`packages/pi-plugin/src/transform/pi-transform.ts:282-289`); #1070 supplies
 OpenCode's only when `compactionOff` is not `true`
 (`packages/opencode-plugin/src/hooks/context/opencode-transform-adapter.ts:397`).
 Without the hook, `coldHead` clears any head an earlier folding pass pinned
@@ -2374,7 +2374,7 @@ and returns `undefined`, so the client submits the whole array
 #1070's "sends the whole array and drops a pinned head for a source without
 a cold import", `transform-session-client.test.ts:894`, and #1069's
 "submits and publishes the whole array once the project withdraws fold
-authority after a pinned cold pass", `pi-transform.test.ts:505`).
+authority after a pinned cold pass", `pi-transform.test.ts:507`).
 Exercised: yes - the invalidation is witnessed at the adapter harnesses:
 #1069's "submits the whole array past half the cap while the project
 withdraws fold authority" (401 single-block rows, with and without a leading
@@ -2397,7 +2397,7 @@ Confidence: high -
 [evidence](evidence/kd-e03-native-cold-import-prefix-omission.md). The
 reverted-adapter controls in #1069 and #1070 fail the replacement oracle.
 Existing check: `packages/pi-plugin/src/transform/pi-delivery.test.ts:341`;
-`packages/pi-plugin/src/transform/pi-transform.test.ts:505`;
+`packages/pi-plugin/src/transform/pi-transform.test.ts:507`;
 `packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts:1417`;
 `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts:894`.
 Impact: High at baseline: an applied pass silently dropped host history.
@@ -2407,20 +2407,51 @@ Open questions: None.
 
 Type: safety
 Reachability: default-production - every Pi pass now carries the field, in
-compaction-off mode too (`packages/pi-plugin/src/index.ts:597`).
+compaction-off mode too (`packages/pi-plugin/src/index.ts:867`).
 Status: active
 Exercised: yes - #1069 (head `6d527babf`, `bun run check:repo`): the
 capability matrix in `pi-pass-inputs.test.ts` covers all four registration
 pairs, and "serves m0, m1, then every Pi message on each context event"
 asserts `tool_present: false` and `todo_tool_present: true` on integrated
-compaction-off passes after registration.
-Guarantee: Each main-runtime Pi pass reports the process's registered
-reduce and todowrite capabilities.
+compaction-off passes after registration. Beyond #1069: "reads %s" in
+`tools/index.test.ts` covers the registry, and "reports the tools a tool list of
+Pi's keeps" in `pi-delivery.test.ts` runs a session with such a list. "streams
+and saves a folding session's answer %s" there holds the answer to the same
+value, "asks the registry for each attempt of a pass and goes by the last one sent"
+fills the registry between two attempts, and
+`a_folding_session_without_the_reduce_tool_renders_no_advice_to_reduce`
+in `crates/daemon/src/transform.rs` holds the daemon's output to it.
+Guarantee: Each main-runtime Pi pass reports the reduce and todowrite
+capabilities that the process registered and that Pi's registry holds. Where Pi
+lists no tool, the pass reports what the process registered. Each attempt of a
+pass asks the registry anew. An answer loses its tags only where the last request
+of its pass sent `tool_present: true` and was served under fold authority; any
+other streams and saves as written.
+What the registry holds in Pi 1.10.0: every registered tool, unless a list says
+otherwise. `--exclude-tools` takes out what it matches, by name or pattern.
+`--tools` as an allowlist keeps what it matches, by name or pattern, and every MCP
+tool as well, unless one of its entries begins with `mcp__`. `--no-tools` by itself is
+an empty allowlist, which keeps no tool, MCP or other. A `--tools` list of `+name` and
+`-name` entries alone changes the active tools and leaves the registry whole; only
+together with `--no-tools` is its outcome an allowlist. Under a list of MCP tools
+alone the registry is empty until their server connects.
+What `false` changes in the daemon: it serves no mark, no advice to reduce, and no
+marker for a gap in time ahead of a user message, stored ones included. The newest
+`protected_tags` marks no longer keep their blocks from a reduction; the other
+protections stay, and so do the dates in history headings. A pass whose
+`tool_present` differs from the one before makes the daemon rebuild the front of the
+request once. A changed `todo_tool_present` starts no rebuild.
 Check: `always` - captured `tool_present` equals whether `eidnara_reduce` is
-registered in the process (`!compactionOff`, `index.ts:384`, `:597`) and
-`todo_tool_present` equals todowrite registration (`:598`), compared with the
-registration set, not with recomputed configuration. `always` because every
-pass carries both fields.
+registered in the process (`!compactionOff`,
+`packages/pi-plugin/src/index.ts:527`, `:867`) and in Pi's registry
+(`hostKeepsTool`, `packages/pi-plugin/src/tools/index.ts:117-123`), and
+`todo_tool_present` equals the same of todowrite
+(`packages/pi-plugin/src/index.ts:868`), compared with the registration set,
+not with recomputed configuration. A host that lists no tool counts as keeping
+both, and a switch of the active tools changes neither. The session counts as
+tagged by the value the last request sent
+(`packages/pi-plugin/src/index.ts:884-885`). `always` because every pass carries
+both fields.
 Fault/timing angle: Registration and per-project configuration diverge.
 Required faults and enabling state: A compaction-on pass; an off-mode
 field-builder case; an integrated off-mode pass after registration.
@@ -2438,7 +2469,7 @@ Open questions: None.
 
 Type: safety
 Reachability: default-production - the handler is registered in every mode
-(`packages/pi-plugin/src/index.ts:565-566`).
+(`packages/pi-plugin/src/index.ts:574-575`).
 Status: active
 Exercised: yes - #1069: "serves m0, m1, then every Pi message on each
 context event" under an empty chain and under `compaction.enabled: false`
@@ -2474,9 +2505,9 @@ Open questions: None.
 
 Type: safety
 Reachability: default-production - every pass from both plugins: Pi
-registers its handler in every mode (`packages/pi-plugin/src/index.ts:565-566`)
+registers its handler in every mode (`packages/pi-plugin/src/index.ts:574-575`)
 and OpenCode resolves `compactionOff` once for its hook
-(`packages/opencode-plugin/src/hooks/context/hook.ts:227`).
+(`packages/opencode-plugin/src/hooks/context/hook.ts:241`).
 Status: active
 Exercised: yes - #1069's "carries the same pass fields for sessions the
 daemon binds differently" compares a folding project, a withdrawn project in
@@ -2518,19 +2549,23 @@ Open questions: None.
 
 Type: safety
 Reachability: default-production - every Pi pass carries the field
-(`packages/pi-plugin/src/index.ts:597`).
+(`packages/pi-plugin/src/index.ts:867`).
 Status: active
 Exercised: yes - #1069, as KD-E04 records.
 Guarantee: Every Pi pass reports `tool_present` equal to whether
-`eidnara_reduce` is registered, with `todo_tool_present` semantics
-unchanged.
-Check: `always` - at dispatch, `tool_present == !compactionOff`
-(`packages/pi-plugin/src/index.ts:597`) and
-`todo_tool_present == todowriteEnabled` (`:598`); the four registration pairs
+`eidnara_reduce` is registered and in Pi's registry (KD-E04), with
+`todo_tool_present` equal to the same of todowrite. Where the registry is empty,
+both equal the registration alone.
+Check: `always` - at dispatch, `tool_present` is `!compactionOff` and
+`hostKeepsTool` of `eidnara_reduce`
+(`packages/pi-plugin/src/index.ts:867`), and `todo_tool_present` is
+`todowriteEnabled` and `hostKeepsTool` of todowrite
+(`packages/pi-plugin/src/index.ts:868`); the four registration pairs
 are asserted at `packages/pi-plugin/src/transform/pi-pass-inputs.test.ts:100`.
-Falsifier: an unregistered reduce tool reported `true`; `todo_tool_present`
-`true` with todowrite disabled. Legal witness: off mode sends `false` while
-`todo_tool_present` stays `true`.
+Falsifier: `tool_present` `true` where `eidnara_reduce` is not registered, or
+where Pi's registry holds other tools and not this one; `todo_tool_present` `true`
+with todowrite disabled, or missing from the registry in the same way.
+Legal witness: off mode sends `false` while `todo_tool_present` stays `true`.
 Fault/timing angle: None.
 Required faults and enabling state: Both modes; todowrite enabled and
 disabled.
@@ -2546,7 +2581,7 @@ Type: safety
 Reachability: default-production - an empty chain, the default, makes
 `isCompactionEnabled` false
 (`packages/opencode-plugin/src/config/agent-disable.ts:21-29`), which latches
-Pi's compaction-off mode (`packages/pi-plugin/src/index.ts:382-384`).
+Pi's compaction-off mode (`packages/pi-plugin/src/index.ts:391-393`).
 Status: active
 Exercised: yes - #1069: "leaves compaction, eviction, and assistant tags to
 Pi after additive passes" (boundary-carrying replies, tagged assistant text
@@ -2559,8 +2594,8 @@ Guarantee: In compaction-off mode an additive success never schedules an
 eviction, strips an assistant tag, or cancels native compaction;
 `session_before_compact` returns `undefined`.
 Check: `always` - at each relevant event return: the eviction scheduler
-returns before any branch sync (`packages/pi-plugin/src/index.ts:879`), the
-compaction gate passes the latch (`:955-958`) to
+returns before any branch sync (`packages/pi-plugin/src/index.ts:920`), the
+compaction gate passes the latch (`:996-999`) to
 `handlePiSessionBeforeCompact`, which returns `undefined` (`:154-157`), and
 the tag strip is skipped (`:987`). Falsifier: an additive success schedules
 `ctx.compact`.
@@ -2593,7 +2628,7 @@ outcomes.
 Check: `always-or-unreached` - per guarded event in a compaction-on
 process: a missing or evicted boundary schedules no eviction; an available
 eviction answers every compaction reason first, overflow included
-(`packages/pi-plugin/src/index.ts:158-162`); with no eviction available, an
+(`packages/pi-plugin/src/index.ts:167-171`); with no eviction available, an
 overflow or a declined pass over no Eidnara compaction hands compaction back
 to Pi (`:163-166`, `:962-968`), and any other reason cancels; and a refused
 eviction backs off. The unchanged suites assert each.
@@ -2652,9 +2687,9 @@ Confidence: high -
 [evidence](evidence/kd-p06-whole-array-native-submission.md). A pin left by
 a folding run does not narrow a native-configured request at `07ea883b5`:
 `coldHead` clears it when the hook is absent
-(`transform-session-client.ts:863-866`; `pi-transform.test.ts:505`,
+(`transform-session-client.ts:863-866`; `pi-transform.test.ts:507`,
 `transform-session-client.test.ts:894`), and a native response clears it
-(`:1361`, `:1674`). The per-project gate follows OQ-1.
+(`transform-session-client.ts:1360`, `:1665`). The per-project gate follows OQ-1.
 Existing check: `packages/pi-plugin/src/transform/pi-delivery.test.ts:341`,
 `:390`;
 `packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts:1342`,
@@ -2682,7 +2717,7 @@ OpenCode no host message is omitted, and the invocation refusal leaves the
 array as it was.
 Check: `always` - at return, Pi's array equals its array at entry, because
 the Pi source sets `failOpen: false`
-(`packages/pi-plugin/src/transform/pi-transform.ts:300`); OpenCode's
+(`packages/pi-plugin/src/transform/pi-transform.ts:314`); OpenCode's
 fallback publishes only over the retained basis
 (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts:1181-1183`).
 Falsifier: a refusal publishes retained m0 and m1 on Pi.
@@ -2743,7 +2778,7 @@ identity and returns before the pipeline, as KD-P01 records.
 Check: `always` - at context handling, the unresolved project's events
 submit passes and Pi's compaction proceeds while `deps.projectIdentity` is
 non-empty; the one return before the pipeline is
-`!eidnaraFolds && !deps.projectIdentity` (`packages/pi-plugin/src/index.ts:572`),
+`!eidnaraFolds && !deps.projectIdentity` (`packages/pi-plugin/src/index.ts:581`),
 and an unresolved configuration makes `eidnaraFolds` false. Falsifier: an
 unresolved project with an admitted identity returns before the pipeline.
 Fault/timing angle: None.
@@ -2763,7 +2798,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - every native Pi pass captures from the
-session-derived array (`packages/pi-plugin/src/index.ts:578-581`).
+session-derived array (`packages/pi-plugin/src/index.ts:587-590`).
 Status: active
 Exercised: yes - #1069: no submitted row carries an `eidnara:synthetic:` id
 across three turns and across one Pi compaction, whose summary row leads the
@@ -2771,19 +2806,27 @@ next pass; #1071: the delivered block appears once per request after a Pi
 compaction, and Pi's compaction requests carry no project-memory block or
 session-history shell.
 Guarantee: Successive passes start from the host's session-derived array; a
-served synthetic prefix is never re-ingested, and Pi's compaction requests
-carry no `<project-memory>` block and no `<session-history>` shell, so the
-host builds its summary without m0 or m1 text as input.
+served synthetic prefix is never re-ingested. On a branch with no fold of
+Eidnara, Pi's compaction requests carry no `<project-memory>` block and no
+`<session-history>` shell, so the host builds its summary without m0 or m1 text
+as input. Pi hands its compactor the stored summary of the active compaction,
+whoever wrote it. Where that is a fold, it is the history in its shell and the documents. A
+fold of this version adds no project-memory block to it; one that an earlier
+build wrote ends with the block of its day.
 Check: `always` - at capture, the next `native_messages` carries no id of
 the `eidnara:synthetic:` form the codec mints
 (`crates/daemon/src/codec/pi.rs:38`, `:1537`); the witness asserts it on
 every submitted body (`packages/pi-plugin/src/transform/pi-delivery.test.ts:184`).
-At every compaction request, the serialized request contains neither
+On a branch with no fold, at every compaction request, the serialized request contains neither
 `<project-memory>` nor `<session-history>`
-(`packages/e2e-tests/tests/pi-rust-delivery.test.ts:197-201`). The summary's
+(`packages/e2e-tests/tests/pi-rust-delivery.test.ts:197-201`). Over a fold of this version,
+the request holds the history and no line of the project memory
+(`packages/pi-plugin/src/transform/pi-eviction.test.ts:346`). The summary's
 own text is the model's output and is not asserted; the input-side condition
 is the oracle. Falsifier: the second ingress contains the first pass's
-synthetic prefix; a compaction request carries either marker.
+synthetic prefix; a compaction request carries either marker from another
+place than the stored summary of a fold, or a project-memory block from a fold
+that this version wrote.
 Fault/timing angle: Repeated turns, host compaction.
 Required faults and enabling state: Three turns and one Pi compaction.
 Confidence: high - [evidence](evidence/kd-p10-request-local-knowledge.md).
@@ -2815,7 +2858,7 @@ most one OpenCode session-title request
 (`packages/e2e-tests/tests/rust-native-delivery.test.ts:61-67`); the
 fixture's summarizer start count stays zero; the only
 `runContextResearcher` caller is the `/eidnara-aug` command path
-(`packages/opencode-plugin/src/hooks/context/command-handler.ts:342`;
+(`packages/opencode-plugin/src/hooks/context/command-handler.ts:401`;
 Pi's `packages/pi-plugin/src/commands/eidnara-aug.ts`). Falsifier: the
 context hook invokes ContextResearcher.
 Fault/timing angle: None.
@@ -2844,13 +2887,15 @@ budget.
 Guarantee: Adapters publish accepted daemon knowledge once per request,
 including epoch-HARD updates.
 Check: `always-or-unreached` - at accepted publication, the
-`<project-memory>` block appears once in the request's messages and each
+`<project-memory>` block that the pass publishes appears once in the request's messages and each
 memory line appears once inside that block; unreached for a pass with no
 stored memory. The witnesses count each line over the whole request
 (`packages/e2e-tests/tests/pi-rust-delivery.test.ts:167-169`), a tightening
 that holds because their prompts echo no memory text; a user message that
-quotes a memory line is not a second publication. Falsifier: reusing an old
-m0 instead of the accepted HARD payload; two blocks in one request.
+quotes a memory line is not a second publication, and neither is the block that
+ends the stored summary of a fold an earlier build wrote, a row of the host that
+an additive pass keeps. Falsifier: reusing an old
+m0 instead of the accepted HARD payload; two published blocks in one request.
 Fault/timing angle: A memory created between passes.
 Required faults and enabling state: An admitted verified memory; a second
 memory seeded between turns; a Pi compaction.

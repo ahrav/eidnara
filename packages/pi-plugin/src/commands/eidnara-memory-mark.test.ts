@@ -1,24 +1,65 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
+import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { createFakePi, fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { registerEidnaraMemoryMarkCommand } from "./eidnara-memory-mark";
-import type { CtxStatusEntryData } from "./pi-command-utils";
+import { type CtxStatusEntryData, registerCtxStatusEntryRenderer } from "./pi-command-utils";
 
-const CWD = "/tmp/pi";
+const PROJECT = "/projects/pi";
+/** A session can start below its project's root. */
+const CWD = "/projects/pi/nested";
 
-function harness() {
+/** The whole calls of the logger while `act` runs, since a logger takes data beside its message. */
+async function loggedBy(act: () => Promise<unknown>): Promise<unknown[][]> {
+    const spy = spyOn(loggerModule, "sessionLog").mockImplementation(() => {});
+    try {
+        await act();
+        return spy.mock.calls.map((call) => [...call]);
+    } finally {
+        spy.mockRestore();
+    }
+}
+
+function harness(
+    options: {
+        memoryNotice?: string;
+        omp?: boolean;
+        /** Pi refuses to register the renderer of our entries. */
+        rendererFails?: boolean;
+        project?: string | null;
+    } = {},
+) {
     const fake = createFakePi();
     const entries: CtxStatusEntryData[] = [];
+    const notified: unknown[][] = [];
     const confirmations: Array<{ title: string; message: string }> = [];
     let answer = true;
+    let onConfirm = () => {};
+    let leave = () => {};
     const pi = {
         ...fake.pi,
+        // Oh My Pi has no way to draw an extension's entries.
+        ...(options.omp
+            ? {}
+            : {
+                  registerEntryRenderer: () => {
+                      if (options.rendererFails) throw new Error("no renderer");
+                  },
+              }),
         appendEntry: (_type: string, data: CtxStatusEntryData) => {
             entries.push(data);
         },
     } as unknown as ExtensionAPI;
     const resolver = fakeKernelResolver();
-    registerEidnaraMemoryMarkCommand(pi, { kernelClient: resolver.kernelClient });
+    const lifetimes = createCommandLifetimes();
+    registerEidnaraMemoryMarkCommand(pi, {
+        drawsEntries: registerCtxStatusEntryRenderer(pi),
+        kernelClient: resolver.kernelClient,
+        lifetimes,
+        projectRoot: () => (options.project === null ? undefined : PROJECT),
+        memoryNotice: () => options.memoryNotice,
+    });
     const run = async (args: string, hasUI = true, replaceSessionOnConfirm = false) => {
         const command = fake.commands.get("eidnara-memory-mark") as {
             handler: (args: string, ctx: unknown) => Promise<void>;
@@ -26,14 +67,19 @@ function harness() {
         const base = fakeContext("ses-1", CWD);
         // Pi's real `ctx` throws on every property once its session is replaced; `stale` stands in for that invalidation.
         let stale = false;
+        leave = () => {
+            stale = true;
+        };
         const ctx = new Proxy(
             {
                 ...base,
                 hasUI,
                 ui: {
                     ...base.ui,
+                    notify: (...shown: unknown[]) => notified.push(shown),
                     confirm: async (title: string, message: string) => {
                         confirmations.push({ title, message });
+                        onConfirm();
                         if (replaceSessionOnConfirm) stale = true;
                         return answer;
                     },
@@ -52,10 +98,16 @@ function harness() {
     return {
         kernel: resolver.kernel,
         entries,
+        notified,
+        transport: resolver.transport,
+        leaveSession: () => leave(),
+        /** What Pi does ahead of a switch: the routes go, and the command's context still reads. */
+        releaseRoutes: () => lifetimes.end("ses-1"),
         run,
         confirmations,
-        setAnswer: (value: boolean) => {
+        setAnswer: (value: boolean, whileOpen = () => {}) => {
             answer = value;
+            onConfirm = whileOpen;
         },
     };
 }
@@ -96,7 +148,7 @@ describe("Pi /eidnara-memory-mark", () => {
         h.setAnswer(true);
         const applied = await h.run("quarantine mem_verified");
         expect(applied.level).toBe("success");
-        expect(applied.text).toContain("receipt #");
+        expect(applied.text).toContain("Receipt #");
         expect(h.kernel.objects.get("mem_verified")?.disposition).toBe("quarantined");
     });
 
@@ -148,5 +200,196 @@ describe("Pi /eidnara-memory-mark", () => {
         const malformed = await h.run("stale mem_q");
         expect(malformed.level).toBe("error");
         expect(malformed.text).toContain("Invalid Arguments");
+    });
+
+    it("lists and marks the memories of the session's project alone, with ids the mark form takes", async () => {
+        const h = harness();
+        for (const [object_id, projectRoot] of [
+            ["mem_rule", PROJECT],
+            ["mem_foreign", "/projects/other"],
+        ] as const)
+            h.kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: Always run clippy.",
+                labeled: false,
+                projectRoot,
+            });
+        const listed = await h.run("");
+        expect(listed.level).toBe("info");
+        expect(listed.text).toContain(`1 memory of ${PROJECT}`);
+        expect(listed.text).toContain("- mem_rule\n  block: User stated: Always run clippy.");
+        await h.run("mark_stale mem_rule");
+        const after = await h.run("list clippy");
+        expect(after.text).toContain("- mem_rule\n  not in block: User stated: Always run clippy.");
+        for (const { text } of h.entries) expect(text).not.toContain("mem_foreign");
+
+        const scope = { sessionId: "ses-1", projectRoot: PROJECT };
+        expect(h.transport.calls).toMatchObject([
+            { ...scope, method: "kernel.read" },
+            { ...scope, method: "kernel.commit", body: { preview: true } },
+            { ...scope, method: "kernel.commit" },
+            { ...scope, method: "kernel.read" },
+        ]);
+        expect(h.transport.calls[2]?.body).not.toHaveProperty("preview");
+        expect(h.kernel.objects.get("mem_rule")?.disposition).toBe("stale");
+        expect(h.kernel.objects.get("mem_foreign")?.disposition).toBe("active");
+    });
+
+    for (const omp of [false, true]) {
+        it(`keeps ids, words and evidence out of the log on ${omp ? "Oh My Pi" : "Pi"}`, async () => {
+            const h = harness({ omp });
+            h.kernel.seedDecision({
+                object_id: "mem_rule",
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: Always run clippy.",
+                labeled: false,
+            });
+            const evidence = "--path src/private.rs@0123456789abcdef0123456789abcdef01234567";
+            for (const [args, kept, hasUI] of [
+                ["", "listed stored memories", true],
+                ["list clippy", "listed stored memories", true],
+                [`contradict mem_rule ${evidence}`, "contradict: needs_confirmation", false],
+                ["mark_stale mem_rule", "mark_stale: applied", true],
+                [
+                    "mark_stale mem_gone",
+                    "mark_stale: refused at the preview, invalid:not_found",
+                    true,
+                ],
+                ["mark_stale --private", "invalid arguments", true],
+            ] as const) {
+                expect(await loggedBy(() => h.run(args, hasUI))).toEqual([
+                    ["pi-status", `/eidnara-memory-mark: ${kept}`],
+                ]);
+            }
+        });
+    }
+
+    it("asks about an id of any shape in the form that the command takes back", async () => {
+        const h = harness();
+        h.kernel.seedDecision({
+            object_id: "my\nrule",
+            decision_kind: "PROJECT_RULES",
+            summary: "v",
+            labeled: false,
+        });
+        const applied = await h.run("quarantine --id=my%0Arule");
+        expect(h.confirmations[0]?.title).toBe("Apply quarantine to --id=my%0Arule");
+        for (const text of [h.confirmations[0]?.message, applied.text]) {
+            expect(text).toContain("quarantine on --id=my%0Arule");
+            expect(text).not.toContain("my\nrule");
+        }
+        expect(h.kernel.objects.get("my\nrule")?.disposition).toBe("quarantined");
+    });
+
+    for (const [who, host] of [
+        ["on Oh My Pi, which draws no entry", { omp: true }],
+        ["where Pi did not register the renderer", { rendererFails: true }],
+    ] as const) {
+        it(`shows its answers in a notification ${who}, and stores none`, async () => {
+            const h = harness(host);
+            h.kernel.seedDecision({
+                object_id: "mem_rule",
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: Always run clippy.",
+                labeled: false,
+            });
+            await h.run("list");
+            await h.run("mark_stale mem_rule");
+            await h.run("mark_stale mem_rule");
+            await h.run("stale");
+            expect(h.notified).toEqual([
+                [expect.stringContaining("- mem_rule\n  block: User stated: Always"), "info"],
+                [expect.stringContaining("active -> stale"), "info"],
+                [expect.stringContaining("mem_rule is stale already"), "info"],
+                [expect.stringContaining("Invalid Arguments"), "error"],
+            ]);
+            expect(h.entries).toEqual([]);
+        });
+    }
+
+    it("reads and marks nothing in a home directory that is no project", async () => {
+        const h = harness({ project: null });
+        for (const args of ["list", "mark_stale mem_rule"]) {
+            const entry = await h.run(args);
+            expect(entry.level).toBe("warning");
+            expect(entry.text).toContain('"allow_home_project": true');
+        }
+        expect(h.transport.calls).toEqual([]);
+    });
+
+    for (const [when, endsAt, reads] of [
+        ["during the read of the rows", 1, 1],
+        ["during the read of a contesting memory", 2, 2],
+        ["never", 0, 2],
+    ] as const) {
+        it(`asks and answers nothing more once the session's routes go: ${when}`, async () => {
+            const h = harness();
+            const capture = (object_id: string, summary: string, rationale: object) =>
+                h.kernel.seedDecision({
+                    object_id,
+                    decision_kind: "PROJECT_RULES",
+                    summary,
+                    labeled: false,
+                    rationale: JSON.stringify({
+                        source: "memory_capture",
+                        session: "s1",
+                        ...rationale,
+                    }),
+                    source_id: "memory_capture",
+                });
+            const [rule, observed] = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
+            capture(observed, "Assistant reported: The limit is 500.", {});
+            const contested_by = { memory: observed, stated_seq: 1 };
+            capture(rule, "User stated: The limit is 300.", { contested_by });
+            // The page holds the rule alone, so what contests it takes a read of its own.
+            h.kernel.readRowCap = 1;
+            const reply = h.transport.call.bind(h.transport);
+            h.transport.call = async (args) => {
+                const answer = await reply(args);
+                if (h.transport.calls.length === endsAt) h.releaseRoutes();
+                return answer;
+            };
+            const logged = await loggedBy(() => h.run("list"));
+            expect(h.transport.methods()).toEqual(Array(reads).fill("kernel.read"));
+            expect(h.entries).toHaveLength(endsAt === 0 ? 1 : 0);
+            expect(logged).toHaveLength(endsAt === 0 ? 1 : 0);
+            expect(h.notified).toEqual([]);
+        });
+    }
+
+    it("commits nothing and answers nowhere when the routes go while the dialog is open", async () => {
+        const h = harness();
+        h.kernel.seedDecision({
+            object_id: "mem_verified",
+            decision_kind: "PROJECT_RULES",
+            summary: "v",
+            labeled: false,
+        });
+        h.setAnswer(true, h.releaseRoutes);
+        await h.run("quarantine mem_verified");
+        expect(h.confirmations).toHaveLength(1);
+        expect(h.transport.calls).toHaveLength(1);
+        expect(h.entries).toEqual([]);
+        // The switch can be called off, and the session's next command is not held back.
+        h.setAnswer(true);
+        expect((await h.run("quarantine mem_verified")).text).toContain("active -> quarantined");
+    });
+
+    it("answers nowhere when the session is replaced while the list is read", async () => {
+        const h = harness();
+        const running = h.run("list");
+        h.leaveSession();
+        expect(await running).toBeUndefined();
+        expect(h.entries).toEqual([]);
+        expect(h.notified).toEqual([]);
+    });
+
+    it("tells the user of an empty project what memory waits for", async () => {
+        const h = harness({ memoryNotice: "Memory extraction waits for a summarizer model." });
+        const empty = await h.run("list");
+        expect(empty.text).toContain(
+            `${PROJECT} has no memory to list. A rejected memory is not listed.\nMemory extraction waits for a summarizer model.\nTo store a rule`,
+        );
     });
 });

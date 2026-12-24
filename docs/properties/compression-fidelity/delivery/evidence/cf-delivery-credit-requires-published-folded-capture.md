@@ -16,15 +16,15 @@ independent false-success routes. Inspected 2026-09-19 at
   rejects output without usable history segments. Thus backend completion alone
   cannot witness publication. A different successful producer path remains
   possible; this observation is specific to the fixture implementation.
-- [history_summarizer.rs:4202-4253](../../../../../crates/daemon/src/history_summarizer.rs#L4202-L4253)
+- [history_summarizer.rs:4234-4286](../../../../../crates/daemon/src/history_summarizer.rs#L4234-L4286)
   tests valid scripted publication in-process; status unaudited. Its presence
   does not prove the direct-host/OpenCode seam is qualified.
-- [transform-session-client.ts:1512-1631](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L1512-L1631)
+- [transform-session-client.ts:1856-1989](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#L1856-L1989)
   validates recipe, source, boundary, and invocation before replacing the host
   array. Failure reports raw serving. The input can still answer the follow-up.
-- [rust-mode-transform.test.ts:1733-1829](../../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L1733-L1829)
-  checks raw input retention on missing/invalid recipes and bad boundary;
-  status unaudited.
+- [rust-mode-transform.test.ts:1896-1992](../../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L1896-L1992)
+  checks raw input retention on a missing recipe and a bad boundary; status
+  unaudited.
 - [rust-harness.ts:577-601](../../../../../packages/e2e-tests/src/rust-harness.ts#L577-L601)
   filters main requests by the Eidnara system heading. Missing capture becomes
   `[]`, zero bytes, or serialized `[]` in convenience helpers.
@@ -33,8 +33,8 @@ independent false-success routes. Inspected 2026-09-19 at
   [reset](../../../../../packages/e2e-tests/src/mock-provider/server.ts#L214-L216)
   deletes them, and its [handler](../../../../../packages/e2e-tests/src/mock-provider/server.ts#L267-L308)
   records the received body. Retain observations before scripted helper reuse.
-- [invocation-budget.ts:61-71](../../../../../packages/opencode-plugin/src/hooks/context/invocation-budget.ts#L61-L71)
-  admits fitting, shrinking, and unknown-limit arrays. Preserve these existing
+- [invocation-budget.ts:106-130](../../../../../packages/opencode-plugin/src/hooks/context/invocation-budget.ts#L106-L130)
+  admits fitting, shrinking, small-growth, and unknown-limit arrays. Preserve these
   rules; record their reason rather than inventing an exact provider token cap.
 
 Reachability is **test-only**: this record governs offline attribution of
@@ -97,7 +97,7 @@ separate evaluation-command owner, not a second report system in this part.
 
 ### Q: Does final-array acceptance prove the complete provider request is bounded?
 - Sources examined: application call and `validateInvocation` above.
-- Findings: it is heuristic array accounting with shrinking/unknown exceptions;
+- Findings: it is heuristic array accounting with shrinking, small-growth, and unknown-limit exceptions;
   captured system and tool fields still need separate size reporting.
 - Missing evidence: matched actual provider captures and their measured costs.
 - Conclusion: resolved with answer: preserve existing gates and report their scope.

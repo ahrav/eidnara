@@ -1,16 +1,25 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+    chmodSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { childPathWithLauncherDir } from "./command-invocation";
 import {
+    eidnaraPiPackageEntry,
     getAvailableModels,
     getPiCommandInvocation,
     getPiFallbackCandidates,
     getPiVersion,
-    isEidnaraPiPackageEntry,
+    installedPiPackage,
     PI_MINIMUM_VERSION,
     parseModelListOutput,
 } from "./pi-helpers";
@@ -226,9 +235,33 @@ describe("getAvailableModels", () => {
             "models list",
         ]);
     });
+
+    it.if(isPosix)("starts Pi offline for every probe, whatever the environment says", () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-offline-"));
+        tempDirs.push(root);
+        const log = join(root, "calls.log");
+        const pi = fakePi(`echo "$PI_OFFLINE $*" >> "${log}"\necho 1.10.0`);
+        const previous = process.env.PI_OFFLINE;
+        process.env.PI_OFFLINE = "0";
+        try {
+            expect(getPiVersion(pi)).toBe("1.10.0");
+            expect(getAvailableModels(pi)).toEqual([]);
+        } finally {
+            if (previous === undefined) delete process.env.PI_OFFLINE;
+            else process.env.PI_OFFLINE = previous;
+        }
+        expect(readFileSync(log, "utf-8").trim().split("\n")).toEqual([
+            "1 --version",
+            "1 --list-models",
+            "1 models list",
+        ]);
+    });
 });
 
-describe("isEidnaraPiPackageEntry", () => {
+describe("eidnaraPiPackageEntry", () => {
+    const stateOf = (entry: unknown, baseDir: string) =>
+        eidnaraPiPackageEntry(entry, baseDir)?.state;
+
     function checkoutOf(name: string): { root: string; dir: string } {
         const root = mkdtempSync(join(tmpdir(), "eidnara-pi-entry-"));
         tempDirs.push(root);
@@ -238,20 +271,20 @@ describe("isEidnaraPiPackageEntry", () => {
         return { root, dir };
     }
 
-    it("matches the bare and pinned npm specs and the object form", () => {
-        expect(isEidnaraPiPackageEntry("npm:@eidnara/pi", "/base")).toBe(true);
-        expect(isEidnaraPiPackageEntry("npm:@eidnara/pi@0.36.0", "/base")).toBe(true);
-        expect(isEidnaraPiPackageEntry({ source: "npm:@eidnara/pi" }, "/base")).toBe(true);
-        expect(isEidnaraPiPackageEntry("npm:@eidnara/pi-theme", "/base")).toBe(false);
-        expect(isEidnaraPiPackageEntry("npm:other-pi-extension", "/base")).toBe(false);
+    it("takes a bare or pinned npm spec, in the object form too, for one that Pi cannot load", () => {
+        expect(stateOf("npm:@eidnara/pi", "/base")).toBe("unpublished");
+        expect(stateOf("npm:@eidnara/pi@0.36.0", "/base")).toBe("unpublished");
+        expect(stateOf({ source: "npm:@eidnara/pi" }, "/base")).toBe("unpublished");
+        expect(eidnaraPiPackageEntry("npm:@eidnara/pi-theme", "/base")).toBeNull();
+        expect(eidnaraPiPackageEntry("npm:other-pi-extension", "/base")).toBeNull();
     });
 
-    it("matches a local checkout by its package name, resolving relative paths against the base", () => {
+    it("takes a local checkout for one that loads, by its package name, resolving relative paths against the base", () => {
         const { root, dir } = checkoutOf("@eidnara/pi");
-        expect(isEidnaraPiPackageEntry(dir, "/elsewhere")).toBe(true);
-        expect(isEidnaraPiPackageEntry("./checkout", root)).toBe(true);
-        expect(isEidnaraPiPackageEntry(pathToFileURL(dir).href, "/elsewhere")).toBe(true);
-        expect(isEidnaraPiPackageEntry({ source: dir }, "/elsewhere")).toBe(true);
+        expect(stateOf(dir, "/elsewhere")).toBe("loads");
+        expect(stateOf("./checkout", root)).toBe("loads");
+        expect(stateOf(pathToFileURL(dir).href, "/elsewhere")).toBe("loads");
+        expect(stateOf({ source: dir }, "/elsewhere")).toBe("loads");
     });
 
     it("expands a home-relative entry written with either separator", () => {
@@ -259,21 +292,85 @@ describe("isEidnaraPiPackageEntry", () => {
         const previousHome = process.env.HOME;
         process.env.HOME = root;
         try {
-            expect(isEidnaraPiPackageEntry("~/checkout", "/elsewhere")).toBe(true);
-            expect(isEidnaraPiPackageEntry("~\\checkout", "/elsewhere")).toBe(true);
+            expect(stateOf("~/checkout", "/elsewhere")).toBe("loads");
+            expect(stateOf("~\\checkout", "/elsewhere")).toBe("loads");
         } finally {
             if (previousHome === undefined) delete process.env.HOME;
             else process.env.HOME = previousHome;
         }
     });
 
+    it("names the directory an entry points at when it is gone, and only an install's own path", () => {
+        const { root } = checkoutOf("eidnara-theme");
+        const agentDir = join(root, ".pi", "agent");
+        const entry = "../../eidnara-install/node_modules/@eidnara/pi";
+        const where = join(root, "eidnara-install", "node_modules", "@eidnara", "pi");
+        expect(eidnaraPiPackageEntry(entry, agentDir)).toEqual({ state: "gone", where });
+        // A directory that is there and holds another package is not ours to replace.
+        mkdirSync(where, { recursive: true });
+        expect(eidnaraPiPackageEntry(entry, agentDir)).toBeNull();
+    });
+
+    it("takes an install that is gone for the same one with and without a last slash", () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-entry-"));
+        tempDirs.push(root);
+        const where = join(root, "node_modules", "@eidnara", "pi");
+        const previousHome = process.env.HOME;
+        process.env.HOME = root;
+        try {
+            for (const entry of [
+                where,
+                "node_modules/@eidnara/pi",
+                "~/node_modules/@eidnara/pi",
+                pathToFileURL(where).href,
+            ]) {
+                for (const source of [entry, `${entry}/`]) {
+                    expect(eidnaraPiPackageEntry({ source }, root)).toEqual({
+                        state: "gone",
+                        where,
+                    });
+                }
+            }
+        } finally {
+            if (previousHome === undefined) delete process.env.HOME;
+            else process.env.HOME = previousHome;
+        }
+    });
+
+    it.if(isPosix && process.getuid?.() !== 0)(
+        "tells an install that it may not look up from one that is gone",
+        () => {
+            const root = mkdtempSync(join(tmpdir(), "eidnara-pi-entry-"));
+            tempDirs.push(root);
+            const where = join(root, "node_modules", "@eidnara", "pi");
+            mkdirSync(where, { recursive: true });
+            writeFileSync(join(where, "package.json"), JSON.stringify({ name: "@eidnara/pi" }));
+            const closed = join(root, "node_modules");
+            chmodSync(closed, 0o000);
+            try {
+                expect(eidnaraPiPackageEntry(where, root)).toEqual({
+                    state: "inaccessible",
+                    where,
+                    code: "EACCES",
+                });
+            } finally {
+                chmodSync(closed, 0o755);
+            }
+            expect(eidnaraPiPackageEntry(where, root)?.state).toBe("loads");
+            // A file in the way of the path is as good as an absent directory.
+            rmSync(closed, { recursive: true });
+            writeFileSync(closed, "");
+            expect(eidnaraPiPackageEntry(where, root)?.state).toBe("gone");
+        },
+    );
+
     it("rejects local checkouts of other packages, git sources, and unknown shapes", () => {
         const { dir } = checkoutOf("eidnara-theme");
-        expect(isEidnaraPiPackageEntry(dir, "/elsewhere")).toBe(false);
-        expect(isEidnaraPiPackageEntry(join(dir, "missing"), "/elsewhere")).toBe(false);
-        expect(isEidnaraPiPackageEntry("git:github.com/ahrav/eidnara", "/base")).toBe(false);
-        expect(isEidnaraPiPackageEntry(42, "/base")).toBe(false);
-        expect(isEidnaraPiPackageEntry({ name: "@eidnara/pi" }, "/base")).toBe(false);
+        expect(eidnaraPiPackageEntry(dir, "/elsewhere")).toBeNull();
+        expect(eidnaraPiPackageEntry(join(dir, "missing"), "/elsewhere")).toBeNull();
+        expect(eidnaraPiPackageEntry("git:github.com/ahrav/eidnara", "/base")).toBeNull();
+        expect(eidnaraPiPackageEntry(42, "/base")).toBeNull();
+        expect(eidnaraPiPackageEntry({ name: "@eidnara/pi" }, "/base")).toBeNull();
     });
 
     it.if(process.platform !== "win32")("rejects a FIFO manifest instead of blocking on it", () => {
@@ -283,7 +380,7 @@ describe("isEidnaraPiPackageEntry", () => {
         mkdirSync(dir, { recursive: true });
         execFileSync("mkfifo", [join(dir, "package.json")]);
         const started = performance.now();
-        expect(isEidnaraPiPackageEntry("./checkout", root)).toBe(false);
+        expect(eidnaraPiPackageEntry("./checkout", root)).toBeNull();
         expect(performance.now() - started).toBeLessThan(2_000);
     });
 });
@@ -296,5 +393,24 @@ describe("PI_MINIMUM_VERSION", () => {
         const range = manifest.peerDependencies?.["@earendil-works/pi-coding-agent"];
 
         expect(range).toBe(`^${PI_MINIMUM_VERSION}`);
+    });
+});
+
+describe("installedPiPackage", () => {
+    it("names the package an install or a checkout holds beside the CLI", () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-beside-")));
+        tempDirs.push(root);
+        const cli = join(root, "node_modules", "@eidnara", "cli");
+        const pi = join(root, "node_modules", "@eidnara", "pi");
+        for (const [dir, name] of [
+            [cli, "@eidnara/cli"],
+            [pi, "@eidnara/pi"],
+        ] as const) {
+            mkdirSync(dir, { recursive: true });
+            writeFileSync(join(dir, "package.json"), JSON.stringify({ name }));
+        }
+
+        expect(installedPiPackage(pathToFileURL(join(cli, "dist", "index.js")).href)).toBe(pi);
+        expect(eidnaraPiPackageEntry(installedPiPackage(), "/elsewhere")?.state).toBe("loads");
     });
 });
