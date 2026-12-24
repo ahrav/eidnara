@@ -189,10 +189,10 @@ configuration, and asks for the summarizer model. Setup keeps an existing local 
 config that lists it (such as `opencode.json(c)`, `tui.json(c)`, project configs, the `OPENCODE_CONFIG` and
 `OPENCODE_TUI_CONFIG` files, and `OPENCODE_CONFIG_CONTENT`) first. To upgrade a running install: stop every harness
 process that uses the daemon, including an OpenCode server that `opencode attach` clients use, install the new
-tarballs and OpenCode, rerun setup, run `eidnara daemon stop`, and let the upgraded OpenCode make the first
-demand. `eidnara daemon restart` reuses the running daemon's harness selection and reports `harness_unavailable` when
-the new release does not qualify it. [`packages/cli/README.md`](packages/cli/README.md) describes every command, what
-setup writes for each harness, and the daemon lifecycle.
+tarballs and OpenCode, rerun setup, run `eidnara daemon stop` with the harness's `HOME` and `XDG_DATA_HOME`, and let
+the upgraded OpenCode make the first demand. `eidnara daemon restart` reuses the running daemon's harness selection
+and reports `harness_unavailable` when the new release does not qualify it. [The CLI's README](packages/cli/README.md)
+describes every command, what setup writes for each harness, and the daemon lifecycle.
 
 The plugin starts the daemon when a session first needs it, and `eidnara daemon status` shows its state. The daemon
 stays up after the last session has ended, with the embedding model in memory once that is loaded;
