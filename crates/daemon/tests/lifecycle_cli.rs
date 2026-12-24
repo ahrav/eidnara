@@ -3398,3 +3398,83 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
     assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
     janitor.active = false;
 }
+
+/// A daemon and the lifecycle commands that ask about it read wall clocks that disagree. Each command is an
+/// `eidnara-host` process under a preloaded clock (`support::stepped_clock`); the daemon a `start` launches takes
+/// none of the command's environment and reads the host's clock. So it is the commands that step here: their
+/// clock reads a day ahead of the daemon's, or an hour behind it, as it would for a command that runs across a
+/// step of the host's clock. A `start` a day ahead starts the daemon, each `probe` names it running, a `stop` a
+/// day ahead stops it, and a `start` an hour behind starts it again. A running daemon is told by its locks and
+/// its publication, and the record's time is read for a start or a stop that is under way alone.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn commands_whose_clocks_disagree_with_the_daemons_start_it_find_it_and_stop_it() {
+    use support::stepped_clock::SteppedClock;
+
+    const HOUR_MS: i64 = 3_600_000;
+    const DAY_MS: i64 = 24 * HOUR_MS;
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let clock = SteppedClock::starting_at(0);
+    let mut differences = Vec::new();
+    let mut run_at = |what: &str, step_ms: i64, args: &[&str], command: &str, state: &str| {
+        clock.step_to(step_ms);
+        let env = clock.env();
+        let env: Vec<(&str, &str)> = env
+            .iter()
+            .map(|(key, value)| (*key, value.as_str()))
+            .collect();
+        let out = run_with_envelope_and_env(&data, args, None, &env);
+        let value = out.json();
+        if out.code != 0
+            || value["command"] != command
+            || value["ok"] != true
+            || value["state"] != state
+        {
+            differences.push(format!("{what}: exit {} {}", out.code, out.stdout.trim()));
+        }
+    };
+    let start = ["start", "--payload-dir", payload_arg];
+
+    run_at("a start a day ahead", DAY_MS, &start, "start", "running");
+    janitor.active = true;
+    run_at(
+        "a probe a day ahead",
+        DAY_MS,
+        &["probe"],
+        "status",
+        "running",
+    );
+    run_at(
+        "a probe an hour behind",
+        -HOUR_MS,
+        &["probe"],
+        "status",
+        "running",
+    );
+    run_at("a stop a day ahead", DAY_MS, &["stop"], "stop", "stopped");
+    run_at(
+        "a start an hour behind",
+        -HOUR_MS,
+        &start,
+        "start",
+        "running",
+    );
+    run_at(
+        "a stop an hour behind",
+        -HOUR_MS,
+        &["stop"],
+        "stop",
+        "stopped",
+    );
+    janitor.active = false;
+    assert_eq!(differences, Vec::<String>::new());
+}
