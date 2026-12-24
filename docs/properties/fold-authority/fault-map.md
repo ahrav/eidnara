@@ -1,5 +1,7 @@
 # Fault map: fold authority (M1 and M2)
 
+<!-- line anchors: pinned -->
+
 Each row names a fault or enabling state, its occurrence marker, the
 witness that constructs it, and the records it serves. An occurrence marker
 is the independent enabling-state assertion that proves the fault or state

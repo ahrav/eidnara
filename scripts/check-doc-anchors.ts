@@ -179,6 +179,12 @@ export interface Report {
     notices: Entry[];
 }
 
+/**
+ * A document with this line cites lines of the trees that its text names, as a record of what was read there.
+ * An anchor that a change keeps in it is reported as a notice when the cited lines move; an added anchor is checked as in any document.
+ */
+const PINNED = /^<!-- line anchors: pinned -->$/m;
+
 export function checkAnchors(repo: Repository): Report {
     const report: Report = { findings: [], notices: [] };
     const baseTracked = new Set(repo.removed.keys());
@@ -196,7 +202,8 @@ export function checkAnchors(repo: Repository): Report {
             docChange?.kind === "modified" && docHunks.some((hunk) => hunk.oldCount > 0)
                 ? removedAnchors(repo.baseText(docChange.base), docHunks)
                 : new Set<string>();
-        const entries = docChange === undefined ? report.notices : report.findings;
+        const pinned = docChange !== undefined && PINNED.test(repo.text(doc));
+        const entries = docChange === undefined || pinned ? report.notices : report.findings;
         for (const anchor of findAnchors(repo.text(doc))) {
             const push = (sink: Entry[], message: string) =>
                 sink.push({ doc, line: anchor.line, message: `${anchor.text} ${message}` });

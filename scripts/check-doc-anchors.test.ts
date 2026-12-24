@@ -166,6 +166,27 @@ describe("checkAnchors", () => {
         ]);
     });
 
+    test("reports the drift of an anchor kept in a pinned document as a notice, and still checks an added one", () => {
+        const text = "<!-- line anchors: pinned -->\nCheck: `src/a.rs:20-21` holds.\nNew: `src/a.rs:90`.\n";
+        const report = (doc: string) =>
+            checkAnchors(
+                repository(
+                    { "docs/p/catalog.md": doc, "src/a.rs": SOURCE },
+                    { "docs/p/catalog.md": modified("docs/p/catalog.md"), "src/a.rs": modified("src/a.rs") },
+                    {
+                        "docs/p/catalog.md": parseHunks("@@ -2,0 +3 @@\n"),
+                        "src/a.rs": parseHunks("@@ -1,0 +2,2 @@\n"),
+                    },
+                ),
+            );
+        const moved = "docs/p/catalog.md:2: src/a.rs:20-21 cites lines that moved to src/a.rs:22-23";
+        const past = "docs/p/catalog.md:3: src/a.rs:90 cites past the end of src/a.rs (40 lines)";
+        expect(messages(report(text).notices)).toEqual([moved]);
+        expect(messages(report(text).findings)).toEqual([past]);
+        const quoted = text.replace("<!--", "A document says `<!--").replace("-->", "-->`.");
+        expect(messages(report(quoted).findings)).toEqual([moved, past]);
+    });
+
     test("reports the same drift in an untouched document as a notice", () => {
         const repo = repository(
             { "docs/p/catalog.md": "Check: `src/a.rs:20`.\n", "src/a.rs": SOURCE },

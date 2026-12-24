@@ -82,7 +82,9 @@ Do not turn a PR review into a repository-wide redesign.
   depends on.
 - Changed property, contract, or test-evidence claims in Markdown are review
   scope. After the last commit and after each merge of `main`, re-resolve every
-  `path:line` and `path#Lnnn` anchor that points into a changed file.
+  `path:line` and `path#Lnnn` anchor that points into a changed file. A document that
+  holds the line `<!-- line anchors: pinned -->` cites the trees its text names; keep
+  its anchors as they are and resolve each one you add.
 - Request the smallest test that distinguishes the bug from correct behavior.
   Do not demand a framework, one test per input, or coverage for its own sake.
 - Suggest test deletion only when a named surviving test covers the same inputs,

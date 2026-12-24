@@ -1,5 +1,7 @@
 # Existing checks: fold authority (M1 and M2)
 
+<!-- line anchors: pinned -->
+
 Status is per METHOD: `unaudited` means the check exists and ran green in the
 named recorded PR run but has had no independent adequacy review. Adequacy
 belongs to `/testing:invariant-test-review`; production guard adequacy belongs

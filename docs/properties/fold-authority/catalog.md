@@ -1,5 +1,7 @@
 # Fold authority (M1 and M2)
 
+<!-- line anchors: pinned -->
+
 This part catalogs fold authority and session metadata bounds, as specified
 by [#834](https://github.com/ahrav/eidnara/issues/834) and landed by
 milestones M1 (tickets #852 to #856) and M2 (tickets #857 to #859). It
