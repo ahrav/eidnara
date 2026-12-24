@@ -869,6 +869,27 @@ fn a_handle_that_lost_the_fence_cannot_lower_its_successors_record() {
     assert_eq!(record, record_bytes([3, 2]), "as the successor left it");
 }
 
+/// Another holder of the record's lock that does not let go fails the write in a bounded time, as a device that refuses
+/// it does: the commit is durable and unacknowledged, and its retry is answered once the lock is free.
+#[test]
+fn a_lock_on_the_record_that_is_never_released_fails_the_commit_and_does_not_hold_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(dir.path()).unwrap();
+    let held = fs::File::open(record_path(dir.path())).unwrap();
+    held.lock().unwrap();
+    let (answered, wait) = std::sync::mpsc::channel::<()>();
+    let holder = std::thread::spawn(move || {
+        let _ = wait.recv_timeout(std::time::Duration::from_secs(20));
+        drop(held);
+    });
+    assert_eq!(commit_domain(&store, "a").map(drop), Err(KernelError::Io));
+    answered.send(()).unwrap();
+    holder.join().unwrap();
+    let repeat = commit_domain(&store, "a").unwrap();
+    assert_eq!((repeat.replayed, repeat.commit_seq), (true, 1));
+    assert_eq!(recorded(dir.path()), 1);
+}
+
 /// `AUTOINCREMENT` gives no negative key and the schema refuses none. A store that holds one alone opens as one of no
 /// commit does, with no record and beside the record that open made.
 #[test]

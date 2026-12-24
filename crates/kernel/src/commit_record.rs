@@ -30,9 +30,11 @@ use std::fs::File;
 use std::io::{ErrorKind, Read as _, Seek as _};
 use std::os::unix::fs::FileExt as _;
 use std::sync::{MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
 use rustix::fs::{self as rfs, AtFlags, FlockOperation, OFlags};
+use rustix::io::Errno;
 
 use super::durable_fs::{self, StorageError};
 use super::{KernelError, KernelStore};
@@ -82,13 +84,20 @@ impl CommitRecord {
     }
 
     /// Writes `position` over the older slot where the file stands below it. The slots are read again under the file's
-    /// lock, since a handle that has lost the writer's fence can still come here beside its successor's. A write that
-    /// fails leaves the newer slot.
+    /// lock, since a handle that has lost the writer's fence can still come here beside its successor's. A lock that
+    /// another holder keeps is a failed write, as a refused one is, and either leaves the newer slot.
     fn raise(&mut self, position: i64) -> Result<(), KernelError> {
         if position <= self.position {
             return Ok(());
         }
-        rfs::flock(&self.file, FlockOperation::LockExclusive).map_err(|_| KernelError::Io)?;
+        // A holder that raises keeps the lock for one read and one write.
+        let until = Instant::now() + Duration::from_millis(250);
+        while let Err(errno) = rfs::flock(&self.file, FlockOperation::NonBlockingLockExclusive) {
+            if errno != Errno::WOULDBLOCK || Instant::now() >= until {
+                return Err(KernelError::Io);
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
         let raised = match newest_slot(&self.file) {
             Ok(Some((newest, _))) if newest >= position => Ok(()),
             Ok(newest) => {
