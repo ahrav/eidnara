@@ -706,7 +706,8 @@ fn retain_settles_once_without_a_canonical_change_and_replays_across_keys_and_af
 
 /// A settlement that is durable and whose commit record's write failed is acknowledged by no answer: not by the
 /// acceptance, by a replay under the same key or under another, which reads the settlement in a transaction of its
-/// own, or by the settlement's read. Each answers once the write passes, and the proposal is settled once.
+/// own, or by the settlement's read. Each answers once the write passes, and the proposal is settled once. The read of
+/// a proposal that was not settled proves no commit: it answers throughout and writes no record.
 #[test]
 fn a_settlement_whose_commit_record_was_not_written_is_acknowledged_by_no_answer_until_it_is() {
     let fixture = Fixture::open();
@@ -725,6 +726,13 @@ fn a_settlement_whose_commit_record_was_not_written_is_acknowledged_by_no_answer
         assert_eq!(fixture.store.tip().unwrap(), tip + 1, "{key}: one commit");
     }
     assert_eq!(settlement(), Err(failed));
+    // The read of a proposal that no acceptance settled proves no commit: it answers while the record takes no write.
+    let reference = ReviewStagedReference {
+        payload_digest: "0".repeat(64),
+        ..staged.reference.clone()
+    };
+    let unsettled = || fixture.store.review_settlement(&staged.run, &reference);
+    assert_eq!(unsettled(), Ok(None));
     // A refusal that rests on the settlement waits for its record too.
     let other = ProposalTarget::StagedCandidate {
         candidate_id: "another".to_string(),
@@ -733,6 +741,11 @@ fn a_settlement_whose_commit_record_was_not_written_is_acknowledged_by_no_answer
     assert_eq!(changed(), Err(failed));
 
     fixture.store.fail_commit_record_writes_for_test(false);
+    // Nor does that read raise the record once it takes writes: it stands at the commit ahead of the settlement's.
+    assert_eq!(unsettled(), Ok(None));
+    let record = std::fs::read(fixture._directory.path().join("acknowledged-commits")).unwrap();
+    let slot = |at: usize| i64::from_le_bytes(record[at..at + 8].try_into().unwrap());
+    assert_eq!(slot(0).max(slot(16)), tip);
     let refused = AcceptanceError::Refused(AcceptanceRefusal::Changed);
     assert_eq!(changed(), Err(refused));
     let read = settlement().unwrap().expect("the settlement");

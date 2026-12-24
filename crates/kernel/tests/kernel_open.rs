@@ -845,7 +845,8 @@ fn a_cut_publication_that_left_its_name_as_a_second_link_of_the_record_refuses_n
 
 /// I4: a commit that is durable and whose record's write failed is answered as a failed write, by the commit, by a
 /// repeat of it and by a preview that would replay its receipt; once the write passes, the repeat replays the one
-/// commit and has recorded it.
+/// commit and has recorded it. An answer that proves no commit waits for no record and writes none: a preview that
+/// finds no receipt stored, and a count over keys that hold no commit.
 #[test]
 fn a_commit_whose_record_was_not_written_is_acknowledged_by_no_answer_until_it_is() {
     let dir = tempfile::tempdir().unwrap();
@@ -865,11 +866,11 @@ fn a_commit_whose_record_was_not_written_is_acknowledged_by_no_answer_until_it_i
     // receipt, is not answered.
     assert_eq!(commit_domain(&store, "c").map(drop), failed);
     assert_eq!(highest_commit(dir.path()), 2, "no second durable commit");
-    let count = || {
+    let count = |keys: (&str, &str)| {
         let producer = "kernel-open-test";
-        store.commit_count_in_key_range_within_budget(&budget, producer, ("b", "c"), 1)
+        store.commit_count_in_key_range_within_budget(&budget, producer, keys, 1)
     };
-    assert_eq!(count(), Err(KernelError::Io));
+    assert_eq!(count(("b", "c")), Err(KernelError::Io));
     let reused = |preview: &mut kernel::Preview<'_>| {
         let digest = "b".repeat(64);
         preview.stored_receipt(kernel::CommitIntent {
@@ -882,6 +883,11 @@ fn a_commit_whose_record_was_not_written_is_acknowledged_by_no_answer_until_it_i
     let read = |preview: &mut kernel::Preview<'_>| preview.object_state("object-a");
     assert!(store.preview(deadline, read).unwrap().1.is_some());
     assert!(store.preview_within_budget(&budget, read).is_ok());
+    // Nor does a preview that asks for a receipt where none is stored, or a count over keys that none was committed
+    // under: neither proves a commit, so each answers while the record takes no write.
+    let absent = |preview: &mut kernel::Preview<'_>| preview.stored_receipt(domain_intent("d"));
+    assert_eq!(store.preview(deadline, absent), Ok((2, None)));
+    assert_eq!(count(("d", "e")), Ok(0));
     assert_eq!(store.preview(deadline, stored).map(drop), failed);
     assert_eq!(
         store.preview_within_budget(&budget, stored).map(drop),
@@ -889,14 +895,17 @@ fn a_commit_whose_record_was_not_written_is_acknowledged_by_no_answer_until_it_i
     );
 
     store.fail_commit_record_writes_for_test(false);
-    // The first answer behind the fault that acknowledges the commit writes the record itself.
+    // The first answer behind the fault that acknowledges the commit writes the record itself: none of the three that
+    // prove no commit has raised it.
     assert!(store.preview(deadline, read).is_ok());
+    assert_eq!(store.preview(deadline, absent), Ok((2, None)));
+    assert_eq!(count(("d", "e")), Ok(0));
     assert_eq!(recorded(dir.path()), 1);
     let (_, receipt) = store.preview_within_budget(&budget, stored).unwrap();
     assert_eq!(receipt.unwrap().commit_seq, 2);
     let record = fs::read(record_path(dir.path())).unwrap();
     assert_eq!(record, record_bytes([1, 2]), "the older slot is written");
-    assert_eq!(count(), Ok(1));
+    assert_eq!(count(("b", "c")), Ok(1));
     let repeat = commit_domain(&store, "b").unwrap();
     assert_eq!((repeat.replayed, repeat.commit_seq), (true, 2));
     assert_eq!(highest_commit(dir.path()), 2, "it took effect once");
