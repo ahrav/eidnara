@@ -1,5 +1,5 @@
-//! A host-runtime host in the test process that routes to one `KernelDaemon`, and a client with one route
-//! open on the daemon's bound project.
+//! A host-runtime host in the test process: one that routes to one `KernelDaemon`, with a client whose route is open
+//! on the daemon's bound project, or one over a `daemon::Handler` that a stop shuts down as the shipped daemon's.
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
