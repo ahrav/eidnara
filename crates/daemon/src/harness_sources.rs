@@ -319,7 +319,7 @@ pub(crate) fn opencode_not_typed(role: &str, parts: &[Value]) -> bool {
     role == "user" && parts.iter().any(marked)
 }
 
-/// Whether the adapter's record beside a Pi row's message says the user did not type the text: `false` on a user message's row. Absent, the adapter holds no record. Any other value, or the member beside another role, is refused.
+/// Whether the adapter's record beside a Pi row's message says the plugin does not offer the text as the user's, whether or not the user typed it: `false` on a user message's row. Absent, the adapter holds no record. Any other value, or the member beside another role, is refused.
 pub(crate) fn pi_not_typed(row: &Value, role: &str) -> Result<bool, AdapterRefusal> {
     match row.get("userTyped") {
         None => Ok(false),
