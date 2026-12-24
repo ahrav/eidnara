@@ -18,7 +18,7 @@ import { getSharedUserConfigPath } from "../lib/paths";
 import * as piHelpers from "../lib/pi-helpers";
 import { installedPiPackage, PI_MINIMUM_VERSION } from "../lib/pi-helpers";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
-import { runSetup, type SetupEnvironment } from "./setup-pi";
+import { runSetup, type SetupEnvironment, writeEidnaraConfig } from "./setup-pi";
 
 const tempRoots: string[] = [];
 const originalHome = process.env.HOME;
@@ -281,6 +281,53 @@ describe("the Pi package that setup registers", () => {
         );
         expect(readFileSync(settingsPath, "utf-8")).toBe(before);
         expect(existsSync(configPath)).toBe(false);
+    });
+});
+
+describe("writeEidnaraConfig", () => {
+    it("makes the picked summarizer supersede the previous module chain", () => {
+        const path = join(makeTempRoot(), "eidnara.jsonc");
+        writeFileSync(
+            path,
+            JSON.stringify({
+                history_summarizer: {
+                    model: "openai/gpt-5.5",
+                    fallback_models: ["anthropic/claude-sonnet-4-6"],
+                    module_model: "google/gemini-3.5-pro",
+                    module_fallback_models: ["google/gemini-3-flash-preview"],
+                },
+            }),
+        );
+
+        writeEidnaraConfig(path, {
+            history_summarizerModel: "anthropic/claude-haiku-4-5",
+            context_researcherEnabled: false,
+        });
+
+        expect(parseJsonc(readFileSync(path, "utf-8"))).toHaveProperty("history_summarizer", {
+            model: "anthropic/claude-haiku-4-5",
+            fallback_models: ["anthropic/claude-sonnet-4-6"],
+        });
+    });
+
+    it("keeps the saved researcher settings when setup turns it off", () => {
+        const path = join(makeTempRoot(), "eidnara.jsonc");
+        const saved = {
+            model: "github-copilot/gpt-5.4",
+            thinking_level: "high",
+            timeout_ms: 42_000,
+        };
+        writeFileSync(path, JSON.stringify({ context_researcher: { ...saved, enabled: true } }));
+
+        writeEidnaraConfig(path, {
+            history_summarizerModel: "anthropic/claude-haiku-4-5",
+            context_researcherEnabled: false,
+        });
+
+        expect(parseJsonc(readFileSync(path, "utf-8"))).toHaveProperty("context_researcher", {
+            ...saved,
+            disable: true,
+        });
     });
 });
 
@@ -596,42 +643,84 @@ describe("runSetup", () => {
         }
     });
 
-    it("persists history_summarizer and context_researcher thinking levels for GitHub Copilot models", async () => {
+    it.each([
+        ["openai-codex/gpt-5.4", "openai/gpt-5.4"],
+        ["google-antigravity/gemini-3-flash", "google/gemini-3-flash"],
+    ])("offers %s for the summarizer but keeps Copilot for the researcher", async (alias, canonical) => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
         setConfigEnv(root, agentDir);
         mkdirSync(agentDir, { recursive: true });
         const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const copilot = "github-copilot/gpt-5.4";
 
         const env: SetupEnvironment = {
             detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
             getPiVersion: () => "1.10.0",
-            // The single available model makes the picker deterministic.
-            getAvailableModels: () => ["github-copilot/gpt-5.4"],
+            getAvailableModels: () => [copilot, alias],
             paths: {
                 getPiAgentConfigDir: () => agentDir,
                 getPiUserConfigPath: () => configPath,
                 getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
             },
         };
-        // The confirmations are configurePi=true and context_researcherEnabled=true.
         const prompts = new MockPrompts({ confirms: [true, true] });
+        const picks = spyOn(prompts, "selectAutocomplete");
 
         const code = await runSetup({ prompts, env });
 
+        expect(picks.mock.calls.map(([, choices]) => choices.map(({ value }) => value))).toEqual([
+            [alias],
+            [copilot, alias],
+        ]);
         expect(code).toBe(0);
-        const config = parseJsonc(readFileSync(configPath, "utf-8")) as {
-            history_summarizer?: { model?: string; thinking_level?: string };
-            context_researcher?: { model?: string; thinking_level?: string; disable?: boolean };
-        };
-        expect(config.history_summarizer?.model).toBe("github-copilot/gpt-5.4");
-        expect(config.history_summarizer?.thinking_level).toBe("medium");
-        expect(config.context_researcher?.model).toBe("github-copilot/gpt-5.4");
-        expect(config.context_researcher?.thinking_level).toBe("medium");
-        expect(config.context_researcher?.disable).toBeUndefined();
+        const config = parseJsonc(readFileSync(configPath, "utf-8"));
+        expect(config).toHaveProperty("history_summarizer", { model: canonical });
+        expect(config).toHaveProperty("context_researcher", {
+            model: copilot,
+            thinking_level: "medium",
+        });
         expect(prompts.messages.join("\n")).toContain(
-            "ContextResearcher: github-copilot/gpt-5.4 (thinking: medium)",
+            `ContextResearcher: ${copilot} (thinking: medium)`,
         );
+    });
+
+    it.each([
+        false,
+        true,
+    ])("refuses a typed unsupported summarizer before changing either file (dry run: %p)", async (dryRun) => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const settingsPath = join(agentDir, "settings.json");
+        const configPath = join(root, "eidnara.jsonc");
+        const settings = '{"packages":["npm:one"]}\n';
+        const config = '{"history_summarizer":{"module_model":"openai/gpt-5.4"}}\n';
+        writeFileSync(settingsPath, settings);
+        writeFileSync(configPath, config);
+
+        const copilot = "github-copilot/gpt-5.4";
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => [copilot],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => configPath,
+                getPiUserExtensionsPath: () => settingsPath,
+            },
+        };
+        const prompts = new MockPrompts({ confirms: [true, false], texts: [copilot] });
+        const typed = spyOn(prompts, "text");
+
+        expect(await runSetup({ prompts, env, dryRun })).toBe(1);
+        expect(typed).toHaveBeenCalledTimes(1);
+        expect(prompts.messages.filter((line) => line.startsWith("error:"))).toEqual([
+            "error:Choose a provider/model from the daemon's supported summarizer providers (anthropic, google, openai, amazon-bedrock); credentials are still required.",
+        ]);
+        expect(readFileSync(settingsPath, "utf-8")).toBe(settings);
+        expect(readFileSync(configPath, "utf-8")).toBe(config);
     });
 
     it("updates an existing eidnara.json instead of shadowing it with a new eidnara.jsonc", async () => {
@@ -708,8 +797,7 @@ describe("runSetup", () => {
             history_summarizer?: { model?: string; thinking_level?: string };
             context_researcher?: { enabled?: boolean; disable?: boolean };
         };
-        // The picker shows the full model list sorted alphabetically.
-        // The mock selects "anthropic/claude-haiku-4-5" for the history_summarizer.
+        // The picker sorts the daemon-supported models alphabetically.
         expect(config.history_summarizer?.model).toBe("anthropic/claude-haiku-4-5");
         expect(config.history_summarizer?.thinking_level).toBeUndefined();
         expect(config.context_researcher?.disable).toBe(true);
