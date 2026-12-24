@@ -1,5 +1,5 @@
 {
-  "name": "a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which its two texts hold the parts alone or by a lineage",
+  "name": "a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage",
   "capability": {"source": "memory", "operation": "find"},
   "steps": [
     {"workspace":{"name":"a"}},
@@ -7,7 +7,7 @@
     {"put":{"memory":"by-rationale","workspace":"a","category":"DECISION","summary":"plain words","rationale":"Mike stands in the rationale","writer":"assistant","lineage":"by-rationale"}},
     {"put":{"memory":"seam","workspace":"a","category":"DECISION","summary":"the summary ends with no","rationale":"vember starts the rationale","writer":"assistant","lineage":"mike"}},
     {"put":{"memory":"cased","workspace":"a","category":"DECISION","summary":"liMa in the summary","rationale":"mike in the rationale, in words that are plain","writer":"assistant","lineage":"cased"}},
-    {"put":{"memory":"upper","workspace":"a","category":"DECISION","summary":"capitals stand in the rationale","rationale":"MIKE in capitals","writer":"assistant","lineage":"upper"}},
+    {"put":{"memory":"upper","workspace":"a","category":"DECISION","summary":"no vember stands apart in the summary and capitals in the rationale, word for word","rationale":"MIKE in capitals","writer":"assistant","lineage":"upper"}},
     {"bind":{"gateway":"g","workspace":"a","principal":"p","host_session":"s","versions":[1],"sources":["memory"],"operations":["find","read"],"expect":{"bound":{}}}},
     {"find":{"gateway":"g","query":"noVember","sources":["memory"],"limit":6,"deadline_ms":5000,"expect":{"count":0,"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}},
     {"find":{"gateway":"g","query":"mike","sources":["memory"],"limit":6,"deadline_ms":5000,"expect":{"excludes":["seam","by-summary"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}},

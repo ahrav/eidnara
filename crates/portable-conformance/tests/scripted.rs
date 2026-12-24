@@ -1216,6 +1216,13 @@ enum Matching {
     LowersQueryAlone,
     /// The rationale is read straight behind the summary, as one text.
     JoinsFields,
+    /// A text is searched with its spaces taken out, so a term is found where two words of one field spell it.
+    SpansWords,
+    /// Each term loses a final `s`, as a stemmer cuts it, so it ends inside a word of the query.
+    CutsFinalS,
+    /// The scripted provider's matching, and an answer that holds no result reports `partial` for each source it would
+    /// report `complete`.
+    PartialOnNoMatch,
     /// The text is lowered and the query is not.
     LowersTextAlone,
     /// A query that is a record's key finds the record, whatever its text.
@@ -1240,6 +1247,10 @@ impl Matching {
             Self::NoTerm => Vec::new(),
             Self::TwoWordsOneTerm if query_terms(query).is_empty() => Vec::new(),
             Self::TwoWordsOneTerm => vec![query_terms(query).join(" ")],
+            Self::CutsFinalS => {
+                let cut = |term: String| term.strip_suffix('s').map(str::to_owned).unwrap_or(term);
+                query_terms(query).into_iter().map(cut).collect()
+            }
             Self::SplitsAtCase => {
                 let mut split = String::new();
                 for c in query.chars() {
@@ -1281,6 +1292,7 @@ impl Matching {
             Self::AsStored | Self::LowersQueryAlone => text.contains(term),
             Self::LowersTextAlone => text.to_lowercase().contains(term),
             Self::LowersLeadingCapital => leading(text).contains(term),
+            Self::SpansWords => text.to_lowercase().replace(' ', "").contains(term),
             Self::ThreeSpellings if term.is_ascii() => {
                 [term.to_owned(), term.to_uppercase(), capitalized()]
                     .iter()
@@ -1559,7 +1571,7 @@ impl Provider for Broken {
             sent.request.query = every.into();
         }
         let mut answer = self.inner.find(gateway, &sent)?;
-        if let FindBody::Found { results, .. } = &mut answer.body {
+        if let FindBody::Found { results, sources } = &mut answer.body {
             if let Rule::Matches(matching) = self.rule {
                 assert!(
                     results.len() < LIMIT.1 as usize,
@@ -1573,6 +1585,14 @@ impl Provider for Broken {
                 ranked.sort_by_key(|(matched, _)| std::cmp::Reverse(*matched));
                 results.extend(ranked.into_iter().map(|(_, result)| result));
                 results.truncate(asked as usize);
+                if matching == Matching::PartialOnNoMatch && results.is_empty() {
+                    for report in sources.iter_mut() {
+                        if let Coverage::Complete { freshness } = report.coverage {
+                            let gap = Gap::ScanBound;
+                            report.coverage = Coverage::Partial { gap, freshness };
+                        }
+                    }
+                }
             }
             if self.rule == Rule::NewestFirst {
                 let written = |key: &String| self.written.iter().position(|held| held == key);
@@ -2167,11 +2187,13 @@ fn each_wrong_matching_fails_its_row_of_the_matched_text_file() {
     let name = named_in("find-matched-text.json");
     let case = (fixtures().into_iter()).find(|case| case.name == name);
     let steps = case.expect("the case file loads").steps;
-    let split = "holds 1 results, not 0";
+    let one = "holds 1 results, not 0";
     let some = "are neither all found nor all absent";
     for (matching, query, words) in [
-        (Matching::SplitsAtCase, "noVember", split),
-        (Matching::JoinsFields, "noVember", split),
+        (Matching::SplitsAtCase, "noVember", "holds 2 results, not 0"),
+        (Matching::JoinsFields, "noVember", one),
+        (Matching::SpansWords, "noVember", one),
+        (Matching::PartialOnNoMatch, "noVember", "the reports are"),
         (Matching::SearchesLineage, "mike", "\"seam\" is found"),
         (Matching::LowersLeadingCapital, "MIKE", some),
         (Matching::UpperAgainstCapitalized, "MIKE", some),
@@ -2180,6 +2202,7 @@ fn each_wrong_matching_fails_its_row_of_the_matched_text_file() {
         (Matching::ThreeSpellings, "lima", some),
         (Matching::RationaleWhereNoSummary, "plain", some),
         (Matching::TwoWordsOneTerm, "plain words", some),
+        (Matching::CutsFinalS, "plain words", "\"upper\" is found"),
     ] {
         let asks = |step: &Step| matches!(step, Step::Find(find) if find.query == query);
         let at = steps.iter().position(asks);
