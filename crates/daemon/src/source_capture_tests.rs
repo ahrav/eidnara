@@ -1633,6 +1633,13 @@ async fn a_rerun_keeps_one_live_generation_across_a_restart() {
         opencode_user("msg_u1", 1_700_000_000_000, "run the tests"),
         opencode_rerun(1_700_000_001_500, "flaky\n"),
     ];
+    // While a commit under the live one is not recorded as acknowledged, it settles nothing.
+    commit_unrecorded(&store);
+    pass(&handler, transform_with(&stale, "base-unrecorded")).await;
+    settle(&handler).await;
+    assert_eq!(report(&handler)["units_superseded"], 0);
+    store.fail_commit_record_writes_for_test(false);
+    let tip = store.tip().unwrap();
     pass(&handler, transform_with(&stale, "base-4")).await;
     settle(&handler).await;
     assert_eq!(store.tip().unwrap(), tip);
@@ -2277,6 +2284,40 @@ async fn a_configured_document_is_one_lineage_whose_edits_supersede_and_removal_
         decisions,
         "document capture creates no decision"
     );
+}
+
+/// Leaves `store` with a commit that is durable and not recorded as acknowledged, and with a record that takes no write.
+fn commit_unrecorded(store: &KernelStore) {
+    store.fail_commit_record_writes_for_test(true);
+    let intent = kernel::CommitIntent {
+        producer: "source-capture-test".to_owned(),
+        operation_key: "unrecorded".to_owned(),
+        request_digest: "0".repeat(64),
+        actor: "test".to_owned(),
+        cause: "unrecorded".to_owned(),
+    };
+    let answer = store.commit(intent, |_| Ok(String::new())).map(drop);
+    assert_eq!(answer, Err(kernel::KernelError::Io));
+}
+
+/// A repeat that finds a document retired rests on every commit up to its snapshot. While the newest is not recorded as acknowledged, it counts no document as missing.
+#[tokio::test]
+async fn a_retired_document_is_not_settled_before_its_commit_is_recorded() {
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let doc = project.join("ARCHITECTURE.md");
+    std::fs::write(&doc, "# Architecture\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    std::fs::remove_file(&doc).unwrap();
+    document_pass(&handler, "base-2").await;
+    commit_unrecorded(&store);
+    assert!(live_document(&store, "ARCHITECTURE.md").is_empty());
+    let missing = count(&handler, "documents_missing");
+    document_pass(&handler, "base-3").await;
+    assert_eq!(count(&handler, "documents_missing"), missing);
+    store.fail_commit_record_writes_for_test(false);
+    document_pass(&handler, "base-4").await;
+    assert_eq!(count(&handler, "documents_missing"), missing + 2);
 }
 
 /// A `repository_documents` lineage another domain owns is left alone: a missing local file at its path retires nothing and counts as missing, as the text path refuses to supersede a row the capture does not own.

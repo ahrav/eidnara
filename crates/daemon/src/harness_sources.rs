@@ -2112,7 +2112,10 @@ fn plan_reruns(
                             publisher,
                         ) {
                             Ok(Some(_)) => Reconciled::Kept,
-                            Ok(None) => Reconciled::Superseded,
+                            // The newer generation that settles this one can be the caller's own earlier write.
+                            Ok(None) => preview
+                                .record_acknowledged_tip()
+                                .map(|()| Reconciled::Superseded)?,
                             Err(KernelError::Conflict) => Reconciled::Conflicting,
                             Err(error) => return Err(error),
                         }

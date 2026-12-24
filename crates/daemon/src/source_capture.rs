@@ -1237,6 +1237,8 @@ impl CaptureJob {
                 .collect()
         };
         let (_, plan) = store.preview(self.preview_deadline(), |preview| {
+            // A repeat that finds its documents published or retired confirms the writes of the attempts before it.
+            preview.record_acknowledged_tip()?;
             let (mut settled, mut swept) = (Vec::new(), Vec::new());
             let mut steps = Vec::with_capacity(documents.len());
             for ((path, read), key) in documents.into_iter().zip(unswept) {
