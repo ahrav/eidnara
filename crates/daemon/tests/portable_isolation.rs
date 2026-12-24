@@ -486,6 +486,7 @@ impl Table {
 
     /// One probe: what was sent, what the build answered, what isolation requires, the verdict, and for an answer
     /// that differs which of the campaign's invariants it touches: a disclosure, a retention or a duplicate effect.
+    /// A row is named by its case and its place in it, as `4.2`.
     fn row(&mut self, probe: &str, answered: &str, requires: &str, verdict: Verdict, class: &str) {
         let verdict = match verdict {
             Verdict::Same => "same",
@@ -493,14 +494,16 @@ impl Table {
             Verdict::HostAlone => "host alone",
             Verdict::NoWay => "no way to say",
         };
+        let case = self.case.split(':').next().unwrap_or(self.case);
+        let row = self.rows.len() + 1;
         self.rows.push(format!(
-            "| {probe} | {answered} | {requires} | {verdict} | {class} |"
+            "| {case}.{row} | {probe} | {answered} | {requires} | {verdict} | {class} |"
         ));
     }
 
     fn print(self) {
-        let head = "| probe | answered today | isolation requires | verdict | class |\n\
-                    | --- | --- | --- | --- | --- |";
+        let head = "| row | probe | answered today | isolation requires | verdict | class |\n\
+                    | --- | --- | --- | --- | --- | --- |";
         println!(
             "\n### Case {} ({})\n\n{head}\n{}\n",
             self.case,
@@ -1678,13 +1681,13 @@ async fn several_bindings_on_one_gateway_take_one_connection() {
     );
 }
 
-/// Case 3, written at once: two organizations under one data root, two writers each, write a note in the same
+/// Case 3b, case 3 written at once: two organizations under one data root, two writers each, write a note in the same
 /// instant, 25 times over. The four seeds and the test's client hold the daemon's five connections. Every write
 /// is stored, and each organization reads its own fifty notes and none of the other's.
 #[tokio::test]
 async fn two_organizations_write_at_once() {
     let site = Site::start().await;
-    let mut table = Table::new("3, at once: two organizations that write in the same instant");
+    let mut table = Table::new("3b: two organizations that write in the same instant");
     let writers = [
         Who::new("acme", "ann"),
         Who::new("acme", "abe"),
