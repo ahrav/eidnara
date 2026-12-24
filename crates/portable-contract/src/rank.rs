@@ -195,8 +195,8 @@ impl ScannedRow<'_> {
     /// first id, and a corrected record's head has another id. Nor is its expiry: the scan counts an expired rejected
     /// approach ([`expired`](crate::expired)) and leaves it out of the rows it ranks.
     ///
-    /// The daemon's matching page of `kernel.read` calls it. The gateway judges the rows it ranks by a test of its
-    /// own, of the same clauses.
+    /// The daemon's matching page of `kernel.read` and the gateway's scan both call it, so the two count alike. The
+    /// gateway also asks it of the head a Read serves and of the head that confirms a Find's result.
     #[must_use]
     pub fn counts(&self) -> bool {
         matches!(self.visibility, "visible" | "labeled")

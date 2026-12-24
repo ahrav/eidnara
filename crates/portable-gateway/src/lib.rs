@@ -149,7 +149,8 @@ pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
 pub use route::{
-    BUSY_WINDOW, CallFailed, Cause, Daemon, Matching, NextPage, Route, Rows, Unreachable, Wire,
+    BUSY_WINDOW, Best, CallFailed, Cause, Daemon, Matching, NextPage, Route, Rows, Unreachable,
+    Wire,
 };
 pub use seed::{
     NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed,
@@ -534,10 +535,11 @@ impl<D: Daemon> Gateway<D> {
     /// searched. Nothing is sent to the daemon before the search.
     ///
     /// The search takes its terms from the query, without the stop words that the contract's document lists for this
-    /// build where another term stands and the other terms, joined by spaces, take at most 4,096 bytes. It reads the
+    /// build where another term stands and the other terms, joined by spaces, take at most 4,096 bytes. It ranks the
     /// memory decisions that hold one of them, of the explicit-search surface of the
     /// binding's project, page by page at the first page's
-    /// snapshot, keeps those within the contract's bounds and that have not expired at
+    /// snapshot, of which it reads at least each page's best `limit`, keeps those within the contract's bounds and that
+    /// have not expired at
     /// `received`, ranks them by those terms in the reference function's order, cuts at the limit, reads no further page
     /// once it holds `limit` rows that each hold every one of the terms and the position to read on from is of an
     /// older commit than each of them, takes each result's

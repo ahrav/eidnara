@@ -848,10 +848,11 @@ Release 1 pins one build of this product. That build's gateway serves:
   joined by single spaces take at most 4,096 bytes. A query that is a record's key
   is split into terms as any other query is, and finds the record only where the record's text holds one of them;
   the way from a key to its record is Read;
-- a scan that tests the visible records newest first for the query's terms and reads, page by page, the records that
-  hold one. It ranks at most as many of them as its scan bound and stops at the first one the bound leaves unranked;
-  looking for that one, it may read further pages once it has ranked that many. A record it tested and did not read
-  is not counted. It reads no further page once it holds `limit` records that each match every term of the query and the
+- a scan that tests the visible records newest first for the query's terms and ranks, page by page, the records that
+  hold one, of which it reads at least each page's best `limit`. It ranks at most as many of them as its scan bound and
+  stops at the first one the bound leaves unranked; looking for that one, it may read further pages once it has ranked
+  that many. A record that holds no term, and a record the binding may not see, is not counted. It reads no further
+  page once it holds `limit` records that each match every term of the query and the
   position its last page answers to read on from is of an older commit than each of them; where its scan bound stops
   it inside a page, the record it compares is the first one the bound leaves unranked. No record it has not ranked
   can then change the ranked cut, so it vouches for that cut under the coverage rule, also where records lie past its

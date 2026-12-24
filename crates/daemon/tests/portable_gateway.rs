@@ -54,8 +54,9 @@ use portable_contract::{
     Request,
 };
 use portable_gateway::{
-    BUSY_WINDOW, Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH, Received, SeedError,
-    SeedMemory, SeedStatement, Served, Written, internal_session, seed, serve, unmapped_root,
+    BUSY_WINDOW, Denied, Gateway, GatewayConfig, HARNESS, Matching, RESERVED_PATH, Received, Rows,
+    SeedError, SeedMemory, SeedStatement, Served, Written, internal_session, seed, serve,
+    unmapped_root,
 };
 use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store, workspace_root};
@@ -71,6 +72,21 @@ const BETA_ROOT: &str =
 const BETA_SCOPE: &str = "project:a8fd1279298605d569883dd1b969d1af3d84e8c7510e4e13ccfb0386e6cdc825";
 /// `internal_session("ws-alpha", "p-1", "s-1")`, the first of the session vectors below.
 const ALPHA_SESSION: &str = "gw-3911020ee9748c979a3cd81c5da5b02b9da097a36a06ac34bd1ce1156ba5e001";
+
+/// `rows` with a scan's ask for whole pages, without `top` and `room`: each page then holds every row it reads.
+fn whole_pages(rows: Rows<'_>) -> Rows<'_> {
+    fn whole(asked: Option<Matching<'_>>) -> Option<Matching<'_>> {
+        asked.map(|asked| Matching {
+            best: None,
+            ..asked
+        })
+    }
+    match rows {
+        Rows::Tip(asked) => Rows::Tip(whole(asked)),
+        Rows::Next(next, asked) => Rows::Next(next, whole(asked)),
+        Rows::Objects { .. } => rows,
+    }
+}
 
 /// The position of the last of `rows`, which a double's truncated page answers as `next`; `null` where it holds none.
 fn after_last(rows: &[Value]) -> Value {

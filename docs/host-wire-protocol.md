@@ -3929,6 +3929,16 @@ bound of the caller's own count. A caller MUST NOT carry it, or a count made
 with it, into an answer it gives; one that needs the count itself asks the page
 again with `room` 0.
 
+Where a page that answers a count holds `top` rows and its count is greater, a
+row it left out can stand next in its order, and no later page holds that row,
+since `next` names where the walk ended. The page applies no rule of the asker's
+own to a row. An asker that leaves out one of the `top` rows, and wants the row
+that would stand in its place, asks the page again without `top` and `room`,
+with the answer's `known_as_of` as `as_of` and every other member, `matching`
+and `before` among them, as it was. It takes that answer, with its rows and its
+`next`, in the place of the first page and of its count. A page that answers a
+count and holds fewer than `top` rows left out no row that a scan counts.
+
 A request with `top` may be served as if both `top` and `room` were absent.
 Such a page obeys `max_rows` and the ordinary byte budgets and carries neither
 count. The asker handles its rows and its continuation as for a page asked

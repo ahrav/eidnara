@@ -1,5 +1,6 @@
 //! Find's scan through the matching pages of `kernel.read`, against the scan of every row, on the fixture daemon: one
-//! gateway sends what its scan asks for, and one goes through a double of the seam that drops the ask, so its scan
+//! gateway sends what its scan asks for, the best rows of each page; one goes through a double of the seam that asks for
+//! whole pages, every row that holds a term; and one through a double that drops the ask, so its scan
 //! is served every row of the surface and counts the terms alone.
 
 use std::collections::HashMap;
@@ -7,13 +8,15 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use portable_contract::{FindRequest, REJECTED_APPROACH};
+use portable_contract::{MAX_REVISION, REJECTED_APPROACH};
 use portable_gateway::{CallFailed, Daemon as Seam, Gateway, Route, Rows, Unreachable, Wire};
 use serde_json::{Value, json};
 
+use super::find::find_request;
+use super::sequences::Rng;
 use super::{
     ALPHA_ROOT, BETA_ROOT, Daemon, after_last, bind_request, decoded, find, handle_of,
-    insert_decision, start,
+    insert_decision, start, whole_pages,
 };
 
 /// The most rows of one commit.
@@ -30,25 +33,42 @@ const EVERY_WORD: &str = "fewterm endsterm noneterm everyterm trione tritwo trit
 type Pages = HashMap<Option<(u64, String)>, Vec<u8>>;
 
 /// What the scan of one Find read: its pages, those of them that say rows follow and hold none, and the rows it was
-/// served. It counts the scan that sends what it asks for, and stays zero with `every_row`.
+/// served. It counts a scan that sends an ask, for the best rows or for whole pages, and stays zero with
+/// [`Asked::EveryRow`].
 #[derive(Clone, Copy, Default)]
 pub(super) struct Read {
     pages: (usize, usize),
     pub(super) rows: usize,
 }
 
-/// The fixture daemon's seam. It counts the pages and the rows of a scan that sends what it asks for. With
-/// `every_row` it drops the
+/// What an [`Arm`] sends of a scan's ask.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Asked {
+    /// The ask itself, for the best rows of each page.
+    Ranked,
+    /// The ask without `top` and `room`: each page holds every row of a term that it reads.
+    Whole,
+    /// No ask: each page holds every row of the surface.
+    EveryRow,
+}
+
+/// A memory to write as the newest of `ws-alpha`, once, ahead of the page of a scan with that number, counted from one.
+type Plant = Arc<Mutex<Option<(usize, Value)>>>;
+
+/// The fixture daemon's seam. It counts the pages and the rows of a scan that sends an ask, and writes the [`Plant`] of
+/// such a scan. With [`Asked::EveryRow`] it drops the
 /// ask, and gives a truncated page, which then carries no `next`, the position of its last row; it keeps each page
 /// of the surface, since the store stands still while a test asks.
-struct Arm {
+struct Arm<'a> {
     wire: Wire,
-    every_row: bool,
+    daemon: &'a Daemon,
+    plant: Plant,
+    pages: Asked,
     read: Arc<Mutex<Read>>,
     kept: Mutex<Pages>,
 }
 
-impl Seam for Arm {
+impl Seam for Arm<'_> {
     type Route = Route;
 
     async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
@@ -69,7 +89,19 @@ impl Seam for Arm {
             }
             Rows::Objects { .. } => return self.wire.read(route, rows, CALL_LIMIT).await,
         };
-        if !self.every_row {
+        if self.pages != Asked::EveryRow {
+            let rows = if self.pages == Asked::Whole {
+                whole_pages(rows)
+            } else {
+                rows
+            };
+            let page = self.read.lock().unwrap().pages.0 + 1;
+            let due = self.plant.lock().unwrap().take_if(|(at, _)| *at == page);
+            if let Some((_, memory)) = due {
+                self.daemon
+                    .commit(Path::new(ALPHA_ROOT), "planted", vec![memory])
+                    .await;
+            }
             let body = self.wire.read(route, rows, CALL_LIMIT).await?;
             let page: Value = serde_json::from_slice(&body).unwrap();
             let rows = page["rows"].as_array().unwrap().len();
@@ -103,18 +135,38 @@ impl Seam for Arm {
 }
 
 /// A gateway bound to `ws-alpha` through an [`Arm`], and what its latest scan read.
-pub(super) struct Asker {
-    gateway: Gateway<Arm>,
+pub(super) struct Asker<'a> {
+    gateway: Gateway<Arm<'a>>,
     handle: String,
+    plant: Plant,
     read: Arc<Mutex<Read>>,
 }
 
-impl Asker {
-    pub(super) async fn bound(daemon: &Daemon, every_row: bool, scan_bound: usize) -> Self {
+impl<'a> Asker<'a> {
+    /// A gateway whose scan reads every row of the surface with `every_row`, and else whole pages of the rows that hold
+    /// a term.
+    pub(super) async fn bound(daemon: &'a Daemon, every_row: bool, scan_bound: usize) -> Self {
+        let pages = if every_row {
+            Asked::EveryRow
+        } else {
+            Asked::Whole
+        };
+        Self::asking(daemon, pages, scan_bound).await
+    }
+
+    /// A gateway whose scan sends its ask as it stands.
+    async fn ranked(daemon: &'a Daemon, scan_bound: usize) -> Self {
+        Self::asking(daemon, Asked::Ranked, scan_bound).await
+    }
+
+    async fn asking(daemon: &'a Daemon, pages: Asked, scan_bound: usize) -> Self {
         let read = Arc::<Mutex<Read>>::default();
+        let plant = Plant::default();
         let seam = Arm {
             wire: Wire::at(&daemon.fixture.connection_file()),
-            every_row,
+            daemon,
+            plant: Arc::clone(&plant),
+            pages,
             read: Arc::clone(&read),
             kept: Mutex::default(),
         };
@@ -126,23 +178,21 @@ impl Asker {
         Self {
             gateway,
             handle,
+            plant,
             read,
         }
     }
 
     /// The answer of a Find for `query` at `limit`, and what its scan read.
     pub(super) async fn find(&self, query: &str, limit: u32) -> (Value, Read) {
+        let (answer, read) = self.find_bytes(query, limit).await;
+        (decoded(&answer), read)
+    }
+
+    async fn find_bytes(&self, query: &str, limit: u32) -> (Vec<u8>, Read) {
         *self.read.lock().unwrap() = Read::default();
-        let request = FindRequest {
-            request_id: "f-1".to_owned(),
-            handle: self.handle.clone(),
-            query: query.to_owned(),
-            sources: vec!["memory".to_owned()],
-            limit,
-            deadline_ms: 5_000,
-            candidates: None,
-        };
-        let answer = decoded(&find(&self.gateway, &request).await);
+        let request = find_request(&self.handle, query, limit);
+        let answer = find(&self.gateway, &request).await;
         let read = *self.read.lock().unwrap();
         (answer, read)
     }
@@ -238,7 +288,8 @@ async fn rows_outside_every_answer(daemon: &Daemon) {
     );
 }
 
-/// F1, FD1, I2: a Find answers the same through the pages its scan asks for as through every row of the surface, at
+/// F1, FD1, I2: a Find answers the same through the pages its scan asks for, and through whole ones, as through every
+/// row of the surface, at
 /// four limits, for a query the three oldest memories hold, one the oldest and the newest hold, one no memory holds,
 /// one every memory holds and one of three terms no memory holds together. The store holds more memories than one
 /// call of the daemon tests, so the first page for the oldest three, and the one for no memory, says that rows follow
@@ -274,14 +325,30 @@ async fn a_find_through_matching_pages_answers_as_a_scan_of_every_row() {
 
     let asking = Asker::bound(&daemon, false, usize::MAX).await;
     let every_row = Asker::bound(&daemon, true, usize::MAX).await;
+    let ranked = Asker::ranked(&daemon, usize::MAX).await;
     let three = "trione tritwo trithree";
     for query in ["fewterm", "endsterm", "noneterm", "everyterm", three] {
         for limit in [1, 3, 10, 32] {
             let (found, _) = asking.find(query, limit).await;
             let (expected, _) = every_row.find(query, limit).await;
             assert_eq!(found, expected, "{query:?} at limit {limit}");
+            let (found, _) = ranked.find(query, limit).await;
+            assert_eq!(found, expected, "ranked, {query:?} at limit {limit}");
         }
     }
+
+    // The rows a scan to the store's end is served. Three of each four memories hold one of the three terms, 9,238
+    // less 2,309, and the lapsed approach holds all three: whole pages serve those 6,930. A ranked page serves its best
+    // three and ends where its walk ends, behind at most 8,192 decisions in whole commits. The first holds the lapsed
+    // approach, which is no result, so the scan asks that page again whole, 512 rows down to the memory 8,638. Behind it
+    // stand 8,557 decisions: a walk takes the 87 left of that commit and 31 commits of 256, and another the last 534.
+    // And a scan stops at a ranked page that left rows out: the newest three memories settle `note`, which each holds.
+    let (_, read) = asking.find(three, 3).await;
+    assert_eq!(read.rows, 6_930);
+    let (_, read) = ranked.find(three, 3).await;
+    assert_eq!((read.pages, read.rows), ((4, 0), 3 + 512 + 3 + 3));
+    let (_, read) = ranked.find("note", 3).await;
+    assert_eq!((read.pages, read.rows), ((1, 0), 3));
 
     // The newest commit holds the memories 8,982 to 9,237, and 8,983 is the first of them with none of the three.
     for (query, limit, keys, pages) in [
@@ -305,7 +372,7 @@ async fn a_find_through_matching_pages_answers_as_a_scan_of_every_row() {
     }
 }
 
-/// The scan bound counts the memories the scan is served, which hold a term of the query. Of 300 memories under a
+/// The scan bound counts the memories that hold a term of the query. Of 300 memories under a
 /// bound of 100, the three oldest hold `fewterm`: the scan answers them `complete`, where the scan of every row stops
 /// at its bound with none. `halfterm` stands in every second memory and `rareterm` in the memory 150: both scans stop
 /// at the bound, and the scan of the served rows has ranked the newest 200 memories and leads with 150, which the
@@ -337,6 +404,298 @@ async fn the_scan_bound_counts_the_memories_that_hold_a_term() {
     assert_eq!(half, answer([150, 290], scan_bound()));
     let half = every_row.find("halfterm rareterm", 2).await.0;
     assert_eq!(half, answer([290, 292], scan_bound()));
+    let ranked = Asker::ranked(&daemon, 100).await;
+    let few = ranked.find("fewterm", 10).await.0;
+    assert_eq!(few, answer([0, 1, 2], complete()));
+    let half = ranked.find("halfterm rareterm", 2).await.0;
+    assert_eq!(half, answer([150, 290], scan_bound()));
+}
+
+/// Two walks of a scan for `halfterm rareterm`: 30 memories of `halfterm` in the oldest commit, of which the memories
+/// 19 and 20 hold `rareterm` too; 8,192 memories of neither word in 32 commits, so the first page's walk ends ahead of
+/// the oldest commit; and 60 memories of `halfterm` in the newest commit, each with the members `newest` gives it.
+async fn two_walks(daemon: &Daemon, newest: impl Fn(usize) -> Value) {
+    let alpha = Path::new(ALPHA_ROOT);
+    let old = (0..30)
+        .map(|index| {
+            let rare = if [19, 20].contains(&index) {
+                " rareterm"
+            } else {
+                ""
+            };
+            let text = format!("old {index:02} halfterm{rare}");
+            insert_decision(&format!("alpha-old-{index:02}"), &text, json!({}))
+        })
+        .collect();
+    daemon.commit(alpha, "old", old).await;
+    memories(daemon, 0..32 * COMMIT_ROWS, COMMIT_ROWS, |_| {
+        "a filler of neither word".to_owned()
+    })
+    .await;
+    let new = (0..60)
+        .map(|index| {
+            let text = format!("new {index:02} halfterm");
+            insert_decision(&format!("alpha-new-{index:02}"), &text, newest(index))
+        })
+        .collect();
+    daemon.commit(alpha, "new", new).await;
+}
+
+/// The members of a memory that the surface hides, for each third of a commit's memories.
+fn each_third_secret(index: usize) -> Value {
+    if index % 3 == 2 {
+        json!({"sensitivity": "secret"})
+    } else {
+        json!({})
+    }
+}
+
+/// The answer of a Find that stops at its scan bound with the memories `keys`.
+fn stopped_with(keys: [&str; 2]) -> Value {
+    let result = |key| json!({"source": "memory", "key": key, "revision": 1, "label": "inferred"});
+    json!({"request_id": "f-1", "results": keys.map(result), "sources": [scan_bound()]})
+}
+
+/// G2: a hidden record moves no stop of a ranked scan. Of the 60 newest memories 40 are served, so under a bound of 60
+/// a scan counts those and the memories 0 to 19 of the oldest commit, and stops at its memory 20: the memory 19 leads,
+/// of both terms, and the newest served memory follows. The first page's 60 decisions fit its room of 60, so it answers
+/// their number for its count, and no room is left for the second page's 30. A scan that stopped there would rank no
+/// memory of the oldest commit. This one starts again and counts, 40 and then 30, past the bound, and reads the second
+/// page whole: five pages.
+#[tokio::test]
+async fn hidden_candidates_of_a_ranked_page_move_no_stop_at_the_scan_bound() {
+    let daemon = Daemon::start().await;
+    two_walks(&daemon, each_third_secret).await;
+    let expected = stopped_with(["alpha-old-19", "alpha-new-00"]);
+    for (asker, pages) in [
+        (Asker::bound(&daemon, false, 60).await, (2, 0)),
+        (Asker::ranked(&daemon, 60).await, (5, 0)),
+    ] {
+        let (found, read) = asker.find("halfterm rareterm", 2).await;
+        assert_eq!((found, read.pages), (expected.clone(), pages));
+    }
+}
+
+/// G2: the daemon's count and the gateway's judge a row alike. The store of the test above, where the 20 that no scan
+/// counts are of three kinds: 7 secret, which the surface hides; 7 of a revision past the contract's, which it serves
+/// and the gateway passes over; and 6 the user rejected. On top stand 64 memories of another workspace, of both terms.
+/// The answer is the one worked out there. A page that counted each row its surface serves would count 47 of the newest
+/// commit, and the scan would stop 7 rows sooner, ahead of the memory 19.
+#[tokio::test]
+async fn rows_no_scan_counts_move_no_stop_of_a_ranked_scan() {
+    let daemon = Daemon::start().await;
+    two_walks(&daemon, |index| match index % 9 {
+        2 => json!({"sensitivity": "secret"}),
+        5 => json!({"source_revision": MAX_REVISION + 2}),
+        _ => json!({}),
+    })
+    .await;
+    let rejected = (8..60)
+        .step_by(9)
+        .map(|index| {
+            let id = format!("alpha-new-{index:02}");
+            json!({"op": "disposition", "object_id": id, "event": "explicit_reject"})
+        })
+        .collect();
+    let disposed = daemon
+        .commit(Path::new(ALPHA_ROOT), "reject", rejected)
+        .await;
+    let dispositions = disposed["dispositions"].as_array().unwrap();
+    assert_eq!(dispositions.len(), 6);
+    assert!(
+        dispositions
+            .iter()
+            .all(|one| one["disposition"] == "rejected")
+    );
+    let foreign = (0..64)
+        .map(|index| insert_decision(&format!("beta-{index:05}"), "halfterm rareterm", json!({})))
+        .collect();
+    daemon
+        .commit(Path::new(BETA_ROOT), "foreign", foreign)
+        .await;
+
+    let expected = stopped_with(["alpha-old-19", "alpha-new-00"]);
+    for asker in [
+        Asker::bound(&daemon, false, 60).await,
+        Asker::ranked(&daemon, 60).await,
+    ] {
+        let (found, _) = asker.find("halfterm rareterm", 2).await;
+        assert_eq!(found, expected);
+    }
+}
+
+/// G3: a scan that starts again to count stays at the snapshot of its first pass. On [`two_walks`] with a third of the
+/// newest memories secret, under a bound of 60, the ranked scan starts again at its third read. A memory of both terms
+/// written ahead of that read would lead the answer of a scan at the tip. The next Find counts it and stops one row
+/// sooner, at the memory 19 of the oldest commit.
+#[tokio::test]
+async fn a_scan_that_starts_again_reads_the_snapshot_of_its_first_pass() {
+    let daemon = Daemon::start().await;
+    two_walks(&daemon, each_third_secret).await;
+    let asker = Asker::ranked(&daemon, 60).await;
+    let both = "halfterm rareterm";
+    let planted = insert_decision("alpha-planted", both, json!({}));
+    *asker.plant.lock().unwrap() = Some((3, planted));
+    let (during, read) = asker.find(both, 2).await;
+    assert_eq!(during, stopped_with(["alpha-old-19", "alpha-new-00"]));
+    assert_eq!(read.pages, (5, 0));
+    let (behind, _) = asker.find(both, 2).await;
+    assert_eq!(behind, stopped_with(["alpha-planted", "alpha-new-00"]));
+}
+
+/// G3: a first page that is asked again whole is read at the snapshot of its ranked one, for each cause to ask again.
+/// Five memories of one commit each under a bound of three: the ranked page counts five, past the bound. And under no
+/// bound five with an expired approach on top, which the ranked page holds for one of its best two and the scan leaves
+/// out. A memory written between the two reads would lead the answer of a scan at the tip, as it leads the next Find's.
+#[tokio::test]
+async fn a_first_page_asked_again_whole_reads_the_snapshot_of_its_ranked_one() {
+    let lapsed =
+        "Trigger: pageterm\nRejected strategy: none\nRejection reason: none\nExpires at: 1";
+    for (scan_bound, expired) in [(3, false), (usize::MAX, true)] {
+        let daemon = Daemon::start().await;
+        memories(&daemon, 0..5, 1, |_| "pageterm".to_owned()).await;
+        if expired {
+            let kind = json!({"decision_kind": REJECTED_APPROACH});
+            let lapsed = insert_decision("alpha-lapsed", lapsed, kind);
+            daemon
+                .commit(Path::new(ALPHA_ROOT), "lapsed", vec![lapsed])
+                .await;
+        }
+        let asker = Asker::ranked(&daemon, scan_bound).await;
+        let planted = insert_decision("alpha-planted", "pageterm", json!({}));
+        *asker.plant.lock().unwrap() = Some((2, planted));
+        let (during, read) = asker.find("pageterm", 2).await;
+        assert_eq!(during, answer([4, 3], complete()), "{expired}");
+        assert_eq!(read.pages, (2, 0), "{expired}");
+        let (behind, _) = asker.find("pageterm", 2).await;
+        let results = behind["results"].as_array().unwrap();
+        assert_eq!(results[0]["key"], "alpha-planted", "{behind}");
+        assert_eq!(results[1]["key"], key(4), "{behind}");
+    }
+}
+
+/// G1: where the daemon cannot rank a page ahead of its reads, the scan reads the page it answers in its place. In one
+/// store the oldest of 701 memories has two texts of 300 KiB, so its stored size does not say whether a scan counts
+/// it, and a bound of 600 has the page ask. In the other the 18 best of 718 weigh 480 KiB each, more than one read by
+/// id takes. Both kinds of scan are served the same rows, more than the limit of one ranked page for each page read.
+#[tokio::test]
+async fn a_page_the_daemon_does_not_rank_answers_as_a_whole_page() {
+    let daemon = Daemon::start().await;
+    let long = "z".repeat(300 * 1024);
+    let payload = json!({"summary": format!("pageterm {long}"), "rationale": long});
+    let two_long = insert_decision(&key(0), "", json!({"payload": payload}));
+    daemon
+        .commit(Path::new(ALPHA_ROOT), "two-long", vec![two_long])
+        .await;
+    memories(&daemon, 1..701, COMMIT_ROWS, |_| "pageterm".to_owned()).await;
+    same_rows(&daemon, 600, "pageterm", 3).await;
+
+    let daemon = Daemon::start().await;
+    memories(&daemon, 0..18, 1, |_| {
+        format!("pageterm bestterm {}", "z".repeat(480 * 1024))
+    })
+    .await;
+    memories(&daemon, 18..718, COMMIT_ROWS, |_| "pageterm".to_owned()).await;
+    same_rows(&daemon, usize::MAX, "pageterm bestterm", 32).await;
+}
+
+/// Holds a ranked scan to the answer of a scan of whole pages and to the rows it is served.
+async fn same_rows(daemon: &Daemon, scan_bound: usize, query: &str, limit: u32) {
+    let whole = Asker::bound(daemon, false, scan_bound).await;
+    let ranked = Asker::ranked(daemon, scan_bound).await;
+    let (expected, whole) = whole.find(query, limit).await;
+    let (found, ranked) = ranked.find(query, limit).await;
+    assert_eq!(found, expected, "{query:?}");
+    assert_eq!(ranked.rows, whole.rows, "{query:?}");
+    assert!(ranked.rows > ranked.pages.0 * limit as usize, "{query:?}");
+}
+
+/// `least` to `most` words: one in three is one of eight stop words, one in twelve one of four others, and the rest are
+/// of 4,000 words of which the low numbers are the frequent ones and the high ones stand in a few memories.
+fn words(rng: &mut Rng, least: usize, most: usize) -> String {
+    const COMMON: [&str; 12] = [
+        "the", "to", "is", "of", "in", "and", "for", "it", "we", "should", "avoid", "module",
+    ];
+    let count = least + rng.below(most - least + 1);
+    let words: Vec<String> = (0..count)
+        .map(|_| match rng.below(96) {
+            stop @ ..32 => COMMON[stop / 4].to_owned(),
+            common @ 32..40 => COMMON[common / 2 - 8].to_owned(),
+            _ => format!("w{:04}", rng.below(4_000) * rng.below(4_000) / 4_000),
+        })
+        .collect();
+    words.join(" ")
+}
+
+/// G1, G2: a Find through ranked pages answers byte for byte as a scan of whole pages on the same daemon, for generated
+/// queries of 1 to 6 words at four limits, each fourth under a scan bound of 80. The store holds 8,448 generated
+/// memories, more than one walk tests, of which each seventh is secret and, of the others, each eleventh has a
+/// revision past the contract's; and 64 of another workspace. The counts at the end say that the queries reached what
+/// they are for: answers at their limit and below it, stops at the scan bound, and scans that were served fewer rows.
+#[tokio::test]
+async fn generated_queries_answer_through_ranked_pages_as_through_whole_pages() {
+    const QUERIES: usize = 400;
+    let mut rng = Rng(1_602);
+    let daemon = Daemon::start().await;
+    for commit in 0..33 {
+        let operations = (0..COMMIT_ROWS)
+            .map(|row| {
+                let index = commit * COMMIT_ROWS + row;
+                let extra = match (index % 7, index % 11) {
+                    (3, _) => json!({"sensitivity": "secret"}),
+                    (_, 5) => json!({"source_revision": MAX_REVISION + 2}),
+                    _ => json!({}),
+                };
+                insert_decision(&key(index), &words(&mut rng, 6, 14), extra)
+            })
+            .collect();
+        let name = format!("generated-{commit}");
+        daemon
+            .commit(Path::new(ALPHA_ROOT), &name, operations)
+            .await;
+    }
+    let foreign = (0..64)
+        .map(|index| {
+            insert_decision(
+                &format!("beta-{index:05}"),
+                &words(&mut rng, 6, 14),
+                json!({}),
+            )
+        })
+        .collect();
+    daemon
+        .commit(Path::new(BETA_ROOT), "foreign", foreign)
+        .await;
+
+    let mut askers = Vec::new();
+    for scan_bound in [usize::MAX, 80] {
+        let whole = Asker::bound(&daemon, false, scan_bound).await;
+        askers.push((whole, Asker::ranked(&daemon, scan_bound).await));
+    }
+    let (mut full, mut short, mut stopped, mut served) = (0, 0, 0, (0, 0));
+    for number in 0..QUERIES {
+        let query = words(&mut rng, 1, 6);
+        let limit = [1, 3, 10, 32][rng.below(4)];
+        let (whole, ranked) = &askers[usize::from(number % 4 == 3)];
+        let ((expected, all), (found, best)) = tokio::join!(
+            whole.find_bytes(&query, limit),
+            ranked.find_bytes(&query, limit)
+        );
+        served.0 += all.rows;
+        served.1 += best.rows;
+        assert!(
+            found == expected,
+            "query {number}, {query:?} at limit {limit}"
+        );
+        let expected = decoded(&expected);
+        let results = expected["results"].as_array().unwrap().len();
+        full += usize::from(results == limit as usize);
+        short += usize::from(results < limit as usize);
+        stopped += usize::from(expected["sources"][0]["gap"] == "scan_bound");
+    }
+    let reached = [full, short, stopped];
+    assert!(reached.iter().all(|count| *count > 0), "{reached:?}");
+    assert!(served.1 < served.0 / 2, "rows served: {served:?}");
 }
 
 /// The stop rule where rows share a commit: the scan vouches for the rows it holds only against a position, or a

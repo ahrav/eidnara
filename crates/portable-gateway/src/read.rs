@@ -7,10 +7,10 @@ use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 use portable_contract::{
-    KEY_BYTES, Label, MemoryContent, Provenance, ReadOutcome, ReadRequest, Scope,
+    KEY_BYTES, Label, MAX_REVISION, MemoryContent, Provenance, ReadOutcome, ReadRequest, Scope,
 };
 
-use crate::find::{Budget, Chain, Clock, Row, lookup, page, revision_in_contract};
+use crate::find::{Budget, Chain, Clock, Row, lookup, page};
 use crate::route::{Daemon, Rows};
 
 /// Answers `request` on `route`, as [`Gateway::read`](crate::Gateway::read) states, within the budget that starts
@@ -145,7 +145,7 @@ async fn resolve<D: Daemon>(
             caution,
             ..
         } if (KEY_BYTES.0..=KEY_BYTES.1).contains(&head_first_id.len())
-            && revision_in_contract(head_revision) =>
+            && u64::try_from(head_revision).is_ok_and(|revision| revision <= MAX_REVISION) =>
         {
             Some(Resolved::Head(Head {
                 id: head_id,
