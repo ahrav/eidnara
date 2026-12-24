@@ -104,8 +104,9 @@ fn count(dir: &Path) -> Result<usize, CaseError> {
     load_cases(dir).map(|loaded| loaded.len())
 }
 
-/// Rejects a loader that loads every entry of a directory, and one that drops the entries past the bound and loads
-/// the rest.
+/// Rejects a loader that loads every entry of a directory, one that drops the entries past the bound and loads
+/// the rest, and one that loads the files in the order the directory lists them: they are written in the order of
+/// their numbers, and `10.json` stands ahead of `2.json` by name.
 #[test]
 fn a_directory_of_1024_case_files_loads_and_one_entry_more_refuses_the_directory() {
     let dir = scratch("cases-many");
@@ -116,7 +117,17 @@ fn a_directory_of_1024_case_files_loads_and_one_entry_more_refuses_the_directory
         std::fs::write(dir.join(format!("{at}.json")), case.to_string()).unwrap();
     };
     (0..1024).for_each(&mut add);
-    assert_eq!(count(&dir), Ok(1024));
+    let loaded = load_cases(&dir).expect("1,024 case files");
+    let names: Vec<&str> = loaded.iter().map(|case| case.name.as_str()).collect();
+    let mut by_name: Vec<usize> = (0..1024).collect();
+    by_name.sort_by_key(|at| format!("{at}.json"));
+    let expected: Vec<String> = by_name.iter().map(|at| format!("case {at}")).collect();
+    assert_eq!(names.len(), 1024);
+    assert!(
+        names == expected,
+        "the order of the files' names: {:?}",
+        &names[..4]
+    );
     add(1024);
     let error = count(&dir).expect_err("1,025 entries");
     assert_eq!(error.file, dir);
