@@ -922,14 +922,18 @@ async fn a_daemon_over_a_first_open_cut_in_the_schemas_commit_serves() {
     let incarnation = "0123456789abcdef0123456789abcdef";
     kernel::schema::apply_kernel_schema(&mut connection, incarnation, 1_000).unwrap();
     drop(connection);
-    std::fs::set_permissions(&store, std::fs::Permissions::from_mode(0o600)).unwrap();
     let mut journal = [0_u8; 512];
     journal[..8].copy_from_slice(&[0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7]);
     journal[20..24].copy_from_slice(&512_u32.to_be_bytes());
     journal[24..28].copy_from_slice(&4096_u32.to_be_bytes());
-    std::fs::write(kernel.join("kernel.sqlite-journal"), journal).unwrap();
+    let laid = kernel.join("kernel.sqlite-journal");
+    std::fs::write(&laid, journal).unwrap();
+    for file in [&store, &laid] {
+        std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
 
     let daemon = Daemon::start_over(state).await;
+    assert!(!laid.exists(), "the daemon opened another store");
     let text = "keep the lanterns lit";
     let written = seeded(&daemon, "ws-alpha", &put("lanterns", text)).await;
     let (gateway, handle) = bound(&daemon, "ws-alpha").await;
@@ -947,6 +951,7 @@ async fn a_daemon_over_a_first_open_cut_in_the_schemas_commit_serves() {
     assert_eq!(found["sources"][0]["outcome"], "complete", "{found}");
     assert_eq!(found["results"].as_array().unwrap().len(), 1, "{found}");
     assert_eq!(found["results"][0]["key"], json!(written.object_id));
+    assert_eq!(found["results"][0]["revision"], json!(written.revision));
     let content = read_at(&gateway, &handle, &written.object_id, written.revision).await;
     assert_eq!(content["outcome"], "content", "{content}");
     assert_eq!(content["content"]["summary"], text);
