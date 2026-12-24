@@ -61,8 +61,10 @@ empty before removing the record (`:1530-1536`).
 Later than that revision: `GroupRecord::record`
 (`crates/host-runtime/src/model_execution/subprocess.rs:2688-2725`) syncs a record under its temporary name before the
 rename, and `sweep_record` (`crates/host-runtime/src/model_execution/subprocess.rs:2814-2896`) removes a published record of
-zero bytes with no signal, as it removes a record of another verified boot. The tests are in
-`crates/host-runtime/tests/group_record_power_cut.rs`.
+zero bytes with no signal, as it removes a record whose checksum holds and whose second line is not this boot's id.
+Another record that does not parse is kept, and the sweep fails behind its other entries. The tests
+(`crates/host-runtime/tests/group_record_power_cut.rs`) write the empty and the damaged record, and trace or fail the
+sync with `strace`; none cuts the power.
 
 Existing checks, verified, all in the `harness = false` binary
 (`Cargo.toml:36-38`) which CI runs via `cargo test --workspace --all-targets`
