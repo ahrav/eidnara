@@ -98,12 +98,42 @@ const PAST_THE_LIMIT_MS = 3_000;
  * `still running` where the call neither answers nor fails within its time limit and
  * `PAST_THE_LIMIT_MS`.
  */
-async function reported(baseUrl: string, maxDurationMs = 2_000): Promise<string> {
-    const model = {
-        id: "m",
-        name: "m",
+/** The provider adapters of pi-ai the tests run the executor over. */
+const ADAPTERS = {
+    anthropic: {
         provider: "anthropic",
         api: "anthropic-messages",
+        id: "m",
+        auth: { ok: true, apiKey: "k", headers: {} },
+    },
+    // The adapter signs nothing and speaks HTTP/1.1 to the local peer.
+    bedrock: {
+        provider: "amazon-bedrock",
+        api: "bedrock-converse-stream",
+        id: "anthropic.claude-test-v1:0",
+        auth: {
+            ok: true,
+            headers: {},
+            env: {
+                AWS_BEDROCK_SKIP_AUTH: "1",
+                AWS_BEDROCK_FORCE_HTTP1: "1",
+                AWS_REGION: "us-east-1",
+            },
+        },
+    },
+};
+
+async function reported(
+    baseUrl: string,
+    maxDurationMs = 2_000,
+    adapter: keyof typeof ADAPTERS = "anthropic",
+): Promise<string> {
+    const { provider, api, id, auth } = ADAPTERS[adapter];
+    const model = {
+        id,
+        name: "m",
+        provider,
+        api,
         baseUrl,
         reasoning: false,
         input: ["text"],
@@ -112,10 +142,7 @@ async function reported(baseUrl: string, maxDurationMs = 2_000): Promise<string>
         maxTokens: 16_000,
     };
     const executor = piMemoryCaptureExecutor({
-        modelRegistry: {
-            find: () => model,
-            getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "k", headers: {} }),
-        },
+        modelRegistry: { find: () => model, getApiKeyAndHeaders: async () => auth },
     } as never);
     const caller = new AbortController();
     let watch: ReturnType<typeof setTimeout> | undefined;
@@ -124,7 +151,7 @@ async function reported(baseUrl: string, maxDurationMs = 2_000): Promise<string>
     });
     const call = executor(
         {
-            model: "anthropic/m",
+            model: `${provider}/${id}`,
             system: "system",
             prompt: "source",
             maxOutputTokens: 8192,
@@ -234,6 +261,60 @@ describe("the capture executor at an endpoint whose answer is ended, held or rep
     it("ends a stream that stalls behind its headers at the call's time limit", async () => {
         const url = await peer((socket) => socket.write(http200("text/event-stream")));
         expect(await reported(url, 1_000)).toBe("provider_unavailable");
+    });
+});
+
+/** A Bedrock error answer: the status line, the error type header and the service's message. */
+function bedrockError(status: string, type: string, message: string): Fault {
+    const body = JSON.stringify({ message });
+    return (socket) =>
+        socket.end(
+            `HTTP/1.1 ${status}\r\ncontent-type: application/json\r\nx-amzn-errortype: ${type}\r\nx-amzn-requestid: 1\r\ncontent-length: ${Buffer.byteLength(body)}\r\nconnection: close\r\n\r\n${body}`,
+        );
+}
+
+describe("the capture executor over the Bedrock adapter", () => {
+    it("reports a throttled call as provider_unavailable", async () => {
+        const url = await peer(
+            bedrockError(
+                "429 Too Many Requests",
+                "ThrottlingException",
+                "Too many requests, please wait before trying again.",
+            ),
+        );
+        expect(await reported(url, 2_000, "bedrock")).toBe("provider_unavailable");
+    });
+
+    it("reports a 503 as provider_unavailable", async () => {
+        const url = await peer(
+            bedrockError(
+                "503 Service Unavailable",
+                "ServiceUnavailableException",
+                "The service is not available.",
+            ),
+        );
+        expect(await reported(url, 2_000, "bedrock")).toBe("provider_unavailable");
+    });
+
+    // The credential's fault, the commonest of a session credential, and none of the model's.
+    it("reports an expired security token as provider_unavailable", async () => {
+        const url = await peer(
+            bedrockError(
+                "403 Forbidden",
+                "ExpiredTokenException",
+                "The security token included in the request is expired",
+            ),
+        );
+        expect(await reported(url, 2_000, "bedrock")).toBe("provider_unavailable");
+    });
+
+    it("ends an event stream that stalls behind its headers at the call's time limit", async () => {
+        const url = await peer((socket) =>
+            socket.write(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/vnd.amazon.eventstream\r\nx-amzn-requestid: 1\r\ntransfer-encoding: chunked\r\n\r\n",
+            ),
+        );
+        expect(await reported(url, 1_000, "bedrock")).toBe("provider_unavailable");
     });
 });
 
