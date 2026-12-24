@@ -248,9 +248,12 @@ From the root of a checkout, check the sum, unpack the build and start it:
 ```bash
 build=release/contract-build-linux-x64-gnu.tar.xz.b32
 echo "$(jq -r .build.sha256 release/contract-release.json)  $build" | sha256sum -c
-mkdir -m 755 ../contract && base32 -d "$build" | tar -xJf - -C ../contract cd ../contract mkdir -m 700 data host() {
-XDG_DATA_HOME="$PWD/data" build/payload/bin/eidnara-host "$@"; } digest=$(head -c -1 build/payload-manifest.json |
-sha256sum | cut -d ' ' -f 1) host start --payload-dir "$PWD/build" --payload-manifest-digest "$digest" < /dev/null
+mkdir -m 755 ../contract && base32 -d "$build" | tar -xJf - -C ../contract
+cd ../contract
+mkdir -m 700 data
+host() { XDG_DATA_HOME="$PWD/data" build/payload/bin/eidnara-host "$@"; }
+digest=$(head -c -1 build/payload-manifest.json | sha256sum | cut -d ' ' -f 1)
+host start --payload-dir "$PWD/build" --payload-manifest-digest "$digest" < /dev/null
 ```
 
 - **Data root.** `XDG_DATA_HOME` names it as an absolute path of at most 84 bytes. Give the build a root of its own and
