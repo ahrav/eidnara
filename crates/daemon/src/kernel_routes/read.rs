@@ -58,7 +58,8 @@ pub(crate) struct ReadRequest {
     gated: bool,
     /// A query of 1 to [`MAX_MATCHING_BYTES`] bytes, which holds a term: the page serves, of the rows the plain
     /// page serves, the decision objects of the domain `decisions_of` whose summary, a line feed and rationale
-    /// hold a term of the query. It stands with `decisions_of` and beside no `object_ids` and no `gated: true`.
+    /// hold a term of the query, or whose rationale is a capture's record and what was said in it holds one
+    /// ([`Matching::holds`]). It stands with `decisions_of` and beside no `object_ids` and no `gated: true`.
     #[serde(default)]
     matching: Option<String>,
     /// The domain whose decisions a page read with `matching` serves.
@@ -540,24 +541,39 @@ impl Matching {
     /// text a page serves for the decision, decoded as the kernel decodes it. A payload that does not decode is
     /// held, so the read by id fails the page that serves it among its rows, as a plain page's read fails.
     ///
+    /// A rationale that is the record the product's capture keeps of a memory is held as well where what was said
+    /// in it holds a term ([`portable_gateway::said`]): the rationale the portable gateway answers and matches for
+    /// the row. The record stores that text with JSON escapes, and a capital sigma that stands behind the letter an
+    /// escape ends in, with no cased letter after it, lowers as a final one there, so the stored text can lack a
+    /// term the answered text holds.
+    ///
     /// A payload whose stored bytes decide the test ([`PayloadTerms::held`]) is not decoded; `scratch` is that test's
     /// buffer, which a walk keeps from one payload to the next. Of any other the two texts are tested one after the
     /// other and the joined text is never built: a term holds no line feed, and lowering a text reads no character
     /// across one, so the joined text holds a term exactly where one of the two does.
+    ///
+    /// Where those bytes hold no term, what was said holds none either, unless the record spells a character by its
+    /// code: every other JSON escape stands for a character no term holds. So a payload with such an escape inside a
+    /// text is decoded.
     fn holds(&self, payload: &[u8], scratch: &mut Vec<u8>) -> bool {
         let stored = self.stored.as_ref();
-        if let Some(held) = stored.and_then(|terms| terms.held(payload, scratch)) {
-            return held;
+        match stored.and_then(|terms| terms.held(payload, scratch)) {
+            Some(true) => return true,
+            Some(false) if memchr::memmem::find(payload, br"\\u").is_none() => return false,
+            _ => {}
         }
         let Ok(PayloadTexts { summary, rationale }) = serde_json::from_slice(payload) else {
             return true;
         };
-        self.terms.matches(&summary) || self.terms.matches(&rationale)
+        self.terms.matches(&summary)
+            || self.terms.matches(&rationale)
+            || portable_gateway::said(&rationale).is_some_and(|said| self.terms.matches(&said))
     }
 }
 
 /// The first rows after `before` in serving order, at most `max_rows`, of the decision objects of the domain that
-/// the project's surface serves and whose text holds a term of the query, with the position a pager sends as
+/// the project's surface serves and whose text, or what was said in a capture's record, holds a term of the query
+/// ([`Matching::holds`]), with the position a pager sends as
 /// `before` for the next page where the page leaves rows unread.
 ///
 /// The kernel walks the decisions after `before` under the project's scopes, newest commit first, and tests each
@@ -1373,9 +1389,9 @@ mod tests {
         }
     }
 
-    /// What a matching page's term test answers for a stored payload, by its definition: the kernel's type decodes the
-    /// payload, the summary, a line feed and the rationale are joined and lowered whole, and that text contains a
-    /// term of the query; a payload that does not decode is held.
+    /// What a matching page's term test answers for a stored payload whose rationale is no capture's record, by its
+    /// definition: the kernel's type decodes the payload, the summary, a line feed and the rationale are joined and
+    /// lowered whole, and that text contains a term of the query; a payload that does not decode is held.
     fn held_by_the_joined_text(query: &str, payload: &[u8]) -> bool {
         match serde_json::from_slice::<DecisionPayload>(payload) {
             Ok(DecisionPayload { summary, rationale }) => {
@@ -1490,6 +1506,26 @@ mod tests {
         let decoded: DecisionPayload = serde_json::from_slice(pair).unwrap();
         assert_eq!(decoded.rationale, "x\u{10400}");
         assert!(walk_holds("x\u{10428}", pair) && !walk_holds("zz", pair));
+    }
+
+    /// A rationale that is a capture's record is held by what was said in it, also where the stored record lowers
+    /// the term otherwise: the record writes the lead's line feed as an escape, and behind its letter the sigma
+    /// ahead of a digit lowers as a final one. The record is held by no term that neither text holds, and an
+    /// object of another source by its stored text alone. A test that holds every record, or one that reads what
+    /// was said in any object, answers otherwise.
+    #[test]
+    fn a_captures_record_is_held_by_what_was_said_in_it_beside_its_stored_text() {
+        let payload = |source: &str| {
+            let rationale = format!(r#"{{"source":"{source}","lead":"a\nΣ1","quote":"b"}}"#);
+            let summary = "s".to_owned();
+            serde_json::to_vec(&DecisionPayload { summary, rationale }).unwrap()
+        };
+        let record = payload("memory_capture");
+        assert!(!held_by_the_joined_text("σ1", &record) && held_by_the_joined_text("ς1", &record));
+        assert!(walk_holds("σ1", &record) && walk_holds("ς1", &record));
+        assert!(!walk_holds("zz", &record));
+        let other = payload("handbook");
+        assert!(!walk_holds("σ1", &other) && walk_holds("ς1", &other));
     }
 
     /// The decode borrows a text that holds no escape and copies one that holds one, in either member. A decode

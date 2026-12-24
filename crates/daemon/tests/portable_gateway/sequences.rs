@@ -3,8 +3,10 @@
 //! alone and compares their answers once the values the contract leaves to a provider (handles, keys and revision
 //! numbers) are replaced by the sequence's own names. Labels are compared.
 //!
-//! Two test roots include this file by its path: `portable_gateway.rs`, whose `planted.rs` holds the lane in memory,
-//! and `portable_build.rs`, which holds it on a real build and compiles for Linux on x86-64 with glibc alone. So the
+//! Two test roots include this file by its path: `portable_gateway.rs`, whose `planted.rs` holds the lane in memory
+//! and whose `draws.rs` runs it on the gateway library in process with the draws a sequence can name, and
+//! `portable_build.rs`, which holds it on a real build and compiles for Linux on x86-64 with glibc alone. `race.rs` of
+//! the first takes the random source, the words and `sent` alone. So the
 //! file reaches into neither root, and each of its public items serves `compare`, which both roots call.
 //!
 //! A sequence holds workspace statements (unmapped, mapped to an existing project, unresolved), puts, corrections,
@@ -18,7 +20,9 @@
 //! seed that fails in memory fails again on the next run, and a rerun of the lane on a real build repeats its
 //! seeds in their order. The generator draws no step that an entry of [`MASK`] names, and the runner fails a
 //! sequence that holds one before either provider sees it; no difference between two answers is filtered, and an
-//! answer that holds a provider's error fails the lane also where both providers give it. Two rules of the runner
+//! answer that holds a provider's error fails the lane also where both providers give it. A sequence that names a
+//! draw ([`Unmasked`]) holds the steps of that draw past the mask, and a call whose drawn deadline cut it may answer
+//! what the deadline rules allow ([`cut`]); the generator's sequences name no draw. Two rules of the runner
 //! stand beside the mask. It fails in the same way a sequence whose Find asks for no more results than its scan
 //! bound: a provider that vouches for its results at the bound may answer such a Find `complete` and another
 //! `partial` with `scan_bound`, and the contract allows both. It fails also a sequence with a scan bound that holds a
@@ -48,15 +52,15 @@ use serde_json::{Map, Value, json};
 /// How many sequences the lane runs: the seeds 0 to one less. The count is the smallest at which the lane in memory
 /// sees each planted defect, rounded up to a multiple of 8, and its run on a real build stays within the ticket's
 /// working budget of ten minutes of the shard job. A change to the generator's draws moves every seed, so it
-/// measures the count again.
+/// measures the count again, and the counts of `draws.rs` beside it, whose draws build on these sequences.
 pub const SEQUENCES: u64 = 24;
 
 /// What the lane does not draw, and who owns the difference it would show.
 pub struct Masked {
     pub not_drawn: &'static str,
     pub owner: &'static str,
-    /// Whether a step is one the entry names.
-    pub holds: fn(&Step) -> bool,
+    /// Whether a step is one the entry names, in a sequence with these draws.
+    pub holds: fn(&Step, Unmasked) -> bool,
 }
 
 /// The store accepts these `writer` values.
@@ -70,13 +74,13 @@ pub const MASK: [Masked; 4] = [
     Masked {
         not_drawn: "a writer word the product's store refuses",
         owner: "the rule that shared case files name words the product stores",
-        holds: |step| matches!(step, Step::Put(put) if !STORED_WRITERS.contains(&put.writer.as_str())),
+        holds: |step, _| matches!(step, Step::Put(put) if !STORED_WRITERS.contains(&put.writer.as_str())),
     },
     Masked {
         not_drawn: "a text field over its bound",
         owner: "the contract document's sentence that a provider serves no record whose field falls outside its \
                 bound, where a build's store refuses the put",
-        holds: |step| match step {
+        holds: |step, _| match step {
             Step::Put(put) => {
                 [&put.category, &put.summary, &put.rationale]
                     .iter()
@@ -93,12 +97,17 @@ pub const MASK: [Masked; 4] = [
     Masked {
         not_drawn: "a statement that puts a caution on a memory or hides one",
         owner: "the wait for a route by which a test brings a real build to either",
-        holds: |step| matches!(step, Step::Caution(_) | Step::Hide(_)),
+        holds: |step, unmasked| match step {
+            Step::Caution(_) => !unmasked.cautions,
+            Step::Hide(_) => true,
+            _ => false,
+        },
     },
     Masked {
         not_drawn: "a deadline below the contract's longest",
         owner: "the scripted provider, which holds no request to a deadline",
-        holds: |step| match step {
+        holds: |step, unmasked| match step {
+            _ if unmasked.deadlines => false,
             Step::Find(find) => find.deadline_ms < DEADLINE_MS.1,
             Step::Read(read) => read.deadline_ms < DEADLINE_MS.1,
             _ => false,
@@ -118,24 +127,76 @@ impl Rng {
         z ^ (z >> 31)
     }
 
-    fn below(&mut self, bound: usize) -> usize {
+    pub fn below(&mut self, bound: usize) -> usize {
         (self.next() % bound as u64) as usize
     }
 
-    fn chance(&mut self, percent: u64) -> bool {
+    pub fn chance(&mut self, percent: u64) -> bool {
         self.next() % 100 < percent
     }
 
-    fn pick<T: Copy>(&mut self, items: &[T]) -> T {
+    pub fn pick<T: Copy>(&mut self, items: &[T]) -> T {
         items[self.below(items.len())]
     }
 }
 
-/// A generated sequence: the scan bound its store opens with, and its steps.
+/// A generated sequence: the scan bound its store opens with, its steps, and the draws it names.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sequence {
     pub scan_bound: Option<u32>,
     pub steps: Vec<Step>,
+    pub unmasked: Unmasked,
+}
+
+/// The draws a sequence names, each of which lets its own steps through [`MASK`]. The generator names none, so its
+/// sequences are held to the whole mask.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Unmasked {
+    /// Cautions, on two providers that take one. A hide stays masked.
+    pub cautions: bool,
+    /// Deadlines below the longest, on a first provider that holds no request to one: the second provider's answer
+    /// is taken where it is the first's or one the deadline rules allow ([`cut`]).
+    pub deadlines: bool,
+}
+
+/// PC5: whether the deadline rules allow `got` for a call with a deadline below the longest, where `exact` is its
+/// answer with time to spare: a Find with no results whose every source reports `unavailable` or `partial` with the gap
+/// `deadline` where it was searched, or what `exact` reports, and a Read that is not denied and answers
+/// `unavailable`. A report of `complete` beside no results is taken only where `exact` holds no result either, and the
+/// gap `deadline` only for a query with a term, since a source reads no page for another.
+pub fn cut(step: &Step, exact: &Value, got: &Value) -> bool {
+    match step {
+        Step::Find(find) if find.deadline_ms < DEADLINE_MS.1 => {
+            let none = json!([]);
+            let paged = !query_terms(&find.query).is_empty();
+            let (Some(whole), Some(reports)) =
+                (exact["sources"].as_array(), got["sources"].as_array())
+            else {
+                return false;
+            };
+            let allowed = |(whole, report): (&Value, &Value)| {
+                let source = &whole["source"];
+                let searched = ["complete", "partial"]
+                    .map(Value::from)
+                    .contains(&whole["outcome"]);
+                let lost = json!({"source": source, "outcome": "unavailable"});
+                let late = json!({"source": source, "outcome": "partial", "gap": "deadline", "freshness": "current"});
+                (searched && (*report == lost || (paged && *report == late)))
+                    || (whole == report
+                        && (exact["results"] == none || whole["outcome"] != "complete"))
+            };
+            got["results"] == none
+                && whole.len() == reports.len()
+                && whole.iter().zip(reports).all(allowed)
+        }
+        Step::Read(read) if read.deadline_ms < DEADLINE_MS.1 => {
+            let outcome = &exact["outcome"]["outcome"];
+            outcome.is_string()
+                && outcome != "denied"
+                && *got == json!({"outcome": {"outcome": "unavailable"}})
+        }
+        _ => false,
+    }
 }
 
 const WORDS: [&str; 8] = [
@@ -145,7 +206,7 @@ const WORDS: [&str; 8] = [
 /// An instant long past and the contract's last instant, as an `Expires at` line counts them.
 pub const EXPIRIES: [&str; 2] = ["1000000000000", "9007199254740991"];
 
-fn words(rng: &mut Rng, fewest: usize, most: usize) -> String {
+pub fn words(rng: &mut Rng, fewest: usize, most: usize) -> String {
     let count = fewest + rng.below(most - fewest + 1);
     let chosen: Vec<&str> = (0..count).map(|_| rng.pick(&WORDS)).collect();
     chosen.join(" ")
@@ -451,7 +512,11 @@ pub fn generate(seed: u64) -> Sequence {
         }
         steps.push(step);
     }
-    Sequence { scan_bound, steps }
+    Sequence {
+        scan_bound,
+        steps,
+        unmasked: Unmasked::default(),
+    }
 }
 
 fn starts(step: &Step) -> Option<&String> {
@@ -480,6 +545,12 @@ struct Side<'a> {
     lost_on: Option<String>,
     /// The gateways a call started and no close ended.
     started: HashSet<String>,
+}
+
+/// `request` as the runner sends it, with no member beyond the contract's.
+pub fn sent<T>(request: T) -> Sent<T> {
+    let extra = Map::new();
+    Sent { request, extra }
 }
 
 fn failed(error: &ProviderError) -> Value {
@@ -662,9 +733,17 @@ impl Side<'_> {
             Step::Find(find) => self.find(find),
             Step::Read(read) => self.read(read),
             Step::Close(close) => self.close(&close.gateway),
-            Step::Caution(_) | Step::Hide(_) => {
-                unreachable!("the mask holds every caution and hide")
+            Step::Caution(stated) => {
+                let Stored { key, revision } =
+                    self.latest(&stated.memory).expect("a stored memory");
+                let caution = stated.caution;
+                self.stated(&Statement::Caution {
+                    key,
+                    revision,
+                    caution,
+                })
             }
+            Step::Hide(_) => unreachable!("the mask holds every hide"),
         }
     }
 
@@ -682,10 +761,7 @@ impl Side<'_> {
             directory,
             existing_project,
         };
-        let sent = Sent {
-            request,
-            extra: Map::new(),
-        };
+        let sent = sent(request);
         let answer = match self.provider.bind(&bind.gateway, &sent) {
             Ok(answer) => answer,
             Err(error) => return failed(&error),
@@ -725,12 +801,9 @@ impl Side<'_> {
             sources: find.sources.clone(),
             limit: find.limit,
             deadline_ms: find.deadline_ms,
-            candidates: None,
+            candidates: find.candidates.clone(),
         };
-        let sent = Sent {
-            request,
-            extra: Map::new(),
-        };
+        let sent = sent(request);
         let answer = match self.provider.find(&find.gateway, &sent) {
             Ok(answer) => answer,
             Err(error) => return failed(&error),
@@ -741,7 +814,8 @@ impl Side<'_> {
         match answer.body {
             FindBody::Refused { refusal } => json!({"refused": refusal}),
             FindBody::Found { results, sources } => {
-                // Every query the generator draws holds a term, so an `unavailable` source read the lost store.
+                // A query with no term answers `complete` of a lost store, and the runner asks the provider that
+                // holds no request to a deadline, so an `unavailable` source read the lost store.
                 if self.store_lost
                     && (sources.iter()).any(|report| report.coverage == Coverage::Unavailable)
                 {
@@ -794,10 +868,7 @@ impl Side<'_> {
             revision,
             deadline_ms: read.deadline_ms,
         };
-        let sent = Sent {
-            request,
-            extra: Map::new(),
-        };
+        let sent = sent(request);
         let answer = match self.provider.read(&read.gateway, &sent) {
             Ok(answer) => answer,
             Err(error) => return failed(&error),
@@ -942,7 +1013,7 @@ pub fn compare(
     first: &mut dyn Provider,
     second: &mut dyn Provider,
 ) -> Result<Agreed, Box<Difference>> {
-    run(seed, generate(seed), first, second)
+    run(seed, &generate(seed), first, second)
 }
 
 /// The first memory's step and the first Find's of a sequence with a scan bound where the query has terms and the
@@ -969,14 +1040,16 @@ fn unshared(sequence: &Sequence) -> Option<[usize; 2]> {
     })
 }
 
+/// [`compare`] for a `sequence` of the caller's, whose draws let their steps through the mask.
 pub fn run(
     seed: u64,
-    sequence: Sequence,
+    sequence: &Sequence,
     first: &mut dyn Provider,
     second: &mut dyn Provider,
 ) -> Result<Agreed, Box<Difference>> {
     for (at, step) in sequence.steps.iter().enumerate() {
-        if let Some(entry) = MASK.iter().find(|entry| (entry.holds)(step)) {
+        let masked = |entry: &&Masked| (entry.holds)(step, sequence.unmasked);
+        if let Some(entry) = MASK.iter().find(masked) {
             panic!(
                 "step {at} of sequence {seed} is {}, which the lane does not draw ({})",
                 entry.not_drawn, entry.owner
@@ -991,7 +1064,7 @@ pub fn run(
             );
         }
     }
-    if let Some([memory, find]) = unshared(&sequence) {
+    if let Some([memory, find]) = unshared(sequence) {
         panic!(
             "step {find} of sequence {seed} is a Find whose query holds no term of the memory of step {memory}, which \
              one provider may count against the sequence's scan bound and another may not"
@@ -1036,10 +1109,11 @@ pub fn run(
         {
             return Err(differ(Some(at), "a provider's error", answers, &closed));
         }
-        if answers[0] != answers[1] {
+        if answers[0] != answers[1] && !cut(step, &answers[0], &answers[1]) {
             return Err(differ(Some(at), "the answers", answers, &closed));
         }
-        // Equal answers found the store lost on both providers or on neither.
+        // Equal answers found the store lost on both providers or on neither, and beside an answer that a deadline
+        // cut the first provider, which holds none, tells of the loss.
         if let Some(gateway) = sides[0].lost_on.clone() {
             let ends = sides.each_mut().map(|side| {
                 side.handles.remove(&gateway);

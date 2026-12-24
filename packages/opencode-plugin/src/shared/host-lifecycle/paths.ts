@@ -6,7 +6,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
+import { lstatSync, readFileSync, readlinkSync, realpathSync, type Stats } from "node:fs";
 import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import { getTestBackstopDataRoot } from "../data-path";
@@ -26,20 +26,114 @@ function absoluteOrNull(value: string | undefined): string | null {
     return value;
 }
 
+/** What each root that the environment named was when it was first asked for. */
+const settledRoots = new Map<string, string>();
+
 /**
- *
+ * The data root that the environment names, with the links on the way to it followed. A link that is made or turned
+ * while this process runs changes nothing here, so a daemon that it starts and a client that it opens keep one root.
  */
 export function resolveLifecycleDataRoot(
     env: Record<string, string | undefined> = process.env,
 ): DataRootResolution {
-    const xdg = absoluteOrNull(env.XDG_DATA_HOME);
-    if (xdg) return { ok: true, root: xdg };
-    const testDataDir = absoluteOrNull(env.EIDNARA_TEST_DATA_DIR);
-    if (testDataDir) return { ok: true, root: testDataDir };
-    if (env.NODE_ENV === "test") return { ok: true, root: getTestBackstopDataRoot() };
+    const spelled = spelledDataRoot(env);
+    if (spelled === null) return { ok: false, reason: "no_data_dir" };
+    const root = settledRoots.get(spelled) ?? followLinks(spelled);
+    settledRoots.set(spelled, root);
+    return { ok: true, root };
+}
+
+function spelledDataRoot(env: Record<string, string | undefined>): string | null {
+    const named = absoluteOrNull(env.XDG_DATA_HOME) ?? absoluteOrNull(env.EIDNARA_TEST_DATA_DIR);
+    if (named !== null) return named;
+    if (env.NODE_ENV === "test") return getTestBackstopDataRoot();
     const home = absoluteOrNull(env.HOME);
-    if (home) return { ok: true, root: path.join(home, ".local", "share") };
-    return { ok: false, reason: "no_data_dir" };
+    return home === null ? null : path.join(home, ".local", "share");
+}
+
+const S_ISVTX = 0o1000;
+const GROUP_OR_OTHER_WRITABLE = 0o022;
+
+/** A safe ancestor is owned by the caller or root and is not group- or other-writable unless sticky. */
+export function isSafeAncestor(stat: { uid: number; mode: number }): boolean {
+    const ours = process.geteuid?.();
+    if (ours !== undefined && stat.uid !== ours && stat.uid !== 0) return false;
+    return (stat.mode & GROUP_OR_OTHER_WRITABLE) === 0 || (stat.mode & S_ISVTX) !== 0;
+}
+
+/** A path with more links than this is taken for a loop, as Linux takes it. */
+const MAX_LINKS = 40;
+
+/** Throws for bytes that are not UTF-8, which would read as another name than the one they are. */
+const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+/**
+ * `root` with its links followed, where each of them counts: the current user or root owns the link, its target is
+ * UTF-8, every part passed on the way to it is a directory and a safe ancestor, and the directory that holds it is
+ * writable by its owner alone, with the sticky bit or without it. A parent segment asks that the parts ahead of it,
+ * which the path that is found no longer names, are safe ancestors. `root` comes back as it is spelled where it holds
+ * no link, one that does not count, or an entry that cannot be looked at; what walks the root then refuses the last
+ * two.
+ *
+ * The host has to find the same directory: `crates/host-runtime/src/data_root.rs` keeps the same rule, and
+ * `release/data-root-links.json` holds the cases that the tests of both read. A root whose bytes are not UTF-8 has
+ * another name here, since the environment is read as text, and the host follows no link of it.
+ */
+export function followLinks(root: string, user: number | undefined = process.geteuid?.()): string {
+    const rest = namesFromLast(root);
+    if (rest.includes("..")) return root;
+    let found = "/";
+    let links = 0;
+    try {
+        let safe = isSafeAncestor(lstatSync(found));
+        for (let name = rest.pop(); name !== undefined; name = rest.pop()) {
+            if (name === "..") {
+                if (!safe) return root;
+                found = path.dirname(found);
+                continue;
+            }
+            const next = path.join(found, name);
+            const entry = lookAt(next);
+            if (entry === undefined) {
+                // The host makes what is not there, and a parent segment has nothing to leave.
+                if (links === 0 || rest.includes("..")) return root;
+                return path.join(next, ...rest.reverse());
+            }
+            if (!entry.isSymbolicLink()) {
+                safe &&= entry.isDirectory() && isSafeAncestor(entry);
+                found = next;
+                continue;
+            }
+            links += 1;
+            const shared = (lstatSync(found).mode & GROUP_OR_OTHER_WRITABLE) !== 0;
+            const foreign = entry.uid !== user && entry.uid !== 0;
+            if (!safe || shared || foreign || links > MAX_LINKS) return root;
+            const target = UTF8.decode(readlinkSync(next, "buffer"));
+            if (path.isAbsolute(target)) found = "/";
+            rest.push(...namesFromLast(target));
+        }
+    } catch {
+        return root;
+    }
+    return links === 0 ? root : found;
+}
+
+/** The names of `value` with its parent segments, the last one first. */
+function namesFromLast(value: string): string[] {
+    return value
+        .split("/")
+        .filter((name) => name !== "" && name !== ".")
+        .reverse();
+}
+
+/** What stands at `entry` itself, or `undefined` where nothing does. */
+function lookAt(entry: string): Stats | undefined {
+    try {
+        return lstatSync(entry);
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+        throw error;
+    }
 }
 
 export function coordinationDirPath(dataRoot: string): string {
@@ -72,16 +166,16 @@ export function defaultConnectionFilePath(
     return connectionFilePath(resolution.ok ? resolution.root : fallbackRoot);
 }
 
-/**
- */
+/** The data root, and what the environment spells: with a link on the way, a path can hold either. */
 export function sensitiveRootsFor(
     dataRoot: string,
     env: Record<string, string | undefined> = process.env,
 ): string[] {
-    const roots = [dataRoot];
-    const home = absoluteOrNull(env.HOME);
-    if (home) roots.push(home);
-    return roots;
+    const roots = new Set([dataRoot]);
+    for (const spelled of [absoluteOrNull(env.XDG_DATA_HOME), absoluteOrNull(env.HOME)]) {
+        if (spelled !== null) roots.add(spelled);
+    }
+    return [...roots];
 }
 
 /**

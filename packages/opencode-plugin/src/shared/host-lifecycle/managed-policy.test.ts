@@ -957,6 +957,7 @@ describe("local_embeddings readiness from host.status metrics", () => {
     test("wire states pass through with their reasons", () => {
         for (const [state, expected] of [
             ["ready", { state: "ready", reason: "healthy" }],
+            ["idle", { state: "idle", reason: "healthy" }],
             ["starting", { state: "starting", reason: "local_embeddings_starting" }],
             ["degraded", { state: "degraded", reason: "local_embeddings_degraded" }],
             ["unsupported", { state: "unsupported", reason: "local_embeddings_unsupported" }],
