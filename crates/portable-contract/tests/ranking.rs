@@ -1,6 +1,6 @@
 //! The reference ranking, by cases worked by hand: each expected order is read off the entries, not computed.
 
-use portable_contract::{Counted, RankEntry, query_terms, rank, rank_counted};
+use portable_contract::{Counted, RankEntry, ScannedRow, query_terms, rank, rank_counted};
 
 fn entry<'a>(text: &'a str, recency: u64, id: &'a str) -> RankEntry<'a> {
     RankEntry {
@@ -205,4 +205,112 @@ fn counted_entries_rank_alike_and_a_count_of_zero_is_no_result() {
     ];
     assert_eq!(rank_counted(5, &entries), [2, 3, 0]);
     assert_eq!(rank_counted(1, &entries), [2]);
+}
+
+/// A scan counts a row at each bound of the contract, and none one step outside a clause, with every other clause held.
+#[test]
+fn a_scan_counts_a_row_within_every_clause_and_none_outside_one() {
+    let (kind, longer_kind) = ("k".repeat(4_096), "k".repeat(4_097));
+    let (lineage, longer_lineage) = ("l".repeat(4_096), "l".repeat(4_097));
+    let row = ScannedRow {
+        visibility: "visible",
+        labeled: false,
+        sensitivity: "normal",
+        source_revision: 9_007_199_254_740_991,
+        source_kind: &kind,
+        source_id: &lineage,
+        longest_text: 524_288,
+    };
+    let labeled = ScannedRow {
+        visibility: "labeled",
+        labeled: true,
+        ..row
+    };
+    let sensitive = ScannedRow {
+        sensitivity: "sensitive",
+        source_revision: 0,
+        ..row
+    };
+    for counted in [row, labeled, sensitive] {
+        assert!(
+            counted.counts(),
+            "{} {}",
+            counted.visibility,
+            counted.sensitivity
+        );
+    }
+    for (outside, uncounted) in [
+        (
+            "visible with the flag",
+            ScannedRow {
+                labeled: true,
+                ..row
+            },
+        ),
+        (
+            "labeled without the flag",
+            ScannedRow {
+                labeled: false,
+                ..labeled
+            },
+        ),
+        (
+            "hidden",
+            ScannedRow {
+                visibility: "hidden",
+                ..row
+            },
+        ),
+        (
+            "a mark no surface gives",
+            ScannedRow {
+                visibility: "",
+                ..row
+            },
+        ),
+        (
+            "secret",
+            ScannedRow {
+                sensitivity: "secret",
+                ..row
+            },
+        ),
+        (
+            "a revision below 0",
+            ScannedRow {
+                source_revision: -1,
+                ..row
+            },
+        ),
+        (
+            "a revision of 2^53",
+            ScannedRow {
+                source_revision: 9_007_199_254_740_992,
+                ..row
+            },
+        ),
+        (
+            "a longer source kind",
+            ScannedRow {
+                source_kind: &longer_kind,
+                ..row
+            },
+        ),
+        (
+            "a longer lineage",
+            ScannedRow {
+                source_id: &longer_lineage,
+                ..row
+            },
+        ),
+        (
+            "a longer text",
+            ScannedRow {
+                longest_text: 524_289,
+                ..row
+            },
+        ),
+    ] {
+        assert!(!uncounted.counts(), "{outside}");
+    }
 }

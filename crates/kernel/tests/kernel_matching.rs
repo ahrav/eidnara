@@ -238,7 +238,7 @@ fn walk_within(
     bounds: WalkBounds,
 ) -> Result<(MatchingDecisions, Vec<String>), kernel::KernelError> {
     let handed = RefCell::new(Vec::new());
-    let mut keeps = |payload: &[u8]| {
+    let mut keeps = |_: &str, payload: &[u8]| {
         let text = String::from_utf8(payload.to_vec()).unwrap();
         let needle = text.contains("needle");
         handed.borrow_mut().push(text);
@@ -822,7 +822,7 @@ fn a_walk_whose_budget_is_cancelled_reads_no_further_payload() {
     for cancels in [false, true] {
         let budget = EvalBudget::unbounded();
         let mut handed = 0;
-        let mut keeps = |_: &[u8]| {
+        let mut keeps = |_: &str, _: &[u8]| {
             handed += 1;
             if cancels {
                 budget.cancel();
@@ -1114,7 +1114,7 @@ fn a_walk_of_one_scopes_rows_whose_budget_is_cancelled_tests_no_further_decision
         &ProjectScope::new(ALPHA_DIGEST).unwrap(),
         None,
         UNBOUNDED,
-        &mut |_| {
+        &mut |_, _| {
             handed += 1;
             budget.cancel();
             false

@@ -3590,7 +3590,9 @@ impl KernelStore {
     /// `own_scope` names the caller's own scope, which the walk checks first, in its own read transaction, as
     /// [`Self::visible_chunk_as_of_in_scope`] checks it.
     ///
-    /// `keeps` runs while the walk holds a pooled reader and its transaction: it does bounded work in memory and calls back into no
+    /// `keeps` is handed each payload with its decision's object id, since a walk that gives way, below, hands them in
+    /// another order than its candidates stand in. It runs while the walk holds a pooled reader and its transaction: it
+    /// does bounded work in memory and calls back into no
     /// store. `budget` stops the walk's statements between steps and cannot interrupt `keeps`. The walk asks it before each decision
     /// it tests: once it sees the budget's end it hands `keeps` no further payload; a payload already past that look can still reach `keeps`.
     ///
@@ -3610,7 +3612,7 @@ impl KernelStore {
         project: &crate::ProjectScope,
         own_scope: Option<&str>,
         bounds: WalkBounds,
-        keeps: &mut dyn FnMut(&[u8]) -> bool,
+        keeps: &mut dyn FnMut(&str, &[u8]) -> bool,
         budget: &crate::applicability::EvalBudget,
     ) -> Result<MatchingDecisions, KernelError> {
         const PAYLOAD_SQL: &str = "SELECT decision_payload FROM decisions WHERE rowid=:rowid";
@@ -3789,7 +3791,7 @@ struct ListedDecision {
 
 /// The test of a matching walk's decisions, with the statement that reads a payload by its row.
 struct CommitTests<'a, 't> {
-    test: &'a mut dyn FnMut(&[u8]) -> bool,
+    test: &'a mut dyn FnMut(&str, &[u8]) -> bool,
     by_row: rusqlite::CachedStatement<'t>,
     largest_payload: u64,
     budget: &'a crate::applicability::EvalBudget,
@@ -3819,12 +3821,13 @@ impl CommitTests<'_, '_> {
             return Ok(true);
         }
         if let Some(payload) = read {
-            return Ok((self.test)(payload));
+            return Ok((self.test)(&row.object_id, payload));
         }
         let test = &mut *self.test;
         self.by_row
             .query_row(rusqlite::named_params! {":rowid": row.rowid}, |stored| {
-                Ok(test(bytes_column(stored, 0)?.unwrap_or_default()))
+                let payload = bytes_column(stored, 0)?.unwrap_or_default();
+                Ok(test(&row.object_id, payload))
             })
             .map_err(map_sqlite)
     }
