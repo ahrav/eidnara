@@ -471,7 +471,7 @@ Open questions:
   paged and slow-disk durations are unmeasured. Later Emergency95 units may skip
   on cancellation, with derived state recomputed or superseded. (answered)
 - `kernel_routes::blocking`
-  ([mod.rs:572-583](../../../crates/daemon/src/kernel_routes/mod.rs#L572-L583))
+  ([mod.rs:612-623](../../../crates/daemon/src/kernel_routes/mod.rs#L612-L623))
   spawns on the process tracker `STORE_JOBS`, which the daemon's shutdown waits
   for. Request cancel and route close do not join it: an aborted handler drops
   its result unread, so
