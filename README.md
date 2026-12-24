@@ -312,6 +312,24 @@ too, and a headless run has it there alone; with `memory.auto_inject.enabled` of
 [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) describes backup, restore, and how to begin
 again with an empty store.
 
+In a long session a whole request can be estimated over the model's usable input. What Eidnara adds on balance, the
+memory block with the project documents, may then take up to a quarter of that input. A larger addition is left out, the
+memory block with it, and a notice says so once while the session is open: document files near the 128 KiB cap can be
+too large. The addition is also left out at that point with fewer than 48,000 usable tokens, under a virtual model of
+Pi's, in a turn that you begin with more than about 20,000 tokens of text, such as a long pasted log (images do not
+count), in a run that goes on behind a compaction with no message of yours left in it, and from one request that
+delivers a note.
+
+When such a request gets no complete answer, whatever the error says and unless you stopped it, requests over the
+estimate go out without the addition until one is under the estimate behind a later compaction or fold. A rate limit or
+a lost connection has that effect too, and in a session whose images keep it over the estimate the block stays out. Pi
+compacts and asks again after an error that it takes for a refusal for length, and so does OpenCode where its own
+compaction is on. Where the provider's words tell them nothing of the length, where Eidnara folds for OpenCode, or where
+Pi has nothing to compact, the turn ends in the provider's error. Your message is still in the session then: refer to it
+in a short one, or go back before it and send a shorter one, since a second copy of a long text makes the next request
+longer. A compaction or fold comes earlier by the size of that addition. With the harness's compaction turned off and no
+summarizer for Eidnara, nothing makes room, and a session meets the end of the window earlier by that size.
+
 ## Model calls Eidnara adds
 
 | Call | When | Model |
