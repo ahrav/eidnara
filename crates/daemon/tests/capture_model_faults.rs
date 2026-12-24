@@ -541,3 +541,80 @@ async fn a_statement_offered_again_under_a_second_id_and_by_a_second_session_is_
     assert_eq!(stored(&daemon).await, 1);
     daemon.shutdown().await;
 }
+
+/// A fault reorders the queue: the call for the first statement reaches no provider, and while that statement
+/// waits for its backoff the user types a correction of it, which is extracted and stored first. The extraction of
+/// the first statement then offers the correction to the model as a stored statement it may replace, and the
+/// daemon takes the replacement the model names, as a model names one for a message that contradicts a stored
+/// statement: the statement the user typed first replaces the one the user typed to correct it.
+#[tokio::test]
+async fn a_correction_outlives_the_late_extraction_of_the_statement_it_corrects() {
+    if ran_in_a_child("a_correction_outlives_the_late_extraction_of_the_statement_it_corrects") {
+        return;
+    }
+    const FIRST: &str = "Use port 4321 for the staging server.";
+    const CORRECTION: &str = "Use port 5000 for the staging server, not 4321.";
+    let offer = |id: &str, text: &str| {
+        json!({"method": "memory.capture", "session_id": SESSION, "messages": [
+            {"id": id, "role": "user", "text": text},
+        ]})
+    };
+    let daemon = start(None).await;
+    daemon.call(offer("typed-1", FIRST)).await;
+    let (work, settled) = dispatch(&daemon, End::Reported("provider_unavailable")).await;
+    assert_eq!(work["state"], "work", "{work}");
+    assert_eq!(settled.unwrap()["state"], "pending");
+
+    // Inside the first statement's backoff of one second the queue holds one ripe source, the correction.
+    daemon.call(offer("typed-2", CORRECTION)).await;
+    let work = next(&daemon).await;
+    assert_eq!(work["state"], "work", "{work}");
+    let prompt = work["prompt"].as_str().unwrap();
+    assert!(
+        prompt.contains(CORRECTION) && !prompt.contains(FIRST),
+        "{prompt}"
+    );
+    let settled = daemon
+        .call(
+            json!({"method": "memory.capture.submit", "session_id": SESSION,
+            "lease": work["lease"], "model": work["model"], "output": whole_answer(&work)}),
+        )
+        .await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+    assert_eq!(stored_of(&daemon, CORRECTION).await, 1);
+
+    kernel::test_clock::step(PAST_THE_BACKOFF_MS);
+    let work = next(&daemon).await;
+    assert_eq!(work["state"], "work", "{work}");
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    assert_eq!(prompt["messages"][0]["text"], FIRST, "{prompt}");
+    let offered = &prompt["existing_memories"][0];
+    assert!(
+        offered["content"].as_str().unwrap().contains(CORRECTION),
+        "{prompt}"
+    );
+    let answer = json!({"version": 1, "decisions": [{"message_id": prompt["messages"][0]["id"], "memories": [{
+        "category": "PROJECT_RULES",
+        "content": FIRST,
+        "quote": FIRST,
+        "speaker": "user",
+        "replaces": offered["id"],
+    }]}]});
+    let settled = daemon
+        .call(
+            json!({"method": "memory.capture.submit", "session_id": SESSION,
+            "lease": work["lease"], "model": work["model"], "output": answer.to_string()}),
+        )
+        .await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+    let (first, correction) = (
+        stored_of(&daemon, FIRST).await,
+        stored_of(&daemon, CORRECTION).await,
+    );
+    daemon.shutdown().await;
+    assert_eq!(
+        correction, 1,
+        "the correction is served behind the late extraction of the statement it corrects; the first statement \
+         is served {first} times, and the correction was offered to its extraction as {offered}"
+    );
+}
