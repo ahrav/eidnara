@@ -51,8 +51,15 @@ const QUEUE_DEPTH = SPARE_FILLERS.length + 1;
  * baseline prompts only the few turns that move them out of that tail.
  */
 const BASELINE_TURNS = 12;
-/** Low-usage turns after a seeded source: enough tokens to make its chunk worth a firing. */
+/**
+ * Low-usage turns after a seeded source. The newest two fill the 2,000 tokens of protected tail. The
+ * older two stay in the source's chunk, which the daemon caps at 4,000 tokens, because the summarizer
+ * leaves its last row to a later firing unless more than two messages of the chunk follow that row.
+ * The estimate of an assistant message counts its random IDs, so the sizes leave hundreds of tokens
+ * of room on both sides.
+ */
 const TRAILING_TURNS = 4;
+const TRAILING_BALLAST = 1_500;
 /** Synthetic message pairs an aging step seeds at least, so its chunk is worth a firing. */
 const MIN_AGING_PAIRS = 8;
 /** Turns allowed to bring a fire-ready summarizer pass before the campaign fails. */
@@ -409,7 +416,7 @@ export class CaseDriver {
         const source = await this.h.host.scriptSource(this.scenario.id);
         await seedSource(this.h, this.sessionId, source);
         for (let i = 1; i <= TRAILING_TURNS; i += 1) {
-            await this.send(`trailing turn ${i}: ${this.h.ballast(2_000)}`, QUIET_USAGE);
+            await this.send(`trailing turn ${i}: ${this.h.ballast(TRAILING_BALLAST)}`, QUIET_USAGE);
         }
         this.source = source;
         return source;
@@ -427,9 +434,12 @@ export class CaseDriver {
             throw new Error(`${entry} bound but did not publish`);
         }
         // The case answer adds the lead-in and the case; only spare rows are newer.
+        if (added - spares !== 2) {
+            throw new Error(`${entry} published ${added - spares} rows, not its lead-in and case`);
+        }
         this.newerRows.length = 0;
         this.newerRows.push(...Array<number>(spares).fill(this.fillerImportance));
-        this.olderRows = rowsBefore + (added - spares) - 1;
+        this.olderRows = rowsBefore + 1;
     }
 
     async newer(): Promise<number> {
