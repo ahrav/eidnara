@@ -54,6 +54,9 @@ pub enum Fault {
     DropsReports,
     FindsRetired,
     ResultsWhenLost,
+    /// A Find that searches as before while the store is unavailable and reports itself `current`, as a source of a store
+    /// of its own does.
+    SearchesWhenLost,
     CompleteWhenLost,
     CurrentWhenBehind,
     ServesMalformedFind,
@@ -161,6 +164,14 @@ pub enum Fault {
     CandidateRekeyed,
     /// Each result of a bounded or unbounded scan at the revision its row's put returned.
     ResultsAtPut,
+    /// `ResultsAtPut` for the row of the first put alone.
+    FirstAtPut,
+    /// `ResultsAtPut` on `memory` alone.
+    MemoryAtPut,
+    /// `ResultsAtPut`, with the lag of the source behind on every other scanned source's report in place of its own.
+    LagElsewhere,
+    /// `ResultsAtPut`, with a scan that its bound cut short reported under the gap `deadline`.
+    AtPutByDeadline,
 }
 
 pub struct Stub {
@@ -181,6 +192,8 @@ pub struct Stub {
     pub received_handles: Vec<String>,
     /// The revision of each Read the stub was sent.
     pub received_revisions: Vec<u64>,
+    /// The body of the last Find the stub answered with results, kept across cases.
+    pub found: Option<FindBody>,
     scan_bound: Option<u32>,
     scopes: HashMap<String, String>,
     rows: Vec<Row>,
@@ -228,6 +241,7 @@ impl Stub {
             received_ids: Vec::new(),
             received_handles: Vec::new(),
             received_revisions: Vec::new(),
+            found: None,
             scan_bound: None,
             scopes: HashMap::new(),
             rows: Vec::new(),
@@ -675,7 +689,9 @@ impl Provider for Stub {
         if self.is(Fault::DropsReports) {
             sources.clear();
         }
-        Ok(answer(FindBody::Found { results, sources }))
+        let body = FindBody::Found { results, sources };
+        self.found = Some(body.clone());
+        Ok(answer(body))
     }
 
     fn read(
@@ -873,23 +889,30 @@ impl Stub {
         limit: usize,
         ranked: &mut Vec<(usize, usize, FindResult)>,
     ) -> Coverage {
-        let freshness =
-            if self.behind.as_deref() == Some(source) && !self.is(Fault::CurrentWhenBehind) {
-                Freshness::Stale
-            } else {
-                Freshness::Current
-            };
         if terms.is_empty() {
+            let freshness = Freshness::Current;
             return Coverage::Complete { freshness };
         }
-        if self.unavailable && self.is(Fault::CompleteWhenLost) {
+        let behind = self.behind.as_deref();
+        let stale = match self.fault {
+            Some(Fault::CurrentWhenBehind) => false,
+            Some(Fault::SearchesWhenLost) if self.unavailable => false,
+            Some(Fault::LagElsewhere) => behind.is_some_and(|lags| lags != source),
+            _ => behind == Some(source),
+        };
+        let freshness = if stale {
+            Freshness::Stale
+        } else {
+            Freshness::Current
+        };
+        let lost = self.unavailable && !self.is(Fault::SearchesWhenLost);
+        if lost && self.is(Fault::CompleteWhenLost) {
             return Coverage::Complete { freshness };
         }
-        if self.unavailable && !self.is(Fault::ResultsWhenLost) {
+        if lost && !self.is(Fault::ResultsWhenLost) {
             return Coverage::Unavailable;
         }
         let leaky = self.is(Fault::Leaky) || self.is(Fault::LeakyAhead);
-        let ahead = self.is(Fault::ResultsAhead) || self.is(Fault::LeakyAhead);
         let mut visible: Vec<(usize, &Row)> = self
             .rows
             .iter()
@@ -926,23 +949,27 @@ impl Stub {
                 let result = FindResult {
                     source: source.into(),
                     key: row.key.clone(),
-                    revision: if self.is(Fault::ResultsAtPut) {
-                        row.put_revision
-                    } else {
-                        row.revision + u64::from(ahead)
+                    revision: match self.fault {
+                        Some(
+                            Fault::ResultsAtPut | Fault::LagElsewhere | Fault::AtPutByDeadline,
+                        ) => row.put_revision,
+                        Some(Fault::FirstAtPut) if number == 0 => row.put_revision,
+                        Some(Fault::MemoryAtPut) if source == "memory" => row.put_revision,
+                        Some(Fault::ResultsAhead | Fault::LeakyAhead) => row.revision + 1,
+                        _ => row.revision,
                     },
                     label: self.label(row),
                 };
                 ranked.push((matched, number, result));
             }
         }
-        if self.unavailable {
+        if lost {
             Coverage::Unavailable
         } else if bound < visible.len() && !self.vouches(&visible, bound, terms, limit) {
-            let gap = if self.is(Fault::UnknownGap) {
-                Gap::Unrecognized
-            } else {
-                Gap::ScanBound
+            let gap = match self.fault {
+                Some(Fault::UnknownGap) => Gap::Unrecognized,
+                Some(Fault::AtPutByDeadline) => Gap::Deadline,
+                _ => Gap::ScanBound,
             };
             Coverage::Partial { gap, freshness }
         } else {

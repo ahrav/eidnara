@@ -40,7 +40,13 @@ pub struct StartOptions {
     pub capability_source: Option<Arc<dyn CapabilitySource>>,
     /// Runs the daemon's claim-source maintenance; off by default so background publication changes no tip or count a test reads.
     pub claim_sources: bool,
+    /// Runs ahead of each tier read of a config load; see `Handler::with_tier_read_hook_for_test`.
+    pub before_tier_read: Option<BeforeTierRead>,
+    /// How long a route's open waits for its load, in place of the daemon's own bound.
+    pub open_load_bound: Option<Duration>,
 }
+
+pub type BeforeTierRead = Box<dyn Fn(Option<&Path>) + Send + Sync>;
 
 impl Default for StartOptions {
     fn default() -> Self {
@@ -51,6 +57,8 @@ impl Default for StartOptions {
             consumer_capabilities: Vec::new(),
             capability_source: None,
             claim_sources: false,
+            before_tier_read: None,
+            open_load_bound: None,
         }
     }
 }
@@ -99,6 +107,12 @@ impl KernelDaemon {
             ));
         if let Some(source) = options.capability_source {
             handler = handler.with_capability_source(source);
+        }
+        if let Some(before_read) = options.before_tier_read {
+            handler = handler.with_tier_read_hook_for_test(before_read);
+        }
+        if let Some(bound) = options.open_load_bound {
+            handler = handler.with_open_load_bound_for_test(bound);
         }
         handler.disable_kernel_sampler_for_test();
         if !options.claim_sources {

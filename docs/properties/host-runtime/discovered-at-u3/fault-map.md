@@ -127,12 +127,12 @@ oracles have these limits:
   the same two steps, so the test's independence covers the typed `Serialize`
   impl only.
 - `credential_fingerprint_matches_the_documented_derivation_across_rows`
-  (`crates/host-runtime/src/model_execution/subprocess.rs:3457`) checks
+  (`crates/host-runtime/src/model_execution/subprocess.rs:3460`) checks
   `source_claim` for the environment rows it generates against a test-local
   encoder that imports `SOURCE_CLAIM_DOMAIN` and
   `SOURCE_CLAIM_CANONICALIZATION` from production, so a wrong value of either
   constant is caught only by the committed literal
-  (`crates/host-runtime/src/model_execution/subprocess.rs:3352-3372`).
+  (`crates/host-runtime/src/model_execution/subprocess.rs:3355-3375`).
 
 **`F8`'s absence makes six green tests vacuous, and the records that name them
 say `partial`.** A reader who counts `wrong_ort_identity_disables_the_lane` as
@@ -237,7 +237,7 @@ the five places it would be easiest to write.
 | `u3_manifest_digest_computed_over_sorted_json` | `canonical_manifest` (`harness_closure.rs:254`) ran `sort_json` before hashing | Every digest. Records the canonicalization step without asserting two orderings agreed |
 | `u3_manifest_digest_matched_committed_fixture` | `manifest_digest(pi-valid.json)` returned the literal | The ordinary path of `tests/harness_closure.rs:429` |
 | `u3_credential_row_selected_from_a_multi_provider_snapshot` | `provider_row` chose one row from a snapshot holding at least two provider credentials | Legal, produced by `:2840`. Precondition of "exactly one provider row" without asserting no second row leaked |
-| `u3_credential_value_cap_rejected_a_row` | `subprocess.rs:161` returned the over-cap error | The specified rejection path, produced by `:2840`'s cap case. The only observable form of the 16 KiB cap |
+| `u3_credential_value_cap_rejected_a_row` | `crates/host-runtime/src/model_execution/subprocess.rs:219-221` returned the over-cap error | The specified rejection path, produced by the cap case of `tests/model_execution_subprocess.rs:4454`. The only observable form of the 16 KiB cap |
 | `u3_bundle_fingerprint_recomputed_at_load` | `load_bundle` recomputed `canonical_fingerprint` and compared it with the manifest's | Every load. Precondition of `a_stale_fingerprint_disables_the_lane` without asserting the comparison's outcome |
 | `u3_bundle_artifact_digest_verified_at_load` | One artifact's SHA-256 was computed and compared during load | Every load, once per artifact. The precondition `:282` depends on |
 | `u3_model_execution_send_deduplicated_against_a_live_run` | `Supervisor::send` returned an existing run id for an identical key and body | The ordinary dedup path, produced by `:126` and `:165` |

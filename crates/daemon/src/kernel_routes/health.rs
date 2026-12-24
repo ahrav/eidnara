@@ -1,12 +1,12 @@
 //! Kernel health projection: a sampler task reads `KernelStore::facts` on a
 //! timer and publishes one immutable snapshot; `health()` loads the snapshot
-//! and never touches the store.
+//! and reads no more of the store than its refused commits, which are in memory.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use arc_swap::ArcSwap;
-use kernel::{KernelFacts, MAIN_FILE_WARN_BYTES};
+use kernel::{KernelFacts, KernelStore, MAIN_FILE_WARN_BYTES, commit_refusal::CommitTransition};
 use serde::Serialize;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
@@ -22,7 +22,7 @@ pub const SAMPLE_RETRY_INTERVAL: Duration = Duration::from_secs(5);
 /// wall-clock step neither hides nor fakes a stall.
 pub const SAMPLE_STALE_AFTER: Duration = Duration::from_secs(300);
 
-/// The `kernel` block under `metrics.components.eidnara.metrics`.
+/// The sampled part of the `kernel` block under `metrics.components.context.metrics`; `answer_json` adds the rest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct KernelHealthBlock {
     pub kernel_state: KernelState,
@@ -151,7 +151,7 @@ impl PublishedBlock {
         self.block.kernel_state == KernelState::Ready && Instant::now() >= self.stale_at
     }
 
-    /// The block readers report: the published block, or its stale projection
+    /// The block an answer starts from: the published block, or its stale projection
     /// once a `Ready` block has outlived [`SAMPLE_STALE_AFTER`]. The `bool`
     /// is whether the projection applied.
     pub(crate) fn reported(&self) -> (KernelHealthBlock, bool) {
@@ -280,6 +280,120 @@ impl KernelOpenCoordinator {
                 _ = cancel.cancelled() => return,
                 _ = tokio::time::sleep(interval) => {}
             }
+        }
+    }
+    /// `block` as an answer carries it: with what the open store says at this answer of its refused intent commits,
+    /// which no sample holds. A block without a sample's facts carries the member as `true` alone, since its absence
+    /// means unknown.
+    pub(crate) fn answer_json(&self, block: &KernelHealthBlock) -> Value {
+        let mut answer = block.to_json();
+        if let Ok(store) = self.kernel_store() {
+            match store.refused_commits() {
+                Some(refused) => {
+                    answer["commit_refused_for_storage"] = true.into();
+                    answer["commit_refusal_cause"] = refused.cause.as_str().into();
+                }
+                None if block.facts.is_some() => {
+                    answer["commit_refused_for_storage"] = false.into();
+                }
+                None => {}
+            }
+        }
+        answer
+    }
+}
+
+/// `store` with the daemon as its observer: the log gets a line at the first intent commit refused for storage and one
+/// at the first that lands behind it. The writer's thread is started here, ahead of any commit, and the writer behind
+/// [`host_runtime::reportln`] drops a line that the log refuses, so a commit waits for no log, and for that thread's
+/// start only where the start here is refused. A latch that the same call sets behind the commit's end, at the cleanup
+/// of a refused ingest, comes too late for the first line.
+pub(super) fn observed(store: KernelStore) -> KernelStore {
+    host_runtime::start_stderr_writer();
+    store.observe_refused_commits(|transition, latched| {
+        reportln!("{}", refusal_line(transition, latched));
+    });
+    store
+}
+
+fn refusal_line(transition: CommitTransition, latched: bool) -> String {
+    let restart = if latched {
+        "the artifact store is latched and needs a restart"
+    } else {
+        "no restart is needed"
+    };
+    match transition {
+        CommitTransition::Refused(refused) => format!(
+            "daemon: kernel store refused a commit for storage ({}); inspect the data volume, {restart}",
+            refused.cause.as_str()
+        ),
+        CommitTransition::Landed(refused) => {
+            let first = chrono::DateTime::from_timestamp_millis(refused.first_at_ms)
+                .unwrap_or_default()
+                .to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+            format!(
+                "daemon: kernel store takes commits again, {} refused for storage since {first}; {restart}",
+                refused.count
+            )
+        }
+    }
+}
+
+#[cfg(test)]
+mod refusal_line_tests {
+    use super::refusal_line;
+    use kernel::commit_refusal::{CommitTransition, RefusedCommits, StorageRefusal};
+
+    /// The words of both lines, with the tail of a store that is latched and of one that is not.
+    #[test]
+    fn each_line_says_its_facts_and_whether_a_restart_is_needed() {
+        let run = RefusedCommits {
+            cause: StorageRefusal::IoError,
+            count: 3,
+            first_at_ms: 1_700_000_000_917,
+        };
+        let lines = |latched| {
+            [
+                CommitTransition::Refused(run),
+                CommitTransition::Landed(run),
+            ]
+            .map(|transition| refusal_line(transition, latched))
+        };
+        assert_eq!(
+            lines(false),
+            [
+                "daemon: kernel store refused a commit for storage (io_error); inspect the data volume, no restart is needed",
+                "daemon: kernel store takes commits again, 3 refused for storage since 2023-11-14T22:13:20.917Z; no restart is needed",
+            ]
+        );
+        assert_eq!(
+            lines(true),
+            [
+                "daemon: kernel store refused a commit for storage (io_error); inspect the data volume, the artifact store is latched and needs a restart",
+                "daemon: kernel store takes commits again, 3 refused for storage since 2023-11-14T22:13:20.917Z; the artifact store is latched and needs a restart",
+            ]
+        );
+    }
+
+    /// Observing a store starts the log's writer, so the first refused commit does not. This shows it in a process that
+    /// has reported nothing before, as nextest gives each test; beside other tests of one process it shows nothing.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_observed_store_has_the_logs_writer_running() {
+        let root = tempfile::tempdir().unwrap();
+        let _store = super::observed(kernel::KernelStore::open(root.path()).unwrap());
+        // A thread takes its name, cut to 15 bytes, once it runs.
+        let runs = || {
+            let threads = std::fs::read_dir("/proc/self/task").unwrap();
+            threads.flatten().any(|thread| {
+                std::fs::read_to_string(thread.path().join("comm"))
+                    .is_ok_and(|name| name.trim_end() == "eidnara-host-st")
+            })
+        };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !runs() {
+            assert!(std::time::Instant::now() < deadline, "no writer thread");
+            std::thread::sleep(std::time::Duration::from_millis(5));
         }
     }
 }

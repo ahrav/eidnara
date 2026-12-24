@@ -15,6 +15,7 @@ use host_runtime::{
     TargetKind,
 };
 use portable_contract::Refusal;
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::GatewayConfig;
@@ -45,8 +46,38 @@ pub enum Unreachable {
     /// Every other failure: no daemon answered at the connection file, the connect failed with another code, known
     /// or not, or the daemon did not open the route, which the internal client retries itself and whose last error
     /// does not show whether the cause passes by itself. No attempt follows.
-    Down,
+    Down(Cause),
 }
+
+/// Why an attempt ended [`Unreachable::Down`], as the gateway's log names it behind `daemon_unreachable`: the step that
+/// failed. Each but the last two is the internal client's code of that name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cause {
+    /// No publication of this data root's daemon was read: none stands, it does not decode, or the one there names
+    /// another data root's socket, which the log does not tell apart.
+    DiscoveryFailed,
+    /// The publication was replaced while it was read.
+    DiscoveryReplaced,
+    /// The publication, or a directory above it, has a type, an owner, a mode or a link count that discovery refuses.
+    DiscoveryInsecure,
+    /// The connect to the published setup socket failed, as it does behind a killed daemon.
+    DialFailed,
+    /// The connect ran past the internal client's limit, at whatever step, as it does beside a halted daemon.
+    HandshakeTimeout,
+    /// What answered at the socket did not pass the authentication.
+    AuthenticationFailed,
+    /// The connection was retired while it was set up.
+    ConnectionRetired,
+    /// The connect failed with a code the gateway does not know.
+    ConnectFailed,
+    /// The connect succeeded, and no usable route stood behind it.
+    RouteNotOpened,
+}
+
+/// Why a route's open answered no route: Bind's refusal, and with `daemon_unreachable` the cause of the attempt
+/// that ended it.
+pub(crate) type NotOpened = (Refusal, Option<Cause>);
 
 /// The time from the first connect of a route's open within which a further connect may start after one that
 /// failed with [`Unreachable::Busy`], attempts and pauses both counted. An attempt that starts inside it runs to its
@@ -70,13 +101,21 @@ pub(crate) fn own_publication(connection_file: &Path) -> impl Fn(&ConnectionInfo
     move |publication| own.as_deref().ok() == Some(Path::new(&publication.setup_socket))
 }
 
-/// The failure of a connect whose internal client answered `code`.
+/// The failure of a connect whose internal client answered `code`. A publication the gateway rejects as another
+/// data root's reads as an absent one, so the log does not tell that another root's daemon was published there.
 fn connect_failed(code: &str) -> Unreachable {
-    if code == "setup_failed" {
-        Unreachable::Busy
-    } else {
-        Unreachable::Down
-    }
+    let cause = match code {
+        "setup_failed" => return Unreachable::Busy,
+        "discovery_failed" | "discovery_rejected" => Cause::DiscoveryFailed,
+        "discovery_replaced" => Cause::DiscoveryReplaced,
+        "discovery_insecure" => Cause::DiscoveryInsecure,
+        "dial_failed" => Cause::DialFailed,
+        "handshake_timeout" => Cause::HandshakeTimeout,
+        "authentication_failed" => Cause::AuthenticationFailed,
+        "connection_retired" => Cause::ConnectionRetired,
+        _ => Cause::ConnectFailed,
+    };
+    Unreachable::Down(cause)
 }
 
 /// A call that gave no page or chain answer. The variant says what became of the connection, which is what Find
@@ -327,7 +366,7 @@ pub(crate) async fn open<D: Daemon>(
     daemon: &D,
     config: &GatewayConfig,
     identity: &Identity<'_>,
-) -> Result<(D::Route, PathBuf), Refusal> {
+) -> Result<(D::Route, PathBuf), NotOpened> {
     open_with(config, identity, async |root: &Path, session: &str| {
         daemon.open(root, session).await
     })
@@ -341,32 +380,34 @@ pub(crate) async fn open_with<R>(
     config: &GatewayConfig,
     identity: &Identity<'_>,
     open_route: impl AsyncFnOnce(&Path, &str) -> Result<R, Unreachable> + Clone,
-) -> Result<(R, PathBuf), Refusal> {
+) -> Result<(R, PathBuf), NotOpened> {
     let derive = || {
         identity.check_reserved(config)?;
         identity.project_root(config)
     };
-    let project_root = derive()?;
+    let project_root = derive().map_err(|refusal| (refusal, None))?;
     let session = identity.session();
     let started = tokio::time::Instant::now();
     let route = loop {
         match open_route.clone()(&project_root, &session).await {
             Ok(route) => break route,
-            Err(Unreachable::Down) => return Err(Refusal::DaemonUnreachable),
+            Err(Unreachable::Down(cause)) => {
+                return Err((Refusal::DaemonUnreachable, Some(cause)));
+            }
             Err(Unreachable::Busy) => {
                 let paused = tokio::time::Instant::now() + PAUSE;
                 tokio::time::sleep_until(paused.min(started + BUSY_WINDOW)).await;
             }
         }
         if started.elapsed() >= BUSY_WINDOW {
-            return Err(Refusal::DaemonBusy);
+            return Err((Refusal::DaemonBusy, None));
         }
     };
     config.between_resolutions();
     match derive() {
         Ok(root) if root.as_os_str() == project_root.as_os_str() => Ok((route, project_root)),
-        Ok(_moved) => Err(Refusal::DirectoryUnresolved),
-        Err(refusal) => Err(refusal),
+        Ok(_moved) => Err((Refusal::DirectoryUnresolved, None)),
+        Err(refusal) => Err((refusal, None)),
     }
 }
 
@@ -401,7 +442,7 @@ impl Route {
             }),
             Err(_) => {
                 let _ = client.close().await;
-                Err(Unreachable::Down)
+                Err(Unreachable::Down(Cause::RouteNotOpened))
             }
         }
     }
@@ -473,30 +514,36 @@ mod tests {
     use tokio::time::Instant;
 
     use super::{
-        BUSY_WINDOW, CallFailed, ConnectionInfo, Daemon, Failure, PAUSE, Rows, SendOutcome,
-        Unreachable, connect_failed, failure_of, open, own_publication,
+        BUSY_WINDOW, CallFailed, Cause, ConnectionInfo, Daemon, Failure, NotOpened, PAUSE, Rows,
+        SendOutcome, Unreachable, Value, connect_failed, failure_of, open, own_publication,
     };
     use crate::GatewayConfig;
     use crate::identity::Identity;
 
     /// Each code the internal client's connect answers, and one it does not define: only `setup_failed`, which the
-    /// client makes behind the daemon's authentication, is a daemon that gave no connection.
+    /// client makes behind the daemon's authentication, is a daemon that gave no connection. Every other failure keeps
+    /// the code as its cause, a rejected publication as an absent one and an undefined code as `connect_failed`.
     #[test]
     fn a_connect_is_busy_only_where_the_client_answers_setup_failed() {
+        // A cause is compared by its word in the log.
+        let read = |code| match connect_failed(code) {
+            Unreachable::Busy => None,
+            Unreachable::Down(cause) => Some(serde_json::to_value(cause).unwrap()),
+        };
         let cases = [
-            ("setup_failed", Unreachable::Busy),
-            ("handshake_timeout", Unreachable::Down),
-            ("discovery_failed", Unreachable::Down),
-            ("discovery_replaced", Unreachable::Down),
-            ("discovery_insecure", Unreachable::Down),
-            ("discovery_rejected", Unreachable::Down),
-            ("dial_failed", Unreachable::Down),
-            ("authentication_failed", Unreachable::Down),
-            ("connection_retired", Unreachable::Down),
-            ("a_code_the_client_does_not_define", Unreachable::Down),
+            ("setup_failed", None),
+            ("handshake_timeout", Some("handshake_timeout")),
+            ("discovery_failed", Some("discovery_failed")),
+            ("discovery_replaced", Some("discovery_replaced")),
+            ("discovery_insecure", Some("discovery_insecure")),
+            ("discovery_rejected", Some("discovery_failed")),
+            ("dial_failed", Some("dial_failed")),
+            ("authentication_failed", Some("authentication_failed")),
+            ("connection_retired", Some("connection_retired")),
+            ("a_code_the_client_does_not_define", Some("connect_failed")),
         ];
         for (code, failure) in cases {
-            assert_eq!(connect_failed(code), failure, "{code}");
+            assert_eq!(read(code), failure.map(Value::from), "{code}");
         }
     }
 
@@ -629,7 +676,7 @@ mod tests {
         }
 
         /// Bind's route open for an unmapped workspace, and the attempts it made.
-        async fn open_unmapped(&self) -> (Result<(), Refusal>, usize) {
+        async fn open_unmapped(&self) -> (Result<(), NotOpened>, usize) {
             let request = BindRequest {
                 request_id: "b-1".to_owned(),
                 versions: vec![1],
@@ -649,7 +696,7 @@ mod tests {
 
         /// `schedule` returns the open result, millisecond offsets from the first attempt's start, and elapsed
         /// milliseconds for `open_unmapped`.
-        async fn schedule(&self) -> (Result<(), Refusal>, Vec<u128>, u128) {
+        async fn schedule(&self) -> (Result<(), NotOpened>, Vec<u128>, u128) {
             let started = Instant::now();
             let (opened, _) = self.open_unmapped().await;
             let answered = started.elapsed().as_millis();
@@ -686,14 +733,16 @@ mod tests {
     async fn bind_tries_a_busy_connect_again_inside_the_window_alone() {
         use Unreachable::{Busy, Down};
         let ms = Duration::from_millis;
-        let (busy, unreachable) = (Err(Refusal::DaemonBusy), Err(Refusal::DaemonUnreachable));
+        let busy = Err((Refusal::DaemonBusy, None));
+        let unreachable = |cause| Err((Refusal::DaemonUnreachable, Some(cause)));
+        let dial = Cause::DialFailed;
         let always_busy = (0..12).map(|attempt| attempt * 5).collect::<Vec<_>>();
         // `starts` and `answered` measure milliseconds from the first attempt.
         #[rustfmt::skip]
         let cases = [
             (Refusing::new([Busy, Busy]), Ok(()), vec![0, 5, 10], 10),
-            (Refusing::new([Busy, Down, Busy]), unreachable, vec![0, 5], 5),
-            (Refusing::new([Down]), unreachable, vec![0], 0),
+            (Refusing::new([Busy, Down(dial), Busy]), unreachable(dial), vec![0, 5], 5),
+            (Refusing::new([Down(Cause::RouteNotOpened)]), unreachable(Cause::RouteNotOpened), vec![0], 0),
             (Refusing::new([Busy; 1000]), busy, always_busy, 60),
             (Refusing::timed([(ms(25), Err(Busy)); 10]), busy, vec![0, 30], 60),
             (Refusing::timed([(ms(27), Err(Busy)), (ms(25), Err(Busy))]), busy, vec![0, 32], 60),
@@ -701,7 +750,7 @@ mod tests {
             (Refusing::timed([(ms(54), Err(Busy))]), Ok(()), vec![0, 59], 59),
             (Refusing::timed([(ms(55), Err(Busy))]), busy, vec![0], 60),
             (Refusing::timed([(ms(0), Err(Busy)), (ms(80), Ok(()))]), Ok(()), vec![0, 5], 85),
-            (Refusing::timed([(ms(0), Err(Busy)), (ms(80), Err(Down))]), unreachable, vec![0, 5], 85),
+            (Refusing::timed([(ms(0), Err(Busy)), (ms(80), Err(Down(dial)))]), unreachable(dial), vec![0, 5], 85),
         ];
         for (daemon, outcome, starts, answered) in cases {
             assert_eq!(daemon.schedule().await, (outcome, starts, answered));

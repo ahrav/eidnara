@@ -432,7 +432,7 @@ export function hasAnthropicModel(models: readonly (string | null)[]): boolean {
  * first-time branch.
  */
 /**
- * Shared Eidnara config can come from Pi or OMP; only OpenCode config establishes an OpenCode setup.
+ * Shared Eidnara config can come from Pi; only OpenCode config establishes an OpenCode setup.
  * Every layer the host loads counts (user, `OPENCODE_CONFIG`, project files, inline
  * `OPENCODE_CONFIG_CONTENT`), because `detectConflicts` reads DCP and OMO entries from all of them.
  */

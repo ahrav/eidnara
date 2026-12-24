@@ -576,11 +576,14 @@ section on what no answer reveals names among its exceptions.
 
 A key names one record of one source. It is an opaque string of 1 to 512 bytes, and it survives corrections: a
 record keeps its key while its content is corrected. A revision is an integer from 0 to 2^53-1 that covers the
-record's content and lineage. Revisions are compared for equality alone; their order and their values mean
-nothing to a client.
+record's content, source kind and lineage. Revisions are compared for equality alone; their order and their
+values mean nothing to a client.
 
 Both are plain values. They hold no position in a store, and a key and revision pair outlives a restart of the
-host, the gateway and the daemon within one store. A store restored from a backup is outside version 1.
+host, the gateway and the daemon within one store. Within one store, a key and a revision of one source name one
+content, source kind and lineage: any two Reads that answer `content` under the pair answer equal `content`,
+`source_kind` and `lineage`. The label is no part of this: it is current as of each answer. A store restored from a
+backup is outside version 1.
 
 A provider may bound the number of corrections it follows for one record; past its bound Find leaves the record
 out, with no record from below the limit in its place, and its source reports `partial` with `read_interrupted`,
@@ -682,6 +685,11 @@ A client keeps these rules whatever the provider does:
   the old process.
 - It may end its gateway by closing the gateway's input, behind which the gateway finishes a line it had taken
   and exits; a gateway whose later answer's write fails ends there.
+- It answers no Read from content it holds: a Read of a pair whose content it holds is sent as any other Read is.
+  Content it holds from a Read of the binding may stand, for that binding's life alone, beside a later Find's
+  result that names the same source, key and revision, with that result's own label: it says what the pair names
+  and not that the pair is still current, so it is no `content` answer of a Read and no confirmation where the
+  caller's action for a word asks for a Read.
 
 ## Evolution
 

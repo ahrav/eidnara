@@ -479,6 +479,26 @@ describe("HostClient", () => {
         expect(await managed).toEqual({ ok: true });
     });
 
+    test("a rejected bind ends the open at once, direct and managed, with no second route.open", async () => {
+        const { client, daemon } = await connected({ sleep: async () => {} });
+        const rejected = { code: "bind_rejected", message: "did not load in time" };
+        const opens = [
+            () => client.routeOpen(MANAGED_TARGET, IDENTITY),
+            () => client.call("mod", "ping"),
+        ];
+
+        for (const opening of opens) {
+            const failed = rejection(opening());
+            const open = await daemon.nextRequest();
+            expect(open.json.op).toBe("route.open");
+            daemon.fail(open.header, rejected);
+            const failure = await failed;
+            expect(failure.kind).toBe("terminal");
+            expect(failure.code).toBe("bind_rejected");
+            expect(daemon.drain()).toBeNull();
+        }
+    });
+
     test("a route.open success without a nameable handle retires the generation", async () => {
         const { client, daemon } = await connected();
 

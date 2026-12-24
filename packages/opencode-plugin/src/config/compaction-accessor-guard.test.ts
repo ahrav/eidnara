@@ -20,10 +20,6 @@ const ALLOWED_READERS = new Set<string>([
     // `project-security.ts` only names `compaction.enabled` in a warning while deleting a raw project-tier key.
     "packages/opencode-plugin/src/config/project-security.ts",
     "packages/opencode-plugin/src/config/fold-authority.ts",
-    // OMP's own setting key appears only as an external CLI string literal;
-    // `omp-helpers.ts` and `doctor-omp.ts` never read Eidnara's parsed compaction config.
-    "packages/cli/src/lib/omp-helpers.ts",
-    "packages/cli/src/commands/doctor-omp.ts",
 ]);
 
 function sourceFiles(directory: string): string[] {
