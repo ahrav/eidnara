@@ -12,13 +12,6 @@ use std::process::{Command, Stdio};
 // ModelExecution verifies process identity through `/proc` before initializing.
 // ModelExecution cannot initialize outside environments that provide `/proc`, so spawned daemons cannot publish there.
 //
-// Lifecycle path walks open every component with `O_NOFOLLOW`.
-// Each isolated data root lives under the per-user temporary directory.
-// On macOS, the per-user temporary directory resolves through `/var`.
-// Because `/var` is a symlink to `private/var`, `O_NOFOLLOW` rejects the root itself.
-// Every lifecycle command reports the root-symlink refusal as `unavailable`/`data_dir_insecure`.
-// The root-symlink refusal overrides the state described by the root contents.
-//
 // Linux-gated tests require a published daemon or an observed lifecycle state; argument-parsing and version-metadata tests resolve no data root and remain portable.
 // Tests that start or restart a daemon are gated to the release contract's supported target (`linux-x64-gnu`, mirroring `build_target`); on any other Linux host `start` reports `unsupported_platform` before touching the root, which `start_on_an_unsupported_target_reports_unsupported_platform_without_effects` checks.
 #[cfg(target_os = "linux")]
@@ -43,9 +36,9 @@ const BUDGET: Duration = Duration::from_secs(30);
 /// Pinned digests of the committed release files, restated from `release_contract_tests` so the
 /// binary's metadata output is checked against an independent literal instead of the same embedded string.
 const RELEASE_CONTRACT_SHA256: &str =
-    "914e28de84236fe963a0ba58f72a272f7e89426d5a48b747e6f9d044f899dd85";
+    "e9c029ebd205f7ab923cac1a088cee1c7bed58ce7cb2581b572ad4a3de846761";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "4825a53ed1be87a61af9b825ed864a35f1bd723b85678dfc1bb9d0ef56f0bbc3";
+    "af6caac3739d95345094ed7a5a8929c7dfe09401878c23680aa301a2b2436ab0";
 
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::Digest as _;
@@ -2072,13 +2065,60 @@ fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_d
     assert_eq!(made, 0, "a refused launch wrote in its working directory");
 }
 
+/// A home directory behind a link has one daemon by either spelling, with its files in the directory that the link
+/// leads to.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_home_directory_behind_a_link_starts_and_reaches_the_daemon_of_the_directory_behind_it() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload = payload.to_str().expect("payload path");
+    let disk = root.path().join("disk");
+    let home = root.path().join("home");
+    std::fs::create_dir(&disk).expect("a directory");
+    std::os::unix::fs::symlink("disk", &home).expect("a link to it");
+    let mut janitor = DaemonJanitor {
+        root: disk.join(".local/share"),
+        active: true,
+    };
+    let launch = |home: &Path, args: &[&str]| -> Value {
+        let out = Command::new(BIN)
+            .args(args)
+            .env_clear()
+            .env("HOME", home)
+            .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", PHASE_CAP_MS)
+            .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1")
+            .stdin(Stdio::null())
+            .output()
+            .expect("eidnara-host runs");
+        serde_json::from_slice(&out.stdout).unwrap_or_else(|_| panic!("no result line: {out:?}"))
+    };
+
+    let start = ["start", "--payload-dir", payload];
+    assert_result(&launch(&home, &start), "start", true, "running", "started");
+    let incumbent = daemon_id(&janitor.root);
+    for spelled in [&home, &disk] {
+        let status = launch(spelled, &["status"]);
+        assert_result(&status, "status", true, "running", "healthy");
+        let again = launch(spelled, &start);
+        assert_result(&again, "start", true, "running", "already_running");
+    }
+    assert_eq!(daemon_id(&janitor.root), incumbent, "a second daemon");
+    let stopped = launch(&home, &["stop"]);
+    assert_result(&stopped, "stop", true, "stopped", "stopped");
+    janitor.active = false;
+    assert!(home.is_symlink(), "the link was replaced");
+}
+
 /// The closed words cannot say which directory a root was refused for, so standard error must.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_refused_data_root_is_named_on_stderr_beside_its_closed_words() {
     let root = tempfile::tempdir().expect("root");
     let link = root.path().join("link");
-    std::os::unix::fs::symlink(root.path(), &link).expect("a link to the root");
+    std::os::unix::fs::symlink(&link, &link).expect("a link that leads nowhere");
 
     let out = run(&link, &["status"]);
     assert_eq!(out.code, 1);
@@ -2550,8 +2590,8 @@ fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_o
 
 /// The seeding mode refuses a data root that the rule of owner, mode and link refuses, and names the directory: a
 /// root with a group's write bit, with and without the seeding marker in its managed directory, and a link to a
-/// marked root. A seeding mode that takes no look at the root says of the first that the marker is absent and of the
-/// other two that the publication is foreign. Nothing is written under any of them.
+/// marked root in a directory with that bit. A seeding mode that takes no look at the root says of the first that the
+/// marker is absent and of the other two that the publication is foreign. Nothing is written under any of them.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn the_seeding_mode_refuses_an_insecure_data_root_and_names_it() {
@@ -2571,15 +2611,18 @@ fn the_seeding_mode_refuses_an_insecure_data_root_and_names_it() {
     widen(&marked);
     let target = root.path().join("target");
     mark(&target);
-    let link = root.path().join("link");
+    let shared = root.path().join("shared");
+    std::fs::create_dir(&shared).expect("directory");
+    let link = shared.join("link");
     std::os::unix::fs::symlink(&target, &link).expect("link");
+    widen(&shared);
 
     let statement = support::gateway_process::put("ws-insecure", "name", "summary");
-    for data in [&unmarked, &marked, &link] {
+    for (data, insecure) in [(&unmarked, &unmarked), (&marked, &marked), (&link, &shared)] {
         let refused = run(data, &["gateway", "--seed", &statement]);
         assert_eq!(refused.code, 1, "{}", data.display());
         assert_eq!(refused.stdout, "", "{}", data.display());
-        let named = format!(" at {}: ", data.display());
+        let named = format!(" at {}: ", insecure.display());
         assert!(
             refused
                 .stderr

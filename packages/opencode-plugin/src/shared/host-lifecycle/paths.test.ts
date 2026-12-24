@@ -1,9 +1,21 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+    lstatSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    realpathSync,
+    rmdirSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import { getTestBackstopDataRoot } from "../data-path";
+import { classifyPreNativeRoots } from "./contract";
 import {
     FAILING_REASONS,
     type FailingReason,
@@ -16,6 +28,7 @@ import {
     connectionFilePath,
     coordinationDirPath,
     defaultConnectionFilePath,
+    followLinks,
     managedSubtreePath,
     parseMounts,
     redactLifecyclePath,
@@ -65,7 +78,8 @@ describe("data-root resolution (U3 scenario 1)", () => {
             // `getTestBackstopDataRoot()` returns the storage resolver's backstop root.
             // The lifecycle and storage resolvers use the same backstop root when neither resolver is isolated.
             // `getEidnaraStorageDir()` cannot verify the shared backstop because it honors ambient isolation.
-            expect(backstopped.root).toBe(getTestBackstopDataRoot());
+            // The temporary directory can lie behind a link, which the lifecycle resolver follows.
+            expect(backstopped.root).toBe(followLinks(getTestBackstopDataRoot()));
         }
         expect(resolveLifecycleDataRoot({ NODE_ENV: "test", XDG_DATA_HOME: "/xdg-root" })).toEqual({
             ok: true,
@@ -93,6 +107,121 @@ describe("data-root resolution (U3 scenario 1)", () => {
                 EIDNARA_TEST_DATA_DIR: "/isolated",
             }),
         ).toEqual({ ok: true, root: "/xdg-root" });
+    });
+});
+
+describe("a data root with a link on the way to it", () => {
+    /** Runs `body` in an empty directory by its real path, so that each link below it is one that a test made. */
+    function inEmptyDirectory(body: (at: string) => void): void {
+        const at = realpathSync(mkdtempSync(path.join(os.tmpdir(), "eidnara-data-root-links-")));
+        try {
+            body(at);
+        } finally {
+            rmSync(at, { recursive: true, force: true });
+        }
+    }
+
+    const table: {
+        cases: { name: string; tree: Record<string, string>; root: string; found: string }[];
+    } = JSON.parse(
+        readFileSync(
+            path.join(import.meta.dir, "../../../../../release/data-root-links.json"),
+            "utf8",
+        ),
+    );
+    for (const { name, tree, root, found } of table.cases) {
+        test(`is where the host finds it: ${name}`, () => {
+            inEmptyDirectory((at) => {
+                for (const [entry, what] of Object.entries(tree)) {
+                    if (entry.endsWith("/")) {
+                        mkdirSync(path.join(at, entry));
+                        // Bun's `chmodSync` masks the sticky bit.
+                        execFileSync("chmod", [what, path.join(at, entry)]);
+                    } else if (what === "") {
+                        writeFileSync(path.join(at, entry), "");
+                    } else {
+                        symlinkSync(what.replace("@", at), path.join(at, entry));
+                    }
+                }
+                expect(resolveLifecycleDataRoot({ XDG_DATA_HOME: `${at}/${root}` })).toEqual({
+                    ok: true,
+                    root: `${at}/${found}`,
+                });
+            });
+        });
+    }
+
+    test("has its files behind the link, where the lifecycle takes the root", () => {
+        inEmptyDirectory((at) => {
+            mkdirSync(path.join(at, "disk"), { mode: 0o700 });
+            symlinkSync("disk", path.join(at, "home"));
+            const env = { HOME: path.join(at, "home") };
+            const root = path.join(at, "disk", ".local", "share");
+            expect(resolveLifecycleDataRoot(env)).toEqual({ ok: true, root });
+            expect(defaultConnectionFilePath("/fallback", env)).toBe(connectionFilePath(root));
+            expect(classifyPreNativeRoots(root)).toEqual({ kind: "absent" });
+        });
+    });
+
+    test("stays where it was found while the process runs, whoever turns the link", () => {
+        inEmptyDirectory((at) => {
+            const home = path.join(at, "home");
+            symlinkSync("one", home);
+            const env = { XDG_DATA_HOME: home };
+            const first = { ok: true, root: path.join(at, "one") } as const;
+            expect(resolveLifecycleDataRoot(env)).toEqual(first);
+            rmSync(home);
+            symlinkSync("two", home);
+            expect(resolveLifecycleDataRoot(env)).toEqual(first);
+            expect(followLinks(home)).toBe(path.join(at, "two"));
+        });
+    });
+
+    test("stays the directory it was where a link takes its place while the process runs", () => {
+        inEmptyDirectory((at) => {
+            const home = path.join(at, "home");
+            mkdirSync(home);
+            const env = { XDG_DATA_HOME: home };
+            expect(resolveLifecycleDataRoot(env)).toEqual({ ok: true, root: home });
+            rmdirSync(home);
+            symlinkSync("disk", home);
+            expect(resolveLifecycleDataRoot(env)).toEqual({ ok: true, root: home });
+            expect(followLinks(home)).toBe(path.join(at, "disk"));
+        });
+    });
+
+    test("has at most as many links as Linux follows", () => {
+        inEmptyDirectory((at) => {
+            mkdirSync(path.join(at, "0"));
+            for (let link = 1; link <= 41; link++) {
+                symlinkSync(`${link - 1}`, path.join(at, `${link}`));
+            }
+            expect(followLinks(path.join(at, "40"))).toBe(path.join(at, "0"));
+            expect(followLinks(path.join(at, "41"))).toBe(path.join(at, "41"));
+        });
+    });
+
+    test("counts root's link for everybody and a third user's for nobody", () => {
+        inEmptyDirectory((at) => {
+            symlinkSync("disk", path.join(at, "home"));
+            const root = path.join(at, "home", "share");
+            const user = lstatSync(at).uid;
+            expect(followLinks(root, user)).toBe(path.join(at, "disk", "share"));
+            if (user !== 0) expect(followLinks(root, user + 1)).toBe(root);
+            // Where the system's programs have one directory, `/bin` is a link that root made.
+            const bin = lstatSync("/bin");
+            if (bin.isSymbolicLink() && bin.uid === 0) {
+                expect(followLinks("/bin/none", user + 1)).toBe("/usr/bin/none");
+            }
+        });
+    });
+
+    test("keeps its spelling where the link leads to a name that is not UTF-8", () => {
+        inEmptyDirectory((at) => {
+            const home = path.join(at, "home");
+            execFileSync("sh", ["-c", `ln -s "$(printf 'disk\\377')" "$1"`, "sh", home]);
+            expect(followLinks(path.join(home, "share"))).toBe(path.join(home, "share"));
+        });
     });
 });
 
@@ -467,6 +596,16 @@ describe("path redaction roots (R35)", () => {
         expect(roots).toEqual(["/xdg-root", "/home-root"]);
         expect(redactLifecyclePath("/xdg-root/eidnara/run", roots)).toBe("<data-root>/eidnara/run");
         expect(redactLifecyclePath("/elsewhere/file", roots)).toBe("/elsewhere/file");
+    });
+
+    test("sensitive roots hold a linked data root by either name, and each root once", () => {
+        const env = { XDG_DATA_HOME: "/link/share", HOME: "/link" };
+        expect(sensitiveRootsFor("/disk/share", env)).toEqual([
+            "/disk/share",
+            "/link/share",
+            "/link",
+        ]);
+        expect(sensitiveRootsFor("/link/share", env)).toEqual(["/link/share", "/link"]);
     });
 
     test("the root itself redacts to the bare placeholder", () => {

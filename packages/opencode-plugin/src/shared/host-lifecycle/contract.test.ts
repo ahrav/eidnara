@@ -195,6 +195,24 @@ describe("parseDaemonResult", () => {
         expect(legal.readiness?.local_embeddings?.reason).toBe("local_embeddings_unsupported");
     });
 
+    test("an idle embedding lane is healthy, and no other component is idle", () => {
+        const withReadiness = (readiness: Record<string, unknown>) =>
+            JSON.stringify(validResult({ readiness }));
+        const idle = { state: "idle", reason: "healthy" };
+        const parsed = parseDaemonResult(withReadiness({ local_embeddings: idle }));
+        expect(parsed.readiness?.local_embeddings?.state).toBe("idle");
+        expect(() =>
+            parseDaemonResult(
+                withReadiness({
+                    local_embeddings: { state: "idle", reason: "local_embeddings_starting" },
+                }),
+            ),
+        ).toThrow(/readiness\.local_embeddings/);
+        expect(() => parseDaemonResult(withReadiness({ storage: idle }))).toThrow(
+            /readiness\.storage\.state is outside its closed set/,
+        );
+    });
+
     test("kernel readiness admits its warn-class ready reasons and rejects contradictions", () => {
         const withKernel = (kernel: unknown) =>
             JSON.stringify(

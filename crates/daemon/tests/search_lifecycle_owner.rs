@@ -26,9 +26,12 @@ use daemon::search_replacement::selection::SearchReader;
 use daemon::search_replacement::selection::disable::DisableEvent;
 use daemon::search_replacement::selection::recovery::RecoveryProgress;
 use daemon::search_writer::QuarantineKind;
+use host_runtime::SecondaryComponent;
 use host_runtime::lifecycle::LifecycleTransactionLock;
 use host_runtime::local_embeddings::LaneInfo;
-use host_runtime::local_embeddings::{LocalEmbeddingsComponent, LocalEmbeddingsLimits};
+use host_runtime::local_embeddings::{
+    LocalEmbeddingsComponent, LocalEmbeddingsConfig, LocalEmbeddingsLimits, LocalEmbeddingsStatus,
+};
 use kernel::applicability::EvalBudget;
 use kernel::source_identity::OccurrenceClass;
 use kernel::{
@@ -1292,6 +1295,82 @@ fn a_slice_refused_on_the_lane_names_the_lane_in_status_and_pin_refusals() {
     assert_eq!(owner.admission_state(), Err("no_manifest"));
 }
 
+/// The bundle directory does not exist, so a load that began would leave the lane disabled and no longer idle. The runtime's one blocking thread is held, so a load that has begun stays at its start until the test lets it run.
+#[test]
+fn a_slice_asks_for_the_model_only_behind_both_admission_records() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    let _entered = runtime.enter();
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    runtime.spawn_blocking(move || held.recv());
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    let corpus = Corpus::open(home);
+    corpus.seed();
+    let lane = LocalEmbeddingsComponent::new(Some(LocalEmbeddingsConfig {
+        bundle_dir: home.join("no-bundle"),
+        bundle_manifest_sha256: None,
+        ort_library: home.join("no-runtime"),
+        ort_library_sha256: "ab".repeat(32),
+        limits: LocalEmbeddingsLimits::default(),
+    }));
+    runtime
+        .block_on(SecondaryComponent::initialize(&lane))
+        .unwrap();
+    let owner = SearchLifecycleOwner::for_home(home, Arc::clone(&corpus.kernel), lane.clone());
+    let stays_idle = |records: &str| {
+        let outcome = owner.run_slice(&slice_budget());
+        assert!(
+            matches!(
+                outcome,
+                SliceOutcome::Closed(SpecRefusal::Inputs(InputRefusal::Missing(_)))
+            ),
+            "{records}: {outcome:?}"
+        );
+        assert!(
+            matches!(lane.status(), LocalEmbeddingsStatus::Idle),
+            "{records}: {:?}",
+            lane.status()
+        );
+    };
+    stays_idle("no record");
+    records(home);
+    std::fs::remove_file(home.join(ADMISSION_DIR).join(EVIDENCE_RECORD)).unwrap();
+    stays_idle("the manifest alone");
+
+    records(home);
+    // An operator's request reads the same records, is refused as before, and is no need.
+    assert!(
+        owner
+            .request(&rebuild(home), now(), &slice_budget())
+            .is_err()
+    );
+    assert!(matches!(lane.status(), LocalEmbeddingsStatus::Idle));
+
+    let outcome = owner.run_slice(&slice_budget());
+    assert!(
+        matches!(
+            outcome,
+            SliceOutcome::Closed(SpecRefusal::LaneNotReady("starting"))
+        ),
+        "{outcome:?}"
+    );
+    assert!(matches!(lane.status(), LocalEmbeddingsStatus::Starting));
+    drop(release);
+    runtime.block_on(lane.load_for_test());
+    let outcome = owner.run_slice(&slice_budget());
+    assert!(
+        matches!(
+            outcome,
+            SliceOutcome::Closed(SpecRefusal::LaneNotReady("disabled"))
+        ),
+        "{outcome:?}"
+    );
+}
+
 #[test]
 fn a_kernel_tip_unread_after_preparation_is_named_in_status() {
     let root = tempfile::tempdir().unwrap();
@@ -1322,6 +1401,40 @@ fn a_kernel_tip_unread_after_preparation_is_named_in_status() {
     assert_eq!(owner.admission_state(), Err("kernel_unreadable"));
 }
 
+/// A slice holds the manager, and a prose request that meets it cannot tell whether a family is selected. It keeps its lane, since the pin behind it waits for the slice.
+#[test]
+fn a_held_manager_may_hold_a_family_and_a_free_one_without_a_family_does_not() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    let corpus = Corpus::open(home);
+    corpus.seed();
+    records(home);
+    let owner = owner(home, &corpus.kernel);
+    let (reached_tx, reached) = std::sync::mpsc::channel();
+    let (release, release_rx) = std::sync::mpsc::channel::<()>();
+    let release_rx = std::sync::Mutex::new(release_rx);
+    owner.tap_slice_events_for_test(move |event| {
+        if matches!(event, SliceEvent::Prepared { .. }) {
+            let _ = reached_tx.send(());
+            let _ = release_rx
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(10));
+        }
+    });
+    let (held, outcome) = std::thread::scope(|scope| {
+        let slice = scope.spawn(|| owner.run_slice(&slice_budget()));
+        let paused = reached.recv_timeout(Duration::from_secs(10));
+        let held = owner.may_hold_family();
+        drop(release);
+        paused.expect("the slice prepares");
+        (held, slice.join().unwrap())
+    });
+    assert!(matches!(outcome, SliceOutcome::Unregistered), "{outcome:?}");
+    assert!(held, "a slice had the manager");
+    assert!(!owner.may_hold_family(), "no family is selected");
+}
+
 #[test]
 fn status_reports_no_family_until_a_family_is_selected() {
     let root = tempfile::tempdir().unwrap();
@@ -1331,6 +1444,7 @@ fn status_reports_no_family_until_a_family_is_selected() {
     corpus.publish("kept", "kept text");
     records(home);
     let owner = owner(home, &corpus.kernel);
+    assert!(!owner.may_hold_family(), "no slice has run");
     assert!(matches!(
         owner.run_slice(&slice_budget()),
         SliceOutcome::Unregistered
@@ -1341,6 +1455,7 @@ fn status_reports_no_family_until_a_family_is_selected() {
         .expect("no family is selected");
     assert_eq!(owner.pin_refusal(&refused), "no_family");
     assert_eq!(owner.admission_state(), Err("no_family"));
+    assert!(!owner.may_hold_family());
 }
 
 #[test]
@@ -1364,6 +1479,7 @@ fn a_selected_family_that_refuses_its_pin_is_named_apart_from_no_family() {
         state => panic!("not Current: {state:?}"),
     };
     owner.pin(&slice_budget()).unwrap();
+    assert!(owner.may_hold_family());
 
     std::fs::remove_file(
         home.join("search-families")

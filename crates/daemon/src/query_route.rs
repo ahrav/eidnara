@@ -1003,7 +1003,9 @@ async fn embed_ready_query(
 ) -> Result<Vec<f32>, EmbedFailure> {
     let lane = match component.status() {
         LocalEmbeddingsStatus::Ready(lane) => lane,
-        LocalEmbeddingsStatus::Starting => return Err(EmbedFailure::Unavailable("starting")),
+        LocalEmbeddingsStatus::Idle | LocalEmbeddingsStatus::Starting => {
+            return Err(EmbedFailure::Unavailable("starting"));
+        }
         LocalEmbeddingsStatus::Disabled { .. } => {
             return Err(EmbedFailure::Unavailable("disabled"));
         }
@@ -2474,7 +2476,10 @@ impl HandlerCore {
         let names_object = intent
             .as_ref()
             .is_some_and(|intent| !object_ids(intent).is_empty());
-        let embedded = if embeds {
+        let embedded = if embeds && !lifecycle.may_hold_family() {
+            // Without a family the pin below refuses the request, and a vector would be computed for nothing. The word is answered only where a family is selected between this look and the pin.
+            Embedded::Unavailable("no_family")
+        } else if embeds {
             let embedder = self.query_embedder(&lifecycle);
             if shared.is_exhausted() {
                 let terminal = exhaustion(&shared);
@@ -2701,11 +2706,35 @@ mod tests {
             unsupported.embed("query", deadline).await,
             Err(EmbedFailure::Unavailable("disabled"))
         );
-        let starting = LocalEmbeddingsComponent::new(None);
-        assert!(matches!(
-            starting.embed("query", deadline).await,
-            Err(EmbedFailure::Unavailable("starting" | "disabled"))
-        ));
+        let unconfigured = LocalEmbeddingsComponent::new(None);
+        assert_eq!(
+            unconfigured.embed("query", deadline).await,
+            Err(EmbedFailure::Unavailable("disabled"))
+        );
+    }
+
+    /// A search reads an idle lane as one that still loads and begins no load. The bundle does not exist, so a load that began would leave the lane disabled and no longer idle, as the one at the end does.
+    #[tokio::test]
+    async fn a_search_leaves_an_idle_lane_idle() {
+        use host_runtime::SecondaryComponent;
+        use host_runtime::local_embeddings::{LocalEmbeddingsConfig, LocalEmbeddingsLimits};
+        let gone = std::path::PathBuf::from("/nonexistent/eidnara-no-bundle");
+        let idle = LocalEmbeddingsComponent::new(Some(LocalEmbeddingsConfig {
+            bundle_dir: gone.clone(),
+            bundle_manifest_sha256: None,
+            ort_library: gone,
+            ort_library_sha256: "ab".repeat(32),
+            limits: LocalEmbeddingsLimits::default(),
+        }));
+        idle.initialize().await.unwrap();
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(1);
+        assert_eq!(
+            idle.embed("query", deadline).await,
+            Err(EmbedFailure::Unavailable("starting"))
+        );
+        assert!(matches!(idle.status(), LocalEmbeddingsStatus::Idle));
+        idle.require();
+        assert!(!matches!(idle.status(), LocalEmbeddingsStatus::Idle));
     }
 
     #[test]

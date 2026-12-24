@@ -3,6 +3,7 @@
 //! Missing configuration, invalid bundles, incompatible ONNX Runtime, and failed certification disable only LocalEmbeddings.
 //! Artifact faults keep LocalEmbeddings's catalog identity published, make binds reject with `artifact_invalid`, and make internal health report degraded.
 //! Panics and invariant violations mark the lane failing; the composite reports that state as host health.
+//! A configured lane is idle until [`LocalEmbeddingsComponent::require`] or a bind asks for it; the first of them begins the one load.
 //!
 //! Jobs are process-local and ephemeral; route loss cancels only response delivery.
 //! Every started native inference call remains owned by the component's incarnation tracker until the component stops.
@@ -22,6 +23,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::TryAcquireError;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
+use tokio_util::task::task_tracker::TaskTrackerToken;
 
 use crate::composite::{CompositeComponent, SecondaryComponent};
 use crate::handler::{
@@ -224,12 +226,21 @@ impl ReadyLane {
 #[derive(Debug, Clone)]
 pub enum LocalEmbeddingsStatus {
     Ready(LaneInfo),
+    /// Configured, and nothing has asked for the lane, so its load has not begun.
+    Idle,
     Starting,
-    Disabled { reason: String },
-    Failing { reason: String },
+    Disabled {
+        reason: String,
+    },
+    Failing {
+        reason: String,
+    },
 }
 
 enum LaneState {
+    /// `initialize` has not seen the lane yet.
+    Uninitialized,
+    Idle,
     Starting,
     Disabled {
         reason: String,
@@ -244,7 +255,6 @@ enum LaneState {
 
 struct LocalEmbeddingsInner {
     config: Option<LocalEmbeddingsConfig>,
-    unsupported_reason: Option<&'static str>,
     limits: LocalEmbeddingsLimits,
     state: Mutex<LaneState>,
     jobs: JobTable,
@@ -269,6 +279,30 @@ impl LocalEmbeddingsInner {
     }
 }
 
+/// A load that has begun. It settles the lane when it is dropped, so a load that panics, or that its runtime never runs, leaves the lane failing and no lane starting for good.
+struct BegunLoad {
+    inner: Arc<LocalEmbeddingsInner>,
+    answer: Option<Result<ReadyLane, InferenceError>>,
+    /// Released behind the write of the state, which shutdown waits for.
+    _tracked: TaskTrackerToken,
+}
+
+impl Drop for BegunLoad {
+    fn drop(&mut self) {
+        let answer = self.answer.take().unwrap_or_else(|| {
+            let reason = "the lane's load ended abnormally".to_owned();
+            Err(InferenceError::Invariant(reason))
+        });
+        *self.inner.lock_state() = lane_state_after_load(answer);
+    }
+}
+
+type LoadSlot = Mutex<Option<BegunLoad>>;
+
+fn take_load(slot: &LoadSlot) -> Option<BegunLoad> {
+    slot.lock().unwrap_or_else(PoisonError::into_inner).take()
+}
+
 /// Clones share one lane: a shutdown or disablement through any clone is observed by all of them.
 #[derive(Clone)]
 pub struct LocalEmbeddingsComponent {
@@ -288,15 +322,12 @@ impl LocalEmbeddingsComponent {
         Self {
             inner: Arc::new(LocalEmbeddingsInner {
                 config,
-                unsupported_reason: None,
                 jobs: JobTable::new(limits.clone()),
                 local_inputs: crate::wire::ByteBudget::new(constructor_local_input_capacity(
                     &limits,
                 )),
                 limits,
-                state: Mutex::new(LaneState::Disabled {
-                    reason: "not initialized".to_owned(),
-                }),
+                state: Mutex::new(LaneState::Uninitialized),
                 scheduler: scheduler::Scheduler::new(max_waiting_queries),
                 query_admission: Arc::new(tokio::sync::Semaphore::new(query_admission_permits)),
                 tracker: TaskTracker::new(),
@@ -312,7 +343,6 @@ impl LocalEmbeddingsComponent {
         Self {
             inner: Arc::new(LocalEmbeddingsInner {
                 config: None,
-                unsupported_reason: Some(reason),
                 jobs: JobTable::new(limits.clone()),
                 local_inputs: crate::wire::ByteBudget::new(constructor_local_input_capacity(
                     &limits,
@@ -355,7 +385,6 @@ impl LocalEmbeddingsComponent {
         Ok(Self {
             inner: Arc::new(LocalEmbeddingsInner {
                 config: None,
-                unsupported_reason: None,
                 jobs: JobTable::new(limits.clone()),
                 local_inputs: crate::wire::ByteBudget::new(local_input_bytes),
                 limits,
@@ -397,6 +426,10 @@ impl LocalEmbeddingsComponent {
     pub fn status(&self) -> LocalEmbeddingsStatus {
         match &*self.inner.lock_state() {
             LaneState::Ready(lane) => LocalEmbeddingsStatus::Ready(lane.lane.clone()),
+            LaneState::Uninitialized => LocalEmbeddingsStatus::Disabled {
+                reason: NOT_INITIALIZED.to_owned(),
+            },
+            LaneState::Idle => LocalEmbeddingsStatus::Idle,
             LaneState::Starting => LocalEmbeddingsStatus::Starting,
             LaneState::Disabled { reason } => LocalEmbeddingsStatus::Disabled {
                 reason: reason.clone(),
@@ -407,6 +440,59 @@ impl LocalEmbeddingsComponent {
             LaneState::ShutDown => LocalEmbeddingsStatus::Disabled {
                 reason: SHUT_DOWN_REASON.to_owned(),
             },
+        }
+    }
+
+    /// Begins the load of an idle lane and returns at once; a lane in any other state stays as it is. The load runs on the Tokio runtime of the calling thread. It is tracked, so shutdown joins it. An idle lane exists only behind `initialize`.
+    pub fn require(&self) {
+        if let Some(config) = self.inner.config.clone() {
+            self.begin_load(move || load_lane(&config));
+        }
+    }
+
+    fn begin_load(
+        &self,
+        load: impl FnOnce() -> Result<ReadyLane, InferenceError> + Send + 'static,
+    ) {
+        // Taken ahead of the look at `closing`: a shutdown that begins behind that look finds the load among those it joins, and writes its own state last.
+        let tracked = self.inner.tracker.token();
+        {
+            let mut state = self.inner.lock_state();
+            if !matches!(&*state, LaneState::Idle) || self.inner.closing.is_cancelled() {
+                return;
+            }
+            *state = LaneState::Starting;
+        }
+        let slot: Arc<LoadSlot> = Arc::new(Mutex::new(Some(BegunLoad {
+            inner: Arc::clone(&self.inner),
+            answer: None,
+            _tracked: tracked,
+        })));
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let job_slot = Arc::clone(&slot);
+        let job = move || {
+            let begun = take_load(&job_slot);
+            if let Some(mut begun) = begun {
+                begun.answer = Some(load());
+            }
+        };
+        // Where no thread can start for the job, Tokio panics and keeps the job in its queue. The load is taken out of it, so that the lane settles here and a later thread finds nothing to run.
+        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            drop(runtime.spawn_blocking(job));
+        })) {
+            crate::composite::discard_payload(payload);
+            drop(take_load(&slot));
+        }
+    }
+
+    /// Asks for the lane and waits until its load has settled.
+    #[cfg(any(test, feature = "test-support"))]
+    pub async fn load_for_test(&self) {
+        self.require();
+        while matches!(self.status(), LocalEmbeddingsStatus::Starting) {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
     }
 
@@ -681,11 +767,13 @@ impl LocalEmbeddingsComponent {
     fn ready_or_unavailable(&self) -> Result<Arc<ReadyLane>, DenseUnavailable> {
         let state = match &*self.inner.lock_state() {
             LaneState::Ready(lane) => return Ok(Arc::clone(lane)),
-            LaneState::Starting => LaneUnavailableState::Starting,
+            LaneState::Idle | LaneState::Starting => LaneUnavailableState::Starting,
             LaneState::Disabled { reason } if is_unsupported_reason(reason) => {
                 LaneUnavailableState::Unsupported
             }
-            LaneState::Disabled { .. } | LaneState::ShutDown => LaneUnavailableState::Disabled,
+            LaneState::Uninitialized | LaneState::Disabled { .. } | LaneState::ShutDown => {
+                LaneUnavailableState::Disabled
+            }
             LaneState::Failing { .. } => LaneUnavailableState::Failing,
         };
         Err(DenseUnavailable::LaneUnavailable { state })
@@ -694,7 +782,7 @@ impl LocalEmbeddingsComponent {
     /// `embed_blocking` shares the lane's single `cpu` permit with routed queries and batch workers, so at most one native call runs at a time.
     /// A lane whose permit is held or closed reports `Artifact` without waiting, because a synchronous caller cannot park on the async semaphore.
     /// `Invariant` errors mark the lane failing before returning, so later callers cannot obtain vectors from a suspect backend.
-    /// The lane is read under one lock acquisition so a concurrent `activate` cannot change the state between the readiness check and the reason lookup.
+    /// The lane is read under one lock acquisition so a load that settles meanwhile cannot change the state between the readiness check and the reason lookup.
     #[cfg(any(test, feature = "test-support"))]
     pub fn embed_blocking(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>, InferenceError> {
         // The synchronous path admits only what a routed batch could: the same item count, per-text, and aggregate byte bounds the lane was validated and certified against.
@@ -727,7 +815,10 @@ impl LocalEmbeddingsComponent {
             let state = self.inner.lock_state();
             match &*state {
                 LaneState::Ready(lane) => Arc::clone(lane),
-                LaneState::Starting => {
+                LaneState::Uninitialized => {
+                    return Err(InferenceError::Artifact(NOT_INITIALIZED.to_owned()));
+                }
+                LaneState::Idle | LaneState::Starting => {
                     return Err(InferenceError::Artifact(STARTING_REASON.to_owned()));
                 }
                 LaneState::Disabled { reason } | LaneState::Failing { reason } => {
@@ -869,13 +960,14 @@ fn declared_local_input_capacity(limits: &LocalEmbeddingsLimits) -> u64 {
 fn lane_failure_reason(inner: &LocalEmbeddingsInner) -> Option<String> {
     match &*inner.lock_state() {
         LaneState::Ready(_) => None,
-        LaneState::Starting => Some(STARTING_REASON.to_owned()),
+        LaneState::Uninitialized => Some(NOT_INITIALIZED.to_owned()),
+        LaneState::Idle | LaneState::Starting => Some(STARTING_REASON.to_owned()),
         LaneState::Disabled { reason } | LaneState::Failing { reason } => Some(reason.clone()),
         LaneState::ShutDown => Some(SHUT_DOWN_REASON.to_owned()),
     }
 }
 
-/// `STARTING_REASON` provides a fixed reason until activation settles the lane.
+/// `STARTING_REASON` provides a fixed reason until the load settles the lane.
 const STARTING_REASON: &str = "the local_embeddings lane is still starting";
 
 /// `BUSY_REASON` reports a `cpu` permit that a synchronous caller could not take without waiting.
@@ -883,6 +975,9 @@ const STARTING_REASON: &str = "the local_embeddings lane is still starting";
 const BUSY_REASON: &str = "the local_embeddings lane is busy";
 
 const SHUT_DOWN_REASON: &str = "the local_embeddings lane is shut down";
+
+/// The reason of a lane that `initialize` has not seen.
+const NOT_INITIALIZED: &str = "not initialized";
 
 /// The disabled reason the host passes to `LocalEmbeddingsComponent::unsupported` on a platform with no lane.
 /// Both the `local_embeddings_state` health metric and `LaneUnavailableState` classify a disabled lane by this reason, so the two projections cannot disagree.
@@ -1516,10 +1611,12 @@ impl CompositeComponent for LocalEmbeddingsComponent {
         }
     }
 
+    /// A bind asks for the lane, and the client's next one finds it loading or settled.
     async fn bind(&self, _route: RouteHandle, _identity: RouteIdentity) -> BindOutcome {
+        self.require();
         match self.status() {
             LocalEmbeddingsStatus::Ready(_) => BindOutcome::Accept,
-            LocalEmbeddingsStatus::Starting => BindOutcome::Reject {
+            LocalEmbeddingsStatus::Idle | LocalEmbeddingsStatus::Starting => BindOutcome::Reject {
                 code: "module_reloading".to_owned(),
                 message: STARTING_REASON.to_owned(),
             },
@@ -1629,6 +1726,12 @@ impl CompositeComponent for LocalEmbeddingsComponent {
                 detail: None,
                 metrics: Some(serde_json::json!({"local_embeddings_state": "ready"})),
             },
+            // Nothing needs the lane, so an idle one takes nothing from the host's health.
+            LocalEmbeddingsStatus::Idle => HealthReport {
+                status: HealthStatus::Ok,
+                detail: None,
+                metrics: Some(serde_json::json!({"local_embeddings_state": "idle"})),
+            },
             LocalEmbeddingsStatus::Starting => HealthReport {
                 status: HealthStatus::Degraded,
                 detail: Some(STARTING_REASON.to_owned()),
@@ -1678,8 +1781,8 @@ impl CompositeComponent for LocalEmbeddingsComponent {
 impl SecondaryComponent for LocalEmbeddingsComponent {
     async fn initialize(&self) -> Result<(), InitError> {
         let mut state = self.inner.lock_state();
-        // A pre-readied lane has no configuration to load and remains ready.
-        if matches!(&*state, LaneState::Ready(_)) {
+        // Only a fresh lane is initialized: a second call finds one that is ready, unsupported or has begun, and leaves it.
+        if !matches!(&*state, LaneState::Uninitialized) {
             return Ok(());
         }
         if let Some(config) = &self.inner.config
@@ -1691,13 +1794,8 @@ impl SecondaryComponent for LocalEmbeddingsComponent {
             )));
         }
         *state = if self.inner.config.is_some() {
-            // Transport does not wait for bundle verification, ORT loading, or model construction.
-            // Pre-publication bootstrap records only that the lane is starting.
-            LaneState::Starting
-        } else if let Some(reason) = self.inner.unsupported_reason {
-            LaneState::Disabled {
-                reason: reason.to_owned(),
-            }
+            // Bundle verification, ORT loading, and model construction wait for the first caller of `require`.
+            LaneState::Idle
         } else {
             LaneState::Disabled {
                 reason: "no bundle configured".to_owned(),
@@ -1705,44 +1803,26 @@ impl SecondaryComponent for LocalEmbeddingsComponent {
         };
         Ok(())
     }
-
-    async fn activate(&self) -> Result<(), InitError> {
-        let Some(config) = self.inner.config.clone() else {
-            return Ok(());
-        };
-        // Dropping the activation future does not stop the blocking task.
-        let blocking = tokio::task::spawn_blocking(move || {
-            let bundle = bundle::load_bundle(
-                &config.bundle_dir,
-                &config.limits,
-                config.bundle_manifest_sha256.as_deref(),
-            )
-            .map_err(|error| InferenceError::Artifact(error.0))?;
-            let ort = OrtIdentity {
-                library: config.ort_library.clone(),
-                sha256: config.ort_library_sha256.clone(),
-            };
-            let lane = LaneInfo::from_bundle(&bundle);
-            let backend = Backend::load(bundle, &ort)?;
-            Ok::<_, InferenceError>(ReadyLane::new(Arc::new(backend), lane))
-        });
-        let loaded = match self.inner.tracker.spawn(blocking).await {
-            Ok(joined) => joined,
-            Err(join_error) => Err(join_error),
-        };
-        match loaded {
-            Ok(loaded) => {
-                *self.inner.lock_state() = lane_state_after_load(loaded);
-                Ok(())
-            }
-            Err(join_error) => Err(InitError(format!(
-                "local_embeddings activation task failed: {join_error}"
-            ))),
-        }
-    }
 }
 
-/// A failed load disables or fails the lane without failing activation, so the host keeps serving its other components.
+/// Verifies the bundle, loads ONNX Runtime, and certifies the model; it blocks its thread throughout.
+fn load_lane(config: &LocalEmbeddingsConfig) -> Result<ReadyLane, InferenceError> {
+    let bundle = bundle::load_bundle(
+        &config.bundle_dir,
+        &config.limits,
+        config.bundle_manifest_sha256.as_deref(),
+    )
+    .map_err(|error| InferenceError::Artifact(error.0))?;
+    let ort = OrtIdentity {
+        library: config.ort_library.clone(),
+        sha256: config.ort_library_sha256.clone(),
+    };
+    let lane = LaneInfo::from_bundle(&bundle);
+    let backend = Backend::load(bundle, &ort)?;
+    Ok(ReadyLane::new(Arc::new(backend), lane))
+}
+
+/// A failed load disables or fails the lane alone, so the host keeps serving its other components.
 fn lane_state_after_load(loaded: Result<ReadyLane, InferenceError>) -> LaneState {
     match loaded {
         Ok(lane) => LaneState::Ready(Arc::new(lane)),
@@ -2408,6 +2488,188 @@ mod tests {
         assert!(component.inner.scheduler.try_acquire().is_some());
     }
 
+    /// A configured lane that is initialized and idle. The tests give it loads of their own.
+    async fn idle_lane() -> LocalEmbeddingsComponent {
+        let component = LocalEmbeddingsComponent::new(Some(LocalEmbeddingsConfig {
+            bundle_dir: PathBuf::from("/nonexistent/bundle"),
+            bundle_manifest_sha256: None,
+            ort_library: PathBuf::from("/nonexistent/runtime"),
+            ort_library_sha256: "ab".repeat(32),
+            limits: LocalEmbeddingsLimits::default(),
+        }));
+        component.initialize().await.unwrap();
+        assert!(matches!(component.status(), LocalEmbeddingsStatus::Idle));
+        component
+    }
+
+    type Load = Box<dyn FnOnce() -> Result<ReadyLane, InferenceError> + Send>;
+
+    /// Counts the loads that ran and holds each until its sender is gone.
+    fn held_loads() -> (
+        Arc<std::sync::atomic::AtomicUsize>,
+        std::sync::mpsc::Sender<()>,
+        impl Fn() -> Load,
+    ) {
+        let ran = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let held = Arc::new(Mutex::new(held));
+        let count = Arc::clone(&ran);
+        let load = move || -> Load {
+            let (ran, held) = (Arc::clone(&count), Arc::clone(&held));
+            Box::new(move || {
+                ran.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let _ = held.lock().unwrap().recv();
+                Err(InferenceError::Artifact("the held load".to_owned()))
+            })
+        };
+        (ran, release, load)
+    }
+
+    /// Every ask during a load finds that load, also behind a second `initialize`, which leaves a lane that has begun as it is.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn many_asks_begin_one_load() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let component = idle_lane().await;
+        let (ran, release, load) = held_loads();
+        component.begin_load(load());
+        yield_until(|| ran.load(SeqCst) == 1).await;
+        component.begin_load(load());
+        component.clone().initialize().await.unwrap();
+        component.begin_load(load());
+        assert!(matches!(
+            component.status(),
+            LocalEmbeddingsStatus::Starting
+        ));
+        drop(release);
+        component.inner.tracker.close();
+        component.inner.tracker.wait().await;
+        assert_eq!(ran.load(SeqCst), 1);
+        component.initialize().await.unwrap();
+        match component.status() {
+            LocalEmbeddingsStatus::Disabled { reason } => assert_eq!(reason, "the held load"),
+            other => panic!("the load has settled the lane, got {other:?}"),
+        }
+    }
+
+    /// A shutdown that waits for something else refuses a load while the lane is still idle, and leaves a state that no later call takes back.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn no_load_begins_behind_a_shutdown() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let component = idle_lane().await;
+        let (ran, release, load) = held_loads();
+        drop(release);
+        let busy = component.inner.tracker.token();
+        let stopping = component.clone();
+        let shutdown = tokio::spawn(async move { stopping.shutdown().await });
+        yield_until(|| component.inner.closing.is_cancelled()).await;
+        assert!(matches!(component.status(), LocalEmbeddingsStatus::Idle));
+        component.begin_load(load());
+        assert!(matches!(component.status(), LocalEmbeddingsStatus::Idle));
+        drop(busy);
+        shutdown.await.unwrap().unwrap();
+        component.initialize().await.unwrap();
+        component.begin_load(load());
+        match component.status() {
+            LocalEmbeddingsStatus::Disabled { reason } => assert_eq!(reason, SHUT_DOWN_REASON),
+            other => panic!("a drained lane must be disabled, got {other:?}"),
+        }
+        assert_eq!(ran.load(SeqCst), 0);
+    }
+
+    /// A reason is a text for people. One that reads as that of a lane before `initialize` makes no such lane.
+    #[tokio::test]
+    async fn initialize_leaves_an_unsupported_lane_whatever_its_reason() {
+        let component = LocalEmbeddingsComponent::unsupported(NOT_INITIALIZED);
+        component.initialize().await.unwrap();
+        match component.status() {
+            LocalEmbeddingsStatus::Disabled { reason } => assert_eq!(reason, NOT_INITIALIZED),
+            other => panic!("an unsupported lane stays as it is, got {other:?}"),
+        }
+    }
+
+    fn a_route() -> (RouteHandle, RouteIdentity) {
+        let route = RouteHandle {
+            channel: 1,
+            epoch: 1,
+        };
+        let identity = RouteIdentity {
+            project_root: PathBuf::from("/"),
+            harness: "test".to_owned(),
+            session: "test".to_owned(),
+            consumer_module_id: None,
+            consumer_launch_nonce: None,
+            consumer_capabilities: Vec::new(),
+            admission_facts: None,
+            credential_fingerprints: Default::default(),
+        };
+        (route, identity)
+    }
+
+    /// A load that panics, one asked for where no runtime is, one whose runtime is gone and one that gets no thread each leave the lane failing: it says so to a bind and in its health, and it shuts down.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_load_without_an_answer_leaves_the_lane_failing() {
+        let panics = || -> Result<ReadyLane, InferenceError> { panic!("the loader") };
+        let gone = {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap();
+            let handle = runtime.handle().clone();
+            runtime.shutdown_background();
+            handle
+        };
+        // No address space holds a stack of that size, so the runtime lives and none of its threads can start.
+        let starved = tokio::runtime::Builder::new_current_thread()
+            .thread_stack_size(1 << 60)
+            .build()
+            .unwrap();
+        for case in [
+            "a panic",
+            "no runtime",
+            "a runtime that is gone",
+            "no thread",
+        ] {
+            let component = idle_lane().await;
+            let asked = component.clone();
+            match case {
+                "a panic" => asked.begin_load(panics),
+                "no runtime" => std::thread::spawn(move || asked.require()).join().unwrap(),
+                "no thread" => {
+                    let _entered = starved.enter();
+                    asked.require();
+                }
+                _ => {
+                    let _entered = gone.enter();
+                    asked.require();
+                }
+            }
+            yield_until(|| !matches!(component.status(), LocalEmbeddingsStatus::Starting)).await;
+            match component.status() {
+                LocalEmbeddingsStatus::Failing { reason } => {
+                    assert_eq!(reason, "the lane's load ended abnormally", "{case}")
+                }
+                other => panic!("{case}: {other:?}"),
+            }
+            let (route, identity) = a_route();
+            assert!(matches!(
+                component.bind(route, identity).await,
+                BindOutcome::Reject { code, .. } if code == "artifact_invalid"
+            ));
+            let health = component.health().await;
+            assert_eq!(health.status, HealthStatus::Failing, "{case}");
+            assert_eq!(
+                health.metrics.unwrap()["local_embeddings_state"],
+                "degraded",
+                "{case}"
+            );
+            tokio::time::timeout(std::time::Duration::from_secs(10), component.shutdown())
+                .await
+                .expect("a failed lane shuts down")
+                .unwrap();
+        }
+        // The job without a thread lies in this runtime's queue up to here.
+        starved.shutdown_background();
+    }
+
     #[tokio::test]
     async fn shutdown_disables_the_lane_for_late_callers() {
         let component = LocalEmbeddingsComponent::ready_with_engine(
@@ -2430,20 +2692,7 @@ mod tests {
             LocalEmbeddingsStatus::Disabled { reason } => assert_eq!(reason, SHUT_DOWN_REASON),
             other => panic!("a drained lane must be disabled, got {other:?}"),
         }
-        let route = RouteHandle {
-            channel: 1,
-            epoch: 1,
-        };
-        let identity = RouteIdentity {
-            project_root: PathBuf::from("/"),
-            harness: "test".to_owned(),
-            session: "test".to_owned(),
-            consumer_module_id: None,
-            consumer_launch_nonce: None,
-            consumer_capabilities: Vec::new(),
-            admission_facts: None,
-            credential_fingerprints: Default::default(),
-        };
+        let (route, identity) = a_route();
         assert!(matches!(
             component.bind(route, identity).await,
             BindOutcome::Reject { code, .. } if code == "artifact_invalid"

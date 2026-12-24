@@ -1,8 +1,8 @@
 //! The real-build provider: [`BuildProvider`] runs the suite against a build started as child processes, and links
 //! neither the internal client nor the daemon.
 //!
-//! Every child of the launcher gets the caller's environment alone and the data root's real path, since the product
-//! refuses a path with a symbolic link. Before startup, the provider takes a lock on the data root for its life and
+//! Every child of the launcher gets the caller's environment alone and the data root's real path, so which links the
+//! product follows plays no part. Before startup, the provider takes a lock on the data root for its life and
 //! rejects a data root that contains a managed directory or has a directory at or above it that a user other than
 //! the running one and root owns or that its group or others can write with the sticky bit clear. One provider
 //! serves one run with one daemon, which the first `open` starts with standard input closed. The daemon is ready

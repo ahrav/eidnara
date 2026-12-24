@@ -13,9 +13,8 @@ mod support;
 use std::time::{Duration, Instant};
 
 use host_runtime::{Client, TargetKind};
-use rustix::process::Signal;
 use support::direct_host::{FixtureProcess, wait_for_store};
-use support::gateway_process::{GatewayProcess, bind, handle_of};
+use support::gateway_process::{GatewayProcess, bind, gateway_command};
 use support::stopped_peer::{StoppedPeer, ask_and_stop, fill_workspaces};
 
 const WORKSPACE: &str = "ws-ended";
@@ -96,55 +95,48 @@ async fn ready_daemon() -> (FixtureProcess, Client) {
     (fixture, client)
 }
 
-/// A gateway that stands still inside its connect for six seconds and then ends costs the daemon none of its
-/// connections. Twelve gateways are stopped at instants spread over the middle of a Bind, from 45 to 70 percent of
-/// the longest of ten timed Binds, so that some stand between the daemon's grant of their rings and their activation.
-/// They end by a kill, or, where `resumed`, they are resumed, read their Bind's answer, bound or refused, and end at
-/// the end of their input. A wrong daemon this rejects: one that keeps a quarantined connection's charge once its
-/// peer has ended, so that every Bind answers `daemon_busy` behind the fourth such peer. The stops are made
-/// again, each time earlier, where none met that window, until one gateway at least is quarantined.
+/// A gateway that stands still inside its connect and then ends costs the daemon none of its connections. Four
+/// gateways, as many as the daemon has places for, are held between the daemon's grant of their rings and their
+/// activation until the daemon has quarantined all four. They end by a kill, or, where `resumed`, they go on, read
+/// their Bind's answer, and end at the end of their input. A wrong daemon this rejects: one that keeps a quarantined
+/// connection's charge once its peer has ended, so that every Bind behind the four answers `daemon_busy`.
 async fn stalled_gateways_cost_no_connection(resumed: bool) {
     let (fixture, client) = ready_daemon().await;
-    let mut bind_took = Duration::ZERO;
-    for _ in 0..10 {
-        let started = Instant::now();
-        let mut process = GatewayProcess::start(fixture.root(), &[]);
-        handle_of(&process.exchange(&bind("b", WORKSPACE)), "b");
-        bind_took = bind_took.max(started.elapsed());
-        assert_eq!(process.finish().0, 0);
-        await_release(&client, RELEASE, "a clean end").await;
-    }
-    assert_four_bind(&fixture, &client, "ten clean ends").await;
+    assert_four_bind(&fixture, &client, "no peer").await;
 
+    let gate = fixture.root().join("activation-gate");
+    let owner_only = rustix::fs::Mode::from_raw_mode(0o600);
+    rustix::fs::mkfifoat(rustix::fs::CWD, &gate, owner_only).expect("mkfifo");
     let mut stalled = Vec::new();
-    for sweep in 0..5u32 {
-        stalled.clear();
-        for step in 0..12u32 {
-            let mut process = GatewayProcess::start(fixture.root(), &[]);
-            process.send(bind("b", WORKSPACE).to_string().as_bytes());
-            std::thread::sleep(bind_took * (180 + 9 * step) / (400 + 60 * sweep));
-            process.signal(Signal::STOP);
-            stalled.push(process);
-        }
-        // Longer than the handshake's two seconds and the two of the release grace.
-        tokio::time::sleep(Duration::from_secs(6)).await;
-        if quarantined(&client).await > 0 {
-            break;
-        }
-        assert!(sweep < 4, "no stop of five sweeps met the window");
+    for _ in 0..4 {
+        let mut command = gateway_command(fixture.root(), &[]);
+        command.env("EIDNARA_ACTIVATION_GATE", &gate);
+        let mut process = GatewayProcess::spawn(command);
+        process.send(bind("b", WORKSPACE).to_string().as_bytes());
+        stalled.push(process);
     }
+    // The handshake's two seconds, the two of the release grace, and the start of the four.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while quarantined(&client).await < 4 {
+        assert!(
+            Instant::now() < deadline,
+            "the daemon quarantines {} of four gateways held ahead of their activation",
+            quarantined(&client).await
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
     let ended = if resumed {
-        for process in &mut stalled {
-            process.signal(Signal::CONT);
-        }
+        // Each of the four waits in its open of the gate, which a writer's open ends.
+        drop(std::fs::File::options().write(true).open(&gate));
         for process in stalled {
             let _ = process.answer();
             assert_eq!(process.finish().0, 0);
         }
-        "twelve gateways that stalled in their connect, were resumed and ended"
+        "four gateways that stalled in their connect, went on and ended"
     } else {
         drop(stalled);
-        "twelve gateways that stalled in their connect and were killed"
+        "four gateways that stalled in their connect and were killed"
     };
     await_release(&client, RELEASE, ended).await;
     assert_four_bind(&fixture, &client, ended).await;

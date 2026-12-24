@@ -205,9 +205,11 @@ and reports `harness_unavailable` when the new release does not qualify it. [The
 describes every command, what setup writes for each harness, and the daemon lifecycle.
 
 The plugin starts the daemon when a session first needs it, and `eidnara daemon status` shows its state. The daemon
-stays up after the last session has ended, with the embedding model in memory once that is loaded;
-`eidnara daemon stop` ends it. It keeps about 1 GB under `$XDG_DATA_HOME/eidnara`: its own binary, the embedding
-model, and a verified copy of the harness it runs model calls with.
+stays up after the last session has ended; `eidnara daemon stop` ends it. It loads the embedding model when it finds
+the two admission records of the search index, or when a client asks for the model itself. A standard installation has
+neither, and `eidnara daemon status` then shows `local_embeddings` as `idle`, which is healthy. The daemon keeps about
+1 GB under `$XDG_DATA_HOME/eidnara`: its own binary, the embedding model, and a verified copy of the harness it runs
+model calls with.
 
 The gateway of the [portable contract](docs/portable-contract.md), `eidnara-host gateway`, connects to a daemon that
 runs and never starts one. On a machine where a harness runs the product, let the harness make the first start. A
