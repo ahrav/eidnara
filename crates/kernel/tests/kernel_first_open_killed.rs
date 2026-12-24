@@ -4,33 +4,33 @@
 //! to the write-ahead log. A process that ends inside either leaves `kernel.sqlite` with this store's application
 //! id beside a journal that a writer has to roll back, and the store holds no commit yet.
 //!
-//! The test ends a child role of this binary at its N-th sync call, for each N the first open reaches, with
-//! `strace`'s injection of SIGKILL, and opens the root again. The kill takes no byte: every byte the child wrote
-//! stands, as behind a crash of the process.
+//! The tests end a child role of this binary at its N-th sync call, for each N the open reaches, with `strace`'s
+//! injection of SIGKILL, and open the root again. The kill takes no byte: every byte the child wrote stands, as behind
+//! a crash of the process.
 //!
-//! The test needs `strace` 4.16 or later on the `PATH`, with leave to trace a child of its own; where it is missing
-//! the test fails and says so.
+//! The tests need `strace` 4.16 or later on the `PATH`, with leave to trace a child of its own; where it is missing
+//! they fail and say so.
 
 #![cfg(target_os = "linux")]
 #![forbid(unsafe_code)]
 
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use kernel::schema::kernel_schema_digest;
 use kernel::{CommitIntent, KernelStore, kernel_baseline_digest};
 use rusqlite::{Connection, OpenFlags};
 
 const ROOT_ENV: &str = "EIDNARA_TEST_KERNEL_FIRST_OPEN_ROOT";
-const CHILD_ROLE: &str = "a_process_opens_a_fresh_root_and_ends";
+const CHILD_ROLE: &str = "a_process_opens_a_root_and_ends";
 
-/// The child role: one first open of the root, on this thread.
+/// The child role: one open of the root, on this thread.
 #[test]
 #[ignore = "child role; the parent test launches it"]
-fn a_process_opens_a_fresh_root_and_ends() {
+fn a_process_opens_a_root_and_ends() {
     let root = PathBuf::from(std::env::var_os(ROOT_ENV).expect("the store's root"));
-    drop(KernelStore::open(&root).expect("the first open"));
+    drop(KernelStore::open(&root).expect("the open"));
 }
 
 /// Opens the root behind the cut, takes one commit, and opens it a third time. Answers what the store fails to do
@@ -70,54 +70,102 @@ fn holds_a_commit_across_an_open(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Opens the root in a child role that `strace` ends at its N-th sync call, N being `sync`. Answers `None` for a child
+/// that was ended there, and the count of sync calls for one that made fewer and ended by itself.
+///
+/// `strace` counts the N-th call of each system call and of each thread. A caller that cuts at each N holds the count
+/// to the cuts it made, so a sync of another call or thread, which it would pass over, fails the test.
+fn open_cut_at(root: &Path, sync: usize) -> Option<usize> {
+    let trace = root.with_extension("trace");
+    let output = Command::new("strace")
+        .args(["-f", "-qq", "-e", "signal=none", "-o"])
+        .arg(&trace)
+        .args(["-e", "trace=fsync,fdatasync", "-e"])
+        .arg(format!("inject=fsync,fdatasync:signal=SIGKILL:when={sync}"))
+        .arg(std::env::current_exe().expect("this binary"))
+        .args(["--ignored", "--exact", CHILD_ROLE])
+        .env(ROOT_ENV, root)
+        .output()
+        .expect("the test needs `strace` on the PATH");
+    if output.status.success() {
+        let trace = std::fs::read_to_string(&trace).expect("the trace");
+        return Some(trace.lines().filter(|line| line.contains("sync(")).count());
+    }
+    assert_eq!(
+        output.status.signal(),
+        Some(9),
+        "the child role under `strace`, which needs leave to trace a child of its own: {output:?}"
+    );
+    None
+}
+
 /// The database's size in pages before the transaction, from the header of a journal with SQLite's magic beside a main
 /// file that holds pages; `None` where the cut left no such pair.
 fn pages_before_the_cut_transaction(root: &Path) -> Option<u32> {
     let main = std::fs::metadata(root.join("kernel.sqlite")).ok()?;
     let journal = std::fs::read(root.join("kernel.sqlite-journal")).ok()?;
     let magic = [0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7];
-    (main.len() > 0 && journal.starts_with(&magic))
-        .then(|| u32::from_be_bytes(journal[16..20].try_into().expect("four bytes")))
+    let pages = journal.get(16..20)?.try_into().ok()?;
+    (main.len() > 0 && journal.starts_with(&magic)).then(|| u32::from_be_bytes(pages))
+}
+
+fn assert_both_transactions_were_cut(cut_from: &[u32]) {
+    assert!(
+        cut_from.contains(&0) && cut_from.iter().any(|pages| *pages > 0),
+        "no cut fell inside the schema's transaction, or none inside the switch's: {cut_from:?}"
+    );
 }
 
 #[test]
 fn a_root_whose_first_open_was_killed_at_a_sync_opens_again() {
-    let (mut killed, mut cut_from, mut refused) = (0, Vec::new(), Vec::new());
+    let (mut made, mut cut_from, mut refused) = (0, Vec::new(), Vec::new());
     for sync in 1.. {
         let scratch = tempfile::tempdir().expect("a scratch directory");
         let root = scratch.path().join("kernel");
-        let status = Command::new("strace")
-            .args(["-f", "-qq", "-o", "/dev/null", "-e", "signal=none"])
-            .args(["-e", "trace=fsync,fdatasync", "-e"])
-            .arg(format!("inject=fsync,fdatasync:signal=SIGKILL:when={sync}"))
-            .arg(std::env::current_exe().expect("this binary"))
-            .args(["--ignored", "--exact", CHILD_ROLE])
-            .env(ROOT_ENV, &root)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .expect("the test needs `strace` on the PATH");
-        if status.success() {
-            // The first open made fewer syncs than `sync`, and the child ended by itself.
+        if let Some(syncs) = open_cut_at(&root, sync) {
+            made = syncs;
+            assert_eq!(syncs, sync - 1, "the first open's syncs, and the cuts made");
             break;
         }
-        assert_eq!(
-            status.signal(),
-            Some(9),
-            "the child role under `strace`: {status:?}; `strace` needs leave to trace a child of its own"
-        );
-        killed = sync;
         cut_from.extend(pages_before_the_cut_transaction(&root));
         if let Err(error) = holds_a_commit_across_an_open(&root) {
             refused.push((sync, error));
         }
     }
-    assert!(
-        cut_from.contains(&0) && cut_from.iter().any(|pages| *pages > 0),
-        "no cut fell inside the schema's transaction, or none inside the switch's: {cut_from:?}"
-    );
+    assert_both_transactions_were_cut(&cut_from);
     assert!(
         refused.is_empty(),
-        "the first open made {killed} syncs; behind a kill at these the root was refused: {refused:?}"
+        "the first open made {made} syncs; behind a kill at these the root was refused: {refused:?}"
+    );
+}
+
+/// The open that recovers a cut first open is itself ended at each of its sync calls, those of the rollback among them.
+#[test]
+fn a_root_whose_recovering_open_was_killed_at_a_sync_opens_again() {
+    let (mut cut_from, mut refused) = (Vec::new(), Vec::new());
+    'first: for first in 1.. {
+        for second in 1.. {
+            let scratch = tempfile::tempdir().expect("a scratch directory");
+            let root = scratch.path().join("kernel");
+            if open_cut_at(&root, first).is_some() {
+                break 'first;
+            }
+            let Some(pages) = pages_before_the_cut_transaction(&root) else {
+                break;
+            };
+            cut_from.push(pages);
+            if let Some(syncs) = open_cut_at(&root, second) {
+                assert_eq!(syncs, second - 1, "the recovery's syncs, and the cuts made");
+                break;
+            }
+            if let Err(error) = holds_a_commit_across_an_open(&root) {
+                refused.push((first, second, error));
+            }
+        }
+    }
+    assert_both_transactions_were_cut(&cut_from);
+    assert!(
+        refused.is_empty(),
+        "behind a kill at these syncs of the first open and of the second the root was refused: {refused:?}"
     );
 }
