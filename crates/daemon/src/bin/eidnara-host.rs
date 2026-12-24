@@ -1,7 +1,7 @@
 //! `eidnara-host` is the lifecycle and serve executable.
 //!
 //! `eidnara-host` depends on `daemon` and `host-runtime`; neither dependency depends on `eidnara-host`.
-//! `--version`, `release-info`, `input-lock-digest`, and `build-profile` have no side effects.
+//! `--version`, `--help`, `release-info`, `input-lock-digest`, and `build-profile` have no side effects.
 //! `build-profile` prints `debug` when debug assertions are compiled in and `release` otherwise; payload builders match it against the manifest mode.
 //! Each lifecycle command emits exactly one `eidnara.daemon/v1` JSON object on stdout.
 //! Exit 0 means `ok:true`; exit 1 indicates an operational failure.
@@ -335,6 +335,7 @@ impl DaemonResult {
 
 enum Command {
     Version,
+    Help,
     ReleaseInfo,
     InputLockDigest,
     BuildProfile,
@@ -420,15 +421,23 @@ const SEARCH_OPERATOR_SESSION: &str = "search-operator";
 /// The time one `search` operation may take, connection included.
 const SEARCH_DEADLINE: Duration = Duration::from_secs(30);
 
+/// Whether `value` asks for help. No flag and no path takes it, so an operator who asks what to type runs nothing.
+fn asks_help(value: impl AsRef<std::ffi::OsStr>) -> bool {
+    matches!(value.as_ref().to_str(), Some("--help" | "-h"))
+}
+
 fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
     let flag = |name: &str, rest: &[&str]| -> Result<String, String> {
         let mut value = None;
         let mut iter = rest.iter();
         while let Some(arg) = iter.next() {
             if *arg != name {
-                return Err(format!("unknown search argument {arg}"));
+                return Err(refusal("unknown search argument", arg));
             }
-            let Some(next) = iter.next().filter(|next| !next.is_empty()) else {
+            let Some(next) = iter
+                .next()
+                .filter(|next| !next.is_empty() && !asks_help(next))
+            else {
                 return Err(format!("{name} requires a value"));
             };
             if value.replace((*next).to_owned()).is_some() {
@@ -451,7 +460,7 @@ fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
                 let into = match *arg {
                     "--operator" => &mut operator,
                     "--reason" => &mut reason,
-                    other => return Err(format!("unknown search argument {other}")),
+                    other => return Err(refusal("unknown search argument", other)),
                 };
                 into.push(*arg);
                 into.push(iter.next().copied().unwrap_or(""));
@@ -659,7 +668,7 @@ impl Write for QueuedLog {
 
 /// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Every
 /// failure exits 1, and stderr says which; without the marker file in the data root's managed directory the mode
-/// writes nothing.
+/// writes nothing, and stderr also names that file.
 fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
     let (Ok(managed), Ok(connection_file)) =
         (host_runtime::managed_dir_path(None), publication_path())
@@ -690,6 +699,16 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
         Ok(written) => written,
         Err(error) => {
             gateway_error(&format!("seeding {error}"));
+            // `managed` and the connection file come from one data root, so here the word speaks of the marker alone.
+            if let portable_gateway::SeedError::Rejected(word) = &error
+                && word == portable_gateway::NO_MARKER
+            {
+                let marker = managed.join(portable_gateway::SEEDING_MARKER);
+                gateway_error(&format!(
+                    "the marker file {} is absent or is not a regular file",
+                    marker.display()
+                ));
+            }
             return 1;
         }
     };
@@ -710,7 +729,54 @@ fn gateway_error(reason: &str) {
     let _ = writeln!(std::io::stderr(), "eidnara-host gateway: {reason}");
 }
 
-const USAGE: &str = "usage: eidnara-host <serve|start|stop|restart|status|probe|release-info|input-lock-digest|build-profile> [--payload-dir <dir> --payload-manifest-digest <sha256>] | install-search-admission <runtime-manifest.json> <campaign-evidence.json> | search <status|rebuild|disable|recover --authorization <ref>|abandon --operator <id> --reason <text>> | gateway [--scan-bound <rows>] | gateway --seed <statement-json> [--seed <rest of it>]... (the parts joined as given, with nothing between them) | --version (probe is the lifecycle observation alone; status also asks a running daemon's host.status once)";
+const USAGE: &str = "\
+usage: eidnara-host <command>
+
+  serve
+  start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+  stop
+  restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+      (start and restart: a release build takes --payload-dir only with the digest)
+  status
+      (the lifecycle observation; also asks a running daemon's host.status once)
+  probe
+      (the lifecycle observation alone)
+  release-info
+  input-lock-digest
+  build-profile
+  install-search-admission <runtime-manifest.json> <campaign-evidence.json>
+  search <status|rebuild|disable>
+  search recover --authorization <ref>
+  search abandon --operator <id> --reason <text>
+  gateway [--scan-bound <rows>]
+  gateway --seed <statement-json> [--seed <rest of it>]...
+      (the parts joined as given, with nothing between them)
+  --version
+  --help | -h (also behind gateway)";
+
+/// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
+const OPTIONS: [&str; 10] = [
+    "--payload-dir",
+    "--payload-manifest-digest",
+    "--scan-bound",
+    "--seed",
+    "--authorization",
+    "--operator",
+    "--reason",
+    "--version",
+    "--help",
+    "-h",
+];
+
+/// `reason`, with `arg` behind it only where `arg` is one of `OPTIONS`. `reason` is printed as it is, and its
+/// `'static` keeps an argument borrowed from the command line out of its place.
+fn refusal(reason: &'static str, arg: &str) -> String {
+    if OPTIONS.contains(&arg) {
+        format!("{reason}: {arg}")
+    } else {
+        reason.to_owned()
+    }
+}
 
 /// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text.
 fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
@@ -749,18 +815,24 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
         let rest = iter
             .map(|arg| arg.to_str().ok_or("argument is not valid UTF-8".to_owned()))
             .collect::<Result<Vec<_>, _>>()?;
-        return if first == "search" {
-            parse_search(&rest).map(Command::Search)
-        } else {
-            parse_gateway(&rest).map(Command::Gateway)
+        return match (first, rest.as_slice()) {
+            ("search", rest) => parse_search(rest).map(Command::Search),
+            (_, ["--help" | "-h"]) => Ok(Command::Help),
+            (_, rest) => parse_gateway(rest).map(Command::Gateway),
         };
     }
     if first == "install-search-admission" {
         let paths: Vec<PathBuf> = iter.map(PathBuf::from).collect();
-        let [manifest, campaign] = <[PathBuf; 2]>::try_from(paths).map_err(|_| {
-            "install-search-admission takes a manifest and a campaign path".to_owned()
-        })?;
+        let paths = <[PathBuf; 2]>::try_from(paths).ok();
+        let [manifest, campaign] = paths
+            .filter(|paths| !paths.iter().any(asks_help))
+            .ok_or("install-search-admission takes a manifest and a campaign path")?;
         return Ok(Command::InstallSearchAdmission { manifest, campaign });
+    }
+    // Each command of the match below parses with nothing behind it, so this call fails only on a first word that is
+    // no command, ahead of its arguments.
+    if args.len() > 1 {
+        parse_args(&args[..1])?;
     }
     let mut payload_dir: Option<PathBuf> = None;
     let mut payload_manifest_digest: Option<String> = None;
@@ -776,7 +848,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
             let Some(value) = iter.next() else {
                 return Err("--payload-dir requires a value".to_owned());
             };
-            if value.is_empty() || value.as_encoded_bytes().starts_with(b"--") {
+            if value.is_empty() || value.as_encoded_bytes().starts_with(b"--") || asks_help(value) {
                 return Err("--payload-dir requires a nonempty value".to_owned());
             }
             payload_dir = Some(PathBuf::from(value));
@@ -799,11 +871,12 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
             }
             payload_manifest_digest = Some(value.to_owned());
         } else {
-            return Err(format!("unexpected argument: {arg}"));
+            return Err(refusal("unexpected argument", arg));
         }
     }
     match first {
         "--version" => Ok(Command::Version),
+        "--help" | "-h" => Ok(Command::Help),
         "release-info" => Ok(Command::ReleaseInfo),
         "input-lock-digest" => Ok(Command::InputLockDigest),
         "build-profile" => Ok(Command::BuildProfile),
@@ -819,7 +892,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
             payload_manifest_digest,
         }),
         "serve" => Ok(Command::Serve),
-        other => Err(format!("unknown command: {other}")),
+        other => Err(refusal("unknown command", other)),
     }
 }
 
@@ -859,7 +932,7 @@ fn unverified(anchor: &NamespaceAnchor) -> Option<(&'static str, &'static str)> 
 /// The command's refusal of a data root that the rule refuses, from a look ahead of the wait for the launcher's
 /// envelope. It is the command's whole answer: a root made safe behind this look starts no daemon without the envelope.
 fn refused_root(command: &'static str) -> Option<DaemonResult> {
-    let refused = NamespaceAnchor::capture(None).err();
+    let refused = host_runtime::check_data_root(None).err();
     let (state, reason) = instance_failure(&refused.filter(refuses_data_root)?);
     Some(DaemonResult::new(command, false, state, reason))
 }
@@ -2665,6 +2738,7 @@ fn real_main() -> i32 {
             );
             0
         }
+        Command::Help => i32::from(writeln!(std::io::stdout(), "{USAGE}").is_err()),
         Command::ReleaseInfo => {
             println!("{}", release_contract::RELEASE_CONTRACT_JSON);
             0
@@ -3445,6 +3519,112 @@ mod tests {
         ));
     }
 
+    /// `OPTIONS` is what a refusal may repeat, so it holds each word of the usage that begins with a dash and no other.
+    #[test]
+    fn options_are_the_ones_the_usage_names() {
+        let named: BTreeSet<&str> = USAGE
+            .split(|c: char| c.is_whitespace() || "[]<>".contains(c))
+            .filter(|word| word.starts_with('-'))
+            .collect();
+        assert_eq!(named, BTreeSet::from(OPTIONS));
+    }
+
+    /// I3: a refusal repeats a caller's word only where the whole word is one of the binary's options. The first table
+    /// runs each command of the usage and an unknown word, and looks for the marked word alone; the two behind it
+    /// compare the whole reason.
+    #[test]
+    fn no_refusal_repeats_a_word_that_is_not_an_option() {
+        use std::os::unix::ffi::OsStringExt as _;
+        let refused = |line: &[&str]| {
+            // `!` stands for a byte outside UTF-8.
+            let byte = |byte| if byte == b'!' { 0xff } else { byte };
+            let os = |word: &&str| std::ffi::OsString::from_vec(word.bytes().map(byte).collect());
+            parse_args(&line.iter().map(os).collect::<Vec<_>>()).err()
+        };
+        // The first word of every line of the usage; its notes give words that are no command.
+        let commands = USAGE
+            .lines()
+            .filter_map(|line| line.split_whitespace().next());
+        for command in commands.chain(["-h", "zebrine"]) {
+            for tail in [
+                "zebrine",
+                "--zebrine",
+                "--seed zebrine",
+                "--seed=zebrine",
+                "--payload-dir zebrine zebrine",
+                "--payload-manifest-digest zebrine",
+                "--scan-bound zebrine",
+                "recover --authorization zebrine --authorization=zebrine",
+                "abandon --operator zebrine --reason zebrine --reason=zebrine",
+            ] {
+                let line: Vec<&str> = [command].into_iter().chain(tail.split(' ')).collect();
+                let reason = refused(&line);
+                // `install-search-admission` takes any two of these words as its paths.
+                let taken = command == "install-search-admission" && line.len() == 3;
+                assert_eq!(reason.is_none(), taken, "{line:?}");
+                let reason = reason.unwrap_or_default();
+                assert!(!reason.contains("zebrine"), "{line:?}: {reason}");
+            }
+        }
+        let digest = "a".repeat(64);
+        for row in [
+            "zebrine!: command is not valid UTF-8",
+            "zebrine zebrine! zebrine: unknown command",
+            "status zebrine!: argument is not valid UTF-8",
+            "gateway zebrine!: argument is not valid UTF-8",
+            "start --payload-dir --zebrine: --payload-dir requires a nonempty value",
+            "start --payload-dir zebrine --payload-dir: duplicate --payload-dir",
+            "start --payload-manifest-digest zebrine!: --payload-manifest-digest requires a UTF-8 value",
+            "start --payload-manifest-digest --zebrine: --payload-manifest-digest requires a value",
+            "start --payload-manifest-digest DIGEST --payload-manifest-digest zebrine: duplicate --payload-manifest-digest",
+            "search recover --authorization zebrine --authorization: --authorization requires a value",
+            "search recover --authorization zebrine --authorization zebrine: duplicate --authorization",
+            "search abandon --operator zebrine: search requires --reason",
+            // The words no line above holds; then a word of the usage that is no option, as the first word and as
+            // an argument at each of the three refusals of one.
+            "start --payload-dir: --payload-dir requires a value",
+            "start --payload-manifest-digest zebrine: --payload-manifest-digest requires lowercase SHA-256",
+            "gateway --scan-bound zebrine: --scan-bound requires a positive number of rows",
+            "install-search-admission zebrine: install-search-admission takes a manifest and a campaign path",
+            "recover: unknown command",
+            "status serve: unexpected argument",
+            "search recover status: unknown search argument",
+            "search abandon gateway: unknown search argument",
+        ] {
+            let (line, reason) = row.split_once(": ").expect("a line and its reason");
+            let line = line.replace("DIGEST", &digest);
+            let line: Vec<&str> = line.split(' ').collect();
+            assert_eq!(refused(&line).as_deref(), Some(reason), "{row}");
+        }
+        assert_eq!(refused(&[]).as_deref(), Some("missing command"));
+        for option in OPTIONS {
+            let named = format!("unexpected argument: {option}");
+            assert_eq!(refused(&["status", option]), Some(named));
+            for other in [
+                format!("{option}=zebrine"),
+                format!("{option} zebrine"),
+                format!("{option}zebrine"),
+                format!("zebrine {option}"),
+                format!("{option} "),
+                format!(" {option}"),
+                option.to_uppercase(),
+                option[..option.len() - 1].to_owned(),
+                // No option either, and it holds no marked word: a number.
+                "1".to_owned(),
+            ] {
+                for (ahead, reason) in [
+                    ("", "unknown command"),
+                    ("status", "unexpected argument"),
+                    ("search recover", "unknown search argument"),
+                    ("search abandon", "unknown search argument"),
+                ] {
+                    let line: Vec<&str> = ahead.split_whitespace().chain([&*other]).collect();
+                    assert_eq!(refused(&line).as_deref(), Some(reason), "{line:?}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn launcher_envelope_accepts_only_bounded_descriptors_and_credentials() {
         let mut envelope = serve::LauncherEnvelope::empty();
@@ -3624,10 +3804,10 @@ mod tests {
                 },
             ),
             (
-                &["search", "abandon", "--reason", "lost", "--operator", "op"],
+                &["search", "abandon", "--reason", "-lost", "--operator", "op"],
                 SearchOperation::Abandon {
                     operator_id: "op".to_owned(),
-                    reason: "lost".to_owned(),
+                    reason: "-lost".to_owned(),
                 },
             ),
         ] {

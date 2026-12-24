@@ -8,10 +8,13 @@ import { openCodeCaptureMessages } from "../../shared/memory-capture";
 import {
     __resetNotificationStateForTests,
     __setAnswerWaitForTests,
+    __waitingAnswersForTests,
+    acknowledgeNotifications,
     drainNotifications,
     type RpcNotification,
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
+import { answerOf, expectSentinel, sentinelFor } from "../../testing/command-answer";
 import { createEidnaraCommandHandler } from "./command-handler";
 import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
 import { __ignoredNotificationTest } from "./send-session-notification";
@@ -26,10 +29,13 @@ interface RecordedCall {
 
 type Deps = Parameters<typeof createEidnaraCommandHandler>[0];
 
-/** Builds a handler over a recording fake daemon client that answers from `respond`. */
+/**
+ * Builds a handler over a recording fake daemon client that answers from `respond`. It is given no way
+ * to write into the session, so what a user is told is in the answer, a terminal of ours or a toast.
+ */
 function setup(
     respond: (call: RecordedCall) => unknown = () => ({ ok: true }),
-    extra: Partial<Omit<Deps, "moduleClient" | "sendNotification">> = {},
+    extra: Partial<Omit<Deps, "moduleClient">> = {},
 ) {
     const calls: RecordedCall[] = [];
     const moduleClient: RustModeModuleClient = {
@@ -44,24 +50,20 @@ function setup(
             return respond(call);
         },
     };
-    const sendNotification = mock(
-        async (_sessionId: string, _text: string, _params: unknown) => {},
-    );
+    const showToast = mock((_toast: unknown) => undefined);
     const handler = createEidnaraCommandHandler({
         moduleClient,
-        sendNotification,
         isSubagentSession: () => false,
+        showToast,
         ...extra,
     });
-    const texts = (): string[] =>
-        (sendNotification.mock.calls as unknown as Array<[string, string]>).map(([, text]) => text);
     const run = (command: string, sessionID: string, args = "", params = {}): Promise<void> =>
         handler["command.execute.before"](
             { command, sessionID, arguments: args },
             { parts: [{ type: "text", text: "" }] },
             params,
         );
-    return { handler, run, calls, sendNotification, texts };
+    return { handler, run, calls, showToast };
 }
 
 function connectTui(sessionId: string): RpcNotification[] {
@@ -74,38 +76,10 @@ function connectTui(sessionId: string): RpcNotification[] {
     return received;
 }
 
-function sentinelFor(command: string): string {
-    return `__CONTEXT_MANAGEMENT_${command.toUpperCase()}_HANDLED__`;
-}
-
-/** The text a command answered its request with: a 400 of plain text that OpenCode sends as it is. */
-async function answerOf(promise: Promise<unknown>): Promise<string> {
-    const error = await promise.then(
-        () => undefined,
-        (thrown: unknown) => thrown as Record<string, unknown>,
-    );
-    expect(error?.["~effect/http/HttpServerResponse"]).toBe("~effect/http/HttpServerResponse");
-    expect(error?.["~effect/ErrorReporter/ignore"]).toBe(true);
-    expect(error?.status).toBe(400);
-    expect(error?.headers).toEqual({ "content-type": "text/plain; charset=utf-8" });
-    const { _tag, body } = (error?.body ?? {}) as { _tag: string; body: Uint8Array };
-    expect(_tag).toBe("Uint8Array");
-    return new TextDecoder().decode(body);
-}
-
-async function expectSentinel(promise: Promise<unknown>, command: string): Promise<void> {
-    try {
-        await promise;
-        throw new Error(`Expected sentinel for ${command}`);
-    } catch (error) {
-        expect(String(error)).toContain(sentinelFor(command));
-        const e = error as Record<string, unknown>;
-        expect(e["~effect/http/HttpServerResponse"]).toBe("~effect/http/HttpServerResponse");
-        expect(e["~effect/ErrorReporter/ignore"]).toBe(true);
-        expect(e.status).toBe(204);
-        expect((e.body as { _tag?: unknown })?._tag).toBe("Empty");
-        expect((e.cookies as { cookies?: unknown })?.cookies).toEqual({});
-    }
+/** What a terminal that comes to the session next is given. */
+function waitingFor(sessionId: string): unknown[] {
+    const waiting = [...drainNotifications(0, sessionId), ...__waitingAnswersForTests(sessionId)];
+    return waiting.map(({ payload }) => payload);
 }
 
 const STATUS_RESPONSE = {
@@ -144,7 +118,7 @@ describe("createEidnaraCommandHandler", () => {
         "ctx-session-upgrade",
     ]) {
         it(`does not intercept /${command}`, async () => {
-            const { handler, calls, sendNotification } = setup();
+            const { handler, calls } = setup();
             const output = { parts: [{ type: "text", text: "" }] };
 
             await handler["command.execute.before"](
@@ -153,7 +127,6 @@ describe("createEidnaraCommandHandler", () => {
                 {},
             );
 
-            expect(sendNotification).not.toHaveBeenCalled();
             expect(calls).toHaveLength(0);
             expect(output).toEqual({
                 parts: [
@@ -166,17 +139,13 @@ describe("createEidnaraCommandHandler", () => {
     for (const command of ["eidnara-wrapup", "eidnara-recomp", "eidnara-flush"] as const) {
         it(`refuses /${command} without a daemon call when compaction is off`, async () => {
             const onFlush = mock(() => {});
-            const { run, calls, sendNotification } = setup(undefined, {
+            const { run, calls } = setup(undefined, {
                 compactionOff: true,
                 onFlush,
             });
 
-            await expectSentinel(run(command, "ses-compaction-off"), command);
-
-            expect(sendNotification).toHaveBeenCalledWith(
-                "ses-compaction-off",
-                `Eidnara compaction is disabled (compaction.enabled: false) — /${command} manages compacted history and has no effect in this mode.`,
-                { forcePersist: true },
+            expect(await answerOf(run(command, "ses-compaction-off"))).toBe(
+                `/${command}: Unavailable\n\nEidnara compaction is disabled (compaction.enabled: false). /${command} manages compacted history and has no effect in this mode.`,
             );
             expect(calls).toHaveLength(0);
             expect(onFlush).not.toHaveBeenCalled();
@@ -196,7 +165,7 @@ describe("createEidnaraCommandHandler", () => {
                 return "/deleted/session";
             });
             const onFlush = mock(() => {});
-            const { run, calls, sendNotification } = setup(undefined, {
+            const { run, calls } = setup(undefined, {
                 resolveProjectRoot,
                 isSessionDeleted: () => deleted,
                 onFlush,
@@ -206,18 +175,291 @@ describe("createEidnaraCommandHandler", () => {
 
             expect(calls).toHaveLength(0);
             expect(onFlush).not.toHaveBeenCalled();
-            expect(sendNotification).not.toHaveBeenCalled();
         });
     }
+
+    /** Each command with a daemon that succeeds: the outcome its reply names, and some of what follows. */
+    const REPLIES = [
+        ["eidnara-status", STATUS_RESPONSE, "Eidnara Status", "- Usage: 42,000 / 100,000 tokens"],
+        [
+            "eidnara-flush",
+            { armed: true },
+            "Eidnara Flush: Done",
+            "Flushed: Changes take effect on next message.",
+        ],
+        [
+            "eidnara-recomp",
+            { disposition: "started" },
+            "Eidnara Recomp: Started",
+            "HistorySummarizer recomp started.",
+        ],
+        [
+            "eidnara-wrapup",
+            { disposition: "completed", rounds: 2, summary: "Wrapped up." },
+            "Eidnara Wrapup: Completed",
+            "Wrapped up. (2 rounds)",
+        ],
+        [
+            "eidnara-aug",
+            undefined,
+            "/eidnara-aug: Not Configured",
+            "ContextResearcher is not configured.",
+        ],
+    ] as const;
+    const STARTING = { title: "Eidnara Wrapup", message: "Starting wrapup…", variant: "info" };
+
+    /** What the session's own terminal is sent for the reply `text`, under its heading `title`. */
+    function shownFor(command: string, title: string, text: string): [string, unknown] {
+        const message = text.slice(title.length + 2);
+        const answer = true;
+        const toast = (variant: string): [string, unknown] => [
+            "toast",
+            { title, message: `## ${text}`, variant, answer },
+        ];
+        switch (command) {
+            case "eidnara-status":
+                return ["action", { action: "show-status-dialog", title, message, answer }];
+            case "eidnara-flush":
+                return ["action", { action: "show-result-dialog", title, message, answer }];
+            case "eidnara-wrapup":
+                return toast("success");
+            default:
+                return toast("info");
+        }
+    }
+
+    for (const [command, response, title, part] of REPLIES) {
+        for (const [beside, client] of [
+            ["no terminal of ours", undefined],
+            ["an old one that names no session", {}],
+            ["one on its home screen", { protocol: 2 }],
+            ["one on another session", { sessionId: "ses-other", protocol: 2 }],
+        ] as const) {
+            it(`answers /${command} in its request and names the outcome in a toast beside ${beside}`, async () => {
+                const received: RpcNotification[] = [];
+                const send = (sent: RpcNotification) => received.push(sent);
+                if (client) registerNotificationSink({ ...client, send });
+                __setAnswerWaitForTests(5);
+                const { run, showToast } = setup(() => response);
+
+                const text = await answerOf(run(command, "ses-unshown"));
+                // A terminal that is connected can name the session a moment later.
+                await Bun.sleep(30);
+
+                expect(text).toStartWith(`${title}\n\n`);
+                expect(text).toContain(part);
+                expect(received).toEqual([]);
+                const notice = {
+                    title,
+                    message: `/${command} was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor`,
+                    variant: "info",
+                };
+                const started = command === "eidnara-wrapup" ? [[STARTING]] : [];
+                expect(showToast.mock.calls).toEqual([...started, [notice]]);
+                const [, payload] = shownFor(command, title, text);
+                expect(waitingFor("ses-unshown")).toEqual([payload]);
+            });
+        }
+
+        it(`shows /${command} in the session's own terminal alone, and answers its request as well`, async () => {
+            const received = connectTui("ses-shown");
+            const others: RpcNotification[] = [];
+            for (const client of [{}, { protocol: 2 }, { sessionId: "ses-other", protocol: 2 }])
+                registerNotificationSink({ ...client, send: (sent) => others.push(sent) });
+            const { run, showToast } = setup(() => response);
+
+            const text = await answerOf(run(command, "ses-shown"));
+
+            expect(text).toStartWith(`${title}\n\n`);
+            expect(text).toContain(part);
+            const shown = shownFor(command, title, text);
+            const started = command === "eidnara-wrapup" ? [["toast", STARTING]] : [];
+            expect(received.map(({ type, payload }) => [type, payload])).toEqual([
+                ...started,
+                shown,
+            ]);
+            expect(others).toEqual([]);
+            expect(showToast).not.toHaveBeenCalled();
+            // The socket took it. The terminal says when it has shown it.
+            expect(waitingFor("ses-shown")).toEqual([shown[1]]);
+            const shownIds = received.map(({ id }) => id);
+            acknowledgeNotifications(shownIds, { sessionId: "ses-shown", protocol: 2 });
+            expect(waitingFor("ses-shown")).toEqual([]);
+        });
+    }
+
+    it("names each outcome in the heading of OpenCode's toast, and a failure by its variant too", async () => {
+        const fails = () => {
+            throw new Error("timeout");
+        };
+        const running = () => ({ disposition: "already_in_progress" });
+        const outcomes: [string, () => unknown, string, string, Partial<Deps>?][] = [
+            ["eidnara-status", fails, "Eidnara Status: Unavailable", "error"],
+            ["eidnara-flush", () => ({ armed: false }), "Eidnara Flush: Nothing Pending", "info"],
+            ["eidnara-flush", fails, "Eidnara Flush: Failed", "error"],
+            // A setting of the user's, and no failure.
+            [
+                "eidnara-flush",
+                fails,
+                "/eidnara-flush: Unavailable",
+                "info",
+                { compactionOff: true },
+            ],
+            ["eidnara-recomp", fails, "Eidnara Recomp: Failed", "error"],
+            [
+                "eidnara-recomp",
+                () => ({ disposition: "nothing_to_do" }),
+                "Eidnara Recomp: Nothing To Rebuild",
+                "info",
+            ],
+            [
+                "eidnara-wrapup",
+                () => ({ disposition: "nothing_to_compact" }),
+                "Eidnara Wrapup: Nothing To Compact",
+                "info",
+            ],
+            ["eidnara-wrapup", running, "Eidnara Wrapup: Already Running", "info"],
+            [
+                "eidnara-wrapup",
+                running,
+                "Eidnara Wrapup: Skipped",
+                "info",
+                { isSubagentSession: () => true },
+            ],
+            // No kernel client is wired, so the memories cannot be read.
+            ["eidnara-memory-mark", fails, "Eidnara Memory: Unavailable", "error"],
+        ];
+        for (const [command, respond, title, variant, extra] of outcomes) {
+            const { run, showToast } = setup(respond, extra);
+            await answerOf(run(command, "ses-outcome"));
+            const message = expect.stringContaining(`/${command} was answered`);
+            expect(showToast.mock.calls.at(-1)).toEqual([{ title, message, variant }]);
+        }
+    });
+
+    it("shows a failure as an error in the session's own terminal, up to 200 characters and five lines in a toast", async () => {
+        const received = connectTui("ses-failed");
+        const title = "Eidnara Recomp: Failed";
+        for (const [reason, characters, lines, type] of [
+            ["x".repeat(173), 200, 3, "toast"],
+            ["x".repeat(174), 201, 3, "action"],
+            ["one\ntwo\nthree", 40, 5, "toast"],
+            ["one\ntwo\nthree\nfour", 45, 6, "action"],
+        ] as const) {
+            const { run } = setup(() => {
+                throw new Error(reason);
+            });
+            const text = `## ${await answerOf(run("eidnara-recomp", "ses-failed"))}`;
+            expect([text.length, text.split("\n").length]).toEqual([characters, lines]);
+            const payload =
+                type === "toast"
+                    ? { title, message: text, variant: "error", answer: true }
+                    : { action: "show-result-dialog", title, message: reason, answer: true };
+            expect(received.splice(0)).toMatchObject([{ type, payload }]);
+        }
+    });
+
+    it("sends the failure and no order to open the status dialog where the status could not be read", async () => {
+        const received = connectTui("ses-status-lost");
+        const { run } = setup(() => {
+            throw new Error("the daemon is not running");
+        });
+        const text = await answerOf(run("eidnara-status", "ses-status-lost"));
+        const title = "Eidnara Status: Unavailable";
+        const message = text.slice(title.length + 2);
+        expect(message).toContain("Session status is unavailable: the daemon is not running");
+        expect(received.map(({ payload }) => payload)).toEqual([
+            { action: "show-result-dialog", title, message, answer: true },
+        ]);
+    });
+
+    it("opens a dialog where no toast shows the reply whole, for its length or with toasts off", async () => {
+        const received = connectTui("ses-dialog");
+        for (const [toastDurationMs, summary] of [
+            [0, "Wrapped up."],
+            [5_000, `${"Wrapped up. ".repeat(20)}The end.`],
+        ] as const) {
+            const respond = () => ({ disposition: "completed", summary });
+            const { run } = setup(respond, { toastDurationMs });
+            await answerOf(run("eidnara-wrapup", "ses-dialog"));
+            expect(received.at(-1)?.payload).toEqual({
+                action: "show-result-dialog",
+                title: "Eidnara Wrapup: Completed",
+                message: summary,
+                answer: true,
+            });
+        }
+    });
+
+    it("keeps a wrapup's result, and not its start, for a terminal that has left the session", async () => {
+        const received: RpcNotification[] = [];
+        const send = (sent: RpcNotification) => received.push(sent);
+        const leave = registerNotificationSink({ sessionId: "ses-left", protocol: 2, send });
+        const { run } = setup(() => {
+            leave();
+            registerNotificationSink({ sessionId: "ses-next", protocol: 2, send });
+            return { ok: false, disposition: "retryable", summary: "budget expired" };
+        });
+
+        expect(await answerOf(run("eidnara-wrapup", "ses-left"))).toContain("budget expired");
+
+        expect(received.map(({ payload }) => payload)).toEqual([STARTING]);
+        expect(waitingFor("ses-next")).toEqual([]);
+        expect(waitingFor("ses-left")).toEqual([
+            {
+                title: "Eidnara Wrapup: Partial",
+                message:
+                    "## Eidnara Wrapup: Partial\n\nbudget expired Run /eidnara-wrapup again to continue.",
+                variant: "info",
+                answer: true,
+            },
+        ]);
+    });
+
+    it("shows a wrapup's result at once in a terminal that came to the session meanwhile", async () => {
+        const received: RpcNotification[][] = [];
+        const { run, showToast } = setup(() => {
+            received.push(connectTui("ses-joined"));
+            return { disposition: "completed", summary: "Wrapped up." };
+        });
+        const text = await answerOf(run("eidnara-wrapup", "ses-joined"));
+        expect(received[0]?.map(({ payload }) => payload.message)).toEqual([`## ${text}`]);
+        expect(showToast.mock.calls).toEqual([[STARTING]]);
+    });
+
+    it("takes a terminal whose frame was dropped for none, and keeps a wrapup's result for its return", async () => {
+        __setAnswerWaitForTests(5);
+        registerNotificationSink({ sessionId: "ses-dropped", protocol: 2, send: () => false });
+        const respond = () => ({ disposition: "completed", summary: "Wrapped up." });
+        const { run, showToast } = setup(respond);
+        await answerOf(run("eidnara-wrapup", "ses-dropped"));
+        await Bun.sleep(30);
+        const title = "Eidnara Wrapup: Completed";
+        expect(showToast.mock.calls).toEqual([[STARTING], [expect.objectContaining({ title })]]);
+        const [, payload] = shownFor("eidnara-wrapup", title, `${title}\n\nWrapped up.`);
+        expect(waitingFor("ses-dropped")).toEqual([payload]);
+    });
+
+    it("answers nowhere for a session that was deleted while the daemon worked", async () => {
+        let deleted = false;
+        const respond = () => {
+            deleted = true;
+            return { disposition: "completed", summary: "Wrapped up." };
+        };
+        const { run, showToast } = setup(respond, { isSessionDeleted: () => deleted });
+        await expectSentinel(run("eidnara-wrapup", "ses-gone"), "eidnara-wrapup");
+        expect(showToast.mock.calls).toEqual([[STARTING]]);
+        expect(waitingFor("ses-gone")).toEqual([]);
+    });
 
     describe("eidnara-flush", () => {
         it("sends session.flush, reports the armed wording, and calls onFlush", async () => {
             const onFlush = mock(() => {});
-            const { run, calls, sendNotification } = setup(() => ({ ok: true, armed: true }), {
+            const { run, calls } = setup(() => ({ ok: true, armed: true }), {
                 onFlush,
             });
 
-            await expectSentinel(run("eidnara-flush", "ses-flush"), "eidnara-flush");
+            const text = await answerOf(run("eidnara-flush", "ses-flush"));
 
             expect(calls).toEqual([
                 {
@@ -228,53 +470,34 @@ describe("createEidnaraCommandHandler", () => {
                 },
             ]);
             expect(onFlush).toHaveBeenCalledWith("ses-flush");
-            expect(sendNotification).toHaveBeenCalledTimes(1);
-            expect(sendNotification).toHaveBeenCalledWith(
-                "ses-flush",
-                "Flushed: Changes take effect on next message.",
-                { forcePersist: true },
+            expect(text).toBe(
+                "Eidnara Flush: Done\n\nFlushed: Changes take effect on next message.",
             );
         });
 
         it("reports the not-armed wording and unwraps a `result` envelope", async () => {
-            const { run, texts } = setup(() => ({ result: { armed: false } }));
+            const { run } = setup(() => ({ result: { armed: false } }));
 
-            await expectSentinel(run("eidnara-flush", "ses-flush-empty"), "eidnara-flush");
+            const text = await answerOf(run("eidnara-flush", "ses-flush-empty"));
 
-            expect(texts()).toEqual(["No pending operations to flush."]);
+            expect(text).toBe("Eidnara Flush: Nothing Pending\n\nNo pending operations to flush.");
         });
 
         it("reports a daemon failure and still calls onFlush", async () => {
             const onFlush = mock(() => {});
-            const { run, texts } = setup(
+            const { run } = setup(
                 () => {
                     throw new Error("socket closed");
                 },
                 { onFlush },
             );
 
-            await expectSentinel(run("eidnara-flush", "ses-flush-fail"), "eidnara-flush");
+            const text = await answerOf(run("eidnara-flush", "ses-flush-fail"));
 
             expect(onFlush).toHaveBeenCalledWith("ses-flush-fail");
-            expect(texts()).toEqual(["Error: Failed to flush context operations. socket closed"]);
-        });
-
-        it("pushes the flush dialog to a connected TUI instead of notifying", async () => {
-            const received = connectTui("ses-flush-tui");
-            const { run, sendNotification } = setup(() => ({ armed: true }));
-
-            await expectSentinel(run("eidnara-flush", "ses-flush-tui"), "eidnara-flush");
-
-            expect(sendNotification).not.toHaveBeenCalled();
-            expect(received.map((n) => [n.type, n.payload])).toEqual([
-                [
-                    "action",
-                    {
-                        action: "show-flush-dialog",
-                        message: "Flushed: Changes take effect on next message.",
-                    },
-                ],
-            ]);
+            expect(text).toBe(
+                "Eidnara Flush: Failed\n\nError: Failed to flush context operations. socket closed",
+            );
         });
     });
 
@@ -283,7 +506,7 @@ describe("createEidnaraCommandHandler", () => {
             const resolveProjectRoot = mock(async (sessionId: string) => `/repos/${sessionId}`);
             const { run, calls } = setup(() => STATUS_RESPONSE, { resolveProjectRoot });
 
-            await expectSentinel(run("eidnara-status", "ses-routed"), "eidnara-status");
+            await answerOf(run("eidnara-status", "ses-routed"));
 
             expect(resolveProjectRoot).toHaveBeenCalledWith("ses-routed");
             expect(calls.map((call) => [call.method, call.projectRoot])).toEqual([
@@ -291,9 +514,9 @@ describe("createEidnaraCommandHandler", () => {
             ]);
         });
 
-        it("renders the fold authorities by source and raises a pending authority", async () => {
-            const raised: string[][] = [];
-            const { run, texts } = setup(
+        it("renders the fold authorities by source, with a pending one, and publishes none of it", async () => {
+            const published: unknown[] = [];
+            const { run } = setup(
                 () => ({
                     ...STATUS_RESPONSE,
                     summary: `fold authority native; fold authority pending eidnara: another binding is open on this session; user config /daemon/eidnara.jsonc; ${STATUS_RESPONSE.summary}`,
@@ -307,15 +530,14 @@ describe("createEidnaraCommandHandler", () => {
                             reason: "summarizer chain: test/model",
                         }),
                         publish: (conflict) => {
-                            if (conflict) raised.push(conflict.reasons);
+                            published.push(conflict);
                         },
                     },
                 },
             );
 
-            await expectSentinel(run("eidnara-status", "ses-status"), "eidnara-status");
+            const text = await answerOf(run("eidnara-status", "ses-status"));
 
-            const [text] = texts();
             expect(text).toContain("### Fold Authority");
             expect(text).toContain("- On disk: ` Eidnara folds (summarizer chain: test/model) `");
             expect(text).toContain(
@@ -330,17 +552,15 @@ describe("createEidnaraCommandHandler", () => {
             expect(text).toContain(
                 "- User config: daemon /daemon/eidnara.jsonc, plugin /plugin/eidnara.jsonc",
             );
-            expect(raised).toHaveLength(1);
-            expect(raised[0]?.map((reason) => reason.split(/[.:]/)[0])).toEqual([
-                "authority pending",
-                "configuration root mismatch",
-            ]);
+            // Its text prints each warning. A warning of its own would be a row of the session.
+            expect(text).toContain("configuration root mismatch");
+            expect(published).toEqual([]);
         });
 
         it("sends session.status and renders the daemon text", async () => {
-            const { run, calls, texts } = setup(() => STATUS_RESPONSE);
+            const { run, calls } = setup(() => STATUS_RESPONSE);
 
-            await expectSentinel(run("eidnara-status", "ses-status"), "eidnara-status");
+            const text = await answerOf(run("eidnara-status", "ses-status"));
 
             expect(calls).toEqual([
                 {
@@ -350,8 +570,7 @@ describe("createEidnaraCommandHandler", () => {
                     timeoutMs: undefined,
                 },
             ]);
-            const [text] = texts();
-            expect(text).toContain("## Eidnara Status");
+            expect(text).toStartWith("Eidnara Status\n\n");
             expect(text).toContain("### Module Cache");
             expect(text).toContain("- Usage: 42,000 / 100,000 tokens");
             expect(text).toContain("- Boundary: present");
@@ -372,7 +591,7 @@ describe("createEidnaraCommandHandler", () => {
         });
 
         it("renders pending work, a running wrapup, degraded publish health, and the last reject", async () => {
-            const { run, texts } = setup(() => ({
+            const { run } = setup(() => ({
                 ...STATUS_RESPONSE,
                 pending_m1_delta: true,
                 pending_m1_age_ms: 42_500,
@@ -396,9 +615,8 @@ describe("createEidnaraCommandHandler", () => {
                 },
             }));
 
-            await expectSentinel(run("eidnara-status", "ses-status-degraded"), "eidnara-status");
+            const text = await answerOf(run("eidnara-status", "ses-status-degraded"));
 
-            const [text] = texts();
             expect(text).toContain("- Pending: 2 drops, 1 tag, m1 delta pending (43s)");
             expect(text).toContain("- Wrapup: running (3 rounds complete)");
             expect(text).toContain(
@@ -423,22 +641,18 @@ describe("createEidnaraCommandHandler", () => {
                     "- Search admission: refused (unknown)",
                 ],
             ] as const) {
-                const { run, texts } = setup(() => ({
+                const { run } = setup(() => ({
                     ...STATUS_RESPONSE,
                     search_admission: admission,
                 }));
-                await expectSentinel(
-                    run("eidnara-status", "ses-search-admission"),
-                    "eidnara-status",
-                );
-                const [text] = texts();
+                const text = await answerOf(run("eidnara-status", "ses-search-admission"));
                 expect(text).toContain(line);
                 expect(text).not.toContain("token=abc");
             }
         });
 
         it("renders the compaction timing block from the summarizer timeline", async () => {
-            const { run, texts } = setup(() => ({
+            const { run } = setup(() => ({
                 ...STATUS_RESPONSE,
                 history_summarizer: {
                     ...STATUS_RESPONSE.history_summarizer,
@@ -465,9 +679,8 @@ describe("createEidnaraCommandHandler", () => {
                 },
             }));
 
-            await expectSentinel(run("eidnara-status", "ses-status-timing"), "eidnara-status");
+            const text = await answerOf(run("eidnara-status", "ses-status-timing"));
 
-            const [text] = texts();
             expect(text).toContain("### Compaction Timing");
             expect(text).toContain("- Last summary #2 (pressure path): activated");
             expect(text).toContain("- Waited to start 2.0s, ran 3.0s, sat unactivated 4.0s");
@@ -480,15 +693,14 @@ describe("createEidnaraCommandHandler", () => {
         });
 
         it("omits the pass and summary lines when the daemon does not supply them", async () => {
-            const { run, texts } = setup(() => ({
+            const { run } = setup(() => ({
                 ok: true,
                 usage: { current_total_input_tokens: 10, context_limit_tokens: 100 },
                 history_segment_count: 0,
             }));
 
-            await expectSentinel(run("eidnara-status", "ses-status-minimal"), "eidnara-status");
+            const text = await answerOf(run("eidnara-status", "ses-status-minimal"));
 
-            const [text] = texts();
             expect(text).toContain("- Pending: 0 drops, 0 tags, m1 delta none");
             expect(text).toContain("- Wrapup: idle");
             expect(text).toContain(
@@ -499,70 +711,37 @@ describe("createEidnaraCommandHandler", () => {
         });
 
         it("renders tail hygiene when the daemon reports a baseline", async () => {
-            const { run, texts } = setup(() => ({
+            const { run } = setup(() => ({
                 ...STATUS_RESPONSE,
                 tail_hygiene: { u: 250, t: 1_000, evaluable: true },
             }));
 
-            await expectSentinel(run("eidnara-status", "ses-status-hygiene"), "eidnara-status");
+            const text = await answerOf(run("eidnara-status", "ses-status-hygiene"));
 
-            const [text] = texts();
             expect(text).toContain("### Tail Hygiene");
             expect(text).toContain("- Reclaimable / eligible: 25.0% · 250 / 1,000 tok");
         });
 
         it("labels compaction-off mode and reports a failed daemon call", async () => {
-            const { run, texts } = setup(
+            const { run } = setup(
                 () => {
                     throw new Error("daemon unavailable");
                 },
                 { compactionOff: true },
             );
 
-            await expectSentinel(run("eidnara-status", "ses-status-off"), "eidnara-status");
+            const text = await answerOf(run("eidnara-status", "ses-status-off"));
 
-            const [text] = texts();
             expect(text).toContain("**Compaction:** disabled (compaction.enabled: false)");
             expect(text).toContain("Session status is unavailable: daemon unavailable");
-        });
-
-        it("pushes the status dialog to a connected TUI instead of notifying", async () => {
-            const received = connectTui("ses-status-tui");
-            const { run, calls, sendNotification } = setup(() => STATUS_RESPONSE);
-
-            await expectSentinel(run("eidnara-status", "ses-status-tui"), "eidnara-status");
-
-            expect(calls.map((call) => call.method)).toEqual(["session.status"]);
-            expect(sendNotification).not.toHaveBeenCalled();
-            expect(received.map((n) => n.payload)).toEqual([{ action: "show-status-dialog" }]);
-        });
-
-        it("strips agent and model params while retaining the command result", async () => {
-            const { run, sendNotification } = setup(() => STATUS_RESPONSE);
-
-            await expectSentinel(
-                run("eidnara-status", "ses-stable-model", "", {
-                    agent: "oracle",
-                    variant: "fast",
-                    providerId: "anthropic",
-                    modelId: "claude-sonnet-4-6",
-                }),
-                "eidnara-status",
-            );
-
-            expect(sendNotification).toHaveBeenCalledWith(
-                "ses-stable-model",
-                expect.stringContaining("## Eidnara Status"),
-                { forcePersist: true },
-            );
         });
     });
 
     describe("eidnara-recomp", () => {
         it("sends session.recomp with a minted command id and maps `started`", async () => {
-            const { run, calls, texts } = setup(() => ({ ok: true, disposition: "started" }));
+            const { run, calls } = setup(() => ({ ok: true, disposition: "started" }));
 
-            await expectSentinel(run("eidnara-recomp", "ses-recomp"), "eidnara-recomp");
+            const text = await answerOf(run("eidnara-recomp", "ses-recomp"));
 
             expect(calls).toHaveLength(1);
             expect(calls[0]?.method).toBe("session.recomp");
@@ -571,71 +750,63 @@ describe("createEidnaraCommandHandler", () => {
                 session_id: "ses-recomp",
             });
             expect(calls[0]?.body.command_id).toMatch(/^opencode-recomp-/);
-            expect(texts().join("\n")).toContain("HistorySummarizer recomp started");
+            expect(text).toContain("HistorySummarizer recomp started");
         });
 
         it("maps `already_in_progress`, `nothing_to_do`, failures, and thrown calls", async () => {
             const cases: Array<[() => unknown, string]> = [
-                [() => ({ disposition: "already_in_progress" }), "## Eidnara Recomp — Skipped"],
+                [() => ({ disposition: "already_in_progress" }), "Eidnara Recomp: Skipped"],
                 [() => ({ disposition: "nothing_to_do" }), "Nothing to rebuild"],
                 [
                     () => ({ disposition: "failed", summary: "store locked" }),
-                    "## Eidnara Recomp — Failed\n\nstore locked",
+                    "Eidnara Recomp: Failed\n\nstore locked",
                 ],
                 [
                     () => {
                         throw new Error("timeout");
                     },
-                    "## Eidnara Recomp — Failed\n\ntimeout",
+                    "Eidnara Recomp: Failed\n\ntimeout",
                 ],
             ];
             for (const [respond, expected] of cases) {
-                const { run, texts } = setup(respond);
-                await expectSentinel(run("eidnara-recomp", "ses-recomp-map"), "eidnara-recomp");
-                expect(texts().join("\n")).toContain(expected);
+                const { run } = setup(respond);
+                const text = await answerOf(run("eidnara-recomp", "ses-recomp-map"));
+                expect(text).toContain(expected);
             }
         });
 
         it("refuses a message range without a daemon call", async () => {
-            const { run, calls, texts } = setup();
+            const { run, calls } = setup();
 
-            await expectSentinel(
-                run("eidnara-recomp", "ses-recomp-range", "1-11322"),
-                "eidnara-recomp",
-            );
+            const text = await answerOf(run("eidnara-recomp", "ses-recomp-range", "1-11322"));
 
             expect(calls).toHaveLength(0);
-            const [text] = texts();
-            expect(text).toContain("## Eidnara Recomp — Unsupported");
+            expect(text).toContain("Eidnara Recomp: Unsupported");
             expect(text).toContain("Requested range: `1-11322`");
             expect(text).toContain("`session.recomp` accepts no message range");
             expect(text).toContain("Usage:");
         });
 
         it("rejects malformed arguments without a daemon call", async () => {
-            const { run, calls, texts } = setup();
+            const { run, calls } = setup();
 
-            await expectSentinel(
-                run("eidnara-recomp", "ses-recomp-bad", "--upgrade"),
-                "eidnara-recomp",
-            );
+            const text = await answerOf(run("eidnara-recomp", "ses-recomp-bad", "--upgrade"));
 
             expect(calls).toHaveLength(0);
-            const [text] = texts();
-            expect(text).toContain("## Eidnara Recomp — Invalid Arguments");
+            expect(text).toContain("Eidnara Recomp: Invalid Arguments");
             expect(text).toContain("Invalid /eidnara-recomp arguments: `--upgrade`");
         });
     });
 
     describe("eidnara-wrapup", () => {
         it("parses messagesToKeep and sends session.wrapup under the wrapup budget", async () => {
-            const { run, calls, texts } = setup(() => ({
+            const { run, calls, showToast } = setup(() => ({
                 disposition: "completed",
                 rounds: 2,
                 summary: "Wrapped up.",
             }));
 
-            await expectSentinel(run("eidnara-wrapup", "ses-wrapup", "250"), "eidnara-wrapup");
+            const text = await answerOf(run("eidnara-wrapup", "ses-wrapup", "250"));
 
             expect(calls).toHaveLength(1);
             expect(calls[0]?.method).toBe("session.wrapup");
@@ -646,99 +817,75 @@ describe("createEidnaraCommandHandler", () => {
                 keep: 250,
             });
             expect(calls[0]?.body.command_id).toMatch(/^opencode-wrapup-/);
-            expect(texts()).toEqual([
-                "## Eidnara Wrapup\n\nStarting wrapup…",
-                "## Eidnara Wrapup\n\nWrapped up. (2 rounds)",
+            expect(text).toBe("Eidnara Wrapup: Completed\n\nWrapped up. (2 rounds)");
+            expect(showToast.mock.calls[0]).toEqual([
+                { title: "Eidnara Wrapup", message: "Starting wrapup…", variant: "info" },
             ]);
         });
 
-        it("starts wrapup without waiting for the best-effort progress notification", async () => {
-            const moduleCall = mock(async () => ({ disposition: "nothing_to_compact" }));
-            const sendNotification = mock(async (_sessionId: string, text: string) => {
-                if (text.includes("Starting wrapup")) await new Promise<void>(() => {});
-            });
-            const handler = createEidnaraCommandHandler({
-                moduleClient: { call: moduleCall },
-                sendNotification,
-                isSubagentSession: () => false,
-            });
-
-            await expectSentinel(
-                handler["command.execute.before"](
-                    { command: "eidnara-wrapup", sessionID: "ses-wrapup-progress", arguments: "" },
-                    { parts: [{ type: "text", text: "" }] },
-                    {},
-                ),
-                "eidnara-wrapup",
-            );
-
-            expect(moduleCall).toHaveBeenCalledTimes(1);
-        });
-
         it("defaults messagesToKeep to 20", async () => {
-            const { run, calls, texts } = setup(() => ({ disposition: "nothing_to_compact" }));
+            const { run, calls } = setup(() => ({ disposition: "nothing_to_compact" }));
 
-            await expectSentinel(run("eidnara-wrapup", "ses-wrapup-default"), "eidnara-wrapup");
+            const text = await answerOf(run("eidnara-wrapup", "ses-wrapup-default"));
 
             expect(calls[0]?.body.keep).toBe(20);
-            expect(texts().join("\n")).toContain("Nothing to compact.");
+            expect(text).toContain("Nothing to compact.");
         });
 
         it("maps already_in_progress, retryable, failed, and thrown outcomes", async () => {
             const cases: Array<[() => unknown, string[]]> = [
                 [
                     () => ({ disposition: "already_in_progress", rounds: 1 }),
-                    ["## Eidnara Wrapup — Skipped", "(1 round complete)"],
+                    ["Eidnara Wrapup: Already Running", "(1 round complete)"],
                 ],
                 [
                     () => ({ ok: false, disposition: "retryable", summary: "budget expired" }),
                     [
-                        "## Eidnara Wrapup — Partial",
+                        "Eidnara Wrapup: Partial",
                         "budget expired Run /eidnara-wrapup again to continue.",
                     ],
                 ],
                 [
                     () => ({ disposition: "failed", rounds: 3 }),
-                    ["## Eidnara Wrapup — Failed", "(3 rounds)"],
+                    ["Eidnara Wrapup: Failed", "(3 rounds)"],
                 ],
                 [
                     () => {
                         throw new Error("timeout");
                     },
-                    ["## Eidnara Wrapup — Failed\n\ntimeout"],
+                    ["Eidnara Wrapup: Failed\n\ntimeout"],
                 ],
             ];
             for (const [respond, expected] of cases) {
-                const { run, texts } = setup(respond);
-                await expectSentinel(run("eidnara-wrapup", "ses-wrapup-map"), "eidnara-wrapup");
-                const text = texts().join("\n");
+                const { run } = setup(respond);
+                const text = await answerOf(run("eidnara-wrapup", "ses-wrapup-map"));
                 for (const fragment of expected) expect(text).toContain(fragment);
-                if (text.includes("— Partial")) expect(text).not.toContain("— Failed");
+                if (text.includes(": Partial")) expect(text).not.toContain(": Failed");
             }
         });
 
         it("rejects a non-positive keep count without a daemon call", async () => {
-            const { run, calls, texts } = setup();
+            const { run, calls } = setup();
 
-            await expectSentinel(run("eidnara-wrapup", "ses-wrapup-bad", "0"), "eidnara-wrapup");
+            const text = await answerOf(run("eidnara-wrapup", "ses-wrapup-bad", "0"));
 
             expect(calls).toHaveLength(0);
-            expect(texts()).toEqual([
-                "## Eidnara Wrapup — Invalid Arguments\n\nmessages_to_keep must be a positive integer.",
-            ]);
+            expect(text).toBe(
+                "Eidnara Wrapup: Invalid Arguments\n\nmessages_to_keep must be a positive integer.",
+            );
         });
 
         it("refuses a subagent session without a daemon call", async () => {
             const isSubagentSession = mock((sessionId: string) => sessionId === "ses-child");
-            const { run, calls, texts } = setup(undefined, { isSubagentSession });
+            const { run, calls } = setup(undefined, { isSubagentSession });
 
-            await expectSentinel(run("eidnara-wrapup", "ses-child", "50"), "eidnara-wrapup");
+            const text = await answerOf(run("eidnara-wrapup", "ses-child", "50"));
 
             expect(isSubagentSession).toHaveBeenCalledWith("ses-child");
             expect(calls).toHaveLength(0);
-            expect(texts()).toEqual([
-                "## Eidnara Wrapup — Skipped\n\n/eidnara-wrapup is only available in primary sessions.",
-            ]);
+            expect(text).toBe(
+                "Eidnara Wrapup: Skipped\n\n/eidnara-wrapup is only available in primary sessions.",
+            );
         });
 
         it("awaits an asynchronous subagent classification before deciding", async () => {
@@ -748,25 +895,9 @@ describe("createEidnaraCommandHandler", () => {
             });
             const { run, calls } = setup(undefined, { isSubagentSession });
 
-            await expectSentinel(
-                run("eidnara-wrapup", "ses-restored-child", "50"),
-                "eidnara-wrapup",
-            );
+            await answerOf(run("eidnara-wrapup", "ses-restored-child", "50"));
 
             expect(calls).toHaveLength(0);
-        });
-
-        it("keeps TUI delivery enabled for a connected session", async () => {
-            connectTui("ses-wrapup-tui");
-            const { run, sendNotification } = setup(() => ({
-                disposition: "completed",
-                rounds: 1,
-                summary: "Wrapped up.",
-            }));
-
-            await expectSentinel(run("eidnara-wrapup", "ses-wrapup-tui"), "eidnara-wrapup");
-
-            expect(sendNotification.mock.calls.at(-1)?.[2]).toEqual({ forcePersist: false });
         });
     });
 
@@ -806,7 +937,7 @@ describe("createEidnaraCommandHandler", () => {
         }
 
         it("answers a client without the TUI in its request, and prompts and toasts none of the text", async () => {
-            const { answer, sendNotification, showToast, scopes } = marked();
+            const { answer, showToast, scopes } = marked();
             for (const [args, title] of [
                 ["list", "Eidnara Memory"],
                 [`quarantine ${RULE}`, "Eidnara Memory: Confirmation Needed"],
@@ -821,14 +952,13 @@ describe("createEidnaraCommandHandler", () => {
                     {
                         title,
                         message:
-                            "/eidnara-memory-mark was answered, but its text could not be shown in a terminal. To check Eidnara's plugin, run:\neidnara doctor",
+                            "/eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
                         variant: "info",
                     },
                 ]);
             }
             expect(showToast).toHaveBeenCalledTimes(4);
             // A row of the session goes through OpenCode's prompt, which makes an undo final.
-            expect(sendNotification).not.toHaveBeenCalled();
             expect(scopes).toEqual(
                 Array(3).fill({ sessionId: "ses-mark", projectRoot: "/repo/project" }),
             );
@@ -844,7 +974,7 @@ describe("createEidnaraCommandHandler", () => {
                 const send = (sent: RpcNotification) => received.push(sent);
                 registerNotificationSink({ ...client, send });
                 __setAnswerWaitForTests(20);
-                const { answer, showToast, sendNotification } = marked();
+                const { answer, showToast } = marked();
                 // The request has the text at once, also while a terminal can still name the session.
                 expect(await answer("list")).toContain("User stated: Always run clippy.");
                 expect(showToast).toHaveBeenCalledTimes(waited ? 0 : 1);
@@ -852,8 +982,10 @@ describe("createEidnaraCommandHandler", () => {
                 expect(showToast).toHaveBeenCalledTimes(1);
                 expect(received).toEqual([]);
                 expect(JSON.stringify(showToast.mock.calls)).not.toContain("clippy");
-                expect(sendNotification).not.toHaveBeenCalled();
-                expect(drainNotifications(0, "ses-mark")).toEqual([]);
+                // The text waits for a terminal of the session, and goes to no other.
+                expect(waitingFor("ses-mark")).toHaveLength(1);
+                for (const other of [undefined, "ses-other"])
+                    expect(drainNotifications(0, other)).toEqual([]);
             });
         }
 
@@ -865,6 +997,7 @@ describe("createEidnaraCommandHandler", () => {
             );
             if (!error) throw new Error("the command was not answered");
             const text = new TextDecoder().decode(error.body.body);
+            expect(error.message).toBe(sentinelFor(COMMAND));
             for (const stored of ["Always run clippy", RULE, "/repo/project"]) {
                 expect(text).toContain(stored);
                 expect(error.message).not.toContain(stored);
@@ -875,7 +1008,7 @@ describe("createEidnaraCommandHandler", () => {
         it("answers the client that asked also while the session's own TUI shows the dialog", async () => {
             const received = connectTui("ses-mark");
             const other = connectTui("ses-other");
-            const { answer, sendNotification, showToast } = marked();
+            const { answer, showToast } = marked();
             const page = [
                 "1 memory of /repo/project, page 1 of 1.",
                 "",
@@ -914,7 +1047,6 @@ describe("createEidnaraCommandHandler", () => {
             }
             expect(other).toEqual([]);
             expect(showToast).not.toHaveBeenCalled();
-            expect(sendNotification).not.toHaveBeenCalled();
         });
 
         it("keeps a page of the list to three memories, for the pages and for a word alike", async () => {
@@ -1066,7 +1198,6 @@ describe("createEidnaraCommandHandler", () => {
                 expect(h.transport.methods()).toEqual(Array(reads).fill("kernel.read"));
                 expect(received).toHaveLength(endsAt === 0 ? 1 : 0);
                 expect(h.showToast).not.toHaveBeenCalled();
-                expect(h.sendNotification).not.toHaveBeenCalled();
             });
         }
 
@@ -1100,7 +1231,7 @@ describe("createEidnaraCommandHandler", () => {
             const received = connectTui("ses-mark");
             let deleted = false;
             const resolve = kernelResolver(new FakeKernel());
-            const { run, sendNotification } = setup(undefined, {
+            const { run } = setup(undefined, {
                 kernelClient: (scope) => {
                     deleted = true;
                     return resolve(scope);
@@ -1110,36 +1241,49 @@ describe("createEidnaraCommandHandler", () => {
             });
             await expectSentinel(run(COMMAND, "ses-mark", "list"), COMMAND);
             expect(received).toEqual([]);
-            expect(sendNotification).not.toHaveBeenCalled();
         });
     });
 
     describe("eidnara-aug", () => {
-        it("sends the prompt as the message's own text and the researcher's block as a synthetic part", async () => {
-            const context_researcherClient = {
-                session: {
-                    create: mock(async () => ({ data: { id: "context_researcher-child" } })),
-                    prompt: mock(async () => undefined),
-                    promptAsync: mock(async (_input: { body: { parts: unknown[] } }) => undefined),
-                    messages: mock(async () => ({
-                        data: [
-                            {
-                                info: { role: "assistant", time: { created: Date.now() } },
-                                parts: [{ type: "text", text: "Use Bun for commands" }],
-                            },
-                        ],
-                    })),
-                    delete: mock(async () => ({ data: undefined })),
-                },
+        const PREPARING = {
+            title: "/eidnara-aug",
+            message:
+                "Preparing augmentation… this may take 2-10s depending on your context_researcher provider.",
+            variant: "info",
+        };
+
+        /** The command with a researcher that finds `found`, over a client that sends by `promptAsync`. */
+        function researcher(
+            promptAsync: (input: { body: { parts: unknown[] } }) => Promise<unknown>,
+            found?: string,
+        ) {
+            const answer = {
+                info: { role: "assistant", time: { created: Date.now() } },
+                parts: [{ type: "text", text: found }],
             };
-            const { run, calls, sendNotification } = setup(undefined, {
+            const session = {
+                create: mock(async () => ({ data: { id: "context_researcher-child" } })),
+                prompt: mock(async (_input: unknown) => undefined),
+                promptAsync: mock(promptAsync),
+                messages: mock(async () => ({ data: found === undefined ? [] : [answer] })),
+                delete: mock(async () => ({ data: undefined })),
+            };
+            const set = setup(undefined, {
                 context_researcher: {
                     config: { timeout_ms: 5_000 },
                     projectPath: "/repo/project",
                     resolveSessionDirectory: () => "/repo/project",
-                    client: context_researcherClient as never,
+                    client: { session } as never,
                 },
             });
+            return { ...set, session };
+        }
+
+        it("sends the prompt as the message's own text and the researcher's block as a synthetic part", async () => {
+            const { run, calls, session, showToast } = researcher(
+                async () => undefined,
+                "Use Bun for commands",
+            );
 
             await expectSentinel(
                 run("eidnara-aug", "ses-aug", "Implement context_researcher migration", {
@@ -1152,17 +1296,14 @@ describe("createEidnaraCommandHandler", () => {
             );
 
             expect(calls).toHaveLength(0);
-            expect(sendNotification).toHaveBeenCalledWith(
-                "ses-aug",
-                "🔍 Preparing augmentation… this may take 2-10s depending on your context_researcher provider.",
-                {},
-            );
-            expect(context_researcherClient.session.create).toHaveBeenCalledTimes(1);
-            expect(context_researcherClient.session.promptAsync).toHaveBeenCalledTimes(1);
-            expect(context_researcherClient.session.prompt).not.toHaveBeenCalledWith(
+            // The progress is a toast and no row, and the prompt that follows it is all that is sent.
+            expect(showToast.mock.calls).toEqual([[PREPARING]]);
+            expect(session.create).toHaveBeenCalledTimes(1);
+            expect(session.promptAsync).toHaveBeenCalledTimes(1);
+            expect(session.prompt).not.toHaveBeenCalledWith(
                 expect.objectContaining({ path: { id: "ses-aug" } }),
             );
-            expect(context_researcherClient.session.promptAsync).toHaveBeenCalledWith({
+            expect(session.promptAsync).toHaveBeenCalledWith({
                 path: { id: "ses-aug" },
                 signal: expect.any(AbortSignal),
                 body: {
@@ -1181,7 +1322,7 @@ describe("createEidnaraCommandHandler", () => {
             });
 
             // The plugin's capture reader, given the stored user message of the sent parts, offers the prompt alone.
-            const [sent] = context_researcherClient.session.promptAsync.mock.calls[0] ?? [];
+            const [sent] = session.promptAsync.mock.calls[0] ?? [];
             const stored = { info: { id: "msg-aug", role: "user" }, parts: sent?.body.parts };
             expect([...openCodeCaptureMessages([stored])]).toEqual([
                 { id: "msg-aug", role: "user", text: "Implement context_researcher migration" },
@@ -1189,196 +1330,141 @@ describe("createEidnaraCommandHandler", () => {
         });
 
         it("sends the prompt alone when context_researcher returns nothing", async () => {
-            const context_researcherClient = {
-                session: {
-                    create: mock(async () => ({ data: { id: "context_researcher-child" } })),
-                    prompt: mock(async () => undefined),
-                    promptAsync: mock(async () => undefined),
-                    messages: mock(async () => ({ data: [] })),
-                    delete: mock(async () => ({ data: undefined })),
-                },
-            };
-            const { run } = setup(undefined, {
-                context_researcher: {
-                    config: { timeout_ms: 5_000 },
-                    projectPath: "/repo/project",
-                    resolveSessionDirectory: () => "/repo/project",
-                    client: context_researcherClient as never,
-                },
-            });
+            const { run, session } = researcher(async () => undefined);
 
             await expectSentinel(
                 run("eidnara-aug", "ses-aug-empty", "Plain prompt"),
                 "eidnara-aug",
             );
 
-            expect(context_researcherClient.session.promptAsync).toHaveBeenCalledTimes(1);
-            expect(context_researcherClient.session.prompt).not.toHaveBeenCalledWith(
+            expect(session.promptAsync).toHaveBeenCalledTimes(1);
+            expect(session.prompt).not.toHaveBeenCalledWith(
                 expect.objectContaining({ path: { id: "ses-aug-empty" } }),
             );
-            expect(context_researcherClient.session.promptAsync).toHaveBeenCalledWith({
+            expect(session.promptAsync).toHaveBeenCalledWith({
                 path: { id: "ses-aug-empty" },
                 signal: expect.any(AbortSignal),
                 body: { parts: [{ type: "text", text: "Plain prompt" }] },
             });
         });
 
-        it("reports when context_researcher is not configured", async () => {
-            const { run, texts } = setup();
-
-            await expectSentinel(run("eidnara-aug", "ses-aug-missing", "Help"), "eidnara-aug");
-
-            expect(texts().join("\n")).toContain("ContextResearcher is not configured");
-        });
-
-        it("tells the user when the augmented prompt cannot be sent", async () => {
-            const context_researcherClient = {
-                session: {
-                    create: mock(async () => ({ data: { id: "context_researcher-child" } })),
-                    prompt: mock(async () => undefined),
-                    promptAsync: mock(async () => {
-                        throw new Error("session is busy");
-                    }),
-                    messages: mock(async () => ({
-                        data: [
-                            {
-                                info: { role: "assistant", time: { created: Date.now() } },
-                                parts: [{ type: "text", text: "Use Bun for commands" }],
-                            },
-                        ],
-                    })),
-                    delete: mock(async () => ({ data: undefined })),
-                },
-            };
-            const { run, texts, sendNotification } = setup(undefined, {
-                context_researcher: {
-                    config: { timeout_ms: 5_000 },
-                    projectPath: "/repo/project",
-                    resolveSessionDirectory: () => "/repo/project",
-                    client: context_researcherClient as never,
-                },
-            });
-
-            await expectSentinel(
-                run("eidnara-aug", "ses-aug-lost", "Ship the migration"),
-                "eidnara-aug",
+        it("answers a blank prompt with the usage and asks no researcher", async () => {
+            const { run, session } = researcher(async () => undefined);
+            expect(await answerOf(run("eidnara-aug", "ses-aug-blank", " \n "))).toBe(
+                "/eidnara-aug: No Prompt\n\nUsage: `/eidnara-aug <your prompt>`\n\nProvide a prompt to augment with project memory context.",
             );
-
-            expect(context_researcherClient.session.promptAsync).toHaveBeenCalledTimes(1);
-            const failure = texts().find((text) => text.startsWith("## /eidnara-aug — Failed"));
-            expect(failure).toBeDefined();
-            expect(failure).toContain("session is busy");
-            expect(failure).toContain("Ship the migration");
-            expect(sendNotification.mock.calls.at(-1)?.[2]).toEqual({ forcePersist: true });
+            for (const call of [session.create, session.prompt, session.promptAsync])
+                expect(call).not.toHaveBeenCalled();
         });
 
-        it("tells the user when OpenCode answers the augmented prompt with an HTTP error", async () => {
-            const context_researcherClient = {
-                session: {
-                    create: mock(async () => ({ data: { id: "context_researcher-child" } })),
-                    prompt: mock(async () => undefined),
-                    promptAsync: mock(async () => ({ error: { name: "NotFoundError" } })),
-                    messages: mock(async () => ({ data: [] })),
-                    delete: mock(async () => ({ data: undefined })),
-                },
-            };
-            const { run, texts } = setup(undefined, {
-                context_researcher: {
-                    config: { timeout_ms: 5_000 },
-                    projectPath: "/repo/project",
-                    resolveSessionDirectory: () => "/repo/project",
-                    client: context_researcherClient as never,
-                },
-            });
-
-            await expectSentinel(
-                run("eidnara-aug", "ses-aug-404", "Ship the migration"),
-                "eidnara-aug",
-            );
-
-            const failure = texts().find((text) => text.startsWith("## /eidnara-aug — Failed"));
-            expect(context_researcherClient.session.promptAsync).toHaveBeenCalledTimes(1);
-            expect(failure).toContain('session prompt rejected: {"name":"NotFoundError"}');
-            expect(failure).toContain("Ship the migration");
+        const answeredWith = (status: number) => async () => ({
+            error: { name: "NotFoundError" },
+            response: new Response(null, { status }),
         });
+        const NOT_SENT =
+            "A prompt typed with /eidnara-aug was not sent. If it was yours, it is in your terminal's prompt history. Send it again from there.";
+        const NOT_CONFIRMED =
+            "OpenCode did not confirm a prompt typed with /eidnara-aug. If it was yours, look at its session first, since it can be there all the same. It is in your terminal's prompt history too.";
 
-        it("reports an unconfirmed delivery instead of a lost prompt when the send times out", async () => {
-            const context_researcherClient = {
-                session: {
-                    create: mock(async () => ({ data: { id: "context_researcher-child" } })),
-                    prompt: mock(async () => undefined),
-                    promptAsync: mock(() => new Promise<never>(() => {})),
-                    messages: mock(async () => ({
-                        data: [
-                            {
-                                info: { role: "assistant", time: { created: Date.now() } },
-                                parts: [{ type: "text", text: "Use Bun for commands" }],
-                            },
-                        ],
-                    })),
-                    delete: mock(async () => ({ data: undefined })),
+        for (const [how, promptAsync, title, reason] of [
+            [
+                "loses its connection",
+                async () => {
+                    throw new Error("socket hang up");
                 },
-            };
-            const { run, texts, sendNotification } = setup(undefined, {
-                context_researcher: {
-                    config: { timeout_ms: 5_000 },
-                    projectPath: "/repo/project",
-                    resolveSessionDirectory: () => "/repo/project",
-                    client: context_researcherClient as never,
-                },
+                "/eidnara-aug: Delivery unconfirmed",
+                "OpenCode did not confirm the augmented prompt: socket hang up",
+            ],
+            [
+                "is refused",
+                answeredWith(404),
+                "/eidnara-aug: Failed",
+                'session prompt rejected: {"name":"NotFoundError"}',
+            ],
+            [
+                "is answered with a server error",
+                answeredWith(502),
+                "/eidnara-aug: Delivery unconfirmed",
+                'session prompt rejected: {"name":"NotFoundError"}',
+            ],
+            [
+                "is not confirmed in time",
+                () => new Promise<never>(() => {}),
+                "/eidnara-aug: Delivery unconfirmed",
+                "It can be in this session all the same, now or in a moment.",
+            ],
+        ] as const) {
+            const notice = title.endsWith("Failed")
+                ? { title, message: NOT_SENT, variant: "error" }
+                : { title, message: NOT_CONFIRMED, variant: "info" };
+
+            it(`tells of it in OpenCode's toast once when the send ${how}, whether or not a terminal shows the answer`, async () => {
+                for (const acknowledges of [true, false]) {
+                    __resetNotificationStateForTests();
+                    __setAnswerWaitForTests(5);
+                    const scope = { sessionId: "ses-aug-peer", protocol: 2 };
+                    registerNotificationSink({
+                        ...scope,
+                        send: ({ id }) => {
+                            if (acknowledges)
+                                queueMicrotask(() => acknowledgeNotifications([id], scope));
+                            return true;
+                        },
+                    });
+                    const { run, showToast } = researcher(promptAsync);
+                    __ignoredNotificationTest.setSendTimeoutMs(20);
+                    await answerOf(run("eidnara-aug", "ses-aug-peer", "Ship it.")).finally(() =>
+                        __ignoredNotificationTest.reset(),
+                    );
+                    await Bun.sleep(30);
+                    expect(waitingFor("ses-aug-peer")).toHaveLength(acknowledges ? 0 : 1);
+                    // The terminal that asked can be another one, whose input is empty by now.
+                    expect(showToast.mock.calls).toEqual([[notice]]);
+                }
             });
-            __ignoredNotificationTest.setSendTimeoutMs(20);
-            try {
-                await expectSentinel(
-                    run("eidnara-aug", "ses-aug-slow", "Ship the migration"),
-                    "eidnara-aug",
+
+            it(`gives the typed prompt back in the answer when its send ${how}, and writes no row`, async () => {
+                const typed = `Ship the migration.\n\n${"Then check it. ".repeat(40)}\n\nThe end.`;
+                const { run, session, showToast } = researcher(promptAsync);
+                __ignoredNotificationTest.setSendTimeoutMs(20);
+                const text = await answerOf(run("eidnara-aug", "ses-aug-lost", typed)).finally(() =>
+                    __ignoredNotificationTest.reset(),
                 );
-            } finally {
-                __ignoredNotificationTest.reset();
-            }
 
-            const notice = texts().find((text) =>
-                text.startsWith("## /eidnara-aug — Delivery unconfirmed"),
-            );
-            expect(notice).toBeDefined();
-            expect(notice).toContain("may still arrive");
-            expect(notice).toContain("Ship the migration");
-            expect(texts().some((text) => text.startsWith("## /eidnara-aug — Failed"))).toBe(false);
-            expect(sendNotification.mock.calls.at(-1)?.[2]).toEqual({ forcePersist: true });
+                expect(text).toStartWith(`${title}\n\n`);
+                expect(text).toContain(reason);
+                expect(text).toEndWith(typed);
+                // Only a refusal says that the prompt is not there. A second send could run it twice.
+                expect(text.includes("Send it again")).toBe(title.endsWith("Failed"));
+                // A notice in the session would end an undo that waits, for a prompt that never came.
+                expect(session.promptAsync).toHaveBeenCalledTimes(1);
+                expect(session.prompt).not.toHaveBeenCalledWith(
+                    expect.objectContaining({ path: { id: "ses-aug-lost" } }),
+                );
+                expect(showToast.mock.calls).toEqual([[PREPARING], [notice]]);
+                const message = text.slice(title.length + 2);
+                expect(waitingFor("ses-aug-lost")).toEqual([
+                    { action: "show-result-dialog", title, message, answer: true },
+                ]);
+            });
+        }
+
+        it("takes a failed answer back once its prompt went out, and no other answer", async () => {
+            const answers = [answeredWith(404), async () => undefined, async () => undefined];
+            const { run } = researcher(async () => answers.shift()?.());
+            const waiting = () =>
+                waitingFor("ses-aug-retry").map((payload) => (payload as { title: string }).title);
+            await answerOf(run("eidnara-flush", "ses-aug-retry"));
+            await answerOf(run("eidnara-aug", "ses-aug-retry", "Ship it."));
+            const flushed = "Eidnara Flush: Done";
+            expect(waiting()).toEqual([flushed, "/eidnara-aug: Failed"]);
+
+            // The answer that waits is the only one to give the first prompt back.
+            await expectSentinel(run("eidnara-aug", "ses-aug-retry", "Another."), "eidnara-aug");
+            expect(waiting()).toEqual([flushed, "/eidnara-aug: Failed"]);
+
+            await expectSentinel(run("eidnara-aug", "ses-aug-retry", " Ship it.\n"), "eidnara-aug");
+            expect(waiting()).toEqual([flushed]);
         });
-    });
-
-    it("delivers notification text before throwing the sentinel", async () => {
-        const order: string[] = [];
-        const { run, sendNotification } = setup(() => ({ armed: false }));
-        sendNotification.mockImplementation(async () => {
-            order.push("notify");
-        });
-
-        await expectSentinel(
-            run("eidnara-flush", "ses-notify").catch((error) => {
-                order.push("sentinel");
-                throw error;
-            }),
-            "eidnara-flush",
-        );
-
-        expect(order).toEqual(["notify", "sentinel"]);
-        expect(sendNotification).toHaveBeenCalledWith(
-            "ses-notify",
-            "No pending operations to flush.",
-            { forcePersist: true },
-        );
-    });
-
-    it("still throws the sentinel when notification delivery fails", async () => {
-        const { run, sendNotification } = setup(() => ({ armed: false }));
-        sendNotification.mockImplementation(async () => {
-            throw new Error("TUI socket gone");
-        });
-
-        await expectSentinel(run("eidnara-flush", "ses-notify-fail"), "eidnara-flush");
-
-        expect(sendNotification).toHaveBeenCalledTimes(1);
     });
 });

@@ -234,7 +234,21 @@ fn usage_errors_exit_2_with_no_lifecycle_call() {
         &["search", "recover"],
         &["search", "abandon", "--operator", "op"],
     ];
-    for args in cases {
+    // `--help` and `-h` are no value of any flag and no path: an operator who asks what to type commits nothing.
+    let asked = ["--help", "-h"].map(|help| {
+        [
+            vec!["search", "recover", "--authorization", help],
+            vec!["search", "abandon", "--operator", help, "--reason", "r"],
+            vec!["search", "abandon", "--operator", "op", "--reason", help],
+            vec!["install-search-admission", help, "c.json"],
+            vec!["install-search-admission", "m.json", help],
+            vec!["start", "--payload-dir", help],
+            vec!["restart", "--payload-dir", help],
+            vec!["start", "--payload-manifest-digest", help],
+        ]
+    });
+    let asked = asked.iter().flatten().map(Vec::as_slice);
+    for args in cases.iter().copied().chain(asked) {
         let out = run(root.path(), args);
         assert_eq!(out.code, 2, "args {args:?} must be a usage error");
         assert!(
@@ -287,6 +301,10 @@ fn version_and_release_info_are_side_effect_free() {
             "release\n"
         }
     );
+
+    for help in [&["--help"][..], &["gateway", "--help"]] {
+        assert_eq!(run(&data, help).code, 0, "{help:?}");
+    }
 
     assert!(!data.exists(), "metadata commands must not create the root");
 }
@@ -3573,4 +3591,218 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
     let out = run(&data, &["stop"]);
     assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
     janitor.active = false;
+}
+
+/// The entries of the context store's directory under `data` that are no member of the store's database family, no
+/// lease sidecar and not the kernel store's directory, with the bytes each holds.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn beside_the_context_store(data: &Path) -> Vec<(String, u64)> {
+    let directory = data.join("eidnara").join("context");
+    let mut found = Vec::new();
+    let entries = std::fs::read_dir(&directory).expect("the context store's directory");
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with("store.db") || name.ends_with(".lease") || name == "kernel" {
+            continue;
+        }
+        let bytes = std::fs::read_dir(entry.path()).map_or_else(
+            |_| entry.metadata().map_or(0, |metadata| metadata.len()),
+            |inner| {
+                inner
+                    .flatten()
+                    .filter_map(|file| file.metadata().ok())
+                    .map(|metadata| metadata.len())
+                    .sum()
+            },
+        );
+        found.push((name, bytes));
+    }
+    found.sort();
+    found
+}
+
+/// The process id the lifecycle record under `data` names, where the record stands and reads.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn recorded_daemon(data: &Path) -> Option<i32> {
+    let record = data
+        .join("eidnara/run")
+        .join(host_runtime::LIFECYCLE_RECORD_NAME);
+    let record: Value = serde_json::from_slice(&std::fs::read(record).ok()?).ok()?;
+    i32::try_from(record["pid"].as_u64()?)
+        .ok()
+        .filter(|pid| *pid > 1)
+}
+
+/// Ends the process `pid` by SIGKILL and waits until it is gone, or a zombie with no thread but its first. The first
+/// thread reads as a zombie while others still exit, and those hold the lifecycle locks that `status` reads.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn kill_and_wait(pid: i32) {
+    // SAFETY: `kill` has no memory effects; `pid` names the daemon the test started under its own data root.
+    unsafe { libc::kill(pid, libc::SIGKILL) };
+    let process = format!("/proc/{pid}/stat");
+    let threads =
+        || std::fs::read_dir(format!("/proc/{pid}/task")).map_or(usize::MAX, Iterator::count);
+    let deadline = Instant::now() + BUDGET;
+    while let Ok(stat) = std::fs::read_to_string(&process)
+        && (!stat.rsplit(") ").next().unwrap_or("").starts_with('Z') || threads() > 1)
+    {
+        assert!(Instant::now() < deadline, "{process} still runs: {stat}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// An outside seat's probe (h94, attack, hardening): the daemon's process ended by SIGKILL twice in a row with a
+/// gateway bound, the second time while the new daemon inspects its context store.
+///
+/// A daemon that is killed leaves its context store's write-ahead log, and the next daemon inspects the store on a
+/// private copy beside it before it opens it. Every answer of the lifecycle holds behind both kills: `status` reads
+/// `stopped`, the waiting gateway answers `unavailable` and exits, a new `start` is `started`, a new gateway finds
+/// and reads the memory, and `stop` is `stopped`. The store's directory holds no more than it did ahead of the kills:
+/// the start behind them removes the copy that the second daemon made. Where no start did, each such end added one
+/// whole copy of the store.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_daemon_killed_inside_its_stores_inspection_leaves_no_copy_of_the_store_behind_a_later_start()
+ {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use support::gateway_process::{GatewayProcess, bind, find, handle_of, put, read};
+
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let out = run(
+        &data,
+        &[
+            "start",
+            "--payload-dir",
+            payload.to_str().expect("payload path"),
+        ],
+    );
+    janitor.active = true;
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+    wait_for_storage(&data, root.path()).await;
+
+    let (workspace, summary) = ("ws-killed", "the lantern rests under the stair");
+    std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
+        .expect("the seeding marker is written");
+    let seeded = run(
+        &data,
+        &["gateway", "--seed", &put(workspace, "lantern", summary)],
+    );
+    assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
+    let written = seeded.json();
+    let key = written["object_id"]
+        .as_str()
+        .expect("an object id")
+        .to_owned();
+    let revision = written["revision"].as_u64().expect("a revision");
+    let found = |request_id: &str| {
+        serde_json::json!({"request_id": request_id, "results": [{"source": "memory", "key": key,
+            "revision": revision, "label": "inferred"}], "sources": [{"source": "memory",
+            "outcome": "complete", "freshness": "current"}]})
+    };
+
+    let mut waiting = GatewayProcess::start(&data, &[]);
+    let handle = handle_of(&waiting.exchange(&bind("b-1", workspace)), "b-1");
+    assert_eq!(
+        waiting.exchange(&find("f-1", &handle, "lantern stair")),
+        found("f-1")
+    );
+    assert_eq!(
+        beside_the_context_store(&data),
+        [],
+        "beside the store of a first start"
+    );
+
+    // The first kill: the daemon ends with its stores open, and the bound gateway waits.
+    kill_and_wait(recorded_daemon(&data).expect("the running daemon's record"));
+    let out = run(&data, &["status"]);
+    assert_result(&out.json(), "status", false, "stopped", "not_running");
+    assert_eq!(
+        waiting.exchange(&find("f-2", &handle, "lantern stair")),
+        serde_json::json!({"request_id": "f-2", "results": [],
+            "sources": [{"source": "memory", "outcome": "unavailable"}]})
+    );
+    waiting.wait_for_exit("the gateway of a killed daemon never exited");
+
+    // The second kill: a watcher ends the next daemon once its copy of the store stands beside the store. A daemon
+    // whose inspection ended before the watcher saw it is killed with its stores open, which leaves the log for
+    // the next attempt's inspection.
+    let mut caught = None;
+    for attempt in 0..40 {
+        let seen = Arc::new(AtomicBool::new(false));
+        let watcher = {
+            let (data, seen) = (data.clone(), Arc::clone(&seen));
+            let deadline = Instant::now() + Duration::from_secs(20);
+            std::thread::spawn(move || {
+                while Instant::now() < deadline && !seen.load(Ordering::Relaxed) {
+                    if !beside_the_context_store(&data).is_empty()
+                        && let Some(pid) = recorded_daemon(&data)
+                    {
+                        kill_and_wait(pid);
+                        return Some(pid);
+                    }
+                    std::thread::sleep(Duration::from_micros(100));
+                }
+                None
+            })
+        };
+        run(&data, &["start"]);
+        // The inspection starts behind the publication; a daemon that outlives two seconds has finished it.
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !watcher.is_finished() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        seen.store(true, Ordering::Relaxed);
+        let killed = watcher.join().expect("the watcher ends");
+        let killed = killed.or_else(|| recorded_daemon(&data).inspect(|pid| kill_and_wait(*pid)));
+        if killed.is_some() && !beside_the_context_store(&data).is_empty() {
+            caught = Some(attempt);
+            break;
+        }
+    }
+    let attempt = caught.expect("no daemon was ended inside its store's inspection in 40 starts");
+    let copy = beside_the_context_store(&data);
+    assert_eq!(
+        copy.len(),
+        1,
+        "the killed daemon's copy, at attempt {attempt}: {copy:?}"
+    );
+
+    // Every answer of the lifecycle holds behind the two kills.
+    let out = run(&data, &["status"]);
+    assert_result(&out.json(), "status", false, "stopped", "not_running");
+    let out = run(&data, &["start"]);
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+    assert_result(&out.json(), "start", true, "running", "started");
+    wait_for_storage(&data, root.path()).await;
+    let mut session = GatewayProcess::start(&data, &[]);
+    let handle = handle_of(&session.exchange(&bind("b-2", workspace)), "b-2");
+    assert_eq!(
+        session.exchange(&find("f-3", &handle, "lantern stair")),
+        found("f-3")
+    );
+    let content = session.exchange(&read("r-1", &handle, &key, revision));
+    assert_eq!(content["outcome"], "content", "{content}");
+    assert_eq!(content["content"]["summary"], summary);
+    let (status, left, stderr) = session.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()), "{stderr}");
+    let out = run(&data, &["stop"]);
+    assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
+    assert_result(&out.json(), "stop", true, "stopped", "stopped");
+    janitor.active = false;
+
+    assert_eq!(
+        beside_the_context_store(&data),
+        [],
+        "behind a clean start and stop the context store's directory still holds the killed daemon's copy of the \
+         store, as (name, bytes)"
+    );
 }

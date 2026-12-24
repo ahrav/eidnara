@@ -27,11 +27,18 @@ describe("extractEidnaraSearchQueryInput", () => {
         expect(extractEidnaraSearchQueryInput({ query: "  spaced query  " })).toEqual({
             ok: true,
             query: "spaced query",
+            ids: null,
+            snapshotOnly: false,
         });
     });
 
     it("returns the empty query for omitted input", () => {
-        expect(extractEidnaraSearchQueryInput({})).toEqual({ ok: true, query: "" });
+        expect(extractEidnaraSearchQueryInput({})).toEqual({
+            ok: true,
+            query: "",
+            ids: null,
+            snapshotOnly: false,
+        });
     });
 
     it("rejects an over-cap query with the byte violation", () => {

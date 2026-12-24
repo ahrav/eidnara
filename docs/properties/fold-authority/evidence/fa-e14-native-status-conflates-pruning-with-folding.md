@@ -1,5 +1,7 @@
 # fa-e14-native-status-conflates-pruning-with-folding
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Existing-behavior record FA-E14 of #834's first comment, at `265df096`.
@@ -52,7 +54,10 @@ Checks at HEAD:
   (`packages/opencode-plugin/src/tui/compaction-off.test.ts:75`).
 - #904: `a pending authority reaches both RPCs and raises a warn conflict while they keep answering`
   and `a stalled summarizer and an unknown daemon path render without a conflict`
-  (`rpc-handlers.test.ts:179`, `:246`).
+  (`rpc-handlers.test.ts:179`, `:246`). In the current tree
+  `a pending authority reaches both RPCs, and the poll alone raises a warn conflict`
+  (`rpc-handlers.test.ts:263`) stands in place of the first: both RPCs still report the
+  pending authority, and only the sidebar poll raises the warning.
 
 Citation corrections from `265df096` to HEAD: `rpc-handlers.ts:764-769` is now
 `:789-792`; `:528-531` is `:542-545`; the two handlers cited at `:829-864`

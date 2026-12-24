@@ -154,6 +154,8 @@ interface ActiveConnection {
      * the route handle; one drain can deliver both frames before the opener's continuation runs.
      */
     readonly earlyRouteGoodbyes: Map<number, number>;
+    /** Settles once each `closeRoute` so far has sent its Goodbye or run out of time. */
+    routeGoodbyes: Promise<void>;
 }
 
 interface CachedManagedRoute {
@@ -742,7 +744,10 @@ export class HostClient {
 
     /**
      * Route teardown removes exactly the supplied route generation.
-     * Route teardown evicts caches, sends route Goodbye, and awaits the write within the shutdown deadline.
+     * Route teardown evicts caches at once, sends route Goodbye, and awaits the write within the shutdown deadline.
+     * The Goodbyes of all closes go one behind the other, each once the queue of the channel was seen empty: it has 32
+     * places for control frames that wait for capacity, and one more retires the connection for everybody. A Goodbye that
+     * finds no empty queue in its time is not sent, and the host keeps that route until the connection ends.
      */
     async closeRoute(handle: RouteHandle): Promise<void> {
         const conn = this.requireLiveHandle(handle);
@@ -751,8 +756,14 @@ export class HostClient {
             cached.closed = true;
             this.routes.delete(key);
         }
-        conn.generation.enqueueRouteGoodbye(handle.channel, handle.epoch);
-        await conn.generation.flushWrites(Deadline.start(this.shutdownDeadlineMs, this.clock));
+        const deadline = Deadline.start(this.shutdownDeadlineMs, this.clock);
+        conn.routeGoodbyes = conn.routeGoodbyes.then(async () => {
+            await conn.generation.flushWrites(deadline);
+            if (this.closeStarted || deadline.isExpired()) return;
+            conn.generation.enqueueRouteGoodbye(handle.channel, handle.epoch);
+            await conn.generation.flushWrites(deadline);
+        });
+        await conn.routeGoodbyes;
     }
 
     /**
@@ -843,10 +854,20 @@ export class HostClient {
         // Reconnect rereads the file and reauthenticates; credentials are not cached across generations.
         let snapshot: ConnectionSnapshot;
         try {
-            snapshot = await readConnectionFile(this.connectionFile, {
-                deadline: stage,
-                afterOpen: this.connectionFileAfterOpen,
-            });
+            // The reader looks at the stage between its file calls alone, and one of those can hang. The setup ends with its stage
+            // all the same, so whoever closes a client that is still dialing waits no longer; a snapshot that comes later is dropped.
+            snapshot = await raceAgainstStage(
+                readConnectionFile(this.connectionFile, {
+                    deadline: stage,
+                    afterOpen: this.connectionFileAfterOpen,
+                }),
+                stage,
+                () =>
+                    new ConnectionFileError(
+                        "connection file snapshot deadline expired",
+                        "deadline_expired",
+                    ),
+            );
         } catch (error) {
             // Only `ConnectionFileError` with code `deadline_expired` makes `flight` replaceable.
             if (error instanceof ConnectionFileError && error.code === "deadline_expired") {
@@ -882,6 +903,7 @@ export class HostClient {
             snapshot,
             liveRoutes: new Map(),
             earlyRouteGoodbyes: new Map(),
+            routeGoodbyes: Promise.resolve(),
         };
         try {
             await generation.start(stage);

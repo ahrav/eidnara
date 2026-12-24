@@ -413,7 +413,8 @@ and runs route-gone once the tokens drop. A real held-worker test checks that
 forced shutdown with held work retains the handler and instance lock until
 release. The panic and stderr tests cover
 redaction, internal-error settlement, and charge release on unwind. Work the
-daemon submits through `kernel_routes::blocking` runs through none of this.
+daemon submits through `kernel_routes::blocking` runs through none of this; the
+daemon's own shutdown waits for it on the process tracker `STORE_JOBS`.
 The [real-transform host tests](evidence/route-cleanup-waits-for-request-owned-physical-work.md#implementation-evidence-2026-09-13)
 add post-commit request-cancel, route-close, and panic coverage. They check
 retained bindings, unit permits, exact ingress-pool return, scratch reacquisition,
@@ -462,7 +463,7 @@ Open questions:
 
 - What owns and joins any proposed off-worker transform work? The host does:
   `RequestCtx::run_blocking` enters the work in request, route, and host
-  ledgers, and the daemon keeps no drain of its own. (answered)
+  ledgers, and the daemon keeps no per-route drain of its own. (answered)
 - May work exceed the close budget or commit before cancellation settles? The
   owner explicitly approves both on 2026-09-13. Route close defers route-gone
   until unquiesced work stops; fatal shutdown remains the outcome on forced
@@ -470,13 +471,15 @@ Open questions:
   paged and slow-disk durations are unmeasured. Later Emergency95 units may skip
   on cancellation, with derived state recomputed or superseded. (answered)
 - `kernel_routes::blocking`
-  ([mod.rs:502-510](../../../crates/daemon/src/kernel_routes/mod.rs#L502-L510))
-  is a bare `spawn_blocking` whose result an aborted handler drops unread, so
+  ([mod.rs:539-550](../../../crates/daemon/src/kernel_routes/mod.rs#L539-L550))
+  spawns on the process tracker `STORE_JOBS`, which the daemon's shutdown waits
+  for. Request cancel and route close do not join it: an aborted handler drops
+  its result unread, so
   route-gone can run while a worker of one of its call sites that a request
   handler awaits is still live, and its panics reach the default hook.
   `kernel.read` and `kernel.chain` no longer call it. Does it move onto
-  `RequestCtx::run_blocking` for the other call sites, or is the unjoined path
-  accepted for them? (needs human input)
+  `RequestCtx::run_blocking` for the other call sites, or is a path that request
+  cancel and route close leave unjoined accepted for them? (needs human input)
 
 ### request-work-accounting-covers-retained-resources
 
@@ -885,13 +888,13 @@ them without creating implementation tickets.
 [r1]: #prepared-field-output-and-audit-policy-agree
 [r2]: #preparation-refusal-does-not-append-audit-state
 [r3]: #redaction-audit-does-not-depend-on-retained-payload
-[pass-read]: ../../../crates/daemon/src/lib.rs#L9819-L9828
+[pass-read]: ../../../crates/daemon/src/lib.rs#L9949-L9958
 [memory-read]: ../../../crates/daemon/src/canonical_memory.rs#L235-L584
 [memory-default]: ../../../crates/daemon/src/config.rs#L304
 [dispatch]: ../../../crates/host-runtime/src/dispatch.rs#L910-L1270
 [close]: ../../../crates/host-runtime/src/dispatch.rs#L1466-L1522
-[read-callback]: ../../../crates/storage/src/lib.rs#L346
-[write-callback]: ../../../crates/storage/src/lib.rs#L439
+[read-callback]: ../../../crates/storage/src/lib.rs#L355
+[write-callback]: ../../../crates/storage/src/lib.rs#L448
 [prepared-execute]: ../../../crates/memory-store/src/lib.rs#L2380
 [hard-compose]: ../../../crates/daemon/src/transform.rs#L4530-L4563
 [history-render]: ../../../crates/daemon/src/decay_render.rs#L296-L338
@@ -899,7 +902,7 @@ them without creating implementation tickets.
 [transaction-prep]: ../../../crates/memory-store/src/lib.rs#L3779-L3811
 [prepare-field]: ../../../crates/memory-store/src/lib.rs#L2339-L2377
 [tokenizer-dependency]: ../../../crates/daemon/Cargo.toml#L36
-[read-visible]: ../../../crates/daemon/src/kernel_routes/read.rs#L433
+[read-visible]: ../../../crates/daemon/src/kernel_routes/read.rs#L434
 [admission-reference]: ../../../crates/kernel/src/admission.rs#L4080-L4683
 [outer-retry]: ../../../crates/daemon/src/m0_compose.rs#L230-L269
 [tokenizer-reference]: ../../../crates/tokenizer/src/lib.rs#L123-L155

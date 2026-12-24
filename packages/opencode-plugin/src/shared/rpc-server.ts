@@ -422,7 +422,8 @@ export class EidnaraRpcServer {
             for (const notification of backlog) {
                 if (!this.sendFrame(ws, { type: "notification", notification })) return;
             }
-            if (ws.data.sessionId !== undefined) {
+            // An old terminal cannot acknowledge one by its id, and its request had the text.
+            if (usesExactAcknowledgements && ws.data.sessionId !== undefined) {
                 offerWaitingAnswers(ws.data.sessionId, (notification) =>
                     this.sendFrame(ws, { type: "notification", notification }),
                 );

@@ -5,14 +5,20 @@ import { join } from "node:path";
 import { ConnectionTurnoverHarness } from "./hooks/context/__tests__/connection-turnover-harness";
 import * as nativeCapture from "./hooks/context/memory-capture-native";
 import { HostModuleTransport } from "./hooks/context/module-transport";
+import type { HostClient } from "./shared/host-client";
+import { FrameType } from "./shared/host-client/protocol";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
-import { disposeInstance, freshPluginServer } from "./testing/plugin-server";
+import {
+    disposeInstance,
+    freshPluginServer,
+    HOST_CONFIG_ENV,
+    isolateEnv,
+} from "./testing/plugin-server";
 
 function fakeClient() {
     return {
         config: {
-            get: async () => ({ data: { compaction: { auto: false, prune: false } } }),
             providers: async () => ({ data: { providers: [] } }),
         },
         session: {
@@ -29,19 +35,16 @@ describe("daemon transport teardown on instance disposal", () => {
     let otherDirectory: string;
     let configHome: string;
     let dataHome: string;
-    const savedEnv: Record<string, string | undefined> = {};
+    let restoreEnv: () => void;
 
     beforeEach(() => {
         directory = mkdtempSync(join(tmpdir(), "eidnara-dispose-project-"));
         otherDirectory = mkdtempSync(join(tmpdir(), "eidnara-dispose-other-project-"));
         configHome = mkdtempSync(join(tmpdir(), "eidnara-dispose-config-"));
         dataHome = mkdtempSync(join(tmpdir(), "eidnara-dispose-data-"));
-        for (const key of ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "EIDNARA_MODEL_EXECUTION_CHILD"]) {
-            savedEnv[key] = process.env[key];
-        }
+        restoreEnv = isolateEnv(HOST_CONFIG_ENV);
         process.env.XDG_CONFIG_HOME = configHome;
         process.env.XDG_DATA_HOME = dataHome;
-        delete process.env.EIDNARA_MODEL_EXECUTION_CHILD;
         rpcStartSpy = spyOn(rpcServer.EidnaraRpcServer.prototype, "start").mockImplementation(
             async () => {},
         );
@@ -52,10 +55,7 @@ describe("daemon transport teardown on instance disposal", () => {
     afterEach(() => {
         disconnectSpy.mockRestore();
         rpcStartSpy.mockRestore();
-        for (const [key, value] of Object.entries(savedEnv)) {
-            if (value === undefined) delete process.env[key];
-            else process.env[key] = value;
-        }
+        restoreEnv();
         for (const dir of [directory, otherDirectory, configHome, dataHome]) {
             rmSync(dir, { recursive: true, force: true });
         }
@@ -219,19 +219,82 @@ describe("daemon transport teardown on instance disposal", () => {
             expect(projectsSpy).toHaveBeenCalledTimes(1);
         });
 
-        test("the last one closes the connection that only an earlier one dialed", async () => {
+        test("one that ends closes the routes that it opened, and the connection where nobody else holds it", async () => {
+            const { ending, staying } = await twoInstances();
+            await ending.offer();
+            await accept(await offered());
+            await staying.offer();
+            await accept(await offered());
+            const goodbyes = () => {
+                const channels: number[] = [];
+                for (let frame = harness.daemon.drain(); frame; frame = harness.daemon.drain()) {
+                    if (frame.header.ty === FrameType.Goodbye) channels.push(frame.header.channel);
+                }
+                return channels;
+            };
+            goodbyes();
+
+            await ending.dispose();
+            await Bun.sleep(10);
+            // The first route of the harness is the one of the instance that ends.
+            expect(goodbyes()).toEqual([7]);
+            expect(closed()).toEqual([false]);
+
+            await staying.dispose();
+            await Bun.sleep(10);
+            // The end of the connection ends its routes.
+            expect(goodbyes()).toEqual([0]);
+            expect(closed()).toEqual([true]);
+        });
+
+        test("one that ends leaves no connection behind that it alone dialed", async () => {
             const { ending, staying } = await twoInstances();
             await ending.offer();
             await accept(await offered());
 
             await ending.dispose();
             await Bun.sleep(10);
-            expect(closed()).toEqual([false]);
+            expect(closed()).toEqual([true]);
+            expect(projectsSpy).not.toHaveBeenCalled();
 
             await staying.dispose();
             await Bun.sleep(10);
             expect(closed()).toEqual([true]);
             expect(projectsSpy).toHaveBeenCalledTimes(1);
+        });
+
+        test.each([
+            ["the connection to close", false],
+            ["a close that fails, behind a clean-up that failed", true],
+        ])("the end of the last one waits for %s", async (_name, fails) => {
+            const { ending, staying } = await twoInstances();
+            await staying.offer();
+            await accept(await offered());
+            await ending.dispose();
+            const held = Promise.withResolvers<void>();
+            const client = harness.clients[0] as HostClient;
+            const closeSpy = spyOn(client, "closeAsync").mockImplementation(() => held.promise);
+            if (fails) projectsSpy.mockRejectedValue(new Error("no private project"));
+            const flushSpy = spyOn(logger, "flushLogger");
+            try {
+                let ended = false;
+                const end = staying.dispose().then(() => {
+                    ended = true;
+                });
+                await Bun.sleep(10);
+                expect(closeSpy).toHaveBeenCalledTimes(1);
+                expect(projectsSpy).toHaveBeenCalledTimes(1);
+                expect(ended).toBe(false);
+                flushSpy.mockClear();
+                if (fails) held.reject(new Error("the daemon went first"));
+                else held.resolve();
+                await end;
+                // The log is written behind everything else.
+                expect(flushSpy).toHaveBeenCalled();
+            } finally {
+                flushSpy.mockRestore();
+                closeSpy.mockRestore();
+            }
         });
     });
 });

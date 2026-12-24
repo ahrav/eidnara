@@ -17,19 +17,6 @@ import { computeEffectiveOrder, DEFAULT_SLOT_ORDER, PLUGIN_KEY, queueTuiPreferen
 import { badgeTextColor } from "../badge-contrast";
 import { compactionOffSidebarRows, nativeCompactionContextLabel, nativeContextLimit } from "../compaction-off";
 import { loadSidebarSnapshot } from "../data/session-rpc";
-
-// External callers can trigger the mounted sidebar's recomp refresh.
-// mounted SidebarContent registers its refresh here.
-let activeRecompPollKick = null;
-let activeSidebarRefresh = null;
-export function kickRecompProgressRefresh() {
-  activeRecompPollKick?.();
-}
-
-/** External callers can request an out-of-band sidebar status update. */
-export function refreshSidebarSnapshot() {
-  activeSidebarRefresh?.();
-}
 const SINGLE_BORDER = {
   type: "single"
 };
@@ -563,13 +550,9 @@ const SidebarContent = props => {
     recompConsecutiveAbsent = 0;
     recompTick();
   }
-  activeRecompPollKick = kickRecompPoll;
-  activeSidebarRefresh = refresh;
   onCleanup(() => {
     if (refreshTimer) clearTimeout(refreshTimer);
     stopRecompPoll();
-    if (activeRecompPollKick === kickRecompPoll) activeRecompPollKick = null;
-    if (activeSidebarRefresh === refresh) activeSidebarRefresh = null;
   });
   createEffect(on(props.sessionID, () => {
     stopRecompPoll();
