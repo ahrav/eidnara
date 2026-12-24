@@ -8,10 +8,11 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::held::{Held, HeldContent};
 use crate::json::{Reader, text};
 use crate::{
-    Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, FindAnswer, FindRequest, MAX_LINE_BYTES,
-    REQUEST_ID_BYTES, ReadAnswer, ReadRequest, Refusal, Request, decode_answer,
+    Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, FindAnswer, FindRequest, FindResult,
+    MAX_LINE_BYTES, REQUEST_ID_BYTES, ReadAnswer, ReadRequest, Refusal, Request, decode_answer,
 };
 
 /// The number of the next request of this process; a request id is `c` and its number.
@@ -112,6 +113,10 @@ impl Canceller {
 /// caller keeps the other client rules: at most three follows of `changed` for one Read of its own, whatever keys
 /// the answers name, and no field of a later build that Bind did not list.
 ///
+/// It keeps the contract's rule on held content too: it sends every Read and answers none from content it holds.
+/// What a Read answered it holds, up to a bound, until the next Bind or the gateway's end, and [`Client::held`]
+/// gives it beside a later Find's result that names the same source, key and revision.
+///
 /// A host acts on [`Reply::Unavailable`] by asking [`Client::take_end`]: when it reports the end, the host starts
 /// a new gateway and binds again, and else it may resend later.
 ///
@@ -137,8 +142,8 @@ pub struct Client {
     /// Whether the gateway is to be treated as ended: set by a thread of the client when it ends, ahead of the
     /// end it sends, by the reader when it reads a last line with no newline, ahead of that line, and by the client
     /// when it ends the gateway. The client reads it before it hands a line to the writer, the writer before each
-    /// write, the reader before each line it starts to read, and the reader's discard of a long line before its
-    /// reads.
+    /// write, the reader before each line it starts to read, the reader's discard of a long line before its reads,
+    /// and [`Client::held`] before it gives content.
     closed: Arc<AtomicBool>,
     /// Whether the writer holds a line it has not reported written.
     writing: bool,
@@ -149,6 +154,9 @@ pub struct Client {
     now: fn() -> Instant,
     child: Option<Child>,
     end_reported: bool,
+    /// What the Reads sent since the latest Bind answered. [`Client::held`] gives none of it once `closed` is set; the
+    /// client empties it when it ends the gateway, to free the text.
+    held: Held,
 }
 
 /// How a request ended inside the client.
@@ -204,6 +212,7 @@ impl Client {
             now: Instant::now,
             child: None,
             end_reported: false,
+            held: Held::default(),
         })
     }
 
@@ -250,8 +259,10 @@ impl Client {
     /// hands the line to its writer, since Bind carries no deadline. With no answer in that time it returns
     /// [`BindReply::NoAnswer`] and ends the gateway. A wait longer than the clock can count has no bound. A binding
     /// of a version the request's `versions` do not list is not taken: the call returns
-    /// [`BindReply::UnofferedVersion`] and ends the gateway.
+    /// [`BindReply::UnofferedVersion`] and ends the gateway. Every call drops what the client held for
+    /// [`Client::held`].
     pub fn bind(&mut self, mut request: BindRequest, wait: Duration) -> BindReply {
+        self.held = Held::default();
         next_request(&mut request.request_id);
         // The offer is checked against this request's own list, in `unoffered`, ahead of the typed decode.
         let request = Request::Bind(request);
@@ -274,15 +285,45 @@ impl Client {
     pub fn find(&mut self, mut request: FindRequest) -> Reply<FindAnswer> {
         next_request(&mut request.request_id);
         let wait = self.with_grace(request.deadline_ms);
-        reply(self.exchange(&Request::Find(request), wait))
+        let reply = reply(self.exchange(&Request::Find(request), wait));
+        self.held.name(&reply);
+        reply
     }
 
     /// Sends a Read under a request id of the client's own and waits for its answer until its deadline and the
-    /// grace, both counted from when the client hands the line to its writer.
+    /// grace, both counted from when the client hands the line to its writer. A Read of a pair the client holds is
+    /// sent as any other; a `content` answer is kept for [`Client::held`].
     pub fn read(&mut self, mut request: ReadRequest) -> Reply<ReadAnswer> {
         next_request(&mut request.request_id);
         let wait = self.with_grace(request.deadline_ms);
-        reply(self.exchange(&Request::Read(request), wait))
+        let pair = (
+            request.source.clone(),
+            request.key.clone(),
+            request.revision,
+        );
+        let reply = reply(self.exchange(&Request::Read(request), wait));
+        self.held.keep(pair, &reply);
+        reply
+    }
+
+    /// The content, source kind and lineage that a Read of this binding answered for the source, key and revision of
+    /// `result`, with the label of `result`; it sends nothing. `None`, on which the caller reads, unless the client's
+    /// latest Find came behind that Read, named the three and reported the source `complete` or `partial` with
+    /// `current`, and the gateway has not ended.
+    ///
+    /// Pass a result of the latest Find: an earlier one's can carry a label that no longer stands.
+    ///
+    /// Held content says what the pair names and not that the pair is still current, so it confirms nothing where
+    /// the caller's action for a word asks for a Read, and a later Read that answers `changed` or `missing` does not
+    /// withdraw it: it stands until the next Find, which decides anew. A pair the latest Find does not name stays held
+    /// for a later one. The client holds at most 8 MiB of text: a record that would pass the bound is not held, and
+    /// what is held stays until the next Bind or the gateway's end.
+    #[must_use]
+    pub fn held(&self, result: &FindResult) -> Option<HeldContent> {
+        if self.closed.load(Ordering::SeqCst) {
+            return None;
+        }
+        self.held.beside(result)
     }
 
     /// Reports the gateway's end once: `true` the first time it is called after the client came to treat the
@@ -480,12 +521,13 @@ impl Client {
 
     /// Treats the gateway as ended: the latch is set ahead of the close of the writer's queue, so the writer writes
     /// no line it takes behind it, the writer thread closes the gateway's input, a thread blocked on the full event
-    /// slot is released, and a child gateway is killed.
+    /// slot is released, what the client held for the binding is dropped, and a child gateway is killed.
     fn end(&mut self) {
         self.closed.store(true, Ordering::SeqCst);
         self.lines = None;
         // The stand-in receiver has no sender, so a later read reports `Disconnected` and `drain` stops at once.
         self.events = mpsc::sync_channel(0).1;
+        self.held = Held::default();
         stop(self.child.take());
     }
 
@@ -865,6 +907,7 @@ mod tests {
             now: Instant::now,
             child: None,
             end_reported: false,
+            held: Held::default(),
         };
         (client, wake, queue)
     }
