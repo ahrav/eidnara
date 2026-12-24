@@ -124,38 +124,48 @@ async fn dispatch(daemon: &KernelDaemon, end: End) -> (Value, Option<Value>) {
                 json!(r#"{"version":1,"decisions":[{"message_id":"m1","memories":[{"categ"#);
         }
         End::Whole => {
-            let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
-            let decisions: Vec<Value> = prompt["messages"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|message| {
-                    json!({"message_id": message["id"], "memories": [{
-                        "category": "PROJECT_RULES",
-                        "content": STATEMENT,
-                        "quote": STATEMENT,
-                        "speaker": "user",
-                    }]})
-                })
-                .collect();
             submit["model"] = work["model"].clone();
-            submit["output"] = json!(json!({"version": 1, "decisions": decisions}).to_string());
+            submit["output"] = whole_answer(&work);
         }
     }
     let settled = daemon.call(submit).await;
     (work, Some(settled))
 }
 
-/// The stored rows of the domain `memory` whose text holds the statement. The statement's record of the domain
+/// The stored rows of the domain `memory` whose text holds `statement`. The statement's record of the domain
 /// `user-statements`, which a capture writes beside its memory, is not counted.
-async fn stored(daemon: &KernelDaemon) -> usize {
+async fn stored_of(daemon: &KernelDaemon, statement: &str) -> usize {
     let read = daemon.read("explicit_search", None, None).await;
     read["rows"]
         .as_array()
         .unwrap_or_else(|| panic!("the read answers rows: {read}"))
         .iter()
-        .filter(|row| row["object"]["domain_id"] == "memory" && row.to_string().contains(STATEMENT))
+        .filter(|row| row["object"]["domain_id"] == "memory" && row.to_string().contains(statement))
         .count()
+}
+
+/// The stored memories that hold the first session's statement.
+async fn stored(daemon: &KernelDaemon) -> usize {
+    stored_of(daemon, STATEMENT).await
+}
+
+/// A whole answer for every message of `work`'s prompt, each memory quoting its own message.
+fn whole_answer(work: &Value) -> Value {
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let decisions: Vec<Value> = prompt["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|message| {
+            json!({"message_id": message["id"], "memories": [{
+                "category": "PROJECT_RULES",
+                "content": message["text"],
+                "quote": message["text"],
+                "speaker": "user",
+            }]})
+        })
+        .collect();
+    json!(json!({"version": 1, "decisions": decisions}).to_string())
 }
 
 /// What the queue and the store hold of the statement once the model answers again: the statement is offered, and
@@ -384,36 +394,6 @@ async fn offer_second(daemon: &KernelDaemon, route: RouteHandle) {
         Some(1),
         "{offered}"
     );
-}
-
-/// The stored rows of the domain `memory` whose text holds `statement`.
-async fn stored_of(daemon: &KernelDaemon, statement: &str) -> usize {
-    let read = daemon.read("explicit_search", None, None).await;
-    read["rows"]
-        .as_array()
-        .unwrap_or_else(|| panic!("the read answers rows: {read}"))
-        .iter()
-        .filter(|row| row["object"]["domain_id"] == "memory" && row.to_string().contains(statement))
-        .count()
-}
-
-/// A whole answer for every message of `work`'s prompt, each memory quoting its own message.
-fn whole_answer(work: &Value) -> Value {
-    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
-    let decisions: Vec<Value> = prompt["messages"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|message| {
-            json!({"message_id": message["id"], "memories": [{
-                "category": "PROJECT_RULES",
-                "content": message["text"],
-                "quote": message["text"],
-                "speaker": "user",
-            }]})
-        })
-        .collect();
-    json!(json!({"version": 1, "decisions": decisions}).to_string())
 }
 
 /// The model answers slowly beside a second session: while the first session's call is out, the second session's
