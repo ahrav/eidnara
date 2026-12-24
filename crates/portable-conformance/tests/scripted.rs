@@ -1734,13 +1734,16 @@ fn a_provider_that_breaks_a_rule_fails_the_case_file_that_holds_it_at_the_step_t
             matches!(result, CaseResult::Fail { step: Some(at), reason } if *at == step && reason.contains(words)),
             "{rule:?}: {result:?}"
         );
-        // No other case file holds a value out of its range, so a provider that clamps passes them all.
-        if file == "out-of-range.json" {
+        // No other case file holds a value out of its range, so a provider that clamps passes them all; and none that
+        // a provider of `memory` alone serves holds a put behind a retirement.
+        let of_memory_alone = rule == Rule::ReusesARetiredKey;
+        if file == "out-of-range.json" || of_memory_alone {
             let others = report.cases.iter().filter(|case| case.name != name);
             assert!(
                 others
                     .into_iter()
-                    .all(|case| case.result == CaseResult::Pass),
+                    .all(|case| case.result == CaseResult::Pass
+                        || of_memory_alone && matches!(case.result, CaseResult::NotServed { .. })),
                 "{rule:?}"
             );
         }
