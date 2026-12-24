@@ -211,19 +211,57 @@ fn the_sweep_retires_a_record_of_no_bytes_that_an_earlier_build_left() {
 }
 
 /// A record that holds bytes the sweep cannot read may fence a live group of this boot. A sweep that retires
-/// every record it cannot verify, and not the one of no bytes alone, deletes that fence.
+/// every record it cannot verify, and not the one of no bytes alone, deletes that fence, and one that keeps such a
+/// record and reports no failure lets the daemon start beside the group. One byte is bytes, and so are the NUL
+/// bytes a cut can give back for a record's length, and bytes that are no text. A link is no record of this host,
+/// whatever it names: a sweep that looks at the path ahead of its pinned read finds the empty file behind the link.
+/// Each of them stands alone beside records of no bytes, so the sweep's failure is its own. The sweep walks the
+/// registry in the directory's own order, so of two records of no bytes the one listed first is made the entry that
+/// stays: a sweep that ends at the first record it keeps leaves the one listed behind it.
 #[test]
 fn the_sweep_keeps_a_damaged_record_beside_the_one_of_no_bytes_it_retires() {
-    let scratch = tempfile::tempdir().expect("a scratch directory");
-    let root = StateRoot::resolve(Some(scratch.path())).expect("the state root resolves");
-    let empty = root.path().join("41999-00c0ffee00c0ffee");
-    let damaged = root.path().join("42000-00c0ffee00c0ffee");
-    std::fs::write(&empty, b"").expect("a record of no bytes");
-    let bytes = b"v4\nno record\n";
-    std::fs::write(&damaged, bytes).expect("a damaged record");
+    let damaged: [&[u8]; 4] = [b"v4\nno record\n", b"\n", &[0; 64], &[0xff; 8]];
+    for bytes in damaged.into_iter().map(Some).chain([None]) {
+        let scratch = tempfile::tempdir().expect("a scratch directory");
+        let root = StateRoot::resolve(Some(scratch.path())).expect("the state root resolves");
+        let listed = || {
+            (std::fs::read_dir(root.path()).expect("the registry"))
+                .map(|entry| entry.expect("a registry entry").path())
+        };
+        let mut empty: Vec<PathBuf> = [41999, 42000, 42001]
+            .map(|pid| root.path().join(format!("{pid}-00c0ffee00c0ffee")))
+            .into();
+        for record in &empty[..2] {
+            std::fs::write(record, b"").expect("a record of no bytes");
+        }
+        let kept = (listed().find(|path| empty.contains(path))).expect("the record listed first");
+        empty.retain(|record| *record != kept);
+        if let Some(bytes) = bytes {
+            std::fs::write(&kept, bytes).expect("a damaged record");
+        } else {
+            let elsewhere = scratch.path().join("elsewhere");
+            std::fs::write(&elsewhere, b"").expect("an empty file outside the registry");
+            std::fs::remove_file(&kept).expect("the record makes way");
+            std::os::unix::fs::symlink(&elsewhere, &kept).expect("a link to it");
+        }
+        // A link made anew may be listed behind the record that stood beside it, and is listed ahead of a later one.
+        std::fs::write(&empty[1], b"").expect("a later record of no bytes");
+        let mut behind = listed().skip_while(|path| *path != kept);
+        assert!(
+            behind.any(|path| empty.contains(&path)),
+            "no record of no bytes is listed behind the entry that stays"
+        );
 
-    let swept = sweep_orphaned_groups(&root);
-    assert!(swept.is_err(), "the sweep: {swept:?}");
-    assert_eq!(std::fs::read(&damaged).expect("the kept record"), bytes);
-    assert!(!empty.exists(), "the sweep left the record of no bytes");
+        let swept = sweep_orphaned_groups(&root);
+        assert!(swept.is_err(), "the sweep beside {bytes:?}: {swept:?}");
+        match bytes {
+            Some(bytes) => assert_eq!(std::fs::read(&kept).ok().as_deref(), Some(bytes)),
+            None => assert!(kept.is_symlink(), "the sweep removed the link"),
+        }
+        let left: Vec<_> = empty.iter().filter(|record| record.exists()).collect();
+        assert!(
+            left.is_empty(),
+            "the sweep left records of no bytes: {left:?}"
+        );
+    }
 }
