@@ -1611,11 +1611,35 @@ async fn several_bindings_on_one_gateway_take_one_connection() {
         .into_iter()
         .map(resident)
         .collect::<Vec<_>>();
+    // The gateway works one request at a time: a Read of Carol's binding is sent behind fifty Finds of Alice's on
+    // the one gateway, and then alone on a gateway of Carol's own.
+    let carols = read("r-9", &handles[1], &y_note.object_id, y_note.revision);
+    let began = Instant::now();
+    for index in 0..50 {
+        let line = find(&format!("q-{index}"), &handles[0], "lantern");
+        gateway.send(line.to_string().as_bytes());
+    }
+    gateway.send(carols.to_string().as_bytes());
+    let mut behind = None;
+    for _ in 0..51 {
+        if gateway.answer()["request_id"] == "r-9" {
+            behind = Some(began.elapsed().as_micros());
+        }
+    }
+    let behind = behind.expect("the Read is answered");
+    let (mut own, own_handle) = site.bound(2, &member("team-y", "carol")).await;
+    let alone = read("r-9", &own_handle, &y_note.object_id, y_note.revision);
+    let began = Instant::now();
+    assert_eq!(own.exchange(&alone)["outcome"], "content");
+    let alone = began.elapsed().as_micros();
+    ended(own);
     println!(
         "\n### Several bindings on one gateway ({})\n\n\
          - five bindings on one gateway beside one client: the daemon holds 2 connections; the Binds were \
          answered after {waits:?} microseconds, the first with the process's start and its connect; the gateway \
-         process holds {held:?} kB resident (whole, shared).",
+         process holds {held:?} kB resident (whole, shared);\n\
+         - a Read of one binding that is sent behind fifty Finds of another binding of the gateway is answered \
+         after {behind} microseconds, and the same Read alone on a gateway of its own after {alone}.",
         daemon_kind(),
     );
     ended(gateway);
