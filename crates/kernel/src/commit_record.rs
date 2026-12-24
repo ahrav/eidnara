@@ -68,8 +68,8 @@ impl CommitRecord {
 
     /// The position recorded in `root`, or `None` where no record stands or it is of no bytes. A record that cannot be
     /// read or that holds no whole slot is [`KernelError::Inconclusive`]: absence alone lets a store open unguarded. A
-    /// caller reads this ahead of the store's highest commit: the record trails the store, so a store that another
-    /// handle is still writing is not taken for one below its record.
+    /// caller reads this ahead of the store's highest commit that it compares with the record: the record trails the
+    /// store, so a store that another handle is still writing is not taken for one below its record.
     pub(crate) fn position(root: &File) -> Result<Option<i64>, KernelError> {
         match durable_fs::open_regular_nofollow(root, COMMIT_RECORD_NAME) {
             Ok(file) => Ok(newest_slot(&file)?.map(|(position, _)| position)),

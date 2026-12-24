@@ -1279,8 +1279,12 @@ struct MemoPin {
 }
 
 impl Drop for MemoPin {
+    /// Runs also while a holder that met the poisoned memo unwinds, where a second panic would end the process.
     fn drop(&mut self) {
-        let mut memo = self.memo.lock().expect("failure memo mutex");
+        let mut memo = self
+            .memo
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         memo.release(&self.session, self.epoch);
     }
 }
@@ -1836,9 +1840,7 @@ impl FailureCheckpoint {
                 match commit_gate.try_lock() {
                     Ok(gate) => break gate,
                     Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(GATE_POLL),
-                    Err(std::sync::TryLockError::Poisoned(_)) => {
-                        panic!("capture publication mutex")
-                    }
+                    Err(std::sync::TryLockError::Poisoned(held)) => break held.into_inner(),
                 }
             };
             let judged = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

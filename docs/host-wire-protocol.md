@@ -3751,7 +3751,7 @@ request order, so a repeated id is answered at each of its positions. For the
 | Entry | Meaning |
 | --- | --- |
 | `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, with the member `"caution": string` for a head with a caution | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
-| `{"state":"absent"}` | The registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: the reply for another project's id is, byte for byte, the reply for an id never written. An id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
+| `{"state":"absent"}` | The registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: on a store whose scopes and registry rows load, the reply for another project's id is, byte for byte, the reply for an id never written. An id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
 | `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. |
 
 `head_id` is the object that the supersession links from the named id lead to
@@ -3801,10 +3801,15 @@ row total: at most two reads by the head's id for each entry whose walks reach
 their ends, the entry that passes the byte cap among them, which then answers
 `unresolved`. Where the loader refuses a labeled head's own latest admission
 under another policy revision or a class word this build does not know, the
-entry carries `disputed`, above, and the request goes on. Every other Kernel
-read that fails, on any id, fails the request, a stored value of that
-admission that does not decode among them: the answer is that failure's state
-alone, with no `chains` member.
+entry carries `disputed`, above, and the request goes on. One other Kernel
+read can fail and the request go on: to settle an id that the project's own
+scope does not hold, the route lists, once a request, the scopes whose project
+term can name the bound project, and seeks the id under them; where a stored
+set that the listing tests is no JSON text that SQLite can parse, or the
+listing passes SQLite's length limit, the route reads each such id's row
+without that seek. Every other failure of a Kernel read, on any id, fails the
+request, a stored value of that admission that does not decode among them: the
+answer is that failure's state alone, with no `chains` member.
 
 ### 7.13 `kernel.read` matching pages
 
@@ -4064,6 +4069,8 @@ Managed Rust and TypeScript clients retry only proven pre-send failures and the 
 | application `Error` | yes | application-specific only |
 | malformed framing / EOF | no terminal possible | classify pending writes from byte evidence; invalidate generation |
 | request deadline after possible write | no | `outcome_unknown`, no generic retry |
+
+A rejection with no code of the handler's own carries `bind_rejected`; a Context route's open is rejected so where the files its load reads do not answer inside the daemon's bound.
 
 A retry is always a new RPC with a new correlation. Terminality of one `unknown_module` response does not prohibit managed-client policy from issuing a later `route.open` within its owning deadline.
 

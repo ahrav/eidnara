@@ -61,7 +61,7 @@ impl ProjectBinding {
     }
 
     pub(crate) fn scope_id(&self) -> String {
-        format!("project:{}", self.digest)
+        scope_id_of(&self.digest)
     }
 
     /// The receipt key the store sees. `(producer, operation_key)` is unique
@@ -98,10 +98,20 @@ impl ProjectBinding {
 
     /// The term a stored scope must carry to name this project.
     pub(crate) fn scope_term(&self) -> ScopeTermFilter<'_> {
-        ScopeTermFilter {
-            dimension: Dimension::Project,
-            value: &self.digest,
-        }
+        scope_term_of(&self.digest)
+    }
+}
+
+/// The id of the scope every decision and observation a route writes for the
+/// project of `digest` names.
+fn scope_id_of(digest: &str) -> String {
+    format!("project:{digest}")
+}
+
+fn scope_term_of(digest: &str) -> ScopeTermFilter<'_> {
+    ScopeTermFilter {
+        dimension: Dimension::Project,
+        value: digest,
     }
 }
 
@@ -188,6 +198,16 @@ impl ScopeFilter {
             project: project.scope.clone(),
             verdicts: HashMap::new(),
         }
+    }
+
+    /// [`ProjectBinding::scope_id`] of the filter's project.
+    pub(crate) fn scope_id(&self) -> String {
+        scope_id_of(self.project.digest())
+    }
+
+    /// [`ProjectBinding::scope_term`] of the filter's project.
+    pub(crate) fn scope_term(&self) -> ScopeTermFilter<'_> {
+        scope_term_of(self.project.digest())
     }
 
     /// The filter for the project whose route digest is `project_digest`, or `None` when the digest is not lowercase SHA-256 hex.

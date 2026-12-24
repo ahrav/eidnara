@@ -27,7 +27,7 @@ pub(crate) use native::NativeCaptureState;
 pub use reading::{STATEMENT_CHANGE_SYSTEM_PROMPT, STATEMENT_READING_SYSTEM_PROMPT};
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use host_runtime::RouteHandle;
@@ -1968,8 +1968,9 @@ struct MemoPin {
 }
 
 impl Drop for MemoPin {
+    /// Runs also while a holder that met the poisoned memo unwinds, where a second panic would end the process.
     fn drop(&mut self) {
-        let mut memo = self.memo.lock().expect("capture memo mutex");
+        let mut memo = self.memo.lock().unwrap_or_else(PoisonError::into_inner);
         memo.release(&self.session, self.epoch);
         memo.settle(&self.project);
     }
@@ -2073,7 +2074,7 @@ impl CaptureCheckpoint {
                 ..
             } = &pin;
             let (memo, session, epoch) = (Arc::clone(memo), session.clone(), *epoch);
-            let _gate = commit_gate.lock().expect("capture publication mutex");
+            let _gate = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
             if !memo
                 .lock()
                 .expect("capture memo mutex")
@@ -2281,7 +2282,7 @@ impl HandlerCore {
         // Session deletion sweeps under the same gate and leaves the session's id there. So none
         // comes between two messages of a batch, and a batch behind one stores nothing.
         kernel_routes::blocking(move || {
-            let deleted = gate.lock().expect("capture publication mutex");
+            let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             if deleted.contains(&session) {
                 return respond(json!({"state":"accepted","jobs":[]}));
             }
@@ -2568,7 +2569,7 @@ impl CaptureWork {
         let _gate = loop {
             match self.commit_gate.try_lock() {
                 Ok(gate) => break gate,
-                Err(std::sync::TryLockError::Poisoned(_)) => panic!("capture publication mutex"),
+                Err(std::sync::TryLockError::Poisoned(held)) => break held.into_inner(),
                 Err(std::sync::TryLockError::WouldBlock) if Instant::now() >= deadline => {
                     return Ok(Published::Held);
                 }
@@ -15761,7 +15762,7 @@ mod tests {
             if let Some(owner) = owner {
                 plant(owner, id, lineage, stored(&statement).source_revision + 1);
             }
-            (owner.map(&delivered), kernel.tip().unwrap())
+            (owner.map(delivered), kernel.tip().unwrap())
         };
         let (id, before, result) = match writer {
             Writer::Capture
@@ -15840,7 +15841,7 @@ mod tests {
             return;
         }
         assert_eq!(result, Err(kernel::KernelError::Conflict), "{case}");
-        let after = (owner.map(&delivered), kernel.tip().unwrap());
+        let after = (owner.map(delivered), kernel.tip().unwrap());
         assert_eq!(after, before, "{case}: the occupant's delivery and the tip");
         assert_eq!(state.invalidated_commit_seq, None, "{case}: live");
         assert_eq!(state.superseded_by, None, "{case}: no successor");

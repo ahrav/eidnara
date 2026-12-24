@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use host_runtime::wire::{ByteBudget, ByteCharge};
@@ -997,8 +997,11 @@ impl CaptureJob {
         if !documents.reads.is_empty() {
             documents.identity = Some(self.repository_identity());
         }
-        // A panic while the shared gate is held would poison it for session deletion; it is caught here and resumed once the guard is released.
-        let gate = self.commit_gate.lock().expect("capture publication mutex");
+        // A panic under the gate is caught here and resumed once the guard is released, so this job poisons no gate. A later holder would take a poisoned gate too (`CommitGate`).
+        let gate = self
+            .commit_gate
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let published = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.publish_locked(
                 &store,
@@ -1495,7 +1498,7 @@ pub(crate) struct CapturedSession<'a> {
 ///
 /// # Errors
 ///
-/// Returns the first commit error, or else the first inventory error; pages committed before it stay retired.
+/// Returns the first commit error, or else the first inventory error; pages committed before it stay retired. A listing thread that the system does not start is [`KernelError::Io`], with nothing retired.
 pub(crate) fn retire_session_pages(
     store: &KernelStore,
     session: CapturedSession<'_>,
@@ -1505,8 +1508,11 @@ pub(crate) fn retire_session_pages(
     std::thread::scope(|scope| {
         let (sender, receiver) =
             std::sync::mpsc::sync_channel::<Vec<String>>(SESSION_INVENTORY_PAGES);
-        let lister =
-            scope.spawn(move || list_session_pages(store, session, page_rows, pages, &sender));
+        let lister = std::thread::Builder::new()
+            .spawn_scoped(scope, move || {
+                list_session_pages(store, session, page_rows, pages, &sender)
+            })
+            .map_err(|_| KernelError::Io)?;
         for created in receiver {
             let mut page = created.clone();
             page.sort_unstable();

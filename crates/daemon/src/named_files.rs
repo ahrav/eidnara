@@ -550,7 +550,9 @@ impl NamedFileRecord {
         let owner = NamedFiles::owner(&self.project, &self.session);
         let (mut written, mut failed) = (0, 0);
         {
-            let _gate = gate.lock().expect("capture publication mutex");
+            let _gate = gate
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             if files.memo().deletes != self.deletes {
                 return 0;
             }
@@ -735,6 +737,18 @@ impl NamedFiles {
         .unwrap();
     }
 
+    /// Leaves the memo as a holder that panics under it leaves it.
+    #[cfg(test)]
+    pub(crate) fn poison_for_test(&self) {
+        std::thread::scope(|scope| {
+            let holder = scope.spawn(|| {
+                let _held = self.memo.lock();
+                panic!("a holder of the memo panics in this test");
+            });
+            assert!(holder.join().is_err());
+        });
+    }
+
     /// Takes every place `session` has in `project`.
     #[cfg(test)]
     pub(crate) fn fill_session_for_test(&self, project: &ProjectBinding, session: &str) {
@@ -745,9 +759,15 @@ impl NamedFiles {
     }
 
     /// Forgets the paths `session` recorded and advances the deletion count.
-    /// The caller holds the gate the record writes take.
+    /// The caller holds the gate the record writes take. `session.delete` calls
+    /// this ahead of either store's change, which fences earlier passes also
+    /// where the delete is refused, and again once the store has committed.
+    /// Both calls advance past a poisoned memo, which every other user reports.
     pub(crate) fn delete_session(&self, session: &str) {
-        self.memo().delete_session(session);
+        self.memo
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .delete_session(session);
     }
 
     /// The record of what an admitted pass showed: the first
@@ -980,7 +1000,7 @@ pub(crate) fn delivered(
         .collect();
     let paths: Vec<&str> = listed.iter().map(|(path, _)| *path).collect();
     let changed = changes::last_changes(
-        changes::History::shared(),
+        changes::History::shared,
         project.root(),
         root.as_fd(),
         &paths,
