@@ -44134,6 +44134,37 @@ mod tests {
         assert_eq!(session_rows(&store), []);
     }
 
+    /// A failed firing counts its chunk in a write of its own, behind the producer's close. What stops that write for a deleted session is its comparison with the stored block identities, which the delete removes with the row.
+    #[test]
+    fn a_chunk_failure_counted_behind_a_session_delete_writes_no_state_back() {
+        let producer = Arc::new(ProducerState::default());
+        let (_handler, store, _dir, project) = handler_with_store(producer, default_test_config());
+        let fired = vec![memory_store::HistorySummarizerSelectedMessageIdentity {
+            mid: "m1".to_string(),
+            block_identities: vec![memory_store::BlockIdentity {
+                kind_tag: "text".to_string(),
+                byte_fingerprint: "fired".to_string(),
+            }],
+        }];
+        store.upsert_block_identities_for_test(
+            "ses",
+            [("m1".to_string(), fired[0].block_identities.clone())],
+        );
+        let chain = default_test_config().model_chain;
+        let count = || {
+            record_history_summarizer_chunk_failure(&store, "ses", 1, 1, &chain, 8_000, &fired);
+        };
+        count();
+        let counted = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(counted.chunk_retry.map(|retry| retry.failures), Some(1));
+        store
+            .delete_session("ses", project.to_str().unwrap())
+            .unwrap();
+        assert_eq!(session_rows(&store), []);
+        count();
+        assert_eq!(session_rows(&store), []);
+    }
+
     #[test]
     fn agent_drops_append_rejects_malformed_command_ids_and_raw_drops() {
         let producer = Arc::new(ProducerState::default());
@@ -45989,7 +46020,19 @@ mod tests {
     /// The call of a firing that waits while `session.delete` commits.
     enum HeldCall {
         Connect,
+        Start,
         Output,
+    }
+
+    impl HeldCall {
+        /// The flag that holds the call in `producer`, and the count that shows the firing has reached it.
+        fn of(self, producer: &ProducerState) -> (&std::sync::atomic::AtomicBool, &AtomicUsize) {
+            match self {
+                HeldCall::Connect => (&producer.block_connect, &producer.connects),
+                HeldCall::Start => (&producer.block_start, &producer.starts),
+                HeldCall::Output => (&producer.block_output, &producer.await_outputs),
+            }
+        }
     }
 
     /// Ends a firing between the commit of its session's delete and the delete's request to stop, and asserts that the deleted session holds no row. `script` sets how the held call ends.
@@ -45999,10 +46042,7 @@ mod tests {
     ) {
         let producer = Arc::new(ProducerState::default());
         script(&producer);
-        let (blocked, reached) = match held_call {
-            HeldCall::Connect => (&producer.block_connect, &producer.connects),
-            HeldCall::Output => (&producer.block_output, &producer.await_outputs),
-        };
+        let (blocked, reached) = held_call.of(&producer);
         blocked.store(true, Ordering::SeqCst);
         let (handler, store, _dir, _project) =
             handler_with_store(Arc::clone(&producer), default_test_config());
@@ -46078,6 +46118,12 @@ mod tests {
         a_firing_that_ends_inside_a_session_delete_leaves_no_row(HeldCall::Connect, |_| {}).await;
     }
 
+    /// The model call's start returns behind the commit, so the write that records the started run is the one that finds no row. No end in a connect or an output reaches that write with no row.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_summarizer_start_inside_a_session_delete_writes_no_state_back() {
+        a_firing_that_ends_inside_a_session_delete_leaves_no_row(HeldCall::Start, |_| {}).await;
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn a_failed_summarizer_connect_inside_a_session_delete_writes_no_state_back() {
         a_firing_that_ends_inside_a_session_delete_leaves_no_row(HeldCall::Connect, |producer| {
@@ -46104,10 +46150,15 @@ mod tests {
         assert_eq!(response["reason"], json!("snapshot_stale"), "{response}");
     }
 
-    #[tokio::test(flavor = "current_thread")]
-    async fn a_wrapup_whose_firing_answers_inside_a_session_delete_reports_a_stale_snapshot() {
+    /// The answer of a `session.wrapup` whose firing waits at `held_call` while the session's delete commits, and ends inside the delete as `script` sets. The deleted session holds no row behind it.
+    async fn a_wrapup_whose_firing_ends_inside_a_session_delete(
+        held_call: HeldCall,
+        script: impl FnOnce(&ProducerState),
+    ) -> Value {
         let producer = Arc::new(ProducerState::default());
-        producer.block_output.store(true, Ordering::SeqCst);
+        script(&producer);
+        let (blocked, reached) = held_call.of(&producer);
+        blocked.store(true, Ordering::SeqCst);
         let (handler, store, _dir, _project) =
             handler_with_store(Arc::clone(&producer), default_test_config());
         cache_wrapup_messages(&handler, wrapup_messages(80, 800));
@@ -46115,17 +46166,45 @@ mod tests {
         let mut wrapup = Box::pin(handler.dispatch_value(test_route(7), request));
         tokio::select! {
             early = &mut wrapup => panic!("the wrapup ended ahead of its firing: {early:?}"),
-            () = wait_for_count(&producer.await_outputs, 1) => {}
+            () = wait_for_count(reached, 1) => {}
         }
         let response = inside_a_session_delete(&handler, &store, async {
-            producer.block_output.store(false, Ordering::SeqCst);
+            blocked.store(false, Ordering::SeqCst);
             producer.notify.notify_waiters();
             tool_body(wrapup.await)
         })
         .await;
+        assert!(
+            producer.connect_errors.lock().unwrap().is_empty(),
+            "the firing must have met the scripted end"
+        );
+        assert_eq!(session_rows(&store), [], "{response}");
         assert_eq!(response["disposition"], json!("retryable"), "{response}");
+        response
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_wrapup_whose_firing_answers_inside_a_session_delete_reports_a_stale_snapshot() {
+        let response =
+            a_wrapup_whose_firing_ends_inside_a_session_delete(HeldCall::Output, |_| {}).await;
         assert_eq!(response["reason"], json!("snapshot_stale"), "{response}");
-        assert_eq!(session_rows(&store), []);
+    }
+
+    /// The connect failure's writer refuses there, so the wrapup may name no backoff: no row holds one.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_wrapup_whose_connect_fails_inside_a_session_delete_reports_no_backoff() {
+        let response =
+            a_wrapup_whose_firing_ends_inside_a_session_delete(HeldCall::Connect, |producer| {
+                producer.connect_errors.lock().unwrap().push_back(
+                    HistorySummarizerProducerError::Protocol("provider refused".to_string()),
+                );
+            })
+            .await;
+        assert_eq!(
+            response["reason"],
+            json!("snapshot_unavailable"),
+            "{response}"
+        );
     }
 
     /// Commits a delete of `ses` between the next pass's own commit and its summarizer preparation.
