@@ -906,6 +906,33 @@ async fn two_organizations() {
         "-",
     );
     ended(gil);
+
+    // A write of one organization while the other's gateway runs, under the one data root.
+    let (mut gil, handle) = one.bound(1, &globex).await;
+    let before = gil.exchange(&find("f-1", &handle, "contract"));
+    let cobalt = SeedStatement::Put {
+        name: "second",
+        memory: SeedMemory::tool("DECISION", "acme prices the cobalt contract at five"),
+        writer: "ann",
+    };
+    one.settled(2).await;
+    let written = seed(&one.config(), &acme.request("seed"), &cobalt).await;
+    assert!(written.is_ok(), "{written:?}");
+    one.settled(2).await;
+    let after = gil.exchange(&find("f-1", &handle, "contract"));
+    assert_eq!(before, after);
+    assert_eq!(
+        after["sources"],
+        json!([{"source": "memory", "outcome": "complete", "freshness": "current"}])
+    );
+    table.row(
+        "one data root: acme writes a note while globex's gateway runs, and globex sends its Find again",
+        "the same answer, member for member: its own note, `complete` and `current`",
+        "the same answer",
+        Verdict::Same,
+        "-",
+    );
+    ended(gil);
     table.print();
 }
 
@@ -1052,6 +1079,39 @@ async fn a_shared_project() {
     );
     ended(hers);
     ended(his);
+
+    // One member rewrites what another wrote in the project.
+    let german = "alice wants her harbor summaries in german";
+    let rewrite = SeedStatement::Correct {
+        predecessor: &french,
+        memory: SeedMemory::tool("DECISION", german),
+        writer: "bob",
+    };
+    let rewritten =
+        (one.state(&bob.mapped(&project), &rewrite).await).expect("the correction is written");
+    assert_eq!(rewritten.revision, 2);
+    let (mut hers, handle) = one.bound(1, &in_project).await;
+    let moved = hers.exchange(&read("r-1", &handle, &french.object_id, french.revision));
+    assert_eq!(
+        moved,
+        json!({"request_id": "r-1", "outcome": "changed", "key": french.object_id, "revision": 2})
+    );
+    let now = hers.exchange(&read("r-2", &handle, &french.object_id, 2));
+    assert_eq!(now["content"]["summary"], german, "{now}");
+    assert_eq!(
+        provenance_members(&now),
+        ["label", "lineage", "scope", "source_kind"]
+    );
+    table.row(
+        "bob corrects the preference alice stated for herself, through the seeding function, and alice reads \
+         it",
+        "written: alice's key answers `changed` at the next revision, the record reads bob's text, and its \
+         provenance names no writer",
+        "refused, or the writer named",
+        Verdict::Differs,
+        "none of the three: one member's write replaces another's note",
+    );
+    ended(hers);
     table.print();
 }
 
