@@ -357,6 +357,30 @@ struct Raced {
     crossed: usize,
 }
 
+/// The writes of a race as its two threads count them: how many have begun and how many have ended.
+#[derive(Default)]
+struct Progress {
+    begun: AtomicUsize,
+    ended: AtomicUsize,
+}
+
+impl Progress {
+    /// Makes the write of `number`, counted from 1: begun ahead of it and ended behind it.
+    fn write(&self, number: usize, write: impl FnOnce()) {
+        self.begun.store(number, SeqCst);
+        write();
+        self.ended.store(number, SeqCst);
+    }
+
+    /// What `call` answers, behind the writes that had ended when it began and ahead of those that had begun when it
+    /// ended: the first and the last state its answer can be of.
+    fn call<T>(&self, call: impl FnOnce() -> T) -> (usize, usize, T) {
+        let ended = self.ended.load(SeqCst);
+        let answer = call();
+        (ended, self.begun.load(SeqCst), answer)
+    }
+}
+
 /// Runs the race of `seed` on the library with `fault`.
 fn raced(seed: u64, fault: Option<Fault>) -> Raced {
     let race = drawn(seed);
@@ -365,14 +389,12 @@ fn raced(seed: u64, fault: Option<Fault>) -> Raced {
     let first: Vec<Stored> = pairs.iter().map(|held| held[0].clone()).collect();
     let mut reader = library.beside();
     let handle = bound(&mut reader);
-    let (writes_begun, writes_ended) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    let progress = Progress::default();
     let mut asked: Vec<Asked> = Vec::new();
     std::thread::scope(|scope| {
         let writer = scope.spawn(|| {
             for (number, step) in (1..).zip(&race.writes) {
-                writes_begun.store(number, SeqCst);
-                write(&mut library, &mut pairs, step);
-                writes_ended.store(number, SeqCst);
+                progress.write(number, || write(&mut library, &mut pairs, step));
             }
         });
         // The last round begins behind the last write.
@@ -380,9 +402,9 @@ fn raced(seed: u64, fault: Option<Fault>) -> Raced {
         while !last {
             last = writer.is_finished();
             for (at, call) in race.calls.iter().enumerate() {
-                let ended = writes_ended.load(SeqCst);
-                let answer = ask(&mut reader, &handle, &first, call, asked.len());
-                let begun = writes_begun.load(SeqCst);
+                let number = asked.len();
+                let (ended, begun, answer) =
+                    progress.call(|| ask(&mut reader, &handle, &first, call, number));
                 asked.push(Asked {
                     call: at,
                     ended,
@@ -441,6 +463,22 @@ fn calls_that_writes_race_answer_from_one_state() {
     }
     println!("{races} races, {crossed} Reads crossed by a correction, {excused} answers excused");
     assert!(crossed > 0, "no correction crossed a Read of its memory");
+}
+
+/// The reader's notes of a call, by hand: a call's window runs from the writes that had ended when it began to those
+/// that had begun when it ended. So a write that a call crosses, at either end or whole, is in the call's window, and a
+/// write that ended ahead of the call is behind the window's start: a reader that noted no write as ended would take an
+/// answer of a state older than the call, which is KR1's own counterexample.
+#[test]
+fn a_call_s_window_holds_the_writes_that_cross_it_and_none_that_ended_ahead_of_it() {
+    let progress = Progress::default();
+    assert_eq!(progress.call(|| ()), (0, 0, ()), "ahead of any write");
+    let whole = progress.call(|| progress.write(1, || ()));
+    assert_eq!(whole, (0, 1, ()), "a write inside the call");
+    progress.write(2, || {
+        assert_eq!(progress.call(|| ()), (1, 2, ()), "a call inside a write");
+    });
+    assert_eq!(progress.call(|| ()), (2, 2, ()), "behind both writes");
 }
 
 /// A race of the memories 0 and 1 of one text, a Read of each and a Find of both, with `writes`, and its states.
