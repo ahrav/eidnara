@@ -440,7 +440,9 @@ mod tests {
     /// The form that names a fault agrees with the decoder that judges: for each write, a whole statement written by
     /// hand decodes and holds no fault, and each of its members, once left out, null or a negative number, is the
     /// fault of a refused statement. The two members Bind takes as optional decode when left out. An object with an
-    /// unlisted member beside its own is refused and named without it.
+    /// unlisted member beside its own is refused and named without it. The decoder takes an object's members as an
+    /// array too, and the form reads the array as that object: a fault is the member the decoder refused, never the
+    /// array it took.
     #[test]
     fn the_form_of_a_statement_names_what_the_decoder_refuses() {
         let memory = json!({"category": "c", "summary": "s", "rationale": "r", "source_kind": "k",
@@ -498,11 +500,39 @@ mod tests {
                 assert_eq!(refusal(&short), expected, "{path}");
             }
         }
-        // The decoder alone judges: it takes an object's members as an array, which the form calls a fault.
-        let array = json!({"workspace": "w", "write": {"retire": {"memory": ["o", 1]}}});
-        assert_eq!(refusal(&array), None);
-        let raw = serde_json::value::to_raw_value(&array).unwrap();
-        assert!(STATEMENT.fault("", &raw).is_some());
+        // Every object of a statement as an array, in the order of the decoder's types, decodes and holds no fault.
+        let arrays = json!(["w", "d", true, {"correct": [["o", 1], ["c", "s", "r", "k", "l"]]}]);
+        assert_eq!(refusal(&arrays), None);
+        let raw = serde_json::value::to_raw_value(&arrays).unwrap();
+        assert_eq!(STATEMENT.fault("", &raw), None);
+        // A form that calls an array no object names the predecessor in the first row, which the decoder took.
+        let retire =
+            |memory: Value| json!({"workspace": "w", "write": {"retire": {"memory": memory}}});
+        let short = json!({"category": "c", "summary": "s", "rationale": "r", "source_kind": "k"});
+        for (statement, fault) in [
+            (
+                json!({"workspace": "w", "write": {"correct": {"predecessor": ["o", 1], "memory": short}}}),
+                "write.correct.memory.lineage is required and missing",
+            ),
+            (
+                retire(json!(["o", -1])),
+                "write.retire.memory.revision is not a whole number",
+            ),
+            (
+                retire(json!(["o"])),
+                "write.retire.memory.revision is required and missing",
+            ),
+            (
+                retire(json!(["o", 1, 2])),
+                "write.retire.memory holds a member its form does not list",
+            ),
+            (
+                json!({"workspace": "w", "write": ["retire", written]}),
+                "write is not an object",
+            ),
+        ] {
+            assert_eq!(refusal(&statement), said(fault.to_owned()), "{statement}");
+        }
     }
 
     /// Text the form finds no fault in keeps the decoder's kind and place: text that is no JSON, and a repeated
@@ -925,7 +955,8 @@ impl SeedText {
 
 /// The form of a value in the statement [`SeedLine`] decodes. It names the fault of a statement the decoder refused
 /// and decides nothing: the decoder's own message can hold the statement's words, and names no member for a wrong
-/// type. The decoder also takes an object's members as an array, which this form calls a fault.
+/// type. The decoder also takes an object's members as an array in the order of its type, which is this form's order,
+/// and the form reads such an array as the object it stands for; a write is an object alone.
 enum Form {
     Text,
     Flag,
@@ -1000,7 +1031,8 @@ impl Form {
             Self::Text => (text.starts_with('"'), "a string"),
             Self::Flag => (matches!(text, "true" | "false"), "true or false"),
             Self::Whole => (text.parse::<u64>().is_ok(), "a whole number"),
-            Self::Object(_) | Self::Write(_) => (text.starts_with('{'), "an object"),
+            Self::Object(_) => (text.starts_with(['{', '[']), "an object"),
+            Self::Write(_) => (text.starts_with('{'), "an object"),
         };
         if !fits {
             return Some(format!("{at} is not {kind}"));
@@ -1008,7 +1040,17 @@ impl Form {
         let (Self::Object(members) | Self::Write(members)) = self else {
             return None;
         };
-        let held: BTreeMap<String, &RawValue> = serde_json::from_str(text).ok()?;
+        let held: BTreeMap<String, &RawValue> = if text.starts_with('[') {
+            // A value past the last listed member stands under its place's number, which no form lists.
+            let values: Vec<&RawValue> = serde_json::from_str(text).ok()?;
+            let name = |at: usize| {
+                let listed = members.get(at).map(|(name, ..)| (*name).to_owned());
+                listed.unwrap_or_else(|| at.to_string())
+            };
+            (0..).map(name).zip(values).collect()
+        } else {
+            serde_json::from_str(text).ok()?
+        };
         let is_held = |(name, ..): &&(&str, bool, Form)| held.contains_key(*name);
         let listed = members.iter().filter(is_held).count();
         if matches!(self, Self::Write(_)) && listed != 1 {
