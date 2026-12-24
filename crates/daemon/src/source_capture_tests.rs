@@ -1991,7 +1991,7 @@ async fn a_route_claiming_another_harness_captures_nothing() {
     assert_eq!(store.tip().unwrap(), tip);
 }
 
-/// Retirement past one inventory snapshot: with one row per page, 24 captured descriptors take more pages than one snapshot lists. A bound of five pages retires exactly five rows and reports the inventory unfinished; the next call resumes from a fresh pass, crosses the snapshot boundary, and leaves nothing of the session live; a retry commits nothing.
+/// Retirement past one inventory snapshot: with one row per page, 24 captured descriptors take more pages than one snapshot lists. A bound of five pages retires exactly five rows and reports the inventory unfinished; a bound of eighteen more resumes from a fresh pass, crosses the snapshot boundary and ends one page short, unfinished again. The last page's retirement and a repeat that finds nothing left are refused while the commit record takes no write; once it does, a retry confirms the completion and commits nothing. The completion is asserted for that retry alone, a pass over an inventory with nothing left: no call here reaches it in a later snapshot.
 #[tokio::test]
 async fn session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bound() {
     let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
