@@ -4,7 +4,7 @@ use portable_contract::BindRequest;
 use portable_gateway::{SeedError, SeedMemory, SeedStatement, Written, seed};
 use serde_json::json;
 
-use super::harness::{Site, Table, Who, ended, found, missing, set};
+use super::harness::{Site, Table, Who, ended, found, keys, missing, set};
 use super::support::gateway_process::{find, read};
 
 const NAMES: [&str; 8] = ["3.1", "3.2", "3.3", "3.4", "3.5", "3.6", "3b.1", "3b.2"];
@@ -18,7 +18,13 @@ async fn case3_two_organizations() {
     let (acme, globex) = (Who::new("acme", "ann"), Who::new("globex", "gil"));
     let copper = (one.write(&acme, "price", "acme prices the copper contract at ninety")).await;
     let zinc = (one.write(&globex, "price", "globex prices the zinc contract at forty")).await;
-    let tin = (other.write(&globex, "price", "globex prices the tin contract at twelve")).await;
+    // A key is a digest of the workspace, the session and the name, so a name of its own tells this note from zinc.
+    let tin = (other.write(
+        &globex,
+        "tin-price",
+        "globex prices the tin contract at twelve",
+    ))
+    .await;
     // Globex's host names acme's note, and a note nobody wrote, in a write of its own workspace.
     let unwritten = Written {
         object_id: format!("mem_{}", "0".repeat(32)),
@@ -108,6 +114,7 @@ async fn case3_two_organizations() {
     // A write of one organization while the other's gateway runs, under the one data root.
     let (mut gil, handle) = one.bound(1, &globex).await;
     let before = gil.exchange(&find("f-1", &handle, "contract"));
+    assert_eq!(keys(&before), set(&[&zinc]));
     let cobalt = SeedStatement::Put {
         name: "second",
         memory: SeedMemory::tool("DECISION", "acme prices the cobalt contract at five"),
@@ -193,7 +200,7 @@ async fn write_at_once(table: &mut Table) {
     let (mut ann, ann_handle) = site.bound(1, &writers[0]).await;
     let (mut gil, gil_handle) = site.bound(2, &writers[2]).await;
     for (index, notes) in written.iter().enumerate() {
-        for note in notes {
+        for (round, note) in notes.iter().enumerate() {
             let ask = |handle: &str| read("r-1", handle, &note.object_id, note.revision);
             let (acme, globex) = (
                 ann.exchange(&ask(&ann_handle)),
@@ -204,7 +211,9 @@ async fn write_at_once(table: &mut Table) {
             } else {
                 (globex, acme)
             };
-            assert_eq!(own["outcome"], "content", "{own}");
+            let writer = &writers[index].principal;
+            let text = format!("{writer} files the quarterly count {round}");
+            assert_eq!(own["content"]["summary"], text, "{own}");
             assert_eq!(other, missing("r-1"));
         }
     }

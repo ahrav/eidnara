@@ -55,7 +55,7 @@ async fn case5_a_revoked_membership() {
         "5.2",
         "the host revokes by closing the gateway's input, with one Find of bob's written and not yet answered",
         "the Find is answered with the note, and the process exits 0",
-        &format!("the host's duty, to pass on no answer behind its close: \"{HOST_CLOSES_THE_INPUT}\""),
+        &format!("the host's duty, to drop the answer to a line the gateway had taken: \"{HOST_CLOSES_THE_INPUT}\""),
     );
 
     // What a binding that wrote nothing leaves under the data root once its gateway has ended.
@@ -79,6 +79,7 @@ async fn case5_a_revoked_membership() {
     );
     ended(mapped_binding);
     site.settled(1).await;
+    assert!(!site.holding("staging password rotation").is_empty());
     let session = internal_session("team-x", "erin-7c1f", "hs-erin-9d2e");
     let left: Vec<(&str, Vec<String>)> = [
         ("the principal", "erin-7c1f"),

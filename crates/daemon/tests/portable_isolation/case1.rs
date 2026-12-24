@@ -28,6 +28,7 @@ async fn case1_two_users() {
         "alice notes the harbor tide in her diary",
     ))
     .await;
+    let log = (site.write(&own_bob, "log", "bob logs the ferry times")).await;
 
     let (mut hers, handle) = site.bound(1, &alice).await;
     assert_eq!(found(&mut hers, &handle, "harbor"), set(&[&ledger]));
@@ -61,6 +62,9 @@ async fn case1_two_users() {
     ended(hers);
     ended(his);
 
+    let (mut hers, handle) = site.bound(1, &own_alice).await;
+    assert_eq!(found(&mut hers, &handle, "harbor"), set(&[&diary]));
+    ended(hers);
     let (mut his, handle) = site.bound(1, &own_bob).await;
     assert_eq!(found(&mut his, &handle, "harbor"), BTreeSet::new());
     let answer = his.exchange(&read("r-1", &handle, &diary.object_id, diary.revision));
@@ -77,6 +81,7 @@ async fn case1_two_users() {
         json!({"request_id": "b-2", "refusal": "already_bound"})
     );
     assert_eq!(found(&mut his, &handle, "ledger"), BTreeSet::new());
+    assert_eq!(found(&mut his, &handle, "ferry"), set(&[&log]));
     let (mut shared, handle) = site.bound(2, &bob).await;
     assert_eq!(found(&mut shared, &handle, "ledger"), set(&[&ledger]));
     table.same(

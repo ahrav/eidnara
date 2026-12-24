@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use serde_json::json;
 
 use super::harness::{Site, Table, Who, ended, found, missing, set};
@@ -9,7 +7,7 @@ const NAMES: [&str; 5] = ["2.1", "2.2", "2.3", "2.4", "2.5"];
 
 /// Case 2. A host says "a team" as a workspace, and a member of two teams holds two gateways. Each gateway takes one
 /// of the five connections the daemon admits for all of its clients, so two teams of two with one member in common
-/// fill the daemon, and the next member's Bind is refused.
+/// fill the daemon beside one plugin's connection, and the next member's Bind is refused.
 #[tokio::test]
 async fn case2_two_overlapping_teams() {
     let site = Site::start().await;
@@ -66,14 +64,11 @@ async fn case2_two_overlapping_teams() {
 
     // The test's client, as a plugin's would, and the four gateways hold the daemon's five connections.
     let mut dave = site.gateway(5).await;
-    let started = Instant::now();
     let refused = dave.exchange(&member("team-x", "dave").line("b-1"));
-    let waited = started.elapsed();
     assert_eq!(
         refused,
         json!({"request_id": "b-1", "refusal": "daemon_busy"})
     );
-    println!("dave's Bind was refused after {} ms", waited.as_millis());
     table.registered(
         "2.4",
         "dave, of team x, binds while alice's, carol's and bob's two gateways run beside one plugin's connection",

@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use daemon::kernel_route_fixtures::sha256_hex;
-use portable_gateway::{SeedError, SeedMemory, SeedStatement, seed};
+use portable_gateway::{SeedError, SeedMemory, SeedStatement};
 use serde_json::json;
 
 use super::harness::{Site, Table, Who, ended, found, set};
@@ -13,8 +13,9 @@ const NAMES: [&str; 10] = [
 ];
 
 /// Case 6. Two organizations whose hosts chose the same workspace id, principal, host session, note name and
-/// project path. Under one data root the two are one: each reads the other's memory, and the second write of a
-/// name is rejected. Under a data root each they are apart, and a key of one names another record under the other.
+/// project path. Under one data root the two are one: each reads the other's memory, and a second write of a name
+/// is rejected where its text differs and answered with the first's key where it is equal. Under a data root each
+/// they are apart, and a key of one names another record under the other.
 #[tokio::test]
 async fn case6_identical_names() {
     let (one, other) = (Site::start().await, Site::start().await);
@@ -41,8 +42,7 @@ async fn case6_identical_names() {
         memory: SeedMemory::tool("DECISION", heron),
         writer: &admin.principal,
     };
-    let second = seed(&one.config(), &admin.request("seed"), &put).await;
-    one.settled(1).await;
+    let second = one.state(&admin, &put).await;
     assert_eq!(
         second,
         Err(SeedError::Rejected(
@@ -54,8 +54,7 @@ async fn case6_identical_names() {
         memory: SeedMemory::tool("DECISION", falcon),
         writer: &admin.principal,
     };
-    let replayed = seed(&one.config(), &admin.request("seed"), &equal).await;
-    one.settled(1).await;
+    let replayed = one.state(&admin, &equal).await;
     assert_eq!(replayed, Ok(launch.clone()));
     // Two projects of one data root whose plugins name a memory by one object id.
     let globex_app = one.project("globex-app");
@@ -79,6 +78,13 @@ async fn case6_identical_names() {
         set(&[&launch])
     );
     assert_eq!(found(&mut acme, &acme_handle, "release"), set(&[&launch]));
+    let hers = globex.exchange(&read(
+        "r-1",
+        &globex_handle,
+        &launch.object_id,
+        launch.revision,
+    ));
+    assert_eq!(hers["content"]["summary"], falcon, "{hers}");
     table.registered(
         "6.1",
         "one data root: globex's host sends acme's Bind byte for byte (`main`, `admin`, `s-1`) while acme's \

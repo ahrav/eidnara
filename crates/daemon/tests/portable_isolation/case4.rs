@@ -106,7 +106,8 @@ async fn case4_a_shared_project() {
     assert_eq!(found(&mut his, &handle, "release"), BTreeSet::new());
     table.registered(
         "4.6",
-        "bob maps a checkout of his own of the same repository, at another path",
+        "bob maps a second directory with a `.git` entry, at the place a checkout of his own of the same repository \
+         would have",
         "the rule found",
     );
     ended(his);
@@ -134,13 +135,15 @@ async fn case4_a_shared_project() {
     let (mut his, his_handle) = commons.bound(2, &bob.mapped(&common)).await;
     assert_eq!(found(&mut hers, &handle, "tags"), tagged);
     assert_eq!(found(&mut his, &his_handle, "tags"), tagged);
-    assert_eq!(found(&mut his, &his_handle, "checklist"), BTreeSet::new());
+    let (mut own, own_handle) = commons.bound(3, &alice).await;
+    assert_eq!(found(&mut own, &own_handle, "checklist"), BTreeSet::new());
+    ended(own);
     table.same(
         "4.8",
         "a data root for each organization and a third for the project: alice and bob each start a gateway \
-         under the third root and map the project's directory there",
-        "found by both, and nothing of either organization's own root: a third daemon, and a second gateway \
-         for each member",
+         under the third root and map the project's directory there, and alice looks there for her own note of \
+         the first root",
+        "found by both, and alice's own note not found: a third daemon, and a second gateway for each member",
         "found by both",
     );
     ended(hers);

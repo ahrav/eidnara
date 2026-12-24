@@ -1,156 +1,98 @@
+use std::any::Any;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use daemon::kernel_route_fixtures::{commit_request, read_request, route_identity, sha256_hex};
-use host_runtime::{Client, RouteTarget, TargetKind};
+use host_runtime::{Client, ClientRoute, RouteTarget, TargetKind};
 use portable_contract::BindRequest;
 use portable_gateway::{GatewayConfig, SeedError, SeedMemory, SeedStatement, Written, seed};
 use serde_json::{Value, json};
 
-use super::support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store};
+use super::support::direct_host::{Launch, request_json, wait_for_store};
 use super::support::gateway_process::{GatewayProcess as Process, find, handle_of};
-
-const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 
 /// The variable that chooses the daemon of a run: with the value `build` each data root gets a daemon of this
 /// crate's own `eidnara-host`, started with a development payload as the conformance suite's real-build provider
 /// starts one; with any other value, or unset, it gets the fixture daemon.
 const DAEMON_VARIABLE: &str = "PORTABLE_ISOLATION_DAEMON";
 
-/// A daemon that `eidnara-host start` started under a data root, stopped when it is dropped.
-struct Build {
-    data_root: PathBuf,
+/// A daemon of the run's kind, which ends when it is dropped, and its data root.
+fn start_daemon(config_home: &Path) -> (Box<dyn Any>, PathBuf) {
+    if real_build() {
+        return start_build();
+    }
+    let state = tempfile::tempdir().expect("state root");
+    let launch = Launch::at(state.path().to_path_buf()).config_home(config_home);
+    let fixture = launch.start();
+    let root = fixture.root().to_path_buf();
+    (Box::new((fixture, state)), root)
 }
 
-impl Build {
-    /// Starts a daemon under `scratch/data` with a development payload in `scratch/payload`.
-    pub fn start(scratch: &Path) -> Self {
-        use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
-        let payload = scratch.join("payload");
-        std::fs::create_dir_all(payload.join("bin")).expect("the payload's bin directory");
-        std::fs::write(payload.join("bin/tool"), b"#dev-binary-bytes").expect("the payload's tool");
-        let mode = std::fs::Permissions::from_mode(0o700);
-        std::fs::set_permissions(payload.join("bin/tool"), mode).expect("the tool's mode");
-        std::fs::write(payload.join("notices.txt"), b"dev notices").expect("the payload's notices");
-        let data = scratch.join("data");
-        (std::fs::DirBuilder::new().mode(0o700).create(&data)).expect("the data root");
-        let build = Self {
-            data_root: std::fs::canonicalize(data).expect("the data root resolves"),
-        };
-        let payload = payload.to_str().expect("a UTF-8 path");
-        let started = build.run(&["start", "--payload-dir", payload]);
-        assert_eq!(
-            (&started["ok"], &started["state"]),
-            (&json!(true), &json!("running")),
-            "{started}"
-        );
-        let deadline = Instant::now() + Duration::from_secs(60);
-        while build.run(&["search", "status"])["state"]["reason"] == "store_starting" {
-            assert!(Instant::now() < deadline, "the store did not start");
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        build
-    }
-
-    /// The JSON a command of the launcher prints, run with the data root and the two variables of a development
-    /// payload and nothing else in its environment.
-    fn run(&self, args: &[&str]) -> Value {
-        let output = std::process::Command::new(BIN)
-            .args(args)
-            .stdin(std::process::Stdio::null())
-            .env_clear()
-            .env("XDG_DATA_HOME", &self.data_root)
-            .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000")
-            .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1")
-            .output()
-            .expect("the launcher runs");
-        serde_json::from_slice(&output.stdout).unwrap_or_default()
-    }
+/// A daemon that `eidnara-host start` started with a development payload.
+#[cfg(target_os = "linux")]
+fn start_build() -> (Box<dyn Any>, PathBuf) {
+    let scene = super::support::held_calls::Scene::new();
+    let started = scene.start();
+    assert_eq!(
+        (&started["ok"], &started["state"]),
+        (&json!(true), &json!("running")),
+        "{started}"
+    );
+    let root = scene.data_root();
+    (Box::new(scene), root)
 }
 
-impl Drop for Build {
-    fn drop(&mut self) {
-        let _ = self.run(&["stop"]);
-    }
+#[cfg(not(target_os = "linux"))]
+fn start_build() -> (Box<dyn Any>, PathBuf) {
+    panic!("{DAEMON_VARIABLE}=build runs on Linux alone");
 }
 
-/// The daemon of a site: the fixture's, or a real build's.
-enum Running {
-    Fixture(FixtureProcess),
-    Build(Build),
+/// A route at `root` with the harness `opencode`, as a plugin opens one.
+async fn open_route(client: &Client, root: &Path, session: &str) -> ClientRoute {
+    let target = RouteTarget {
+        module_id: "context".to_owned(),
+        kind: TargetKind::ToolProvider,
+    };
+    let identity = route_identity(root, "opencode", session);
+    let route = client.open_route(target, identity).await;
+    route.expect("route opens")
 }
 
 /// One daemon under a data root of its own, and a client of the test's own, which holds one of the five
 /// connections the daemon admits.
 pub struct Site {
-    daemon: Running,
+    _daemon: Box<dyn Any>,
+    root: PathBuf,
+    connection_file: PathBuf,
     client: Client,
     scratch: tempfile::TempDir,
-    _state: tempfile::TempDir,
 }
 
 impl Site {
     pub async fn start() -> Self {
-        let state = tempfile::tempdir().expect("state root");
         let scratch = tempfile::tempdir().expect("scratch directory");
         std::fs::create_dir(scratch.path().join("home")).expect("home directory");
         std::fs::create_dir(scratch.path().join("config-home")).expect("user tier");
-        let daemon = if real_build() {
-            Running::Build(Build::start(state.path()))
-        } else {
-            let launch = Launch::at(state.path().to_path_buf());
-            Running::Fixture(
-                launch
-                    .config_home(&scratch.path().join("config-home"))
-                    .start(),
-            )
-        };
-        let client = Client::connect(Self::connection_file_of(&daemon))
-            .await
-            .expect("the test's client connects");
-        let target = RouteTarget {
-            module_id: "context".to_owned(),
-            kind: TargetKind::ToolProvider,
-        };
-        let project = Self::root_of(&daemon).join("project");
-        let route = client
-            .open_route(target, route_identity(&project, "opencode", "readiness"))
-            .await
-            .expect("route opens");
+        let (daemon, root) = start_daemon(&scratch.path().join("config-home"));
+        let connection_file = host_runtime::runtime_dir_path(Some(&root))
+            .expect("the runtime directory's path")
+            .join(host_runtime::CONNECTION_FILE_NAME);
+        let client = Client::connect(connection_file.clone()).await;
+        let client = client.expect("the test's client connects");
+        let route = open_route(&client, &root.join("project"), "readiness").await;
         wait_for_store(&client, route, "readiness").await;
         Self {
-            daemon,
+            _daemon: daemon,
+            root,
+            connection_file,
             client,
             scratch,
-            _state: state,
         }
-    }
-
-    fn root_of(daemon: &Running) -> &Path {
-        match daemon {
-            Running::Fixture(fixture) => fixture.root(),
-            Running::Build(build) => &build.data_root,
-        }
-    }
-
-    fn connection_file_of(daemon: &Running) -> PathBuf {
-        host_runtime::runtime_dir_path(Some(Self::root_of(daemon)))
-            .expect("the runtime directory's path")
-            .join(host_runtime::CONNECTION_FILE_NAME)
-    }
-
-    /// The data root.
-    fn root(&self) -> &Path {
-        Self::root_of(&self.daemon)
-    }
-
-    fn connection_file(&self) -> PathBuf {
-        Self::connection_file_of(&self.daemon)
     }
 
     pub fn config(&self) -> GatewayConfig {
-        GatewayConfig::new(self.connection_file())
+        GatewayConfig::new(self.connection_file.clone())
             .with_home(Some(self.scratch.path().join("home")))
             .with_reserved_probe(self.scratch.path().join("no-reserved-path"))
     }
@@ -164,15 +106,18 @@ impl Site {
         root
     }
 
-    /// The connections the daemon holds: those it activated less those that ended, as `host.status` reports them.
+    /// The connections the daemon has charged, by `host.status`. A connection's worker charge refunds last, behind
+    /// its peer's release, and until then the daemon can refuse a Bind as busy.
     async fn live(&self) -> u64 {
         let status = self.client.host_status().await.expect("host.status");
-        let count = |member: &str| {
-            status.shared_memory[member]["completed"]
+        let charged = |bucket: &str, name: &str| {
+            status.shared_memory["accounting"][bucket][name]
                 .as_u64()
-                .expect("host.status counts connections")
+                .expect("host.status counts charges")
         };
-        count("activation") - count("reclamation")
+        let instances =
+            charged("active", "client_instances") + charged("quarantined", "client_instances");
+        instances.max(charged("active", "workers"))
     }
 
     /// Waits until the daemon holds at most `held` connections: the test's own client and the gateways that run.
@@ -186,19 +131,15 @@ impl Site {
 
     /// Writes `text` under `name` in the workspace `who` binds, through a Bind of `who`'s own principal and host
     /// session and with that principal as the commit's actor, once no gateway holds a connection, and waits for the
-    /// seed's connection to end. A test writes while none of its gateways runs.
+    /// seed's connection to end. No gateway of the site runs meanwhile.
     pub async fn write(&self, who: &Who, name: &str, text: &str) -> Written {
-        self.settled(1).await;
         let statement = SeedStatement::Put {
             name,
             memory: SeedMemory::tool("DECISION", text),
             writer: &who.principal,
         };
-        let written = seed(&self.config(), &who.request("seed"), &statement)
-            .await
-            .unwrap_or_else(|_| panic!("the memory {name:?} was not written"));
-        self.settled(1).await;
-        written
+        (self.state(who, &statement).await)
+            .unwrap_or_else(|error| panic!("the memory {name:?} was not written: {error}"))
     }
 
     /// The answer to one statement of the seeding function in the workspace `who` binds, sent while no gateway
@@ -222,15 +163,7 @@ impl Site {
 
     /// The daemon's answer to a plugin's commit of one memory under `object_id` at `root`.
     pub async fn plugin_commit(&self, root: &Path, object_id: &str, summary: &str) -> Value {
-        let target = RouteTarget {
-            module_id: "context".to_owned(),
-            kind: TargetKind::ToolProvider,
-        };
-        let route = self
-            .client
-            .open_route(target, route_identity(root, "opencode", "plugin-session"))
-            .await
-            .expect("route opens");
+        let route = open_route(&self.client, root, "plugin-session").await;
         let operations = vec![json!({"op": "insert_decision", "spec": {
             "decision_id": format!("dec-{object_id}"),
             "object_id": object_id,
@@ -252,15 +185,7 @@ impl Site {
     /// The object ids a route at `root` with the harness `opencode` is served on the explicit-search surface, and
     /// the scope id of the rows.
     pub async fn plugin_read(&self, root: &Path) -> (BTreeSet<String>, BTreeSet<String>) {
-        let target = RouteTarget {
-            module_id: "context".to_owned(),
-            kind: TargetKind::ToolProvider,
-        };
-        let route = self
-            .client
-            .open_route(target, route_identity(root, "opencode", "reader"))
-            .await
-            .expect("route opens");
+        let route = open_route(&self.client, root, "reader").await;
         let request = read_request(root, "reader", "explicit_search", None);
         let read = request_json(&self.client, route, request).await;
         self.client.close_route(route).await.expect("route closes");
@@ -288,14 +213,14 @@ impl Site {
             }
         }
         let mut files = Vec::new();
-        walk(self.root(), &mut files);
+        walk(&self.root, &mut files);
         files.sort();
         let holds = |file: &PathBuf| {
             let bytes = std::fs::read(file).unwrap_or_default();
             (bytes.windows(needle.len())).any(|window| window == needle.as_bytes())
         };
         let below = |file: PathBuf| {
-            let path = file.strip_prefix(self.root()).expect("below the root");
+            let path = file.strip_prefix(&self.root).expect("below the root");
             path.to_string_lossy().into_owned()
         };
         files.into_iter().filter(holds).map(below).collect()
@@ -304,7 +229,7 @@ impl Site {
     /// A gateway process under the site's data root, started once the daemon holds at most `held` connections.
     pub async fn gateway(&self, held: u64) -> Process {
         self.settled(held).await;
-        Process::start(self.root(), &[])
+        Process::start(&self.root, &[])
     }
 
     /// A gateway process bound as `who`, and the binding's handle.
@@ -317,11 +242,7 @@ impl Site {
     /// The tables of the kernel's store with the count of their rows that hold `needle` in a column, for each table
     /// that has one.
     pub fn rows_holding(&self, needle: &str) -> Vec<(String, i64)> {
-        let store = rusqlite::Connection::open_with_flags(
-            self.root().join("eidnara/context/kernel/kernel.sqlite"),
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        )
-        .expect("the kernel's store opens");
+        let store = self.store();
         let names = |sql: &str| -> Vec<String> {
             let mut statement = store.prepare(sql).expect("a query of the schema");
             let rows = statement.query_map([], |row| row.get::<_, String>(0));
@@ -339,23 +260,27 @@ impl Site {
                 "SELECT count(*) FROM \"{table}\" WHERE {}",
                 tests.join(" OR ")
             );
-            // A virtual table whose module the test's SQLite lacks is passed over.
-            if let Ok(count) = store.query_row(&sql, [needle], |row| row.get::<_, i64>(0))
-                && count > 0
-            {
+            let count = store.query_row(&sql, [needle], |row| row.get(0));
+            let count: i64 = count.expect("a count of the table's rows");
+            if count > 0 {
                 holding.push((table, count));
             }
         }
         holding
     }
 
-    /// The actor of the commit that created `object_id`, read from the kernel's store file.
-    pub fn actor_of(&self, object_id: &str) -> String {
-        let store = rusqlite::Connection::open_with_flags(
-            self.root().join("eidnara/context/kernel/kernel.sqlite"),
+    /// The kernel's store file, opened to be read.
+    fn store(&self) -> rusqlite::Connection {
+        rusqlite::Connection::open_with_flags(
+            self.root.join("eidnara/context/kernel/kernel.sqlite"),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )
-        .expect("the kernel's store opens");
+        .expect("the kernel's store opens")
+    }
+
+    /// The actor of the commit that created `object_id`, read from the kernel's store file.
+    pub fn actor_of(&self, object_id: &str) -> String {
+        let store = self.store();
         store
             .query_row(
                 "SELECT c.actor FROM object_registry o JOIN commit_log c \
@@ -424,7 +349,7 @@ const CLASSES: [&str; 4] = [
 ];
 
 /// A row of the registry: a probe whose answer is not the one isolation requires.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Debug, Default)]
 struct Finding {
     name: &'static str,
     case: &'static str,
@@ -457,7 +382,7 @@ fn findings() -> Vec<Finding> {
 }
 
 /// How a probe reports itself once its assertions held.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 enum Report {
     Same,
     Registered,
@@ -523,7 +448,7 @@ impl Table {
     }
 
     /// A probe whose answer is not the one isolation requires: its name, what was sent and what isolation
-    /// requires. The registry holds the rest.
+    /// requires. The registry holds the rest; a probe with no row prints empty cells and fails at the finish.
     pub fn registered(&mut self, name: &'static str, probe: &str, requires: &str) {
         let row = findings().into_iter().find(|row| row.name == name);
         let row = row.unwrap_or_default();
@@ -590,7 +515,7 @@ fn a_pinned_name_that_did_not_report_is_a_fault() {
     );
 }
 
-/// The counts line of a run of record: one for each row of the registry, in the row's class.
+/// Prints the counts line: one for each row of the registry, in the row's class.
 #[test]
 fn the_registry_counts_its_rows_by_class() {
     let rows = findings();
@@ -610,7 +535,7 @@ fn the_registry_counts_its_rows_by_class() {
         rows.iter()
             .all(|row| ["1", "2", "3", "4", "5", "6"].contains(&row.case))
             && rows.is_sorted_by(|one, next| place(one) < place(next)),
-        "the rows are not one a probe, sorted by case and number: {rows:?}"
+        "the rows are not each of a case 1 to 6, one a probe, sorted by case and number: {rows:?}"
     );
     let figures: Vec<String> = (CLASSES.iter().zip(counts))
         .map(|(class, count)| format!("{class}={count}"))
