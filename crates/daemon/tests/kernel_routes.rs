@@ -9161,6 +9161,88 @@ async fn a_lookup_goes_on_where_a_stored_set_that_is_no_json_fails_its_listing()
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// A daemon whose store holds the admitted decision `store-decision-object-1` under a scope of another project,
+/// for [`name_the_bound_project`] to change and [`found_on`] to ask for.
+async fn daemon_beside_another_projects_scope() -> Daemon {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    commit_scope(&daemon, "other", "b");
+    commit_admitted(&store, "row", vec![store_decision(1, "other", "lineage")]);
+    daemon
+}
+
+fn commit_scope(daemon: &Daemon, scope_id: &str, project: &str) {
+    let write = daemon.store().commit(intent(scope_id), |envelope| {
+        envelope.insert_scope(project_scope_spec(scope_id, project))?;
+        Ok(String::new())
+    });
+    write.unwrap();
+}
+
+/// Gives the scope `other` the bound project's value in place, as no writer of the kernel does: the store gains no
+/// scope, so a request finds the row under it exactly where it lists the scopes behind this change.
+fn name_the_bound_project(daemon: &Daemon) {
+    let root = daemon.project.canonicalize().unwrap();
+    let changed = core_connection(daemon).execute(
+        "UPDATE scope_term SET exact_value=?1 WHERE scope_id='other'",
+        [sha256_hex(root.as_os_str().as_bytes())],
+    );
+    assert_eq!(changed, Ok(1));
+}
+
+/// Whether the lookup, the read by ids and the matching page of `route` each find the row.
+async fn found_on(daemon: &Daemon, route: RouteHandle) -> [bool; 3] {
+    let id = "store-decision-object-1";
+    let chain = chain_request(&daemon.project, SESSION, &[id]);
+    let mut named = read_request(&daemon.project, SESSION, "explicit_search", None);
+    let mut matching = named.clone();
+    named["object_ids"] = json!([id]);
+    matching["matching"] = json!("because");
+    matching["decisions_of"] = json!(DOMAIN);
+    let chain = daemon.call(route, chain).await;
+    let [named, matching] = [
+        daemon.call(route, named).await,
+        daemon.call(route, matching).await,
+    ];
+    [
+        chain["chains"][0]["state"] == "resolved",
+        object_ids(&named) == [id],
+        object_ids(&matching) == [id],
+    ]
+}
+
+/// A route's requests list the store's scopes once, at the first of them, and again once the store has gained a
+/// scope: the route that listed ahead of the change does not see it, where one that lists at each request would,
+/// and sees it behind a new scope of a third project. A route bound since lists for itself.
+#[tokio::test]
+async fn a_routes_second_request_lists_no_scopes_and_one_behind_a_new_scope_does() {
+    let daemon = daemon_beside_another_projects_scope().await;
+    assert_eq!(found_on(&daemon, daemon.route).await, [false; 3]);
+    name_the_bound_project(&daemon);
+    assert_eq!(found_on(&daemon, daemon.route).await, [false; 3]);
+    let sibling = daemon.bind_sibling(8).await;
+    assert_eq!(found_on(&daemon, sibling).await, [true; 3]);
+    assert_eq!(found_on(&daemon, daemon.route).await, [false; 3]);
+    commit_scope(&daemon, "third", "c");
+    assert_eq!(found_on(&daemon, daemon.route).await, [true; 3]);
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A closed route's lists are gone: the channel bound again to the same session and project lists anew, where
+/// lists kept by the channel, the session or the project would still leave the row out.
+#[tokio::test]
+async fn a_closed_routes_lists_of_scopes_are_gone() {
+    let daemon = daemon_beside_another_projects_scope().await;
+    assert_eq!(found_on(&daemon, daemon.route).await, [false; 3]);
+    name_the_bound_project(&daemon);
+    CompositeComponent::route_gone(&daemon.handler, daemon.route).await;
+    let again = daemon.bind_sibling(daemon.route.channel).await;
+    assert_eq!(again, daemon.route);
+    assert_eq!(found_on(&daemon, again).await, [true; 3]);
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// A chain of 1,025 links, one past what a hop bound of 1,024 holds, resolves
 /// from its head, from its first id and from one link below its head, and
 /// another project's route answers `absent` for each.

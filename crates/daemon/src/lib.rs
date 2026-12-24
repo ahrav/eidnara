@@ -305,6 +305,8 @@ struct BoundRoute {
     seq: u64,
     binding: SessionBinding,
     first_pass_settled: bool,
+    /// The lists of scopes the route's kernel reads work by. They stand here and not in the binding, whose copies outlive the route: a route's close drops them.
+    scope_lists: Arc<kernel::ScopeListSlot>,
 }
 
 /// `BindingAuthority` records a pass's fold-authority intent and the bind sequence of the
@@ -379,6 +381,7 @@ impl RouteBindings {
                     seq,
                     binding,
                     first_pass_settled: false,
+                    scope_lists: Arc::default(),
                 },
             )
             .map(|previous| previous.binding)

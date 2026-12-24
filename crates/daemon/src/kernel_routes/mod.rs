@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use host_runtime::RouteHandle;
-use kernel::{KernelError, KernelStore};
+use kernel::{KernelError, KernelStore, ScopeListSlot};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -443,6 +443,8 @@ pub(crate) struct RouteScope {
     pub(crate) project: ProjectBinding,
     /// The root as the route bound it, without canonicalization; `project` holds the canonical form.
     pub(crate) project_root: std::path::PathBuf,
+    /// The route's slot for the lists of scopes its requests read by.
+    pub(crate) scope_lists: Arc<ScopeListSlot>,
     pub(crate) harness: String,
     pub(crate) context_capabilities: crate::context_capabilities::LatchedCapabilities,
 }
@@ -466,8 +468,14 @@ impl HandlerCore {
             )));
         }
         let store = self.kernel.kernel_store().map_err(state_only)?;
+        // A route closed since its binding was read has no slot, and the request lists for itself alone.
+        let scope_lists = (self.bindings.lock().expect("bindings mutex").by_route)
+            .get(&channel)
+            .map(|route| Arc::clone(&route.scope_lists))
+            .unwrap_or_default();
         Ok(RouteScope {
             store,
+            scope_lists,
             project: binding.kernel_project,
             project_root: binding.project_root,
             harness: binding.harness,
