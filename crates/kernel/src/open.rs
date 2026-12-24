@@ -258,7 +258,7 @@ impl KernelStore {
     /// Opening acquires the exclusive writer lease, resumes interrupted restore
     /// work, rolls back the journal of an interrupted first open, validates
     /// SQLite identity, activates WAL, stamps the writer fence, and runs
-    /// artifact recovery. Failures use redacted [`KernelError`] classes. A
+    /// artifact recovery. Beside the database it can remove what has the form of a killed restore's leftovers, whoever made it: an unlocked file `kernel.sqlite.restore-<number>.tmp`, and an unlocked directory `kernel.sqlite.restore-<number>` of mode 0700 that holds nothing but files of the database's names. A copy to keep belongs outside `root`. Failures use redacted [`KernelError`] classes. A
     /// structurally valid kernel family with a different build identity is
     /// refused with [`KernelError::IdentityMismatch`]; foreign or inconclusive
     /// content is left untouched.

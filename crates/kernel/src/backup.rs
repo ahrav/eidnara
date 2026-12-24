@@ -1592,8 +1592,9 @@ fn remove_restore_scratch(path: &Path, root: &File) -> Result<(), KernelError> {
         if !is_restore_number(middle) {
             continue;
         }
-        // The type check, the lock probe, and the unlink share one descriptor; a
-        // copy a running restore still holds is locked and left alone.
+        // The type check and the lock probe share one descriptor, and a copy a
+        // running restore still holds is locked and left alone. The unlink takes
+        // the name again, under the held root, and goes by no descriptor.
         let Ok(candidate) = rfs::openat(
             root,
             name,
@@ -1661,8 +1662,9 @@ fn remove_restore_marker(path: &Path, root: &File) -> Result<(), KernelError> {
     durable_fs::sync_directory(root).map_err(|_| KernelError::Io)
 }
 
-// Best effort: a member that cannot be removed leaves the directory for
-// `reap_orphan_restore_recovery` on the next open.
+// Best effort: an entry that cannot be removed leaves the directory. A later
+// open with no marker tries it again where `reap_orphan_restore_recovery` takes
+// it; one of another number or with another entry stays until a person removes it.
 fn cleanup_recovery_dir(recovery: &RecoveryDir) {
     for entry in rfs::Dir::read_from(&recovery.dir).into_iter().flatten() {
         let Ok(entry) = entry else { continue };
@@ -1799,6 +1801,8 @@ impl RecoveryDir {
 /// The main database file name followed by its sidecar names.
 fn family_member_names(path: &Path) -> Option<Vec<std::ffi::OsString>> {
     let mut members = vec![path.file_name()?.to_os_string()];
+    // `reap_orphan_restore_recovery` keeps a directory that holds any other name, so a
+    // build that lacks a name added here keeps what a later build left under it.
     for sidecar in family_sidecars(path) {
         members.push(sidecar.file_name()?.to_os_string());
     }
@@ -1881,9 +1885,10 @@ fn restore_number() -> String {
 }
 
 /// Whether `number` has a form the store writes in a restore's names: 20 digits
-/// that open with `0`, or the 18 or 19 digits that nearly every number of an
-/// earlier build has, which wrote no leading zero. The shorter numbers of such
-/// a build are not taken, because a person's date or time has those widths.
+/// that open with `0`, or 18 or 19 digits with no leading zero, which an earlier
+/// build wrote. The shorter numbers that such a build also wrote are not taken,
+/// because a person's date or time has those widths. The form does not show who
+/// made an entry: a person's number of these widths is taken too.
 fn is_restore_number(number: &str) -> bool {
     matches!(
         (number.len(), number.starts_with('0')),
