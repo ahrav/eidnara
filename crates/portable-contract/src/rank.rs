@@ -124,8 +124,9 @@ pub fn matched_terms(terms: &[String], text: &str) -> usize {
         .count()
 }
 
-/// Whether lowering `A` to `Z` alone in `text` leaves every term of a query found or not found as lowering the
-/// whole text by `str::to_lowercase` does. `ascii_terms` says that every term of the query is ASCII.
+/// Where it answers `true`, lowering `A` to `Z` alone in `text` leaves every term of a query found or not found as
+/// lowering the whole text by `str::to_lowercase` does; `false` says only that the two can differ. `ascii_terms` says
+/// that every term of the query is ASCII.
 ///
 /// In a text of ASCII the two lowerings give the same bytes. In any other text they agree for terms of ASCII
 /// where the text holds neither `İ` (U+0130), which lowers to `i` and a combining dot, nor the Kelvin sign
@@ -137,8 +138,9 @@ pub fn ascii_lowering_suffices(ascii_terms: bool, text: &str) -> bool {
     text.is_ascii() || (ascii_terms && !text.contains('\u{130}') && !text.contains('\u{212A}'))
 }
 
-/// `text` lowered for a search for `terms`: `A` to `Z` alone where [`ascii_lowering_suffices`], which costs a
-/// fraction of the whole lowering of a text outside ASCII, and whole elsewhere.
+/// `text` lowered for a search for `terms`: `A` to `Z` alone where [`ascii_lowering_suffices`], and whole elsewhere.
+/// The whole lowering goes character by character behind the first one outside ASCII, so the shorter one saves work
+/// where much of the text stands behind it, and none in a text of ASCII.
 fn lowered_for(terms: &[String], text: &str) -> String {
     if ascii_lowering_suffices(terms.iter().all(|term| term.is_ascii()), text) {
         text.to_ascii_lowercase()
@@ -167,7 +169,9 @@ pub fn rank_counted(limit: usize, entries: &[Counted<'_>]) -> Vec<usize> {
 /// count is a measured value of one x86-64 host (AMD EPYC 9R14), where the two ways cross at about 24 terms for
 /// rows of 150 bytes and at about 37 for rows of 4,000 bytes, with terms that are words of the rows' own text,
 /// so that from 40 terms the automaton lost on neither; other processors, texts and shares of absent terms were
-/// not measured. [`TermMatcher::matches`] takes the same switch; where its two ways cross was not measured.
+/// not measured. [`TermMatcher::matches`] takes the same switch, and so does the daemon's search of stored payload
+/// bytes; where their ways cross was not measured, nor where the count's do since texts are lowered by
+/// [`ascii_lowering_suffices`].
 pub const AUTOMATON_TERMS: usize = 40;
 
 /// The most entries of an automaton's table, which then takes 16 MiB, and its two lists of states at most as

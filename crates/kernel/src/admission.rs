@@ -3559,8 +3559,8 @@ impl KernelStore {
     }
 
     /// The decisions created at or before `requested`, whose rows the snapshot still holds, that follow `after` in
-    /// serving order under a scope that names `project`, tested newest commit first, and of those the ones whose
-    /// stored payload `keeps` admits: the candidates of a read by ids.
+    /// serving order under a scope that names `project`, and of those the ones whose stored payload `keeps` admits: the
+    /// candidates of a read by ids. `keeps` is asked in no promised order.
     ///
     /// The walk reads the table `decisions` alone, and of a candidate the lengths of its registry texts, so a
     /// decision costs its step and the caller's test of its payload, and no join of the served read.
@@ -3584,7 +3584,8 @@ impl KernelStore {
     /// of the table standing in the order of their commits, which the one writer keeps by appending. The walk
     /// checks that the commits of the rows it reads do not grow as their rowids fall, and that the scope's newest
     /// row, where its rowid passes the walk's first row, is newer than the walk's newest commit; on a row out of
-    /// order there it walks the commit index instead. Otherwise the walk reads the commit index and passes over
+    /// order there it walks the commit index instead. A decision out of that order which neither check meets can be
+    /// left out, with no cut. Otherwise the walk reads the commit index and passes over
     /// each decision of another scope, and each scope id that is not UTF-8, before its payload is read.
     ///
     /// `own_scope` names the caller's own scope, which the walk checks first, in its own read transaction, as
@@ -3596,9 +3597,9 @@ impl KernelStore {
     ///
     /// The walk tests a commit's decisions once it has listed the commit whole and its bounds keep it, and tests each
     /// decision once. The bounds are the call's: where a walk of one scope's rows gives way to the commit index, what
-    /// the first walk tested counts for both. The second still tests its first commit whole, so where the first met a
-    /// bound, the decisions of that commit which stand out of the order of the commits pass it; the kernel's one writer
-    /// produces no store with such a decision. A walk of one scope's rows reads a payload of at most 4 KiB with its
+    /// the first walk tested counts for both. The second still tests its first commit whole, so the decisions of
+    /// that commit which stand out of the order of the commits can take the call past either bound; the kernel's one
+    /// writer produces no store with such a decision. A walk of one scope's rows reads a payload of at most 4 KiB with its
     /// row and holds one commit's payloads at a time, at most 32 MiB of them; every other payload is read by its row
     /// when it is tested.
     #[allow(clippy::too_many_arguments)] // The walk's position, bound and scopes travel with its test and budget.
@@ -3940,7 +3941,7 @@ impl<'a> MatchingWalk<'a> {
 }
 
 /// The longest stored payload a walk of one scope's rows reads with the row, in its listing, which spares the
-/// statement that finds the row again.
+/// statement that finds the row again. A working value: it was measured with payloads of about 1,000 bytes alone.
 const WALK_INLINE_PAYLOAD_BYTES: u64 = 4 * 1024;
 
 /// The most bytes of payloads read with their rows that a walk holds of one commit, which can hold any number of
@@ -4082,6 +4083,8 @@ fn walk_one_scope<'a>(
                 continue;
             }
             if !admitted {
+                // What the statement returned holds no payload of a scope not judged yet.
+                debug_assert_eq!(row.get_ref(4), Ok(rusqlite::types::ValueRef::Null));
                 if !judge.admits(scope_id)? {
                     return Ok(Some(walk));
                 }

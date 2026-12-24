@@ -73,6 +73,12 @@ fn object_id(commit: usize, row: usize) -> String {
     format!("object-{commit:02}-{}", (row * 3) % COMMIT_ROWS)
 }
 
+/// The rationale [`store`] writes for the decision `object`: its scope, so a test sees whose payload a walk tested,
+/// and its id, so a test tells two payloads apart.
+fn rationale(scope: Option<&str>, object: &str) -> String {
+    format!("under {} {object}", scope.unwrap_or("no scope"))
+}
+
 /// One decision a store was written with: its creating commit sequence, its id, its scope and whether it holds the
 /// needle.
 struct Row {
@@ -83,7 +89,7 @@ struct Row {
 }
 
 /// A store of [`COMMITS`] commits behind its domain and scopes, and each decision it holds, in the order written.
-/// Each payload's rationale names the decision's scope, so a test sees whose payload a walk tested.
+/// Each payload's rationale is [`rationale`]'s.
 fn store(root: &std::path::Path, second: bool) -> (KernelStore, Vec<Row>) {
     let store = KernelStore::open(root).unwrap();
     store
@@ -128,7 +134,7 @@ fn store(root: &std::path::Path, second: bool) -> (KernelStore, Vec<Row>) {
                         decision_kind: "architecture".to_string(),
                         payload: DecisionPayload {
                             summary: summary.to_string(),
-                            rationale: format!("under {}", scope.unwrap_or("no scope")),
+                            rationale: rationale(scope, &object),
                         },
                         source_kind: "fixture".to_string(),
                         source_id: object,
@@ -315,7 +321,7 @@ fn the_candidates_are_the_matching_scopes_decisions_that_hold_the_needle_in_serv
                         .unwrap();
                     let stored = serde_json::to_vec(&DecisionPayload {
                         summary: "a line with the needle in it".to_string(),
-                        rationale: format!("under {scope}"),
+                        rationale: rationale(Some(scope), &candidate.object_id),
                     })
                     .unwrap();
                     candidate.payload_bytes == stored.len() as u64
@@ -420,7 +426,7 @@ fn a_walk_ends_before_the_next_commit_once_its_payloads_pass_the_byte_bound() {
             };
             let payload = DecisionPayload {
                 summary: summary.to_string(),
-                rationale: format!("under {}", row.scope.unwrap()),
+                rationale: rationale(row.scope, &row.object_id),
             };
             let bytes = serde_json::to_vec(&payload).unwrap().len() as u64;
             match commits.last_mut() {
@@ -474,7 +480,9 @@ fn a_payload_past_the_longest_one_the_walk_reads_is_a_candidate_untested() {
         let (store, written) = store(root.path(), second);
         let tip = store.tip().unwrap();
         let bytes = |scope: &str, summary: &str| {
-            let (summary, rationale) = (summary.to_string(), format!("under {scope}"));
+            // Every id has the length of this one.
+            let rationale = rationale(Some(scope), &object_id(0, 0));
+            let summary = summary.to_string();
             let payload = DecisionPayload { summary, rationale };
             serde_json::to_vec(&payload).unwrap().len() as u64
         };
@@ -1036,6 +1044,54 @@ fn a_decision_of_an_admitted_scope_whose_object_id_is_not_utf8_fails_the_walk_th
     }
 }
 
+/// The decision `object` of `scope-a` with these two texts.
+fn under_scope_a(object: &str, summary: &str, rationale: String) -> DecisionSpec {
+    DecisionSpec {
+        decision_id: format!("decision-{object}"),
+        object_id: object.to_string(),
+        domain_id: "domain".to_string(),
+        proposition_id: None,
+        scope_id: Some("scope-a".to_string()),
+        anchor_id: None,
+        evidence_id: None,
+        decision_kind: "architecture".to_string(),
+        payload: DecisionPayload {
+            summary: summary.to_string(),
+            rationale,
+        },
+        source_kind: "fixture".to_string(),
+        source_id: object.to_string(),
+        source_revision: 1,
+        sensitivity: Sensitivity::Normal,
+    }
+}
+
+/// Moves the decision of `scope-a` that `store` wrote as row 3 of commit 6 to the commit `created`, out of the order
+/// of the commits.
+fn move_a_row(root: &std::path::Path, written: &mut [Row], created: i64) {
+    let moved = &mut written[6 * COMMIT_ROWS + 3];
+    assert!(moved.scope == Some("scope-a") && moved.needle);
+    moved.created = created;
+    let changed = connection(root)
+        .execute(
+            "UPDATE decisions SET created_commit_seq=?1 WHERE object_id=?2",
+            rusqlite::params![created, moved.object_id],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+}
+
+/// The count of the payloads a walk handed its test, each of which names its decision and is handed once.
+fn handed_once(handed: &[String]) -> usize {
+    let decisions: std::collections::BTreeSet<&String> = handed.iter().collect();
+    assert_eq!(
+        decisions.len(),
+        handed.len(),
+        "a decision was asked about twice"
+    );
+    handed.len()
+}
+
 /// A walk of one scope's rows reads a short payload with its row and a longer one by its row, when it tests it.
 /// Either way the test is handed each stored payload whole and once: here two of 100 KiB, one with the needle at
 /// its end, with a short one between them in their commit. A wrong walk that tests a payload its listing did not
@@ -1052,24 +1108,8 @@ fn a_payload_too_long_to_read_with_its_row_is_read_by_its_row_and_tested() {
                 ("long-with-a-short-one", 10, "needle"),
                 ("long-without", 100 * 1024, "nothing"),
             ] {
-                envelope.insert_decision(DecisionSpec {
-                    decision_id: format!("decision-{object}"),
-                    object_id: object.to_string(),
-                    domain_id: "domain".to_string(),
-                    proposition_id: None,
-                    scope_id: Some("scope-a".to_string()),
-                    anchor_id: None,
-                    evidence_id: None,
-                    decision_kind: "architecture".to_string(),
-                    payload: DecisionPayload {
-                        summary: "a long line".to_string(),
-                        rationale: format!("{} {tail}", "x".repeat(bytes)),
-                    },
-                    source_kind: "fixture".to_string(),
-                    source_id: object.to_string(),
-                    source_revision: 1,
-                    sensitivity: Sensitivity::Normal,
-                })?;
+                let rationale = format!("{} {tail}", "x".repeat(bytes));
+                envelope.insert_decision(under_scope_a(object, "a long line", rationale))?;
             }
             Ok(String::new())
         })
@@ -1084,14 +1124,16 @@ fn a_payload_too_long_to_read_with_its_row_is_read_by_its_row_and_tested() {
     candidates.extend(expected(&written, tip));
     assert_eq!(ids(&found), candidates);
     assert_eq!(handed.len(), tested_at(&written, tip) + 3);
-    let short = "{\"summary\":\"a long line\",\"rationale\":\"xxxxxxxxxx needle\"}";
-    assert_eq!(handed.iter().filter(|payload| *payload == short).count(), 1);
-    let long: Vec<&String> = (handed.iter())
-        .filter(|payload| payload.len() > 100 * 1024)
-        .collect();
-    assert_eq!(long.len(), 2, "each long payload is handed whole, once");
-    assert!(long.iter().any(|payload| payload.ends_with("x needle\"}")));
-    assert!(long.iter().any(|payload| payload.ends_with("x nothing\"}")));
+    for (bytes, tail) in [
+        (100 * 1024, "needle"),
+        (10, "needle"),
+        (100 * 1024, "nothing"),
+    ] {
+        let rationale = format!("{} {tail}", "x".repeat(bytes));
+        let stored = format!("{{\"summary\":\"a long line\",\"rationale\":\"{rationale}\"}}");
+        let times = handed.iter().filter(|payload| **payload == stored).count();
+        assert_eq!(times, 1, "the payload of {bytes} bytes and {tail}");
+    }
 }
 
 /// A walk of one scope's rows asks its budget before each decision it tests, those whose payloads its listing read
@@ -1154,24 +1196,8 @@ fn a_walk_that_does_not_give_way_hands_its_test_the_payloads_in_serving_order() 
             .commit(intent(&format!("rows-{commit}")), |envelope| {
                 for name in ["c", "a", "b"] {
                     let object = format!("{commit}-{name}");
-                    envelope.insert_decision(DecisionSpec {
-                        decision_id: format!("decision-{object}"),
-                        object_id: object.clone(),
-                        domain_id: "domain".to_string(),
-                        proposition_id: None,
-                        scope_id: Some("scope-a".to_string()),
-                        anchor_id: None,
-                        evidence_id: None,
-                        decision_kind: "architecture".to_string(),
-                        payload: DecisionPayload {
-                            summary: format!("the needle of {object}"),
-                            rationale: String::new(),
-                        },
-                        source_kind: "fixture".to_string(),
-                        source_id: object,
-                        source_revision: 1,
-                        sensitivity: Sensitivity::Normal,
-                    })?;
+                    let summary = format!("the needle of {object}");
+                    envelope.insert_decision(under_scope_a(&object, &summary, String::new()))?;
                 }
                 Ok(String::new())
             })
@@ -1200,25 +1226,12 @@ fn a_walk_that_gives_way_to_the_commit_index_asks_about_each_decision_once() {
     let root = tempfile::tempdir().unwrap();
     let (store, mut written) = store(root.path(), false);
     let older = written[2 * COMMIT_ROWS].created;
-    let moved = &mut written[6 * COMMIT_ROWS + 3];
-    assert!(moved.scope == Some("scope-a") && moved.needle);
-    moved.created = older;
-    let changed = connection(root.path())
-        .execute(
-            "UPDATE decisions SET created_commit_seq=?1 WHERE object_id=?2",
-            rusqlite::params![older, moved.object_id],
-        )
-        .unwrap();
-    assert_eq!(changed, 1);
+    move_a_row(root.path(), &mut written, older);
     let tip = store.tip().unwrap();
     let (found, handed) = walk(&store, tip, None, None, usize::MAX).unwrap();
     assert!(!found.by_scope);
     assert_eq!(ids(&found), expected(&written, tip));
-    assert_eq!(
-        handed.len(),
-        tested_at(&written, tip),
-        "a decision was asked about twice"
-    );
+    assert_eq!(handed_once(&handed), tested_at(&written, tip));
 }
 
 /// The walk that gives way and the walk by commits behind it keep within the call's bounds together, and a decision
@@ -1235,16 +1248,7 @@ fn a_walk_that_gives_way_shares_its_bound_with_the_walk_by_commits_behind_it() {
     let (store, mut written) = store(root.path(), false);
     let tip = store.tip().unwrap();
     let newer = written[(COMMITS - 2) * COMMIT_ROWS].created;
-    let moved = &mut written[6 * COMMIT_ROWS + 3];
-    assert!(moved.scope == Some("scope-a") && moved.needle);
-    moved.created = newer;
-    let changed = connection(root.path())
-        .execute(
-            "UPDATE decisions SET created_commit_seq=?1 WHERE object_id=?2",
-            rusqlite::params![newer, moved.object_id],
-        )
-        .unwrap();
-    assert_eq!(changed, 1);
+    move_a_row(root.path(), &mut written, newer);
     let mut gave_way = 0;
     for most in 20..=tested_at(&written, tip) {
         let mut listed = Vec::new();
@@ -1254,17 +1258,17 @@ fn a_walk_that_gives_way_shares_its_bound_with_the_walk_by_commits_behind_it() {
             let (found, handed) =
                 walk(&store, tip, after.map(|cut| (cut, "")), None, most).unwrap();
             let first = after.unwrap_or(written[(COMMITS - 1) * COMMIT_ROWS].created);
+            let tested = handed_once(&handed);
             assert!(
-                handed.len() <= most,
-                "{} tested past the bound {most} behind {after:?}",
-                handed.len()
+                tested <= most,
+                "{tested} tested past the bound {most} behind {after:?}"
             );
             gave_way += usize::from(!found.by_scope && found.cut.is_some());
             listed.extend(ids(&found));
             match found.cut {
                 Some(cut) => {
                     assert!(cut < first, "the walk makes no progress ({most})");
-                    assert!(handed.len() + 4 > most, "the walk ended early ({most})");
+                    assert!(tested + 4 > most, "the walk ended early ({most})");
                     cuts.push(cut);
                     after = Some(cut);
                 }
@@ -1293,7 +1297,7 @@ fn a_walk_that_gives_way_shares_its_bound_with_the_walk_by_commits_behind_it() {
         };
         let (found, handed) = walk_within(&store, tip, None, None, bounds).unwrap();
         assert!(!found.by_scope);
-        assert_eq!(handed.len(), tested, "{payload_bytes} bytes");
+        assert_eq!(handed_once(&handed), tested, "{payload_bytes} bytes");
         assert_eq!(found.cut, Some(written[cut * COMMIT_ROWS].created));
     }
 }
