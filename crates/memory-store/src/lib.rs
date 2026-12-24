@@ -8451,26 +8451,21 @@ impl MemoryStore {
         session_id: &str,
         mut accept: impl FnMut(&Path) -> bool,
     ) -> Result<bool, MemoryStoreError> {
-        self.inner
-            .with_conn(|conn| {
-                // Older stores may contain symlink spellings. Load the tiny per-session set and
-                // canonicalize both sides in Rust rather than relying on SQL string equality;
-                // this keeps migration compatibility without changing the durable schema.
-                let mut statement = conn.prepare_cached(
-                    "SELECT project_root
-                       FROM transform_session_roots
-                      WHERE session_id = ?1",
-                )?;
-                let rows =
-                    statement.query_map(params![session_id], |row| row.get::<_, String>(0))?;
-                for row in rows {
-                    if accept(&canonical_root(row?)) {
-                        return Ok(true);
-                    }
-                }
-                Ok(false)
-            })
-            .map_err(Into::into)
+        let stored: Vec<String> = self.inner.with_conn(|conn| {
+            conn.prepare_cached(
+                "SELECT project_root
+                   FROM transform_session_roots
+                  WHERE session_id = ?1",
+            )?
+            .query_map(params![session_id], |row| row.get(0))?
+            .collect()
+        })?;
+        // Older stores may contain symlink spellings. Canonicalize both sides in Rust rather than
+        // relying on SQL string equality; this keeps migration compatibility without changing the
+        // durable schema. Each root is resolved with the connection released: the call does not
+        // return while the root's file system does not answer, and every other caller of the store
+        // needs the one connection.
+        Ok(stored.iter().any(|root| accept(&canonical_root(root))))
     }
 
     /// Execute a command-aware facade mutation in one fenced transaction. The operation callback
@@ -23711,6 +23706,65 @@ mod tests {
                 .knows_transform_session_root("missing-root", "/another/gone")
                 .unwrap()
         );
+    }
+
+    /// A stored root is resolved and compared with the store's connection released. The comparison asks the store, which refuses a second take of its connection on the thread that holds it. Two rows spell one link, which the first comparison turns to another directory; the second row then names that directory, so no row was resolved ahead of the comparisons, under the connection.
+    #[cfg(unix)]
+    #[test]
+    fn a_sessions_stored_roots_are_compared_with_the_connection_released() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = canonical_root(dir.path());
+        let [before, behind, link] = ["before", "behind", "link"].map(|name| root.join(name));
+        std::fs::create_dir(&before).unwrap();
+        std::fs::create_dir(&behind).unwrap();
+        symlink(&before, &link).unwrap();
+        let store = MemoryStore::open(&descriptor(&root)).unwrap();
+        let initial = store.load("ses").unwrap();
+        store
+            .commit_transform(
+                "ses",
+                TransformCommit {
+                    project_root: before.to_str(),
+                    ..base_commit(initial.row_version, &initial.core, &initial.meta)
+                },
+            )
+            .unwrap();
+        let mut answers = Vec::new();
+        let known = store.any_committed_transform_session_root("ses", |_| {
+            answers.push(store.has_cache_state("ses").unwrap_or(false));
+            false
+        });
+        assert!(!known.unwrap());
+        assert_eq!(answers, [true], "the store answers beside a comparison");
+
+        // Rows of an older build, in the spellings it was given.
+        store
+            .inner
+            .with_conn_unfenced(|conn| {
+                for spelling in [link.clone(), link.join(".")] {
+                    conn.execute(
+                        "INSERT INTO transform_session_roots
+                             (session_id, project_root, observed_at)
+                         VALUES ('older', ?1, 1)",
+                        params![spelling.to_str()],
+                    )?;
+                }
+                Ok(())
+            })
+            .unwrap();
+        let mut resolved = Vec::new();
+        let known = store.any_committed_transform_session_root("older", |stored| {
+            if resolved.is_empty() {
+                std::fs::remove_file(&link).unwrap();
+                symlink(&behind, &link).unwrap();
+            }
+            resolved.push(stored.to_path_buf());
+            false
+        });
+        assert!(!known.unwrap());
+        assert_eq!(resolved, [before, behind]);
     }
 
     #[test]

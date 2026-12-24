@@ -5132,8 +5132,9 @@ impl HandlerCore {
     /// What the store's lineage rows say of a session with cache state that this process does not
     /// hold proven on `resolved_root`: `Some(true)` where a row is the root, `Some(false)` where
     /// they are lineage on another root, `None` with no cache state or no row. The store resolves
-    /// the root and each row anew, so it is asked on the blocking pool, where a root whose file
-    /// system does not answer holds no runtime thread. It answers for what the root names when it
+    /// the root and each row anew, with its connection released, and it is asked on the blocking
+    /// pool, so a root whose file system does not answer holds the one thread of that pool its
+    /// lookup runs on, and no other caller of the store. It answers for what the root names when it
     /// is asked: a row proves the session where the root names itself ahead of the question and
     /// behind it, and a row read while the root names another directory is refused as lineage on
     /// another root, since the store cannot say whose it is. The outer `None`: a `session.delete` ran
@@ -34920,6 +34921,125 @@ mod tests {
             parts[5], none,
             "the closes, the second of the project's last route"
         );
+    }
+
+    /// Beside a lookup for a session whose row names a project whose file system does not answer, the store serves every other caller: a note call for a session with no cache state, a note call for a session proven in this process and a transform's start each answer inside 8 s, and four note calls on a runtime of four threads, the daemon's count, leave it a thread for a task that asks no store. The hold is 30 s on each link read of the second project's root, which `strace` delays at the call's entry; the held session's own call waits it out, and is refused behind it as lineage on another root. The calls run on threads of the test's own, so that one held on its thread holds no other.
+    #[cfg(target_os = "linux")]
+    #[ignore = "needs strace and leave to attach to this process, which the CI does not set up: cargo test --locked -p daemon --all-features --lib -- --ignored a_lookup_held_on_a_second_project_keeps_the_store_from_no_other_caller --nocapture"]
+    #[test]
+    fn a_lookup_held_on_a_second_project_keeps_the_store_from_no_other_caller() {
+        use std::sync::mpsc;
+        const OWED: Duration = Duration::from_secs(8);
+        const TRANSFORM: &str = "a transform's start";
+        const BESIDE: [(&str, u16); 3] = [
+            ("a note call for a fresh session", 10),
+            ("a note call for a warm session", 9),
+            (TRANSFORM, 11),
+        ];
+        const ON_FOUR_THREADS: std::ops::Range<u16> = 12..16;
+        fn on_this_thread<F: Future>(call: F) -> F::Output {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(call)
+        }
+        async fn pass(handler: &Handler, channel: u16, session: &str) {
+            let mut pass = request(vec![ck("m0", 0, "a")]);
+            pass["session_id"] = json!(session);
+            let passed = call_transform_request_on_channel(handler, channel, pass).await;
+            assert_eq!(passed["committed"], json!(true), "{passed}");
+        }
+        async fn note(handler: &Handler, channel: u16) -> PreparedOutcome {
+            call_facade_on_channel(handler, channel, "eidnara_note", note_write()).await
+        }
+        let (handler, _store, dir, project) = handler_with_store_and_resolver(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+            Arc::new(MissingSessionResolver),
+        );
+        let second = canonical_root(dir.path()).join("second-project");
+        std::fs::create_dir_all(&second).unwrap();
+        // The close of the session's only route leaves its proof on the second project to the store alone.
+        bind_ses(&handler, 7, &second);
+        on_this_thread(pass(&handler, 7, "ses"));
+        handler.unbind_route(test_route(7));
+        bind_ses(&handler, 8, &project);
+        for channel in 9..ON_FOUR_THREADS.end {
+            let session = format!("ses-{channel}");
+            let root = project.to_str().unwrap();
+            let binding = binding_with_harness(root, OPENCODE_HARNESS, &session);
+            handler.bind_route(test_route(channel), binding);
+        }
+        on_this_thread(pass(&handler, 9, "ses-9"));
+        let handler = Arc::new(handler);
+
+        let hold = "inject=readlink,readlinkat:delay_enter=30000000";
+        let [out, none, inject, at] = ["-o", "/dev/null", "-e", "-P"].map(Path::new);
+        let strace = Tracer::attach([out, none, inject, Path::new(hold), at, &second]);
+        let held = std::thread::spawn({
+            let handler = Arc::clone(&handler);
+            move || on_this_thread(note(&handler, 8))
+        });
+        std::thread::sleep(Duration::from_secs(1));
+
+        let (answers, answered) = mpsc::channel();
+        let began = Instant::now();
+        for (name, channel) in BESIDE {
+            let (handler, answers) = (Arc::clone(&handler), answers.clone());
+            std::thread::spawn(move || {
+                if name == TRANSFORM {
+                    on_this_thread(pass(&handler, channel, "ses-11"));
+                } else {
+                    assert!(!tool_is_error(on_this_thread(note(&handler, channel))));
+                }
+                let _ = answers.send((name, began.elapsed()));
+            });
+        }
+        let mut waiting = BESIDE.map(|(name, _)| name).to_vec();
+        while !waiting.is_empty()
+            && let Ok((name, took)) = answered.recv_timeout(OWED.saturating_sub(began.elapsed()))
+        {
+            println!("{name} answered in {took:?}");
+            waiting.retain(|other| *other != name);
+        }
+
+        let four = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(ON_FOUR_THREADS.len())
+            .enable_all()
+            .build()
+            .unwrap();
+        // Each call has a thread of the runtime before one of them begins.
+        let each_has_a_thread = Arc::new(std::sync::Barrier::new(ON_FOUR_THREADS.len() + 1));
+        for channel in ON_FOUR_THREADS {
+            let (handler, begin) = (Arc::clone(&handler), Arc::clone(&each_has_a_thread));
+            four.spawn(async move {
+                begin.wait();
+                assert!(!tool_is_error(note(&handler, channel).await));
+            });
+        }
+        each_has_a_thread.wait();
+        std::thread::sleep(Duration::from_millis(200));
+        let (ran, task) = mpsc::channel();
+        let queued = Instant::now();
+        four.spawn(async move { ran.send(queued.elapsed()) });
+        let ran = task.recv_timeout(OWED).ok();
+        println!("a task behind four note calls on four runtime threads ran: {ran:?}");
+        let still_held = !held.is_finished();
+        // The drop of a runtime waits for a call that holds one of its threads.
+        four.shutdown_background();
+        assert!(
+            waiting.is_empty() && ran.is_some(),
+            "beside a lookup held on a second project: no answer in {OWED:?} from {waiting:?}; a task behind \
+             four note calls on four runtime threads ran: {ran:?}"
+        );
+        assert!(still_held, "the lookup on the second project ended");
+        drop(strace);
+        let refused = (
+            "session_unresolved".to_string(),
+            CROSS_ROOT_LINEAGE_MESSAGE.to_string(),
+        );
+        assert_eq!(error_frame(held.join().unwrap()), refused);
     }
 
     #[tokio::test(flavor = "current_thread")]
