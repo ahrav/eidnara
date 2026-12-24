@@ -809,6 +809,12 @@ export interface TransformPassSource {
         window: readonly unknown[],
         boundaryIndex: number,
     ): { detail: string } | undefined;
+    /**
+     * Called with the outcome at the publication, while the pass holds its lease. `run` returns
+     * behind the delivery of the pass's notes, and a later pass can have published by then. It must
+     * not throw.
+     */
+    applied?(outcome: Extract<TransformPassOutcome, { kind: "applied" }>): void;
 }
 
 export interface TransformSessionClientOptions {
@@ -1945,12 +1951,14 @@ export function createTransformSessionClient(
                 state.initialized = true;
                 state.consecutiveFailures = 0;
                 deliveries.applied = appliedDeliveryPassIds;
-                deliveries.outcome = {
-                    kind: "applied",
+                const outcome = {
+                    kind: "applied" as const,
                     boundary: nextBoundary,
                     ...(reportsKernelStoreRefused(response) ? { kernelStoreRefused: true } : {}),
                     ...(invocation.reason === "small_growth" ? { grew: true as const } : {}),
                 };
+                deliveries.outcome = outcome;
+                source.applied?.(outcome);
                 applyLap();
             } catch (error) {
                 applyLap("failed=true");

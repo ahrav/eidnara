@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import {
     mkdirSync,
     mkdtempSync,
@@ -19,7 +19,7 @@ import {
     _resetProcessAwsSourceForTesting,
     Deadline,
     HostCallError,
-    type HostClient,
+    HostClient,
     HostClientError,
     type HostClientOptions,
     MODEL_EXECUTION_CREDENTIAL_NAMES,
@@ -30,6 +30,7 @@ import {
     sameDaemonId,
     sourceClaimVersion,
 } from "../../shared/host-client";
+import { closeProcessHostClients } from "../../shared/host-client/owner";
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/memory-capture";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
@@ -53,7 +54,7 @@ type TransportInternals = {
     routes: Map<string, { route: RouteHandle; generation: number }>;
     connectionGeneration: number;
     nextProbeMs: number;
-    clientOptions(deadline?: Deadline): HostClientOptions;
+    clientOptions(): HostClientOptions;
     canonicalRoot(root: string): string;
     invalidateConnection(client?: HostClient | null): Promise<void>;
     ensureConnected(
@@ -109,6 +110,55 @@ describe("HostModuleTransport forgetRoute", () => {
         transport.forgetRoute("session-a", "/repo/missing-project");
 
         expect(closed).toEqual([]);
+    });
+});
+
+describe("the connection of one process", () => {
+    /** Transports of one process over one connection file, and the dials that they made. */
+    async function overOneFile(
+        run: (args: {
+            transport: () => TransportInternals;
+            dials: () => number;
+            answer: (client: HostClient) => void;
+        }) => Promise<void>,
+    ): Promise<void> {
+        const dialed = Promise.withResolvers<HostClient>();
+        const connect = spyOn(HostClient, "connect").mockImplementation(() => dialed.promise);
+        const connectionFile = join(tmpdir(), `eidnara-host-${crypto.randomUUID()}.json`);
+        try {
+            await run({
+                transport: () => internals(new HostModuleTransport(connectionFile)),
+                dials: () => connect.mock.calls.length,
+                answer: dialed.resolve,
+            });
+        } finally {
+            connect.mockRestore();
+            closeProcessHostClients();
+        }
+    }
+    const live = { isClosed: false, closeAsync: async () => {} } as unknown as HostClient;
+
+    test("is one for all its transports, whatever time the call that dials has left", async () => {
+        await overOneFile(async ({ transport, dials, answer }) => {
+            answer(live);
+            // The transform's first call has a second at most, and a memory tool has ten.
+            for (const leftMs of [1_000, 700, 10_000]) {
+                const { client } = await transport().ensureConnected(Deadline.start(leftMs));
+                expect(client).toBe(live);
+            }
+            expect(dials()).toBe(1);
+        });
+    });
+
+    test("is dialed on for the next call where the one that dialed had no time left", async () => {
+        await overOneFile(async ({ transport, dials, answer }) => {
+            const hurried = transport().ensureConnected(Deadline.start(20));
+            await expect(hurried).rejects.toBeInstanceOf(WaiterDetachedError);
+            const patient = transport().ensureConnected(Deadline.start(10_000));
+            answer(live);
+            expect((await patient).client).toBe(live);
+            expect(dials()).toBe(1);
+        });
     });
 });
 

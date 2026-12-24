@@ -585,6 +585,12 @@ describe("native invocation mapping", () => {
                 remediation: null,
             },
             {
+                kernel: { state: "ready", reason: "kernel_commit_refused_for_storage" },
+                status: "warn",
+                ok: true,
+                remediation: "inspect_storage",
+            },
+            {
                 kernel: { state: "ready", reason: "kernel_lagging" },
                 status: "warn",
                 ok: true,

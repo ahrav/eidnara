@@ -50,17 +50,19 @@ type ResolveContextResearcherConfig = (ctx: {
 }) => PiContextResearcherConfig | undefined;
 
 /**
- * `sent` learns each text the command sends before Pi's `input` event carries it with the source
- * `extension`: the prompt is the user's, whether augmented or not, where its session has an interface.
+ * `sent` learns each text the command sends, and the prompt the command was given for it, before
+ * Pi's `input` event carries the text with the source `extension`: the prompt alone counts as
+ * typed, where its session has an interface. Pi names no source to a command's handler, so this
+ * includes a prompt another extension dispatched with `expandPromptTemplates: true`.
  */
 export function registerCtxAugCommand(
     pi: ExtensionAPI,
     config: PiContextResearcherConfig | undefined | ResolveContextResearcherConfig,
-    sent?: (text: string, ctx: ExtensionCommandContext) => void,
+    sent?: (text: string, prompt: string, ctx: ExtensionCommandContext) => void,
 ): void {
     const runner = new PiSubagentRunner();
-    const send = (text: string, ctx: ExtensionCommandContext): void => {
-        sent?.(text, ctx);
+    const send = (text: string, ctx: ExtensionCommandContext, prompt = text): void => {
+        sent?.(text, prompt, ctx);
         pi.sendUserMessage(text);
     };
 
@@ -193,7 +195,7 @@ export function registerCtxAugCommand(
             }
 
             const augmentedPrompt = `${prompt}\n\n<context_researcher-augmentation>\n${context_researcherText}\n</context_researcher-augmentation>`;
-            send(augmentedPrompt, ctx);
+            send(augmentedPrompt, ctx, prompt);
         },
     });
 }
