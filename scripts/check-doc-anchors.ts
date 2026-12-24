@@ -179,6 +179,12 @@ export interface Report {
     notices: Entry[];
 }
 
+/**
+ * A document with this line directly below its title, after one blank line, records lines as they stood in the trees that its text names.
+ * A bare anchor that a change keeps in it is reported as a notice when the cited lines move. A link and an added anchor are checked as in any document.
+ */
+const PINNED = /^# [^\n]*\n\n<!-- line anchors: pinned -->\n/;
+
 export function checkAnchors(repo: Repository): Report {
     const report: Report = { findings: [], notices: [] };
     const baseTracked = new Set(repo.removed.keys());
@@ -196,8 +202,10 @@ export function checkAnchors(repo: Repository): Report {
             docChange?.kind === "modified" && docHunks.some((hunk) => hunk.oldCount > 0)
                 ? removedAnchors(repo.baseText(docChange.base), docHunks)
                 : new Set<string>();
-        const entries = docChange === undefined ? report.notices : report.findings;
+        const pinned = docChange !== undefined && PINNED.test(repo.text(doc));
         for (const anchor of findAnchors(repo.text(doc))) {
+            const recorded = pinned && anchor.form === "bare";
+            const entries = docChange === undefined || recorded ? report.notices : report.findings;
             const push = (sink: Entry[], message: string) =>
                 sink.push({ doc, line: anchor.line, message: `${anchor.text} ${message}` });
             const target = resolveAnchor(repo.tracked, doc, anchor);
@@ -380,5 +388,5 @@ if (import.meta.main) {
         for (const finding of report.findings) console.log(annotation("error", finding));
         process.exit(1);
     }
-    console.log(`doc anchors: changed Markdown cites current lines (${report.notices.length} notices)`);
+    console.log(`doc anchors: changed Markdown cites current or pinned lines (${report.notices.length} notices)`);
 }

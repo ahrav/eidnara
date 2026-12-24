@@ -277,7 +277,12 @@ describe("EidnaraRpcClient", () => {
             path === "/health" ? json({ pid: child.pid }) : json({ ok: true }),
         );
         cleanups.push(fixture.stop);
-        writePortFile(storageDir, { port: fixture.port, pid: child.pid, started_at: Date.now() });
+        // The recorded time stands past the rounding of a Linux process start time, so the record names this child.
+        writePortFile(storageDir, {
+            port: fixture.port,
+            pid: child.pid,
+            started_at: Date.now() + 5_000,
+        });
 
         const rpc = client();
         await expect(rpc.call("ping")).resolves.toEqual({ ok: true });

@@ -355,6 +355,146 @@ describe("Pi publication by return", () => {
         expect(JSON.stringify(result.messages)).not.toContain("pi summary");
     });
 
+    for (const [left, grows] of [
+        ["no message of the user", false],
+        ["a short one", true],
+    ] as const) {
+        it(`${grows ? "goes" : "does not go"} over the limit behind a compaction with ${left} left in it`, async () => {
+            const manager = SessionManager.inMemory("/project");
+            manager.appendMessage(user("old"));
+            // 300,000 bytes, over the estimate of the limit below without what the pass adds.
+            const kept = manager.appendMessage(assistant("word ".repeat(60_000)));
+            manager.appendCompaction("pi summary", kept, 100);
+            if (grows) manager.appendMessage(user("next"));
+            const reply = foldReply({ mid: kept, sequence: 1 });
+            const transport = fakeTransport({
+                "transform.boundary": [() => ({ anchors: [] })],
+                transform: [(body) => ({ ...(reply(body) as Json), boundary: null })],
+            });
+            const pass = { ...passOver(manager, agentMessages(manager)), contextLimit: 100_000 };
+            const result = await transformOver(transport.client, pass.branch).run(pass);
+            expect(result.messages !== undefined).toBe(grows);
+        });
+    }
+
+    /**
+     * Two passes over one session. The first is held at the delivery of its note, and what it
+     * published has to be there while it waits, ahead of the second.
+     */
+    async function overlapping(first: Json, second: (head: string) => Reply[]) {
+        const manager = SessionManager.inMemory("/project");
+        manager.appendMessage(user("early"));
+        const older = manager.appendMessage(assistant("reply"));
+        const head = manager.appendMessage(user("head"));
+        manager.appendMessage(assistant("reply"));
+        manager.appendMessage(user("now"));
+        const held = Promise.withResolvers<void>();
+        const entered = Promise.withResolvers<void>();
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] })],
+            transform: [
+                (body) => ({
+                    ...(foldReply({ mid: older, sequence: 1 }, "older m0")(body) as Json),
+                    ...first,
+                    note_deliveries: [{ transform_pass_id: "pass-1" }],
+                }),
+                ...second(head),
+            ],
+            "transform.ack": [
+                async () => {
+                    entered.resolve();
+                    await held.promise;
+                    return { ok: true };
+                },
+            ],
+        });
+        const pass = passOver(manager, agentMessages(manager));
+        const transform = transformOver(transport.client, pass.branch);
+        const running = transform.run(pass);
+        await entered.promise;
+        const settle = async () => {
+            held.resolve();
+            expect((await running).outcome?.kind).toBe("applied");
+        };
+        try {
+            expect(transform.folds("ses")).toBe(true);
+            const published = transform.eviction("ses", manager, 42);
+            if (first.boundary === null) expect(published).toBeUndefined();
+            else
+                expect(published).toMatchObject({
+                    summary: "older m0",
+                    firstKeptEntryId: older,
+                    details: { sequence: 1 },
+                });
+            return { transform, manager, head, newer: await transform.run(pass), settle };
+        } catch (error) {
+            await settle();
+            throw error;
+        }
+    }
+
+    for (const [name, reply] of [
+        ["no boundary", { boundary: null }],
+        ["an older boundary", {}],
+    ] as const) {
+        it(`keeps a newer pass's eviction while a pass with ${name} delivers its note`, async () => {
+            const { transform, manager, head, settle } = await overlapping(reply, (mid) => [
+                foldReply({ mid, sequence: 2 }),
+            ]);
+            const eviction = transform.eviction("ses", manager, 42);
+            expect(eviction).toMatchObject({ firstKeptEntryId: head, details: { sequence: 2 } });
+            await settle();
+            expect(transform.eviction("ses", manager, 42)).toEqual(eviction);
+        });
+    }
+
+    it("leaves compactions to Pi after a declined pass that ends ahead of an applied one", async () => {
+        // No reply is scripted for the second pass, so Pi keeps its own array.
+        const { transform, newer, settle } = await overlapping({}, () => []);
+        expect(newer.messages).toBeUndefined();
+        expect(transform.folds("ses")).toBe(false);
+        await settle();
+        expect(transform.folds("ses")).toBe(false);
+    });
+
+    it("keeps Pi's array and the older boundary where the first message does not read", async () => {
+        const manager = SessionManager.inMemory("/project");
+        manager.appendMessage(user("early"));
+        const older = manager.appendMessage(assistant("reply"));
+        const head = manager.appendMessage(user("head"));
+        manager.appendMessage(assistant("reply"));
+        manager.appendMessage(user("now"));
+        const boundary = { mid: older, sequence: 1 };
+        const malformed: Reply = (body) => {
+            const reply = foldReply({ mid: head, sequence: 2 })(body) as { operations: Json[] };
+            const lead = { ...m0, message: { ...m0.message, content: [null] } };
+            return {
+                ...reply,
+                note_deliveries: [{ transform_pass_id: "pass-2" }],
+                operations: [{ op: "insert", values: [lead] }, reply.operations[1]],
+            };
+        };
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] })],
+            transform: [foldReply(boundary), malformed, foldReply(boundary)],
+            "transform.nack": [() => ({ ok: true })],
+        });
+        const pass = passOver(manager, agentMessages(manager));
+        const transform = transformOver(transport.client, pass.branch);
+        expect((await transform.run(pass)).outcome?.kind).toBe("applied");
+        const eviction = transform.eviction("ses", manager, 42);
+        expect(eviction?.details).toMatchObject({ sequence: 1 });
+
+        const refused = await transform.run(pass);
+        expect(refused.messages).toBeUndefined();
+        expect(refused.outcome).toEqual({ kind: "declined", servedLastApplied: false });
+        expect(transform.eviction("ses", manager, 42)).toEqual(eviction);
+        expect(transport.calls.at(-1)?.method).toBe("transform.nack");
+        // The next pass declares the boundary of the last one that was published.
+        await transform.run(pass);
+        expect(transport.calls.at(-1)?.body.boundary).toEqual(boundary);
+    });
+
     it("returns nothing when the pass declines, so Pi keeps its array", async () => {
         const { manager } = session();
         const transport = fakeTransport({
@@ -1339,12 +1479,15 @@ describe("Pi eviction at a reserved boundary row", () => {
         return { manager, kept, last, transform, run };
     }
 
-    it("offers nothing to evict where the text is the memory block alone", async () => {
-        const { manager, transform, run } = sessionServed(HISTORY, MEMORY);
+    it.each([
+        ["behind a blank line", MEMORY],
+        ["from its first byte", MEMORY.trimStart()],
+    ])("offers nothing to evict where the text is the memory block alone, %s", async (_, text) => {
+        const { manager, transform, run } = sessionServed(HISTORY, text);
         expect((await run()).outcome?.kind).toBe("applied");
         expect(transform.eviction("ses", manager, 42)?.summary).toBe(HISTORY);
         const result = await run();
-        expect((result.messages?.[0] as Json).content).toBe(MEMORY);
+        expect((result.messages?.[0] as Json).content).toBe(text);
         expect(transform.eviction("ses", manager, 42)).toBeUndefined();
     });
 

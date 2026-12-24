@@ -114,7 +114,7 @@ resolution in `catalog.md` for the full argument.
 | Property | Required faults and enabling state | Non-vacuous today |
 | --- | --- | --- |
 | client-a-a-ring-failure-departs-the-setup-socket-as-a-clean-goodbye | **No fault for the attempt; the consequence needs more.** The structural claim - that the post-loop block at `:1890-1893` is outside every `break` and branches on nothing - is a read of the closure spawned at `:1854` and is discharged today. The *consequence* is not: `:1890` is `if let Ok(goodbye)` and `:1891` is `let _ = setup.write_all(..)`, so delivery is unproven, and the host's watcher is a `biased` select whose first arm is `peer_read_cancel.cancelled()` (`connection.rs:196-198`), so a generation already retired from ring evidence never evaluates `close != PeerClose::Goodbye` at all. Asserting the under-count needs the write to have landed *and* the watcher to have been armed, plus `C2` to force the fault | **Partial** - moved from `Yes` during disposition, and the only pessimistic movement in this pass. The `Check:` as written is discharged by enumeration; the `Impact:` is conditional on two facts this sub-part cannot establish |
-| client-a-a-close-completes-before-its-setup-goodbye-is-written | Two independent preconditions, per the coverage rule: (a) `close()` returned with `within_deadline == true`, which `close_rejects_new_sends` (`tests/client.rs:228`) already produces against a real host in CI; and (b) the bridge thread still inside its loop body or its 50 µs sleep (`:1886`) at that instant. (a) is free. (b) has **no observation point** for the *ordering*: the handle is discarded at `:1895` and the thread exposes no status channel. Partial credit added during disposition for the thread's *termination*, which `tests/shm_soak.rs:35-52` and `tests/shm_failure_modes.rs:193-210` observe through the process thread count after real close cycles, in CI at `ci.yml:130-135` | **Partial** - unchanged verdict, better characterised. The ordering occurs on essentially every close, (a) is CI-protected, and the thread's exit is now known to be CI-observed; what remains unwitnessable is the instant of (b), which needs the `JoinHandle` retained or a test-only status hook |
+| client-a-a-close-completes-before-its-setup-goodbye-is-written | Two independent preconditions, per the coverage rule: (a) `close()` returned with `within_deadline == true`, which `close_rejects_new_sends` (`crates/host-runtime/tests/client.rs:343`) already produces against a real host in CI; and (b) the bridge thread still inside its loop body or the 50 µs sleep of the recorded source (this tree has none) at that instant. (a) is free. (b) has **no observation point** for the *ordering*: the handle was discarded at the spawn in the recorded source (this tree keeps it in `Inner::bridge` and `join_tasks_until` joins it) and the thread exposes no status channel. Partial credit added during disposition for the thread's *termination*, which `tests/shm_soak.rs:35-52` and `tests/shm_failure_modes.rs:193-210` observe through the process thread count after real close cycles, in CI at `ci.yml:130-135` | **Partial** for the recorded source - unchanged verdict, better characterised. There the ordering occurs on essentially every close, (a) is CI-protected, and the thread's exit is now known to be CI-observed; what remains unwitnessable there is the instant of (b), which needs the `JoinHandle` retained or a test-only status hook. In this tree a first `close` that returns `Ok` has joined the thread, so (a) and (b) do not hold together (the note on #1535 below) |
 
 ### In-flight work
 
@@ -262,10 +262,12 @@ depending on it.** The bridge thread reaches `:1890-1893` on every exit and then
 closes the socket, so a marker placed after `:1893` cannot distinguish a
 transport break from cancellation. It belongs at each `break` site.
 
-**Do not place any marker after `join_tasks_until` returns.** `client.rs:1691` is
-`let _ = task.await` after an abort, so a panicking reader or writer task is
-swallowed there with no `retire` and no error value. A marker after the join sees
-an orderly close on every path, panicking or not.
+**Do not place any marker after `join_tasks_until` returns.** It discards an
+ended task's `JoinError` (`crates/host-runtime/src/client.rs:2197-2205`): its
+result says only whether the tasks ended within the deadline. A panicking reader
+task reads there as a clean one, and so does a panicking writer, which has retired
+the generation at its own end (#1535). A marker after the join cannot tell either
+from an orderly close.
 
 ## Leverage ranking, by cheapest valid oracle
 
@@ -400,3 +402,23 @@ has a CI-protected integration binary to put new oracles into.
     case in particular is the one inbound fault that does **not** retire the
     generation, since `join_tasks_until` swallows the `JoinError` at `:1691` and
     every pending caller then waits out its own deadline.
+
+## Dated note (2026-12-23, #1535)
+
+The references here that give a full path under `crates/host-runtime/` to
+`client.rs` and a line were written at the #1535 head and use its numbering. Every
+other line reference keeps the numbering of the recorded source or of the head its
+own note names.
+
+A reader's panic retires nothing by itself. Its dropped receiver ends the bridge
+at the next inbound frame, as the end of the setup socket does, and the writer
+then retires the generation `write_failed` at its next hand-off or lost
+completion. A write that outlives its deadline and the owner's drop retire it too.
+Until one of these, the writer's own end or a `close`, the generation stays live
+and the pending callers wait out their own deadlines.
+
+At this head `Inner::bridge` keeps the bridge thread's handle and
+`join_tasks_until` joins it, so a first `close` that returns `Ok` has waited for
+the thread's exit. The passages here on a discarded handle and on a `close` that
+returns ahead of that exit describe the recorded source. The join shows the exit
+alone, not that the setup Goodbye was written.

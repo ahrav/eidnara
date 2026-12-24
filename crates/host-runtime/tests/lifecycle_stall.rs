@@ -456,9 +456,15 @@ fn stall_role_host() {
     let Ok(role) = std::env::var(ROLE_ENV) else {
         return;
     };
-    let data_root = tempfile::tempdir().expect("temp data root");
+    // A line feed in the path, as a temporary directory's name may hold one.
+    let data_root = tempfile::Builder::new()
+        .prefix("r\n")
+        .tempdir()
+        .expect("temp data root");
     // A line of its own: libtest on one thread writes `test stall_role_host ... ` with no newline first.
-    announce(&format!("\nROOT {}", data_root.path().display()));
+    // JSON keeps the path's line feed off the line.
+    let root = serde_json::to_string(data_root.path()).expect("the data root is UTF-8");
+    announce(&format!("\nROOT {root}"));
     let hung_at = Arc::new(std::sync::OnceLock::new());
     let handler = TimedHealthHandler {
         inner: TestHandler::new(),
@@ -493,7 +499,8 @@ fn stall_role_host() {
     }
     match result {
         Ok(()) => announce("STOPPED graceful"),
-        Err(err) => announce(&format!("STOPPED {err}")),
+        // One line, also where the error names a path under this data root.
+        Err(err) => announce(&format!("STOPPED {}", err.to_string().replace('\n', " "))),
     }
 }
 
@@ -602,12 +609,6 @@ impl HostProcess {
 
 impl Drop for HostProcess {
     fn drop(&mut self) {
-        // Resumed first, so a test that panics with the host stopped leaves no stopped process; a
-        // reaped child's process id is not signalled.
-        if let Ok(None) = self.child.try_wait() {
-            let pid = rustix::process::Pid::from_child(&self.child);
-            let _ = rustix::process::kill_process(pid, rustix::process::Signal::CONT);
-        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -653,16 +654,17 @@ fn connect_once(
         .build()
         .expect("client runtime");
     let started = std::time::Instant::now();
-    // The test's own bound: a connect that never returns fails here, and the host is resumed and
-    // reaped by `HostProcess`'s Drop.
-    let result = runtime
-        .block_on(async {
-            tokio::time::timeout(BUDGET, host_runtime::Client::connect(publication)).await
-        })
-        .expect("the connect returns within the test's budget");
+    // The test's own bound: a connect that never returns yields `Err` here and fails at the `expect` below.
+    let result = runtime.block_on(async {
+        tokio::time::timeout(BUDGET, host_runtime::Client::connect(publication)).await
+    });
     let took = started.elapsed();
+    // Ahead of the `expect`: a runtime dropped by its panic would wait for a blocked discovery for good.
     runtime.shutdown_timeout(Duration::from_secs(1));
-    (result, took)
+    (
+        result.expect("the connect returns within the test's budget"),
+        took,
+    )
 }
 
 /// A daemon that gives no answer is told from one whose proof is wrong. A connect to a host process stopped by
@@ -674,7 +676,9 @@ fn a_connect_to_a_host_process_stopped_by_a_signal_answers_handshake_timeout_at_
     assert_eq!(CLIENT_HANDSHAKE_TIMEOUT, Duration::from_secs(2));
     let mut host = HostProcess::spawn(ROLE_SLOW_PROBE);
     let root = host.expect_line("ROOT ");
-    let publication = connection_file(std::path::Path::new(&root["ROOT ".len()..]));
+    let root: std::path::PathBuf =
+        serde_json::from_str(&root["ROOT ".len()..]).expect("the data root");
+    let publication = connection_file(&root);
     host.expect_line("PROBE 1");
 
     let mut wrong =

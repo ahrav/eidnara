@@ -1,9 +1,20 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import {
+    existsSync,
+    lstatSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    realpathSync,
+    renameSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import lock from "../../../../release/production-inputs.lock.json";
+import { realDirectory, requireOwnedPath, requireTrustedAncestors } from "../atomic-publish";
 import type { BedrockCredentials } from "./sigv4";
 
 const REPO_ROOT = join(import.meta.dir, "../../../..");
@@ -108,36 +119,154 @@ export function pinnedNodeOnPath(): { ok: true; root: string } | { ok: false; re
     return { ok: true, root: dirname(nodePath) };
 }
 
-/**
- * An npm install of the pinned Pi package, cached across runs under the system temp directory.
- * The package ships a shrinkwrap, so the install reproduces the release closure's files.
- */
-export function ensurePiInstall(): string {
-    const pi = readManifest(PI_MANIFEST);
-    const root = join(tmpdir(), `eidnara-e2e-pi-install-${pi.version}`);
-    const entrypoint = pinnedNode(pi, pi.entrypoint as string);
-    const cli = join(root, entrypoint.source_path);
-    if (existsSync(cli) && sha256File(cli) === entrypoint.sha256) return root;
-    mkdirSync(root, { recursive: true, mode: 0o700 });
+export interface PiInstallOptions {
+    cacheRoot?: string;
+    manifest?: ClosureManifest;
+    install?: (prefix: string, manifest: ClosureManifest) => void;
+}
+
+function defaultPiInstallCache(): string {
+    const cache = process.env.XDG_CACHE_HOME;
+    return join(
+        cache !== undefined && cache.startsWith("/") ? cache : join(homedir(), ".cache"),
+        "eidnara",
+        "e2e",
+    );
+}
+
+function npmGlobalInstall(prefix: string, manifest: ClosureManifest): void {
     const installed = spawnSync(
         "npm",
         [
             "install",
-            "--no-save",
+            "--global",
             "--ignore-scripts",
             "--no-audit",
             "--no-fund",
             "--omit=dev",
             "--prefix",
-            root,
-            `${pi.package}@${pi.version}`,
+            prefix,
+            `${manifest.package}@${manifest.version}`,
         ],
         { encoding: "utf8", timeout: 300_000 },
     );
-    if (installed.status !== 0 || !existsSync(cli) || sha256File(cli) !== entrypoint.sha256) {
-        throw new Error(`npm install of ${pi.package}@${pi.version} failed: ${installed.stderr}`);
+    if (installed.status !== 0) {
+        throw new Error(
+            `npm install of ${manifest.package}@${manifest.version} failed: ${installed.stderr}`,
+        );
     }
-    return root;
+}
+
+function ownerPrivateDirectory(path: string): boolean {
+    const stat = lstatSync(path, { throwIfNoEntry: false });
+    return (
+        stat?.isDirectory() === true && stat.uid === process.getuid?.() && (stat.mode & 0o022) === 0
+    );
+}
+
+/**
+ * `options.cacheRoot` defaults to `eidnara/e2e` under an absolute `XDG_CACHE_HOME` or under `~/.cache`.
+ * `ensurePiInstall` canonicalizes the cache path, checks its ancestors before and after creating the cache directory,
+ * and requires each component it created to be this user's directory. The cache must be this user's directory with
+ * mode 0700, which grants traversal to the owner alone. The closure digest names the install prefix. When the
+ * prefix is absent, `ensurePiInstall` installs into a staging directory, checks the staged files against the
+ * `pi-install` pins, and renames the staging directory to the prefix when the pins match. The rename also replaces an
+ * empty directory that appears at the prefix during the install. `ensurePiInstall` reuses an existing prefix, or one
+ * another run renamed into place first, when it is this user's directory closed to other users' writes and its pins
+ * match; otherwise the error names the prefix to delete before retrying. The returned `lib` directory is the
+ * closure's `pi-install` source root.
+ */
+export function ensurePiInstall(options: PiInstallOptions = {}): string {
+    const pi = options.manifest ?? readManifest(PI_MANIFEST);
+    const cache = realDirectory(options.cacheRoot ?? defaultPiInstallCache());
+    let existing = cache;
+    while (lstatSync(existing, { throwIfNoEntry: false }) === undefined)
+        existing = dirname(existing);
+    if (lstatSync(existing).isSymbolicLink()) throw new Error(`${existing} is a symbolic link`);
+    requireTrustedAncestors(cache);
+    mkdirSync(cache, { recursive: true, mode: 0o700 });
+    requireTrustedAncestors(cache);
+    requireOwnedPath(cache, existing);
+    const owned = lstatSync(cache);
+    if (owned.uid !== process.getuid?.() || (owned.mode & 0o777) !== 0o700) {
+        throw new Error(
+            `Pi install cache ${cache} must be a directory this user owns with mode 0700`,
+        );
+    }
+    const prefix = join(cache, `pi-${lock.harnesses.pi.closure.sha256}`);
+    const root = join(prefix, "lib");
+    const standing = (): string => {
+        let mismatch: string | undefined;
+        try {
+            mismatch = ownerPrivateDirectory(prefix)
+                ? piInstallMismatch(pi, root)
+                : "a prefix another user can write or a link";
+        } catch (error) {
+            mismatch = error instanceof Error ? error.message : String(error);
+        }
+        if (mismatch === undefined) return root;
+        throw new Error(`Pi install ${prefix} is not whole (${mismatch}); delete it and run again`);
+    };
+    if (lstatSync(prefix, { throwIfNoEntry: false }) !== undefined) return standing();
+    const stage = mkdtempSync(`${prefix}.stage-`);
+    try {
+        (options.install ?? npmGlobalInstall)(stage, pi);
+        const mismatch = piInstallMismatch(pi, join(stage, "lib"));
+        if (mismatch !== undefined) {
+            throw new Error(`${pi.package}@${pi.version} installed with ${mismatch}`);
+        }
+        try {
+            renameSync(stage, prefix);
+        } catch (error) {
+            const code = (error as NodeJS.ErrnoException).code;
+            if (code !== "ENOTEMPTY" && code !== "EEXIST") throw error;
+            return standing();
+        }
+        return root;
+    } finally {
+        rmSync(stage, { recursive: true, force: true });
+    }
+}
+
+export function piClosureEntrypoint(
+    root: string,
+    manifest: ClosureManifest = readManifest(PI_MANIFEST),
+): string {
+    return join(root, pinnedNode(manifest, manifest.entrypoint as string).source_path);
+}
+
+/**
+ * The first way the install at `root` differs from the closure's `pi-install` pins: `root` and every directory
+ * below it on a pinned path must be a real directory, and each pinned file a regular file of its pinned size and
+ * SHA-256. `undefined` when every pin matches.
+ */
+function piInstallMismatch(pi: ClosureManifest, root: string): string | undefined {
+    const checked = new Set<string>();
+    const isRealDirectory = (path: string): boolean => {
+        if (checked.has(path)) return true;
+        const real = lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
+        if (real) checked.add(path);
+        return real;
+    };
+    if (!isRealDirectory(root)) return "no real install directory";
+    for (const node of pi.nodes.filter((candidate) => candidate.source_root === "pi-install")) {
+        let directory = root;
+        for (const part of node.source_path.split("/").slice(0, -1)) {
+            directory = join(directory, part);
+            if (!isRealDirectory(directory))
+                return `${node.source_path} below a missing or linked directory`;
+        }
+        const path = join(root, node.source_path);
+        const stat = lstatSync(path, { throwIfNoEntry: false });
+        if (
+            stat?.isFile() !== true ||
+            stat.size !== node.size_bytes ||
+            sha256File(path) !== node.sha256
+        ) {
+            return `${node.source_path} unlike its pin`;
+        }
+    }
+    return undefined;
 }
 
 /**

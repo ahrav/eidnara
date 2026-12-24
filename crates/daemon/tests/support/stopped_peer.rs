@@ -8,10 +8,11 @@
 use std::io::BufRead as _;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use host_runtime::{Client, ClientRoute, RequestOptions, RouteIdentity, RouteTarget, TargetKind};
 use portable_gateway::unmapped_root;
+use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process, waitid};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -24,8 +25,11 @@ pub const SMALL: &str = "ws-small";
 /// The rows of the large workspace, each of one 480 KiB text: 17 of them pass a page's 8 MiB.
 const LARGE_ROWS: usize = 40;
 
-/// The first pages the peer asks for at once before it stops: 16 answers of about 8 MiB each.
+/// The most first pages the peer has asked for at once while it runs: 16 answers of about 8 MiB each.
 const PEER_REQUESTS: usize = 16;
+
+/// How long the peer waits for its first answer before its process ends, which loses that start.
+const FIRST_ANSWER: Duration = Duration::from_secs(20);
 
 /// The variable that makes [`ask_and_stop`] act, with the daemon's connection file.
 pub const PEER_CONNECTION_FILE: &str = "EIDNARA_TEST_STOPPED_PEER_CONNECTION_FILE";
@@ -113,9 +117,9 @@ pub async fn fill_workspaces(client: &Client) {
     .await;
 }
 
-/// The child process's work: a plugin's client that asks for [`PEER_REQUESTS`] first pages of [`LARGE`] at once,
-/// prints a line, and stops its own process before it has read their answers. Without [`PEER_CONNECTION_FILE`] it
-/// does nothing.
+/// The child process's work: a plugin's client that keeps up to [`PEER_REQUESTS`] first pages of [`LARGE`] asked for,
+/// one request behind each answer, and prints a line once it has read its first answer. [`StoppedPeer`] then stops the
+/// process, which leaves up to that many answers unread. Without [`PEER_CONNECTION_FILE`] it does nothing.
 pub async fn ask_and_stop() {
     let Some(connection_file) = std::env::var_os(PEER_CONNECTION_FILE) else {
         return;
@@ -130,27 +134,30 @@ pub async fn ask_and_stop() {
     page["surface"] = json!("explicit_search");
     page["gated"] = json!(false);
     let page = serde_json::to_vec(&page).unwrap();
+    let (answered, mut answers) = tokio::sync::mpsc::unbounded_channel();
     for _ in 0..PEER_REQUESTS {
-        let (client, page) = (Arc::clone(&client), page.clone());
+        let (client, page, answered) = (Arc::clone(&client), page.clone(), answered.clone());
         tokio::spawn(async move {
-            let options = RequestOptions {
-                timeout: Duration::from_secs(600),
-                ..RequestOptions::default()
-            };
-            let _ = client.request(route, page, options).await;
+            loop {
+                let options = RequestOptions {
+                    timeout: Duration::from_secs(600),
+                    ..RequestOptions::default()
+                };
+                if client.request(route, page.clone(), options).await.is_err() {
+                    return;
+                }
+                let _ = answered.send(());
+            }
         });
     }
-    tokio::time::sleep(Duration::from_millis(3)).await;
-    println!("the peer asked");
-    let stopped = Command::new("kill")
-        .args(["-STOP", &std::process::id().to_string()])
-        .status()
-        .expect("kill runs");
-    assert!(stopped.success());
+    drop(answered);
+    let first = tokio::time::timeout(FIRST_ANSWER, answers.recv()).await;
+    assert!(matches!(first, Ok(Some(()))), "the daemon answers the peer");
+    println!("the peer read an answer");
     tokio::time::sleep(Duration::from_secs(600)).await;
 }
 
-/// The stopped peer process. Dropping it resumes the process, kills it and reaps it, on every path out of a test.
+/// The stopped peer process. Dropping it kills the process and reaps it, on every path out of a test.
 pub struct StoppedPeer {
     child: Child,
 }
@@ -161,34 +168,76 @@ impl StoppedPeer {
         self.child.id()
     }
 
-    /// Runs the ignored test `child_test` of this test binary, which calls [`ask_and_stop`], against the daemon
-    /// that publishes `connection_file`, and returns once the peer has asked for its pages.
+    /// Whether the process has no exit status. A killed peer that nobody has reaped has one, though a signal still
+    /// finds its process id.
+    pub fn stands(&mut self) -> bool {
+        self.child
+            .try_wait()
+            .expect("the peer's status reads")
+            .is_none()
+    }
+
+    /// One peer of [`Self::start_together`].
     pub async fn start(child_test: &str, connection_file: &std::path::Path) -> Self {
-        let child = Command::new(std::env::current_exe().expect("this test binary"))
-            .args(["--exact", child_test, "--ignored", "--nocapture"])
-            .env(PEER_CONNECTION_FILE, connection_file)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("the peer starts");
-        let mut peer = Self { child };
-        let output = peer.child.stdout.take().expect("the peer's output");
-        let asked = tokio::task::spawn_blocking(move || {
-            std::io::BufReader::new(output)
-                .lines()
-                .map_while(Result::ok)
-                .any(|line| line.contains("the peer asked"))
-        });
-        assert!(asked.await.unwrap(), "the peer asked for its pages");
-        peer
+        Self::start_together(child_test, connection_file, 1)
+            .await
+            .and_then(|(mut started, _)| started.pop())
+            .expect("the peer read its first answer")
+    }
+
+    /// Runs the ignored test `child_test` of this test binary, which calls [`ask_and_stop`], in `peers` processes
+    /// against the daemon that publishes `connection_file`. Once each has read an answer, so that all are served and
+    /// none stands behind another's stall, it stops them together, and returns when each is seen stopped: the peers,
+    /// and the instant ahead of the first stop, before which each read its answers. `None` when a peer ended without
+    /// an answer.
+    pub async fn start_together(
+        child_test: &str,
+        connection_file: &std::path::Path,
+        peers: u32,
+    ) -> Option<(Vec<Self>, Instant)> {
+        let mut started = Vec::new();
+        for _ in 0..peers {
+            let child = Command::new(std::env::current_exe().expect("this test binary"))
+                .args(["--exact", child_test, "--ignored", "--nocapture"])
+                .env(PEER_CONNECTION_FILE, connection_file)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("the peer starts");
+            started.push(Self { child });
+        }
+        for peer in &mut started {
+            let output = peer.child.stdout.take().expect("the peer's output");
+            let answered = tokio::task::spawn_blocking(move || {
+                std::io::BufReader::new(output)
+                    .lines()
+                    .map_while(Result::ok)
+                    .any(|line| line.contains("the peer read an answer"))
+            });
+            if !answered.await.unwrap() {
+                return None;
+            }
+        }
+        let stopping = Instant::now();
+        for peer in &started {
+            kill_process(Pid::from_child(&peer.child), Signal::STOP).expect("the peer is stopped");
+        }
+        for peer in &started {
+            let changed = waitid(
+                WaitId::Pid(Pid::from_child(&peer.child)),
+                WaitIdOptions::STOPPED | WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
+            );
+            assert!(
+                matches!(&changed, Ok(Some(status)) if status.stopped()),
+                "the peer's process stands stopped: {changed:?}"
+            );
+        }
+        Some((started, stopping))
     }
 }
 
 impl Drop for StoppedPeer {
     fn drop(&mut self) {
-        let _ = Command::new("kill")
-            .args(["-CONT", &self.child.id().to_string()])
-            .status();
         let _ = self.child.kill();
         let _ = self.child.wait();
     }

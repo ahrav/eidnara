@@ -163,14 +163,14 @@ fn error_body_len(code: &str, message: &str, retry_after_ms: Option<u64>) -> usi
         }))
 }
 
-/// The caller must acquire egress capacity before building an error terminal body.
-/// `charge_frame_or_cancel` charges `bytes` or cancels the generation. It is the one place the
-/// charge of a frame the host sends waits, and the wait is recorded under the generation's writer.
+/// The caller must acquire capacity before building an error terminal body.
+/// `charge_frame_or_cancel` charges `bytes` to `budget`, the one its caller names. It is the one
+/// place the charge of a frame the host sends waits, and the wait is recorded under the
+/// generation's writer.
 ///
-/// `None` means cancellation won or egress admission exceeded the writer deadline.
-///
-/// `also_cancelled` is the request-scoped cancellation token.
-///
+/// `None` means no charge. A cancelled request (`also_cancelled`) or generation ends the wait and
+/// cancels nothing; a frame larger than the budget, or a wait past `deadline`, cancels the
+/// generation.
 pub(crate) async fn charge_frame_or_cancel(
     budget: &crate::wire::ByteBudget,
     generation: &GenerationCore,
@@ -1661,9 +1661,21 @@ pub(crate) const MAX_DEFERRED_WORK: usize = 64;
 /// line that finds the queue full behind a stalled stderr is dropped. A line whose writer thread does
 /// not start is dropped too, and the next line starts one. The caller never waits for stderr.
 pub fn stderr_line(line: String) {
+    if let Ok(queue) = report_queue() {
+        let _ = queue.try_send(crate::cut_report(line));
+    }
+}
+
+/// Starts the writer thread of [`stderr_line`] ahead of a caller that reports under a lock, so that its first report
+/// starts it only where this start is refused.
+pub fn start_stderr_writer() {
+    let _ = report_queue();
+}
+
+fn report_queue() -> std::io::Result<std::sync::mpsc::SyncSender<String>> {
     use std::sync::{Mutex, mpsc};
     static QUEUE: Mutex<Option<mpsc::SyncSender<String>>> = Mutex::new(None);
-    let queue = crate::keep_started(&QUEUE, || {
+    crate::keep_started(&QUEUE, || {
         let (tx, rx) = mpsc::sync_channel::<String>(64);
         std::thread::Builder::new()
             .name("eidnara-host-stderr".to_owned())
@@ -1674,10 +1686,7 @@ pub fn stderr_line(line: String) {
                 }
             })?;
         Ok(tx)
-    });
-    if let Ok(queue) = queue {
-        let _ = queue.try_send(crate::cut_report(line));
-    }
+    })
 }
 
 pub async fn close_generation<H: HostHandler>(

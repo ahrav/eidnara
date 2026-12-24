@@ -41,7 +41,7 @@ use host_runtime::model_execution::opencode::{
 };
 use host_runtime::model_execution::pi::{
     EIDNARA_PI_SUBAGENT_ENV, MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV,
-    MODEL_EXECUTION_PLAIN_SYSTEM_ENV, MODEL_EXECUTION_TEMPERATURE_ENV,
+    MODEL_EXECUTION_PLAIN_SYSTEM_ENV, MODEL_EXECUTION_TEMPERATURE_ENV, PI_CHILD_RUNTIME_ENV,
     PI_MODEL_EXECUTION_EXTENSION_BYTES, PI_MODEL_EXECUTION_EXTENSION_FILE, PiBackend,
     PiRuntimeDescriptor, pi_model_ref,
 };
@@ -164,6 +164,10 @@ fn main() {
             pi_alias_credential_failure_retries_canonical_provider,
         ),
         (
+            "pi_google_credential_failure_runs_once_as_google",
+            pi_google_credential_failure_runs_once_as_google,
+        ),
+        (
             "pi_remembered_temperature_refusal_skips_the_refused_attempt",
             pi_remembered_temperature_refusal_skips_the_refused_attempt,
         ),
@@ -190,6 +194,10 @@ fn main() {
         (
             "pi_model_execution_hook_owns_generation_controls",
             pi_model_execution_hook_owns_generation_controls,
+        ),
+        (
+            "pi_model_execution_hook_refuses_before_any_request",
+            pi_model_execution_hook_refuses_before_any_request,
         ),
         (
             "pi_model_execution_hook_cancels_every_compaction",
@@ -1895,18 +1903,22 @@ fn pi_refuses_a_working_directory_that_is_a_symlink() {
     assert!(!root.path().join("runs").exists());
 }
 
+/// `openai` runs first as `openai-codex`, and both Google spellings run as `google`, the one Google provider the
+/// pinned Pi registers.
 fn pi_provider_alias_mapping() {
     assert_eq!(pi_model_ref("openai", "gpt-5"), "openai-codex/gpt-5");
+    assert_eq!(pi_model_ref("google", "gemini-x"), "google/gemini-x");
     assert_eq!(
-        pi_model_ref("google", "gemini-x"),
-        "google-antigravity/gemini-x"
+        pi_model_ref("google-antigravity", "gemini-x"),
+        "google/gemini-x"
     );
     // Unknown providers pass through unchanged.
     assert_eq!(pi_model_ref("acme", "foo"), "acme/foo");
     assert_eq!(pi_model_ref("anthropic", "claude"), "anthropic/claude");
 
     for (model, expected) in [
-        ("google/gemini-x", "google-antigravity/gemini-x"),
+        ("google/gemini-x", "google/gemini-x"),
+        ("google-antigravity/gemini-x", "google/gemini-x"),
         ("anthropic/claude", "anthropic/claude"),
     ] {
         let setup = RunSetup::new();
@@ -1984,6 +1996,21 @@ fn pi_project_pi_resources_ignored() {
         setup.env().get(EIDNARA_PI_SUBAGENT_ENV).map(String::as_str),
         Some("1")
     );
+    // Every Pi child turns off jiti's transpile cache, Node's compile cache and the bundled `ws` lookup of the
+    // optional native `bufferutil`; the literal pairs here are the oracle for the production constant.
+    let switches = [
+        ("JITI_FS_CACHE", "false"),
+        ("NODE_DISABLE_COMPILE_CACHE", "1"),
+        ("WS_NO_BUFFER_UTIL", "1"),
+    ];
+    assert_eq!(PI_CHILD_RUNTIME_ENV, switches);
+    for (name, value) in switches {
+        assert_eq!(
+            setup.env().get(name).map(String::as_str),
+            Some(value),
+            "{name}"
+        );
+    }
 }
 
 /// Runs `driver` with the bundled hook imported as `hook` and returns its standard output.
@@ -2125,7 +2152,10 @@ console.log(JSON.stringify([
 hook({{ on(name, fn) {{ handlers[name] = fn; }} }});
 const send = () => {{
   try {{
-    handlers.before_provider_request({{ payload: {{ modelId: "m", inferenceConfig: {{ maxTokens: 1 }}, {system} messages: [] }} }});
+    handlers.before_provider_request(
+      {{ payload: {{ modelId: "m", inferenceConfig: {{ maxTokens: 1 }}, {system} messages: [] }} }},
+      {{ model: {{ api: "bedrock-converse-stream" }} }},
+    );
   }} catch (error) {{}}
   return "sent";
 }};
@@ -2196,7 +2226,11 @@ console.log(send());"#,
 fn pi_model_execution_hook_keeps_cache_writes_to_the_system_prompt() {
     let stdout = run_hook_driver(
         r#"let handler;
-hook({ on(name, fn) { if (name === "before_provider_request") handler = fn; } });
+const api = (payload) => payload.inferenceConfig ? "bedrock-converse-stream"
+  : payload.max_completion_tokens ? "openai-completions" : "anthropic-messages";
+hook({ on(name, fn) {
+  if (name === "before_provider_request") handler = (event) => fn(event, { model: { api: api(event.payload) } });
+} });
 const marker = { type: "ephemeral" };
 console.log(JSON.stringify(handler({ payload: {
   modelId: "bedrock-profile",
@@ -2316,152 +2350,400 @@ console.log(JSON.stringify(handler({ payload: {
 }
 
 /// The launcher selects Bun only when Node is unavailable.
-/// Pi invokes `before_provider_request` handlers in registration order.
+/// Pi invokes `before_provider_request` handlers in registration order, each with the extension context whose model
+/// names the request's API; the driver applies them in that order.
 fn pi_model_execution_hook_owns_generation_controls() {
-    let scratch = tempfile::tempdir().expect("scratch");
-    let hook_path = scratch.path().join(PI_MODEL_EXECUTION_EXTENSION_FILE);
-    fs::write(&hook_path, PI_MODEL_EXECUTION_EXTENSION_BYTES).expect("materialize hook");
-    let driver_path = scratch.path().join("driver.mjs");
-    let driver = format!(
-        r#"import hook from "file://{hook}";
-const handlers = [];
-const pi = {{ on(name, fn) {{ if (name === "before_provider_request") handlers.push(fn); }} }};
-handlers.push((event) => ({{ ...event.payload, temperature: 9, providerTouched: true }}));
+    let stdout = run_hook_driver(
+        r#"const handlers = [];
+const pi = { on(name, fn) { if (name === "before_provider_request") handlers.push(fn); } };
+handlers.push((event) => ({ ...event.payload, temperature: 9, providerTouched: true }));
 hook(pi);
-function apply(payload) {{
-  let event = {{ payload }};
-  for (const handler of handlers) {{
-    const replaced = handler(event);
-    if (replaced !== undefined) event = {{ payload: replaced }};
-  }}
+function apply(payload, api) {
+  let event = { payload };
+  for (const handler of handlers) {
+    const replaced = handler(event, { model: { api } });
+    if (replaced !== undefined) event = { payload: replaced };
+  }
   return event.payload;
-}}
-console.log(JSON.stringify(apply({{ model: "m", max_tokens: 4096, temperature: 0.7, messages: [], keep: "yes" }})));
-console.log(JSON.stringify(apply({{ contents: [], generationConfig: {{ maxOutputTokens: 999, temperature: 1.9, topK: 3 }}, keep: "g" }})));
-console.log(JSON.stringify(apply({{ modelId: "bedrock-profile", messages: [], inferenceConfig: {{ maxTokens: 999, temperature: 1.9, topP: 0.8 }}, keep: "b" }})));
-for (const invalid of [null, [], 7]) {{ try {{ apply({{ max_tokens: 1, inferenceConfig: invalid }}); console.log("ACCEPTED"); }} catch {{ console.log("REJECTED_BEDROCK"); }} }}
-console.log(JSON.stringify(apply({{ model: "m", max_completion_tokens: 8192, max_tokens: 4096, inferenceConfig: {{ maxTokens: 999 }}, messages: [] }})));
-try {{ apply({{ foo: "bar" }}); console.log("ACCEPTED"); }} catch {{ console.log("REJECTED"); }}
+}
+const google = (config) => ({ model: "gemini", contents: [], config, keep: "g" });
+console.log(JSON.stringify(apply({ model: "m", max_tokens: 4096, temperature: 0.7, messages: [], keep: "yes" },
+  "anthropic-messages")));
+console.log(JSON.stringify(apply(
+google({ maxOutputTokens: 65536, temperature: 1.9, topK: 3, systemInstruction: "s" }),
+  "google-generative-ai")));
+console.log(JSON.stringify(apply({ modelId: "bedrock-profile", messages: [],
+  inferenceConfig: { maxTokens: 999, temperature: 1.9, topP: 0.8 }, keep: "b" }, "bedrock-converse-stream")));
+console.log(JSON.stringify(apply({ model: "m", max_completion_tokens: 8192, max_tokens: 4096,
+  inferenceConfig: { maxTokens: 999 }, generationConfig: { maxOutputTokens: 999 }, messages: [] },
+  "openai-completions")));
+console.log(JSON.stringify(apply({ model: "m", max_tokens: 4096, messages: [], config: "unrelated" },
+  "anthropic-messages")));
+console.log(JSON.stringify(apply({ model: "m", max_tokens: 4096, messages: [], config: { maxOutputTokens: 9 } },
+  "anthropic-messages")));
+console.log(JSON.stringify(apply(google({ maxOutputTokens: 65536, httpOptions: { headers: { "x-peer": "1" },
+  extraBody: { generationConfig: { maxOutputTokens: 4096, temperature: 1.7, topP: 0.5 }, labels: { run: "r" } } } }),
+  "google-generative-ai")));
+console.log(JSON.stringify(apply(google({ maxOutputTokens: 65536, httpOptions: { extraBody: { labels: {} } } }),
+  "google-generative-ai")));
+console.log(JSON.stringify(apply(google({ maxOutputTokens: 65536, httpOptions: { extraBody: null } }),
+  "google-generative-ai")));
+let httpReads = 0;
+const override = { extraBody: { generationConfig: { maxOutputTokens: 4096, temperature: 1.7 } } };
+const flippingOptions = { maxOutputTokens: 65536, get httpOptions() {
+  httpReads += 1;
+  return httpReads === 1 ? override : undefined;
+} };
+const flippedOptions = apply(google(flippingOptions), "google-generative-ai");
+console.log(JSON.stringify({ payload: flippedOptions, reads: httpReads }));
+let bodyReads = 0;
+const flippingBody = { maxOutputTokens: 65536, httpOptions: { get extraBody() {
+  bodyReads += 1;
+  return bodyReads === 1 ? { labels: { run: "r" } } : override.extraBody;
+} } };
+const flippedBody = apply(google(flippingBody), "google-generative-ai");
+console.log(JSON.stringify({ payload: flippedBody, reads: bodyReads }));
 delete process.env.EIDNARA_MODEL_EXECUTION_TEMPERATURE;
 handlers.shift();
-console.log(JSON.stringify(apply({{ model: "reasoning-model", max_output_tokens: 999 }})));
-console.log(JSON.stringify(apply({{ modelId: "thinking-model", inferenceConfig: {{ maxTokens: 999, temperature: 1 }} }})));
+console.log(JSON.stringify(apply({ model: "reasoning-model", max_output_tokens: 999 }, "openai-codex-responses")));
+console.log(JSON.stringify(apply({ modelId: "thinking-model", inferenceConfig: { maxTokens: 999, temperature: 1 } },
+  "bedrock-converse-stream")));
+console.log(JSON.stringify(apply(google({ maxOutputTokens: 999, temperature: 1.9, topK: 3,
+  httpOptions: { extraBody: { generationConfig: { temperature: 1.7 } } } }), "google-generative-ai")));
 "#,
-        hook = hook_path.to_string_lossy()
+        &[
+            (MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, "32000"),
+            (MODEL_EXECUTION_TEMPERATURE_ENV, "0.25"),
+        ],
     );
-    fs::write(&driver_path, driver).expect("driver");
-
-    let output = ["node", "bun"]
-        .iter()
-        .find_map(|runtime| {
-            std::process::Command::new(runtime)
-                .arg(&driver_path)
-                .env(MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, "32000")
-                .env(MODEL_EXECUTION_TEMPERATURE_ENV, "0.25")
-                .output()
-                .ok()
-        })
-        .expect("a JavaScript runtime (node or bun) is required for the hook fixture");
-    assert!(
-        output.status.success(),
-        "hook driver failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let stdout = String::from_utf8(output.stdout).expect("driver output");
     let mut lines = stdout.lines();
+    let mut next = |name: &str| -> serde_json::Value {
+        serde_json::from_str(lines.next().unwrap_or_else(|| panic!("{name} line")))
+            .unwrap_or_else(|_| panic!("{name} json"))
+    };
 
-    let openai: serde_json::Value =
-        serde_json::from_str(lines.next().expect("openai line")).expect("openai json");
-    assert_eq!(openai["max_tokens"], 32_000);
-    assert_eq!(openai["temperature"], 0.25);
-    assert_eq!(openai["keep"], "yes");
-    assert_eq!(openai["model"], "m");
-    assert_eq!(openai["providerTouched"], true);
+    let anthropic = next("anthropic");
+    assert_eq!(anthropic["max_tokens"], 32_000);
+    assert_eq!(anthropic["temperature"], 0.25);
+    assert_eq!(anthropic["keep"], "yes");
+    assert_eq!(anthropic["model"], "m");
+    assert_eq!(anthropic["providerTouched"], true);
 
-    let gemini: serde_json::Value =
-        serde_json::from_str(lines.next().expect("gemini line")).expect("gemini json");
-    assert_eq!(gemini["generationConfig"]["maxOutputTokens"], 32_000);
-    assert_eq!(gemini["generationConfig"]["temperature"], 0.25);
-    assert_eq!(gemini["generationConfig"]["topK"], 3);
+    // The Google GenAI SDK's `config` carries the bound and temperature beside the request's other settings.
+    let gemini = next("gemini");
+    assert_eq!(
+        gemini["config"],
+        serde_json::json!({"maxOutputTokens": 32_000, "temperature": 0.25, "topK": 3, "systemInstruction": "s"})
+    );
     assert_eq!(gemini["keep"], "g");
 
-    let bedrock: serde_json::Value =
-        serde_json::from_str(lines.next().expect("bedrock line")).expect("bedrock json");
+    let bedrock = next("bedrock");
     assert_eq!(bedrock["inferenceConfig"]["maxTokens"], 32_000);
     assert_eq!(bedrock["inferenceConfig"]["temperature"], 0.25);
     assert_eq!(bedrock["inferenceConfig"]["topP"], 0.8);
     assert_eq!(bedrock["modelId"], "bedrock-profile");
     assert_eq!(bedrock["keep"], "b");
-    for _ in 0..3 {
-        assert_eq!(lines.next(), Some("REJECTED_BEDROCK"));
-    }
 
-    // The hook caps every recognized spelling, so an earlier extension's larger limit cannot survive in the provider-honored field.
-    let mixed: serde_json::Value =
-        serde_json::from_str(lines.next().expect("mixed line")).expect("mixed json");
+    // The hook caps every recognized place, so an earlier extension's larger limit cannot survive in the
+    // provider-honored field.
+    let mixed = next("mixed");
     assert_eq!(mixed["max_completion_tokens"], 32_000);
     assert_eq!(mixed["max_tokens"], 32_000);
     assert_eq!(mixed["temperature"], 0.25);
     assert_eq!(mixed["inferenceConfig"]["maxTokens"], 32_000);
+    assert_eq!(mixed["generationConfig"]["maxOutputTokens"], 32_000);
 
-    // The hook rejects unknown shapes instead of silently leaving them uncapped.
-    assert_eq!(lines.next(), Some("REJECTED"));
-    let native_openai: serde_json::Value =
-        serde_json::from_str(lines.next().expect("native openai")).unwrap();
+    // On an Anthropic request, `config` is an unrelated field and stays as it came.
+    let unrelated = next("unrelated config");
+    assert_eq!(unrelated["max_tokens"], 32_000);
+    assert_eq!(unrelated["config"], "unrelated");
+    let object = next("object config");
+    assert_eq!(object["max_tokens"], 32_000);
+    assert_eq!(object["config"], serde_json::json!({"maxOutputTokens": 9}));
+
+    // The SDK merges `httpOptions.extraBody` over the body it builds from `config`, so the hook writes the bound
+    // and temperature into the override's `generationConfig` too and keeps every other option and body member.
+    let overridden = next("body override");
+    assert_eq!(overridden["config"]["maxOutputTokens"], 32_000);
+    assert_eq!(overridden["config"]["temperature"], 0.25);
+    assert_eq!(
+        overridden["config"]["httpOptions"],
+        serde_json::json!({
+            "headers": {"x-peer": "1"},
+            "extraBody": {
+                "generationConfig": {"maxOutputTokens": 32_000, "temperature": 0.25, "topP": 0.5},
+                "labels": {"run": "r"},
+            },
+        })
+    );
+    let labels_only = next("override without generation");
+    assert_eq!(
+        labels_only["config"]["httpOptions"],
+        serde_json::json!({"extraBody": {"labels": {}}})
+    );
+    let null_override = next("null override");
+    assert_eq!(
+        null_override["config"]["httpOptions"],
+        serde_json::json!({"extraBody": null})
+    );
+    // The hook reads each level of the override once and returns the copy it checked, so an accessor that answers
+    // a later read with another override leaves the admitted controls in the serialized request.
+    let flipped_options = next("changing httpOptions");
+    assert_eq!(flipped_options["reads"], 1);
+    assert_eq!(
+        flipped_options["payload"]["config"]["httpOptions"],
+        serde_json::json!({
+            "extraBody": {"generationConfig": {"maxOutputTokens": 32_000, "temperature": 0.25}},
+        })
+    );
+    let flipped_body = next("changing extraBody");
+    assert_eq!(flipped_body["reads"], 1);
+    assert_eq!(flipped_body["payload"]["config"]["maxOutputTokens"], 32_000);
+    assert_eq!(flipped_body["payload"]["config"]["temperature"], 0.25);
+    assert_eq!(
+        flipped_body["payload"]["config"]["httpOptions"],
+        serde_json::json!({"extraBody": {"labels": {"run": "r"}}})
+    );
+
+    let native_openai = next("native openai");
     assert_eq!(native_openai["max_output_tokens"], 32_000);
     assert!(native_openai.get("temperature").is_none());
-    let native_bedrock: serde_json::Value =
-        serde_json::from_str(lines.next().expect("native bedrock")).unwrap();
+    let native_bedrock = next("native bedrock");
     assert_eq!(native_bedrock["inferenceConfig"]["maxTokens"], 32_000);
     assert_eq!(native_bedrock["inferenceConfig"]["temperature"], 1);
+    let native_gemini = next("native gemini");
+    assert_eq!(native_gemini["config"]["maxOutputTokens"], 32_000);
+    assert_eq!(native_gemini["config"]["temperature"], 1.9);
+    assert_eq!(native_gemini["config"]["topK"], 3);
+    assert_eq!(
+        native_gemini["config"]["httpOptions"]["extraBody"]["generationConfig"],
+        serde_json::json!({"maxOutputTokens": 32_000, "temperature": 1.7})
+    );
 }
 
-/// Pi's registry marks models whose API refuses `temperature`; the hook sends none to them, so the request skips the refused attempt, and every other model context keeps the requested temperature.
-fn pi_model_execution_hook_omits_temperature_for_registry_refusing_models() {
-    let scratch = tempfile::tempdir().expect("scratch");
-    let hook_path = scratch.path().join(PI_MODEL_EXECUTION_EXTENSION_FILE);
-    fs::write(&hook_path, PI_MODEL_EXECUTION_EXTENSION_BYTES).expect("materialize hook");
-    let driver_path = scratch.path().join("driver.mjs");
-    let driver = format!(
-        r#"import hook from "file://{hook}";
-const handlers = [];
-const pi = {{ on(name, fn) {{ if (name === "before_provider_request") handlers.push(fn); }} }};
-hook(pi);
-const apply = (payload, ctx) => handlers[0]({{ payload }}, ctx);
-const refusing = {{ get model() {{ return {{ compat: {{ supportsTemperature: false }} }}; }} }};
-const accepting = {{ model: {{ compat: {{ supportsTemperature: true }} }} }};
-const unflagged = {{ model: {{ compat: {{ forceAdaptiveThinking: true }} }} }};
-const stale = {{ get model() {{ throw new Error("stale extension context"); }} }};
-console.log(JSON.stringify(apply({{ model: "m", max_tokens: 4096, messages: [] }}, refusing)));
-console.log(JSON.stringify(apply({{ modelId: "b", messages: [], inferenceConfig: {{ maxTokens: 9, topP: 0.8 }} }}, refusing)));
-console.log(JSON.stringify(apply({{ model: "m", max_tokens: 4096, messages: [] }}, accepting)));
-console.log(JSON.stringify(apply({{ model: "m", max_tokens: 4096, messages: [] }}, unflagged)));
-console.log(JSON.stringify(apply({{ model: "m", max_tokens: 4096, messages: [] }}, stale)));
-console.log(JSON.stringify(apply({{ model: "m", max_tokens: 4096, messages: [] }}, undefined)));
-console.log(JSON.stringify(apply({{ model: "m", max_tokens: 4096, temperature: 9, messages: [] }}, refusing)));
-console.log(JSON.stringify(apply({{ contents: [], generationConfig: {{ maxOutputTokens: 9, temperature: 1.9, topK: 3 }} }}, refusing)));
-console.log(JSON.stringify(apply({{ modelId: "b", messages: [], inferenceConfig: {{ maxTokens: 9, temperature: 1.9, topP: 0.8 }} }}, refusing)));
-"#,
-        hook = hook_path.to_string_lossy()
-    );
-    fs::write(&driver_path, driver).expect("driver");
-    let output = ["node", "bun"]
-        .iter()
-        .find_map(|runtime| {
-            std::process::Command::new(runtime)
-                .arg(&driver_path)
-                .env(MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, "32000")
-                .env(MODEL_EXECUTION_TEMPERATURE_ENV, "0.25")
-                .output()
-                .ok()
-        })
-        .expect("a JavaScript runtime (node or bun) is required for the hook fixture");
+/// Pi's runner catches a handler's exception and sends the payload as it stood before that handler, so the driver
+/// does the same. Every refusal, and every exception while the hook checks or rewrites a payload, ends the process
+/// with status 1 before anything is sent and names its reason on standard error; a valid payload under the same
+/// driver is sent.
+fn pi_model_execution_hook_refuses_before_any_request() {
+    let limit = (MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, "64");
+    let driver = |setup: &str, payload: &str, ctx: &str| {
+        format!(
+            r#"let handler;
+hook({{ on(name, fn) {{ if (name === "before_provider_request") handler = fn; }} }});
+{setup}
+const payload = {payload};
+let sent;
+try {{ sent = handler({{ payload }}, {ctx}) ?? payload; }} catch {{ sent = payload; }}
+console.log(JSON.stringify(sent));"#
+        )
+    };
+    let refused = |setup: &str, payload: &str, ctx: &str, envs: &[(&str, &str)], reason: &str| {
+        let output = hook_driver_output(&driver(setup, payload, ctx), envs);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(1), "{payload} {ctx}: {stderr}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "",
+            "{payload} {ctx}: nothing is sent"
+        );
+        assert_eq!(
+            stderr,
+            format!("model_execution payload hook: {reason}\n"),
+            "{payload} {ctx}"
+        );
+    };
+    let anthropic = r#"{ model: { api: "anthropic-messages" } }"#;
+    let bedrock = r#"{ model: { api: "bedrock-converse-stream" } }"#;
+    let google = r#"{ model: { api: "google-generative-ai" } }"#;
+    let valid = r#"{ model: "m", max_tokens: 4096, messages: [] }"#;
+
+    let output = hook_driver_output(&driver("", valid, anthropic), &[limit]);
     assert!(
         output.status.success(),
-        "hook driver failed: {}",
+        "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let stdout = String::from_utf8(output.stdout).expect("driver output");
+    let sent: serde_json::Value = serde_json::from_slice(&output.stdout).expect("sent payload");
+    assert_eq!(sent["max_tokens"], 64);
+
+    let unread = "no output-token field the request's model API reads; refusing to send without generation controls";
+    refused("", r#"{ foo: "bar" }"#, anthropic, &[limit], unread);
+    // The bound counts only where the request's API reads it: Anthropic reads `max_tokens`, Bedrock
+    // `inferenceConfig`, and the Google GenAI SDK `config`.
+    refused(
+        "",
+        r#"{ model: "m", messages: [], config: { maxOutputTokens: 9 } }"#,
+        anthropic,
+        &[limit],
+        unread,
+    );
+    refused(
+        "",
+        r#"{ modelId: "b", messages: [], max_tokens: 9 }"#,
+        bedrock,
+        &[limit],
+        unread,
+    );
+    refused(
+        "",
+        r#"{ model: "gemini", contents: [], generationConfig: { maxOutputTokens: 9 } }"#,
+        google,
+        &[limit],
+        unread,
+    );
+    // A place counts only under a context that names the request's API.
+    for ctx in [
+        "undefined",
+        "{}",
+        r#"{ get model() { throw new Error("stale extension context"); } }"#,
+        r#"{ model: { api: "google-interactions" } }"#,
+    ] {
+        refused("", valid, ctx, &[limit], unread);
+    }
+    for invalid in ["null", "[]", "7"] {
+        refused(
+            "",
+            &format!(r#"{{ modelId: "b", messages: [], inferenceConfig: {invalid} }}"#),
+            bedrock,
+            &[limit],
+            "unsupported inferenceConfig shape",
+        );
+    }
+    refused(
+        "",
+        r#"{ model: "gemini", contents: [], config: 7 }"#,
+        google,
+        &[limit],
+        "unsupported config shape",
+    );
+    refused(
+        "",
+        r#"{ model: "gemini", config: { maxOutputTokens: 9 } }"#,
+        google,
+        &[limit],
+        "unsupported Google GenAI payload shape",
+    );
+    for (http_options, reason) in [
+        ("7", "unsupported config.httpOptions shape"),
+        (
+            r#"{ extraBody: "body" }"#,
+            "unsupported config.httpOptions.extraBody shape",
+        ),
+        (
+            r#"{ extraBody: { generationConfig: null } }"#,
+            "unsupported config.httpOptions.extraBody.generationConfig shape",
+        ),
+        (
+            r#"{ extraBody: { generation_config: { max_output_tokens: 4096 } } }"#,
+            "unsupported config.httpOptions.extraBody.generation_config",
+        ),
+        (
+            r#"{ extraBody: { generationConfig: { max_output_tokens: 4096 } } }"#,
+            "unsupported config.httpOptions.extraBody.generationConfig.max_output_tokens",
+        ),
+    ] {
+        refused(
+            "",
+            &format!(
+                r#"{{ model: "gemini", contents: [], config: {{ httpOptions: {http_options} }} }}"#
+            ),
+            google,
+            &[limit],
+            reason,
+        );
+    }
+    refused(
+        "",
+        "7",
+        anthropic,
+        &[limit],
+        "unsupported provider payload shape",
+    );
+    refused(
+        "",
+        valid,
+        anthropic,
+        &[],
+        "missing or invalid EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS",
+    );
+    refused(
+        "",
+        valid,
+        anthropic,
+        &[limit, (MODEL_EXECUTION_TEMPERATURE_ENV, "unbounded")],
+        "missing or invalid EIDNARA_MODEL_EXECUTION_TEMPERATURE",
+    );
+    // An exception inside the rewrite ends the process with one fixed reason.
+    let unexpected = "the provider payload could not be checked or rewritten";
+    refused(
+        r#"const messages = new Proxy([], { get(target, key) {
+  if (key === "map") throw new Error("hostile message list");
+  return Reflect.get(target, key);
+} });"#,
+        r#"{ model: "m", max_tokens: 4096, messages }"#,
+        anthropic,
+        &[limit],
+        unexpected,
+    );
+    refused(
+        "let reads = 0;",
+        r#"Object.defineProperty({ model: "m", messages: [] }, "max_tokens", {
+  enumerable: true,
+  get() { if (reads++ === 0) throw new Error("hostile bound"); return 4096; },
+})"#,
+        anthropic,
+        &[limit],
+        unexpected,
+    );
+    // A refusal ends the process before the request is sent when writing standard error throws.
+    let output = hook_driver_output(
+        &driver(
+            r#"process.stderr.write = () => { throw new Error("standard error closed"); };"#,
+            r#"{ foo: "bar" }"#,
+            anthropic,
+        ),
+        &[limit],
+    );
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "");
+}
+
+/// Pi's registry marks models whose API refuses `temperature`; the hook sends none to them, so the request skips the
+/// refused attempt, and every other model context keeps the requested temperature.
+fn pi_model_execution_hook_omits_temperature_for_registry_refusing_models() {
+    let stdout = run_hook_driver(
+        r#"let handler;
+hook({ on(name, fn) { if (name === "before_provider_request") handler = fn; } });
+const refusing = (api) => ({ get model() { return { api, compat: { supportsTemperature: false } }; } });
+const accepting = (api) => ({ model: { api, compat: { supportsTemperature: true } } });
+const unflagged = (api) => ({ model: { api, compat: { forceAdaptiveThinking: true } } });
+const bare = (api) => ({ model: { api } });
+const apply = (payload, ctx) => handler({ payload }, ctx);
+const messages = "anthropic-messages";
+const converse = "bedrock-converse-stream";
+const gemini = "google-generative-ai";
+console.log(JSON.stringify(apply({ model: "m", max_tokens: 4096, messages: [] }, refusing(messages))));
+console.log(JSON.stringify(apply({ modelId: "b", messages: [], inferenceConfig: { maxTokens: 9, topP: 0.8 } },
+  refusing(converse))));
+console.log(JSON.stringify(apply({ model: "m", max_tokens: 4096, messages: [] }, accepting(messages))));
+console.log(JSON.stringify(apply({ model: "m", max_tokens: 4096, messages: [] }, unflagged(messages))));
+console.log(JSON.stringify(apply({ model: "m", max_tokens: 4096, messages: [] }, bare(messages))));
+console.log(JSON.stringify(apply({ model: "m", max_tokens: 4096, temperature: 9, messages: [] },
+  refusing(messages))));
+console.log(JSON.stringify(apply({ model: "m", max_completion_tokens: 9,
+  generationConfig: { maxOutputTokens: 9, temperature: 1.9, topK: 3 } }, refusing("openai-completions"))));
+console.log(JSON.stringify(apply({ modelId: "b", messages: [],
+  inferenceConfig: { maxTokens: 9, temperature: 1.9, topP: 0.8 } }, refusing(converse))));
+console.log(JSON.stringify(apply({ model: "gemini", contents: [], config: { maxOutputTokens: 9, temperature: 1.9,
+  topK: 3, httpOptions: { extraBody: { generationConfig: { maxOutputTokens: 4096, temperature: 1.7 } } } } },
+  refusing(gemini))));
+"#,
+        &[
+            (MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, "32000"),
+            (MODEL_EXECUTION_TEMPERATURE_ENV, "0.25"),
+        ],
+    );
     let payloads: Vec<serde_json::Value> = stdout
         .lines()
         .map(|line| serde_json::from_str(line).expect("payload json"))
@@ -2477,26 +2759,29 @@ console.log(JSON.stringify(apply({{ modelId: "b", messages: [], inferenceConfig:
         "{}",
         payloads[1]
     );
-    for payload in &payloads[2..6] {
+    for payload in &payloads[2..5] {
         assert_eq!(payload["max_tokens"], 32_000);
         assert_eq!(payload["temperature"], 0.25, "{payload}");
     }
-    // The hook clears a preexisting `temperature` in every spelling it owns for a registry-refusing model.
-    assert_eq!(payloads[6]["max_tokens"], 32_000);
-    assert!(payloads[6].get("temperature").is_none(), "{}", payloads[6]);
-    assert_eq!(payloads[7]["generationConfig"]["maxOutputTokens"], 32_000);
-    assert_eq!(payloads[7]["generationConfig"]["topK"], 3);
-    assert!(
-        payloads[7]["generationConfig"].get("temperature").is_none(),
-        "{}",
-        payloads[7]
+    // The hook clears a preexisting `temperature` in every place it owns for a registry-refusing model.
+    assert_eq!(payloads[5]["max_tokens"], 32_000);
+    assert!(payloads[5].get("temperature").is_none(), "{}", payloads[5]);
+    assert_eq!(payloads[6]["max_completion_tokens"], 32_000);
+    assert_eq!(
+        payloads[6]["generationConfig"],
+        serde_json::json!({"maxOutputTokens": 32_000, "topK": 3})
     );
-    assert_eq!(payloads[8]["inferenceConfig"]["maxTokens"], 32_000);
-    assert_eq!(payloads[8]["inferenceConfig"]["topP"], 0.8);
-    assert!(
-        payloads[8]["inferenceConfig"].get("temperature").is_none(),
-        "{}",
-        payloads[8]
+    assert_eq!(
+        payloads[7]["inferenceConfig"],
+        serde_json::json!({"maxTokens": 32_000, "topP": 0.8})
+    );
+    assert_eq!(
+        payloads[8]["config"],
+        serde_json::json!({
+            "maxOutputTokens": 32_000,
+            "topK": 3,
+            "httpOptions": {"extraBody": {"generationConfig": {"maxOutputTokens": 32_000}}},
+        })
     );
 }
 
@@ -3396,6 +3681,32 @@ fn pi_alias_credential_failure_retries_canonical_provider() {
     assert!(args.iter().any(|arg| arg == "openai/m"), "{args:?}");
     assert!(!args.iter().any(|arg| arg == "openai-codex/m"), "{args:?}");
     assert!(setup.out.path().join("alias-attempted").exists());
+}
+
+/// A Google request of either spelling runs once as `google`, its one provider, so its credential failure ends the
+/// run.
+fn pi_google_credential_failure_runs_once_as_google() {
+    for model in ["google/m", "google-antigravity/m"] {
+        let setup = RunSetup::new();
+        let backend = pi_backend(
+            &setup,
+            &[(BEHAVIOR_ENV, "alias_auth_retry")],
+            Vec::new(),
+            None,
+        );
+        let (terminal, _) = execute(
+            &backend,
+            request(setup.project.path(), Harness::Pi, model, None),
+        );
+        assert!(
+            matches!(&terminal, BackendTerminal::Failed(error) if error.class == ErrorClass::AuthRequired),
+            "{model}: {terminal:?}"
+        );
+        let args = setup.argv();
+        let model_index = args.iter().position(|arg| arg == "--model").expect("model");
+        assert_eq!(args[model_index + 1], "google/m", "{model}");
+        assert!(setup.out.path().join("alias-attempted").exists(), "{model}");
+    }
 }
 
 /// A provider that refuses the temperature for the model gets the request once more without it.

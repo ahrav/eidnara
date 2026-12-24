@@ -1,5 +1,7 @@
 # Fold authority (M1 and M2)
 
+<!-- line anchors: pinned -->
+
 This part catalogs fold authority and session metadata bounds, as specified
 by [#834](https://github.com/ahrav/eidnara/issues/834) and landed by
 milestones M1 (tickets #852 to #856) and M2 (tickets #857 to #859). It
@@ -33,7 +35,9 @@ tree before a later slice changed it. The pre-rebase commits stay reachable
 under the `fold-authority/*-prerebase` branches. #1308 restored the citations
 an earlier sweep had moved by later changes' line offsets to their lines at
 these trees, resolved by symbol, and labels a location it adds in its own tree
-"in the current tree".
+"in the current tree". Sweeps left other citations that match neither their tree
+nor the current one; where a line does not show the cited symbol, resolve it
+by the symbol.
 
 `Exercised` cites the recorded run of the PR that supplies it. The recorded
 runs are the gate tables of the PR descriptions:
@@ -2689,7 +2693,7 @@ a folding run does not narrow a native-configured request at `07ea883b5`:
 `coldHead` clears it when the hook is absent
 (`transform-session-client.ts:863-866`; `pi-transform.test.ts:507`,
 `transform-session-client.test.ts:894`), and a native response clears it
-(`:1361`, `:1674`). The per-project gate follows OQ-1.
+(`transform-session-client.ts:1360`, `:1665`). The per-project gate follows OQ-1.
 Existing check: `packages/pi-plugin/src/transform/pi-delivery.test.ts:341`,
 `:390`;
 `packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts:1342`,

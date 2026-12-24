@@ -2972,6 +2972,20 @@ impl<'a> Prose<'a> {
         &self.layout().code_spans
     }
 
+    /// The text the user wrote into the message as prose, as ascending,
+    /// disjoint, non-empty byte ranges: the text outside the blocks a program
+    /// or a paste fills (`ProseLayout::filled`), on lines the parser can read.
+    /// Capture grounds a quotation on it ([`quotes_user_written_text`]), and
+    /// the history fold a lift ([`crate::chunk_text::user_text_ranges`]).
+    pub(super) fn user_prose(&self) -> impl Iterator<Item = (usize, usize)> {
+        let layout = self.layout();
+        let starts = std::iter::once(0).chain(layout.filled.iter().map(|run| run.1));
+        let ends = layout.filled.iter().map(|run| run.0).chain([usize::MAX]);
+        starts
+            .zip(ends.map(|end| end.min(layout.readable_to)))
+            .filter(|(first, last)| first < last)
+    }
+
     /// For each paragraph, whether it is written without sentence capitals
     /// ([`writes_lowercase_sentences`]). Each paragraph is scanned once for
     /// the message, however many quotations are judged against it.
@@ -3115,8 +3129,7 @@ pub(super) fn states_whole_statements(
 
 /// Whether every occurrence of `quote` in the message is text the user
 /// wrote into it as prose: the quotation holds a letter or digit, and each
-/// occurrence lies outside the blocks a program or a paste fills (the runs
-/// `ProseLayout::filled` lists), on lines the parser can read. This is the
+/// occurrence lies inside one range of [`Prose::user_prose`]. This is the
 /// grounding of a statement a statement reading judged to stand alone
 /// (`CapturedMemory::stands_alone`): what the words mean, whose they are,
 /// and whether they need more of the message is the reading's judgement,
@@ -3127,20 +3140,16 @@ pub(super) fn quotes_user_written_text(prose: &Prose<'_>, quote: &str) -> bool {
     if !trimmed.contains(char::is_alphanumeric) {
         return false;
     }
-    let layout = prose.layout();
+    let mut ranges = prose.user_prose().peekable();
     let mut found = false;
     let mut written = true;
     each_occurrence(prose.text, trimmed, |at| {
         found = true;
         let end = at + trimmed.len();
-        // The first filled range that ends after the occurrence starts is
-        // the only one that can overlap it.
-        let next = layout.filled.partition_point(|&(_, last)| last <= at);
-        written = layout
-            .filled
-            .get(next)
-            .is_none_or(|&(first, _)| end <= first)
-            && end <= layout.readable_to;
+        // Occurrences ascend, so a range that ends ahead of one holds no later one.
+        while ranges.next_if(|&(_, last)| last <= at).is_some() {}
+        let range = ranges.peek();
+        written = range.is_some_and(|&(first, last)| first <= at && end <= last);
         written
     });
     found && written
@@ -3905,7 +3914,7 @@ fn adds_plain_words(before: Option<char>, added: &str, after: Option<char>) -> b
 #[cfg(test)]
 thread_local! {
     /// How many times this thread parsed a message into paragraphs.
-    static PROSE_PARSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(super) static PROSE_PARSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// How many bytes this thread examined for a paragraph's first colon.
     static COLON_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// How many bytes this thread read beside quotation occurrences to judge
@@ -4989,6 +4998,41 @@ pub(crate) fn is_settled(decision: &kernel::DecisionRow) -> bool {
     recorded.stated_seq.is_some() && recorded.contested_by.is_none()
 }
 
+/// Whether capture cited the lowest block of `decision`'s message by the
+/// rule `first`, which it does where the offered text is no stored block of
+/// the message, as a command's typed line is not, and also where its walk of
+/// the message's blocks stopped short of the quote. The key is read on its
+/// own, so a value of another type leaves the rest of the rationale as
+/// recorded.
+pub(crate) fn cited_by_rule_first(decision: &kernel::DecisionRow) -> bool {
+    serde_json::from_str::<Value>(&decision.payload.rationale).is_ok_and(|rationale| {
+        rationale.get("citation_block").and_then(Value::as_str)
+            == Some(cite::BlockRule::First.as_str())
+    })
+}
+
+/// The native id of the message `decision`'s rationale names, with the index
+/// of the block cited through `evidence`: capture lists the cited blocks and
+/// their evidence ids in one order, and a caller's row with no list cites one
+/// under the rule `first`. A rationale that states no rule capture writes, or
+/// whose lists are not one length, cites none.
+pub(crate) fn cited_block(decision: &kernel::DecisionRow, evidence: &str) -> Option<(String, u64)> {
+    use cite::BlockRule::{Block, First, Span};
+    let rationale: Value = serde_json::from_str(&decision.payload.rationale).ok()?;
+    let message = rationale.get("message")?.as_str()?.to_owned();
+    let rule = rationale.get("citation_block")?.as_str()?;
+    let rule = [First, Block, Span]
+        .into_iter()
+        .find(|known| known.as_str() == rule)?;
+    let blocks = rationale.get("citation_blocks")?.as_array()?;
+    let cited = rationale.get("citation_evidence").map(Value::as_array);
+    let aligned = |cited: &&Vec<Value>| cited.len() == blocks.len();
+    let at = cited.map_or((rule == First).then_some(0), |cited| {
+        cited.filter(aligned)?.iter().position(|id| id == evidence)
+    })?;
+    Some((message, blocks.get(at)?.as_u64()?))
+}
+
 /// Whether `decision` records work the user left in progress.
 pub(crate) fn states_current_work(decision: &kernel::DecisionRow) -> bool {
     decision.payload.rationale.contains("current_work")
@@ -5738,7 +5782,7 @@ fn approved(envelope: &kernel::Envelope<'_>, target: &str) -> Result<bool, kerne
 }
 
 /// Whether explicit search serves the row as approved.
-fn is_approved(row: &kernel::ServedRow) -> bool {
+pub(crate) fn is_approved(row: &kernel::ServedRow) -> bool {
     row.visibility(kernel::Surface::ExplicitSearch) == kernel::SurfaceVisibility::Visible
 }
 
@@ -18642,6 +18686,96 @@ mod tests {
             )),
             None
         );
+    }
+
+    /// The citation rule is read on its own: a rationale whose `citation_block` is no string keeps every other field it records, and its rule is not `first`.
+    #[test]
+    fn a_citation_rule_of_another_type_leaves_the_rationale_whole() {
+        let rationale = json!({"lifetime":"current_work","stated_seq":4,"citation_block":7});
+        let decision = kernel::DecisionRow {
+            decision_id: "decision".to_string(),
+            object_id: "memory".to_string(),
+            proposition_id: None,
+            scope_id: None,
+            anchor_id: None,
+            evidence_id: None,
+            decision_kind: "PROJECT_RULES".to_string(),
+            payload: kernel::DecisionPayload {
+                summary: "User stated: Tag every release.".to_owned(),
+                rationale: rationale.to_string(),
+            },
+            created_commit_seq: 9,
+            sensitivity: kernel::Sensitivity::Normal,
+        };
+        assert!(states_current_work(&decision));
+        assert_eq!(stated_commit(&decision), 4);
+        assert!(!cited_by_rule_first(&decision));
+        for (rule, first) in [
+            (json!("block"), false),
+            (json!("span"), false),
+            (json!("first"), true),
+        ] {
+            let ruled = kernel::DecisionRow {
+                payload: kernel::DecisionPayload {
+                    rationale: json!({ "citation_block": rule }).to_string(),
+                    ..decision.payload.clone()
+                },
+                ..decision.clone()
+            };
+            assert_eq!(cited_by_rule_first(&ruled), first, "{rule}");
+        }
+        // The key is read as JSON reads it, an escaped spelling among them.
+        let escaped = kernel::DecisionRow {
+            payload: kernel::DecisionPayload {
+                rationale: r#"{"citation\u005fblock":"first"}"#.to_owned(),
+                ..decision.payload.clone()
+            },
+            ..decision
+        };
+        assert!(cited_by_rule_first(&escaped));
+    }
+
+    /// The block a statement cites through an evidence id is the one recorded at that id's place, since capture lists the cited blocks and their evidence ids in one order. An id the rationale does not list names no block, a caller's row with no list cites its one block under the rule `first` alone, and a rationale with no message names none. A rationale that states no rule capture writes, or lists that are not one length, or an evidence entry that is no list, cites no block: a caller's JSON that only resembles a citation is not read as one.
+    #[test]
+    fn a_cited_block_is_read_at_the_place_of_its_evidence_id() {
+        let cited = |rationale: Value, evidence: &str| {
+            let decision = kernel::DecisionRow {
+                decision_id: "decision".to_string(),
+                object_id: "memory".to_string(),
+                proposition_id: None,
+                scope_id: None,
+                anchor_id: None,
+                evidence_id: None,
+                decision_kind: "PROJECT_RULES".to_string(),
+                payload: kernel::DecisionPayload {
+                    summary: "User stated: Tag every release.".to_owned(),
+                    rationale: rationale.to_string(),
+                },
+                created_commit_seq: 9,
+                sensitivity: kernel::Sensitivity::Normal,
+            };
+            cited_block(&decision, evidence)
+        };
+        let span = json!({"message":"m","citation_block":"span","citation_blocks":[2,4],"citation_evidence":["a","b"]});
+        assert_eq!(cited(span.clone(), "a"), Some(("m".to_owned(), 2)));
+        assert_eq!(cited(span.clone(), "b"), Some(("m".to_owned(), 4)));
+        assert_eq!(cited(span, "c"), None);
+        let unlisted = json!({"message":"m","citation_block":"first","citation_blocks":[2,4]});
+        assert_eq!(cited(unlisted, "c"), Some(("m".to_owned(), 2)));
+        let unnamed =
+            json!({"citation_block":"block","citation_blocks":[2],"citation_evidence":["a"]});
+        assert_eq!(cited(unnamed, "a"), None);
+        for no_citation in [
+            json!({"message":"m","citation_blocks":[0]}),
+            json!({"message":"m","citation_block":"block","citation_blocks":[0]}),
+            json!({"message":"m","citation_blocks":[0],"citation_evidence":["a"]}),
+            json!({"message":"m","citation_block":"nearest","citation_blocks":[0],"citation_evidence":["a"]}),
+            json!({"message":"m","citation_block":"first","citation_blocks":[0],"citation_evidence":"a"}),
+            json!({"message":"m","citation_block":"span","citation_blocks":[0],"citation_evidence":["a","b"]}),
+            json!({"message":"m","citation_block":"span","citation_blocks":[0,1],"citation_evidence":["a"]}),
+        ] {
+            assert_eq!(cited(no_citation.clone(), "a"), None, "{no_citation}");
+        }
     }
 
     #[test]

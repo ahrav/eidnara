@@ -1396,3 +1396,177 @@ async fn host_status_is_answered_from_the_terminal_reserve_one_credit_an_answer(
     let (ty, _answer) = ask(4).await;
     assert_eq!(ty, crate::wire::FrameType::Response);
 }
+
+/// A request given up while its answer's charge waits on a spent budget ends that wait with no charge, and its
+/// connection stands for its other calls. A wait that cancels the connection with the request, retires its writer or
+/// stops its reader fails here.
+#[tokio::test(start_paused = true)]
+async fn a_request_cancelled_in_its_charges_wait_leaves_its_connection_standing() {
+    let CloseFixture {
+        shared, generation, ..
+    } = fixture();
+    let _spent = shared.egress_budget.try_charge(4096).unwrap();
+    let request = CancellationToken::new();
+    let mut charge = Box::pin(crate::dispatch::charge_frame_or_cancel(
+        &shared.egress_budget,
+        &generation,
+        1,
+        Instant::now() + Duration::from_secs(30),
+        Some(&request),
+    ));
+    assert!(
+        tokio::time::timeout(Duration::from_millis(20), &mut charge)
+            .await
+            .is_err(),
+        "the charge waits on the spent budget"
+    );
+    let other = generation.writer.id().wrapping_add(1);
+    assert!(
+        shared.egress_budget.waits_beside(other),
+        "the wait is recorded"
+    );
+    request.cancel();
+    assert!(charge.await.is_none());
+    assert!(!generation.token.is_cancelled());
+    assert!(!generation.writer.is_retired(), "the writer stands");
+    assert!(!generation.read_cancel.is_cancelled(), "the reader stands");
+}
+
+/// A connection that closes while a charge of it waits ends that wait at once, with no charge. A wait that stood on to
+/// its own deadline keeps its place in the budget's queue and counts as a waiter, behind which the stall rule retires a
+/// holder, though its connection is gone.
+#[tokio::test(start_paused = true)]
+async fn a_charge_whose_connection_closes_ends_its_wait_at_once() {
+    let CloseFixture {
+        shared, generation, ..
+    } = fixture();
+    let _spent = shared.egress_budget.try_charge(4096).unwrap();
+    let mut charge = Box::pin(crate::dispatch::charge_frame_or_cancel(
+        &shared.egress_budget,
+        &generation,
+        1,
+        Instant::now() + Duration::from_secs(30),
+        None,
+    ));
+    assert!(
+        tokio::time::timeout(Duration::from_millis(20), &mut charge)
+            .await
+            .is_err(),
+        "the charge waits on the spent budget"
+    );
+    let closed = Instant::now();
+    generation.token.cancel();
+    assert!(charge.await.is_none());
+    assert_eq!(
+        closed.elapsed(),
+        Duration::ZERO,
+        "the wait ends as the connection closes"
+    );
+}
+
+/// No release can charge a frame larger than its budget, so the charge ends at once with none and closes its
+/// connection. A charge that ended and left the connection standing, or one that waited out its deadline first, fails
+/// here.
+#[tokio::test(start_paused = true)]
+async fn a_frame_larger_than_its_budget_closes_its_connection() {
+    let CloseFixture {
+        shared, generation, ..
+    } = fixture();
+    let asked = Instant::now();
+    let charge = crate::dispatch::charge_frame_or_cancel(
+        &shared.egress_budget,
+        &generation,
+        4097,
+        Instant::now() + Duration::from_secs(30),
+        None,
+    )
+    .await;
+    assert!(charge.is_none());
+    assert!(generation.token.is_cancelled());
+    assert_eq!(asked.elapsed(), Duration::ZERO, "no time passes");
+}
+
+/// An answer whose charge has to wait stands for the frame deadline, counted from when it was asked for, and then
+/// closes its own connection. Of the two answers before it here, the deadline of the first is past and that of the
+/// second, 10 s older, is still open: a deadline kept from either closes the connection early.
+#[tokio::test(start_paused = true)]
+async fn a_waiting_answers_deadline_is_counted_from_its_own_asking() {
+    let CloseFixture {
+        shared,
+        generation,
+        mut queue,
+        ..
+    } = fixture();
+    let answer = |corr| {
+        crate::dispatch::emit_frame(
+            &shared.egress_budget,
+            &generation,
+            crate::wire::FrameType::Response,
+            crate::wire::response_flags(false, true),
+            FrameId::control(corr),
+            vec![0],
+        )
+    };
+    for (corr, then) in [(1, 31), (2, 10)] {
+        answer(corr).await.expect("an answer is queued");
+        drop(queue.try_recv().expect("the answer's frame"));
+        tokio::time::sleep(Duration::from_secs(then)).await;
+    }
+    let _spent = shared.egress_budget.try_charge(4096).unwrap();
+    let asked = Instant::now();
+    assert!(answer(3).await.is_err());
+    assert!(generation.token.is_cancelled());
+    assert_eq!(
+        asked.elapsed(),
+        Duration::from_secs(30),
+        "the wait stood for the frame deadline from its asking"
+    );
+}
+
+/// Each `host.shutdown` answer, the owner's and that of a request that finds the stop committed, holds its 42 bytes of
+/// the terminal reserve until its frame is written, and the egress budget does not move. An answer charged to no budget,
+/// or to another one, fails here.
+#[tokio::test]
+async fn each_shutdown_answer_holds_the_terminal_reserve_until_its_frame_is_written() {
+    let CloseFixture {
+        shared,
+        generation,
+        mut queue,
+        ..
+    } = fixture();
+    let free = || {
+        (
+            shared.terminal_budget.available(),
+            shared.egress_budget.available(),
+        )
+    };
+    let (terminal, egress) = free();
+    for (corr, requester) in [(1, "owner"), (2, "committed contender")] {
+        let answered = tokio::spawn({
+            let (shared, generation) = (shared.clone(), generation.clone());
+            async move { crate::dispatch::handle_host_shutdown(&shared, &generation, corr).await }
+        });
+        let mut frame = tokio::time::timeout(Duration::from_secs(20), queue.recv())
+            .await
+            .expect("an answer within the bound")
+            .expect("a queued frame");
+        assert_eq!(crate::wire::decode_header(&frame.bytes).unwrap().corr, corr);
+        assert_eq!(
+            free(),
+            (terminal - 42, egress),
+            "the {requester}'s unwritten answer holds the terminal reserve"
+        );
+        frame.written.take().expect("a write hook")(Instant::now());
+        drop(frame);
+        answered.await.unwrap();
+        assert_eq!(
+            free(),
+            (terminal, egress),
+            "the {requester}'s written answer holds nothing"
+        );
+        assert!(
+            shared.shutdown.is_cancelled(),
+            "the owner's write commits the stop, so the next request finds it committed"
+        );
+    }
+}
