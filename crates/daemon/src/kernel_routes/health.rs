@@ -242,7 +242,7 @@ impl KernelOpenCoordinator {
         let cancel = cancel.clone();
         let unserved = self.unserved_consumers();
         let latch = Arc::clone(&store);
-        let worker = tokio::task::spawn_blocking(move || {
+        let worker = super::STORE_JOBS.spawn_blocking(move || {
             store
                 .facts_unless(now_ms, unserved, &|| cancel.is_cancelled())
                 .map(|facts| facts.as_ref().map(KernelFactsBlock::from_facts))

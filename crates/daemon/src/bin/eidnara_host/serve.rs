@@ -1370,6 +1370,9 @@ pub fn run() -> Result<(), &'static str> {
         signal_task.abort();
         let _ = signal_task.await;
         let result = result.inspect_err(log_cause);
+        // Past the shutdown callback's deadline a task of this runtime holds the lifetime lock, and the runtime's
+        // drop would end that task ahead of a store job that still runs.
+        daemon::kernel_routes::store_jobs_ended().await;
         result.map_err(|_| "host runtime exited with an error")
     })
 }

@@ -297,6 +297,41 @@ fn assert_matches_fixture(actual: &serde_json::Value, expected: &serde_json::Val
     }
 }
 
+/// A facts sample whose wait is dropped, as the sampler's loop drops it at a stop, counts as a store job of the process
+/// until its read has ended. A sample spawned beside the tracker lets `store_jobs_ended` return, and with it the
+/// daemon's shutdown, while the read still holds the store.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dropped_facts_sample_keeps_the_store_jobs_from_ending() {
+    use daemon::kernel_routes::store_jobs_ended;
+    use tokio::time::timeout;
+    const WINDOW: Duration = Duration::from_millis(200);
+    let daemon = Daemon::start().await;
+    let store = daemon.handler.kernel_store_for_test().unwrap();
+    let (hold, holding) = tokio::sync::oneshot::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let readers = std::thread::spawn(move || {
+        store.with_readers_held_for_test(|| {
+            let _ = hold.send(());
+            let _ = released.recv();
+        });
+    });
+    holding.await.expect("the readers are held");
+    let sample = daemon.handler.sample_kernel_health_for_test(now_ms());
+    assert!(
+        timeout(WINDOW, sample).await.is_err(),
+        "the sample waits for a reader"
+    );
+    assert!(
+        timeout(WINDOW, store_jobs_ended()).await.is_err(),
+        "the store jobs ended while the sample still read the store"
+    );
+    release.send(()).expect("the readers are still held");
+    timeout(Duration::from_secs(20), store_jobs_ended())
+        .await
+        .expect("the store jobs end once the sample has");
+    readers.join().unwrap();
+}
+
 /// The fixture records the sanitized block shapes a readiness consumer
 /// classifies; a field renamed in Rust or dropped by the host sanitizer fails
 /// against the recorded key set.

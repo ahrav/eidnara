@@ -1,19 +1,22 @@
 //! A host-runtime host in the test process that routes to one `KernelDaemon`, and a client with one route
 //! open on the daemon's bound project.
 
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use host_runtime::ring_transport::PublishHook;
 use host_runtime::{
     BindOutcome, Client, ClientRoute, CompositeComponent, HealthReport, HostConfig, HostHandler,
-    HostInit, InitError, ManifestSnapshot, RequestCtx, RequestOutcome, ResourceDeclaration,
-    RouteHandle, RouteIdentity, RouteTarget, TargetKind,
+    HostInit, InitError, LifecycleState, ManifestSnapshot, RequestCtx, RequestOutcome,
+    ResourceDeclaration, RouteHandle, RouteIdentity, RouteTarget, TargetKind,
 };
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
 use super::kernel_daemon::{KernelDaemon, SESSION};
+use super::memory_reviewer_gate::NoPublicModel;
 
 struct Hosted {
     daemon: Arc<KernelDaemon>,
@@ -70,6 +73,57 @@ pub struct Host {
     join: tokio::task::JoinHandle<Result<(), host_runtime::HostError>>,
     stop: CancellationToken,
     _dir: tempfile::TempDir,
+}
+
+/// A host over `handler` in this process, its data root at `root` and its stores under it, once its record reads
+/// `running`. Its shutdown runs the handler's, as the shipped daemon's does.
+pub async fn start_host(
+    root: &Path,
+    handler: daemon::Handler,
+    stop: CancellationToken,
+) -> tokio::task::JoinHandle<Result<(), host_runtime::HostError>> {
+    use host_runtime::local_embeddings::LocalEmbeddingsComponent;
+    use host_runtime::model_execution::ModelExecutionComponent;
+    use host_runtime::model_execution::subprocess::group_registry::StateRoot;
+    let managed = host_runtime::managed_dir_path(Some(root)).unwrap();
+    std::fs::create_dir_all(&managed).unwrap();
+    let owner_only = std::fs::Permissions::from_mode(0o700);
+    std::fs::set_permissions(&managed, owner_only).unwrap();
+    let composite = host_runtime::StaticComposite::new(
+        handler,
+        LocalEmbeddingsComponent::unsupported("no lane"),
+        ModelExecutionComponent::new(
+            Arc::new(NoPublicModel),
+            StateRoot::resolve(Some(root)).unwrap(),
+        ),
+    )
+    .unwrap();
+    let descriptor = daemon::managed_store_descriptor(root).unwrap();
+    let mut config = HostConfig {
+        data_dir: Some(root.to_path_buf()),
+        init: HostInit {
+            host_capabilities: Vec::new(),
+            storage: Some(serde_json::to_value(descriptor).unwrap()),
+        },
+        ..HostConfig::default()
+    };
+    config.limits.max_resident_bytes = u64::from(u32::MAX);
+    let host = tokio::spawn(host_runtime::run(composite, config, stop));
+    watchdog(async {
+        while lifecycle_state(root) != LifecycleState::Running {
+            assert!(!host.is_finished(), "the host starts");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    host
+}
+
+/// What `stop` and `status` read of the host at `root`.
+pub fn lifecycle_state(root: &Path) -> LifecycleState {
+    host_runtime::probe_lifecycle(Some(root), &host_runtime::ProbeFreshness::default())
+        .unwrap()
+        .state
 }
 
 pub async fn watchdog<T>(future: impl std::future::Future<Output = T>) -> T {

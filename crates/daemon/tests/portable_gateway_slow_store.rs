@@ -1,0 +1,242 @@
+//! The disk under the daemon's own directories answers slowly, and what the lifecycle commands then answer.
+//!
+//! The fault is a delay: `strace` holds the calling thread stopped at the entry of each traced call on one path, as
+//! a volume that answers slowly holds a thread inside the call.
+//!
+//! The two ignored tests attach `strace` to a running daemon, which needs leave to trace a process of the same user
+//! that is no child of the tracer (`kernel.yama.ptrace_scope` 0, or the capability); the CI does not set that up.
+//! They take about 105 s and 65 s, and the first of them runs by
+//!
+//! ```text
+//! cargo test --locked -p daemon --test portable_gateway_slow_store -- --ignored --exact \
+//!     a_daemon_started_behind_a_stop_reads_its_store_once_a_held_sync_has_returned --nocapture
+//! ```
+//!
+//! Like the lifecycle tests that start the binary, this file compiles for Linux on x86-64 with glibc alone.
+
+#![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#![forbid(unsafe_code)]
+
+mod support;
+
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use daemon::kernel_routes::health::SAMPLE_INTERVAL;
+use serde_json::Value;
+use support::gateway_process::{GatewayProcess, bind, find, gateway_command, put};
+use support::held_calls::{Held, Scene, kill, runs_the_binary};
+
+const WORKSPACE: &str = "ws-slow-store";
+
+/// The word every seeded memory holds.
+const WORD: &str = "herdzq";
+
+impl Scene {
+    /// Puts one memory that holds [`WORD`] through the seeding mode: whether it was written.
+    fn seed(&self, name: &str) -> bool {
+        let marker = self.data_root().join("eidnara/portable-seeding.marker");
+        std::fs::write(marker, b"").expect("the seeding marker");
+        let statement = put(WORKSPACE, name, &format!("{WORD} {name} stands"));
+        gateway_command(&self.data_root(), &["--seed", &statement])
+            .stdin(Stdio::null())
+            .output()
+            .expect("the seeding mode runs")
+            .status
+            .success()
+    }
+
+    /// Asks a Find of a new gateway until one is `complete` with a memory, for at most `wait`: `None` once one is, and
+    /// else what the last gateway said and the tail of the daemon's log.
+    fn unserved(&self, wait: Duration) -> Option<String> {
+        let began = Instant::now();
+        let mut last = Value::Null;
+        while began.elapsed() < wait {
+            let mut gateway = GatewayProcess::start(&self.data_root(), &[]);
+            last = gateway.exchange(&bind("b", WORKSPACE));
+            if let Some(handle) = last["handle"].as_str() {
+                last = gateway.exchange(&find("f", handle, WORD));
+                let found = last["results"]
+                    .as_array()
+                    .is_some_and(|found| !found.is_empty());
+                if last["sources"][0]["outcome"] == "complete" && found {
+                    return None;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let log = self.data_root().join(".eidnara-coordination/eidnara.log");
+        let log = std::fs::read_to_string(log).unwrap_or_default();
+        let lines: Vec<&str> = log.lines().collect();
+        Some(format!(
+            "a gateway answers {last}; status reads {}; the log's tail: {}",
+            words(&self.lifecycle(&["status"])),
+            lines[lines.len().saturating_sub(12)..].join(" | ")
+        ))
+    }
+}
+
+/// A command's state and reason, as its record writes them.
+fn words(record: &Value) -> String {
+    format!("{}/{}", record["state"], record["reason"])
+}
+
+/// Whether the process `pid` of this crate's binary ends within `wait`.
+fn ends_within(pid: u32, wait: Duration) -> bool {
+    let began = Instant::now();
+    while runs_the_binary(pid) && began.elapsed() < wait {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    !runs_the_binary(pid)
+}
+
+/// How long the held pass keeps the sync held behind the `start`: past the 60 s that a starting daemon waits for a
+/// kernel store's lease another process holds, and past the 60 s for which a `stopping` record is fresh.
+const PAST_THE_LEASE_WAIT: Duration = Duration::from_secs(63);
+
+/// A `stop` answers `stopped` only for a daemon whose process has ended, no daemon is started beside one that stands
+/// inside its stop, and the daemon that a later `start` brings up reads the store.
+///
+/// The steps run twice, each on a data root of its own: first with the tracer attached to the daemon's syncs of
+/// the kernel store's log and no delay, the control, then with each such sync held. A seeding run commits one
+/// memory, so the daemon stands inside that sync when `stop` reaches it. The lifecycle files' own syncs are not
+/// held. In the held pass `stop` owes `shutdown_timeout` and the `start` behind it `lifecycle_busy`, both with the
+/// state `stopping`; once the sync returns the daemon ends, and one `start` brings up a daemon that serves a Find.
+///
+/// A daemon that gives up its lifetime lock while a blocking call of its store still runs reads `stopped` to `stop`
+/// and to `status` while its process lives on and holds the kernel store's lease. The `start` that `status` then
+/// asks for brings up a second daemon beside it, which waits 60 s for the lease, takes the open as failed and tries
+/// it no more: behind the first daemon's end every Find is `unavailable` until that second daemon is restarted.
+///
+/// Found by the outside seat `outside-attack-faults` (h73) of the portable memory interface campaign, as its
+/// finding `OUTSIDE-attack-stop-says-stopped-store-held`.
+#[test]
+#[ignore = "needs strace and leave to attach to the daemon; the head comment gives the command"]
+fn a_daemon_started_behind_a_stop_reads_its_store_once_a_held_sync_has_returned() {
+    for delay in [None, Some(Duration::from_secs(240))] {
+        let run = match delay {
+            Some(_) => "with each sync of the kernel store's log held",
+            None => "the control, with the tracer attached and no sync held",
+        };
+        let scene = Scene::new();
+        assert_eq!(scene.start()["state"], "running", "the daemon starts");
+        assert!(scene.seed("first"), "the first memory is written");
+        let first = scene.daemon_pid().expect("the first daemon's process id");
+        let log = scene
+            .data_root()
+            .join("eidnara/context/kernel/kernel.sqlite-wal");
+        let held = Held::attach(first, "fsync,fdatasync", &log, delay);
+        let mut broken = Vec::new();
+        std::thread::scope(|scope| {
+            // The commit that stands inside the sync. Its seeding run ends with its daemon, whatever it then says.
+            scope.spawn(|| scene.seed("second"));
+            std::thread::sleep(Duration::from_secs(2));
+            let stopped = scene.lifecycle(&["stop"]);
+            eprintln!("{run}: stop -> {}", words(&stopped));
+            if stopped["state"] == "stopped" && !ends_within(first, Duration::from_secs(2)) {
+                broken.push(format!(
+                    "stop answered `stopped` ({}), and 2 s later its daemon, process {first}, still runs; \
+                     status reads {}",
+                    stopped["reason"],
+                    scene.lifecycle(&["status"])["reason"]
+                ));
+            }
+            let started = scene.start();
+            eprintln!("{run}: start behind the stop -> {}", words(&started));
+            if delay.is_none() {
+                if stopped["state"] != "stopped" {
+                    broken.push(format!("stop answered {stopped}"));
+                }
+                if started["state"] != "running" {
+                    broken.push(format!("the start behind the stop answered {started}"));
+                }
+            } else {
+                if words(&stopped) != r#""stopping"/"shutdown_timeout""# {
+                    broken.push(format!("stop answered {stopped}"));
+                }
+                let status = scene.lifecycle(&["status"]);
+                if words(&started) != r#""stopping"/"lifecycle_busy""#
+                    || started["remediation"] != "wait_and_retry"
+                    || status["state"] != "stopping"
+                {
+                    broken.push(format!(
+                        "the start behind the stop answered {started}, and status {status}"
+                    ));
+                }
+                std::thread::sleep(PAST_THE_LEASE_WAIT);
+                let status = words(&scene.lifecycle(&["status"]));
+                let start = words(&scene.start());
+                eprintln!(
+                    "{run}: past the record's freshness, status -> {status}, start -> {start}"
+                );
+                // The wire document's state for two held locks and an expired record.
+                if [&status, &start] != [r#""wedged"/"wedged""#; 2] {
+                    broken.push(format!(
+                        "past the record's freshness status answered {status}, and a start {start}"
+                    ));
+                }
+            }
+            // The store's disk answers again, and the first daemon ends.
+            drop(held);
+            if !ends_within(first, Duration::from_secs(30)) {
+                broken.push(format!(
+                    "the first daemon, process {first}, still runs 30 s behind the last held sync"
+                ));
+                kill(first);
+            }
+            if delay.is_some() {
+                let status = scene.lifecycle(&["status"]);
+                let started = scene.start();
+                eprintln!(
+                    "{run}: start behind the daemon's end -> {}",
+                    words(&started)
+                );
+                if status["state"] != "stopped" || words(&started) != r#""running"/"started""# {
+                    broken.push(format!(
+                        "behind the first daemon's end status answered {status}, and the start {started}"
+                    ));
+                }
+            }
+            if let Some(said) = scene.unserved(Duration::from_secs(15)) {
+                broken.push(format!(
+                    "no Find is served in the 15 s behind the first daemon's end: {said}"
+                ));
+            }
+        });
+        assert!(broken.is_empty(), "{run}: {broken:#?}");
+    }
+}
+
+/// A `stop` does not answer `stopped` while a read of the kernel facts sampler is held: each lookup in the kernel
+/// store's directory is held from the daemon's idle state on, and the sampler makes one every 30 s for the sizes of
+/// the store's files. The daemon ends once the lookup returns.
+///
+/// The sampler's loop drops its wait for the read at the stop, so a daemon that waits for its tasks alone gives up its
+/// lifetime lock, and `stop` answers `stopped` while its process lives on inside the read.
+#[test]
+#[ignore = "needs strace and leave to attach to the daemon; the head comment gives the command"]
+fn a_stop_does_not_answer_stopped_while_a_read_of_the_facts_sampler_is_held() {
+    let scene = Scene::new();
+    assert_eq!(scene.start()["state"], "running", "the daemon starts");
+    let pid = scene.daemon_pid().expect("the daemon's process id");
+    // The kernel store is open: a task joins its open, so a held open would keep `stopped` away by another road.
+    assert!(scene.seed("first"), "a memory is written");
+    let kernel = scene.data_root().join("eidnara/context/kernel");
+    let delay = Some(Duration::from_secs(240));
+    let held = Held::attach(pid, "newfstatat", &kernel, delay);
+    std::thread::sleep(SAMPLE_INTERVAL + Duration::from_secs(2));
+    let stopped = words(&scene.lifecycle(&["stop"]));
+    let ended = ends_within(pid, Duration::from_secs(2));
+    eprintln!("stop -> {stopped}; its daemon has ended: {ended}");
+    drop(held);
+    assert_eq!(
+        (stopped.as_str(), ended),
+        (r#""stopping"/"shutdown_timeout""#, false),
+        "stop's answer, and whether its daemon had ended 2 s later"
+    );
+    assert!(
+        ends_within(pid, Duration::from_secs(30)),
+        "the daemon still runs 30 s behind the held read"
+    );
+    assert_eq!(scene.lifecycle(&["status"])["state"], "stopped");
+}

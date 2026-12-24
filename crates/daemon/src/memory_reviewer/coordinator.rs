@@ -27,6 +27,8 @@ use sha2::{Digest, Sha256};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+use crate::kernel_routes::STORE_JOBS;
+
 use super::broker::{
     Alias, EvidenceBroker, QuestionTemplate, ReferenceExpectation, Refusal, RefusalCode,
     RenderedBuffer, RunBinding, decision_derived, originating_decision, refuse,
@@ -682,7 +684,7 @@ impl Run<'_> {
                     // Batch execution can finish while lease renewal remains pending on the blocking pool.
                     if !cancel.is_cancelled() {
                         let renewal = Arc::clone(&self.renewal);
-                        self.side_renewal = Some(tokio::task::spawn_blocking(move || {
+                        self.side_renewal = Some(STORE_JOBS.spawn_blocking(move || {
                             let _ = renewal.renew();
                         }));
                     }

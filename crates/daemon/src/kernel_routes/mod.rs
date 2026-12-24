@@ -20,14 +20,14 @@ pub(crate) mod state;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Instant;
 
 use host_runtime::RouteHandle;
 use kernel::{KernelError, KernelStore};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use tokio_util::sync::CancellationToken;
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::dispatch::PreparedOutcome;
 use crate::{HandlerCore, StoreOpenPolicy, jittered_store_open_delay};
@@ -508,12 +508,25 @@ pub(crate) fn parse_request_body<T: DeserializeOwned>(
         .map_err(|error| crate::invalid_params_error(format!("invalid {operation}: {error}")))
 }
 
+/// Blocking store jobs that a stop can give up its wait for: those of [`blocking`], the kernel facts sample, the
+/// MemoryReviewer's side renewal and the embedding supervisor's slice. Such a job outlives the wait for it, and it
+/// holds the store until it returns.
+pub(crate) static STORE_JOBS: LazyLock<TaskTracker> = LazyLock::new(TaskTracker::new);
+
+/// Returns once no job of `STORE_JOBS` runs. A daemon that gave up its lifetime lock ahead of that would read as
+/// stopped while its process still held a store.
+pub async fn store_jobs_ended() {
+    STORE_JOBS.close();
+    STORE_JOBS.wait().await;
+}
+
 /// Runs kernel work off the async workers; a panic inside the store closure is
 /// reported as an unavailable store rather than taking the handler down.
 pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, KernelOutcome> {
-    tokio::task::spawn_blocking(work)
+    STORE_JOBS
+        .spawn_blocking(work)
         .await
         .map_err(|_| KernelOutcome::unavailable(UnavailableReason::StoreUnavailable))
 }
