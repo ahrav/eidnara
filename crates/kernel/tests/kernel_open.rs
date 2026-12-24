@@ -641,18 +641,22 @@ fn family_path(root: &Path, suffix: &str) -> PathBuf {
 /// page's number, its content before the transaction, and the nonce plus the sum of every 200th byte of that content
 /// from the page's end.
 fn hot_journal(pages_before: u32, original: Option<(u32, &[u8])>) -> Vec<u8> {
-    const NONCE: u32 = 0x463c_d129;
+    journal_under(0x463c_d129, pages_before, original)
+}
+
+/// [`hot_journal`] under the nonce `nonce`, which SQLite draws anew for each journal.
+fn journal_under(nonce: u32, pages_before: u32, original: Option<(u32, &[u8])>) -> Vec<u8> {
     let mut journal = vec![0_u8; 512];
     journal[..8].copy_from_slice(&[0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7]);
     journal[8..12].copy_from_slice(&u32::from(original.is_some()).to_be_bytes());
-    journal[12..16].copy_from_slice(&NONCE.to_be_bytes());
+    journal[12..16].copy_from_slice(&nonce.to_be_bytes());
     journal[16..20].copy_from_slice(&pages_before.to_be_bytes());
     journal[20..24].copy_from_slice(&512_u32.to_be_bytes());
     journal[24..28].copy_from_slice(&4096_u32.to_be_bytes());
     if let Some((number, page)) = original {
         let checksum = (1..=20)
             .map(|step| u32::from(page[4096 - 200 * step]))
-            .fold(NONCE, u32::wrapping_add);
+            .fold(nonce, u32::wrapping_add);
         journal.extend_from_slice(&number.to_be_bytes());
         journal.extend_from_slice(page);
         journal.extend_from_slice(&checksum.to_be_bytes());
@@ -1197,7 +1201,8 @@ fn a_journal_that_names_another_file_is_not_rolled_back() {
 
     // Inside the switch's record: page 1 ends in the name's record up to the first half of the magic, in a free
     // block that the page's cells make room for, and the journal's nonce makes the record's checksum the other half.
-    // The main file is still this build's unused schema, and the journal still equals what the switch writes.
+    // The main file is still this build's unused schema, and the journal still equals what the switch writes: the
+    // control below holds the first, and the second is held by the builder of every switch's journal here.
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("kernel");
     lay(&root, first_open_schema, first_page);
@@ -1236,7 +1241,18 @@ fn a_journal_that_names_another_file_is_not_rolled_back() {
     journal[nonce].copy_from_slice(&turned.to_be_bytes());
     journal[checksum].copy_from_slice(&second_half.to_be_bytes());
     assert!(journal.ends_with(&record[record.len() - 8..]));
+    let switched = Some((1, &before_the_switch(&main)[..]));
+    assert_eq!(journal, journal_under(turned, pages(&main), switched));
     fs::write(family_path(&root, "-journal"), journal).unwrap();
+
+    // The control: the same main file beside the switch's journal under a nonce that spells no magic. Its rollback
+    // keeps the store, so the edited page 1 still counts as an unused schema's, and the journal's end alone refuses
+    // the family above.
+    let control = dir.path().join("control");
+    lay(&control, first_open_schema, first_page);
+    fs::write(core_path(&control), &main).unwrap();
+    fs::write(family_path(&control, "-journal"), first_page(&main)).unwrap();
+    assert_eq!(recovered_incarnation(&control), INCARNATION);
 
     let answer = open_over(&root);
     assert_eq!(fs::read(&outside).ok().as_deref(), Some(&b"kept"[..]));
