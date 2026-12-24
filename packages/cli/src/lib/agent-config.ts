@@ -25,6 +25,11 @@ export function pruneInvalidAgentFields(
         const field = issue.path[0];
         if (typeof field === "string") invalid.add(field);
     }
+    // Leave a disabled researcher's reference for the loader to validate after expansion.
+    const level = block.thinking_level;
+    if (kind === "context-researcher" && block.disable === true && typeof level === "string") {
+        if (/\{(?:env|file):[^}]+\}/.test(level)) invalid.delete("thinking_level");
+    }
     for (const field of invalid) delete block[field];
     return [...invalid].sort();
 }

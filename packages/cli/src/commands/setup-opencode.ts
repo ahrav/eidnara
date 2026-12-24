@@ -47,7 +47,7 @@ import {
     readJsoncConfigForUpdate,
     readJsoncLenient,
 } from "../lib/jsonc-config";
-import { pickModel } from "../lib/model-picker";
+import { pickModel, pickSummarizerModel } from "../lib/model-picker";
 import { detectOpenCode } from "../lib/opencode-detect";
 import { getAvailableModels, getOpenCodeVersion } from "../lib/opencode-helpers";
 import { type ConfigPaths, detectConfigPaths } from "../lib/paths";
@@ -636,6 +636,7 @@ export async function runSetup(
         loadUserTierConfigDetailed(paths.eidnaraConfig).config.history_summarizer,
     );
     const summarizer = await pickSummarizer(io, allModels, existingChain);
+    if (summarizer === undefined) return 1;
     const summarizerModel = summarizer.kind === "model" ? summarizer.model : null;
 
     const context_researcherEnabled = await confirm("Enable context_researcher?", false);
@@ -987,7 +988,7 @@ async function pickSummarizer(
     io: PromptIO,
     allModels: string[],
     existingChain: readonly string[],
-): Promise<SummarizerChoice> {
+): Promise<SummarizerChoice | undefined> {
     const choice = await io.selectOne("History summarizer", [
         { label: "Choose a summarizer model", value: "model", recommended: true },
         {
@@ -1004,7 +1005,8 @@ async function pickSummarizer(
     ]);
     if (choice === "keep") return { kind: "keep" };
     if (choice === "remove") return { kind: "remove" };
-    const model = await pickModel(io, allModels, "history_summarizer");
+    const model = await pickSummarizerModel(io, allModels);
+    if (model === undefined) return undefined;
     io.log.success(`HistorySummarizer: ${model}`);
     return { kind: "model", model };
 }
