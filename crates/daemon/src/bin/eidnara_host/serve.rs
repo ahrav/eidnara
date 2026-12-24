@@ -1259,12 +1259,37 @@ fn log_cause(error: &impl std::fmt::Display) {
     let _ = writeln!(std::io::stderr(), "eidnara-host serve: {error}");
 }
 
+/// The slots the daemon's descriptor table holds from its start: above the descriptors the daemon holds with every
+/// connection it admits taken and each of the 256 fan-out directories of its artifact store open.
+const DESCRIPTOR_TABLE_SLOTS: u64 = 1024;
+
+/// Grows the process's descriptor table once, to [`DESCRIPTOR_TABLE_SLOTS`] slots or to the soft limit on open
+/// files where that is lower, by duplicating standard error at the table's last slot and closing the duplicate:
+/// Linux keeps a table at the size it has reached.
+///
+/// Linux starts a process with 64 slots and doubles the table at the first descriptor past its end. In a process of
+/// more than one thread the call that opens that descriptor waits for an RCU grace period (`expand_fdtable` in the
+/// kernel's `fs/file.c`), and a connection of the daemon, a file of its store or an accepted socket opens it,
+/// whichever comes first. `run` calls this while the process is one thread, where the growth waits for nothing. A
+/// duplication that fails leaves the table as it was.
+fn reserve_descriptor_table() {
+    let limit = rustix::process::getrlimit(rustix::process::Resource::Nofile).current;
+    let slots = limit.unwrap_or(u64::MAX).min(DESCRIPTOR_TABLE_SLOTS);
+    if let Some(last) = slots
+        .checked_sub(1)
+        .and_then(|last| i32::try_from(last).ok())
+    {
+        let _ = rustix::io::fcntl_dupfd_cloexec(std::io::stderr(), last);
+    }
+}
+
 /// Revalidates startup state and runs the fixed host profile until shutdown.
 ///
 /// The Tokio runtime uses four worker threads. SIGTERM or SIGINT cancels the
 /// host. Initialization, signal setup, and host failures return stable errors.
 pub fn run() -> Result<(), &'static str> {
     daemon::process_memory::limit_c_heap_arenas();
+    reserve_descriptor_table();
     let envelope = read_envelope()?;
     let root = envelope.data_dir.clone();
 
