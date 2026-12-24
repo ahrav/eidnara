@@ -1172,6 +1172,8 @@ pub(crate) fn within<T: Send + 'static>(
 /// `pdeathsig` SIGKILLs a leader when its forking thread exits, so a retiring `spawn_blocking` thread may not fork.
 /// The spawn blocks its thread for the whole exec-barrier handshake, so forking on runtime workers would let concurrent runs occupy every worker and stall request handling, cancellation, and shutdown.
 /// The job owns the parent-side handshake pipe ends: the raw fd numbers captured by `pre_exec` must stay valid until the fork happens, even when the requesting task gives up first.
+///
+/// A spawner thread that the system does not start is this run's error, which `spawn_failure` classifies transient by its kind, and the next run starts the thread.
 fn queue_spawn(
     command: tokio::process::Command,
     pid_report_write: std::os::fd::OwnedFd,
@@ -1185,7 +1187,7 @@ fn queue_spawn(
         handle: tokio::runtime::Handle,
     }
     static SPAWNER: OnceLock<std::sync::mpsc::SyncSender<SpawnJob>> = OnceLock::new();
-    let sender = SPAWNER.get_or_init(|| {
+    let sender = crate::keep_started(&SPAWNER, || {
         // The queue is bounded at the backend-process cap so a stalled spawn causes later runs to fail fast instead of retaining unbounded jobs, pipe descriptors, and blocked registrars.
         let (sender, jobs) =
             std::sync::mpsc::sync_channel::<SpawnJob>(super::config::MAX_BACKEND_PROCESSES);
@@ -1200,10 +1202,9 @@ fn queue_spawn(
                     drop(job.handshake_fds);
                     let _ = job.reply.send(spawned);
                 }
-            })
-            .expect("spawn the model_execution-spawner thread");
-        sender
-    });
+            })?;
+        Ok(sender)
+    })?;
     let (reply, spawned) = tokio::sync::oneshot::channel();
     sender
         .try_send(SpawnJob {
@@ -1500,11 +1501,11 @@ impl Drop for PrivateDir {
 
 /// One immortal thread performs best-effort removals for dropped [`PrivateDir`] guards.
 /// The queue is bounded like the spawn queue; a directory that cannot be queued stays for the startup run-dir sweep, which is the same fallback a failed `remove_dir_all` already relies on.
-/// A removal that returns an error and a directory that cannot be queued are both counted as removal errors.
+/// A removal that returns an error, a directory that cannot be queued, and one whose cleanup thread does not start are each counted as a removal error.
 fn defer_remove_dir(path: PathBuf) {
     use std::sync::atomic::Ordering;
     static CLEANUP: OnceLock<std::sync::mpsc::SyncSender<PathBuf>> = OnceLock::new();
-    let sender = CLEANUP.get_or_init(|| {
+    let sender = crate::keep_started(&CLEANUP, || {
         let (sender, paths) = std::sync::mpsc::sync_channel::<PathBuf>(BLOCKING_SLOTS);
         std::thread::Builder::new()
             .name("model_execution-cleanup".to_owned())
@@ -1514,10 +1515,13 @@ fn defer_remove_dir(path: PathBuf) {
                     let _ = remove_private_dir(&path);
                     DEFERRED_REMOVALS.fetch_sub(1, Ordering::Release);
                 }
-            })
-            .expect("spawn the model_execution-cleanup thread");
-        sender
+            })?;
+        Ok(sender)
     });
+    let Ok(sender) = sender else {
+        count_removal_error(&path);
+        return;
+    };
     DEFERRED_REMOVALS.fetch_add(1, Ordering::Release);
     if let Err(
         std::sync::mpsc::TrySendError::Full(path)

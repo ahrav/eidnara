@@ -18,11 +18,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use host_runtime::CancellationToken;
 use host_runtime::harness_closure::{
     ClosureCandidate, ClosureManifest, ClosureNode, DESCRIPTOR_PATHS_ARE_FILE_LIKE,
     HarnessClosureStore, NodeKind,
 };
+use host_runtime::model_execution::ModelExecutionComponent;
 use host_runtime::model_execution::aws_profile::{AdmissionError, GraphIdentity, RootIdentity};
 use host_runtime::model_execution::aws_refresh::{
     AwsDispatch, EXPIRY_SKEW, OwnerClock, Refresh, RefreshFuture, RefreshRequest, SourceOwner,
@@ -54,6 +54,7 @@ use host_runtime::model_execution::subprocess::{
     CleanupFailure, EnvSnapshot, PrivateDir, SubprocessLimits, merge_cleanup,
 };
 use host_runtime::model_execution::supervisor::{SessionKey, Supervisor};
+use host_runtime::{CancellationToken, CompositeComponent};
 use sha2::{Digest, Sha256};
 
 const FIXTURE_MODE_ENV: &str = "EIDNARA_MODEL_EXECUTION_FIXTURE_MODE";
@@ -390,6 +391,10 @@ fn main() {
             "a_day_of_rotations_and_an_external_login_reuses_one_adapter_and_owner",
             a_day_of_rotations_and_an_external_login_reuses_one_adapter_and_owner,
         ),
+        (
+            "a_first_run_in_a_moment_with_no_new_thread_fails_and_later_runs_complete",
+            a_first_run_in_a_moment_with_no_new_thread_fails_and_later_runs_complete,
+        ),
     ];
     // cargo-nextest requires each `--list --format terse` output line to end in `: test`.
     // It lists ignored tests with a second `--ignored` call; this suite has none, and a
@@ -483,6 +488,7 @@ mod fixture {
             "harness" => harness(),
             "grandchild" => grandchild(),
             "record_group" => record_group(),
+            "thread_shortage" => runs_in_and_behind_a_moment_with_no_new_thread(),
             other => {
                 eprintln!("unknown fixture mode {other}");
                 std::process::exit(70);
@@ -5253,6 +5259,114 @@ fn a_cancelled_run_waiting_on_the_source_starts_no_child() {
     );
     assert!(!setup.out.path().join("argv.json").exists());
     release.notify_one();
+}
+
+/// The process's first model run and its first dropped private directory fall in a moment in which the
+/// system gives it no new thread, so neither the spawner nor the cleanup thread starts. The run fails as
+/// transient, and the directory stays and is counted for the shutdown's report. Behind the moment two runs
+/// complete and a dropped directory is removed. The process's limit and its two threads are the subject,
+/// so this binary runs again as a child. Where either start panics, the child ends there.
+fn a_first_run_in_a_moment_with_no_new_thread_fails_and_later_runs_complete() {
+    let data = tempfile::tempdir().expect("the child's data root");
+    let output = std::process::Command::new(std::env::current_exe().expect("current exe"))
+        .env(FIXTURE_MODE_ENV, "thread_shortage")
+        .env(STATE_ROOT_ENV, data.path())
+        .output()
+        .expect("the child runs");
+    let said = String::from_utf8_lossy(&output.stdout);
+    print!("{said}");
+    assert!(
+        output.status.success(),
+        "{}: {}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// The child of the test above.
+fn runs_in_and_behind_a_moment_with_no_new_thread() {
+    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+    let setup = RunSetup::new();
+    let transcript = write_transcript(
+        setup.scratch.path(),
+        "t.ndjson",
+        &opencode_success_lines("answer"),
+    );
+    let transcript = transcript.to_string_lossy();
+    let backend = Arc::new(opencode_backend(
+        &setup,
+        &[(TRANSCRIPT_FILE_ENV, &transcript)],
+    ));
+    let asked = || {
+        request(
+            setup.project.path(),
+            Harness::OpenCode,
+            "anthropic/claude-test",
+            None,
+        )
+    };
+    let private_dir =
+        || PrivateDir::create(&state_root(), "model_execution-test").expect("private dir");
+    let runtime = rt();
+    // The blocking pool holds idle threads, as a running host's does, so the run gets as far as the spawner.
+    let together = Arc::new(std::sync::Barrier::new(8));
+    runtime.block_on(async {
+        let idle = [(); 8].map(|()| {
+            let together = Arc::clone(&together);
+            tokio::task::spawn_blocking(move || together.wait())
+        });
+        for thread in idle {
+            thread.await.expect("a thread of the pool");
+        }
+    });
+    let dropped = private_dir();
+    let left = dropped.path().to_owned();
+
+    let whole = getrlimit(Resource::Nproc);
+    let short = Rlimit {
+        current: Some(1),
+        maximum: whole.maximum,
+    };
+    setrlimit(Resource::Nproc, short).expect("the soft limit lowers");
+    let refused = std::thread::Builder::new().spawn(|| {}).is_err();
+    let (sink, _) = collecting_sink();
+    let inside = runtime.block_on(backend.execute(asked(), sink, CancellationToken::new()));
+    drop(dropped);
+    setrlimit(Resource::Nproc, whole).expect("the soft limit rises back");
+    if !refused {
+        // The limit does not bind root or a process that holds CAP_SYS_RESOURCE or CAP_SYS_ADMIN.
+        println!("the lowered limit refused no thread, so this run shows nothing");
+        return;
+    }
+
+    assert_eq!(failed(&inside).class, ErrorClass::Transient, "{inside:?}");
+    assert!(left.is_dir(), "no thread removed the dropped directory");
+    for _ in 0..2 {
+        let (terminal, _) = execute(&*backend, asked());
+        assert!(
+            matches!(terminal, BackendTerminal::Completed { .. }),
+            "{terminal:?}"
+        );
+    }
+    let dropped = private_dir();
+    let removed = dropped.path().to_owned();
+    drop(dropped);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while removed.exists() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!removed.exists(), "the cleanup thread starts and removes");
+    let component = ModelExecutionComponent::new(backend, state_root());
+    let failure = runtime
+        .block_on(CompositeComponent::shutdown(&component))
+        .expect_err("the directory that stays is reported");
+    assert!(
+        failure
+            .0
+            .contains("1 run(s) could not remove their private run files"),
+        "{failure}"
+    );
+    remove_process_fixtures();
 }
 
 /// The 24-hour auth soak on a shifted wall clock: 48 Bedrock runs, one every 1,760 s of wall
