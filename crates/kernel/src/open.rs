@@ -257,7 +257,9 @@ impl KernelStore {
     /// record of acknowledged commits, as one whose log was lost does, is
     /// inconclusive, and so is one beside a record that cannot be read or that
     /// holds bytes and no whole position; an empty record reads as none.
-    /// [`store_refused_by_its_record`] tells them apart. The record,
+    /// For each of the three, [`store_refused_by_its_record`] answers the same
+    /// two paths, the store's file and the record's, and `None` beside a record
+    /// that refuses nothing: it does not say which of the three it is. The record,
     /// `acknowledged-commits`, belongs to the family: a root whose store file is
     /// moved aside or replaced by hand is refused while the store there stands
     /// below the record that was left.
