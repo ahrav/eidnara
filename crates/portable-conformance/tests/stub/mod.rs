@@ -170,6 +170,8 @@ pub enum Fault {
     MemoryAtPut,
     /// `ResultsAtPut`, with the lag of the source behind on every other scanned source's report in place of its own.
     LagElsewhere,
+    /// `ResultsAtPut`, with a scan that its bound cut short reported under the gap `deadline`.
+    AtPutByDeadline,
 }
 
 pub struct Stub {
@@ -948,7 +950,9 @@ impl Stub {
                     source: source.into(),
                     key: row.key.clone(),
                     revision: match self.fault {
-                        Some(Fault::ResultsAtPut | Fault::LagElsewhere) => row.put_revision,
+                        Some(
+                            Fault::ResultsAtPut | Fault::LagElsewhere | Fault::AtPutByDeadline,
+                        ) => row.put_revision,
                         Some(Fault::FirstAtPut) if number == 0 => row.put_revision,
                         Some(Fault::MemoryAtPut) if source == "memory" => row.put_revision,
                         Some(Fault::ResultsAhead | Fault::LeakyAhead) => row.revision + 1,
@@ -962,10 +966,10 @@ impl Stub {
         if lost {
             Coverage::Unavailable
         } else if bound < visible.len() && !self.vouches(&visible, bound, terms, limit) {
-            let gap = if self.is(Fault::UnknownGap) {
-                Gap::Unrecognized
-            } else {
-                Gap::ScanBound
+            let gap = match self.fault {
+                Some(Fault::UnknownGap) => Gap::Unrecognized,
+                Some(Fault::AtPutByDeadline) => Gap::Deadline,
+                _ => Gap::ScanBound,
             };
             Coverage::Partial { gap, freshness }
         } else {

@@ -2468,6 +2468,25 @@ fn a_result_of_memory_at_a_revision_its_memory_never_held_or_held_past_a_bound_f
         matches!(&result, CaseResult::Fail { step: Some(4), reason } if reason.contains("no longer holds")),
         "{result:?}"
     );
+    // Where the answer also differs from the answer it is stated equal to, the revision is the reason. `n`, put last and
+    // unchanged, is the one result at limit 1, and the longer Find holds `m` at its put's revision behind it: a run that
+    // judges the revision behind that join names the join.
+    let one = find_of(
+        "g",
+        r#"["memory"]"#,
+        1,
+        r#""name": "x", "expect": {"count": 1}"#,
+    );
+    let equal = find_of("g", r#"["memory"]"#, 5, r#""expect": {"equal_to": "x"}"#);
+    let steps = format!(", {}{correct}, {BIND}{one}{equal}", put_as("n", "q"));
+    let mut at_put = faulty(Fault::ResultsAtPut);
+    let result = alone(&mut at_put, &with_memory(&steps));
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(6), reason } if reason.contains("no longer holds")),
+        "{result:?}"
+    );
+    let both = [pair(&at_put, "memory", 1, 1), pair(&at_put, "memory", 0, 0)];
+    assert_eq!(answered(&at_put).0, both);
     // A Read of a head past a field's bound answers as an unwritten key: the stub's `changed` for its key fails.
     let ahead = read_of(
         "g",
@@ -2602,14 +2621,16 @@ fn the_report_of_memory_by_its_name_tells_whether_a_result_may_be_of_the_copy_be
             "{result:?}"
         );
     };
-    // A copy read up to a scan bound, whose report is `partial`, answers at its revision beside `stale` alone: a run that
-    // takes that revision beside `complete` alone, or beside any `partial`, fails one of the two.
+    // A copy read up to a scan bound, whose report is `partial`, answers at its revision beside `stale` alone, under the
+    // gap of the scan bound or of the deadline: a run that takes that revision beside `complete` alone, beside any
+    // `partial`, or beside a `partial` of the scan bound alone fails one of the three.
     let find = find_of("g", r#"["memory"]"#, 5, r#""expect": {"count": 1}"#);
     let steps = format!("{}{correct_n}{find}", head(BIND, BEHIND));
     let cut = bounded(&needs_find(&with_memory(&steps), "memory"));
-    for (fault, freshness) in [
-        (Fault::ResultsAtPut, Freshness::Stale),
-        (Fault::LagElsewhere, Freshness::Current),
+    for (fault, gap, freshness) in [
+        (Fault::ResultsAtPut, Gap::ScanBound, Freshness::Stale),
+        (Fault::AtPutByDeadline, Gap::Deadline, Freshness::Stale),
+        (Fault::LagElsewhere, Gap::ScanBound, Freshness::Current),
     ] {
         let mut stub = faulty(fault);
         let result = alone(&mut stub, &cut);
@@ -2620,7 +2641,9 @@ fn the_report_of_memory_by_its_name_tells_whether_a_result_may_be_of_the_copy_be
         }
         let (pairs, reports) = answered(&stub);
         assert_eq!(pairs, [pair(&stub, "memory", 1, 1)]);
-        assert_eq!(reports, [searched("memory", true, freshness)]);
+        let coverage = Coverage::Partial { gap, freshness };
+        let source = "memory".into();
+        assert_eq!(reports, [SourceReport { source, coverage }]);
     }
     // A copy of another source behind is no copy of `memory`: with `derived` behind, the put's revision is one that
     // `memory` no longer holds, also beside the stub's report of `memory` as `stale`. A run that lets a copy of any
@@ -2667,6 +2690,27 @@ fn the_report_of_memory_by_its_name_tells_whether_a_result_may_be_of_the_copy_be
             assert!(pairs.contains(&pair(&elsewhere, "memory", 1, 1)));
             assert_eq!(said, reports(Freshness::Current, Freshness::Stale));
         }
+    }
+    // The copy holds a memory that a retirement or a hide named behind it, and the interface takes it out ahead of the
+    // scan: at the copy's revision beside `stale` it is still no result. A run that lets the copy answer for a memory
+    // the binding may no longer see passes the stub. The two joined Finds state nothing of their answer, and the stub
+    // lists the source that a hide needs.
+    for gone in ["retire", "hide"] {
+        let finds = find_of("g", r#"["memory"]"#, 5, r#""name": "x", "expect": {}"#)
+            + &find_of("g", r#"["memory"]"#, 5, r#""expect": {"equal_to": "x"}"#);
+        let steps = format!(r#", {BIND}, {BEHIND}, {{"{gone}": {{"memory": "m"}}}}{finds}"#);
+        let case = needs_find(&with_memory(&steps), "memory");
+        assert_eq!(alone(&mut Stub::new(cautioned), &case), CaseResult::Pass);
+        let mut stub = Stub::new(cautioned);
+        stub.fault = Some(Fault::FindsRetired);
+        let result = alone(&mut stub, &case);
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(5), reason } if reason.contains("hidden or retired")),
+            "{result:?}"
+        );
+        let (pairs, reports) = answered(&stub);
+        assert_eq!(pairs, [pair(&stub, "memory", 0, 0)]);
+        assert_eq!(reports, [searched("memory", false, Freshness::Stale)]);
     }
 }
 
@@ -2739,6 +2783,20 @@ fn the_results_of_memory_in_one_answer_are_all_of_the_records_or_all_of_the_copy
         CaseResult::Pass
     );
     mixed(run(at_put, &late, false, &[(0, 0), (2, 3), (1, 1)]));
+    // In a Find of `memory` and another source the results of `memory` are held to one state as well, whichever is
+    // asked first: a run that judges the state where the Find asks `memory` alone passes the stub.
+    let bind = bind_of("g", r#"["memory", "derived"]"#, r#"["find", "read"]"#);
+    for sources in [r#"["memory", "derived"]"#, r#"["derived", "memory"]"#] {
+        let four = find_of("g", sources, 5, r#""expect": {"count": 4}"#);
+        let steps = format!(", {}, {bind}, {BEHIND}{m}{n}{four}", put_as("n", "q"));
+        let case = needs_find(&with_memory(&steps), "memory");
+        assert_eq!(alone(&mut over_both(None), &case), CaseResult::Pass);
+        let mut stub = over_both(Some(Fault::FirstAtPut));
+        mixed(alone(&mut stub, &case));
+        let (pairs, _) = answered(&stub);
+        assert!(pairs.contains(&pair(&stub, "memory", 1, 3)));
+        assert!(pairs.contains(&pair(&stub, "memory", 0, 0)));
+    }
 }
 
 #[test]
@@ -2755,7 +2813,7 @@ fn a_find_behind_the_loss_of_the_store_holds_no_result_of_a_source_that_depends_
     };
     // `memory`, and a source that a store step put behind, are of the lost store: a run that takes their results, or a
     // report that they were read, for want of a stated expectation passes the stub, and so does one whose last result,
-    // of `derived`, decides.
+    // of `derived`, decides, and one that reads the first report or the last alone.
     let (memory, derived) = (r#"["memory"]"#, r#"["derived"]"#);
     let searches = Fault::SearchesWhenLost;
     for (fault, behind, sources) in [
@@ -2768,6 +2826,11 @@ fn a_find_behind_the_loss_of_the_store_holds_no_result_of_a_source_that_depends_
             "memory",
             r#"["memory", "derived"]"#,
         ),
+        (
+            Fault::CompleteWhenLost,
+            "memory",
+            r#"["derived", "memory"]"#,
+        ),
         (Fault::CompleteWhenLost, "derived", derived),
     ] {
         let case = case(behind, sources);
@@ -2778,23 +2841,50 @@ fn a_find_behind_the_loss_of_the_store_holds_no_result_of_a_source_that_depends_
             "{result:?}"
         );
     }
-    // A scan of the lost store that its bound cut short of a match reports `partial` with no result: a run that reads
-    // the results, or `stale`, alone passes the stub.
-    let finds = find_of("g", memory, 5, r#""name": "x", "expect": {}"#)
-        + &find_of("g", memory, 5, r#""expect": {"equal_to": "x"}"#);
-    let steps = format!(
-        r#", {}, {bind}, {{"store": "unavailable"}}{finds}"#,
-        put_as("n", "z")
+    // A source put behind after the loss is of the lost store as well: a run that forgets the loss at a later store
+    // step, or that keeps the sources put behind ahead of the loss alone, passes the stub.
+    let (lost, behind) = (
+        r#"{"store": "unavailable"}"#,
+        r#"{"store": {"behind": {"source": "derived"}}}"#,
     );
-    let cut = with_member(&with_memory(&steps), r#""scan_bound": 1"#);
-    let mut partial = over_both(Some(searches));
-    let result = alone(&mut partial, &cut);
+    let ahead = case("derived", derived);
+    let late = ahead.replace(&format!("{behind}, {lost}"), &format!("{lost}, {behind}"));
+    assert_ne!(late, ahead);
+    assert_eq!(alone(&mut over_both(None), &late), CaseResult::Pass);
+    let mut searching = over_both(Some(searches));
+    let result = alone(&mut searching, &late);
     assert!(
         matches!(&result, CaseResult::Fail { step: Some(5), reason } if reason.contains("unavailable store finds no memory")),
         "{result:?}"
     );
-    let report = searched("memory", true, Freshness::Current);
-    assert_eq!(answered(&partial), (vec![], &[report][..]));
+    assert_eq!(answered(&searching).0, [pair(&searching, "derived", 0, 0)]);
+    // A scan of the lost store that its bound cut short of a match reports `partial` with no result, of `memory` or of
+    // a source put behind: a run that reads the results, or `stale`, alone passes the stub, and so does one that reads
+    // such a report of `memory` alone.
+    for (source, stores, step) in [
+        ("memory", lost.to_owned(), 5),
+        ("derived", format!("{behind}, {lost}"), 6),
+    ] {
+        let asked = format!(r#"["{source}"]"#);
+        let finds = find_of("g", &asked, 5, r#""name": "x", "expect": {}"#)
+            + &find_of("g", &asked, 5, r#""expect": {"equal_to": "x"}"#);
+        let steps = format!(", {}, {bind}, {stores}{finds}", put_as("n", "z"));
+        let cut = with_member(&with_memory(&steps), r#""scan_bound": 1"#);
+        let cut = if source == "memory" {
+            cut
+        } else {
+            needs_find(&cut, source)
+        };
+        assert_eq!(alone(&mut over_both(None), &cut), CaseResult::Pass);
+        let mut partial = over_both(Some(searches));
+        let result = alone(&mut partial, &cut);
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(at), reason } if *at == step && reason.contains("unavailable store finds no memory")),
+            "{result:?}"
+        );
+        let report = searched(source, true, Freshness::Current);
+        assert_eq!(answered(&partial), (vec![], &[report][..]));
+    }
     // Another source may hold a store of its own.
     let case = case("memory", derived);
     let mut apart = over_both(Some(searches));

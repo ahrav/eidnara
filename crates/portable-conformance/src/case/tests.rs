@@ -1925,6 +1925,20 @@ fn each_release_file_passes_on_the_reference_provider_with_its_fault_and_without
     }
 }
 
+/// Rejects a reference provider that still takes a gateway, closed and bound again, for one whose Bind left the copy's
+/// source out.
+#[test]
+fn the_reference_provider_serves_the_copy_s_source_to_a_gateway_bound_to_it_behind_a_close() {
+    let mut rebind = bind();
+    rebind["bind"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+    let served = json!([{"source": DERIVED_SOURCE, "outcome": "complete", "freshness": "current"}]);
+    let found = json!({"sources": [DERIVED_SOURCE], "expect": {"count": 1, "sources": served}});
+    let close = json!({"close": {"gateway": "g"}});
+    let case: Case = serde_json::from_value(case(steps(&[close, rebind, find(5, found)]))).unwrap();
+    let report = crate::suite::run(&mut Reference::new(), std::slice::from_ref(&case), "t");
+    assert_eq!(report.cases[0].result, CaseResult::Pass);
+}
+
 /// Rejects a scripted provider that finds the memory of a caution or a hide by its key alone.
 #[test]
 fn the_scripted_provider_refuses_a_caution_or_a_hide_at_a_pair_its_memory_no_longer_holds() {
