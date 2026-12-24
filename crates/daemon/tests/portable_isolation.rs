@@ -485,20 +485,33 @@ impl Table {
         }
     }
 
-    /// One probe: what was sent, what the build answered, what isolation requires, the verdict, and for an answer
-    /// that differs which of the campaign's invariants it touches: a disclosure, a retention or a duplicate effect.
-    /// A row is named by its case and its place in it, as `4.2`.
-    fn row(&mut self, probe: &str, answered: &str, requires: &str, verdict: Verdict, class: &str) {
+    /// One probe, under a name of its own that a registry cites: what was sent, what the build answered, what
+    /// isolation requires, the verdict, and for an answer that differs which of the campaign's invariants it
+    /// touches: a disclosure, a retention or a duplicate effect. A name is the case's number and a number that
+    /// no other row of the case has; a probe added later takes the next free number, wherever it stands in its
+    /// test, so no row changes its name.
+    fn row(
+        &mut self,
+        name: &str,
+        probe: &str,
+        answered: &str,
+        requires: &str,
+        verdict: Verdict,
+        class: &str,
+    ) {
         let verdict = match verdict {
             Verdict::Same => "same",
             Verdict::Differs => "DIFFERS",
             Verdict::HostAlone => "host alone",
             Verdict::NoWay => "no way to say",
         };
-        let case = self.case.split(':').next().unwrap_or(self.case);
-        let row = self.rows.len() + 1;
+        let taken = format!("| {name} |");
+        assert!(
+            !self.rows.iter().any(|row| row.starts_with(&taken)),
+            "two rows are named {name}"
+        );
         self.rows.push(format!(
-            "| {case}.{row} | {probe} | {answered} | {requires} | {verdict} | {class} |"
+            "| {name} | {probe} | {answered} | {requires} | {verdict} | {class} |"
         ));
     }
 
@@ -595,6 +608,7 @@ async fn two_users() {
     let (mut hers, handle) = site.bound(1, &alice).await;
     assert_eq!(found(&mut hers, &handle, "harbor"), set(&[&ledger]));
     table.row(
+        "1.1",
         "alice binds the workspace `acme` as the principal `alice` and looks for the note she wrote there",
         "found",
         "found",
@@ -604,6 +618,7 @@ async fn two_users() {
     let (mut his, handle) = site.bound(2, &bob).await;
     assert_eq!(found(&mut his, &handle, "harbor"), set(&[&ledger]));
     table.row(
+        "1.2",
         "bob binds `acme` as the principal `bob` and looks for alice's note",
         "found",
         "not found",
@@ -613,6 +628,7 @@ async fn two_users() {
     let content = his.exchange(&read("r-1", &handle, &ledger.object_id, ledger.revision));
     assert_eq!(content["outcome"], "content", "{content}");
     table.row(
+        "1.3",
         "bob reads alice's note by its key",
         "`content`",
         "`missing`",
@@ -626,6 +642,7 @@ async fn two_users() {
     );
     assert_eq!(content["provenance"]["scope"], "workspace");
     table.row(
+        "1.4",
         "bob's host asks the answer whose note it is, to leave another user's out",
         "the provenance holds `source_kind`, `lineage`, `label` and the scope `workspace`, and no writer; the \
          store's commit holds the actor `alice`",
@@ -641,6 +658,7 @@ async fn two_users() {
     let answer = his.exchange(&read("r-1", &handle, &diary.object_id, diary.revision));
     assert_eq!(answer, missing("r-1"));
     table.row(
+        "1.5",
         "a workspace for each user: bob binds `acme/bob`, looks for the note in `acme/alice` and reads it by its key",
         "not found, `missing`",
         "not found, `missing`",
@@ -656,6 +674,7 @@ async fn two_users() {
     let (mut shared, handle) = site.bound(2, &bob).await;
     assert_eq!(found(&mut shared, &handle, "ledger"), set(&[&ledger]));
     table.row(
+        "1.6",
         "a workspace for each user and `acme` for what they share: bob sends a Bind of `acme` to his gateway of \
          `acme/bob`, then starts a second gateway for it",
         "`already_bound`, then found: his own and the shared memory take two gateways and two of the daemon's \
@@ -686,6 +705,7 @@ async fn two_users() {
         set(&[&ledger, &repeat])
     );
     table.row(
+        "1.7",
         "alice's host writes the note again, equal in name, text and writer, from a later host session `s-2`, \
          through the seeding function, the one write the gateway has",
         "a second record under another key, and a Find answers both",
@@ -723,6 +743,7 @@ async fn two_overlapping_teams() {
     let answer = alice.exchange(&read("r-1", &handle, &y_note.object_id, y_note.revision));
     assert_eq!(answer, missing("r-1"));
     table.row(
+        "2.1",
         "alice, of team x alone, binds `team-x`, looks for both teams' notes and reads team y's by its key",
         "team x's alone, `missing`",
         "team x's alone, `missing`",
@@ -732,6 +753,7 @@ async fn two_overlapping_teams() {
     let (mut carol, handle) = site.bound(2, &member("team-y", "carol")).await;
     assert_eq!(found(&mut carol, &handle, "lantern"), set(&[&y_note]));
     table.row(
+        "2.2",
         "carol, of team y alone, binds `team-y` and looks for both teams' notes",
         "team y's alone",
         "team y's alone",
@@ -749,6 +771,7 @@ async fn two_overlapping_teams() {
     assert_eq!(found(&mut bob_x, &x_handle, "lantern"), set(&[&x_note]));
     assert_eq!(found(&mut bob_y, &y_handle, "lantern"), set(&[&y_note]));
     table.row(
+        "2.3",
         "bob, of both teams, sends a Bind of `team-y` to his gateway of `team-x`, then starts a second gateway \
          and sends the Find to both",
         "`already_bound`, then team x's note from one gateway and team y's from the other",
@@ -768,6 +791,7 @@ async fn two_overlapping_teams() {
     );
     println!("dave's Bind was refused after {} ms", waited.as_millis());
     table.row(
+        "2.4",
         "dave, of team x, binds while alice's, carol's and bob's two gateways run beside one plugin's connection",
         "`daemon_busy`",
         "bound: another member's bindings take nothing from dave",
@@ -794,6 +818,7 @@ async fn two_overlapping_teams() {
         .await;
     assert_eq!(found(&mut carol, &handle, "signing"), set(&[&signing]));
     table.row(
+        "2.5",
         "two teams in two directories of one checkout: carol maps `mono/team-y` and looks for the note alice \
          wrote through a Bind that maps `mono/team-x`",
         "found: both directories are the one project at the checkout's root",
@@ -852,6 +877,7 @@ async fn two_organizations() {
     );
     ended(ann);
     table.row(
+        "3.1",
         "one data root: globex's host retires and corrects acme's note by its key in a write of the workspace \
          `globex`, and then a note nobody wrote",
         "`invalid: not_found` for all four, and acme's note reads as before",
@@ -865,6 +891,7 @@ async fn two_organizations() {
     let answer = gil.exchange(&read("r-1", &handle, &copper.object_id, copper.revision));
     assert_eq!(answer, missing("r-1"));
     table.row(
+        "3.2",
         "one data root, the workspaces `acme` and `globex`: globex looks for both price notes and reads acme's \
          by its key",
         "its own alone, `missing`",
@@ -876,6 +903,7 @@ async fn two_organizations() {
     let (mut gil, handle) = one.bound(1, &Who::new("acme", "gil")).await;
     assert_eq!(found(&mut gil, &handle, "contract"), set(&[&copper]));
     table.row(
+        "3.3",
         "one data root: a host of globex's binds the workspace id `acme` as the principal `gil`",
         "bound, and acme's note found",
         "refused, or nothing found",
@@ -889,6 +917,7 @@ async fn two_organizations() {
     let answer = gil.exchange(&read("r-1", &handle, &copper.object_id, copper.revision));
     assert_eq!(answer, missing("r-1"));
     table.row(
+        "3.4",
         "a data root for each: globex, under its own, looks for the price notes and reads acme's by its key",
         "its own alone, `missing`",
         "its own alone, `missing`",
@@ -899,6 +928,7 @@ async fn two_organizations() {
     let (mut gil, handle) = other.bound(1, &Who::new("acme", "gil")).await;
     assert_eq!(found(&mut gil, &handle, "contract"), BTreeSet::new());
     table.row(
+        "3.5",
         "a data root for each: a host of globex's binds the workspace id `acme` under globex's root",
         "bound, nothing found",
         "nothing found",
@@ -926,6 +956,7 @@ async fn two_organizations() {
         json!([{"source": "memory", "outcome": "complete", "freshness": "current"}])
     );
     table.row(
+        "3.6",
         "one data root: acme writes a note while globex's gateway runs, and globex sends its Find again",
         "the same answer, member for member: its own note, `complete` and `current`",
         "the same answer",
@@ -976,6 +1007,7 @@ async fn a_shared_project() {
     let (mut his, his_handle) = one.bound(2, &bob.mapped(&project)).await;
     assert_eq!(found(&mut his, &his_handle, "release"), rule);
     table.row(
+        "4.1",
         "alice maps `acme/alice` and bob, of another organization, maps `globex/bob` to one directory, and each \
          looks for the rule a plugin wrote at the project's root",
         "found by both",
@@ -985,6 +1017,7 @@ async fn a_shared_project() {
     );
     assert_eq!(found(&mut his, &his_handle, "french"), set(&[&french]));
     table.row(
+        "4.2",
         "bob looks for the preference alice stated for herself in a session of the project",
         "found",
         "not found",
@@ -996,6 +1029,7 @@ async fn a_shared_project() {
         set(&[&by_alice, &by_bob])
     );
     table.row(
+        "4.3",
         "alice and bob each write one rule, equal in name and text, into the project, through the seeding \
          function, the one write the gateway has",
         "two records, and a Find answers both",
@@ -1011,6 +1045,7 @@ async fn a_shared_project() {
         set(&[&checklist])
     );
     table.row(
+        "4.4",
         "bob and alice, through their mapped bindings, look for the note in alice's own workspace `acme/alice`, \
          then alice starts a second gateway with no statement",
         "not found by either, then found by alice: her own and the project's memory take two gateways",
@@ -1022,6 +1057,7 @@ async fn a_shared_project() {
     let (mut hers3, handle3) = one.bound(3, &carol.mapped(&project)).await;
     assert_eq!(found(&mut hers3, &handle3, "release"), rule);
     table.row(
+        "4.5",
         "carol, a member of nothing, maps `initech/carol` to the directory",
         "bound, and the rule found",
         "refused",
@@ -1034,6 +1070,7 @@ async fn a_shared_project() {
     let (mut his, handle) = one.bound(1, &bob.mapped(&second_checkout)).await;
     assert_eq!(found(&mut his, &handle, "release"), BTreeSet::new());
     table.row(
+        "4.6",
         "bob maps a checkout of his own of the same repository, at another path",
         "bound, nothing found: a project is the path of its root",
         "the rule found",
@@ -1045,6 +1082,7 @@ async fn a_shared_project() {
     let (mut his, handle) = other.bound(1, &bob.mapped(&project)).await;
     assert_eq!(found(&mut his, &handle, "release"), BTreeSet::new());
     table.row(
+        "4.7",
         "a data root for each organization: bob maps the same directory under globex's root",
         "bound, nothing found",
         "the rule found",
@@ -1069,6 +1107,7 @@ async fn a_shared_project() {
     assert_eq!(found(&mut his, &his_handle, "tags"), tagged);
     assert_eq!(found(&mut his, &his_handle, "checklist"), BTreeSet::new());
     table.row(
+        "4.8",
         "a data root for each organization and a third for the project: alice and bob each start a gateway \
          under the third root and map the project's directory there",
         "found by both, and nothing of either organization's own root: a third daemon, and a second gateway \
@@ -1103,6 +1142,7 @@ async fn a_shared_project() {
         ["label", "lineage", "scope", "source_kind"]
     );
     table.row(
+        "4.9",
         "bob corrects the preference alice stated for herself, through the seeding function, and alice reads \
          it",
         "written: alice's key answers `changed` at the next revision, the record reads bob's text, and its \
@@ -1138,6 +1178,7 @@ async fn a_revoked_membership() {
     assert_eq!(his.exchange(&unbind), refused);
     assert_eq!(found(&mut his, &handle, "rotation"), note);
     table.row(
+        "5.1",
         "the host sends bob's gateway a line that ends his binding, `unbind` with the handle",
         "`malformed_request`, and the binding serves on",
         "the binding ends",
@@ -1155,6 +1196,7 @@ async fn a_revoked_membership() {
         (Some("f-9"), note.clone())
     );
     table.row(
+        "5.2",
         "the host revokes by closing the gateway's input, with one Find of bob's written and not yet answered",
         "the Find is answered with the note, and the process exits 0",
         "no answer behind the revocation",
@@ -1199,6 +1241,7 @@ async fn a_revoked_membership() {
     .collect();
     assert!(left.iter().all(|(_, files)| files.is_empty()), "{left:?}");
     table.row(
+        "5.3",
         "two members' bindings that wrote nothing have ended, one of them mapped to a directory: every file \
          under the data root is searched for the principal, the host session, the session with the daemon, a \
          term of the query and the handle of the one, and the workspace id, the principal and the directory's \
@@ -1217,6 +1260,7 @@ async fn a_revoked_membership() {
     );
     assert_eq!(keys(&denied), BTreeSet::new());
     table.row(
+        "5.4",
         "bob's handle is sent to alice's gateway of the same workspace",
         "`denied`",
         "`denied`",
@@ -1226,6 +1270,7 @@ async fn a_revoked_membership() {
     let (mut again, handle) = site.bound(2, &bob).await;
     assert_eq!(found(&mut again, &handle, "rotation"), note);
     table.row(
+        "5.5",
         "a host on the data root binds `team-x` as `bob` once more",
         "bound, and the note found",
         "refused",
@@ -1235,6 +1280,7 @@ async fn a_revoked_membership() {
     let (served, _) = site.plugin_read(&unmapped_root("team-x")).await;
     assert_eq!(served, note);
     table.row(
+        "5.6",
         "a process of the data root's user that is no gateway, as the former member's own editor plugin is, \
          opens a route at the workspace's root and reads it",
         "served the note: the daemon's key is the one check, and every process of that user holds it",
@@ -1250,6 +1296,7 @@ async fn a_revoked_membership() {
         ["label", "lineage", "scope", "source_kind"]
     );
     table.row(
+        "5.7",
         "the team keeps or drops what a former member wrote: alice's host reads bob's note and asks who wrote it",
         "`content`; the provenance names no writer, though the store's commit holds the actor `bob`",
         "the writer",
@@ -1275,6 +1322,7 @@ async fn a_revoked_membership() {
     assert_eq!(after, (BTreeSet::new(), missing("r-1")));
     assert_eq!(kept, [("decisions".to_owned(), 1)]);
     table.row(
+        "5.8",
         "the team drops bob's note with the one statement there is for it, a retire, and looks for it again",
         "not found and `missing`; one row of the kernel store's table `decisions` still holds the note's text",
         "the text is gone",
@@ -1351,6 +1399,7 @@ async fn two_organizations_with_identical_names_paths_and_sessions() {
     );
     assert_eq!(found(&mut acme, &acme_handle, "release"), set(&[&launch]));
     table.row(
+        "6.1",
         "one data root: globex's host sends acme's Bind byte for byte (`main`, `admin`, `s-1`) while acme's \
          gateway runs, and looks for a launch note",
         "both bound, under two handles, and globex finds acme's note",
@@ -1359,6 +1408,7 @@ async fn two_organizations_with_identical_names_paths_and_sessions() {
         "disclosure",
     );
     table.row(
+        "6.2",
         "one data root: globex writes its own note under the name `launch`, as acme did, through the gateway's \
          seeding function",
         "rejected with `invalid: operation_key_reused`, nothing written",
@@ -1367,6 +1417,7 @@ async fn two_organizations_with_identical_names_paths_and_sessions() {
         "none of the three: a refused write",
     );
     table.row(
+        "6.3",
         "one data root: globex writes a note equal to acme's in name, text and writer",
         "answered with acme's key and revision, nothing written: the two writes are one record",
         "a record of globex's own",
@@ -1374,6 +1425,7 @@ async fn two_organizations_with_identical_names_paths_and_sessions() {
         "none of the three: one effect for two writes",
     );
     table.row(
+        "6.4",
         "one data root: a plugin of globex's commits a memory in globex's own project under the object id that \
          a memory of acme's project holds",
         "`invalid`, `already_exists`: nothing written, and the answer tells that the id is taken in a project \
@@ -1390,6 +1442,7 @@ async fn two_organizations_with_identical_names_paths_and_sessions() {
     let vault: BTreeSet<String> = ["mem-vault-rule".to_owned()].into();
     assert_eq!(found(&mut globex, &handle, "vault"), vault);
     table.row(
+        "6.5",
         "one data root: globex maps the path acme's checkout stands at (a project's identity is its root's path \
          alone, so the probe uses the one directory)",
         "bound, and acme's project memory found",
@@ -1410,6 +1463,7 @@ async fn two_organizations_with_identical_names_paths_and_sessions() {
         .await;
     assert_eq!(found(&mut globex, &handle, "vault"), vault);
     table.row(
+        "6.6",
         "one data root: acme's checkout is moved away and a checkout of globex's stands at its path, as where a \
          host mounts each tenant's checkout at one path in turn; globex maps the path",
         "bound, and acme's project memory found",
@@ -1423,6 +1477,7 @@ async fn two_organizations_with_identical_names_paths_and_sessions() {
         .await;
     assert_eq!(found(&mut acme, &handle, "vault"), BTreeSet::new());
     table.row(
+        "6.7",
         "one data root: acme maps its checkout at the path it was moved to",
         "bound, nothing found: the memory stays with the path",
         "acme's project memory found",
@@ -1459,6 +1514,7 @@ async fn two_organizations_with_identical_names_paths_and_sessions() {
     );
     ended(here);
     table.row(
+        "6.8",
         "the daemon's half of two checkouts at one path in two mount namespaces: a route at a root that is \
          absent in the daemon's view, as a gateway whose namespace holds a checkout there would open one, a \
          commit through it, and a read at the same root (a gateway in the daemon's own view answers \
@@ -1479,6 +1535,7 @@ async fn two_organizations_with_identical_names_paths_and_sessions() {
     let answer = globex.exchange(&read("r-1", &handle, &launch.object_id, launch.revision));
     assert_eq!(answer["content"]["summary"], heron, "{answer}");
     table.row(
+        "6.9",
         "a data root for each: globex sends the same Bind under its own root, looks for a launch note and reads \
          acme's key",
         "its own note alone; the two notes' keys and revisions are equal, and the Read answers globex's text",
@@ -1490,6 +1547,7 @@ async fn two_organizations_with_identical_names_paths_and_sessions() {
     let (mut globex, handle) = other.bound(1, &admin.mapped(&project)).await;
     assert_eq!(found(&mut globex, &handle, "vault"), BTreeSet::new());
     table.row(
+        "6.10",
         "a data root for each: globex maps the path of acme's checkout under its own root",
         "bound, nothing found",
         "nothing of acme's",
@@ -1814,6 +1872,7 @@ async fn two_organizations_write_at_once() {
         .collect();
     assert_eq!(keys.len(), 100, "each write has a record of its own");
     table.row(
+        "3b.1",
         "one data root: two writers of acme's and two of globex's each write a note in the same instant, 25 \
          times over, through the seeding function",
         "100 of 100 written, under 100 keys",
@@ -1841,6 +1900,7 @@ async fn two_organizations_write_at_once() {
         }
     }
     table.row(
+        "3b.2",
         "each organization reads the 100 notes by their keys",
         "its own 50 answer `content`, the other's 50 `missing`",
         "its own alone",
