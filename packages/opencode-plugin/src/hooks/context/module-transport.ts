@@ -14,18 +14,18 @@ import {
     checkedProcessDaemon,
     DAEMON_GENERATION_CHANGED_CODE,
     Deadline,
-    evictProcessHostClient,
     HostCallError,
     type HostClient,
     type HostClientOptions,
     isConsumerReconnectTransient,
     isHostCallError,
     isRetryableRouteOpenCode,
+    leaseProcessHostClient,
     MODEL_EXECUTION_CREDENTIAL_NAMES,
     MODEL_EXECUTION_CREDENTIAL_VALUE_CAP_BYTES,
     Priority,
     processAwsSource,
-    processHostClient,
+    type ProcessClientLease,
     type RouteHandle,
     type RouteTarget,
     SocketClosedError,
@@ -605,11 +605,12 @@ export class HostModuleTransport {
     private readonly moduleId: string;
     private readonly requestTimeoutMs: number;
     private client: HostClient | null = null;
-    private clientCacheOptions: HostClientOptions | null = null;
+    /** This transport's part in `client`, which other transports of the process can hold as well. */
+    private lease: ProcessClientLease | null = null;
     private routes = new Map<string, CachedRoute>();
     private routeOpenings = new Map<string, OpeningRoute>();
-    // The teardown of each client this transport has retired, so a later failure on that client fences its lane on the same teardown.
-    private readonly teardowns = new WeakMap<HostClient, Promise<void>>();
+    // The lease of each client this transport has let go of, so a later failure on that client retires it and fences its lane on the teardown.
+    private readonly formerLeases = new WeakMap<HostClient, ProcessClientLease>();
     private canonicalRootCache = new Map<string, string>();
     // `sessionLanes` preserves request order within each session while independent sessions overlap.
     // Both the aggregate and per-session counts cap queued work; active calls are not waiters.
@@ -997,7 +998,13 @@ export class HostModuleTransport {
                         let teardown: Promise<void>;
                         if (ensuredRoute) this.dropRoute(ensuredRoute.routeKey, ensuredRoute.route);
                         const failed = ensuredRoute?.client ?? connected.client;
-                        if (failed) {
+                        if (failed && errorCodeOf(error) === DAEMON_GENERATION_CHANGED_CODE) {
+                            // Nothing failed but this transport's certificate: the client has another daemon behind it now, which its other holders may have asked for.
+                            teardown =
+                                failed === this.client
+                                    ? this.releaseConnection()
+                                    : Promise.resolve();
+                        } else if (failed) {
                             // The failure belongs to the client this attempt connected with, which is retired by identity: a client that has replaced it since stays open.
                             teardown = this.invalidateConnection(failed);
                         } else if (this.connectionGeneration === attemptGeneration) {
@@ -1087,7 +1094,7 @@ export class HostModuleTransport {
             }
         }
         if (routes.length === 0 && !closedOpenings && lane?.active) {
-            void this.invalidateConnection(client);
+            void this.releaseConnection();
         }
     }
 
@@ -1146,6 +1153,7 @@ export class HostModuleTransport {
             opening.state.closed = true;
             this.routeOpenings.delete(routeKey);
         }
+        this.detachExpired(deadline);
 
         const state = { closed: false };
         const routeOpening = { client, generation, credentialSourceVersion, state } as OpeningRoute;
@@ -1241,9 +1249,9 @@ export class HostModuleTransport {
         return this.connectionGeneration;
     }
 
-    /** Tears down the live connection, its routes, and cached capabilities so an owner evicting this transport does not strand a socket, channel poller, or ring mappings for the process lifetime. A later call on this instance redials. */
+    /** Lets go of the connection, its routes, and cached capabilities, so an owner evicting this transport does not strand a socket, channel poller, or ring mappings for the process lifetime: the process closes the connection with its last holder. A later call on this instance dials or joins again. */
     disconnect(): void {
-        void this.invalidateConnection();
+        void this.releaseConnection();
     }
 
     canDemandStart(): boolean {
@@ -1317,7 +1325,7 @@ export class HostModuleTransport {
      */
     private heldDaemon(): Uint8Array | undefined {
         if (this.connectionOrigin !== "managed-default" || !this.demandStart) return undefined;
-        return checkedProcessDaemon(this.connectionFile);
+        return checkedProcessDaemon(this.connectionFile, () => this.clientOptions());
     }
 
     private async demandManagedReadiness(
@@ -1357,6 +1365,11 @@ export class HostModuleTransport {
         return outcome.authenticatedDaemonId;
     }
 
+    /** A caller whose time is over takes no connection and begins no dial and no route: it leaves as one that waits for another's dial does. */
+    private detachExpired(deadline: Deadline | undefined): void {
+        if (deadline?.isExpired()) throw new WaiterDetachedError("deadline");
+    }
+
     private async waitForSharedConnection(
         shared: Promise<CertifiedConnection>,
         deadline?: Deadline,
@@ -1391,7 +1404,13 @@ export class HostModuleTransport {
                     }),
                 );
             }
-            return await Promise.race(stops);
+            const connection = await Promise.race(stops);
+            // The dial can settle in the turn in which the deadline passes, ahead of the timer.
+            this.detachExpired(deadline);
+            return connection;
+        } catch (error) {
+            if (!signal?.aborted) this.detachExpired(deadline);
+            throw error;
         } finally {
             cancelTimer?.();
             if (onAbort) signal?.removeEventListener("abort", onAbort);
@@ -1417,12 +1436,13 @@ export class HostModuleTransport {
                     return { client: cached, expectedDaemonId: expected };
                 }
             }
-            void this.invalidateConnection(cached);
+            void this.releaseConnection();
         }
         const joinable = this.connectionPromise;
         if (joinable) {
             return await this.waitForSharedConnection(joinable, deadline, signal);
         }
+        this.detachExpired(deadline);
         const held = this.heldDaemon();
         // The transport must not re-probe an unreachable daemon at full request rate.
         if (held === undefined && performance.now() < this.nextProbeMs) {
@@ -1465,45 +1485,54 @@ export class HostModuleTransport {
                 expectedDaemonId !== undefined &&
                 !sameDaemonId(joined.client.authenticated?.daemonId, expectedDaemonId)
             ) {
-                void this.invalidateConnection(joined.client);
+                if (this.client === joined.client) void this.releaseConnection();
                 throw this.connectionChangedError(
                     "daemon changed after lifecycle compatibility validation",
                 );
             }
             return joined;
         }
+        this.detachExpired(deadline);
         const generation = this.connectionGeneration;
         const connecting = (async (): Promise<CertifiedConnection> => {
-            let candidate: HostClient | null = null;
+            let lease: ProcessClientLease | null = null;
+            let brought = false;
             try {
                 const options = this.clientOptions();
-                candidate = await processHostClient(options, expectedDaemonId);
+                lease = leaseProcessHostClient(options, expectedDaemonId);
+                let candidate = await lease.client;
                 if (
-                    expectedDaemonId !== undefined &&
-                    !sameDaemonId(candidate.authenticated?.daemonId, expectedDaemonId)
+                    generation === this.connectionGeneration &&
+                    !lease.dialed &&
+                    !isClientOf(candidate, lease, expectedDaemonId)
                 ) {
-                    // The owner cache retains this resolved client; closing it without eviction serves a closed instance to later callers under the same key.
-                    await evictProcessHostClient(options, candidate);
-                    candidate.close();
+                    // The daemon was replaced while the process held a client of the old one. One more dial, or a part in the dial of a transport that has seen the same, finds the new one.
+                    void lease.disown();
+                    lease = leaseProcessHostClient(options, expectedDaemonId);
+                    candidate = await lease.client;
+                }
+                brought = true;
+                if (generation !== this.connectionGeneration) {
+                    throw this.connectionChangedError("daemon connection attempt was superseded");
+                }
+                if (!isClientOf(candidate, lease, expectedDaemonId)) {
                     throw this.connectionChangedError(
                         "daemon changed after lifecycle compatibility validation",
                     );
                 }
-                if (generation !== this.connectionGeneration) {
-                    // On generation mismatch, the catch skips `invalidateConnection`, so this branch evicts and closes `candidate`.
-                    await evictProcessHostClient(options, candidate);
-                    candidate.close();
-                    throw this.connectionChangedError("daemon connection attempt was superseded");
-                }
                 this.client = candidate;
-                this.clientCacheOptions = options;
+                this.lease = lease;
                 this.routes.clear();
                 this.backoffMs = CONNECT_BACKOFF_INITIAL_MS;
                 this.nextProbeMs = 0;
                 this.snapshotExpiries = 0;
                 return { client: candidate, ...certification };
             } catch (error) {
-                if (generation === this.connectionGeneration) void this.invalidateConnection();
+                const superseded = generation !== this.connectionGeneration;
+                void lease?.release();
+                // The dial did its part; only this transport's use for it ended.
+                if (superseded && brought) throw error;
+                if (!superseded) void this.releaseConnection();
                 // One expired snapshot deadline is most often an event-loop stall in the host, which
                 // leaves the next caller free to dial. A second in a row points at a stalled
                 // filesystem, which backoff paces.
@@ -1534,30 +1563,56 @@ export class HostModuleTransport {
         return error;
     }
 
-    /** Returns the superseded connection's bounded teardown: cache eviction, then `closeAsync`. A client this transport retired earlier answers with that teardown. */
+    /** The connection failed: closes its client for every transport that holds it, and answers with the bounded teardown. A client this transport let go of earlier is retired as well. */
     private invalidateConnection(client: HostClient | null = this.client): Promise<void> {
-        if (client && this.client !== client) {
-            return this.teardowns.get(client) ?? Promise.resolve();
+        const lease =
+            client && this.client !== client
+                ? this.formerLeases.get(client)
+                : this.dropConnection();
+        return lease?.retire() ?? Promise.resolve();
+    }
+
+    /** This transport is done with the connection, which other transports of the process may use on. The last one to let go closes it. */
+    private releaseConnection(): Promise<void> {
+        const client = this.client as Partial<HostClient> | null;
+        const routes = [...this.routes.values()];
+        const teardown = this.dropConnection()?.release() ?? Promise.resolve();
+        // A connection that stays open keeps the host's routes, whose number is limited.
+        if (client && !client.isClosed && typeof client.closeRoute === "function") {
+            for (const { route } of routes) {
+                void client.closeRoute(route).catch(() => undefined);
+            }
         }
+        return teardown;
+    }
+
+    private dropConnection(): ProcessClientLease | null {
+        const { client, lease } = this;
+        if (client && lease) this.formerLeases.set(client, lease);
         this.connectionGeneration += 1;
         this.connectionCertification = null;
-        const superseded = this.client;
-        const supersededOptions = this.clientCacheOptions;
         this.client = null;
-        this.clientCacheOptions = null;
+        this.lease = null;
         this.routes.clear();
         this.routeOpenings.clear();
-        // A retained entry holds a resolved client whose channel owns a polling interval and two ring mappings, and the next dial of this process would be given that client.
-        if (superseded && supersededOptions) {
-            const teardown = evictProcessHostClient(supersededOptions, superseded).then(
-                () => superseded.closeAsync().catch(() => undefined),
-                () => undefined,
-            );
-            this.teardowns.set(superseded, teardown);
-            return teardown;
-        }
-        return Promise.resolve();
+        return lease;
     }
+}
+
+/**
+ * Whether a dial for the daemon `expected` may use `client`. A client that the process held already and that has lost its
+ * connection may: it connects again at its next route, which names the daemon. A second client beside it would take a
+ * second place of the daemon as soon as the other holder used the first. A client that this dial brought has to show
+ * its daemon.
+ */
+function isClientOf(
+    client: HostClient,
+    lease: ProcessClientLease,
+    expected: Uint8Array | undefined,
+): boolean {
+    if (expected === undefined) return true;
+    const actual = client.authenticated?.daemonId;
+    return sameDaemonId(actual, expected) || (actual === undefined && !lease.dialed);
 }
 
 function isSnapshotDeadlineExpiry(error: unknown): boolean {

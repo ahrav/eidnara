@@ -19,6 +19,8 @@ import {
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import { HostClient } from "@eidnara/opencode/shared/host-client";
+import { leaseProcessHostClient } from "@eidnara/opencode/shared/host-client/owner";
 import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
@@ -4533,13 +4535,26 @@ describe("Pi daemon transport across runtime teardown", () => {
                 HostModuleTransport.prototype,
                 "disconnect",
             ).mockImplementation(() => undefined);
+            const closeAsync = mock(async () => {});
+            const connect = spyOn(HostClient, "connect").mockResolvedValue({
+                isClosed: false,
+                closeAsync,
+            } as unknown as HostClient);
             try {
                 const { shutdown } = await registeredHandlers();
+                // The transport of the memory tools holds the same connection.
+                const { client } = leaseProcessHostClient({
+                    connectionFile: join(tmpdir(), `eidnara-host-${crypto.randomUUID()}.json`),
+                });
+                await client;
                 expect(disconnect).not.toHaveBeenCalled();
+                expect(closeAsync).not.toHaveBeenCalled();
                 await shutdown({ reason }, contextFor(`ses-${reason}`));
                 expect(disconnect).toHaveBeenCalledTimes(1);
+                expect(closeAsync).toHaveBeenCalledTimes(1);
             } finally {
                 disconnect.mockRestore();
+                connect.mockRestore();
             }
         }
     });

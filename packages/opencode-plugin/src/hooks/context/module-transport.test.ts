@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, mock, spyOn, test } from "bun:test";
 import {
     mkdirSync,
     mkdtempSync,
@@ -30,7 +30,7 @@ import {
     sameDaemonId,
     sourceClaimVersion,
 } from "../../shared/host-client";
-import { closeProcessHostClients } from "../../shared/host-client/owner";
+import { closeProcessHostClients, type ProcessClientLease } from "../../shared/host-client/owner";
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/memory-capture";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
@@ -49,7 +49,7 @@ const REPO_ROOT = join(import.meta.dir, "../../../../..");
 
 type TransportInternals = {
     client: HostClient | null;
-    clientCacheOptions: HostClientOptions | null;
+    lease: ProcessClientLease | null;
     connectionFile: string;
     connectionPromise: Promise<unknown> | null;
     connectionCertification: { expectedDaemonId?: Uint8Array } | null;
@@ -72,6 +72,7 @@ type TransportInternals = {
     ): Promise<unknown>;
     call: HostModuleTransport["call"];
     closeSession: HostModuleTransport["closeSession"];
+    disconnect: HostModuleTransport["disconnect"];
 };
 
 function internals(transport: HostModuleTransport): TransportInternals {
@@ -116,19 +117,25 @@ describe("HostModuleTransport forgetRoute", () => {
 });
 
 describe("the connection of one process", () => {
-    /** Transports of one process over one connection file, and the dials that they made. */
-    async function overOneFile(
-        run: (args: {
-            transport: (demandStart?: ManagedDemandStart) => TransportInternals;
-            dials: () => number;
-            answer: (client: HostClient) => void;
-            refuse: (error: Error) => void;
-        }) => Promise<void>,
-    ): Promise<void> {
+    interface OneFile {
+        /** A transport of the process over the one file; with `demandStart` it is a managed one. */
+        transport: (demandStart?: ManagedDemandStart) => TransportInternals;
+        /** The handshake budget of each dial so far. */
+        dials: () => (number | undefined)[];
+        /** What the next dials bring, one after another. Each dial behind them waits for `answer` or `refuse`. */
+        bring: (...clients: HostClient[]) => void;
+        answer: (client: HostClient) => void;
+        refuse: (error: Error) => void;
+    }
+
+    async function overOneFile(run: (args: OneFile) => Promise<void>): Promise<void> {
         const dialed = Promise.withResolvers<HostClient>();
         // A dial that is refused ahead of its caller is not an unhandled rejection.
         dialed.promise.catch(() => undefined);
-        const connect = spyOn(HostClient, "connect").mockImplementation(() => dialed.promise);
+        const brought: HostClient[] = [];
+        const connect = spyOn(HostClient, "connect").mockImplementation(async () => {
+            return brought.shift() ?? (await dialed.promise);
+        });
         const connectionFile = join(tmpdir(), `eidnara-host-${crypto.randomUUID()}.json`);
         try {
             await run({
@@ -139,7 +146,8 @@ describe("the connection of one process", () => {
                     managed.connectionFile = connectionFile;
                     return managed;
                 },
-                dials: () => connect.mock.calls.length,
+                dials: () => connect.mock.calls.map(([options]) => options.handshakeTimeoutMs),
+                bring: (...clients) => brought.push(...clients),
                 answer: dialed.resolve,
                 refuse: dialed.reject,
             });
@@ -148,18 +156,25 @@ describe("the connection of one process", () => {
             closeProcessHostClients();
         }
     }
-    const live = { isClosed: false, closeAsync: async () => {} } as unknown as HostClient;
+
     const daemonId = Uint8Array.from([1, 2, 3, 4]);
-    /** A client of the daemon that every start check here names. */
-    const checkedClient = (): HostClient =>
-        ({
+    const renewedId = Uint8Array.from([5, 6, 7, 8]);
+    const soon = (): Deadline => Deadline.start(5_000);
+
+    /** A client of the daemon `id` that counts its closes. */
+    function clientOf(id: Uint8Array, parts: object = {}) {
+        return {
             isClosed: false,
-            authenticated: { daemonId },
-            close: () => {},
-            closeAsync: async () => {},
-        }) as unknown as HostClient;
-    /** A start check that passes, and how often it was asked for. */
-    function startCheck(): { demandStart: ManagedDemandStart; asked: () => number } {
+            authenticated: { daemonId: id } as { daemonId: Uint8Array } | null,
+            closeAsync: mock(async () => {}),
+            closeRoute: async () => {},
+            ...parts,
+        };
+    }
+    const asClient = (client: object): HostClient => client as unknown as HostClient;
+
+    /** A start check that passes with the daemon `id`, and how often it was asked for. */
+    function startCheck(id = daemonId): { demandStart: ManagedDemandStart; asked: () => number } {
         let asked = 0;
         return {
             asked: () => asked,
@@ -169,66 +184,128 @@ describe("the connection of one process", () => {
                     ok: true,
                     reason: "already_running",
                     storage: "ready",
-                    authenticatedDaemonId: daemonId,
+                    authenticatedDaemonId: id,
                 };
             },
         };
     }
 
+    async function waitsForItsDial(transport: TransportInternals): Promise<void> {
+        while (transport.connectionPromise === null) await Bun.sleep(1);
+    }
+
+    const status = (transport: TransportInternals): Promise<unknown> =>
+        transport.call({
+            sessionId: "s",
+            projectRoot: tmpdir(),
+            method: "session.status",
+            body: { method: "session.status" },
+        });
+
     test("is one for all its transports, whatever time the call that dials has left", async () => {
         await overOneFile(async ({ transport, dials, answer }) => {
-            answer(live);
+            const client = asClient(clientOf(daemonId));
+            answer(client);
             // The transform's first call has a second at most, and a memory tool has ten.
             for (const leftMs of [1_000, 700, 10_000]) {
-                const { client } = await transport().ensureConnected(Deadline.start(leftMs));
-                expect(client).toBe(live);
+                const joined = await transport().ensureConnected(Deadline.start(leftMs));
+                expect(joined.client).toBe(client);
             }
-            expect(dials()).toBe(1);
+            expect(dials()).toEqual([2_000]);
         });
     });
 
     test("is dialed on for the next call where the one that dialed had no time left", async () => {
         await overOneFile(async ({ transport, dials, answer }) => {
-            const hurried = transport().ensureConnected(Deadline.start(20));
+            const client = asClient(clientOf(daemonId));
+            const dialing = transport();
+            const hurried = dialing.ensureConnected(Deadline.start(20));
             await expect(hurried).rejects.toBeInstanceOf(WaiterDetachedError);
-            const patient = transport().ensureConnected(Deadline.start(10_000));
-            answer(live);
-            expect((await patient).client).toBe(live);
-            expect(dials()).toBe(1);
+            expect(dialing.nextProbeMs).toBe(0);
+            const joining = transport();
+            const patient = joining.ensureConnected(soon());
+            await waitsForItsDial(joining);
+            expect(dials()).toEqual([2_000]);
+            answer(client);
+            expect((await patient).client).toBe(client);
+            expect((await dialing.ensureConnected(soon())).client).toBe(client);
+            expect(dialing.connectionGeneration).toBe(0);
+            expect(dialing.nextProbeMs).toBe(0);
+            expect(dials()).toEqual([2_000]);
+        });
+    });
+
+    test("is not taken by a caller whose time ended in the turn in which the dial settled", async () => {
+        for (const settles of ["with a client", "with an error"]) {
+            await overOneFile(async ({ transport, answer, refuse }) => {
+                let now = 0;
+                const client = asClient(clientOf(daemonId));
+                const shared = transport();
+                const late = shared.ensureConnected(Deadline.start(1_000, () => now));
+                const patient = shared.ensureConnected(soon());
+                late.catch(() => undefined);
+                patient.catch(() => undefined);
+                await waitsForItsDial(shared);
+                now = 1_000;
+                if (settles === "with a client") answer(client);
+                else refuse(new Error("the daemon closed the setup"));
+                await expect(late).rejects.toBeInstanceOf(WaiterDetachedError);
+                if (settles === "with a client") expect((await patient).client).toBe(client);
+                else await expect(patient).rejects.toThrow("the daemon closed the setup");
+            });
+        }
+    });
+
+    test("is neither dialed nor given a route by a caller whose time is over", async () => {
+        await overOneFile(async ({ transport, dials, answer }) => {
+            const routeOpen = mock(async () => new RouteHandle(7, 1));
+            answer(asClient(clientOf(daemonId, { routeOpen })));
+            const connected = transport();
+            const over = (): Deadline => Deadline.start(0);
+            await expect(connected.ensureConnected(over())).rejects.toBeInstanceOf(
+                WaiterDetachedError,
+            );
+            expect(dials()).toEqual([]);
+            await connected.ensureConnected(soon());
+            await expect(connected.ensureRoute("s", tmpdir(), over())).rejects.toBeInstanceOf(
+                WaiterDetachedError,
+            );
+            expect(routeOpen).not.toHaveBeenCalled();
         });
     });
 
     test("passes one start check for all its transports, since a full daemon has no place for a second", async () => {
         await overOneFile(async ({ transport, dials, answer }) => {
             const { demandStart, asked } = startCheck();
-            const connected = () => transport(demandStart).ensureConnected(Deadline.start(10_000));
-            const client = checkedClient();
+            const connected = () => transport(demandStart).ensureConnected(soon());
+            const client = asClient(clientOf(daemonId));
             const first = connected();
-            while (dials() === 0) await Bun.sleep(1);
-            const duringItsDial = connected();
-            await Bun.sleep(5);
+            while (dials().length === 0) await Bun.sleep(1);
+            const joining = transport(demandStart);
+            const duringItsDial = joining.ensureConnected(soon());
+            await waitsForItsDial(joining);
             answer(client);
             for (const joined of [await first, await duringItsDial, await connected()]) {
                 expect(joined.client).toBe(client);
                 expect(joined.expectedDaemonId).toEqual(daemonId);
             }
             expect(asked()).toBe(1);
-            expect(dials()).toBe(1);
+            expect(dials()).toHaveLength(1);
         });
     });
 
     test("is taken at once by a transport that waits to try again", async () => {
         await overOneFile(async ({ transport, answer }) => {
             const { demandStart, asked } = startCheck();
-            const client = checkedClient();
+            const client = asClient(clientOf(daemonId));
             answer(client);
             const refused = transport(demandStart);
             refused.nextProbeMs = performance.now() + 30_000;
-            await expect(refused.ensureConnected(Deadline.start(1_000))).rejects.toMatchObject({
+            await expect(refused.ensureConnected(soon())).rejects.toMatchObject({
                 code: "EIDNARA_HOST_CONNECTION_BACKOFF",
             });
-            await transport(demandStart).ensureConnected(Deadline.start(1_000));
-            expect((await refused.ensureConnected(Deadline.start(1_000))).client).toBe(client);
+            await transport(demandStart).ensureConnected(soon());
+            expect((await refused.ensureConnected(soon())).client).toBe(client);
             expect(asked()).toBe(1);
         });
     });
@@ -240,16 +317,16 @@ describe("the connection of one process", () => {
                 reason: "harness_unavailable",
                 storage: null,
             }));
-            await expect(refused.ensureConnected(Deadline.start(1_000))).rejects.toMatchObject({
+            await expect(refused.ensureConnected(soon())).rejects.toMatchObject({
                 code: "harness_unavailable",
             });
             const { demandStart, asked } = startCheck();
             refuse(new Error("the daemon closed the setup"));
             for (const times of [1, 2]) {
-                const failed = transport(demandStart).ensureConnected(Deadline.start(1_000));
+                const failed = transport(demandStart).ensureConnected(soon());
                 await expect(failed).rejects.toThrow("the daemon closed the setup");
                 expect(asked()).toBe(times);
-                expect(dials()).toBe(times);
+                expect(dials()).toHaveLength(times);
             }
         });
     });
@@ -257,20 +334,139 @@ describe("the connection of one process", () => {
     test.each([
         ["is closed", { isClosed: true }],
         ["has lost its daemon", { authenticated: null }],
-        ["has another daemon behind it", { authenticated: { daemonId: Uint8Array.of(9) } }],
+        ["has another daemon behind it", { authenticated: { daemonId: renewedId } }],
     ])("stands for no start check once it %s", async (_state, now) => {
-        await overOneFile(async ({ transport, answer }) => {
+        await overOneFile(async ({ transport, bring }) => {
             const { demandStart, asked } = startCheck();
-            const client = checkedClient();
-            answer(client);
-            await transport(demandStart).ensureConnected(Deadline.start(1_000));
+            const client = clientOf(daemonId);
+            bring(asClient(client), asClient(clientOf(daemonId)));
+            await transport(demandStart).ensureConnected(soon());
             Object.assign(client, now);
-            // What the next dial brings is the same client here, so its outcome says nothing.
-            await transport(demandStart)
-                .ensureConnected(Deadline.start(1_000))
-                .catch(() => undefined);
+            await transport(demandStart).ensureConnected(soon());
             expect(asked()).toBe(2);
         });
+    });
+
+    test("is dialed once more where the process holds a client of another daemon", async () => {
+        await overOneFile(async ({ transport, dials, bring }) => {
+            const old = clientOf(daemonId);
+            const renewed = clientOf(renewedId);
+            bring(asClient(old), asClient(renewed));
+            const holder = transport(startCheck().demandStart);
+            await holder.ensureConnected(soon());
+            // It has connected again since, to a daemon that was replaced in its turn.
+            old.authenticated = { daemonId: Uint8Array.of(8) };
+            const { demandStart } = startCheck(renewedId);
+            // Both are handed the old client in one turn, and share the one dial that follows.
+            const opened = [transport(demandStart), transport(demandStart)];
+            for (const { client } of await Promise.all(
+                opened.map((one) => one.ensureConnected(soon())),
+            )) {
+                expect(client).toBe(asClient(renewed));
+            }
+            expect(dials()).toHaveLength(2);
+            expect(opened.map((one) => one.nextProbeMs)).toEqual([0, 0]);
+            // The transport that still holds the old client closes it when it lets go.
+            expect(old.closeAsync).not.toHaveBeenCalled();
+            holder.disconnect();
+            expect(old.closeAsync).toHaveBeenCalledTimes(1);
+            expect(renewed.closeAsync).not.toHaveBeenCalled();
+        });
+    });
+
+    test("is refused, and waited for, where the dial once more finds another daemon as well", async () => {
+        await overOneFile(async ({ transport, dials, bring }) => {
+            const old = clientOf(daemonId);
+            const third = clientOf(Uint8Array.of(9));
+            bring(asClient(old), asClient(third));
+            await transport(startCheck().demandStart).ensureConnected(soon());
+            old.authenticated = { daemonId: Uint8Array.of(8) };
+            const opened = transport(startCheck(renewedId).demandStart);
+            await expect(opened.ensureConnected(soon())).rejects.toMatchObject({
+                code: "ECONNRESET",
+            });
+            expect(dials()).toHaveLength(2);
+            expect(opened.nextProbeMs).toBeGreaterThan(performance.now());
+            expect(third.closeAsync).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    test("is dialed anew within the first call that finds its daemon gone", async () => {
+        await overOneFile(async ({ transport, dials, bring }) => {
+            const routeOpen = async (): Promise<RouteHandle> => {
+                throw Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
+            };
+            const old = clientOf(daemonId, { routeOpen });
+            const renewed = clientOf(renewedId, {
+                routeOpen: async () => new RouteHandle(7, 1),
+                request: async () => ({ ok: true }),
+            });
+            bring(asClient(old), asClient(renewed));
+            await transport(startCheck().demandStart).ensureConnected(soon());
+            // Nobody has used the old client since, so it still names its daemon.
+            const { demandStart, asked } = startCheck(renewedId);
+            const opened = transport(demandStart);
+            await expect(status(opened)).resolves.toEqual({ ok: true });
+            expect(asked()).toBe(1);
+            expect(dials()).toHaveLength(2);
+            expect(opened.nextProbeMs).toBe(0);
+            expect(old.closeAsync).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    test("comes back for all its transports behind a restart of the daemon, as the one client", async () => {
+        await overOneFile(async ({ transport, dials, bring }) => {
+            const client = clientOf(daemonId);
+            Object.assign(client, {
+                // A route connects a client that has lost its daemon again, and names the daemon it is for.
+                routeOpen: async (_target: unknown, _identity: unknown, options: object) => {
+                    client.authenticated ??= { daemonId: renewedId };
+                    const { expectedDaemonId } = options as { expectedDaemonId?: Uint8Array };
+                    if (!sameDaemonId(client.authenticated.daemonId, expectedDaemonId)) {
+                        const code = "daemon_generation_changed";
+                        throw new HostCallError("not_sent", "another daemon", code);
+                    }
+                    return new RouteHandle(7, 1);
+                },
+                request: async () => ({ ok: true }),
+            });
+            bring(asClient(client));
+            const [before, behind] = [startCheck(), startCheck(renewedId)];
+            const first = transport(before.demandStart);
+            await first.ensureConnected(soon());
+            client.authenticated = null;
+            const second = transport(behind.demandStart);
+            expect((await second.ensureConnected(soon())).client).toBe(asClient(client));
+            // The certificate of the first names the daemon that is gone.
+            await expect(status(first)).resolves.toEqual({ ok: true });
+            await expect(status(second)).resolves.toEqual({ ok: true });
+            expect(dials()).toHaveLength(1);
+            expect([before.asked(), behind.asked()]).toEqual([1, 1]);
+            expect(client.closeAsync).not.toHaveBeenCalled();
+            expect([first.nextProbeMs, second.nextProbeMs]).toEqual([0, 0]);
+        });
+    });
+
+    test("stays open for the others where a session closes under the call that dials", async () => {
+        for (const others of [1, 0]) {
+            await overOneFile(async ({ transport, dials, answer }) => {
+                const client = clientOf(daemonId);
+                const closing = transport();
+                const call = status(closing);
+                call.catch(() => undefined);
+                await waitsForItsDial(closing);
+                const joining = transport();
+                const patient = others === 1 ? joining.ensureConnected(soon()) : undefined;
+                if (patient) await waitsForItsDial(joining);
+                closing.closeSession("s");
+                answer(asClient(client));
+                await expect(call).rejects.toMatchObject({ code: "session_closed" });
+                if (patient) expect((await patient).client).toBe(asClient(client));
+                expect(client.closeAsync).toHaveBeenCalledTimes(1 - others);
+                expect(closing.nextProbeMs).toBe(0);
+                expect(dials()).toHaveLength(1);
+            });
+        }
     });
 });
 
@@ -1180,7 +1376,14 @@ describe("possibly sent bodies fence the session lane", () => {
         };
         const shared = client as unknown as HostClient;
         transport.client = shared;
-        transport.clientCacheOptions = transport.clientOptions();
+        const letGo = (): Promise<void> => shared.closeAsync();
+        transport.lease = {
+            client: Promise.resolve(shared),
+            dialed: true,
+            release: letGo,
+            disown: letGo,
+            retire: letGo,
+        };
         const replacement = {
             isClosed: false,
             request: async () => ({ ok: true }),

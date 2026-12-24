@@ -2,14 +2,20 @@ import { HostClient, type HostClientOptions } from "./client";
 import { sameDaemonId } from "./types";
 
 interface ProcessClientEntry {
+    key: string;
     promise: Promise<HostClient>;
     client?: HostClient;
     connectionFile: string;
     /** The daemon that a passed start check named, for this client or for the dial that is to bring it. */
     checkedDaemonId?: Uint8Array;
+    holders: number;
+    closing?: Promise<void>;
 }
 
+/** The clients and dials that a caller is given, by their options. */
 const clients = new Map<string, ProcessClientEntry>();
+/** Every client and dial that is not closed, one that is given to nobody any more included. */
+const unclosed = new Set<ProcessClientEntry>();
 
 /** The cache keys `credentialSource` by identity, so callers sharing a client must pass the same object. */
 const referenceIds = new WeakMap<object, number>();
@@ -56,44 +62,110 @@ function ownerKey(options: HostClientOptions): string {
     ]);
 }
 
-/** `checkedDaemonId` is the daemon that a start check named ahead of this call; `checkedProcessDaemon` answers with it. */
-export function processHostClient(
-    options: HostClientOptions,
-    checkedDaemonId?: Uint8Array,
-): Promise<HostClient> {
-    const key = ownerKey(options);
-    const existing = clients.get(key);
-    // Do not return a closed client; closing is irreversible.
-    if (existing && !existing.client?.isClosed) {
-        if (checkedDaemonId) existing.checkedDaemonId = checkedDaemonId.slice();
-        return existing.promise;
-    }
-    if (existing) clients.delete(key);
-    const created = HostClient.connect(options);
-    const entry: ProcessClientEntry = {
-        promise: created,
-        connectionFile: options.connectionFile,
-        ...(checkedDaemonId ? { checkedDaemonId: checkedDaemonId.slice() } : {}),
-    };
-    clients.set(key, entry);
-    void created.then(
-        (client) => {
-            if (clients.get(key) === entry) entry.client = client;
-        },
-        () => {
-            if (clients.get(key) === entry) clients.delete(key);
-        },
-    );
-    return created;
+/** One holder's part in a shared client. Each way to let go ends the lease, and a second one changes nothing. */
+export interface ProcessClientLease {
+    /** The shared client, or the dial that is to bring it. */
+    readonly client: Promise<HostClient>;
+    /** This lease began the dial. Otherwise the client was there, or on its way. */
+    readonly dialed: boolean;
+    /** The holder is done with the client. The last holder's release closes it. */
+    release(): Promise<void>;
+    /** The daemon behind the client is not the one asked for: nobody else is given it, and its last holder closes it. */
+    disown(): Promise<void>;
+    /** The connection failed: closes the client for every holder. */
+    retire(): Promise<void>;
 }
 
 /**
- * The daemon that a start check of this process named, as long as the process holds its connection to that daemon or is
- * dialing it. A connection that was lost, or that has another daemon behind it now, answers `undefined`.
+ * Takes a lease on the process's client of these options, and dials where there is none. A caller holds its lease from
+ * before it waits for the dial, so that a holder that lets go meanwhile closes nothing under it. `checkedDaemonId` is the
+ * daemon that a start check named ahead of this call; `checkedProcessDaemon` answers with it.
  */
-export function checkedProcessDaemon(connectionFile: string): Uint8Array | undefined {
-    for (const { connectionFile: file, client, checkedDaemonId } of clients.values()) {
+export function leaseProcessHostClient(
+    options: HostClientOptions,
+    checkedDaemonId?: Uint8Array,
+): ProcessClientLease {
+    const key = ownerKey(options);
+    const existing = clients.get(key);
+    // Closing is irreversible, so nobody is given a closed client.
+    const dialed = existing === undefined || existing.client?.isClosed === true;
+    const entry = dialed ? dial(key, options) : existing;
+    if (checkedDaemonId) entry.checkedDaemonId = checkedDaemonId.slice();
+    entry.holders += 1;
+    let held = true;
+    const release = (): Promise<void> => {
+        if (held) entry.holders -= 1;
+        held = false;
+        return entry.holders === 0 ? close(entry) : (entry.closing ?? Promise.resolve());
+    };
+    return {
+        client: entry.promise,
+        dialed,
+        release,
+        disown: () => {
+            forget(entry);
+            return release();
+        },
+        retire: () => {
+            void release();
+            return close(entry);
+        },
+    };
+}
+
+function dial(key: string, options: HostClientOptions): ProcessClientEntry {
+    const entry: ProcessClientEntry = {
+        key,
+        promise: HostClient.connect(options),
+        connectionFile: options.connectionFile,
+        holders: 0,
+    };
+    clients.set(key, entry);
+    unclosed.add(entry);
+    void entry.promise.then(
+        (client) => {
+            entry.client = client;
+        },
+        () => {
+            forget(entry);
+            unclosed.delete(entry);
+        },
+    );
+    return entry;
+}
+
+/** A replacement under the same key stays. */
+function forget(entry: ProcessClientEntry): void {
+    if (clients.get(entry.key) === entry) clients.delete(entry.key);
+}
+
+/** Ahead of the close the entry is forgotten, or the next caller would be given the closed client. */
+function close(entry: ProcessClientEntry): Promise<void> {
+    forget(entry);
+    if (entry.closing === undefined) {
+        const settled = (): void => {
+            unclosed.delete(entry);
+        };
+        const closed = entry.client
+            ? entry.client.closeAsync()
+            : entry.promise.then((client) => client.closeAsync());
+        entry.closing = closed.then(settled, settled);
+    }
+    return entry.closing;
+}
+
+/**
+ * The daemon that a start check of this process named, as long as the process holds a client of these options with a
+ * connection to that daemon, or is dialing it. A connection that was lost, or that has another daemon behind it now,
+ * answers `undefined`. `options` is asked for only where the process holds a client over the file.
+ */
+export function checkedProcessDaemon(
+    connectionFile: string,
+    options: () => HostClientOptions,
+): Uint8Array | undefined {
+    for (const { key, connectionFile: file, client, checkedDaemonId } of clients.values()) {
         if (file !== connectionFile || checkedDaemonId === undefined) continue;
+        if (key !== ownerKey(options())) continue;
         const held =
             client === undefined ||
             (!client.isClosed && sameDaemonId(client.authenticated?.daemonId, checkedDaemonId));
@@ -102,29 +174,7 @@ export function checkedProcessDaemon(connectionFile: string): Uint8Array | undef
     return undefined;
 }
 
-/** The cache retains resolved promises, so a caller that closes a shared client must first drop the entry or later callers receive the closed instance. Eviction is identity-scoped: a concurrently created replacement under the same key survives. A recorded client is deleted synchronously; only a still-pending entry is awaited. */
-export async function evictProcessHostClient(
-    options: HostClientOptions,
-    client: HostClient,
-): Promise<void> {
-    const key = ownerKey(options);
-    const entry = clients.get(key);
-    if (entry === undefined) return;
-    if (entry.client !== undefined) {
-        if (entry.client === client) clients.delete(key);
-        return;
-    }
-    const resolved = await entry.promise.then(
-        (value) => value,
-        () => undefined,
-    );
-    if (resolved === client && clients.get(key) === entry) clients.delete(key);
-}
-
-/** Closes every client of the process, one still dialing included, whichever holder dialed it. */
+/** Closes every client of the process, one still dialing included, whoever holds it. */
 export function closeProcessHostClients(): void {
-    for (const { promise } of clients.values()) {
-        void promise.then((value) => value.closeAsync()).catch(() => undefined);
-    }
-    clients.clear();
+    for (const entry of [...unclosed]) void close(entry);
 }
