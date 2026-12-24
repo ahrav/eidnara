@@ -103,10 +103,10 @@ References consulted and why:
 
 Every record is labelled individually. The shared evidence for
 `default-production` on the route is one fact: the method match at
-`crates/daemon/src/lib.rs:15044` dispatches `"kernel.commit"` to
+`crates/daemon/src/lib.rs:15037` dispatches `"kernel.commit"` to
 `handle_kernel_commit` with no `#[cfg]` attribute, in a default build with
 no configuration. The TypeScript command is registered in both harnesses:
-`packages/pi-plugin/src/index.ts:776` and
+`packages/pi-plugin/src/index.ts:777` and
 `packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`,
 which `packages/opencode-plugin/src/index.ts:443-456` installs.
 Records on Kernel internals name the production writer that reaches them.
