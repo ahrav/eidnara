@@ -270,7 +270,7 @@ fn the_published_baseline_digest_is_the_one_every_open_checks() {
 
 /// The digest that the Memory Stores of earlier builds hold: the `format_marker` row of the `store.db` that each of
 /// six builds of the default branch laid down, from `1dec4b678` (24 November 2026, the merge of #1242) to
-/// `f0b847577` (24 December 2026), read with `sqlite3` and not through this crate. Every byte of `baseline.sql` is of
+/// `f0b847577` (23 December 2026), read with `sqlite3` and not through this crate. Every byte of `baseline.sql` is of
 /// the identity, so a build whose text differs, by a comment alone among them, refuses each of those stores
 /// (`a_file_with_a_different_baseline_is_refused_as_a_baseline_mismatch`). A change of the baseline changes this
 /// literal, and the text it replaces is frozen as `fixtures/prior_baseline.sql` is.
