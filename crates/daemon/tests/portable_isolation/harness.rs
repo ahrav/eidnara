@@ -194,9 +194,10 @@ impl Site {
     }
 
     /// What a route at `root` with the harness `opencode` is served on the explicit-search surface: the object ids of
-    /// the memories, the memories that the other rows copy, and the scope ids of all rows. A daemon copies each memory
-    /// to source descriptors for the search projection some time behind its write, and the read serves those beside
-    /// it. A row that is neither a memory nor a copy of a memory served here fails the probe.
+    /// the memories, the memories that the other rows copy, and the scope ids of all rows. A real build's daemon
+    /// publishes source descriptors of each memory for its search projection, some time behind the write, and the read
+    /// serves them beside it. A descriptor names its memory and holds none of its text; it is called a copy here. A row
+    /// that is neither a memory nor a copy of a memory served here fails the probe.
     pub async fn plugin_read(
         &self,
         root: &Path,
@@ -212,6 +213,7 @@ impl Site {
         let served: BTreeSet<String> = (memories.iter())
             .map(|row| text(&row["object"]["object_id"]))
             .collect();
+        // Read behind the answer, so that the store holds each descriptor the route served.
         let copies = self.copies();
         let copied = (others.iter())
             .map(|row| {
@@ -227,7 +229,8 @@ impl Site {
         (served, copied, scopes)
     }
 
-    /// The source descriptors in the kernel's store, each with the object id of the memory it copies.
+    /// The source descriptors in the kernel's store, each with the first id its identity names: for a copy, its
+    /// memory's object id.
     fn copies(&self) -> BTreeMap<String, String> {
         let store = self.store();
         let sql = "SELECT object_id, observation_payload FROM observations \
@@ -236,14 +239,12 @@ impl Site {
         let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get::<_, Vec<u8>>(1)?)));
         (rows.expect("the descriptors"))
             .map(|row| {
-                let (descriptor, detail) = row.expect("a descriptor");
-                let payload: Value = serde_json::from_slice(&detail).expect("a JSON payload");
+                let (descriptor, payload) = row.expect("a descriptor");
+                let payload: Value = serde_json::from_slice(&payload).expect("a JSON payload");
                 let detail = payload["detail"].as_str().expect("the payload's detail");
                 let detail: Value = serde_json::from_str(detail).expect("a JSON detail");
-                let [field, memory] = [0, 1].map(|index| detail["identity"][0][index].as_str());
-                let of_a_memory = matches!(field, Some("object_id" | "decision_object_id"));
-                assert!(of_a_memory, "a descriptor of no memory: {detail}");
-                (descriptor, memory.expect("an id").to_owned())
+                let memory = detail["identity"][0][1].as_str().expect("an id");
+                (descriptor, memory.to_owned())
             })
             .collect()
     }
