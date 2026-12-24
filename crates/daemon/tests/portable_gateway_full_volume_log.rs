@@ -4,9 +4,9 @@
 //! The daemon's standard output and standard error are one file on the data volume itself,
 //! `<data root>/.eidnara-coordination/eidnara.log`. A report drops a line that the log refuses, and the task that
 //! reports goes on to its next step. Each test of the full volume starts the host once with the log taking its writes
-//! and once with the log refusing them, and holds the second arm to what the first answers. The last two tests run
-//! under a file-size limit, which `prlimit` sets: a daemon whose log stands past the limit, and a `start` whose staged
-//! payload the limit refuses.
+//! and once with the log refusing them, and holds the second arm to what the first answers. The last three tests run
+//! under a file-size limit, which `prlimit` sets: a daemon whose log stands past the limit, a `start` whose staged
+//! payload the limit refuses, and a running daemon whose limit refuses an artifact's payload.
 //!
 //! The fault of the full volume is made by `strace`, which must be installed and allowed to trace: it refuses the calls
 //! that write to the named files with `ENOSPC`. The host's `start` runs under `strace -f`, which follows the daemon
@@ -128,6 +128,45 @@ impl Host {
         (output.status, record)
     }
 
+    /// Sets the soft file-size limit of the running daemon to `bytes`, and lifts it for `None`.
+    fn limit_file_size(&self, bytes: Option<u64>) {
+        let published = host_runtime::read_connection_file(self.connection_file());
+        let daemon = published.expect("the connection file").pid;
+        let limit = bytes.map_or("unlimited".to_owned(), |bytes| bytes.to_string());
+        let mut prlimit = Command::new("/usr/bin/prlimit");
+        prlimit.args([format!("--pid={daemon}"), format!("--fsize={limit}:")]);
+        let status = prlimit.status().expect("prlimit runs");
+        assert!(status.success(), "prlimit ended as {status}");
+    }
+
+    /// The file a client of the running daemon connects by.
+    fn connection_file(&self) -> PathBuf {
+        host_runtime::runtime_dir_path(Some(&self.data))
+            .expect("runtime directory")
+            .join(host_runtime::CONNECTION_FILE_NAME)
+    }
+
+    /// A client of the running daemon and a route of a plugin on it at the workspace, under `session`.
+    async fn plugin_route(
+        &self,
+        session: &str,
+    ) -> (host_runtime::Client, host_runtime::ClientRoute) {
+        use daemon::kernel_route_fixtures::route_identity;
+        let client = host_runtime::Client::connect(self.connection_file())
+            .await
+            .expect("a client connects");
+        let target = host_runtime::RouteTarget {
+            module_id: "context".to_owned(),
+            kind: host_runtime::TargetKind::ToolProvider,
+        };
+        let root = portable_gateway::unmapped_root(WORKSPACE);
+        let route = client
+            .open_route(target, route_identity(&root, "opencode", session))
+            .await
+            .expect("route opens");
+        (client, route)
+    }
+
     /// What `search status` says of the kernel store: `open` once the store is open, and else the kernel's state
     /// and reason.
     fn search_status(&self) -> String {
@@ -135,8 +174,7 @@ impl Host {
         if record["kind"] == "status" {
             return "open".to_owned();
         }
-        let word = |name: &str| record["state"][name].as_str().unwrap_or("none").to_owned();
-        format!("{}/{}", word("kind"), word("reason"))
+        state(&record)
     }
 
     /// Waits until `search status` says `word`, for at most `wait`, and answers what it says then.
@@ -202,24 +240,11 @@ impl Host {
     /// count of memories in each, through a route of a plugin, as its search tool and its memory block read. The
     /// read's clock is `now_ms`.
     fn gated_reads(&self, now_ms: u64) -> Vec<String> {
-        use daemon::kernel_route_fixtures::{read_request, route_identity};
+        use daemon::kernel_route_fixtures::read_request;
         let runtime = tokio::runtime::Runtime::new().expect("a runtime");
         runtime.block_on(async {
             let root = portable_gateway::unmapped_root(WORKSPACE);
-            let connection_file = host_runtime::runtime_dir_path(Some(&self.data))
-                .expect("runtime directory")
-                .join(host_runtime::CONNECTION_FILE_NAME);
-            let client = host_runtime::Client::connect(connection_file)
-                .await
-                .expect("a client connects");
-            let target = host_runtime::RouteTarget {
-                module_id: "context".to_owned(),
-                kind: host_runtime::TargetKind::ToolProvider,
-            };
-            let route = client
-                .open_route(target, route_identity(&root, "opencode", "reader"))
-                .await
-                .expect("route opens");
+            let (client, route) = self.plugin_route("reader").await;
             let mut kinds = Vec::new();
             for surface in ["explicit_search", "auto_inject"] {
                 let mut request = read_request(&root, "reader", surface, None);
@@ -235,6 +260,12 @@ impl Host {
             kinds
         })
     }
+}
+
+/// The state an answer names: its kind and its reason, `none` for the word it lacks.
+fn state(answer: &Value) -> String {
+    let word = |name: &str| answer["state"][name].as_str().unwrap_or("none").to_owned();
+    format!("{}/{}", word("kind"), word("reason"))
 }
 
 /// The path of `strace`, searched on the test's own `PATH`, since the traced command runs with none.
@@ -603,4 +634,56 @@ fn a_start_whose_staged_payload_a_file_size_limit_refuses_answers_its_record() {
         ),
         "start ended as {status} and answered {record}"
     );
+}
+
+/// A running daemon whose file-size limit refuses an artifact's payload write answers the Finish `unavailable` with
+/// `store_unavailable`, as on a full device, and keeps the upload: the Finish sent again once the limit is lifted is
+/// served, with no page sent again.
+///
+/// `prlimit` sets the limit on the daemon between the upload's one page and its Finish: 6 MiB, under the payload's
+/// 8 MiB and above every file the daemon's stores write meanwhile. This rejects a daemon that discards the staged
+/// upload at the refusal, whose second Finish finds no upload, and one whose store latches.
+#[test]
+fn a_finish_that_a_file_size_limit_refuses_keeps_the_upload_for_a_finish_behind_the_limit() {
+    use daemon::kernel_route_fixtures as fixtures;
+    const SESSION: &str = "writer";
+    const UPLOAD: &str = "past-the-limit";
+    const MIB: usize = 1024 * 1024;
+    let mut host = seeded_and_stopped();
+    host.start();
+    let opened = host.search_status_within("open", Duration::from_secs(20));
+    assert_eq!(opened, "open");
+    let root = portable_gateway::unmapped_root(WORKSPACE);
+    let payload = vec![b'x'; 8 * MIB];
+    // The artifact names the memory domain, which the seeded memory made.
+    let mut begin = fixtures::ingest_begin_request(&root, SESSION, UPLOAD, &payload, 1);
+    begin["request"]["domain_id"] = fixtures::MEMORY_DOMAIN.into();
+    let page = fixtures::ingest_page_request(&root, SESSION, UPLOAD, 0, &payload);
+    let finish = fixtures::ingest_finish_request(&root, SESSION, UPLOAD);
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime");
+    let (answered, served) = runtime.block_on(async {
+        let (client, route) = host.plugin_route(SESSION).await;
+        let mut answered = Vec::new();
+        for request in [begin, page] {
+            answered.push(state(&request_json(&client, route, request).await));
+        }
+        host.limit_file_size(Some(6 * MIB as u64));
+        answered.push(state(&request_json(&client, route, finish.clone()).await));
+        host.limit_file_size(None);
+        let served = request_json(&client, route, finish).await;
+        answered.push(state(&served));
+        client.close().await.expect("the client closes");
+        (answered, served)
+    });
+    assert_eq!(
+        answered,
+        [
+            "available/none",
+            "available/none",
+            "unavailable/store_unavailable",
+            "available/none"
+        ]
+    );
+    assert_eq!(served["handle"]["digest"], fixtures::sha256_hex(&payload));
+    host.stop();
 }
