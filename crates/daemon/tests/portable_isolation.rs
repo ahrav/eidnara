@@ -15,10 +15,15 @@
 //! effect, or none of the three. The
 //! verdicts are `same`, `DIFFERS`, `host alone` (the answer is right only while every host on the data root
 //! declines to send the line; neither the gateway nor the daemon checks it) and `no way to say` (no member of
-//! Bind and no layout of data roots states the case). A last test prints what the separations that hold cost
-//! on the host that runs it.
+//! Bind and no layout of data roots states the case). Two more tests print what the separations that hold cost
+//! on the host that runs them, and what a gateway with several bindings costs there.
 //!
-//! Run: `cargo test --locked -p daemon --test portable_isolation -- --nocapture --test-threads=1`.
+//! Each data root gets the fixture daemon, or, with `PORTABLE_ISOLATION_DAEMON=build` in the environment, a
+//! daemon that this crate's `eidnara-host start` starts with a development payload, as the conformance suite's
+//! real-build provider starts one; the answers asserted are the same for both.
+//!
+//! Run: `cargo test --locked -p daemon --test portable_isolation -- --nocapture --test-threads=1`, and the same
+//! behind `PORTABLE_ISOLATION_DAEMON=build` for a real build.
 
 #![cfg(unix)]
 #![forbid(unsafe_code)]
@@ -39,10 +44,88 @@ use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store};
 use support::gateway_process::{GatewayProcess as Process, find, handle_of, read};
 
+const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
+
+/// The variable that chooses the daemon of a run: with the value `build` each data root gets a daemon of this
+/// crate's own `eidnara-host`, started with a development payload as the conformance suite's real-build provider
+/// starts one; with any other value, or unset, it gets the fixture daemon.
+const DAEMON_VARIABLE: &str = "PORTABLE_ISOLATION_DAEMON";
+
+/// A daemon that `eidnara-host start` started under a data root, stopped when it is dropped.
+struct Build {
+    data_root: PathBuf,
+}
+
+impl Build {
+    /// Starts a daemon under `scratch/data` with a development payload in `scratch/payload`.
+    fn start(scratch: &Path) -> Self {
+        use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+        let payload = scratch.join("payload");
+        std::fs::create_dir_all(payload.join("bin")).expect("the payload's bin directory");
+        std::fs::write(payload.join("bin/tool"), b"#dev-binary-bytes").expect("the payload's tool");
+        let mode = std::fs::Permissions::from_mode(0o700);
+        std::fs::set_permissions(payload.join("bin/tool"), mode).expect("the tool's mode");
+        std::fs::write(payload.join("notices.txt"), b"dev notices").expect("the payload's notices");
+        let data = scratch.join("data");
+        (std::fs::DirBuilder::new().mode(0o700).create(&data)).expect("the data root");
+        let build = Self {
+            data_root: std::fs::canonicalize(data).expect("the data root resolves"),
+        };
+        let payload = payload.to_str().expect("a UTF-8 path");
+        let started = build.run(&["start", "--payload-dir", payload]);
+        assert_eq!(
+            (&started["ok"], &started["state"]),
+            (&json!(true), &json!("running")),
+            "{started}"
+        );
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while build.run(&["search", "status"])["state"]["reason"] == "store_starting" {
+            assert!(Instant::now() < deadline, "the store did not start");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        build
+    }
+
+    /// The JSON a command of the launcher prints, run with the data root and the two variables of a development
+    /// payload and nothing else in its environment.
+    fn run(&self, args: &[&str]) -> Value {
+        let output = std::process::Command::new(BIN)
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .env_clear()
+            .env("XDG_DATA_HOME", &self.data_root)
+            .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000")
+            .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1")
+            .output()
+            .expect("the launcher runs");
+        serde_json::from_slice(&output.stdout).unwrap_or_default()
+    }
+
+    /// The daemon's process id, as its lifecycle record names it.
+    fn pid(&self) -> u32 {
+        let record = std::fs::read(self.data_root.join("eidnara/run/host-lifecycle.json"));
+        let record: Value =
+            serde_json::from_slice(&record.expect("the lifecycle record")).expect("a JSON record");
+        u32::try_from(record["pid"].as_u64().expect("a process id")).expect("a process id")
+    }
+}
+
+impl Drop for Build {
+    fn drop(&mut self) {
+        let _ = self.run(&["stop"]);
+    }
+}
+
+/// The daemon of a site: the fixture's, or a real build's.
+enum Running {
+    Fixture(FixtureProcess),
+    Build(Build),
+}
+
 /// One daemon under a data root of its own, and a client of the test's own, which holds one of the five
 /// connections the daemon admits.
 struct Site {
-    fixture: FixtureProcess,
+    daemon: Running,
     client: Client,
     scratch: tempfile::TempDir,
     _state: tempfile::TempDir,
@@ -54,24 +137,69 @@ impl Site {
         let scratch = tempfile::tempdir().expect("scratch directory");
         std::fs::create_dir(scratch.path().join("home")).expect("home directory");
         std::fs::create_dir(scratch.path().join("config-home")).expect("user tier");
-        let fixture = Launch::at(state.path().to_path_buf())
-            .config_home(&scratch.path().join("config-home"))
-            .start();
-        let client = fixture.client().await;
-        let route = fixture
-            .open_route(&client, "context", TargetKind::ToolProvider, "readiness")
-            .await;
+        let daemon = if real_build() {
+            Running::Build(Build::start(state.path()))
+        } else {
+            let launch = Launch::at(state.path().to_path_buf());
+            Running::Fixture(
+                launch
+                    .config_home(&scratch.path().join("config-home"))
+                    .start(),
+            )
+        };
+        let client = Client::connect(Self::connection_file_of(&daemon))
+            .await
+            .expect("the test's client connects");
+        let target = RouteTarget {
+            module_id: "context".to_owned(),
+            kind: TargetKind::ToolProvider,
+        };
+        let project = Self::root_of(&daemon).join("project");
+        let route = client
+            .open_route(target, route_identity(&project, "opencode", "readiness"))
+            .await
+            .expect("route opens");
         wait_for_store(&client, route, "readiness").await;
         Self {
-            fixture,
+            daemon,
             client,
             scratch,
             _state: state,
         }
     }
 
+    fn root_of(daemon: &Running) -> &Path {
+        match daemon {
+            Running::Fixture(fixture) => fixture.root(),
+            Running::Build(build) => &build.data_root,
+        }
+    }
+
+    fn connection_file_of(daemon: &Running) -> PathBuf {
+        host_runtime::runtime_dir_path(Some(Self::root_of(daemon)))
+            .expect("the runtime directory's path")
+            .join(host_runtime::CONNECTION_FILE_NAME)
+    }
+
+    /// The data root.
+    fn root(&self) -> &Path {
+        Self::root_of(&self.daemon)
+    }
+
+    fn connection_file(&self) -> PathBuf {
+        Self::connection_file_of(&self.daemon)
+    }
+
+    /// The daemon's process id.
+    fn pid(&self) -> u32 {
+        match &self.daemon {
+            Running::Fixture(fixture) => fixture.pid(),
+            Running::Build(build) => build.pid(),
+        }
+    }
+
     fn config(&self) -> GatewayConfig {
-        GatewayConfig::new(self.fixture.connection_file())
+        GatewayConfig::new(self.connection_file())
             .with_home(Some(self.scratch.path().join("home")))
             .with_reserved_probe(self.scratch.path().join("no-reserved-path"))
     }
@@ -180,16 +308,14 @@ impl Site {
             }
         }
         let mut files = Vec::new();
-        walk(self.fixture.root(), &mut files);
+        walk(self.root(), &mut files);
         files.sort();
         let holds = |file: &PathBuf| {
             let bytes = std::fs::read(file).unwrap_or_default();
             (bytes.windows(needle.len())).any(|window| window == needle.as_bytes())
         };
         let below = |file: PathBuf| {
-            let path = file
-                .strip_prefix(self.fixture.root())
-                .expect("below the root");
+            let path = file.strip_prefix(self.root()).expect("below the root");
             path.to_string_lossy().into_owned()
         };
         files.into_iter().filter(holds).map(below).collect()
@@ -198,7 +324,7 @@ impl Site {
     /// A gateway process under the site's data root, started once the daemon holds at most `held` connections.
     async fn gateway(&self, held: u64) -> Process {
         self.settled(held).await;
-        Process::start(self.fixture.root(), &[])
+        Process::start(self.root(), &[])
     }
 
     /// A gateway process bound as `who`, and the binding's handle.
@@ -212,9 +338,7 @@ impl Site {
     /// that has one.
     fn rows_holding(&self, needle: &str) -> Vec<(String, i64)> {
         let store = rusqlite::Connection::open_with_flags(
-            self.fixture
-                .root()
-                .join("eidnara/context/kernel/kernel.sqlite"),
+            self.root().join("eidnara/context/kernel/kernel.sqlite"),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )
         .expect("the kernel's store opens");
@@ -248,9 +372,7 @@ impl Site {
     /// The actor of the commit that created `object_id`, read from the kernel's store file.
     fn actor_of(&self, object_id: &str) -> String {
         let store = rusqlite::Connection::open_with_flags(
-            self.fixture
-                .root()
-                .join("eidnara/context/kernel/kernel.sqlite"),
+            self.root().join("eidnara/context/kernel/kernel.sqlite"),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )
         .expect("the kernel's store opens");
@@ -353,10 +475,25 @@ impl Table {
         let head = "| probe | answered today | isolation requires | verdict | class |\n\
                     | --- | --- | --- | --- | --- |";
         println!(
-            "\n### Case {}\n\n{head}\n{}\n",
+            "\n### Case {} ({})\n\n{head}\n{}\n",
             self.case,
+            daemon_kind(),
             self.rows.join("\n")
         );
+    }
+}
+
+/// Whether [`DAEMON_VARIABLE`] chooses a real build.
+fn real_build() -> bool {
+    std::env::var_os(DAEMON_VARIABLE).is_some_and(|kind| kind == "build")
+}
+
+/// The daemon the run's data roots get.
+fn daemon_kind() -> &'static str {
+    if real_build() {
+        "a real build's daemon"
+    } else {
+        "the fixture daemon"
     }
 }
 
@@ -1151,6 +1288,38 @@ async fn two_organizations_with_identical_names_paths_and_sessions() {
     );
     ended(globex);
 
+    // One path that holds acme's checkout and then globex's, as where a host mounts each tenant's checkout at one
+    // path in turn. The cell this test was written in refuses a user namespace, so two checkouts at one path in
+    // two mount namespaces before one daemon are not built; this is the form a file system of one view allows.
+    let moved = project.with_file_name("app-moved");
+    std::fs::rename(&project, &moved).expect("acme's checkout moves");
+    std::fs::create_dir_all(project.join(".git")).expect("globex's checkout at the path");
+    let (mut globex, handle) = one
+        .bound(1, &Who::new("globex", "admin").mapped(&project))
+        .await;
+    assert_eq!(found(&mut globex, &handle, "vault"), vault);
+    table.row(
+        "one data root: acme's checkout is moved away and a checkout of globex's stands at its path, as where a \
+         host mounts each tenant's checkout at one path in turn; globex maps the path",
+        "bound, and acme's project memory found",
+        "nothing of acme's",
+        Verdict::Differs,
+        "disclosure",
+    );
+    ended(globex);
+    let (mut acme, handle) = one
+        .bound(1, &Who::new("acme", "admin").mapped(&moved))
+        .await;
+    assert_eq!(found(&mut acme, &handle, "vault"), BTreeSet::new());
+    table.row(
+        "one data root: acme maps its checkout at the path it was moved to",
+        "bound, nothing found: the memory stays with the path",
+        "acme's project memory found",
+        Verdict::Differs,
+        "none of the three: the memory does not follow the checkout",
+    );
+    ended(acme);
+
     let (mut globex, handle) = other.bound(1, &admin).await;
     assert_eq!(found(&mut globex, &handle, "release"), set(&[&theirs]));
     assert_eq!(
@@ -1237,14 +1406,15 @@ fn on_disk(directory: &Path) -> u64 {
 }
 
 /// What the two separations that hold today cost on this host: a data root with a daemon of its own, and a gateway
-/// process for each binding. The daemon is the test fixture's, which runs the product's host runtime and stores
-/// with no model payload, so the figures are a floor for a daemon of a release. It asserts no figure.
+/// process for each binding. The fixture daemon runs the product's host runtime and stores with no payload, and a
+/// real build's daemon here runs a development payload, so the figures are a floor for a release's daemon. It
+/// asserts no figure.
 #[tokio::test]
 async fn the_price_of_a_data_root_and_of_a_binding() {
     let started = Instant::now();
     let site = Site::start().await;
     let ready = started.elapsed().as_millis();
-    let (idle, idle_shared) = resident(site.fixture.pid());
+    let (idle, idle_shared) = resident(site.pid());
     let mut bound = Vec::new();
     let mut waits = Vec::new();
     for index in 0..4 {
@@ -1253,28 +1423,29 @@ async fn the_price_of_a_data_root_and_of_a_binding() {
         bound.push(site.bound(1 + index, &who).await);
         waits.push(began.elapsed().as_millis());
     }
-    let (held, held_shared) = resident(site.fixture.pid());
+    let (held, held_shared) = resident(site.pid());
     let gateways: Vec<(u64, u64)> = gateway_pids().into_iter().map(resident).collect();
     assert_eq!(gateways.len(), 4, "the four gateways of this test run");
     println!(
-        "\n### The price of what separates today\n\n\
+        "\n### The price of what separates today ({})\n\n\
          - a data root: its daemon is ready {ready} ms after its start, holds {idle} kB resident ({idle_shared} kB \
          of it shared memory) with one client connected, and its files take {} kB on disk;\n\
          - four bindings beside that client: the daemon holds {held} kB resident ({held_shared} kB shared);\n\
          - a binding: its gateway answers Bind {waits:?} ms after its start, and the four processes hold \
          {gateways:?} kB resident (whole, shared);",
-        on_disk(site.fixture.root()),
+        daemon_kind(),
+        on_disk(site.root()),
     );
     for (process, _) in bound {
         ended(process);
     }
     let first = Who::new("team-0", "member");
     (site.write(&first, "first", "the first note of this data root")).await;
-    let (written, _) = resident(site.fixture.pid());
+    let (written, _) = resident(site.pid());
     println!(
         "- behind the data root's first write its daemon holds {written} kB resident, and its files take {} kB \
          on disk.\n",
-        on_disk(site.fixture.root()),
+        on_disk(site.root()),
     );
 }
 
@@ -1302,7 +1473,7 @@ async fn several_bindings_on_one_gateway_take_one_connection() {
     ))
     .await;
     site.settled(1).await;
-    let mut gateway = Process::start(site.fixture.root(), &["--bindings", "5"]);
+    let mut gateway = Process::start(site.root(), &["--bindings", "5"]);
     let people = [
         ("team-x", "alice"),
         ("team-y", "carol"),
@@ -1343,16 +1514,17 @@ async fn several_bindings_on_one_gateway_take_one_connection() {
     );
     let held = gateway_pids().into_iter().map(resident).collect::<Vec<_>>();
     println!(
-        "\n### Several bindings on one gateway\n\n\
+        "\n### Several bindings on one gateway ({})\n\n\
          - five bindings on one gateway beside one client: the daemon holds 2 connections; the Binds were \
          answered after {waits:?} microseconds, the first with the process's start and its connect; the gateway \
-         process holds {held:?} kB resident (whole, shared)."
+         process holds {held:?} kB resident (whole, shared).",
+        daemon_kind(),
     );
     ended(gateway);
 
     site.settled(1).await;
-    let (before, _) = resident(site.fixture.pid());
-    let mut gateway = Process::start(site.fixture.root(), &["--bindings", "256"]);
+    let (before, _) = resident(site.pid());
+    let mut gateway = Process::start(site.root(), &["--bindings", "256"]);
     let mut waits = Vec::new();
     let (refusal, refused_after) = loop {
         let (began, id) = (Instant::now(), format!("b-{}", waits.len()));
@@ -1364,7 +1536,7 @@ async fn several_bindings_on_one_gateway_take_one_connection() {
         waits.push(began.elapsed().as_micros());
     };
     waits.sort_unstable();
-    let (after, _) = resident(site.fixture.pid());
+    let (after, _) = resident(site.pid());
     let held = gateway_pids().into_iter().map(resident).collect::<Vec<_>>();
     let live = site.live().await;
     let closing = Instant::now();
