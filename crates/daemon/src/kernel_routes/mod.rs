@@ -21,7 +21,7 @@ pub(crate) mod state;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use host_runtime::RouteHandle;
 use kernel::{KernelError, KernelStore};
@@ -364,16 +364,45 @@ impl KernelOpenCoordinator {
                     attempt = attempt.saturating_add(1);
                 }
                 Err(error) => {
-                    reportln!(
-                        "daemon: kernel store open failed after {:.2}s: {error:?}",
-                        started.elapsed().as_secs_f64()
-                    );
+                    let elapsed = started.elapsed();
+                    // Ahead of the question below, which reads the whole store once more.
                     self.mark_unavailable(open_failure_kind(error));
+                    // A refusal by the record answers this class alone. Behind another error, as a held lease, another
+                    // process may be running the store, and the question would mean nothing.
+                    let refused = if error == KernelError::Inconclusive {
+                        let refusal = move || kernel::store_refused_by_its_record(&root);
+                        tokio::task::spawn_blocking(refusal).await.ok().flatten()
+                    } else {
+                        None
+                    };
+                    reportln!("{}", open_failure_line(elapsed, error, refused));
                     return;
                 }
             }
         }
     }
+}
+
+/// The log's line for a kernel store whose open failed. For a store that its record of acknowledged commits refuses,
+/// `refused` holds the paths of the store's file and of the record, and the line names both and both ways on.
+fn open_failure_line(
+    elapsed: Duration,
+    error: KernelError,
+    refused: Option<[PathBuf; 2]>,
+) -> String {
+    let mut line = format!(
+        "daemon: kernel store open failed after {:.2}s: {error:?}",
+        elapsed.as_secs_f64()
+    );
+    if let Some([store, record]) = refused {
+        let (store, record) = (store.display(), record.display());
+        line.push_str(&format!(
+            ": {store} does not hold every commit that {record} records as acknowledged, or that record is damaged; \
+             restore the kernel directory from a backup, or remove {record} to accept the store as it stands, which \
+             gives up the commits behind it"
+        ));
+    }
+    line
 }
 
 /// Every terminal open error is either a store this build cannot use or a
@@ -562,9 +591,31 @@ pub(crate) async fn read_unit(
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use super::*;
+
+    /// The line for a store its record refuses names both files and both ways on; every other failed open keeps the
+    /// line it had.
+    #[test]
+    fn the_line_for_a_store_refused_by_its_record_names_both_files_and_both_ways_on() {
+        let line = |refused| {
+            open_failure_line(
+                Duration::from_millis(1_250),
+                KernelError::Inconclusive,
+                refused,
+            )
+        };
+        let error = "daemon: kernel store open failed after 1.25s: \
+                     kernel store identity could not be established safely";
+        assert_eq!(line(None), error);
+        assert_eq!(
+            line(Some(["/k/kernel.sqlite", "/k/record"].map(PathBuf::from))),
+            format!(
+                "{error}: /k/kernel.sqlite does not hold every commit that /k/record records as acknowledged, or \
+                 that record is damaged; restore the kernel directory from a backup, or remove /k/record to accept \
+                 the store as it stands, which gives up the commits behind it"
+            )
+        );
+    }
 
     fn policy(wait_window: Duration) -> StoreOpenPolicy {
         StoreOpenPolicy {
