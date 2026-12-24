@@ -113,8 +113,8 @@ pub const CLIENT_GRACE_MS: u32 = 250;
 /// The most times a client follows `changed` for one Read of its caller's, whatever keys the answers name.
 pub const MAX_CHANGED_FOLLOWS: u32 = 3;
 
-/// The corrections the build that release 1 pins follows from a record's first version to the head it leads to,
-/// merges on the way included. It is that build's figure, not a bound every provider keeps: each chooses its own.
+/// The corrections the build that release 1 pins promises to follow from a record's first version to the head it leads
+/// to, merges on the way included. It is that build's figure, not a bound every provider keeps: each chooses its own.
 pub const RELEASE_1_CORRECTIONS_BOUND: u32 = 65_000;
 
 /// The highest version both lists hold, or `None` when they share none.

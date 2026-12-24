@@ -972,11 +972,15 @@ Release 1 pins one build of this product. That build's gateway serves:
   Find's time can grow with their number. In a store where a second scope can name the binding's project, or where a
   record stands out of the order of its commits, a page steps over the entries of every workspace and reads no text of
   another's, so a Find's time can grow with the whole store;
-- a bound on corrections: the build follows at most 65,000 corrections from a record's first version to the head
-  it leads to, merges on the way included. The count is of that way, and not of one record's own corrections,
-  since a record merged into another is reached through both. Past the bound Find leaves the record out and Read
-  of its key answers `unavailable`, as the rule under keys and revisions gives; the build knows that the record
-  was visible to the binding from the row it scanned, apart from the walk that failed;
+- a bound on corrections: the build follows every way of at most 65,000 corrections from a record's first version to
+  the head it leads to, merges and folds on the way included, where the surviving record's own way to that head is no
+  longer, no merge that made a record of either way joined more than 20 records, and at most 1,032 records were folded
+  into records of either way. The count is of that way, and not of one record's own corrections, since a record merged
+  into another is reached through both. The count is what release 1 promises: the build's walk, whose end is its bound
+  under keys and revisions, ends a little later, so it may answer a record past the count, and a caller relies on the
+  count alone. Past the end of the walk Read of the key answers `unavailable`, and Find leaves the record out where
+  the surviving record's own way is past it, as the rule under keys and revisions gives; the build knows that the
+  record was visible to the binding from the row it scanned, apart from the walk that failed;
 - a memory whose newest version has an id of more than 512 bytes in the store, under a key within its bound, is left
   out of a Find that would return it, with `partial` and `read_interrupted` unless an earlier cause already set the
   source's gap. This build writes no such id, so only a store that an earlier build wrote can hold one;
