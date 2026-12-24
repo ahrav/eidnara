@@ -679,6 +679,7 @@ fn build_target_index(
 ///
 /// After publication, `run` returns only after shutdown drains or a fatal failure.
 /// After publication, `guard` drops only after `shared.tracker` drains.
+/// The instance lock can stand until the process exits: a cleanup releases it only behind a `shutdown` callback that returned, and a cleanup that finds no runtime, or whose runtime drops under it, never releases it.
 pub async fn run<H: HostHandler>(
     handler: H,
     config: HostConfig,

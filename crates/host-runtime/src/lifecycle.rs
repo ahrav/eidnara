@@ -595,6 +595,11 @@ fn open_validated_dir(
 
 /// The data root and its ancestors must satisfy the owner, mode, and link requirements of [`NamespaceAnchor::capture`].
 /// Validation stops at the data root, where `check_data_root` applies the managed directory ancestor policy.
+///
+/// `Ok(())` means that this look refused nothing.
+/// It does not show that the root exists or is safe to use, and a caller still captures the namespace.
+/// A root that does not exist passes once each existing directory on the way to it has passed.
+/// Two roots pass behind their anchor check alone, without a walk: a root spelled with `..`, which [`NamespaceAnchor::capture`] refuses, and the file system's root.
 pub fn check_data_root(data_dir_override: Option<&Path>) -> Result<(), InstanceError> {
     let root = data_dir_path(data_dir_override)?;
     match open_validated_dir(
@@ -602,6 +607,8 @@ pub fn check_data_root(data_dir_override: Option<&Path>) -> Result<(), InstanceE
         "managed directory ancestor",
         LeafPolicy::SafeAncestor,
     ) {
+        // The label of a root that the walk of a managed directory does not take, behind its anchor check: a root
+        // spelled with `..`, and the file system's root.
         Err(InstanceError::Insecure {
             what: "managed directory path",
             ..
