@@ -12,6 +12,7 @@ import { defaultTransformCaptureAdmission } from "@eidnara/opencode/hooks/contex
 import { OVER_LIMIT_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { HALF_CAP_BLOCKS } from "@eidnara/opencode/hooks/context/window-cap";
 import { KERNEL_UNSUPPORTED_NOTICE } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import * as loggerModule from "@eidnara/opencode/shared/logger";
 
 import { createTestAgentSession, type TestAgentSession } from "../__tests__/agent-session";
 import { createCountingPi, textOf, userMessage } from "../__tests__/test-utils";
@@ -1237,6 +1238,41 @@ describe("Pi context handler in compaction-off mode", () => {
             expect(harness.requests.map(served)).toEqual([["first"], ["first", "ok", "second"]]);
             expect(notices.filter((notice) => notice === OVER_LIMIT_NOTICE)).toHaveLength(1);
         } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("goes on where showing that notice fails, and shows it with a later request", async () => {
+        writeUserConfig({});
+        const { call } = daemon((body) => additive(body, null, "m".repeat(400_000)));
+        const logged = spyOn(loggerModule, "log");
+        const notices: string[] = [];
+        let fails = true;
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                contextWindow: 16_000,
+                ui: {
+                    notify: (message) => {
+                        if (message !== OVER_LIMIT_NOTICE) return;
+                        if (fails) {
+                            fails = false;
+                            throw new Error("this context was replaced");
+                        }
+                        notices.push(message);
+                    },
+                },
+            });
+            for (const turn of ["first", "second", "third"]) await harness.session.prompt(turn);
+
+            expect(harness.requests).toHaveLength(3);
+            expect(notices).toHaveLength(1);
+            const lines = logged.mock.calls.map(([message]) => message);
+            expect(lines.filter((line) => line.includes("notice not shown"))).toHaveLength(1);
+            expect(lines.join("\n")).not.toContain("context transform declined");
+        } finally {
+            logged.mockRestore();
             call.mockRestore();
         }
     });
