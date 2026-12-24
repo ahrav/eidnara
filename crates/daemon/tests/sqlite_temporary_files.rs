@@ -28,11 +28,23 @@ fn mode(path: &Path) -> u32 {
     std::fs::metadata(path).unwrap().permissions().mode() & 0o7777
 }
 
-/// The child has neither variable SQLite takes a directory from, so without a named one it writes to `/var/tmp`.
+/// The child has neither variable SQLite takes a directory from, so without a named one it writes to `/var/tmp`. In
+/// the last case it has both, and without a named directory it writes to the one they name.
 #[test]
 fn a_store_that_spills_writes_its_temporary_file_under_the_data_root_alone() {
-    for standing_mode in [None, Some(0o755), Some(0o600)] {
-        let scratch = tempfile::tempdir().unwrap();
+    for (standing_mode, with_variables) in [
+        (None, false),
+        (Some(0o755), false),
+        (Some(0o600), false),
+        (None, true),
+    ] {
+        let case = format!("standing mode {standing_mode:?}, variables {with_variables}");
+        // The quotes in the root's name reach the statement that names the directory.
+        let scratch = tempfile::Builder::new()
+            .prefix("a \"user's\" ")
+            .tempdir()
+            .unwrap();
+        let named_by_the_variables = tempfile::tempdir().unwrap();
         let root = scratch.path().canonicalize().unwrap();
         let directory = temporary_directory(&root);
         if let Some(mode) = standing_mode {
@@ -40,7 +52,8 @@ fn a_store_that_spills_writes_its_temporary_file_under_the_data_root_alone() {
             std::fs::write(directory.join(LEFT_BY_A_KILL), b"").unwrap();
             std::fs::set_permissions(&directory, Permissions::from_mode(mode)).unwrap();
         }
-        let child = Command::new(std::env::current_exe().unwrap())
+        let mut child = Command::new(std::env::current_exe().unwrap());
+        child
             .args([
                 "--exact",
                 "a_serving_process_rewrites_a_long_row",
@@ -49,22 +62,26 @@ fn a_store_that_spills_writes_its_temporary_file_under_the_data_root_alone() {
             .env(CHILD_ROOT, &root)
             .env_remove("SQLITE_TMPDIR")
             .env_remove("TMPDIR")
-            .current_dir("/")
-            .output()
-            .unwrap();
+            .current_dir("/");
+        if with_variables {
+            child
+                .env("SQLITE_TMPDIR", named_by_the_variables.path())
+                .env("TMPDIR", named_by_the_variables.path());
+        }
+        let child = child.output().unwrap();
         assert!(
             child.status.success(),
-            "standing mode {standing_mode:?}: {}",
+            "{case}: {}",
             String::from_utf8_lossy(&child.stdout)
         );
-        assert_eq!(mode(&directory), 0o700, "standing mode {standing_mode:?}");
+        assert_eq!(mode(&directory), 0o700, "{case}");
         // The start empties nothing, and the transaction and the store's removal leave nothing.
         let left: &[&str] = if standing_mode.is_some() {
             &[LEFT_BY_A_KILL]
         } else {
             &[]
         };
-        assert_eq!(names(&directory), left, "standing mode {standing_mode:?}");
+        assert_eq!(names(&directory), left, "{case}");
     }
 }
 
@@ -171,5 +188,24 @@ fn a_link_on_the_way_to_the_directory_is_refused() {
         assert_eq!(mode(elsewhere.path()), 0o755, "{linked}");
         assert_eq!(mode(&within), 0o755, "{linked}");
         assert_eq!(names(elsewhere.path()), ["sqlite-tmp"], "{linked}");
+    }
+}
+
+/// Others could have put a file into such a directory, and closing it now would not take that back.
+#[test]
+fn a_standing_directory_that_its_group_or_others_can_write_is_refused() {
+    for standing_mode in [0o720, 0o702] {
+        let scratch = tempfile::tempdir().unwrap();
+        // As the roots of the first test: a link above the root would be refused in the directory's place.
+        let root = scratch.path().canonicalize().unwrap();
+        let directory = temporary_directory(&root);
+        std::fs::create_dir_all(&directory).unwrap();
+        std::fs::set_permissions(&directory, Permissions::from_mode(standing_mode)).unwrap();
+        assert_eq!(
+            daemon::name_sqlite_temporary_directory(&root),
+            Err("SQLite temporary directory could not be secured"),
+            "{standing_mode:o}"
+        );
+        assert_eq!(mode(&directory), standing_mode, "{standing_mode:o}");
     }
 }
