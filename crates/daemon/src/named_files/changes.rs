@@ -315,23 +315,24 @@ pub(crate) struct History {
 }
 
 impl History {
-    /// Starts a reader thread. When the thread cannot start, every question
-    /// goes unanswered.
-    fn start() -> Self {
+    /// Starts a reader thread, and reports a start the system refuses.
+    fn start() -> std::io::Result<Self> {
         let (jobs, queued) = sync_channel::<Job>(QUEUE);
-        let started = std::thread::Builder::new()
+        std::thread::Builder::new()
             .name("named-file-history".to_owned())
-            .spawn(move || read_jobs(&queued));
-        if let Err(error) = started {
-            reportln!("daemon: named file history reader did not start: {error}");
-        }
-        Self { jobs }
+            .spawn(move || read_jobs(&queued))
+            .inspect_err(|error| {
+                reportln!("daemon: named file history reader did not start: {error}");
+            })?;
+        Ok(Self { jobs })
     }
 
-    /// The daemon's reader, started when a pass first asks it.
-    pub(crate) fn shared() -> &'static Self {
+    /// The daemon's reader, started when a pass first asks it. `None` where
+    /// it does not start: that pass's questions go unanswered, and the next
+    /// pass starts it.
+    pub(crate) fn shared() -> Option<&'static Self> {
         static SHARED: OnceLock<History> = OnceLock::new();
-        SHARED.get_or_init(Self::start)
+        host_runtime::keep_started(&SHARED, Self::start).ok()
     }
 
     /// What HEAD's history says of each of `files` of `root`, which the
@@ -855,9 +856,9 @@ fn sample_with_open(
 /// [`LastChange::HistoryUnread`]; any other, a file the reader gave no
 /// answer for among them, shows the modification time its sample read. The
 /// reader is asked when a sample holds a blob, and waited for until what is
-/// left of the pass's `wait`.
+/// left of the pass's `wait`; without a `history` no file has an answer.
 pub(crate) fn last_changes(
-    history: &History,
+    history: Option<&History>,
     root: &Path,
     root_fd: BorrowedFd<'_>,
     paths: &[&str],
@@ -870,7 +871,8 @@ pub(crate) fn last_changes(
         .enumerate()
         .filter_map(|(index, sample)| Some((index, (paths[index], sample.as_ref()?.blob?))))
         .collect();
-    if !hashed.is_empty()
+    if let Some(history) = history
+        && !hashed.is_empty()
         && let Ok(status) = rustix::fs::fstat(root_fd)
     {
         let files: Vec<(&str, gix::ObjectId)> = hashed.iter().map(|(_, file)| *file).collect();
@@ -993,13 +995,13 @@ mod tests {
     /// The last change of each of `paths`, asked of `history`.
     fn changes_of(history: &History, root: &Path, paths: &[&str]) -> Vec<Option<LastChange>> {
         let fd = std::fs::File::open(root).unwrap();
-        last_changes(history, root, fd.as_fd(), paths, &PassWait::default())
+        last_changes(Some(history), root, fd.as_fd(), paths, &PassWait::default())
     }
 
     /// The last change of each of `paths`, asked of a reader of this call's
     /// own.
     fn changes(root: &Path, paths: &[&str]) -> Vec<Option<LastChange>> {
-        changes_of(&History::start(), root, paths)
+        changes_of(&History::start().unwrap(), root, paths)
     }
 
     /// The modification time the file system holds for `path`.
@@ -1065,7 +1067,9 @@ mod tests {
             .iter()
             .map(|(path, blob)| (path.as_str(), *blob))
             .collect();
-        History::start().ask(root, job.directory, &files, Instant::now() + WAIT)
+        History::start()
+            .unwrap()
+            .ask(root, job.directory, &files, Instant::now() + WAIT)
     }
 
     const DAY: i64 = 86_400;
@@ -1141,7 +1145,7 @@ mod tests {
         // path, and another file, answers each at its own place. The first
         // commit is gone by then, so the first file's answer is the kept
         // one: a walk for it would end unread.
-        let history = History::start();
+        let history = History::start().unwrap();
         assert_eq!(
             changes_of(&history, root, &["docs/style.md"]),
             [committed(2 * DAY)]
@@ -1368,7 +1372,7 @@ mod tests {
             let plain = commit(&repo, DAY, &[], &files);
             let undated = commit_stating(&repo, plain, &[], time);
             check_out(root, undated, &files);
-            let history = History::start();
+            let history = History::start().unwrap();
             assert_eq!(
                 changes_of(&history, root, &["a.md"]),
                 [on_disk(root, "a.md")],
@@ -1436,7 +1440,7 @@ mod tests {
             repo.write_buf(gix::object::Kind::Tag, b"no tag header\n")
                 .unwrap()
         };
-        let history = History::start();
+        let history = History::start().unwrap();
         std::fs::write(root.join(".git/HEAD"), format!("{tag}\n")).unwrap();
         assert_eq!(
             changes_of(&history, root, &["at.txt"]),
@@ -1470,7 +1474,7 @@ mod tests {
         let head = commit(&repo, DAY, &[], &files);
         check_out(root, head, &files);
         pack(root, head, Some(Delta::SelfId));
-        let history = History::start();
+        let history = History::start().unwrap();
         assert_eq!(
             changes_of(&history, root, &["a.md"]),
             [on_disk(root, "a.md")]
@@ -1485,7 +1489,7 @@ mod tests {
         let head = commit(&repo, 2 * DAY, &[parent], &files);
         check_out(root, head, &files);
         pack(root, parent, Some(Delta::SelfId));
-        let history = History::start();
+        let history = History::start().unwrap();
         assert_eq!(
             changes_of(&history, root, &["a.md"]),
             [Some(LastChange::HistoryUnread)]
@@ -1561,7 +1565,7 @@ mod tests {
         let other_head = commit(&other_repo, 2 * DAY, &[], &files);
         check_out(other, other_head, &files);
 
-        let history = History::start();
+        let history = History::start().unwrap();
         for root in [piped_head, ref_dir.path(), linked] {
             let started = Instant::now();
             assert_eq!(
@@ -1603,10 +1607,10 @@ mod tests {
         let other = other_dir.path();
         let other_head = commit(&other_repo, 2 * DAY, &[], &files);
         check_out(other, other_head, &files);
-        let history = History::start();
+        let history = History::start().unwrap();
         let ask = |root: &Path, wait: &PassWait| {
             let fd = std::fs::File::open(root).unwrap();
-            last_changes(&history, root, fd.as_fd(), &["a.md"], wait)
+            last_changes(Some(&history), root, fd.as_fd(), &["a.md"], wait)
         };
         let pass = PassWait::default();
         let started = Instant::now();
@@ -1676,7 +1680,7 @@ mod tests {
         let root = dir.path();
         let first = commit(&repo, DAY, &[], &[("a.md", "one\n")]);
         check_out(root, first, &[("a.md", "one\n")]);
-        let history = History::start();
+        let history = History::start().unwrap();
         let ask = || changes_of(&history, root, &["a.md"]);
         assert_eq!(ask(), [committed(DAY)]);
         let edited = commit(&repo, 2 * DAY, &[first], &[("a.md", "two\n")]);
@@ -1754,7 +1758,7 @@ mod tests {
         let head = commit(&repo, 2 * DAY, &[parent], &files);
         check_out(root, head, &files);
         let tree = repo.find_commit(head).unwrap().tree_id().unwrap().detach();
-        let history = History::start();
+        let history = History::start().unwrap();
         assert_eq!(changes_of(&history, root, &["a.md"]), [committed(DAY)]);
         std::fs::remove_file(loose(root, parent)).unwrap();
         std::fs::remove_file(loose(root, tree)).unwrap();
@@ -1896,7 +1900,7 @@ mod tests {
         // A reader that keeps the file's commit time for this root and HEAD
         // gives the time on disk once the repository names another work
         // tree, for the file it kept and for one it was never asked about.
-        let history = History::start();
+        let history = History::start().unwrap();
         assert_eq!(changes_of(&history, root, &["a.md"]), [committed(DAY)]);
         let elsewhere = tempfile::tempdir().unwrap();
         let config = root.join(".git/config");
@@ -2098,6 +2102,97 @@ mod tests {
         )
         .unwrap();
         assert_eq!((sample.modified_ms, sample.blob), (1_000_000, None));
+    }
+
+    /// A pass whose reader does not start, since the system gives the process no new thread, shows
+    /// the time on disk and leaves one report. A pass behind that moment starts the reader and shows
+    /// the commit's time. The daemon's one reader and the process's limit are the subject, so the
+    /// test runs itself again as a child. Where the first start's outcome is kept, no later pass
+    /// shows the commit's time.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_shared_reader_answers_behind_a_moment_in_which_it_did_not_start() {
+        use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+        const CHILD: &str = "EIDNARA_HISTORY_SHORTAGE_TEST_CHILD";
+        const END: &str = "end of the child's reports";
+        const UNBOUND: &str = "the lowered limit refused no thread, so this run shows nothing";
+        if std::env::var_os(CHILD).is_some() {
+            // The log's writer starts ahead of the moment, so it takes the reader's report.
+            reportln!("start of the child's reports");
+            let (dir, repo) = repository();
+            let root = dir.path();
+            let files = [("a.md", "same\n")];
+            check_out(root, commit(&repo, DAY, &[], &files), &files);
+            let fd = std::fs::File::open(root).unwrap();
+            let ask = || {
+                let wait = PassWait::default();
+                last_changes(History::shared(), root, fd.as_fd(), &["a.md"], &wait)
+            };
+            let whole = getrlimit(Resource::Nproc);
+            let short = Rlimit {
+                current: Some(1),
+                maximum: whole.maximum,
+            };
+            setrlimit(Resource::Nproc, short).unwrap();
+            let refused = std::thread::Builder::new().spawn(|| {}).is_err();
+            let inside = ask();
+            setrlimit(Resource::Nproc, whole).unwrap();
+            if refused {
+                assert_eq!(inside, [on_disk(root, "a.md")]);
+                // A pass that a loaded host delays past its wait is asked again.
+                let deadline = Instant::now() + Duration::from_secs(10);
+                let mut behind = ask();
+                while behind != [committed(DAY)] && Instant::now() < deadline {
+                    behind = ask();
+                }
+                assert_eq!(behind, [committed(DAY)]);
+            } else {
+                // The limit does not bind root or a process that holds CAP_SYS_RESOURCE or CAP_SYS_ADMIN.
+                reportln!("{UNBOUND}");
+            }
+            reportln!("{END}");
+            // The process stays until the parent has read: an exit drops what is still queued.
+            let _ = std::io::stdin().read(&mut [0]);
+            return;
+        }
+        // libtest names tests without the crate segment that `module_path!` includes.
+        let module = module_path!()
+            .split_once("::")
+            .map_or(module_path!(), |(_, rest)| rest);
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--exact")
+            .arg(format!(
+                "{module}::{}",
+                stringify!(the_shared_reader_answers_behind_a_moment_in_which_it_did_not_start)
+            ))
+            .arg("--nocapture")
+            .env(CHILD, "1")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let log = std::io::BufReader::new(child.stderr.take().unwrap());
+        let logged: Vec<String> = std::io::BufRead::lines(log)
+            .map_while(Result::ok)
+            .take_while(|line| line != END)
+            .collect();
+        // `wait_with_output` closes the child's standard input first.
+        let child = child.wait_with_output().unwrap();
+        let stdout = String::from_utf8_lossy(&child.stdout);
+        assert!(child.status.success(), "{stdout}\n{logged:#?}");
+        assert!(
+            stdout.contains("1 passed"),
+            "the child must run exactly this test:\n{stdout}"
+        );
+        if logged.iter().any(|line| line == UNBOUND) {
+            eprintln!("{UNBOUND}");
+            return;
+        }
+        let refusals = logged
+            .iter()
+            .filter(|line| line.starts_with("daemon: named file history reader did not start: "));
+        assert_eq!(refusals.count(), 1, "{logged:#?}");
     }
 
     /// A file that does not open for reading keeps its line: it shows its
