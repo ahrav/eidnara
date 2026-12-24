@@ -29,7 +29,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use daemon::release_contract;
-use host_runtime::generation::{GenerationError, GenerationStore, SourceSpec, StageMeta};
+use host_runtime::generation::{
+    GenerationError, GenerationManifest, GenerationStore, SourceSpec, StageMeta,
+};
 use host_runtime::model_execution::aws_helper;
 use host_runtime::{
     Client, ConnectionInfo, InstanceError, LifecycleProbe, LifecycleState,
@@ -1606,7 +1608,7 @@ fn install_search_admission(manifest: &Path, campaign: &Path) -> i32 {
 ///
 /// `validate` does not verify that the generation matches the running binary.
 fn generation_identity_matches(
-    manifest: &host_runtime::generation::GenerationManifest,
+    manifest: &GenerationManifest,
     target: &str,
 ) -> Result<(), (&'static str, &'static str)> {
     if manifest.target != target {
@@ -1666,12 +1668,49 @@ fn generation_launcher(
         .map_err(|_| ("stopped", "native_payload_invalid"))
 }
 
+/// Settles what an earlier start may have left half done and gives back the current generation, where its digest is
+/// `expected`, the one that staging the payload would give, and it is whole.
+///
+/// A start that uses it renames nothing, so it owes the two syncs that a staging would have made: the directory that
+/// names `current`, ahead of the prune, which removes what `current` no longer names, and the directory that names the
+/// generation. `reclaim` holds what the prune has to keep, and is `None` where that is unknown and nothing is removed.
+/// A sync that fails ends the start with its reason. `Ok(None)` asks for a staging: the generation is missing, damaged
+/// or another one.
+fn settle_installed(
+    store: &GenerationStore,
+    reclaim: Option<&BTreeSet<String>>,
+    expected: Option<&str>,
+    transaction: &LifecycleTransactionLock,
+    selector: &mut dyn FnMut(host_runtime::generation::ProfileEvent) -> Result<(), GenerationError>,
+    staging: &mut host_runtime::generation::StageObserver<'_>,
+) -> Result<Option<host_runtime::generation::ValidatedGeneration>, (&'static str, &'static str)> {
+    let current = store
+        .reconcile_current(transaction, selector)
+        .map_err(|e| generation_failure(&e))?;
+    if let Some(protected) = reclaim {
+        store.prune(protected).map_err(|e| generation_failure(&e))?;
+    }
+    let host_runtime::generation::CurrentProfile::Current(digest) = current else {
+        return Ok(None);
+    };
+    if expected != Some(digest.as_str()) {
+        return Ok(None);
+    }
+    store
+        .confirm_staged(&digest, transaction, staging)
+        .map_err(|e| generation_failure(&e))
+}
+
 /// Resolves and validates a staged generation for the current build target.
 ///
 /// `payload_manifest_digest` requires the resolved generation to have been staged from that digest; a mismatch returns `native_payload_invalid`.
 ///
 /// `running_generation` is the digest the incumbent's lifecycle record names when one is
 /// running; staging protects it from the prune because that generation is still executing.
+///
+/// The current generation is used as it stands where it is the one that staging that payload would give and validates in
+/// full, so a start of the release that is installed copies nothing and asks for no free room. A damaged one is staged
+/// anew, unless a daemon runs from it or the pins of the projection cannot be read.
 fn resolve_generation(
     payload_dir: Option<&Path>,
     payload_manifest_digest: Option<&str>,
@@ -1682,32 +1721,35 @@ fn resolve_generation(
     let target = supported_target()?;
     match payload_dir {
         Some(dir) => {
-            // `stage_and_promote` checks capacity and hashes every source while copying, so a payload that does not fit or does not match its manifest fails here.
             let payload = payload_sources(dir, payload_manifest_digest)?;
             let store = GenerationStore::open(None).map_err(|e| generation_failure(&e))?;
+            // `prune` keeps the current generation by itself. Named here, a damaged one could not be replaced.
             let mut protected = BTreeSet::new();
-            if let Ok(host_runtime::generation::CurrentProfile::Current(current)) =
-                store.read_current()
-            {
-                protected.insert(current);
-            }
             if let Some(digest) = running_generation {
                 protected.insert(digest.to_owned());
             }
             let data_home = host_runtime::data_dir_path(None)
                 .map_err(|_| ("stopped", "native_payload_invalid"))?;
             // Unknown projection references forbid reclamation, not validation or launch of a host.
-            if let Ok(pins) =
-                daemon::projection_lifecycle::ProjectionLifecycle::protected_generations(
+            let reclaims =
+                match daemon::projection_lifecycle::ProjectionLifecycle::protected_generations(
                     &data_home,
                     transaction,
-                )
-            {
-                protected.extend(pins);
-                store
-                    .prune(&protected)
-                    .map_err(|e| generation_failure(&e))?;
-            }
+                ) {
+                    Ok(pins) => {
+                        protected.extend(pins);
+                        true
+                    }
+                    Err(_) => {
+                        // One of the unknown references can name the current generation, so a damaged one stays too.
+                        if let Ok(host_runtime::generation::CurrentProfile::Current(digest)) =
+                            store.read_current()
+                        {
+                            protected.insert(digest);
+                        }
+                        false
+                    }
+                };
             let meta = StageMeta {
                 target: target.to_owned(),
                 release_contract_sha256: release_contract::release_contract_sha256().to_owned(),
@@ -1717,6 +1759,25 @@ fn resolve_generation(
                     .unwrap_or("unqualified-dev-manifest")
                     .to_owned(),
             };
+            // An unqualified payload names no hashes and is staged at each start.
+            let expected = GenerationManifest::expected(&meta, &payload.sources)
+                .map(|manifest| manifest.digest());
+            if let Some(installed) = settle_installed(
+                &store,
+                reclaims.then_some(&protected),
+                expected.as_deref(),
+                transaction,
+                &mut |_| Ok(()),
+                &mut |_| Ok(()),
+            )? {
+                let launcher = generation_launcher(&installed)?;
+                return Ok(ResolvedGeneration {
+                    digest: installed.digest,
+                    launcher,
+                });
+            }
+            // Staging checks the capacity and hashes each source as it copies it, so a payload that does not fit or does not
+            // match its manifest fails here.
             let digest = store
                 .stage_and_promote(&payload.sources, &meta, &protected)
                 .map_err(|e| generation_failure(&e))?;
@@ -1793,7 +1854,7 @@ fn running_generation_matches(
 ///
 /// Each launch validates the generation it selects. When the launcher's validation finds a staged file that
 /// differs from its entry, the launch fails with `native_payload_invalid`. Staging the payload again replaces a
-/// damaged tree only when no profile, pin, retained composition or running daemon protects it
+/// damaged tree only when no owner profile, pin, retained composition or running daemon protects it
 /// (`GenerationStore::stage_and_promote`), and a launch of another payload validates that payload's generation.
 fn generation_staged_from(
     store: &GenerationStore,
@@ -2885,6 +2946,134 @@ mod tests {
                 "schema {schema}"
             );
         }
+    }
+
+    /// A start that uses the installed payload settles the selector ahead of the prune that acts on it, and the generation
+    /// ahead of its use, with or without a prune. Where one of these syncs fails the start ends with the reason, and
+    /// nothing behind it is done. A generation of another digest is not used, and neither is a damaged one.
+    #[test]
+    fn a_start_settles_the_selector_and_the_generation_ahead_of_its_use() {
+        use host_runtime::generation::GENERATIONS_DIR_NAME;
+        use rustix::io::Errno;
+        use std::cell::RefCell;
+        let Some(target) = build_target() else {
+            return;
+        };
+        let root = tempfile::tempdir().expect("root");
+        let root_path = root.path().canonicalize().expect("canonical root");
+        let store = GenerationStore::open(Some(&root_path)).expect("store");
+        let stage = |bytes: &[u8]| {
+            let source = root_path.join("notices.txt");
+            std::fs::write(&source, bytes).expect("source");
+            let digest = store
+                .stage_and_promote(
+                    &[SourceSpec {
+                        rel_path: "payload/notices.txt".to_owned(),
+                        source,
+                        executable: false,
+                        expected_size: None,
+                        expected_sha256: None,
+                    }],
+                    &StageMeta {
+                        target: target.to_owned(),
+                        release_contract_sha256: release_contract::release_contract_sha256()
+                            .to_owned(),
+                        inputs_lock_sha256: "b".repeat(64),
+                        source_payload_manifest_sha256: "c".repeat(64),
+                    },
+                    &BTreeSet::new(),
+                )
+                .expect("stage");
+            (
+                store.root().join(GENERATIONS_DIR_NAME).join(&digest),
+                digest,
+            )
+        };
+        let (former, former_digest) = stage(b"former");
+        let (installed, digest) = stage(b"notices");
+        let transaction =
+            LifecycleTransactionLock::acquire_exclusive(Some(&root_path)).expect("transaction");
+        let settle =
+            |reclaim: Option<&BTreeSet<String>>, expected: &str, fails: Option<(&str, Errno)>| {
+                // Each step with whether the generation that `current` no longer names is still there.
+                let steps = RefCell::new(Vec::new());
+                let step = |event: String| {
+                    let failure = fails.filter(|(at, _)| *at == event);
+                    steps.borrow_mut().push((event, former.exists()));
+                    failure.map_or(Ok(()), |(_, errno)| Err(errno))
+                };
+                let found = settle_installed(
+                    &store,
+                    reclaim,
+                    Some(expected),
+                    &transaction,
+                    &mut |event| {
+                        step(format!("{event:?}")).map_err(|_| GenerationError::InsufficientStorage)
+                    },
+                    &mut |event| step(format!("{event:?}")),
+                );
+                (
+                    found.map(|generation| generation.map(|generation| generation.digest)),
+                    steps.into_inner(),
+                )
+            };
+        let selector = |former: bool| {
+            ["BeforeDirectorySync", "AfterDirectorySync"].map(|step| (step.to_owned(), former))
+        };
+        let generation = |former: bool| {
+            ["BeforeGenerationsSync", "AfterGenerationsSync"].map(|step| (step.to_owned(), former))
+        };
+        let nothing = BTreeSet::new();
+
+        assert_eq!(
+            settle(None, &digest, None),
+            (
+                Ok(Some(digest.clone())),
+                [selector(true), generation(true)].concat()
+            )
+        );
+        for (count, at) in ["BeforeDirectorySync", "AfterDirectorySync"]
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(
+                settle(Some(&nothing), &digest, Some((at, Errno::NOSPC))),
+                (
+                    Err(("stopped", "insufficient_storage")),
+                    selector(true)[..=count].to_vec()
+                ),
+                "{at}"
+            );
+            assert!(former.exists(), "nothing is pruned behind {at}");
+        }
+        for (errno, reason) in [
+            (Errno::IO, "native_payload_invalid"),
+            (Errno::NOSPC, "insufficient_storage"),
+        ] {
+            assert_eq!(
+                settle(None, &digest, Some(("BeforeGenerationsSync", errno))),
+                (
+                    Err(("stopped", reason)),
+                    [&selector(true)[..], &generation(true)[..1]].concat()
+                )
+            );
+        }
+        assert_eq!(
+            settle(Some(&nothing), &digest, None),
+            (
+                Ok(Some(digest.clone())),
+                [selector(true), generation(false)].concat()
+            )
+        );
+        assert_eq!(
+            settle(None, &former_digest, None),
+            (Ok(None), selector(false).to_vec())
+        );
+        std::fs::write(installed.join("payload/notices.txt"), b"NOTICES").expect("damage");
+        assert_eq!(
+            settle(None, &digest, None),
+            (Ok(None), selector(false).to_vec())
+        );
     }
 
     #[test]
