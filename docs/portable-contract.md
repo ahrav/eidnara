@@ -849,9 +849,9 @@ Release 1 pins one build of this product. That build's gateway serves:
   and its text fields as stored are each within their bound, whatever its key, whether or not it has expired and
   whether or not its answered text holds a term; any other record it reads is passed over, counts for nothing and
   stops nothing. For a memory whose stored rationale is a JSON object whose member `source` is the string
-  `memory_capture`, the form of the record that the product's capture writes, the text this scan tests is the summary
-  and that object as stored, which can hold words the answered rationale does not; such a memory is read and counted
-  where only those words hold a term, and it is no result.
+  `memory_capture`, the form of the record that the product's capture writes, the texts this scan tests are the
+  summary, the answered rationale and that object as stored, which can hold words the answered rationale does not;
+  such a memory is read and counted where only those words hold a term, and it is no result.
   It reads no further page once it holds `limit` records that each match every term of the query and the
   position its last page answers to read on from is of an older commit than each of them; where its scan bound stops
   it inside a page, the record it compares is the one it stopped at. No record it has not ranked

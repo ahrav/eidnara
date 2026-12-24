@@ -1,5 +1,5 @@
 //! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, which asks for the
-//! memory rows whose stored text holds a term of the query and stops once the
+//! memory rows whose stored or answered text holds a term of the query and stops once the
 //! rows it holds are settled, the expiry rule, the reference ranking, the cut at the limit, a chain lookup that maps
 //! each result to its key and its label, with further lookups for the ids one left `unresolved` behind its first id,
 //! at most one lookup for each result in all, and a read of the results' heads at the tip that leaves out a record
@@ -23,8 +23,8 @@ use crate::route::{CallFailed, Daemon, Matching, NextPage, Rows};
 use crate::{AVAILABLE, MEMORY_DOMAIN, MEMORY_SOURCE};
 
 /// The scan bound a gateway has unless it is given another: a scan counts at most this many rows of the binding's
-/// memory whose stored text holds a term of its query, and stops at the next one, with `scan_bound` unless the rows
-/// it holds are settled against that row.
+/// memory whose stored or answered text holds a term of its query, and stops at the next one, with `scan_bound`
+/// unless the rows it holds are settled against that row.
 pub const DEFAULT_SCAN_BOUND: usize = 131_072;
 
 /// The most rows one page of the daemon's read holds.
@@ -143,14 +143,16 @@ impl Payload {
 
 /// What was said, for a `stored` rationale that is the record the product's capture keeps of a memory: a JSON object
 /// whose member `source` is the string `memory_capture`. It is the record's `lead` and `quote`, each where it decodes
-/// as a string, joined by the mark the daemon delivers the two with (its `SPAN_BREAK`), and the empty string where
-/// neither does. `None` for every other rationale.
+/// as a string, joined by ` […] `, the mark the daemon delivers the two with (its `SPAN_BREAK`), and the empty string
+/// where neither does. `None` for every other rationale.
 ///
 /// The record alone decides, not the row's lineage or source kind: the daemon's matching page is handed a decision's
-/// payload alone, so it could share a rule that reads nothing else with no change to what Read answers. Each of the
+/// payload alone and tests this text beside the stored one (`Matching::holds` in the daemon's
+/// `kernel_routes/read.rs`), so one rule that reads nothing else serves the page and Read. Section 7.13 of
+/// `docs/host-wire-protocol.md` states the rule for that page and changes with it. Each of the
 /// three members is decoded from its own JSON text and the others are not, so no other member's value decides
 /// whether the record is one.
-fn said(stored: &str) -> Option<String> {
+pub fn said(stored: &str) -> Option<String> {
     let record: BTreeMap<String, &RawValue> = serde_json::from_str(stored).ok()?;
     let text = |member: &str| serde_json::from_str::<String>(record.get(member)?.get()).ok();
     if text("source")? != "memory_capture" {
@@ -429,7 +431,8 @@ impl<'a> Budget<'a> {
 }
 
 /// Searches the workspace's memory on `route` for `request`, and answers the results and the memory source's
-/// coverage. The scan asks each page for the memory rows whose stored text holds a term of the query, and reads on
+/// coverage. The scan asks each page for the memory rows whose stored or answered text holds a term of the query, and
+/// reads on
 /// from the position
 /// a truncated page answers, also behind a page with no row. It stops at the first page that is not truncated, at the
 /// first row of the binding's memory past `scan_bound` such rows it was served, or behind the first page that answers a

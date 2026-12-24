@@ -28,15 +28,17 @@ async fn answer(gateway: &Gateway, handle: &str, key: &str) -> Value {
     decoded(&read(gateway, &read_request(handle, key, 1)).await)
 }
 
-/// The session and the model of the capture, and what the three messages say: a list item under its line, a sentence
-/// of the user's and an assistant's report.
+/// The session and the model of the capture, and what the four messages say: a list item under its line, a sentence
+/// of the user's, an assistant's report, and a list item under a lead of two lines, of which the second begins with
+/// a capital sigma and a digit.
 const SESSION: &str = "violetquay-7";
 const MODEL: &str = "glasshouse/teallantern";
 const LISTED: &str = "Please fix the retry test. House rules:\n- never push straight to main";
 const STATED: &str = "Rotate the signing key every ninety days.";
 const REPORTED: &str = "The gateway listens on port 4321.";
+const LEDGER: &str = "Ledger rules:\n\u{3a3}5 sums the ledger.\n- never post a ledger twice";
 
-/// Has the daemon capture the three messages at `ws-alpha`'s root, as Pi's plugin offers them, with [`extracted`] in
+/// Has the daemon capture the four messages at `ws-alpha`'s root, as Pi's plugin offers them, with [`extracted`] in
 /// the model's place. Only a statement reading names a lead, so the user tier turns it on.
 async fn capture(daemon: &Daemon) {
     let tier = daemon.scratch.path().join("config-home/eidnara");
@@ -56,6 +58,7 @@ async fn capture(daemon: &Daemon) {
         {"id": "amberfinch-1", "role": "user", "text": STATED},
         {"id": "amberfinch-2", "role": "user", "text": LISTED},
         {"id": "cobaltreed-3", "role": "assistant", "text": REPORTED},
+        {"id": "amberfinch-4", "role": "user", "text": LEDGER},
     ]);
     let taken = call("memory.capture", json!({"messages": messages})).await;
     assert_eq!(taken["state"], "accepted", "{taken}");
@@ -80,15 +83,21 @@ async fn capture(daemon: &Daemon) {
 /// The scripted model's answer to `prompt`: a reading of one message's statements, or an extraction from several.
 fn extracted(prompt: &Value) -> Value {
     if let Some(message) = prompt.get("message") {
-        let rule = json!({
-            "quote": "never push straight to main",
-            "lead": "House rules:",
-            "holds": "lasting",
-            "speaker": "user",
-            "category": "PROJECT_RULES",
-        });
-        let named = Vec::from_iter((message == LISTED).then_some(rule));
-        return json!({"statements": named});
+        let rule = |lead: &str, quote: &str| {
+            json!({
+                "quote": quote, "lead": lead, "holds": "lasting", "speaker": "user",
+                "category": "PROJECT_RULES",
+            })
+        };
+        let named = if message == LISTED {
+            Some(rule("House rules:", "never push straight to main"))
+        } else if message == LEDGER {
+            let lead = "Ledger rules:\n\u{3a3}5 sums the ledger.";
+            Some(rule(lead, "never post a ledger twice"))
+        } else {
+            None
+        };
+        return json!({"statements": Vec::from_iter(named)});
     }
     let decisions: Vec<Value> = prompt["messages"]
         .as_array()
@@ -118,6 +127,11 @@ fn extracted(prompt: &Value) -> Value {
 /// a gateway that answers the record whole, one that matches the record and one that matches the summary alone. Under
 /// a scan bound of one row a word of the record alone stops the Find at its bound with no result, since the row it is
 /// served for is counted.
+///
+/// The last statement is found by a term that its stored text does not hold. Its lead stands in the record alone, with
+/// the line feed as an escape, and behind the escape's letter the sigma lowers as a final one, where the query and the
+/// answered lead lower it as a medial one. It rejects a daemon whose matching page tests the stored text alone, on
+/// which that Find answered `complete` with no result.
 #[tokio::test]
 async fn a_captured_statement_reads_as_its_quotation_and_no_word_of_its_record_finds_it() {
     let daemon = Daemon::start().await;
@@ -129,7 +143,7 @@ async fn a_captured_statement_reads_as_its_quotation_and_no_word_of_its_record_f
         .iter()
         .filter(|row| row["object"]["source_id"] == "memory_capture")
         .collect();
-    assert_eq!(rows.len(), 3, "{stored}");
+    assert_eq!(rows.len(), 4, "{stored}");
     let planted = ["violetquay", "amberfinch", "cobaltreed", "teallantern"];
     let members = [
         "source", "session", "message", "model", "quote", "lead", "speaker", "lifetime", "anchor",
@@ -156,6 +170,12 @@ async fn a_captured_statement_reads_as_its_quotation_and_no_word_of_its_record_f
             "Assistant reported: The gateway listens on port 4321.",
             "The gateway listens on port 4321.",
         ),
+        (
+            "\u{3a3}5",
+            "PROJECT_RULES",
+            "User stated: never post a ledger twice",
+            "Ledger rules:\n\u{3a3}5 sums the ledger. [\u{2026}] never post a ledger twice",
+        ),
     ];
     for (word, category, summary, rationale) in expected {
         let row = rows
@@ -172,6 +192,14 @@ async fn a_captured_statement_reads_as_its_quotation_and_no_word_of_its_record_f
         }
         assert_eq!(found(&gateway, &handle, word).await, [key], "{word:?}");
     }
+    let escaped = rows.iter().any(|row| {
+        let record = row["decision"]["payload"]["rationale"].as_str().unwrap();
+        record.contains("\\n\u{3a3}5") && !record.to_lowercase().contains("\u{3c3}5")
+    });
+    assert!(
+        escaped,
+        "no record stores the sigma behind an escape: {stored}"
+    );
     for word in planted.iter().chain(&members).chain(&words) {
         let held = rows.iter().any(|row| {
             row["decision"]["payload"]["rationale"]
@@ -216,8 +244,12 @@ async fn put(daemon: &Daemon, kind: &str, lineage: &str, summary: &str, rational
 /// `memory_capture` there is found by a word of it and read back byte for byte, whatever its lineage; one that is such
 /// an object is read as its quotation on another lineage and of another source kind too, and counts for the terms of
 /// its quotation alone, so a word of its record does not lift it over a memory of more terms. It rejects a gateway
-/// that goes by the lineage or by the word `memory_capture`, one that reads a JSON list as a record or an object as
-/// the string (the form `serde_json` keeps a raw value in) and one that drops or reshapes a rationale of its own.
+/// that goes by the lineage or by the word `memory_capture`, one that takes a source which begins with that word or
+/// spells it in another case, one that reads a JSON list as a record, an object as the string (the form `serde_json`
+/// keeps a raw value in) or a record with other text behind it as the record, and one that drops or reshapes a
+/// rationale of its own, the white space at its ends included. The record's row is served for a word of its record
+/// beside a word made of the summary's last letters and the quotation's first, and is no result: Find counts across
+/// a line feed for a record as for every other row.
 #[tokio::test]
 async fn a_rationale_that_is_no_record_of_capture_is_found_and_read_as_stored() {
     let daemon = Daemon::start().await;
@@ -252,6 +284,26 @@ async fn a_rationale_that_is_no_record_of_capture_is_found_and_read_as_stored() 
             "harbor",
             r#"{"source": {"$serde_json::private::RawValue": "\"memory_capture\""}, "via": "the harbor", "quote": "Leave at dawn."}"#,
         ),
+        (
+            "memory_capture",
+            "pallets",
+            r#"{"source": "memory_capture_review", "quote": "Stack the pallets."}"#,
+        ),
+        (
+            "memory_capture",
+            "crane",
+            r#"{"source": "Memory_Capture", "quote": "Park the crane."}"#,
+        ),
+        (
+            "memory_capture",
+            "sluice",
+            r#"{"source": "memory_capture", "quote": "Close the sluice."} and a note behind it"#,
+        ),
+        (
+            "eidnara_memory",
+            "night",
+            "  The night shift asks for it.\n",
+        ),
     ];
     let mut written = Vec::new();
     for (lineage, _, rationale) in as_stored {
@@ -268,6 +320,8 @@ async fn a_rationale_that_is_no_record_of_capture_is_found_and_read_as_stored() 
     }
     assert_eq!(found(&gateway, &handle, "kiln").await, [named.as_str()]);
     assert_eq!(found(&gateway, &handle, "duskmarten").await, [""; 0]);
+    let spanning = found(&gateway, &handle, "reasonkeep duskmarten").await;
+    assert_eq!(spanning, [""; 0]);
     let ranked = found(&gateway, &handle, "gantry ships kiln duskmarten").await;
     assert_eq!(ranked, [written[1].as_str(), named.as_str()]);
     let answer = answer(&gateway, &handle, &named).await;
@@ -280,12 +334,20 @@ async fn a_rationale_that_is_no_record_of_capture_is_found_and_read_as_stored() 
 /// other memories, evidence and commits; one whose `quote` is a number; one with a number past a float's range and a
 /// list of 200 levels in members the rule does not read, and an object as its lead; a lead beside a quotation that is
 /// no string; a lead alone;
-/// and one whose texts JSON escapes. Each reads as the strings among its lead and quotation or as the empty string,
+/// one whose texts JSON escapes; one with white space ahead of the object and at the ends of its lead and its
+/// quotation; one whose lead is the empty string; one whose quotation has the 2,048 bytes of a capture's longest
+/// memory; and one that spells a letter of its member `source` and of that member's value as a JSON escape. Each
+/// reads as the strings among its lead and quotation or as the empty string,
 /// no planted word finds a row or stands in an answer, and a word of the summary, of the lead or of the quotation
-/// finds its row, counted once where it stands in both texts and across the two where they hold different words.
+/// finds its row, counted once where it stands in both texts and across the two where they hold different words. A
+/// string is answered byte for byte and whole, and the mark stands ahead of the quotation also where the lead is
+/// the empty string. A word of a quotation whose record spells one of its letters as a JSON escape finds its row,
+/// though the stored text does not hold the word: it rejects a daemon whose matching page tests the stored text
+/// alone, or a record's lead and not its quotation.
 #[tokio::test]
 async fn records_of_earlier_captures_read_as_their_quotation_or_as_nothing() {
     let daemon = Daemon::start().await;
+    let longest = "Seal the crates ".repeat(128);
     let records = [
         (
             "Staging uses port 5151.",
@@ -350,6 +412,30 @@ async fn records_of_earlier_captures_read_as_their_quotation_or_as_nothing() {
             .to_string(),
             "Shipping rules:\nKeep them. [\u{2026}] Never ship \"hotfix\" builds from C:\\temp.",
         ),
+        (
+            "A fifth note.",
+            concat!(
+                "\n  ",
+                r#"{"source": "memory_capture", "lead": "  Yard rules:\t", "quote": " Stack the p\u0061llets.\n"}"#
+            )
+            .to_owned(),
+            "  Yard rules:\t [\u{2026}]  Stack the pallets.\n",
+        ),
+        (
+            "A sixth note.",
+            json!({"source": "memory_capture", "lead": "", "quote": "Lock the shed."}).to_string(),
+            " [\u{2026}] Lock the shed.",
+        ),
+        (
+            "A seventh note.",
+            json!({"source": "memory_capture", "quote": longest}).to_string(),
+            longest.as_str(),
+        ),
+        (
+            "An eighth note.",
+            r#"{"sou\u0072ce": "m\u0065mory_capture", "quote": "Wind the clock."}"#.to_owned(),
+            "Wind the clock.",
+        ),
     ];
     let planted = "ambersloe birchtern dunewren elmgrouse fernstoat heathmole iriscrake junipershrew \
                    mem_kelpotter mem_larchpipit mem_mosslinnet 918273 mem_oaksiskin mem_pinedunlin 564738 \
@@ -373,7 +459,11 @@ async fn records_of_earlier_captures_read_as_their_quotation_or_as_nothing() {
         records[7].1.contains("nKeep"),
         "the stored record escapes the line feed"
     );
-    let finds: [(&str, &[usize]); 11] = [
+    assert!(
+        !records[8].1.contains("pallets"),
+        "the stored record spells a letter of the word as an escape"
+    );
+    let finds: [(&str, &[usize]); 12] = [
         ("point", &[0]),
         ("uses", &[0]),
         ("deploy", &[1]),
@@ -383,6 +473,7 @@ async fn records_of_earlier_captures_read_as_their_quotation_or_as_nothing() {
         ("hotfix", &[7]),
         ("temp", &[7]),
         ("nkeep", &[]),
+        ("pallets", &[8]),
         ("uses point deploy", &[0, 1]),
         ("staging port build deploy", &[1, 0, 7, 3]),
     ];
