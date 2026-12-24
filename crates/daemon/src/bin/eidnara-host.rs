@@ -3580,12 +3580,23 @@ mod tests {
             "search recover --authorization zebrine --authorization: --authorization requires a value",
             "search recover --authorization zebrine --authorization zebrine: duplicate --authorization",
             "search abandon --operator zebrine: search requires --reason",
+            // The words no line above holds; then a word of the usage that is no option, as the first word and as
+            // an argument at each of the three refusals of one.
+            "start --payload-dir: --payload-dir requires a value",
+            "start --payload-manifest-digest zebrine: --payload-manifest-digest requires lowercase SHA-256",
+            "gateway --scan-bound zebrine: --scan-bound requires a positive number of rows",
+            "install-search-admission zebrine: install-search-admission takes a manifest and a campaign path",
+            "recover: unknown command",
+            "status serve: unexpected argument",
+            "search recover status: unknown search argument",
+            "search abandon gateway: unknown search argument",
         ] {
             let (line, reason) = row.split_once(": ").expect("a line and its reason");
             let line = line.replace("DIGEST", &digest);
             let line: Vec<&str> = line.split(' ').collect();
             assert_eq!(refused(&line).as_deref(), Some(reason), "{row}");
         }
+        assert_eq!(refused(&[]).as_deref(), Some("missing command"));
         for option in OPTIONS {
             let named = format!("unexpected argument: {option}");
             assert_eq!(refused(&["status", option]), Some(named));
@@ -3594,8 +3605,12 @@ mod tests {
                 format!("{option} zebrine"),
                 format!("{option}zebrine"),
                 format!("zebrine {option}"),
+                format!("{option} "),
+                format!(" {option}"),
                 option.to_uppercase(),
                 option[..option.len() - 1].to_owned(),
+                // No option either, and it holds no marked word: a number.
+                "1".to_owned(),
             ] {
                 for (ahead, reason) in [
                     ("", "unknown command"),
