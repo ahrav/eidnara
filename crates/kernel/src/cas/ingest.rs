@@ -606,7 +606,7 @@ impl KernelStore {
         let mut refusal = None;
         let commit_result = commit_with_writer(
             &mut writer,
-            self.lease_epoch(),
+            self,
             prepared.request.intent.clone(),
             |envelope| {
                 entered = true;
@@ -714,7 +714,7 @@ impl KernelStore {
             };
             return commit_with_writer(
                 &mut writer,
-                self.lease_epoch(),
+                self,
                 intent,
                 |envelope| operation(envelope, &[]),
                 || Ok(()),
@@ -889,7 +889,7 @@ impl KernelStore {
                 .collect();
             commit_with_writer(
                 &mut writer,
-                self.lease_epoch(),
+                self,
                 intent,
                 |envelope| {
                     for (prepared, reservation_id) in prepared.iter().zip(&reservations) {
@@ -1044,7 +1044,7 @@ impl KernelStore {
         );
         let receipt = commit_with_writer(
             writer,
-            self.lease_epoch(),
+            self,
             intent,
             |envelope| {
                 let merged = load_merged_classification(

@@ -78,7 +78,7 @@ There are only two `state: LifecycleState::Wedged` constructions in the file
   what lies beneath the root, and for `NamespaceDrift`, whose text reaches
   standard error from the two checks that pass it to `instance_failure`
   (`eidnara-host.rs:851-855`) and from neither check of the start phase
-  (`eidnara-host.rs:1290`, `eidnara-host.rs:1377`). A classifier wedge writes
+  (`eidnara-host.rs:1296`, `eidnara-host.rs:1383`). A classifier wedge writes
   nothing there, and its twelve reasons still reach no output.
   `a_refused_data_root_is_named_on_stderr_beside_its_closed_words`
   (`crates/daemon/tests/lifecycle_cli.rs`) runs `status` on a root that is a
@@ -148,7 +148,8 @@ classifier wedge.
 
 - Sources examined: `cmd_probe` and `probed` `eidnara-host.rs:1140-1158`;
   `instance_failure` `eidnara-host.rs:865-885`;
-  `remediation_for` `:155-195`; `crates/host-runtime/Cargo.toml` dependency list.
+  `remediation_for` `eidnara-host.rs:155-195`; the dependency list of
+  `crates/host-runtime/Cargo.toml`.
 - Findings: confirmed for two arms - `Insecure` and `NamespaceDrift` at
   `eidnara-host.rs:878-880` both emit `("wedged", "wedged")`, identical to a
   collapsed classifier wedge. `Io` is distinguishable as `"internal_error"` at

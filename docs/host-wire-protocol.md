@@ -611,7 +611,7 @@ breaking change on both sides, never an additive one.
 The `context` component MAY also carry a sanitized `metrics.kernel` object
 describing the kernel store. Unlike `epochs`, the kernel block is sanitized
 field by field: the block survives when `kernel_state` is valid, and every
-other field is kept or dropped on its own. A missing `kernel` object means the
+other field is kept or dropped on its own, a cause with its flag. A missing `kernel` object means the
 kernel is unknown, not healthy.
 
 | field | type | rule |
@@ -630,16 +630,16 @@ kernel is unknown, not healthy.
 | `artifact_warn` | boolean | |
 | `artifact_ingestion_fail_closed` | boolean | `true` from the first kernel sample after the kernel's artifact store latches (served from the host's next health poll behind that sample) until the store is opened again, which today is a restart of the daemon: each new artifact ingest is refused until then (a batch whose receipt is stored still replays), so a memory whose publication needs a new ingest is published to no claim source, the memories queued behind it wait, and the fused search ranks without them. `false` where a sample found no latch. A block that is `unavailable` because the store's sample failed or went stale carries `true` where the open store's latch is proven, by a read of the store at the failed sample or by the stale sample's own value, and no member otherwise; a block of a store that is opening, closed or failed to open carries none. Absent means unknown, never `false`: a daemon of an earlier version never carries the member, and `eidnara-host status` and managed clients raise no latch reason where it is absent. The store latches on a storage failure that its own mapping meets, other than a full device, an exhausted quota, or an open or create that the system refused for lack of a descriptor (the same refusal from any other call latches); and also on a failed object removal, by the garbage collector or by the cleanup of a failed reference, other than on a full device, an exhausted quota, or an open that the system refused for lack of a descriptor; or on a usage count that disagrees with a walk or falls below an object it unlinks. The latch leaves `kernel_state` `ready` and the member does not itself degrade `health` (the claim consumer's lag behind the latch trips `lag_threshold_tripped`, which does); managed clients read the kernel's readiness as `unavailable` with `kernel_ingestion_fail_closed` in a `ready` block, and with `kernel_unavailable`, which precedes it, in an `unavailable` one, while `eidnara-host status` reports the latch in both |
 | `lag_threshold_tripped` | boolean | |
+| `commit_refused_for_storage` | boolean | `true` from an intent commit that the kernel store refused for storage (a statement of the commit met a full device or an input or output error) until the next intent commit that lands; `false` where no such refusal stands. An idle store keeps `true` once space is freed, until a commit lands, and a restart of the daemon clears it. A replayed receipt, a commit refused for another reason and the store's other writes leave it as it is. So do two refusals for storage: one that first arrives at a statement whose error the store does not classify, as at some of artifact ingest's and deletion's, and one that an artifact ingest or a purge meets before its intent commit starts, while it stages bytes, writes its reservation or appends its purge record. `true` is no proof that nothing of the commit is stored: the commit may repeat one that landed before, and where the volume keeps failing a restart can bring the refused commit back. The daemon reads the store at each health answer, over its last sample, so the member reaches `host.status` with the host's next health poll, in both directions. A block without a sample's facts (the store's sample failed, went stale or has yet to land) carries `true` where a refusal stands in the open store and no member otherwise; a block of a store that is closed or failed to open carries none. Absent means unknown, never `false`: a daemon of an earlier version never carries the member, and `eidnara-host status` and managed clients raise no reason where it is absent. It neither changes `kernel_state` nor degrades `health`: managed clients read a `ready` block as `ready` with `kernel_commit_refused_for_storage`, the first of the kernel's warnings, and `eidnara-host status` adds the check `readiness.kernel` with status `warn`, that reason and the remedy `inspect_storage` to a result that stays healthy, whatever the block's `kernel_state`; in a block that is not `ready`, managed clients report the state's own reason alone. Where `artifact_ingestion_fail_closed` is `true` too, `eidnara-host status`, and managed clients in a `ready` block, report that member alone |
+| `commit_refusal_cause` | `"no_space" \| "io_error"` | the engine's word for the last of these refusals: `no_space` where a write found the device full, `io_error` where the engine met an input or output error. An exhausted quota reads `io_error`, and so can a full device that the engine meets at a sync of its log or while it extends the log's index. Present only beside `commit_refused_for_storage` `true`; any other value drops the field |
 
-Every integer field MUST be no greater than 2^53 so it stays exact in an IEEE
-754 double; a larger, negative, or non-integer value drops that field. `null`
-is a declared value only on the three fields marked nullable; on any other
-field it is a type error and the field is dropped. A dropped field is absent,
-never `null`, so a consumer that tests a field numerically never reads `null`
-in its place. Unknown fields are dropped. Fields are additive: a consumer MUST
-tolerate a missing optional field and MUST NOT fail on a new one. While
-`kernel_state` is `starting` the host treats activation as still in progress
-and polls health on the bounded 50 ms cadence described above.
+Every integer field MUST be no greater than 2^53 so it stays exact in an IEEE 754 double; a larger,
+negative, or non-integer value drops that field. `null` is a declared value only on the three fields
+marked nullable; on any other field it is a type error and the field is dropped. A dropped field is
+absent, never `null`, so a consumer that tests a field numerically never reads `null` in its place.
+Unknown fields are dropped. Fields are additive: a consumer MUST tolerate a missing optional field and
+MUST NOT fail on a new one. While `kernel_state` is `starting` the host treats activation as still in
+progress and polls health on the bounded 50 ms cadence described above.
 
 The `context` component MAY also carry a sanitized `metrics.memory_reviewer` object
 describing MemoryReviewer review work in the Memory Store, produced by its own
@@ -4014,7 +4014,7 @@ Consumer liveness uses pure-header `Ping`/`Pong`, not a channel-0 JSON health op
 
 Managed Rust and TypeScript readers own Ping/Pong independently of application waits and stream consumption. A Ping during a unary or streaming request MUST produce Pong without settling, cancelling, or delaying the application request. Stream queue saturation MUST NOT block this liveness path.
 
-Handler health is host-internal. Host invokes `Handler::health` on a dedicated control task, never as an ordinary routed request and never while holding handler/store locks. Current handler health is atomics-only and returns `ok`, `degraded`, or `failing` plus optional detail and metrics. Waiting for a predecessor's storage lease reports `degraded` without making transport unready.
+Handler health is host-internal. Host invokes `Handler::health` on a dedicated control task, never as an ordinary routed request and never while holding handler/store locks. Current handler health reads memory alone, some of it under mutexes, runs no store query, and returns `ok`, `degraded`, or `failing` plus optional detail and metrics. Waiting for a predecessor's storage lease reports `degraded` without making transport unready.
 
 Host bounds the handler callbacks `initialize`, `bind`, `route_gone`, and `health`, and the `shutdown` of an incarnation that recorded `running`, by `lifecycle_callback_deadline` (default 30 s); expiry is host-fatal for that incarnation. The `shutdown` of an incarnation that stops before that point (a failed or abandoned `initialize`, a shutdown request before publication, or a failed setup-socket bind or registration, publication, or `running` record write) runs without this deadline, and the instance lock stays held until it returns. `activate` also runs without this deadline: a pending activation keeps running until it returns or shutdown abandons it. The wait charges the deadline in steps of at most 1 s:
 
@@ -4259,7 +4259,7 @@ Fixtures MUST use committed literal bytes and an independent decoder/oracle; imp
 | LocalEmbeddings and wake-plane callers | managed calls, typed send outcomes, truthful catalog, and absent `wake.create` fail-open behavior | direct TypeScript caller tests |
 | `HistorySummarizerProducer` | `host_runtime::Client`, mandatory ring attachment, full route handles, streaming, Ping/Pong, same-incarnation exact-byte replay fence, and both-route cleanup | module history_summarizer and managed-client tests |
 | session resolver | local typed `session_unresolved` absence with zero resolver route attempts when no session is proven | module resolver tests |
-| `Handler` | direct `PrimaryComponent`, initialize once, bind before response, full-handle route-gone, atomics-only health, and tracked shutdown | module adapter tests |
+| `Handler` | direct `PrimaryComponent`, initialize once, bind before response, full-handle route-gone, health from memory alone, and tracked shutdown | module adapter tests |
 | direct-host fixtures | owner-only bounded Unix controls and host-owned clients; no provider process or sibling workspace | focused fixture tests |
 
 ## 16. Direct-boundary traceability
