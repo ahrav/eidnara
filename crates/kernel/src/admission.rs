@@ -5541,19 +5541,21 @@ struct ScopeLists {
 
 /// Where the requests of one route keep the lists of scopes they read by, so that, where the lists fit, they pass
 /// over the store's scope terms once and again only behind a new scope. It starts empty, holds scope ids in memory
-/// alone, at most `MOST_KEPT_SCOPES` and `MOST_KEPT_LIST_BYTES` in each of its two lists, and is gone with its
-/// owner.
+/// alone, at most 512 of them (`MOST_KEPT_SCOPES`) and 64 KiB (`MOST_KEPT_LIST_BYTES`) in each of its two lists,
+/// and is gone with its owner.
 #[derive(Debug, Default)]
 pub struct ScopeListSlot(Mutex<Option<Arc<ScopeLists>>>);
 
 impl ScopeListSlot {
-    /// Bytes one slot may retain: its two lists, and beside them what they are listed for.
+    /// Bytes one slot may retain: its two lists, and beside them what they are listed for, with a term value of the
+    /// 64 bytes of a project's digest, the one a route's requests name.
     pub const RETAINED_BYTES_BOUND: u64 = 2 * MOST_KEPT_LIST_BYTES as u64 + 512;
 
     /// The lists for `term` in the snapshot `tx` reads, of the history `incarnation`: the ones held where they are
-    /// of that history, newest scope and term, else listed anew, and held unless the slot holds a newer scope's. `None`, with the slot as it was, where
-    /// [`kept_scopes`] answers none or a list past [`MOST_KEPT_LIST_BYTES`]; a listing that fails or that the
-    /// reader's budget stops leaves the slot as it was too.
+    /// of that history, newest scope and term, else listed anew, and held unless the slot holds a newer scope's.
+    /// `None` where [`kept_scopes`] answers none or a list past [`MOST_KEPT_LIST_BYTES`]. Such a listing, and one
+    /// that fails or that the reader's budget stops, leaves the slot with a newer scope's lists or empty, since no
+    /// later snapshot is of an older newest scope.
     fn at(
         &self,
         tx: &Transaction<'_>,
@@ -5565,13 +5567,18 @@ impl ScopeListSlot {
         let newest_scope = tx
             .query_row_cached(NEWEST_SCOPE_SQL, [], |row| row.get(0))
             .map_err(map_sqlite)?;
-        let held = slot().clone().filter(|held| {
+        // A request whose snapshot is older than the one the slot's lists are of leaves those in place.
+        let newer =
+            |held: &ScopeLists| held.incarnation == incarnation && held.newest_scope > newest_scope;
+        let mut held = slot();
+        if let Some(lists) = held.as_ref().filter(|held| {
             (held.incarnation, held.newest_scope) == (incarnation, newest_scope)
                 && (held.dimension, held.value.as_str()) == (term.dimension, term.value)
-        });
-        if held.is_some() {
-            return Ok(held);
+        }) {
+            return Ok(Some(Arc::clone(lists)));
         }
+        held.take_if(|held| !newer(held));
+        drop(held);
         let kept = kept_scopes(tx, term)?.filter(|kept| kept.0.len() <= MOST_KEPT_LIST_BYTES);
         let Some(kept) = kept else {
             return Ok(None);
@@ -5587,13 +5594,9 @@ impl ScopeListSlot {
             matching,
             kept,
         });
-        let mut slot = slot();
-        // A request whose snapshot is older than the one the slot's lists are of leaves those in place.
-        let newer = |held: &Arc<ScopeLists>| {
-            held.incarnation == incarnation && held.newest_scope > newest_scope
-        };
-        if !slot.as_ref().is_some_and(newer) {
-            *slot = Some(Arc::clone(&lists));
+        let mut held = slot();
+        if !held.as_ref().is_some_and(|held| newer(held)) {
+            *held = Some(Arc::clone(&lists));
         }
         Ok(Some(lists))
     }
@@ -5618,8 +5621,8 @@ impl Preview<'_> {
     /// The scopes whose term can match `scope`, from `lists` or by a pass over the terms of the scopes the store
     /// holds: candidates, since the list keeps a redacted term and one whose operator it does not evaluate, and
     /// reads no term on another dimension. A scope with no term on the dimension is left out. `None` where the
-    /// slot keeps no lists for this snapshot: more than `MOST_KEPT_SCOPES` scopes can match or hold no term on the
-    /// dimension, a stored set does not evaluate, or their list passes the slot's or SQLite's length limit.
+    /// slot keeps no lists for this snapshot: more than 512 scopes can match or hold no term on the dimension, a
+    /// stored set does not evaluate, or their list passes 64 KiB.
     pub fn scopes_that_can_match(
         &self,
         scope: ScopeTermFilter<'_>,
@@ -8505,8 +8508,11 @@ mod tests {
                 .unwrap();
             let lists = ScopeListSlot::default();
             let own = ["own-b"];
-            // The first read lists the scopes and prepares the readers' statements.
-            by_ids(&store, &own, Some(&lists)).unwrap();
+            // The first read by each form lists the scopes and prepares the readers' statements.
+            let forms = [None, Some(&lists)];
+            for lists in forms {
+                by_ids(&store, &own, lists).unwrap();
+            }
             let taken = Arc::new(std::sync::atomic::AtomicUsize::new(0));
             for reader in &store.readers {
                 let taken = Arc::clone(&taken);
@@ -8517,11 +8523,14 @@ mod tests {
                 let reader = reader.lock().unwrap();
                 reader.progress_handler(1, Some(count)).unwrap();
             }
-            assert_eq!(by_ids(&store, &own, Some(&lists)), served(&own));
-            taken.load(Ordering::Relaxed)
+            forms.map(|lists| {
+                taken.store(0, Ordering::Relaxed);
+                assert_eq!(by_ids(&store, &own, lists).unwrap(), own);
+                taken.load(Ordering::Relaxed)
+            })
         });
-        assert!(steps[0] > 0);
-        assert_eq!(steps[0], steps[1], "{steps:?}");
+        assert!(steps[0][0] < steps[1][0], "{steps:?}");
+        assert_eq!(steps[0][1], steps[1][1], "{steps:?}");
     }
 
     /// The ids of the rows a read by `ids` serves for the project `one` at the store's tip, from `lists` where a
@@ -8531,7 +8540,7 @@ mod tests {
         ids: &[&str],
         lists: Option<&ScopeListSlot>,
     ) -> Result<Vec<String>, KernelError> {
-        let ids = served(ids)?;
+        let ids: Vec<String> = ids.iter().map(|id| (*id).to_string()).collect();
         let surface = Surface::ExplicitSearch;
         let term = Some(PROJECT_ONE);
         let reader = SnapshotReader::Pooled;
@@ -8541,11 +8550,6 @@ mod tests {
                 let rows = visible.rows.into_iter();
                 rows.map(|row| row.object.object_id).collect()
             })
-    }
-
-    /// What [`by_ids`] answers where it serves `ids`.
-    fn served(ids: &[&str]) -> Result<Vec<String>, KernelError> {
-        Ok(ids.iter().map(|id| (*id).to_string()).collect())
     }
 
     /// Whether a scope that can match the project `of` holds `id`, by the lists of `slot`.
@@ -8593,7 +8597,7 @@ mod tests {
         };
         let found = |id: &str| {
             let own = by_ids(&store, &[id, "foreign"], Some(&slot));
-            assert_eq!(own, served(&[id]));
+            assert_eq!(own.unwrap(), [id]);
             assert!(listed_scope_holds(&store, &slot, "one", id), "{id}");
             assert!(!listed_scope_holds(&store, &slot, "one", "foreign"));
             held(&slot).unwrap()
@@ -8630,9 +8634,9 @@ mod tests {
             write.unwrap();
             (directory, store)
         });
-        assert_eq!(by_ids(&here.1, &["own"], Some(&slot)), served(&["own"]));
+        assert_eq!(by_ids(&here.1, &["own"], Some(&slot)).unwrap(), ["own"]);
         assert!(!Arc::ptr_eq(&newest, &held(&slot).unwrap()));
-        assert_eq!(by_ids(&there.1, &["own"], Some(&slot)), served(&["own"]));
+        assert_eq!(by_ids(&there.1, &["own"], Some(&slot)).unwrap(), ["own"]);
         assert!(!listed_scope_holds(&there.1, &slot, "two", "own"));
     }
 
@@ -8678,8 +8682,8 @@ mod tests {
             assert_eq!(with, without);
             with
         };
-        let kept = served(&["bare", "branch", "no-scope", "observed-own", "own", "set"]);
-        assert_eq!(read(), kept);
+        let kept = ["bare", "branch", "no-scope", "observed-own", "own", "set"];
+        assert_eq!(read().unwrap(), kept);
         assert!(held(&slot).is_some());
         // Four of the scopes are kept, and 509 more bring them past the bound.
         let connection = fixture_rows(
@@ -8688,8 +8692,7 @@ mod tests {
              INSERT INTO scopes(scope_id,object_id,domain_id,created_commit_seq,sensitivity_class)
              SELECT 'many-'||n,'many-object-'||n,'memory',3,'normal' FROM numbered",
         );
-        *slot.0.lock().unwrap() = None;
-        assert_eq!(read(), kept);
+        assert_eq!(read().unwrap(), kept);
         assert!(held(&slot).is_none());
         let run = |sql: &str| connection.execute_batch(sql).unwrap();
         run("DELETE FROM scopes WHERE scope_id LIKE 'many-%'");

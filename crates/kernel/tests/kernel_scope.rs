@@ -2057,7 +2057,13 @@ fn no_kernel_source_changes_a_stored_scope() {
         let mut rest = source;
         while let Some((before, module)) = rest.split_once("\n#[cfg(test)]\nmod ") {
             production += before;
-            rest = module.split_once("\n}\n").map_or("", |(_, after)| after);
+            // A declaration of a module in another file ends at its line, a body at its closing brace.
+            let has_body = module
+                .lines()
+                .next()
+                .is_some_and(|line| line.ends_with('{'));
+            let end = if has_body { "\n}\n" } else { "\n" };
+            rest = module.split_once(end).map_or("", |(_, after)| after);
         }
         production += rest;
         let mut found = Vec::new();
@@ -2077,8 +2083,10 @@ fn no_kernel_source_changes_a_stored_scope() {
                             && !before.ends_with(&["require_optional_live", "tx"])
                     }
                     word if word == table => {
-                        ["UPDATE", "REPLACE", "IGNORE", "INTO"]
-                            .contains(before.last().unwrap_or(&""))
+                        [
+                            "UPDATE", "REPLACE", "IGNORE", "ABORT", "FAIL", "ROLLBACK", "INTO",
+                        ]
+                        .contains(before.last().unwrap_or(&""))
                             || before.ends_with(&["DELETE", "FROM"])
                     }
                     "CONFLICT" => file == "scope.rs",
@@ -2109,6 +2117,9 @@ fn no_kernel_source_changes_a_stored_scope() {
     assert!(files > 20, "{files} files read");
     let inserts = TABLES.map(|table| format!("scope.rs: execute INSERT INTO {table}"));
     assert_eq!(found, inserts);
+    // The function that inserts the terms, and its one call, in the insert of the scope.
+    let source = include_str!("../src/scope.rs");
+    assert_eq!(source.matches("insert_scope_terms(").count(), 2);
     for planted in [
         "tx.execute(\"UPDATE scopes\n SET superseded_by=?1\", [id])",
         "tx.execute(\"DELETE FROM scope_term WHERE scope_id=?1\", [id])",
@@ -2119,6 +2130,8 @@ fn no_kernel_source_changes_a_stored_scope() {
         assert_eq!(changes("write.rs", planted).len(), 1, "{planted}");
         let module = format!("\n#[cfg(test)]\nmod tests {{\n    {planted}\n}}\n");
         assert_eq!(changes("write.rs", &module), Vec::<String>::new());
+        let behind = format!("\n#[cfg(test)]\nmod tests;\n{planted}");
+        assert_eq!(changes("write.rs", &behind).len(), 1, "{planted}");
     }
     // Once for each table.
     assert_eq!(changes("scope.rs", "ON CONFLICT DO UPDATE").len(), 2);
