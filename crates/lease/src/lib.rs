@@ -721,7 +721,7 @@ impl FileLeaseStore {
 
     /// Acquires an exclusive lease with an epoch greater than the persisted epoch and `epoch_floor`.
     ///
-    /// Empty sidecar recovery uses `epoch_floor` as its sole lower bound, which must cover every epoch previously authorized for the key, unless the caller writes nothing under the returned epoch before it raises it above its resource's fence ([`HeldFileLease::raise_above`]), or removes the resource; malformed nonempty state fails closed.
+    /// Empty sidecar recovery uses `epoch_floor` as its sole lower bound, which must cover every epoch previously authorized for the key, unless the caller stamps nothing with the returned epoch before it raises it above its resource's fence ([`HeldFileLease::raise_above`]), or removes the resource; malformed nonempty state fails closed.
     ///
     /// # Errors
     ///
@@ -810,7 +810,9 @@ impl FileLeaseStore {
         })
     }
 
-    /// Removes the temporary files that interrupted creations of `held`'s lease file left. The file `held` locks must be the one that stands at this store's path for its key: a creation that still runs has then lost its race. A directory that cannot be listed keeps them, and the answer is `Ok`.
+    /// Removes the temporary files that interrupted creations of `held`'s lease file left: each regular file named `.<lease file name>.` and six ASCII letters or digits that is no longer than an epoch. The name and the size do not prove who made a file, since such a creation can be empty. A `.tmp` file of an earlier build names no lease file and stays.
+    ///
+    /// The file `held` locks must be the one that stands at this store's path for its key: a creation that still runs has then lost its race. A directory that may not be listed keeps its files, and the answer is `Ok`; the caller's own sync of the directory needs the same permission.
     ///
     /// # Errors
     ///
@@ -865,7 +867,7 @@ impl HeldFileLease {
         self.epoch
     }
 
-    /// Raises the epoch above the persisted one and `epoch_floor` under the lock already held, so no other holder comes between what the caller read under this lease and the raise.
+    /// Raises the epoch above the held one, the persisted one and `epoch_floor` under the lock already held, so no other holder comes between what the caller read under this lease and the raise.
     ///
     /// # Errors
     ///
@@ -876,7 +878,8 @@ impl HeldFileLease {
             let kind = std::io::ErrorKind::InvalidInput;
             return Err(LeaseError::Io(std::io::Error::new(kind, shared)));
         }
-        self.epoch = bump_epoch_above(&mut self.file, Some(epoch_floor)).map_err(LeaseError::Io)?;
+        let floor = epoch_floor.max(self.epoch);
+        self.epoch = bump_epoch_above(&mut self.file, Some(floor)).map_err(LeaseError::Io)?;
         Ok(())
     }
 
@@ -983,7 +986,9 @@ fn bump_epoch_above(file: &mut File, recovery_floor: Option<u64>) -> std::io::Re
 /// leave a lower parseable epoch; it may leave invalid content. An empty file
 /// represents no epoch and gets one write, so a process that ends at it leaves
 /// the file empty or whole. A short write there can leave a low epoch, which
-/// the callers that recover such a file raise above their fence as they do 0.
+/// each store raises above its fence as it does 0; a family's removal opens no
+/// store under it. An end between the two writes of the next update of such a
+/// remainder, as of any file of 1 to 19 bytes, leaves content no mode reads.
 fn persist_epoch(file: &mut (impl Write + Seek), epoch: u64) -> std::io::Result<()> {
     let current_len = file.seek(SeekFrom::End(0))?;
     if (1..EPOCH_WIDTH as u64).contains(&current_len) {
@@ -1261,6 +1266,32 @@ mod tests {
         );
     }
 
+    /// A guard whose file lost its bytes, or holds an older epoch, is never raised to an epoch at or below its own.
+    /// The test writes the locked file through another handle, which a Windows lock refuses.
+    #[cfg(unix)]
+    #[test]
+    fn a_raise_never_lowers_the_guard_and_a_failed_one_leaves_it() {
+        let (store, _dir) = tmp_store();
+        let k = key("lost-bytes");
+        let path = store.lease_path(&k);
+        let mut writer = store.acquire_above(&k, 41).expect("a lease above a floor");
+        assert_eq!(writer.epoch(), 42);
+        for (bytes, epoch) in [("", 43), ("7", 44)] {
+            std::fs::write(&path, bytes).expect("the file under the guard");
+            writer.raise_above(0).expect("the raise");
+            assert_eq!(writer.epoch(), epoch);
+        }
+
+        assert!(writer.raise_above(u64::MAX).is_err());
+        assert_eq!(writer.epoch(), 44);
+        // A handle that cannot write fails the raise at its write.
+        writer.file = File::open(&path).expect("a read-only handle");
+        assert!(writer.raise_above(0).is_err());
+        assert_eq!(writer.epoch(), 44);
+        let bytes = std::fs::read(&path).expect("read epoch");
+        assert_eq!(bytes, b"00000000000000000044");
+    }
+
     /// A directory that can be written and not listed held a lease file before its creation was synced. Its sync is
     /// skipped, since it cannot be opened, and the first acquisition succeeds as each later one does.
     #[cfg(unix)]
@@ -1273,8 +1304,10 @@ mod tests {
                 .expect("the directory's mode")
         };
         mode(0o300);
+        let opened = File::open(dir.path());
         let first = store.acquire(&key("unlistable")).map(|lease| lease.epoch());
         mode(0o700);
+        assert!(opened.is_err(), "the mode does not bind this user");
         assert_eq!(first.expect("the first acquisition"), 1);
     }
 
@@ -1291,8 +1324,13 @@ mod tests {
 
         let foreign = other.acquire(&k).expect("the other directory's lease");
         assert!(store.remove_interrupted_creations(&foreign).is_err());
-        assert!(running.exists());
         let own = store.acquire(&k).expect("this directory's lease");
+        // The two files now stand side by side, so a check that the path names some file passes.
+        let refused = store
+            .remove_interrupted_creations(&foreign)
+            .expect_err("the foreign guard");
+        assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(running.exists());
         store
             .remove_interrupted_creations(&own)
             .expect("the removal");
@@ -1400,6 +1438,7 @@ mod tests {
         }
 
         let cases = [
+            // An empty file has no epoch to fall below. What a short write leaves of it is the callers' to raise.
             Case {
                 seed: b"",
                 previous: 0,
@@ -1409,6 +1448,20 @@ mod tests {
             },
             Case {
                 seed: b"41",
+                previous: 41,
+                next: 42,
+                expected_bytes: b"00000000000000000042",
+                expected_parseable: 1,
+            },
+            Case {
+                seed: b"9",
+                previous: 9,
+                next: 10,
+                expected_bytes: b"00000000000000000010",
+                expected_parseable: 1,
+            },
+            Case {
+                seed: b"0000000000000000041",
                 previous: 41,
                 next: 42,
                 expected_bytes: b"00000000000000000042",
