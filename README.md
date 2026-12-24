@@ -38,18 +38,32 @@ sessions, and a long session keeps working inside its context window.
   OpenCode reports for it. A preference stated in one project, such as "no red or green in charts", reaches the
   block of that project's sessions only. A standing rule stated with a time limit, such as "for this week, skip
   the slow e2e suite" or "until Friday, don't push to main", is kept with those words and no expiry, and it stays
-  eligible for the block after the limit passes. When a rule no longer applies, run
-  `/eidnara-memory-mark mark_stale <object_id>` in the harness with the rule's `mem_` id, which starts its line in
-  the block and appears in `eidnara_search` results. A stale rule leaves the block.
+  eligible for the block after the limit passes. `/eidnara-memory-mark list` in the harness shows the memories stored
+  for the project, a few a page: each one's object id, whether it can enter the block, and how its text starts. A
+  page number or words to look for may follow `list`. Both cover one read of the newest rows, which the daemon
+  bounds: the list says when older rows were not read, and no page and no word reaches those. Rejected, contradicted
+  and quarantined memories and the named files are not listed. When a rule no longer applies, run
+  `/eidnara-memory-mark mark_stale <object_id>` with its id. For a rule that can enter the block the first answer
+  only names the change, and nothing is written until you confirm it: in Pi's dialog, or by running the command that
+  the answer gives, which ends in `--yes`. A stale rule leaves the block and stays listed, and stating it again can
+  store it as a new rule. After `explicit_reject` no read shows the memory. If it is a rule of yours that capture had
+  approved for the block, the same words stated again are normally kept out as well; a memory stored for search alone
+  is only hidden. To take a rejection back, run the command that the reply to it names, then state the rule again: it
+  is normally stored as a new memory with its own id. That command is refused if the memory has no valid approval. In
+  OpenCode's terminal the answers open through Eidnara's terminal plugin, and without it a notice names the outcome
+  alone. Every other client of OpenCode gets the answer as the text of a failed request, also when the list or the
+  mark succeeded: the web app shows it as its error message, and `opencode run` prints it behind `Error:` and exits
+  with 1. The text says what was done, and the exit status does not.
   When you change a convention that a document of the project states, change the document too: Eidnara does not compare
   the two, and a session can be given both.
 - **Search.** The agent searches stored memory through the `eidnara_search` tool, including the statements and
-  open work a block leaves out. A rule marked stale leaves both the block and the tool's results. The list of named
-  files is not searchable. On Pi the tool searches the session's project, the one its block and capture use. On
-  OpenCode it searches the project of the Git worktree root that holds the session's directory, or of that
-  directory outside a repository, while the block and capture use the directory itself, so a session started below
-  a checkout's root searches another project than its block and capture use. The search by words takes a run of letters
-  with no space in it as one word, so in Chinese or Japanese text it finds a whole clause and no word inside one.
+  open work a block leaves out. A rule marked stale leaves the block and the tool's ranked results; while ranked
+  search is not available, the tool reads the stored rows and can still return it. The list of named files is not
+  searchable. On Pi the tool searches the session's project, the one its block and capture use. On OpenCode it
+  searches the project of the Git worktree root that holds the session's directory, or of that directory outside a
+  repository, while the block and capture use the directory itself, so a session started below a checkout's root
+  searches another project than its block and capture use. The search by words takes a run of letters with no space in
+  it as one word, so in Chinese or Japanese text it finds a whole clause and no word inside one.
   The agent edits memory through `eidnara_memory`, which binds the same project as `eidnara_search`.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
   drops spent tool output with `eidnara_reduce`. Setting `compaction.enabled` to `false` stops Eidnara's folding and

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import {
     __resetProjectIdentityForTests,
     __setProjectIdentityTestHooks,
@@ -235,6 +236,7 @@ describe("RPC server project gate in the plugin entry", () => {
                     "~effect/http/HttpServerResponse",
                 );
                 expect(error?.status).toBe(400);
+                expect(error?.message).toMatch(/^__CONTEXT_MANAGEMENT_[A-Z-]+_HANDLED__$/);
                 const { _tag, body } = error?.body as { _tag: string; body: Uint8Array };
                 expect(_tag).toBe("Uint8Array");
                 return {
@@ -279,6 +281,44 @@ describe("RPC server project gate in the plugin entry", () => {
                     ),
                 ).resolves.toBeUndefined();
                 expect(showToast).toHaveBeenCalledTimes(1);
+            } finally {
+                await disposeInstance(hooks, directory);
+            }
+        });
+
+        test("the memory list at the home directory writes no row and reaches no model", async () => {
+            __setProjectIdentityTestHooks({ homeDirectory: () => directory });
+            const showToast = mock(async (_options: unknown) => ({ data: true }));
+            const sent = mock(async (_options: unknown) => ({ data: {} }));
+            const client = fakeClient();
+            const hooks = await (await freshPluginServer())({
+                directory,
+                client: {
+                    ...client,
+                    session: { ...client.session, prompt: sent, promptAsync: sent, command: sent },
+                    tui: { showToast },
+                },
+            });
+            try {
+                const before = hooks["command.execute.before"] as (
+                    input: { command: string; sessionID: string; arguments: string },
+                    output: { parts: unknown[] },
+                ) => Promise<void>;
+                const parts = [{ type: "text", text: "eidnara-memory-mark" }];
+                const { text } = await answerOf(showToast, () =>
+                    before(
+                        {
+                            command: "eidnara-memory-mark",
+                            sessionID: "ses_home",
+                            arguments: "list clippy",
+                        },
+                        { parts },
+                    ),
+                );
+                expect(text).toContain("/eidnara-memory-mark did not run.");
+                expect(text).toContain("allow_home_project");
+                expect(sent).not.toHaveBeenCalled();
+                expect(parts).toEqual([{ type: "text", text: "eidnara-memory-mark" }]);
             } finally {
                 await disposeInstance(hooks, directory);
             }
@@ -335,6 +375,56 @@ describe("RPC server project gate in the plugin entry", () => {
                 await disposeInstance(hooks, directory);
             }
         });
+
+        for (const [tier, home] of [
+            ["user", false],
+            ["project", false],
+            ["user", true],
+        ] as const) {
+            const where = home ? ", also in a refused home" : "";
+            test(`a command that the ${tier} config gives one of our names keeps our template${where}`, async () => {
+                const mine = {
+                    template: "Run the tests, then mark it",
+                    description: "Mine",
+                    agent: "build",
+                    model: "provider/model",
+                    subtask: true,
+                };
+                const ours = Object.entries(getEidnaraBuiltinCommands());
+                expect(ours).toHaveLength(6);
+                const names = [...ours.map(([name]) => name), "my-own"];
+                const command = Object.fromEntries(names.map((name) => [name, mine]));
+                if (tier === "user") {
+                    writeUserConfig({ command });
+                } else {
+                    mkdirSync(join(directory, ".eidnara"), { recursive: true });
+                    writeFileSync(
+                        join(directory, ".eidnara", "eidnara.jsonc"),
+                        JSON.stringify({ command }),
+                    );
+                }
+                __setProjectIdentityTestHooks({
+                    homeDirectory: () => (home ? directory : join(tmpdir(), "not-the-project")),
+                });
+                const hooks = await (await freshPluginServer())({
+                    directory,
+                    client: fakeClient(),
+                });
+                try {
+                    expect(rpcStartSpy).toHaveBeenCalledTimes(home ? 0 : 1);
+                    const config: { command?: Record<string, unknown> } = {};
+                    await (hooks.config as (config: unknown) => Promise<void>)(config);
+                    expect(config.command).toEqual({
+                        ...Object.fromEntries(
+                            ours.map(([name, { template }]) => [name, { ...mine, template }]),
+                        ),
+                        "my-own": mine,
+                    });
+                } finally {
+                    await disposeInstance(hooks, directory);
+                }
+            });
+        }
 
         test("a switched-off plugin lets a command of our name through", async () => {
             writeUserConfig({ enabled: false });
