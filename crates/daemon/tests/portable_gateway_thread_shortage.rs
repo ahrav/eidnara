@@ -294,7 +294,9 @@ async fn gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread
     let deleted = call(&client, deleting, delete("s-h78-1")).await;
     assert_eq!(deleted["ok"], true, "{deleted}");
 
-    // Inside the shortage: the bound gateway finds, a Bind is told to come again, and the session's delete is sent.
+    // Inside the shortage: the bound gateway finds, a Bind is told to come again, and the deletes of both sessions
+    // are sent. The log's writer runs by then, so it takes the lines of the refused deletes.
+    assert!(within(Duration::from_secs(10), || !build.log().is_empty()));
     let shortage = Shortage::of(pid);
     assert_eq!(
         found(gateway.exchange(&find("f-2", &handle, "m1zq"))),
@@ -303,8 +305,9 @@ async fn gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread
     let mut late = GatewayProcess::start(&build.data_root(), &[]);
     let refused = late.exchange(&bind("b-1", WORKSPACE));
     let inside = call(&client, deleting, delete("s-h78-1")).await;
+    let kept = call(&client, capturing, delete("s-h78-2")).await;
     drop(shortage);
-    if refused.get("refusal").is_none() {
+    if refused.get("refusal").is_none() && inside["ok"] == true {
         // The limit does not bind a daemon of root or one that holds CAP_SYS_RESOURCE or CAP_SYS_ADMIN.
         eprintln!("the lowered limit refused the daemon no thread, so this run shows nothing");
         return;
@@ -344,6 +347,17 @@ async fn gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread
             .any(|line| line == "daemon: use-outcome lifecycle write: delete_kernel_unavailable")
     });
     assert!(logged, "{}", build.log());
+
+    // The refused delete of the session that holds a capture left it whole: both of its captures wait. The retry
+    // takes them.
+    assert_eq!(kept["error"], "host.kernel_unavailable", "{kept}");
+    let asked = json!({"method": "memory.capture.status", "session_id": "s-h78-2"});
+    let waiting = call(&client, capturing, asked.clone()).await;
+    assert_eq!(waiting["pending"], 2, "{waiting}");
+    let deleted = call(&client, capturing, delete("s-h78-2")).await;
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    let waiting = call(&client, capturing, asked).await;
+    assert_eq!(waiting["pending"], 0, "{waiting}");
 }
 
 /// Opens a session's route under a project whose configuration file does not parse at `line`, which the daemon

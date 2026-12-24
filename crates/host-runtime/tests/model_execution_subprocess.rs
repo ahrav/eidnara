@@ -488,7 +488,10 @@ mod fixture {
             "harness" => harness(),
             "grandchild" => grandchild(),
             "record_group" => record_group(),
-            "thread_shortage" => runs_in_and_behind_a_moment_with_no_new_thread(),
+            "thread_shortage" => {
+                runs_in_and_behind_a_moment_with_no_new_thread();
+                remove_process_fixtures();
+            }
             other => {
                 eprintln!("unknown fixture mode {other}");
                 std::process::exit(70);
@@ -5366,7 +5369,6 @@ fn runs_in_and_behind_a_moment_with_no_new_thread() {
             .contains("1 run(s) could not remove their private run files"),
         "{failure}"
     );
-    remove_process_fixtures();
 }
 
 /// The 24-hour auth soak on a shifted wall clock: 48 Bedrock runs, one every 1,760 s of wall

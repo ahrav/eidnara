@@ -327,9 +327,9 @@ impl History {
         Ok(Self { jobs })
     }
 
-    /// The daemon's reader, started when a pass first asks it. `None` where
-    /// it does not start: that pass's questions go unanswered, and the next
-    /// pass starts it.
+    /// The daemon's reader, started when it is first asked for. `None` where
+    /// it does not start: that question goes unanswered, and the next one
+    /// starts it.
     pub(crate) fn shared() -> Option<&'static Self> {
         static SHARED: OnceLock<History> = OnceLock::new();
         host_runtime::keep_started(&SHARED, Self::start).ok()

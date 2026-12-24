@@ -27317,7 +27317,7 @@ mod tests {
     }
 
     /// Behind a holder's panic a capture, a frozen plan's publication, a checkpoint and a deletion
-    /// do their work, each once, and the gate still knows the session deleted ahead of the panic.
+    /// do their work, and the gate still knows the session deleted ahead of the panic.
     /// Where one of them panics at the gate instead, its answer or the queue's count differs.
     #[tokio::test]
     async fn a_panic_under_the_capture_commit_gate_ends_no_later_holder() {

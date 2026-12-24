@@ -9092,14 +9092,23 @@ async fn a_panic_under_the_gate_leaves_the_gate_usable_and_the_call_unjudged() {
     );
 }
 
-/// The recorder takes a gate that an earlier holder's panic poisoned, and writes its row. Where it
-/// panics at that gate no row is written.
+/// The recorder takes a gate that an earlier holder's panic poisoned, holds it while it judges, and writes
+/// its row. Where it panics at that gate no row is written, and where it gives the gate up the gate is free
+/// at the judgment.
 #[tokio::test]
 async fn a_failure_is_recorded_behind_a_panic_under_the_capture_commit_gate() {
     let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
     poison_capture_gate(&handler);
+    let gate = Arc::clone(&handler.capture_commit_gate);
+    let held = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&held);
+    handler.failure_memo.lock().unwrap().under_gate = Some(Arc::new(move || {
+        let taken = matches!(gate.try_lock(), Err(std::sync::TryLockError::WouldBlock));
+        seen.lock().unwrap().push(taken);
+    }));
     let runs = [failed_run("call-1", "cargo test -p api", 1_000)];
     assert_eq!(record_failures(&handler, &project, "s1", &runs).await, 1);
+    assert_eq!(*held.lock().unwrap(), [true]);
 }
 
 /// A daemon that shuts down ends a recorder task that waits for the capture
