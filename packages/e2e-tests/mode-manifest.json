@@ -127,6 +127,14 @@
             ]
         },
         {
+            "path": "tests/opencode-emptied-project-file.test.ts",
+            "tier": "rust-only",
+            "rationale": "an OpenCode session started beside the project config file against the direct-host fixture, behind a restart of opencode serve: with no file the stored project memory is in the request, with a whole file that sets memory.enabled to false it is not, with the file left at 0 bytes by a refused write of that document it is to be absent too, and so it is with the whole file held aside by a save while the first prompt runs, where the plugin's own memory tool refuses",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/opencode-sidebar-proxy.test.ts",
             "tier": "rust-only",
             "rationale": "the TUI part of the plugin finds the plugin's server on loopback where HTTP_PROXY is set and NO_PROXY names no loopback address, in the Bun that the pinned OpenCode embeds, which a plain request to the same address shows to use the proxy",
