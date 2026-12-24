@@ -1,6 +1,7 @@
 //! Canonical state survives a graceful close and reopen, and the outbox
-//! replays into the same registry. The reopen reads the same WAL, so these
-//! tests prove durability across a clean close, not across power loss.
+//! replays into the same registry. The reopen reads what the close moved out of
+//! the WAL, so these tests prove durability across a clean close, not across
+//! power loss.
 
 use std::collections::BTreeMap;
 use std::path::Path;

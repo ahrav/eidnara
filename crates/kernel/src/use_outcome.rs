@@ -683,7 +683,7 @@ impl KernelStore {
     ///
     /// # Errors
     ///
-    /// Returns the first storage, lock, or fence error; nothing in its page is retired.
+    /// Returns the first storage, lock, or fence error; nothing in its page is reported retired, though behind [`KernelError::Io`] the page's commit can be durable.
     pub fn expire_use_outcomes(&self, now: i64) -> Result<UseOutcomeExpiry, KernelError> {
         self.expire_use_outcomes_after_selection(now, || {})
     }
@@ -706,7 +706,7 @@ impl KernelStore {
         let mut writer = self.lock_writer()?;
         let outcome = commit_with_writer(
             &mut writer,
-            self.lease_epoch(),
+            self,
             reserved_expiry_intent(EXPIRY_PRODUCER, EXPIRY_CAUSE, now, &page_key(&page)),
             |envelope| {
                 // Every record's receipt shares the producer, actor, and cause; only the key differs.

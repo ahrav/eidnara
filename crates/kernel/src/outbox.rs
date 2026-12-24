@@ -566,7 +566,8 @@ impl KernelStore {
 
     /// Returns a registered consumer's durable checkpoint, or `None` for an unregistered `consumer_id`.
     /// A reader snapshot answers it, so a consumer whose acknowledgement reply
-    /// was lost learns what the kernel committed without taking the writer.
+    /// was lost learns what the kernel committed without taking the writer. A caller takes a consumer's presence or
+    /// absence as proof of its registration or release, so the tip is recorded as acknowledged ahead of the answer.
     ///
     /// # Errors
     ///
@@ -604,6 +605,7 @@ impl KernelStore {
             )
             .optional()
             .map_err(map_sqlite)?;
+        self.record_acknowledged_tip(&reader)?;
         limit.check()?;
         Ok(checkpoint)
     }

@@ -442,6 +442,36 @@ fn caller_supplied_evidence_id_selects_the_digest_and_reissue_has_no_effects() {
     );
 }
 
+/// A deletion that is durable and whose commit record's write failed is acknowledged neither by its own answer nor by
+/// a repeat's, which is answered from what the first one left. Once the write passes, the repeat reports the one
+/// commit, and a purge's bytes are gone.
+#[test]
+fn a_deletion_whose_commit_record_was_not_written_is_acknowledged_by_no_answer_until_it_is() {
+    for kind in [ArtifactDeletionKind::Delete, ArtifactDeletionKind::Purge] {
+        let root = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(root.path()).unwrap();
+        seed_domain(&store);
+        let handle = ingest(&store, "unrecorded", b"unrecorded");
+        let deleted_at = store.tip().unwrap() + 1;
+        let delete = || store.delete_artifact(delete_request("gone", &handle.digest, kind));
+        store.fail_commit_record_writes_for_test(true);
+        for _ in 0..2 {
+            let answered = delete().map_err(|error| error.kind()).unwrap_err();
+            assert_eq!(answered, ArtifactErrorKind::ReferenceCommit, "{kind:?}");
+            assert_eq!(store.tip().unwrap(), deleted_at, "{kind:?}: one commit");
+        }
+        store.fail_commit_record_writes_for_test(false);
+        let repeat = delete().unwrap();
+        assert_eq!(
+            (repeat.already_applied, repeat.commit_seq),
+            (true, deleted_at)
+        );
+        assert_eq!(store.tip().unwrap(), deleted_at, "{kind:?}: one commit");
+        let kept = object_path(root.path(), &handle.digest).exists();
+        assert_eq!(kept, kind == ArtifactDeletionKind::Delete, "{kind:?}");
+    }
+}
+
 #[test]
 fn purge_tombstones_unlinks_degrades_pins_and_is_idempotent() {
     let root = tempfile::tempdir().unwrap();

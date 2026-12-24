@@ -277,6 +277,9 @@ impl KernelStore {
             .lock_writer()
             .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
         let state = load_artifact_state(&writer, &request.identity)?;
+        // Each of the two shortcuts below answers with an earlier deletion's commit, which is recorded first.
+        self.record_acknowledged_tip(&writer)
+            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
 
         if request.kind == ArtifactDeletionKind::Purge && state.tombstoned {
             // Idempotent replays bypass `commit_with_writer`, whose receipt is bound to
@@ -379,7 +382,7 @@ impl KernelStore {
         };
         let receipt = commit_with_writer(
             &mut writer,
-            self.lease_epoch(),
+            self,
             intent,
             |envelope| {
                 for object_id in &object_ids {
@@ -577,7 +580,7 @@ impl KernelStore {
             .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
         let receipt = commit_with_writer(
             writer,
-            self.lease_epoch(),
+            self,
             intent.clone(),
             |_| Ok(result.clone()),
             || Ok(()),

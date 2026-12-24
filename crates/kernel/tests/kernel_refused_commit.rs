@@ -1,8 +1,7 @@
 #![cfg(unix)]
 //! A commit refused at a failed log sync, at the store. The storage crate's test file layer fails
-//! the log's sync and keeps the written frames. A dropped `KernelStore` closes its writer ahead of
-//! its read-only readers; while one of them has read the database, that close and the last one
-//! neither checkpoint nor remove the log, and the next open recovers from the same bytes.
+//! the log's sync and keeps the written frames. A store closed while another opener reads neither
+//! checkpoints nor removes the log, and the next open recovers from the same bytes.
 //! `settle_refusal` states what a reopen can still recover.
 
 use std::ffi::OsString;
@@ -14,6 +13,8 @@ use storage::log_sync_fault::{fail_log_syncs, install_log_sync_faults};
 
 #[path = "support/canonical_state.rs"]
 mod canonical_state;
+#[path = "support/retained_log.rs"]
+mod retained_log;
 
 use canonical_state::{Profile, digest};
 
@@ -131,7 +132,9 @@ fn refused_commits_are_absent_after_a_reopen(commits: &[(&str, i64)]) {
 
     let failed = refuse(&store, root, &files, commits, usize::MAX);
     let log = files.log_bytes();
+    let reader = retained_log::reader_across_a_close(&files.database);
     drop(store);
+    drop(reader);
     assert!(
         files.log_bytes() == log,
         "the log the reopen recovers from is whole"
@@ -172,6 +175,34 @@ fn two_commits_refused_in_a_row_while_every_log_sync_fails_are_absent_after_a_re
     refused_commits_are_absent_after_a_reopen(&[B, C]);
 }
 
+/// An open makes the record of acknowledged commits behind the sync of its fence's commit. Recovery can read a commit
+/// from a log that a killed writer never synced, and a record that reached the disk ahead of that commit would refuse
+/// the store behind a power cut that lost it. Here that sync fails, so the open fails and has made no record.
+#[test]
+fn an_open_whose_log_sync_fails_leaves_no_record_of_the_commits_it_recovered() {
+    install_faults();
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let store = KernelStore::open(root).unwrap();
+    let files = Files::of(&store);
+    insert_domain(&store, "a", 1).unwrap();
+    let reader = retained_log::reader_across_a_close(&files.database);
+    drop(store);
+    drop(reader);
+    assert!(!files.log_bytes().is_empty(), "a log to recover from");
+    let record = root.join("acknowledged-commits");
+    std::fs::remove_file(&record).unwrap();
+
+    let fault = fail_log_syncs(root, usize::MAX);
+    let opened = KernelStore::open(root).map(drop);
+    assert_eq!(opened, Err(KernelError::Io));
+    assert!(fault.failed() > 0, "the open met the fault");
+    assert!(!record.exists(), "a record ahead of the log's sync");
+    drop(fault);
+    assert_eq!(KernelStore::open(root).unwrap().tip().unwrap(), 1);
+    assert!(record.exists());
+}
+
 /// A resend to the store that refused the commit is a new commit at the next sequence, with the
 /// settling write synced (one failed sync) or unsynced (every sync of the refused call failed).
 /// After reopening, the store has one additional commit record and treats the next resend as a
@@ -203,7 +234,13 @@ fn a_commit_refused_at_a_failed_log_sync_is_a_new_commit_when_sent_again_to_the_
         assert!(!resent.replayed, "{count}: the resend is no replay");
         assert_eq!(resent.commit_seq, tip + 1, "{count}");
 
+        let reader = retained_log::reader_across_a_close(&files.database);
         drop(store);
+        drop(reader);
+        assert!(
+            !files.log_bytes().is_empty(),
+            "{count}: a log to recover from"
+        );
         let store = KernelStore::open(root).unwrap();
         assert_eq!(store.tip().unwrap(), tip + 1, "{count}");
         assert_eq!(files.records_and_fence().0, records + 1, "{count}");

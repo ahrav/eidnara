@@ -19,6 +19,8 @@ use rusqlite::{Connection, params};
 
 #[path = "support/canonical_state.rs"]
 mod canonical_state;
+#[path = "support/retained_log.rs"]
+mod retained_log;
 
 use canonical_state::{Profile, digest};
 
@@ -1005,22 +1007,30 @@ fn restore_interrupted_after_sidecars_move_keeps_the_live_main_file() {
     insert_domain(&store, 2, Sensitivity::Normal);
     let live_oracle = digest(root.path(), Profile::SameRoot);
 
-    // `displace_family` moves sidecars before the main file, so a kill mid-way
-    // leaves the main file live and its sidecars in the recovery directory.
+    // `displace_family` moves the commit record and the sidecars before the main
+    // file, so a kill mid-way leaves the main file live and those in the recovery
+    // directory. The commits stand in the log that moved.
     let recovery_dir = store.abandon_restore_marker_for_test().unwrap();
+    let reader = retained_log::reader_across_a_close(store.db_path_for_test());
     drop(store);
-    for suffix in ["-wal", "-shm"] {
-        let sidecar = PathBuf::from(format!(
-            "{}{suffix}",
-            root.path().join("kernel.sqlite").to_str().unwrap()
-        ));
-        if sidecar.exists() {
-            fs::rename(&sidecar, recovery_dir.join(sidecar.file_name().unwrap())).unwrap();
-        }
+    drop(reader);
+    let record = root.path().join("acknowledged-commits");
+    let recorded = fs::read(&record).unwrap();
+    for member in [
+        "kernel.sqlite-wal",
+        "kernel.sqlite-shm",
+        "acknowledged-commits",
+    ] {
+        fs::rename(root.path().join(member), recovery_dir.join(member)).unwrap();
     }
     assert!(root.path().join("kernel.sqlite").exists());
 
     let reopened = KernelStore::open(root.path()).unwrap();
+    assert_eq!(
+        fs::read(&record).unwrap(),
+        recorded,
+        "the record moved back"
+    );
     digest(root.path(), Profile::SameRoot).assert_same(&live_oracle, "live state");
     assert_eq!(reopened.facts(1).unwrap().commit_seq, 2);
     assert!(!recovery_dir.exists());

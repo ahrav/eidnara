@@ -974,6 +974,8 @@ impl Envelope<'_> {
 
 impl KernelStore {
     /// `operation` holds the writer mutex for an `IMMEDIATE` transaction. Re-entering the store deadlocks; blocking work extends the single-writer window; readers opened within `operation` cannot observe uncommitted writes.
+    ///
+    /// [`KernelError::Io`] can stand behind a commit that is durable, whose position the store could not record as acknowledged: a repeat under the same intent then replays it.
     pub fn commit(
         &self,
         intent: CommitIntent,
@@ -1044,7 +1046,7 @@ impl KernelStore {
         };
         commit_prepared_with_writer(
             &mut writer,
-            self.lease_epoch(),
+            self,
             intent,
             transaction_id,
             operation,
@@ -1155,7 +1157,7 @@ impl KernelStore {
         Self::tip_on(&reader)
     }
 
-    fn tip_on(reader: &Connection) -> Result<i64, KernelError> {
+    pub(crate) fn tip_on(reader: &Connection) -> Result<i64, KernelError> {
         reader
             .query_row_cached(
                 "SELECT COALESCE(MAX(commit_seq),0) FROM commit_log",
@@ -1187,6 +1189,7 @@ impl KernelStore {
 
     /// The envelope's `commit_seq` is the sequence the next commit would take, so `check_token` judges a token from the tip the way that commit would.
     /// The reader is polled for until `deadline` and held for the whole of `read`, which is the caller's to bound: a pooled reader is shared with every other read path.
+    /// `read` can answer a stored receipt, so the tip it read is recorded as acknowledged first; where that write fails, the preview fails.
     pub fn preview<T>(
         &self,
         deadline: Instant,
@@ -1195,6 +1198,7 @@ impl KernelStore {
         let mut reader = self.lock_reader_within(&AcquireLimit::until(deadline))?;
         let incarnation = self.incarnation();
         read_snapshot_on(&mut reader, 0, |tx, tip| {
+            self.record_acknowledged(tip)?;
             read(&mut Preview::at_tip(tx, tip, incarnation))
         })
     }
@@ -1680,18 +1684,20 @@ fn stored_receipt(
 #[allow(clippy::too_many_arguments)]
 fn commit_prepared_with_writer(
     writer: &mut Connection,
-    lease_epoch: u64,
+    store: &KernelStore,
     intent: RedactedIntent,
     transaction_id: String,
     operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     after_events: impl FnOnce() -> Result<(), KernelError>,
 ) -> Result<CommitReceipt, KernelError> {
+    let lease_epoch = store.lease_epoch();
     let tx = writer
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(map_sqlite)?;
     check_fence(&tx, lease_epoch)?;
 
     if let Some(receipt) = stored_receipt(&tx, &intent)? {
+        store.record_acknowledged_tip(&tx)?;
         let repair_alignment = commit_affects_alignment(&tx, receipt.commit_seq)?;
         tx.commit().map_err(map_sqlite)?;
         if repair_alignment {
@@ -1864,6 +1870,7 @@ fn commit_prepared_with_writer(
     }
     tx.commit().map_err(settle_refusal(writer, lease_epoch))?;
     super::write_observer::record(super::write_observer::Boundary::Kernel, &intent.cause.text);
+    store.record_acknowledged(commit_seq)?;
     Ok(CommitReceipt {
         commit_seq,
         result: result.text,
@@ -1927,14 +1934,14 @@ fn commit_affects_alignment(tx: &Transaction<'_>, commit_seq: i64) -> Result<boo
 
 pub(super) fn commit_with_writer(
     writer: &mut Connection,
-    lease_epoch: u64,
+    store: &KernelStore,
     intent: CommitIntent,
     operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     after_events: impl FnOnce() -> Result<(), KernelError>,
 ) -> Result<CommitReceipt, KernelError> {
     commit_intent_with_writer(
         writer,
-        lease_epoch,
+        store,
         PreparedIntent::new(intent)?,
         operation,
         after_events,
@@ -1943,7 +1950,7 @@ pub(super) fn commit_with_writer(
 
 pub(crate) fn commit_intent_with_writer(
     writer: &mut Connection,
-    lease_epoch: u64,
+    store: &KernelStore,
     intent: PreparedIntent,
     operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     after_events: impl FnOnce() -> Result<(), KernelError>,
@@ -1951,7 +1958,7 @@ pub(crate) fn commit_intent_with_writer(
     let transaction_id = operation_identity(&intent.0);
     commit_prepared_with_writer(
         writer,
-        lease_epoch,
+        store,
         intent.0,
         transaction_id,
         operation,
@@ -2359,6 +2366,7 @@ impl KernelStore {
     ) -> Result<(i64, T), KernelError> {
         // `read` runs while the limited reader is held, so the incarnation read here is the snapshot's.
         self.read_snapshot_with(0, SnapshotReader::Limited(budget), |tx, tip| {
+            self.record_acknowledged(tip)?;
             read(&mut Preview::at_tip(tx, tip, self.incarnation()))
         })
     }
@@ -2843,7 +2851,7 @@ mod tests {
                     .unwrap();
             let receipt = commit_intent_with_writer(
                 &mut writer,
-                store.lease_epoch(),
+                &store,
                 PreparedIntent::new(intent("caller", key)).unwrap(),
                 |envelope| {
                     envelope.record_reserved_receipt(&reserved, &text)?;

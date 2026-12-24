@@ -614,12 +614,22 @@ fn a_retired_consumer_leaves_past_commits_after_its_certified_checkpoint() {
             .unwrap_err(),
         KernelError::ConsumerPending
     );
-    store
-        .commit(intent("retire"), |envelope| {
+    // The release is durable while its commit record's write fails, and neither it nor a consumer's absence or
+    // presence, which prove its release or registration to a caller, is answered until the write passes.
+    let retire = || {
+        store.commit(intent("retire"), |envelope| {
             envelope.retire_outbox_consumer("retiring", registered, 13)?;
             Ok("retired".to_string())
         })
-        .unwrap();
+    };
+    store.fail_commit_record_writes_for_test(true);
+    assert_eq!(retire().unwrap_err(), KernelError::Io);
+    for consumer in ["retiring", "successor"] {
+        let checkpoint = store.outbox_consumer_checkpoint(consumer);
+        assert_eq!(checkpoint, Err(KernelError::Io), "{consumer}");
+    }
+    store.fail_commit_record_writes_for_test(false);
+    assert!(retire().unwrap().replayed);
     assert_eq!(store.outbox_consumer_checkpoint("retiring").unwrap(), None);
     let payload: String = inspect(directory.path())
         .query_row(

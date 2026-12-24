@@ -13,6 +13,7 @@ use super::schema::{
     KERNEL_APPLICATION_ID, KERNEL_FORMAT_EPOCH, apply_kernel_schema, kernel_schema_digest,
     kernel_schema_object_inventory,
 };
+use crate::commit_record::{COMMIT_RECORD_NAME, CommitRecord};
 use crate::pooled::{PooledConnection, SlotState};
 use crate::sqlite_runtime::{
     SqliteEngineIdentity, compute_marker_digest, evaluate_sqlite_runtime_gate,
@@ -138,9 +139,13 @@ impl fmt::Debug for KernelError {
 /// A restore that cannot recover the original family poisons both paths until the store is reopened.
 /// A restore rejected before displacement, or one whose original family is recovered, leaves both paths usable.
 pub struct KernelStore {
-    writer: Mutex<Connection>,
-    pub(super) purge_intent_log: Mutex<File>,
+    // Fields drop in declaration order. The writer closes behind the readers, as the family's last connection: SQLite
+    // then moves the log into `kernel.sqlite` and removes it, which a read-only connection that closes last cannot
+    // do. The commit record is synced behind that.
     pub(super) readers: Vec<Mutex<Connection>>,
+    writer: Mutex<Connection>,
+    pub(super) commit_record: Mutex<CommitRecord>,
+    pub(super) purge_intent_log: Mutex<File>,
     /// What the writer's slot and each reader's slot remember between hand-outs: `reader_slots[i]` is that of
     /// `readers[i]`.
     writer_slot: Mutex<SlotState>,
@@ -247,7 +252,9 @@ impl KernelStore {
     /// and runs artifact recovery. Failures use redacted [`KernelError`]
     /// classes. A structurally valid kernel family with a different build
     /// identity is refused with [`KernelError::IdentityMismatch`]; foreign or
-    /// inconclusive content is left untouched.
+    /// inconclusive content is left untouched. A family that stands below its
+    /// record of acknowledged commits, as one whose log was lost does, is
+    /// inconclusive; [`store_refused_by_its_record`] tells it apart.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, KernelError> {
         let identity =
             probe_sqlite_engine_identity_off_path().map_err(|_| KernelError::EngineUnsupported)?;
@@ -342,6 +349,10 @@ impl KernelStore {
         // more before the pathname is used for anything that could write.
         assert_root_unchanged(&root_directory, &root)?;
         let header = inspect_header(&db_path)?;
+        if matches!(header, HeaderState::Pristine) {
+            // A store file that is gone is a store below its record.
+            CommitRecord::check(&root_directory, 0)?;
+        }
         if let Some(hook) = hook.as_mut() {
             hook(OpenPhase::BeforeDatabaseOpen);
         }
@@ -353,7 +364,9 @@ impl KernelStore {
                     .map(|hook| &mut **hook as &mut dyn FnMut(OpenPhase)),
             )?,
             HeaderState::Kernel => match classify_existing_family(&db_path)? {
-                OpenIdentity::Exact => {
+                OpenIdentity::Exact { highest_commit } => {
+                    // Ahead of the writer, whose close would move what is left of a damaged log into the store.
+                    CommitRecord::check(&root_directory, highest_commit)?;
                     let conn = open_writer(&db_path).map_err(|_| KernelError::Inconclusive)?;
                     apply_preclassification_profile(&conn)
                         .map_err(|_| KernelError::Inconclusive)?;
@@ -395,6 +408,9 @@ impl KernelStore {
         }
         let lease_epoch = lease.epoch();
         raise_writer_fence(&mut writer, lease_epoch)?;
+        // Behind the fence's commit, which syncs the log: a commit that recovery read from a log a killed writer never
+        // synced is on the disk ahead of a record of it.
+        let commit_record = CommitRecord::open(&root_directory, Self::tip_on(&writer)?)?;
         let open_nonce: i64 = writer
             .query_row("SELECT random()", [], |row| row.get(0))
             .map_err(|_| KernelError::Io)?;
@@ -421,6 +437,7 @@ impl KernelStore {
 
         let store = Self {
             writer: Mutex::new(writer),
+            commit_record: Mutex::new(commit_record),
             purge_intent_log: Mutex::new(purge_intent_log),
             writer_slot: Mutex::default(),
             reader_slots: readers.iter().map(|_| Mutex::default()).collect(),
@@ -1002,8 +1019,26 @@ fn classify_existing_family(path: &Path) -> Result<OpenIdentity, KernelError> {
 }
 
 enum OpenIdentity {
-    Exact,
+    Exact { highest_commit: i64 },
     Mismatch,
+}
+
+/// Where an open of `root` is refused because its store stands below its record of acknowledged commits, or because
+/// that record is damaged: the paths of the store's file and of the record. Writes to neither. The store opens again
+/// with its directory restored from a backup, or with the record removed, which gives up the commits behind it. To be
+/// asked behind an open that answered [`KernelError::Inconclusive`]: beside a running store, whose record rises between
+/// the two reads, the answer means nothing.
+pub fn store_refused_by_its_record(root: &Path) -> Option<[PathBuf; 2]> {
+    let store = root.join("kernel.sqlite");
+    let highest_commit = match inspect_header(&store).ok()? {
+        HeaderState::Pristine => 0,
+        HeaderState::Kernel => match classify_existing_family(&store).ok()? {
+            OpenIdentity::Exact { highest_commit } => highest_commit,
+            OpenIdentity::Mismatch => return None,
+        },
+    };
+    let checked = CommitRecord::check(&open_root_directory(root).ok()?, highest_commit);
+    (checked == Err(KernelError::Inconclusive)).then(|| [store, root.join(COMMIT_RECORD_NAME)])
 }
 
 struct FormatMarker {
@@ -1036,7 +1071,7 @@ pub(super) fn verify_exact_identity(conn: &mut Connection) -> Result<(), KernelE
         return Err(KernelError::Inconclusive);
     }
     match classify_open_kernel(conn, expected_identity()?)? {
-        OpenIdentity::Exact => Ok(()),
+        OpenIdentity::Exact { .. } => Ok(()),
         OpenIdentity::Mismatch => Err(KernelError::IdentityMismatch),
     }
 }
@@ -1069,7 +1104,9 @@ fn classify_open_kernel(
         && inventory == expected.inventory;
     tx.commit().map_err(|_| KernelError::Inconclusive)?;
     if exact {
-        Ok(OpenIdentity::Exact)
+        Ok(OpenIdentity::Exact {
+            highest_commit: KernelStore::tip_on(conn).map_err(|_| KernelError::Inconclusive)?,
+        })
     } else {
         Ok(OpenIdentity::Mismatch)
     }

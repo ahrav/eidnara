@@ -173,7 +173,7 @@ pub enum AcceptanceRefusal {
     Invalid,
 }
 
-/// A refused acceptance, or a store failure that decided nothing.
+/// A refused acceptance, or a store failure that acknowledges nothing; behind [`KernelError::Io`] a repeat can find the proposal settled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum AcceptanceError {
     #[error(transparent)]
@@ -202,7 +202,10 @@ impl KernelStore {
             .transaction_with_behavior(TransactionBehavior::Deferred)
             .map_err(map_sqlite)?;
         recorded_receipt(&tx, &PreparedIntent::new(intent)?)?
-            .map(|receipt| decode(&receipt.result))
+            .map(|receipt| {
+                self.record_acknowledged_tip(&tx)?;
+                decode(&receipt.result)
+            })
             .transpose()
     }
 
@@ -241,6 +244,7 @@ impl KernelStore {
                     if recorded.target != acceptance.target {
                         return Err(AcceptanceRefusal::Changed.into());
                     }
+                    self.record_acknowledged_tip(&tx)?;
                     return Ok(AcceptanceOutcome {
                         settlement: recorded,
                         replayed: true,
@@ -260,7 +264,7 @@ impl KernelStore {
         let mut applied = None;
         let receipt = commit_intent_with_writer(
             &mut writer,
-            self.lease_epoch(),
+            self,
             caller,
             |envelope| {
                 let (recorded, encoded) = apply(envelope, acceptance, &settlement_key, &settlement)

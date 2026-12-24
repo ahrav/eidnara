@@ -704,6 +704,35 @@ fn retain_settles_once_without_a_canonical_change_and_replays_across_keys_and_af
     assert_eq!(fixture.store.tip().unwrap(), tip);
 }
 
+/// A settlement that is durable and whose commit record's write failed is acknowledged by no answer: not by the
+/// acceptance, by a replay under the same key or under another, which reads the settlement in a transaction of its
+/// own, or by the settlement's read. Each answers once the write passes, and the proposal is settled once.
+#[test]
+fn a_settlement_whose_commit_record_was_not_written_is_acknowledged_by_no_answer_until_it_is() {
+    let fixture = Fixture::open();
+    let descriptor = fixture.decision("decision-a");
+    let retain = ProposalAction::Retain;
+    let staged = fixture.propose_over("job-1", retain, "decision-a", &descriptor, None);
+    let tip = fixture.store.tip().unwrap();
+    let settlement = || {
+        let store = &fixture.store;
+        store.review_settlement(&staged.run, &staged.reference)
+    };
+    fixture.store.fail_commit_record_writes_for_test(true);
+    let failed = AcceptanceError::Store(kernel::KernelError::Io);
+    for key in ["caller-1", "caller-1", "caller-2"] {
+        assert_eq!(fixture.accept(key, &staged), Err(failed), "{key}");
+        assert_eq!(fixture.store.tip().unwrap(), tip + 1, "{key}: one commit");
+    }
+    assert_eq!(settlement(), Err(failed));
+
+    fixture.store.fail_commit_record_writes_for_test(false);
+    let replayed = fixture.accept("caller-2", &staged).unwrap();
+    assert!(replayed.replayed);
+    assert_eq!(settlement().unwrap(), Some(replayed.settlement));
+    assert_eq!(fixture.store.tip().unwrap(), tip + 1);
+}
+
 #[test]
 fn create_inserts_one_decision_admitted_as_model_inference_with_durable_support() {
     let fixture = Fixture::open();

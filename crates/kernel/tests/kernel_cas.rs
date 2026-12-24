@@ -1584,8 +1584,20 @@ fn a_replayed_stricter_classification_reaches_the_served_surface() {
 
     // An idempotent replay tightens the artifact to secret. The tightening is a
     // change of its own, so it commits one log row; repeating it commits none.
+    // While the store cannot record that row's position, neither answers: the
+    // repeat's own receipt is an earlier commit's, and the answer rests on this one.
     let mut stricter = request("served", payload.clone());
     stricter.asserted_sensitivity = Sensitivity::Secret;
+    store.fail_commit_record_writes_for_test(true);
+    for attempt in ["the tightening", "its repeat"] {
+        let refused = store.ingest_artifact(stricter.clone()).unwrap_err();
+        assert_eq!(
+            refused.kind(),
+            ArtifactErrorKind::ReferenceCommit,
+            "{attempt}"
+        );
+    }
+    store.fail_commit_record_writes_for_test(false);
     let replayed = store.ingest_artifact(stricter.clone()).unwrap();
     assert_eq!(replayed.digest, handle.digest);
     let tightened_tip = store.tip().unwrap();
