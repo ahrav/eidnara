@@ -12,6 +12,8 @@ mod support;
 
 #[path = "portable_gateway/conformance.rs"]
 mod conformance;
+#[path = "portable_gateway/dependency.rs"]
+mod dependency;
 #[path = "portable_gateway/find.rs"]
 mod find;
 #[path = "portable_gateway/label.rs"]
