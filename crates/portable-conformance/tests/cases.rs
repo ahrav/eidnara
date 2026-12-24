@@ -91,6 +91,62 @@ fn a_directory_with_no_case_another_entry_or_two_cases_of_one_name_is_refused() 
     );
 }
 
+/// How many cases the directory loads as.
+fn count(dir: &Path) -> Result<usize, CaseError> {
+    load_cases(dir).map(|loaded| loaded.len())
+}
+
+/// Rejects a loader that takes every entry of a directory, and one that drops the entries past the bound and loads
+/// the rest.
+#[test]
+fn a_directory_of_1024_case_files_loads_and_one_entry_more_refuses_the_directory() {
+    let dir = scratch("cases-many");
+    let valid = std::fs::read(cases("unknown-field").join("a-valid.json")).unwrap();
+    let mut case: Value = serde_json::from_slice(&valid).unwrap();
+    let mut add = |at: usize| {
+        case["name"] = format!("case {at}").into();
+        std::fs::write(dir.join(format!("{at}.json")), case.to_string()).unwrap();
+    };
+    (0..1024).for_each(&mut add);
+    assert_eq!(count(&dir), Ok(1024));
+    add(1024);
+    let error = count(&dir).expect_err("1,025 entries");
+    assert_eq!(error.file, dir);
+    assert!(error.reason.contains("1024"), "{error}");
+}
+
+/// The files end in spaces, which JSON allows behind its value, so that a loader which cuts a file at the bound and
+/// reads what is left loads the longer one.
+#[test]
+fn a_case_file_of_1048576_bytes_loads_and_one_byte_more_is_refused() {
+    let dir = scratch("cases-long");
+    let file = dir.join("a.json");
+    let mut text = std::fs::read(cases("unknown-field").join("a-valid.json")).unwrap();
+    text.resize(1_048_576, b' ');
+    std::fs::write(&file, &text).unwrap();
+    assert_eq!(count(&dir), Ok(1));
+    text.push(b' ');
+    std::fs::write(&file, &text).unwrap();
+    let error = count(&dir).expect_err("a file past the bound");
+    assert_eq!(error.file, file);
+    assert!(error.reason.contains("1048576"), "{error}");
+}
+
+/// The link's target loads in its own directory, so the loader refuses the file for the link alone.
+#[cfg(unix)]
+#[test]
+fn a_case_file_that_is_a_link_is_refused_though_its_target_loads() {
+    let (linked, outside) = (scratch("cases-linked"), scratch("cases-link-target"));
+    let target = outside.join("a.json");
+    std::fs::copy(cases("unknown-field").join("a-valid.json"), &target).unwrap();
+    assert_eq!(count(&outside), Ok(1));
+    let link = linked.join("a.json");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    let error = count(&linked).expect_err("a linked case file");
+    assert_eq!(error.file, link);
+    assert!(error.reason.contains("`.json` files alone"), "{error}");
+}
+
 #[test]
 fn a_store_behind_on_a_source_comes_after_the_bind_that_classes_the_case() {
     let case = |order: &str| {

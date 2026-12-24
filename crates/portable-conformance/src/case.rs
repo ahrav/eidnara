@@ -13,6 +13,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -29,6 +30,11 @@ use crate::provider::{BIND_FIELDS, Caution, FIND_FIELDS, READ_FIELDS, Sent, Stor
 use crate::suite::REQUEST_IDS;
 
 const MAX_WORKSPACE_NAME_BYTES: usize = 200;
+
+/// The most entries of a case directory, which holds case files alone.
+const MAX_ENTRIES: usize = 1024;
+
+const MAX_FILE_BYTES: usize = 1_048_576;
 
 pub(crate) const MAX_DIRECTORY_NAME_BYTES: usize = 255;
 
@@ -475,8 +481,9 @@ impl std::error::Error for CaseError {}
 
 /// Reads and checks every case file of `dir`, in the order of their names, and refuses the whole set at the
 /// first file that fails or that holds a second case of one name. A directory that cannot be read, holds no case
-/// file, or holds an entry other than a `.json` file is refused. `CaseError.file` names `dir` when listing fails
-/// or yields no entries, and names the entry otherwise.
+/// file or more than 1,024 entries, or holds a link or anything else but a regular `.json` file of at most
+/// 1,048,576 bytes is refused. `CaseError.file` names `dir` when listing fails, yields no entries or passes the
+/// bound, and names the entry otherwise.
 pub fn load_cases(dir: &Path) -> Result<Vec<Case>, CaseError> {
     let refuse = |file: &Path, reason: String| CaseError {
         file: file.to_path_buf(),
@@ -484,10 +491,15 @@ pub fn load_cases(dir: &Path) -> Result<Vec<Case>, CaseError> {
     };
     let listed: Result<Vec<PathBuf>, _> = std::fs::read_dir(dir).and_then(|entries| {
         entries
+            .take(MAX_ENTRIES + 1)
             .map(|entry| entry.map(|entry| entry.path()))
             .collect()
     });
     let mut files = listed.map_err(|error| refuse(dir, error.to_string()))?;
+    if files.len() > MAX_ENTRIES {
+        let reason = format!("the directory holds more than {MAX_ENTRIES} entries");
+        return Err(refuse(dir, reason));
+    }
     files.sort();
     if files.is_empty() {
         return Err(refuse(dir, "the directory holds no case file".into()));
@@ -506,10 +518,7 @@ pub fn load_cases(dir: &Path) -> Result<Vec<Case>, CaseError> {
 }
 
 fn load_case(file: &Path) -> Result<Case, String> {
-    if !file.is_file() || file.extension().is_none_or(|extension| extension != "json") {
-        return Err("a case directory holds `.json` files alone".into());
-    }
-    let text = std::fs::read(file).map_err(|error| error.to_string())?;
+    let text = read_case(file)?;
     let Unique(value) = serde_json::from_slice(&text).map_err(|error| error.to_string())?;
     let case: Case = serde_json::from_slice(&text).map_err(|error| error.to_string())?;
     if serde_json::to_value(&case).ok() != Some(value) {
@@ -517,6 +526,32 @@ fn load_case(file: &Path) -> Result<Case, String> {
     }
     case.check()?;
     Ok(case)
+}
+
+/// Reads a case file through one handle. The entry is examined without following a link, and on Unix an opened file
+/// other than that entry, as where a link took its place since, is refused unread.
+fn read_case(file: &Path) -> Result<Vec<u8>, String> {
+    let failed = |error: std::io::Error| error.to_string();
+    let entry = std::fs::symlink_metadata(file).map_err(failed)?;
+    if !entry.is_file() || file.extension().is_none_or(|extension| extension != "json") {
+        return Err("a case directory holds `.json` files alone".into());
+    }
+    let opened = std::fs::File::open(file).map_err(failed)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        let held = opened.metadata().map_err(failed)?;
+        if (held.dev(), held.ino()) != (entry.dev(), entry.ino()) {
+            return Err("another file took the entry's place while it was read".into());
+        }
+    }
+    let mut text = Vec::new();
+    let mut bounded = opened.take(MAX_FILE_BYTES as u64 + 1);
+    bounded.read_to_end(&mut text).map_err(failed)?;
+    if text.len() > MAX_FILE_BYTES {
+        return Err(format!("a case file holds at most {MAX_FILE_BYTES} bytes"));
+    }
+    Ok(text)
 }
 
 /// A JSON value in which every object names each member once, at every depth.
