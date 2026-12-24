@@ -411,7 +411,9 @@ impl ConnectionProfile {
     /// derived from them, and reads back what took effect. A library without the
     /// `MAX_MMAP_SIZE` option is refused rather than silently left unmapped. `temp_store`
     /// stays at its default: SQLite spills a sorter past `cache_size` only to a file-backed
-    /// temp store.
+    /// temp store. `secure_delete` has SQLite zero every page and cell it frees, so a deleted
+    /// row's text goes with the row; `FAST` would keep it in freed leaf pages. SQLite zeroes no
+    /// gap that a small row left when balancing moved it to another page.
     fn apply(conn: &storage::MaintenanceConn<'_>) -> rusqlite::Result<Self> {
         let page_size: i64 = conn.query_row("PRAGMA page_size", [], |row| row.get(0))?;
         if !(512..=65_536).contains(&page_size) || page_size.count_ones() != 1 {
@@ -435,6 +437,7 @@ impl ConnectionProfile {
                         .into(),
                 )
             })?;
+        conn.pragma_update(None, "secure_delete", "ON")?;
         conn.pragma_update(None, "cache_size", PAGE_CACHE_BUDGET_BYTES / page_size)?;
         conn.pragma_update(
             None,
@@ -9269,6 +9272,28 @@ impl MemoryStore {
             }
             Ok(deleted)
         })
+    }
+
+    /// Moves the write-ahead log's frames into the database file and truncates the log, which
+    /// keeps the frames a deleted row was written with until then.
+    ///
+    /// # Errors
+    ///
+    /// Fails when another connection's open read or write holds the truncation off past the
+    /// store's busy timeout, during which every other call of this store waits, when another
+    /// connection runs a checkpoint of its own, and when the checkpoint itself fails. The log then
+    /// keeps its frames, and a later call truncates it.
+    pub fn truncate_write_ahead_log(&self) -> Result<(), MemoryStoreError> {
+        let held_off: bool = self.inner.with_conn_unfenced(|conn| {
+            conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))
+        })?;
+        if held_off {
+            return Err(StoreError::Backend(
+                "another connection held off the write-ahead log's truncation".to_owned(),
+            )
+            .into());
+        }
+        Ok(())
     }
 
     /// Returns an empty core and default metadata when the session has never been

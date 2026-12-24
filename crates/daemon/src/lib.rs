@@ -7426,10 +7426,10 @@ impl HandlerCore {
     /// 2. The memory store deletes the session's rows, and the capture memo and generation ticket drop the session's pending work. The gate keeps the session's id, and a `memory.capture` request of it stores nothing until the daemon restarts or 4,096 later deletions have pushed the id out.
     ///
     /// Outcomes, each safe to retry with the same session:
-    /// - `{ok: true, deleted_rows}` once both steps completed. A repeat answers `ok` again.
+    /// - `{ok: true, deleted_rows}` once both steps and the checkpoint that truncates the memory store's write-ahead log completed. A repeat answers `ok` again.
     /// - `kernel_unavailable` when the Kernel is starting or unavailable, or its inventory or a page commit fails transiently. The memory store is untouched, and a retry continues from what is still live.
     /// - `source_retirement_failed` when the inventory reads a corrupt row or a page replays, or the use-outcome step meets a conflict or invalid input. The memory store is untouched, and a retry meets the same fault until the Kernel is repaired.
-    /// - `store_write_failed` when the memory-store delete fails after step 1 committed. The captured sources are already retired, and a retry completes step 2.
+    /// - `store_write_failed` when the memory-store delete fails after step 1 committed. The captured sources are already retired, and a retry completes step 2. Also when both steps completed and that checkpoint failed, as behind another connection's open read of the store's file: the log may still hold the session's text, and a retry deletes nothing more and runs the checkpoint again.
     /// - `store_unavailable` when no store is open, before either step, or when the blocking work did not report back, after which either step may have committed. A retry converges.
     ///
     /// A deployment without a kernel skips step 1. Recovery from a failed outcome is the caller's next `session.delete` of the session. A harness session that keeps running after the delete republishes its sources on its next pass: stored receipts answer for its earlier units, and new messages publish fresh descriptors. What it offers through `memory.capture` is not taken while the gate keeps its id.
@@ -7523,6 +7523,13 @@ impl HandlerCore {
                 .expect("recomp sessions mutex")
                 .remove(&session_id);
             core.purge_session_state(&session_id, "session_delete");
+            // The write-ahead log holds the session's text until this checkpoint, so `ok` waits for it. It stands last: one that another connection holds off skips none of the work above.
+            store
+                .truncate_write_ahead_log()
+                .map_err(|error| PreparedOutcome::Error {
+                    code: "store_write_failed".to_string(),
+                    message: error.to_string(),
+                })?;
             Ok(deleted)
         })
         .await;
@@ -27498,6 +27505,98 @@ mod tests {
         }
         assert_eq!(jobs(&capture(8, "another", "staging").await), Some(1));
         assert_eq!(pending(), 1);
+    }
+
+    /// A deletion whose checkpoint a foreign reader holds off is not answered `ok`: the session's rows are gone
+    /// and the gate refuses its captures, while the log still holds its text. The next deletion, with the
+    /// reader gone, deletes nothing twice and leaves none of the text in the store's three files.
+    #[tokio::test]
+    async fn a_deletion_whose_checkpoint_a_reader_holds_off_is_not_ok_until_the_next_one() {
+        const MARKER: &str = "zebra-quartz-7731";
+        let (handler, store, dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        handler.bind_route(test_route(7), capture_binding(&project, "opencode"));
+        let database =
+            sqlite_store_path(dir.path().join("data").to_str().unwrap(), DEFAULT_MODULE_ID);
+        let marks = || {
+            ["", "-wal", "-shm"].map(|suffix| {
+                let bytes = std::fs::read(format!("{database}{suffix}")).unwrap();
+                memchr::memmem::find_iter(&bytes, MARKER).count()
+            })
+        };
+        let capture = |id: &str| {
+            let request = json!({"method":"memory.capture","session_id":"ses","messages":[
+                {"id":id,"role":"user","text":format!("{MARKER}: use port 4321 for {id}.")}]});
+            let handler = &handler;
+            async move { tool_body(handler.handle_memory_capture(test_route(7), &request).await) }
+        };
+        let delete = || async {
+            handler
+                .core
+                .handle_session_delete_value(
+                    test_route(7),
+                    &json!({"method":"session.delete","session_id":"ses"}),
+                )
+                .await
+        };
+        let pending = || {
+            store
+                .memory_capture_status(&capture_key(&project))
+                .unwrap()
+                .pending
+        };
+
+        assert_eq!(
+            capture("staging").await["jobs"].as_array().map(Vec::len),
+            Some(1)
+        );
+        assert_eq!(pending(), 1);
+        let reader = rusqlite::Connection::open(&database).unwrap();
+        reader.execute_batch("BEGIN").unwrap();
+        let read: i64 = reader
+            .query_row("SELECT COUNT(*) FROM memory_capture_jobs", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(read, 1, "the reader's snapshot holds the session");
+        handler
+            .transform_session_roots
+            .lock()
+            .unwrap()
+            .insert("ses".to_owned(), HashSet::from([project.clone()]));
+
+        let held_off = delete().await;
+        assert!(
+            matches!(&held_off, PreparedOutcome::Error { code, .. } if code == "store_write_failed"),
+            "{held_off:?}"
+        );
+        assert_eq!(pending(), 0, "the session's rows are gone");
+        assert!(marks()[1] > 0, "the reader keeps the text in the log");
+        assert!(
+            !handler
+                .transform_session_roots
+                .lock()
+                .unwrap()
+                .contains_key("ses"),
+            "the session's state in memory is purged"
+        );
+        assert_eq!(
+            capture("production").await,
+            json!({"state":"accepted","jobs":[]}),
+            "the gate knows the session as deleted"
+        );
+        assert_eq!(pending(), 0);
+
+        reader.execute_batch("ROLLBACK").unwrap();
+        assert_eq!(
+            tool_body(delete().await),
+            json!({"ok": true, "deleted_rows": 0})
+        );
+        assert_eq!(
+            marks(),
+            [0, 0, 0],
+            "in the database file, the log and the shared-memory file"
+        );
     }
 
     /// Leaves `lock` as a holder that panics under it leaves it.
