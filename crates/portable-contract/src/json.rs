@@ -316,8 +316,12 @@ impl<'a> Reader<'a> {
         Self { text, at: 0 }
     }
 
+    pub(crate) fn at(&self) -> usize {
+        self.at
+    }
+
     /// The next byte that is no white space, left unread.
-    fn peek(&mut self) -> Option<u8> {
+    pub(crate) fn peek(&mut self) -> Option<u8> {
         self.at = blank(self.text.as_bytes(), self.at);
         self.text.as_bytes().get(self.at).copied()
     }
