@@ -1513,19 +1513,31 @@ mod tests {
     /// ahead of a digit lowers as a final one. The record is held by no term that neither text holds, and an
     /// object of another source by its stored text alone. A test that holds every record, or one that reads what
     /// was said in any object, answers otherwise.
+    ///
+    /// A record written by hand can spell a letter by its code, where the stored bytes lack a term that what was
+    /// said holds. A test that takes the stored bytes' answer for such a record misses the term.
     #[test]
     fn a_captures_record_is_held_by_what_was_said_in_it_beside_its_stored_text() {
-        let payload = |source: &str| {
-            let rationale = format!(r#"{{"source":"{source}","lead":"a\nΣ1","quote":"b"}}"#);
+        let payload = |source: &str, lead: &str| {
+            let rationale = format!(r#"{{"source":"{source}","lead":"{lead}","quote":"b"}}"#);
             let summary = "s".to_owned();
             serde_json::to_vec(&DecisionPayload { summary, rationale }).unwrap()
         };
-        let record = payload("memory_capture");
+        let record = payload("memory_capture", r"a\nΣ1");
         assert!(!held_by_the_joined_text("σ1", &record) && held_by_the_joined_text("ς1", &record));
         assert!(walk_holds("σ1", &record) && walk_holds("ς1", &record));
         assert!(!walk_holds("zz", &record));
-        let other = payload("handbook");
+        let other = payload("handbook", r"a\nΣ1");
         assert!(!walk_holds("σ1", &other) && walk_holds("ς1", &other));
+        for (source, lead, query, held) in [
+            ("memory_capture", r"n\u0065edle", "needle", true),
+            ("memory_capture", r"caf\u00e9", "café", true),
+            ("memory_capture", r"n\u0065edle", "zz", false),
+            ("handbook", r"n\u0065edle", "needle", false),
+        ] {
+            let answer = walk_holds(query, &payload(source, lead));
+            assert_eq!(answer, held, "{query:?} in the lead {lead} of {source}");
+        }
     }
 
     /// The decode borrows a text that holds no escape and copies one that holds one, in either member. A decode
