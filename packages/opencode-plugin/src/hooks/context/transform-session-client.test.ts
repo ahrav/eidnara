@@ -1605,6 +1605,7 @@ const CLIENT_MODULES = [
     "shared/host-client/index.ts",
     "shared/host-client/owner.ts",
     "shared/host-client/protocol.ts",
+    "shared/host-client/route-answer.ts",
     "shared/host-client/route-handle.ts",
     "shared/host-client/serialized-json-body.ts",
     "shared/host-client/shm-frame-channel.ts",

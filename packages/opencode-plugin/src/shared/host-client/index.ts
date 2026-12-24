@@ -55,6 +55,7 @@ export {
     leaseProcessHostClient,
     type ProcessClientLease,
 } from "./owner";
+export type { RouteAnswer } from "./route-answer";
 export { RouteHandle, StaleRouteHandleError } from "./route-handle";
 export { sourceClaims, sourceClaimVersion } from "./source-claim";
 export {

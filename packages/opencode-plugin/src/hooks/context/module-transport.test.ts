@@ -51,6 +51,7 @@ import {
     isModuleCallBodyValid,
     type ManagedDemandStart,
     managedCredentialSourceVersion,
+    withheldRunner,
 } from "./module-transport";
 import type { ModuleMethod } from "./module-wire";
 
@@ -2679,20 +2680,24 @@ describe("transient route-open rejections retry inside the deadline", () => {
     });
 });
 
-describe("what the host answers about a route's credentials", () => {
+describe("what the host answers about a route", () => {
     test("reaches the listener once for each route, and a listener that throws costs no route", async () => {
         const heard: unknown[] = [];
         const daemonId = Uint8Array.of(7);
         const transport = internals(
             new HostModuleTransport({
                 connectionFile: join(tmpdir(), "unused-eidnara-host.json"),
-                onCredentialDifferences: (...answer) => {
-                    heard.push(answer);
+                onRouteAnswer: ({ credentialDifferences, harnessUnavailable }, daemon) => {
+                    heard.push([credentialDifferences, harnessUnavailable, daemon]);
                     throw new Error("a broken listener");
                 },
             }),
         );
-        const answers = [{ anthropic: "differs" as const }, {}, undefined];
+        const answers = [
+            { credentialDifferences: { anthropic: "differs" as const } },
+            { harnessUnavailable: "descriptor_absent" },
+            {},
+        ];
         let channel = 0;
         const client = {
             authenticated: { daemonVer: "test", daemonId },
@@ -2706,9 +2711,9 @@ describe("what the host answers about a route's credentials", () => {
         }
         expect(channel).toBe(3);
         expect(heard).toEqual([
-            [{ anthropic: "differs" }, daemonId],
-            [{}, daemonId],
-            [undefined, daemonId],
+            [{ anthropic: "differs" }, undefined, daemonId],
+            [undefined, "descriptor_absent", daemonId],
+            [undefined, undefined, daemonId],
         ]);
     });
 });
@@ -4019,6 +4024,23 @@ describe("managed startup envelope harness closures", () => {
         });
     });
 
+    test("a session is told the reason that a start logs, where this process has no runner to offer", () => {
+        for (const harness of ["opencode", "pi"] as const) {
+            const logged: string[] = [];
+            buildManagedStartupEnvelope(
+                `@eidnara/${harness}`,
+                {},
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                (_harness, reason) => logged.push(reason),
+            );
+            const told = withheldRunner(harness);
+            expect(told === undefined ? [] : [told.reason]).toEqual(logged);
+        }
+    });
+
     const piClosures = __moduleTransportTest.lockedHarnessClosures("pi");
     test.each(
         piClosures,
@@ -4078,6 +4100,16 @@ describe("managed startup envelope harness closures", () => {
             const pi = { manifest_sha256: named.manifest_sha256, source_roots: {} };
             expect(result.built, reason).toEqual({ schema: 2, pi });
             expect(result.reasons).toEqual([`pi: ${reason}`]);
+            const offer = __moduleTransportTest.runnerOffer(
+                piClosures,
+                `/opt/node/bin/${runtime.source_path}`,
+                `${root}/${install.source_path}`,
+                (path) => path,
+                interpreterVersion ?? productionInputs.harness_runtimes.node,
+            );
+            // A pinned release under another Node.js needs that alone.
+            const mark = interpreterVersion === undefined ? {} : { otherNode: true };
+            expect(offer.withheld).toEqual({ reason, ...mark });
         };
         const roots: string[] = [];
         try {

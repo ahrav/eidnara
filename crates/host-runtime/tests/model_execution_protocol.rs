@@ -15,7 +15,7 @@ use host_runtime::model_execution::backend::{
 use host_runtime::model_execution::protocol::{self, Request};
 use host_runtime::model_execution::subprocess::EnvSnapshot;
 use host_runtime::model_execution::{ModelExecutionComponent, config};
-use host_runtime::{BindOutcome, CompositeComponent, RouteHandle, RouteIdentity};
+use host_runtime::{BindOutcome, CompositeComponent, RouteHandle, RouteIdentity, RunnerQuestion};
 
 use support::model_execution::{
     ScriptedBackend, call, drain_subscribe, open_model_execution_route, send_call, send_params,
@@ -923,6 +923,66 @@ async fn a_route_answer_names_the_providers_whose_credentials_differ() {
         drop(client);
         host.shutdown().await.expect("host shutdown");
     }
+}
+
+/// The answer to a `route.open` names the reason of a harness that the host has no runner for. One that is there and
+/// broken is for the call to find out, since a bind opens no runner.
+#[tokio::test]
+async fn a_route_answer_names_the_harness_without_a_runner_and_no_broken_one() {
+    struct BrokenOpenCodeAndNoPi;
+    impl LlmExecutionBackend for BrokenOpenCodeAndNoPi {
+        fn execute(
+            &self,
+            _request: BackendRequest,
+            _events: EventSink,
+            _cancel: CancellationToken,
+        ) -> BackendFuture {
+            unreachable!("a bind runs no model")
+        }
+        fn unavailable_reason(&self, _harness: Harness) -> Option<&'static str> {
+            Some("closure_incomplete")
+        }
+        fn missing_runner(&self, harness: Harness) -> Option<RunnerQuestion> {
+            if harness != Harness::Pi {
+                return None;
+            }
+            Some(Box::new(|| Some("descriptor_absent")))
+        }
+    }
+    let host = start_model_execution_host(ModelExecutionComponent::new(
+        Arc::new(BrokenOpenCodeAndNoPi),
+        support::model_execution::state_root(),
+    ))
+    .await;
+    let mut client = host.client().await;
+    for (harness, expected) in [
+        ("pi", Some("descriptor_absent")),
+        ("opencode", None),
+        ("cli", None),
+    ] {
+        let (kind, module) = ("tool_provider", "context");
+        let root = support::model_execution::ROOT;
+        let answer = if expected.is_some() {
+            client
+                .route_open_without_runner(kind, module, root, harness)
+                .await
+        } else {
+            let none = serde_json::Map::new();
+            client
+                .route_open_answer(kind, module, root, harness, "first", none)
+                .await
+        };
+        let answer = answer.expect("the route binds without a runner too");
+        assert_eq!(
+            answer
+                .get("harness_unavailable")
+                .and_then(serde_json::Value::as_str),
+            expected,
+            "{harness}"
+        );
+    }
+    drop(client);
+    host.shutdown().await.expect("host shutdown");
 }
 
 #[tokio::test]

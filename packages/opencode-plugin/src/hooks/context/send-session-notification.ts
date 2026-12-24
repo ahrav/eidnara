@@ -125,8 +125,8 @@ export function showKernelRefusal(client: PluginContext["client"]): Promise<bool
 export function showTuiToast(toast: TuiToast, sessionId?: string): boolean {
     if (!isTuiConnected(sessionId)) return false;
     const payload = { ...toast };
-    if (sessionId === undefined) broadcastLiveNotification("toast", payload);
-    else pushNotification("toast", payload, sessionId);
+    if (sessionId === undefined) return broadcastLiveNotification("toast", payload);
+    pushNotification("toast", payload, sessionId);
     return true;
 }
 

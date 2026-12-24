@@ -351,6 +351,9 @@ What a fresh install does:
 - The daemon's model calls take no proxy and no company certificate from your environment (`HTTPS_PROXY`, `NO_PROXY`,
   `NODE_EXTRA_CA_CERTS`). Where the provider can be reached only through one, they fail with the same effect, while the
   harness itself goes on answering.
+- When the daemon has no copy of the pinned release of your harness and gets none from your installation, it makes no
+  model calls for that harness: it folds no history and sorts no memories. The OpenCode TUI and Pi say so once, with the
+  steps; a headless run writes it to the plugin log alone.
 - When the memory store does not open, the daemon still runs and Eidnara is off. The OpenCode TUI and Pi show one
   notice naming `storage_unavailable`; a headless run writes it only to the plugin log, whose path `eidnara doctor`
   prints. `eidnara doctor` fails on the managed daemon's `readiness.storage` check when that daemon answers. For the

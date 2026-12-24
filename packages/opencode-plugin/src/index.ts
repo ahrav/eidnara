@@ -29,6 +29,8 @@ import {
     createLazyManagedDemandStart,
     type HostModuleClient,
     type ManagedDemandStart,
+    runnerLeftOut,
+    withheldRunner,
 } from "./hooks/context/module-transport";
 import {
     showHostToast,
@@ -47,7 +49,7 @@ import { registerRpcHandlers } from "./plugin/rpc-handlers";
 import { createToolRegistry } from "./plugin/tool-registry";
 import { openCodeConfigRefusalNotice } from "./shared/config-refusal-notice";
 import { type ConflictResult, detectConflicts } from "./shared/conflict-detector";
-import { createCredentialNotices } from "./shared/credential-notice";
+import { createRouteNotices } from "./shared/credential-notice";
 import { getEidnaraStorageDir } from "./shared/data-path";
 import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-status";
 import { closeProcessHostClients } from "./shared/host-client/owner";
@@ -87,7 +89,7 @@ managedDemandStart.reportRefusedRoot = (obstacle) => lazyDemandStart.reportRefus
  */
 let liveInstances = 0;
 
-const credentialNotices = createCredentialNotices();
+const routeNotices = createRouteNotices(withheldRunner, runnerLeftOut);
 
 const MAX_SHOWN_START_NOTICE_CHARS = 512;
 /** OpenCode shows a toast for five seconds by default, too short for a text of several sentences that comes once. */
@@ -134,9 +136,9 @@ function homeDirectoryToast(): TuiToast {
     };
 }
 
-function credentialToast(message: string): TuiToast {
+function routeToast(message: string): TuiToast {
     return {
-        title: "⚠️ Eidnara's daemon has other credentials",
+        title: "⚠️ Eidnara's daemon does less for this session",
         message,
         variant: "warning",
         duration: LONG_NOTICE_DURATION_MS,
@@ -232,10 +234,10 @@ const server: Plugin = async (ctx) => {
     // Both transform modes route `eidnara_note`, `eidnara_reduce`, and the session commands through the daemon client; the instance owns the one client every consumer shares so disposal can tear down the connection it dialed.
     const moduleClient: HostModuleClient = createHostModuleClient(
         pluginConfig.host?.connection_file,
-        (differences, daemonId) => {
-            const notice = credentialNotices.answered(pluginConfig, differences, daemonId);
+        (answer, daemonId) => {
+            const notice = routeNotices.answered(pluginConfig, answer, daemonId);
             if (notice !== undefined) log.warn(`[eidnara] ${notice}`);
-            credentialNotices.deliver((text) => showTuiToast(credentialToast(text)));
+            routeNotices.deliver((text) => showTuiToast(routeToast(text)));
         },
     );
     // The memory tools, commands and sidebar reads share the kernel transports with other instances, so a signal ends them with this one.
@@ -285,8 +287,8 @@ const server: Plugin = async (ctx) => {
             log(`[eidnara] RPC server failed to start: ${err}`);
         });
         rpcServer.setHelloHandoff((send) => {
-            credentialNotices.deliver((text) =>
-                send(liveNotification("toast", { ...credentialToast(text) })),
+            routeNotices.deliver((text) =>
+                send(liveNotification("toast", { ...routeToast(text) })),
             );
             const held = heldRefusal;
             if (held === undefined) return;

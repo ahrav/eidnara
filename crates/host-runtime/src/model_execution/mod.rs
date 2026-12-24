@@ -24,7 +24,7 @@ use crate::composite::{CompositeComponent, SecondaryComponent, ShutdownError};
 use crate::handler::{
     BindOutcome, CredentialDifference, CredentialDifferences, HealthReport, HealthStatus,
     InitError, ManifestSnapshot, RequestCtx, RequestOutcome, ResourceDeclaration, RouteClass,
-    RouteHandle, RouteIdentity,
+    RouteHandle, RouteIdentity, RunnerQuestion,
 };
 
 use aws_refresh::SourceOwner;
@@ -315,6 +315,11 @@ impl CompositeComponent for ModelExecutionComponent {
         }
     }
 
+    fn harness_unavailable(&self, identity: &RouteIdentity) -> Option<RunnerQuestion> {
+        self.supervisor
+            .missing_runner(Harness::parse(&identity.harness)?)
+    }
+
     async fn bind(&self, route: RouteHandle, identity: RouteIdentity) -> BindOutcome {
         // Route claims scope runs but grant no authority.
         // Request validation requires only fields needed to construct the supervisor key.
@@ -391,7 +396,8 @@ impl CompositeComponent for ModelExecutionComponent {
                 }
                 // The handler checks harness availability before credentials because descriptor failures take precedence over credential failures.
                 // The probe opens, hashes, and stats closure nodes, so it runs on the blocking pool like the execution-path resolution; a stalled closure store must not occupy runtime workers.
-                let supervisor = Arc::clone(&self.supervisor);
+                // It keeps the backend alone: one that outlasts its budget is waited for by nobody, and the supervisor ends ahead of the instance lock.
+                let backend = self.supervisor.backend();
                 let harness = key.harness;
                 // The probe also races request cancellation and a fixed budget so stalled sends cannot pin the reserved handler slots.
                 let probe = tokio::select! {
@@ -401,9 +407,7 @@ impl CompositeComponent for ModelExecutionComponent {
                     }
                     probe = tokio::time::timeout(
                         config::AVAILABILITY_PROBE_BUDGET,
-                        subprocess::off_runtime(move || {
-                            supervisor.harness_unavailable_reason(harness)
-                        }),
+                        subprocess::off_runtime(move || backend.unavailable_reason(harness)),
                     ) => probe,
                 };
                 match probe {
@@ -499,12 +503,10 @@ impl CompositeComponent for ModelExecutionComponent {
         // Each harness has a job and a budget of its own: while the pool has a slot, one whose closure is still opening does
         // not hide one that runs.
         let probe = |harness| {
-            let supervisor = Arc::clone(&self.supervisor);
+            let backend = self.supervisor.backend();
             tokio::time::timeout(
                 config::AVAILABILITY_PROBE_BUDGET,
-                subprocess::off_runtime(move || {
-                    supervisor.harness_unavailable_reason(harness).is_some()
-                }),
+                subprocess::off_runtime(move || backend.unavailable_reason(harness).is_some()),
             )
         };
         let (opencode, pi) = tokio::join!(probe(Harness::OpenCode), probe(Harness::Pi));

@@ -50,7 +50,9 @@ use host_runtime::model_execution::subprocess::{
     CREDENTIAL_VALUE_CAP_BYTES, CREDENTIAL_VARIABLES, CredentialMechanism, EnvSnapshot,
     credential_variable_mechanism,
 };
-use host_runtime::{CancellationToken, HostConfig, HostHandler, HostInit, StaticComposite};
+use host_runtime::{
+    CancellationToken, HostConfig, HostHandler, HostInit, RunnerQuestion, StaticComposite,
+};
 use sha2::Sha256;
 
 use crate::spawn::MAX_ENVELOPE_BYTES;
@@ -1256,18 +1258,35 @@ type BuildBackend = dyn Fn(Option<&HarnessSnapshot>) -> Result<Arc<dyn LlmExecut
     + Send
     + Sync;
 
-/// A harness that the daemon started without. A start that joins later can bring it
-/// ([`PreparedLauncherEnvelope::commit_joined_harness`]), so each question reads this daemon's [`JoinedHarnesses`] until
-/// they name a closure for the harness and the closure opens. The backend built from it is kept, and a failure is not. The
-/// daemon only reads that file; the start writes it under the lifecycle lock.
-struct JoinedHarness {
+/// Where the closure of a harness that a start brings later is named: this daemon's [`JoinedHarnesses`]. The daemon only
+/// reads them; the start writes them under the lifecycle lock.
+#[derive(Clone)]
+struct SelectedHarness {
     harness: Harness,
-    /// Why the daemon started without the harness; the answer until a join brings it.
-    absent: &'static str,
     closure_root: PathBuf,
-    build: Box<BuildBackend>,
     /// The id of this daemon, once it has written its own selection.
     committed: Arc<OnceLock<u128>>,
+}
+
+impl SelectedHarness {
+    /// The closure of the harness that a join has brought this daemon.
+    fn digest(&self) -> Option<String> {
+        let joined = JoinedHarnesses::of(*self.committed.get()?, &self.closure_root);
+        match self.harness {
+            Harness::OpenCode => joined.opencode,
+            Harness::Pi => joined.pi,
+        }
+    }
+}
+
+/// A harness that the daemon started without. A start that joins later can bring it
+/// ([`PreparedLauncherEnvelope::commit_joined_harness`]), so each question looks there until a closure of the
+/// harness is named and opens. The backend built from it is kept, and a failure is not.
+struct JoinedHarness {
+    selected: SelectedHarness,
+    /// Why the daemon started without the harness; the answer until a join brings it.
+    absent: &'static str,
+    build: Box<BuildBackend>,
     /// Whether a closure opens now. An opening that outlasts its question goes on, and the next question waits for it.
     opening: Mutex<bool>,
     opened: Condvar,
@@ -1291,15 +1310,6 @@ impl Drop for Opening<'_> {
 }
 
 impl JoinedHarness {
-    /// The closure of the harness that a join has brought this daemon.
-    fn selected(&self) -> Option<String> {
-        let joined = JoinedHarnesses::of(*self.committed.get()?, &self.closure_root);
-        match self.harness {
-            Harness::OpenCode => joined.opencode,
-            Harness::Pi => joined.pi,
-        }
-    }
-
     /// Reads and hashes files, so it runs off the runtime's workers. A question that has waited its time for another
     /// one's opening opens nothing, since nobody hears it.
     fn backend(&self) -> Result<Arc<dyn LlmExecutionBackend>, &'static str> {
@@ -1318,7 +1328,7 @@ impl JoinedHarness {
         *opening = true;
         drop(opening);
         let _opening = Opening(self);
-        let manifest_sha256 = self.selected().ok_or(self.absent)?;
+        let manifest_sha256 = self.selected.digest().ok_or(self.absent)?;
         let backend = (self.build)(Some(&HarnessSnapshot::Ready { manifest_sha256 }))?;
         Ok(Arc::clone(self.taken_in.get_or_init(|| backend)))
     }
@@ -1379,6 +1389,18 @@ impl LlmExecutionBackend for JoinedBackend {
     fn taken_in_capabilities(&self, harness: Harness) -> Option<ContextCapabilities> {
         let backend = self.0.taken_in.get()?;
         Some(backend.context_capabilities(harness))
+    }
+
+    /// A harness that a join has brought is there for the next question to take in. The question reads that one small
+    /// file, opens no closure, and keeps nothing of this backend.
+    fn missing_runner(&self, _harness: Harness) -> Option<RunnerQuestion> {
+        if self.0.taken_in.get().is_some() {
+            return None;
+        }
+        let (selected, absent) = (self.0.selected.clone(), self.0.absent);
+        Some(Box::new(move || {
+            selected.digest().is_none().then_some(absent)
+        }))
     }
 }
 
@@ -1458,11 +1480,13 @@ fn harness_backend(
             Err(reason) => {
                 let joined: Arc<dyn LlmExecutionBackend> =
                     Arc::new(JoinedBackend(Arc::new(JoinedHarness {
-                        harness,
+                        selected: SelectedHarness {
+                            harness,
+                            closure_root: closure_root.clone(),
+                            committed: Arc::clone(committed),
+                        },
                         absent: reason,
-                        closure_root: closure_root.clone(),
                         build: Box::new(build),
-                        committed: Arc::clone(committed),
                         opening: Mutex::new(false),
                         opened: Condvar::new(),
                         patience: AVAILABILITY_PROBE_BUDGET,
@@ -2958,6 +2982,18 @@ mod tests {
         }
     }
 
+    /// Where the daemon with the id in `committed` looks for the OpenCode that it lacks.
+    fn selected_by(
+        closure_root: &Path,
+        committed: impl Into<Arc<OnceLock<u128>>>,
+    ) -> SelectedHarness {
+        SelectedHarness {
+            harness: Harness::OpenCode,
+            closure_root: closure_root.to_path_buf(),
+            committed: committed.into(),
+        }
+    }
+
     /// OpenCode as a running daemon holds it that started without one.
     fn joined_harness(
         closure_root: &Path,
@@ -2967,11 +3003,9 @@ mod tests {
         + 'static,
     ) -> JoinedHarness {
         JoinedHarness {
-            harness: Harness::OpenCode,
+            selected: selected_by(closure_root, OnceLock::from(OWN_DAEMON)),
             absent: "descriptor_absent",
-            closure_root: closure_root.to_path_buf(),
             build: Box::new(build),
-            committed: Arc::new(OnceLock::from(OWN_DAEMON)),
             opening: Mutex::new(false),
             opened: Condvar::new(),
             patience: AVAILABILITY_PROBE_BUDGET,
@@ -3067,23 +3101,40 @@ mod tests {
         });
         let ask = || backend.unavailable_reason(Harness::OpenCode);
         let classes = || backend.context_capabilities(Harness::OpenCode);
+        let missing = || {
+            let ask = backend.missing_runner(Harness::OpenCode)?;
+            ask()
+        };
 
         assert_eq!(ask(), Some("descriptor_absent"), "no join");
+        assert_eq!(missing(), Some("descriptor_absent"));
         let path = root.path().join(JoinedHarnesses::file_name(OWN_DAEMON));
         std::fs::write(&path, b"{\"opencode\":").expect("a damaged file");
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).expect("its mode");
         assert_eq!(ask(), Some("descriptor_absent"), "a damaged file");
+        assert_eq!(missing(), Some("descriptor_absent"));
         std::fs::remove_file(&path).expect("remove the damaged file");
         std::fs::create_dir(&path).expect("a directory in its place");
         assert_eq!(ask(), Some("descriptor_absent"), "an unreadable file");
+        assert_eq!(missing(), Some("descriptor_absent"));
         std::fs::remove_dir(&path).expect("remove the directory");
         let (own, other) = ("a".repeat(64), "b".repeat(64));
         bring(root.path(), OWN_DAEMON, None, Some(&other));
         assert_eq!(ask(), Some("descriptor_absent"), "the other harness alone");
+        assert_eq!(missing(), Some("descriptor_absent"));
         assert!(builds.lock().expect("builds").is_empty());
         assert_eq!(classes(), ContextCapabilities::NONE);
 
         bring(root.path(), OWN_DAEMON, Some(&own), Some(&other));
+        assert_eq!(
+            missing(),
+            None,
+            "the answer to a route that opens behind the join"
+        );
+        assert!(
+            builds.lock().expect("builds").is_empty(),
+            "it opened nothing"
+        );
         assert_eq!(ask(), Some("closure_incomplete"), "it does not open");
         assert_eq!(classes(), ContextCapabilities::NONE);
         assert_eq!(ask(), None, "it opens at the next question");
@@ -3104,6 +3155,7 @@ mod tests {
         );
 
         std::fs::remove_file(&path).expect("remove the file");
+        assert_eq!(missing(), None, "the kept backend is a runner");
         assert_eq!(
             ask(),
             Some("argument_variant_invalid"),
@@ -3160,13 +3212,19 @@ mod tests {
 
         // The same of a closure that would open.
         let harness = JoinedHarness {
-            committed: Arc::clone(&written),
+            selected: selected_by(&selection_root, Arc::clone(&written)),
             ..joined_harness(&selection_root, |_| Ok(Arc::new(TakenIn::default())))
         };
         let openable = JoinedBackend(Arc::new(harness));
         let cancel = CancellationToken::new();
         assert_eq!(
             openable.unavailable_reason(Harness::OpenCode),
+            Some("descriptor_absent")
+        );
+        assert_eq!(
+            openable
+                .missing_runner(Harness::OpenCode)
+                .and_then(|ask| ask()),
             Some("descriptor_absent")
         );
         assert_eq!(
@@ -3188,6 +3246,10 @@ mod tests {
         assert_eq!(ask(), of_the_start, "its own selection names neither");
         bring(&selection_root, OWN_DAEMON, named[0], named[1]);
         assert_eq!(ask(), [Some("closure_incomplete"); 2]);
+        let ask = openable
+            .missing_runner(Harness::OpenCode)
+            .expect("a harness that is not taken in yet");
+        assert_eq!(ask(), None);
         assert_eq!(openable.unavailable_reason(Harness::OpenCode), None);
     }
 
@@ -3559,7 +3621,9 @@ mod tests {
         assert_eq!(std::fs::read(&selection).expect("the selection"), before);
         assert_eq!(JoinedHarnesses::of(OWN_DAEMON, root.path()), brought);
         let none = JoinedHarnesses::default();
-        assert_eq!(JoinedHarnesses::of(SUCCESSOR, root.path()), none);
+        let asked_by = |daemon: u128| selected_by(root.path(), OnceLock::from(daemon)).digest();
+        assert_eq!(asked_by(OWN_DAEMON), brought.opencode);
+        assert_eq!(asked_by(SUCCESSOR), None, "the harness of another daemon");
 
         let lookalike = root.path().join("joined-harnesses-notes.json");
         std::fs::write(&lookalike, b"{}").expect("a file of the user's");

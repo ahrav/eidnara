@@ -45,6 +45,8 @@ import {
     createHostModuleClient,
     createLazyManagedDemandStart,
     type HostModuleClient,
+    runnerLeftOut,
+    withheldRunner,
 } from "@eidnara/opencode/hooks/context/module-transport";
 import { SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/request-ahead";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
@@ -52,7 +54,7 @@ import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-c
 import { OVER_LIMIT_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
-import { createCredentialNotices } from "@eidnara/opencode/shared/credential-notice";
+import { createRouteNotices } from "@eidnara/opencode/shared/credential-notice";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
@@ -128,8 +130,13 @@ const PREFIX = "[eidnara][pi]";
  */
 export const PI_TRANSFORM_AVAILABLE: boolean = true;
 const startRefusals = createStartRefusalAnnouncer(() => process.env);
-const credentialNotices = createCredentialNotices();
+const routeNotices = createRouteNotices(withheldRunner, runnerLeftOut);
 const pendingStartNotices: string[] = [];
+let startNoticeContext: ExtensionContext | undefined;
+function showCurrentStartNotices(): void {
+    if (startNoticeContext) showPendingStartNotices(startNoticeContext);
+}
+
 startRefusals.listen((notice, logged) => {
     log(`[eidnara] ${logged}`);
     pendingStartNotices.push(notice);
@@ -137,19 +144,25 @@ startRefusals.listen((notice, logged) => {
 const managedDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/pi",
-    onRefusal: startRefusals.refused,
-    onStorageUnavailable: () => startRefusals.storageUnavailable(),
+    onRefusal: (...args) => {
+        startRefusals.refused(...args);
+        showCurrentStartNotices();
+    },
+    onStorageUnavailable: () => {
+        startRefusals.storageUnavailable();
+        showCurrentStartNotices();
+    },
 });
 
-/** Notices about the daemon stay queued through hooks without a UI and show at the first hook that has one. */
+/** Notices stay queued until a live UI accepts them. */
 export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasUI">): void {
-    if (!ctx.hasUI) return;
     try {
+        if (!ctx.hasUI) return;
         while (pendingStartNotices.length > 0) {
             ctx.ui.notify(pendingStartNotices[0] as string, "warning");
             pendingStartNotices.shift();
         }
-        credentialNotices.deliver((notice) => {
+        routeNotices.deliver((notice) => {
             ctx.ui.notify(notice, "warning");
             return true;
         });
@@ -259,6 +272,7 @@ function markPiEidnaraActive(): void {
 }
 
 function clearPiEidnaraActive(): void {
+    startNoticeContext = undefined;
     try {
         delete (globalThis as Record<symbol, unknown>)[PI_ACTIVE_LATCH];
     } catch {
@@ -577,9 +591,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // The connection file is user-tier configuration, so one daemon client serves every project in this process.
     const moduleClient: HostModuleClient = createHostModuleClient(
         config.host?.connection_file,
-        (differences, daemonId) => {
-            const notice = credentialNotices.answered(config, differences, daemonId);
+        (answer, daemonId) => {
+            const notice = routeNotices.answered(config, answer, daemonId);
             if (notice !== undefined) log(`[eidnara] ${notice}`);
+            showCurrentStartNotices();
         },
     );
     const rustToolBackends = createPiRustToolBackends(moduleClient);
@@ -852,7 +867,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         projectIdentity,
         memoryNotice: (ctx) => memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config),
     });
-    pi.on("session_start", (_event, ctx) => showPendingStartNotices(ctx));
+    pi.on("session_start", (_event, ctx) => {
+        startNoticeContext = ctx;
+        showCurrentStartNotices();
+    });
     info("registered eidnara status line");
     pi.on("session_start", (_event, ctx) => {
         if (!ctx.hasUI || (globalThis as Record<symbol, unknown>)[PI_HOME_NOTICE_SHOWN] === true)
@@ -1969,6 +1987,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     // `/reload` tears down extensions and re-runs the default export.
     pi.on("session_shutdown", async (event, ctx) => {
+        startNoticeContext = undefined;
         isEnding = true;
         dropOpeningDrains();
         // Closing cancels the model work in flight and hands its lease back. It comes ahead of the

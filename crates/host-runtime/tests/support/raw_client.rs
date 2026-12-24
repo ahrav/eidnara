@@ -477,6 +477,31 @@ impl RawClient {
         ))
     }
 
+    /// The answer to a `route.open` that says that the host has no runner for `harness`. A host leaves that out where it
+    /// cannot tell within 250 ms, as on a loaded machine, so this asks again for five seconds.
+    pub async fn route_open_without_runner(
+        &mut self,
+        kind: &str,
+        module_id: &str,
+        project_root: &str,
+        harness: &str,
+    ) -> Result<serde_json::Value, String> {
+        let told = async {
+            loop {
+                let none = serde_json::Map::new();
+                let answer = self
+                    .route_open_answer(kind, module_id, project_root, harness, "first", none)
+                    .await?;
+                if answer.get("harness_unavailable").is_some() {
+                    return Ok(answer);
+                }
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(5), told)
+            .await
+            .map_err(|_| format!("no answer says that {harness} has no runner"))?
+    }
+
     /// The whole answer to a `route.open` that the host accepts.
     pub async fn route_open_answer(
         &mut self,

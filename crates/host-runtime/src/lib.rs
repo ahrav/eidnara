@@ -75,7 +75,7 @@ pub use handler::{
     BindOutcome, BlockingWorkFailed, CancelSignal, CredentialDifference, CredentialDifferences,
     HealthReport, HealthStatus, HostHandler, InitError, ManifestSnapshot, OutputBuffer, RequestCtx,
     RequestOutcome, ResourceDeclaration, RouteClass, RouteHandle, RouteIdentity, RouteTarget,
-    StreamClosed, TargetKind,
+    RunnerQuestion, StreamClosed, TargetKind,
 };
 pub use instance::{
     CONNECTION_FILE_NAME, InstanceError, MANAGED_DIR_NAME, RUNTIME_DIR_NAME, data_dir_path,

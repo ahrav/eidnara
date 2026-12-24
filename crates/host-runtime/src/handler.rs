@@ -26,6 +26,12 @@ pub struct ManifestSnapshot {
     pub control_ops: Vec<String>,
 }
 
+/// What is left to ask for the reason why a host has no runner, `None` where it has one by then. It may read a small file,
+/// but opens and hashes none of a runner. The host asks on a thread that it leaves behind where the answer takes longer
+/// than a quarter of a second. A late answer serves later routes, and the shutdown does not wait for that thread. So the
+/// question owns what the answer needs and nothing of the handler.
+pub type RunnerQuestion = Box<dyn FnOnce() -> Option<&'static str> + Send>;
+
 /// The host allocates each `(channel, epoch)` route before binding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RouteHandle {
@@ -794,6 +800,13 @@ pub trait HostHandler: Send + Sync + 'static {
     /// Compares the credentials that `identity` claims with the host's, for the answer to its `route.open`.
     /// `None` means that the host compares no credentials for the route's harness. The bind does not depend on the result.
     fn credential_differences(&self, _identity: &RouteIdentity) -> Option<CredentialDifferences> {
+        None
+    }
+
+    /// The question for the `harness_unavailable` subreason with which this host refuses every model call of the route's
+    /// harness, for the answer to its `route.open`. `None` where the host has a runner, and for a harness that it does not
+    /// know. This is asked on a worker for each route, so it reads no file.
+    fn harness_unavailable(&self, _identity: &RouteIdentity) -> Option<RunnerQuestion> {
         None
     }
 

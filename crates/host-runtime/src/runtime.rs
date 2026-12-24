@@ -15,7 +15,9 @@ use tokio_util::task::TaskTracker;
 
 use crate::config::{HostConfig, HostLimits, HostTiming, LivenessPolicy};
 use crate::connection::{GenerationCore, run_connection};
-use crate::dispatch::{close_route_decision, force_close_all_routes, send_connection_goodbye};
+use crate::dispatch::{
+    RunnerAnswers, close_route_decision, force_close_all_routes, send_connection_goodbye,
+};
 use crate::handler::{
     HealthReport, HealthStatus, HostHandler, ResourceDeclaration, RouteClass, TargetKind,
 };
@@ -121,6 +123,10 @@ pub struct HostShared<H> {
     pub connection_permits: Arc<Semaphore>,
     /// For clients of this process alone.
     pub own_permits: Arc<Semaphore>,
+    /// One question at a time to the handler about a missing runner, for the answer to a `route.open`.
+    pub runner_questions: Arc<Semaphore>,
+    /// What such a question last said, for a route whose own one is late.
+    pub runner_answers: Arc<RunnerAnswers>,
     pub tracker: TaskTracker,
     /// Route closes that run beside their connection's read loop (route `Goodbye` closes) and
     /// the deferred closes for work that outlived the close budget; graceful shutdown joins them
@@ -944,6 +950,8 @@ pub async fn run_with_publish_hook<H: HostHandler>(
         handshake_permits: Arc::new(Semaphore::new(config.limits.max_handshakes)),
         connection_permits: Arc::new(Semaphore::new(config.limits.max_connections)),
         own_permits: Arc::new(Semaphore::new(config.limits.own_connections)),
+        runner_questions: Arc::new(Semaphore::new(1)),
+        runner_answers: Arc::default(),
         tracker: TaskTracker::new(),
         deferred_closes: TaskTracker::new(),
         deferred_trackers: Mutex::new(Vec::new()),

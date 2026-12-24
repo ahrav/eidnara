@@ -19,7 +19,7 @@ use crate::config::HostInit;
 use crate::handler::{
     BindOutcome, CredentialDifferences, HealthReport, HealthStatus, HostHandler, InitError,
     ManifestSnapshot, RequestCtx, RequestOutcome, ResourceDeclaration, RouteHandle, RouteIdentity,
-    RouteTarget,
+    RouteTarget, RunnerQuestion,
 };
 
 /// The composite reports a `ShutdownError` message's byte length, not its contents.
@@ -52,6 +52,11 @@ pub trait CompositeComponent: Send + Sync + 'static {
 
     /// [`crate::handler::HostHandler::credential_differences`] by the component that holds the credentials.
     fn credential_differences(&self, _identity: &RouteIdentity) -> Option<CredentialDifferences> {
+        None
+    }
+
+    /// [`crate::handler::HostHandler::harness_unavailable`] by the component that runs the harnesses.
+    fn harness_unavailable(&self, _identity: &RouteIdentity) -> Option<RunnerQuestion> {
         None
     }
 
@@ -276,6 +281,24 @@ impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHand
             .credential_differences(identity)
             .or_else(|| self.secondary.credential_differences(identity))
             .or_else(|| self.tertiary.credential_differences(identity))
+    }
+
+    /// The components are asked in their order, and the first reason is the answer.
+    fn harness_unavailable(&self, identity: &RouteIdentity) -> Option<RunnerQuestion> {
+        let questions: Vec<RunnerQuestion> = [
+            self.primary.harness_unavailable(identity),
+            self.secondary.harness_unavailable(identity),
+            self.tertiary.harness_unavailable(identity),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if questions.is_empty() {
+            return None;
+        }
+        Some(Box::new(move || {
+            questions.into_iter().find_map(|ask| ask())
+        }))
     }
 
     async fn bind(

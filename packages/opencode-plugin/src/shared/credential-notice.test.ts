@@ -1,6 +1,9 @@
-import { describe, expect, test } from "bun:test";
-import { createCredentialNotices } from "./credential-notice";
-import type { CredentialDifferences } from "./host-client";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import productionInputs from "../../../../release/production-inputs.lock.json";
+import { createRouteNotices } from "./credential-notice";
+import { _resetHarnessForTesting, setHarness } from "./harness";
+import type { CredentialDifferences, RouteAnswer } from "./host-client";
+import { pinnedReleases, type Withheld } from "./runner-notice";
 
 const DAEMON = Uint8Array.of(1, 2);
 const STOP = "Close every harness, run `eidnara daemon stop`, and start again.";
@@ -8,13 +11,32 @@ const anthropic = { history_summarizer: { model: "anthropic/claude-test" } };
 const chain = (model: string, ...fallback_models: string[]) => ({
     history_summarizer: { model, fallback_models },
 });
-type Config = Parameters<ReturnType<typeof createCredentialNotices>["answered"]>[0];
+type Config = Parameters<ReturnType<typeof createRouteNotices>["answered"]>[0];
+
+/** The notices of a process that offers the daemon a runner, or of one that says why it has none. */
+const routeNotices = (withheld?: Withheld) => createRouteNotices(() => withheld);
+
+/** The same, asked with what the answers say of the credentials alone. */
+function credentialNotices() {
+    const { answered, deliver } = routeNotices();
+    return {
+        answered: (
+            config: Config,
+            credentialDifferences: CredentialDifferences | undefined,
+            daemon: Uint8Array,
+        ) => answered(config, credentialDifferences ? { credentialDifferences } : {}, daemon),
+        deliver,
+    };
+}
 
 /** The notice text that a process without earlier notices makes of `differences`. */
 const told = (config: Config, differences: CredentialDifferences) =>
-    createCredentialNotices().answered(config, differences, DAEMON);
+    routeNotices().answered(config, { credentialDifferences: differences }, DAEMON);
 
 describe("credential notices", () => {
+    beforeEach(_resetHarnessForTesting);
+    afterEach(_resetHarnessForTesting);
+
     test("each difference has its own cause and steps", () => {
         expect(told(anthropic, { anthropic: "differs" })).toBe(
             "Eidnara's daemon was started with another ANTHROPIC_API_KEY than this session has, " +
@@ -51,7 +73,6 @@ describe("credential notices", () => {
         expect(told({}, all)).toBeUndefined();
         expect(told(chain("google/gemini-test"), all)).toBeUndefined();
         expect(told(anthropic, all)).not.toContain("OPENAI_API_KEY");
-        expect(told(chain("openai-codex/gpt-test"), all)).toContain("another OPENAI_API_KEY");
 
         // The first model of the chain folds and sorts. A fallback folds alone.
         const both = chain("anthropic/claude-test", "openai/gpt-test");
@@ -68,8 +89,17 @@ describe("credential notices", () => {
         expect(told({ ...noFold, memory: { enabled: false } }, all)).toBeUndefined();
     });
 
+    test("Pi's own provider names count in Pi alone, as the daemon reads them", () => {
+        const config = chain("openai-codex/gpt-test", "google-antigravity/gemini-test");
+        const all = { openai: "differs", google: "differs" } as const;
+        expect(told(config, all)).toBeUndefined();
+        setHarness("pi");
+        expect(told(config, all)).toContain("another OPENAI_API_KEY");
+        expect(told(config, all)).toContain("another GEMINI_API_KEY");
+    });
+
     test("one instance speaks once for each provider and daemon", () => {
-        const { answered } = createCredentialNotices();
+        const { answered } = credentialNotices();
         const differs = { anthropic: "differs" } as const;
         expect(answered(anthropic, {}, DAEMON)).toBeUndefined();
         expect(answered(anthropic, differs, DAEMON)).toBeDefined();
@@ -81,7 +111,7 @@ describe("credential notices", () => {
     });
 
     test("what no user has seen waits, all of it, until it is shown once", () => {
-        const { answered, deliver } = createCredentialNotices();
+        const { answered, deliver } = credentialNotices();
         const shown: string[] = [];
         const show = (seen: boolean) => (notice: string) => {
             shown.push(notice);
@@ -105,7 +135,7 @@ describe("credential notices", () => {
     });
 
     test("what waits follows the latest route, and is not said again once it was shown", () => {
-        const { answered, deliver } = createCredentialNotices();
+        const { answered, deliver } = credentialNotices();
         const shown: string[] = [];
         const show = (notice: string) => shown.push(notice) > 0;
         answered(anthropic, { anthropic: "absent_on_route" }, DAEMON);
@@ -127,7 +157,7 @@ describe("credential notices", () => {
             [undefined, Uint8Array.of(9)],
             [{}, DAEMON],
         ] as const) {
-            const { answered, deliver } = createCredentialNotices();
+            const { answered, deliver } = credentialNotices();
             answered(anthropic, { anthropic: "differs" }, DAEMON);
             answered(anthropic, differences, daemon);
             deliver(() => {
@@ -136,5 +166,183 @@ describe("credential notices", () => {
             // No user has seen the notice, so a later answer with the same difference makes it again.
             expect(answered(anthropic, { anthropic: "differs" }, daemon)).toBeDefined();
         }
+    });
+
+    test("what waits goes unshown once the latest route loses nothing by the difference", () => {
+        const off = { ...anthropic, compaction: { enabled: false }, memory: { enabled: false } };
+        const { answered, deliver } = credentialNotices();
+        expect(answered(anthropic, { anthropic: "differs" }, DAEMON)).toBeDefined();
+        expect(answered(off, { anthropic: "differs" }, DAEMON)).toBeUndefined();
+        deliver(() => {
+            throw new Error("nothing waits");
+        });
+        expect(answered(anthropic, { anthropic: "differs" }, DAEMON)).toBeDefined();
+    });
+});
+
+describe("the notice of a daemon that has no runner for the harness", () => {
+    beforeEach(_resetHarnessForTesting);
+    afterEach(_resetHarnessForTesting);
+
+    const { harnesses, harness_runtimes } = productionInputs;
+    const OPENCODE = `OpenCode ${harnesses.opencode.version}`;
+    const PI_RELEASES = [harnesses.pi, ...harnesses.pi.also_qualified]
+        .map(({ version }) => version)
+        .sort(Bun.semver.order);
+    const NEWEST_PI = PI_RELEASES.at(-1);
+    const PI = `Pi ${PI_RELEASES.join(" or ")} under Node.js ${harness_runtimes.node}`;
+    const NODE_STEP =
+        `Pi's launcher run Node.js ${harness_runtimes.node} from nodejs.org ` +
+        "(where it finds node on PATH, put that one first), or let Pi compact by itself: ";
+    const absent: RouteAnswer = { harnessUnavailable: "descriptor_absent" };
+    const of = (config: Config, answer: RouteAnswer, withheld?: Withheld) =>
+        routeNotices(withheld).answered(config, answer, DAEMON);
+
+    test("names the releases, what the session goes without, and the steps", () => {
+        expect(of(anthropic, absent)).toBe(
+            `Eidnara's daemon makes its model calls for OpenCode with ${OPENCODE} alone. ` +
+                "It has no copy to run and gets none from this installation, " +
+                "so it cannot fold history or sort memories for this session. " +
+                `Install it with \`npm install -g opencode-ai@${harnesses.opencode.version}\`, ` +
+                "or let OpenCode compact by itself: set `compaction.enabled` to `false` in eidnara.jsonc " +
+                "and run `eidnara doctor --harness opencode --force`. " +
+                "Then start again. Run `eidnara doctor` for details.",
+        );
+        // A later host can have a word of its own for it.
+        expect(of(anthropic, { harnessUnavailable: "a_later_word" })).toBe(of(anthropic, absent));
+    });
+
+    test("the newest release is the one with the highest version, wherever the lock has it", () => {
+        const releases = (version: string, ...others: string[]) =>
+            pinnedReleases({
+                version,
+                also_qualified: others.map((other) => ({ version: other })),
+            });
+        expect(releases("1.9.0", "1.11.0", "1.10.2")).toEqual(["1.9.0", "1.10.2", "1.11.0"]);
+        expect(releases("1.11.0", "1.10.0").at(-1)).toBe("1.11.0");
+        expect(pinnedReleases({ version: "1.19.6" })).toEqual(["1.19.6"]);
+    });
+
+    test("a Pi of a pinned release under another Node.js is told of the Node.js alone", () => {
+        setHarness("pi");
+        const notice = of(anthropic, absent, {
+            reason: "Node 24.1.0 is not\u001b[2J the pinned Node",
+            otherNode: true,
+        });
+        expect(notice).toStartWith(
+            `Eidnara's daemon makes its model calls for Pi with ${PI} alone. It has no copy to run and ` +
+                "gets none from this installation (Node 24.1.0 is not\\u001b[2J the pinned Node), so it cannot ",
+        );
+        expect(notice).toContain(` for this session. Let ${NODE_STEP}`);
+        expect(notice).not.toContain("npm install");
+        expect(notice).toContain(
+            ": set `compaction.enabled` to `false` in eidnara.jsonc. Then start again. Run",
+        );
+    });
+
+    test("a Pi of another release, or one without a reason, is told to install it and of the Node.js", () => {
+        setHarness("pi");
+        for (const withheld of [{ reason: "the installed release is not 1.11.0" }, undefined])
+            expect(of(anthropic, absent, withheld)).toContain(
+                " for this session. Install it with `npm install -g @earendil-works/pi-coding-agent@" +
+                    `${NEWEST_PI}\`, and let ${NODE_STEP}`,
+            );
+    });
+
+    test("names what kept the start from bringing the runner, and no install", () => {
+        const reasons = {
+            harness_copy_unwritable: [
+                "It has no copy to run, and this session could not write one, so it cannot ",
+                " Check that Eidnara's data directory has free space and that you can write to it, or let ",
+            ],
+            harness_credentials_differ: [
+                "gets none from this session, which does not show the credentials that the daemon was started with, so",
+                " Set the same credentials in the environment of this session, or let OpenCode compact ",
+            ],
+            harness_inputs_differ: [
+                "gets none from this installation, which is another build of Eidnara than the daemon's, so it cannot ",
+                " Close every harness and run `eidnara daemon stop`, or let OpenCode compact by itself: ",
+            ],
+        };
+        for (const [reason, [cause, step]] of Object.entries(reasons)) {
+            const { answered } = createRouteNotices(
+                () => ({ reason: "an install of another release" }),
+                () => reason,
+            );
+            const notice = answered(anthropic, absent, DAEMON);
+            expect(notice).toContain(cause as string);
+            expect(notice).toContain(step as string);
+            expect(notice).toEndWith(". Then start again. Run `eidnara doctor` for details.");
+            expect(notice).not.toContain("npm install");
+            expect(notice).not.toContain("another release");
+        }
+    });
+
+    test("a daemon that the user's connection file names gets no runner from a start", () => {
+        const config = { ...anthropic, host: { connection_file: "/run/eidnara/connection.json" } };
+        const notice = of(config, absent, {
+            reason: "no reason of this installation counts there",
+        });
+        expect(notice).toContain(`with ${OPENCODE} alone and has no copy to run, so it cannot`);
+        expect(notice).toEndWith(
+            " Your host.connection_file names that daemon: take the key out, so that OpenCode starts one of its own, " +
+                "or let OpenCode compact by itself: set `compaction.enabled` to `false` in eidnara.jsonc " +
+                "and run `eidnara doctor --harness opencode --force`. Then start again.",
+        );
+        expect(notice).not.toContain("this installation");
+    });
+
+    test("only what the user has turned on is named, and nothing where that is nothing", () => {
+        const noFold = { ...anthropic, compaction: { enabled: false } };
+        const noSave = { ...anthropic, memory: { auto_capture: false } };
+        expect(of(noFold, absent)).toContain("so it cannot sort memories for this session.");
+        expect(of(noFold, absent)).not.toContain("compact by itself");
+        expect(of(noSave, absent)).toContain("so it cannot fold history for this session.");
+        expect(of({ ...noFold, memory: { auto_capture: false } }, absent)).toBeUndefined();
+        expect(of({}, absent)).toBeUndefined();
+        expect(of(anthropic, {})).toBeUndefined();
+    });
+
+    test("stands alone where the credentials differ as well, since no credential brings the calls back", () => {
+        for (const difference of ["differs", "absent_on_host", "absent_on_route"] as const) {
+            const both = { ...absent, credentialDifferences: { anthropic: difference } };
+            expect(of(anthropic, both)).toBe(of(anthropic, absent));
+        }
+    });
+
+    test("is given once for a daemon, and not where the runner has come before anybody saw it", () => {
+        const { answered, deliver } = routeNotices();
+        const shown: string[] = [];
+        const show = (notice: string) => shown.push(notice) > 0;
+        expect(answered(anthropic, absent, DAEMON)).toBeDefined();
+        expect(answered(anthropic, absent, DAEMON)).toBeUndefined();
+        expect(answered(anthropic, {}, DAEMON)).toBeUndefined();
+        deliver(show);
+        expect(shown).toEqual([]);
+        expect(answered(anthropic, absent, DAEMON)).toBeDefined();
+        deliver(show);
+        expect(answered(anthropic, absent, DAEMON)).toBeUndefined();
+        deliver(show);
+        expect(shown).toHaveLength(1);
+        expect(answered(anthropic, absent, Uint8Array.of(9))).toBeDefined();
+    });
+
+    test("goes once the latest route wants nothing of the daemon, and takes its part of a credential notice along", () => {
+        const off = { ...anthropic, compaction: { enabled: false }, memory: { enabled: false } };
+        const { answered, deliver } = routeNotices();
+        const shown: string[] = [];
+        const show = (notice: string) => shown.push(notice) > 0;
+        answered(anthropic, absent, DAEMON);
+        expect(answered(off, absent, DAEMON)).toBeUndefined();
+        deliver(show);
+        expect(shown).toEqual([]);
+
+        // A key that this session does not show costs it the calls of the daemon alone, which makes none here.
+        const none = { credentialDifferences: { anthropic: "absent_on_route" } } as const;
+        expect(answered(anthropic, none, DAEMON)).toContain("anthropic models cannot fold history");
+        const notice = answered(anthropic, { ...none, ...absent }, DAEMON);
+        deliver(show);
+        expect(shown).toEqual([notice as string]);
+        expect(shown[0]).not.toContain("ANTHROPIC_API_KEY");
     });
 });

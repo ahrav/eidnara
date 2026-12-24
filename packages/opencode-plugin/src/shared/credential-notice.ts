@@ -1,14 +1,13 @@
 import { isCompactionEnabled } from "../config/agent-disable";
 import { normalizeSummarizerChain } from "../config/fold-authority";
+import { getHarness, type HarnessId } from "./harness";
 import { piModelRefToCanonical } from "./harness-provider-map";
 import { MODEL_EXECUTION_PROVIDERS } from "./host-client/credential-fingerprint";
-import type {
-    CredentialDifference,
-    CredentialDifferences,
-    ModelExecutionProvider,
-} from "./host-client/types";
+import type { RouteAnswer } from "./host-client/route-answer";
+import type { CredentialDifference, ModelExecutionProvider } from "./host-client/types";
 import { type ConnectionOrigin, resolveConnectionOrigin } from "./host-lifecycle/ownership";
 import { memoryAutoCaptureEnabled } from "./memory-capture";
+import { FOLD_HISTORY, runnerNotice, type Withheld } from "./runner-notice";
 
 type NoticeConfig = Parameters<typeof isCompactionEnabled>[0] &
     Parameters<typeof memoryAutoCaptureEnabled>[0] & { host?: { connection_file?: string } };
@@ -48,26 +47,43 @@ function remedy(
     return origin === "managed-default" ? STOP_DAEMON : RESTART_NAMED_DAEMON;
 }
 
-/**
- * The work that each provider's models do for a session, and only with that session's own credentials:
- * every model of the summarizer chain folds, and the first one sorts. The memory reviewer's models are
- * not among them, since the daemon calls those for no session.
- */
-function sessionWork(config: NoticeConfig): Map<string, string> {
-    const folds = isCompactionEnabled(config);
-    const sorts = memoryAutoCaptureEnabled(config);
-    const work = new Map<string, string>();
-    normalizeSummarizerChain(config.history_summarizer).forEach((model, index) => {
-        // The daemon reads Pi's own provider names as these too.
-        const provider = piModelRefToCanonical(model).split("/", 1)[0] as string;
-        const jobs = [
-            ...(folds ? ["fold history"] : []),
-            ...(sorts && index === 0 ? ["sort memories"] : []),
-        ];
-        if (jobs.length > 0 && !work.has(provider)) work.set(provider, jobs.join(" or "));
-    });
-    return work;
+/** `provider/model` references, by the provider that the daemon knows. Pi's own provider names are the daemon's in Pi alone. */
+function providersOf(models: readonly string[]): string[] {
+    const canonical = getHarness() === "pi" ? piModelRefToCanonical : (model: string) => model;
+    return models.map((model) => canonical(model).split("/", 1)[0] as string);
 }
+
+/** What the daemon's own model calls do for a session. */
+function daemonJobs(config: NoticeConfig): string[] {
+    const sorts = normalizeSummarizerChain(config.history_summarizer).length > 0;
+    return [
+        ...(isCompactionEnabled(config) ? [FOLD_HISTORY] : []),
+        ...(memoryAutoCaptureEnabled(config) && sorts ? ["sort memories"] : []),
+    ];
+}
+
+/**
+ * What the models of `provider` do not do for a session whose credentials are not the daemon's; `undefined` where that is
+ * nothing. Every model of the summarizer chain folds, and the first one sorts. The memory reviewer's models are not
+ * among them, since the daemon calls those for no session. A daemon that has no runner (`runs` is false) makes no call of
+ * its own, whatever its credentials are.
+ */
+function loss(
+    config: NoticeConfig,
+    provider: ModelExecutionProvider,
+    runs: boolean,
+): string | undefined {
+    const chain = providersOf(normalizeSummarizerChain(config.history_summarizer));
+    const jobs = [
+        ...(isCompactionEnabled(config) && chain.includes(provider) ? [FOLD_HISTORY] : []),
+        ...(memoryAutoCaptureEnabled(config) && chain[0] === provider ? ["sort memories"] : []),
+    ];
+    return runs && jobs.length > 0
+        ? `${provider} models cannot ${jobs.join(" or ")} for it`
+        : undefined;
+}
+
+type Subject = ModelExecutionProvider | "runner";
 
 interface Notice {
     readonly cause: string;
@@ -81,16 +97,20 @@ function noticeText(notices: Iterable<Notice>): string {
 }
 
 /**
- * Notices about the credentials of the daemon that this process is connected to, one for each provider
- * and daemon. A notice waits until it has been shown to the user. Until then each answer to a route
- * updates the notice, and an answer of another daemon, or one in which the provider's credentials
- * are the same, removes it.
+ * Notices about what a session goes without at the daemon that this process is connected to: one for each provider whose
+ * credentials differ, and one where the daemon has no runner for this harness. Each is given once for a daemon. A notice
+ * waits until it has been shown to the user. Until then each answer to a route updates it. An answer of another daemon
+ * removes it, and so does one that has no such reason, or by which the session loses nothing. `withheldRunner` says why
+ * this process has no runner to offer, where it has none, and `runnerLeftOut` why the daemon took none from its start.
  */
-export function createCredentialNotices() {
+export function createRouteNotices(
+    withheldRunner: (harness: HarnessId) => Withheld | undefined,
+    runnerLeftOut: () => string | undefined = () => undefined,
+) {
     const shown = new Set<string>();
-    const waiting = new Map<ModelExecutionProvider, Notice>();
+    const waiting = new Map<Subject, Notice>();
     let daemon = "";
-    const key = (provider: ModelExecutionProvider): string => `${daemon}:${provider}`;
+    const key = (subject: Subject): string => `${daemon}:${subject}`;
     return {
         /**
          * Takes the answer to a route and returns the text of the notices that are new, for the log. An
@@ -98,37 +118,52 @@ export function createCredentialNotices() {
          */
         answered(
             config: NoticeConfig,
-            differences: CredentialDifferences | undefined,
+            { credentialDifferences, harnessUnavailable }: RouteAnswer,
             daemonId: Uint8Array | undefined,
         ): string | undefined {
             const answering = Buffer.from(daemonId ?? []).toString("hex");
             if (answering !== daemon) waiting.clear();
             daemon = answering;
-            if (differences === undefined) return undefined;
-            const work = sessionWork(config);
             const origin = resolveConnectionOrigin({
                 connectionFile: config.host?.connection_file,
             });
             const added: Notice[] = [];
-            for (const provider of MODEL_EXECUTION_PROVIDERS) {
-                const difference = differences[provider];
-                const jobs = work.get(provider);
-                if (difference === undefined) waiting.delete(provider);
-                if (difference === undefined || jobs === undefined || shown.has(key(provider)))
-                    continue;
-                const notice = {
-                    cause: `${cause(provider, difference)}, so ${provider} models cannot ${jobs} for it.`,
-                    remedy: remedy(provider, difference, origin),
-                };
-                if (waiting.get(provider)?.cause !== notice.cause) added.push(notice);
-                waiting.set(provider, notice);
+            const wait = (subject: Subject, notice: Notice): void => {
+                if (shown.has(key(subject))) return;
+                if (waiting.get(subject)?.cause !== notice.cause) added.push(notice);
+                waiting.set(subject, notice);
+            };
+            const told = () => (added.length === 0 ? undefined : noticeText(added));
+            const jobs = daemonJobs(config);
+            if (harnessUnavailable === undefined || jobs.length === 0) waiting.delete("runner");
+            else if (!shown.has(key("runner"))) {
+                const harness = getHarness();
+                const why = { withheld: withheldRunner(harness), leftOut: runnerLeftOut() };
+                wait("runner", runnerNotice(harness, jobs, why, origin));
             }
-            return added.length === 0 ? undefined : noticeText(added);
+            if (credentialDifferences === undefined) return told();
+            for (const provider of MODEL_EXECUTION_PROVIDERS) {
+                const difference = credentialDifferences[provider];
+                if (difference === undefined) {
+                    waiting.delete(provider);
+                    continue;
+                }
+                const lost = loss(config, provider, harnessUnavailable === undefined);
+                if (lost === undefined) {
+                    waiting.delete(provider);
+                    continue;
+                }
+                wait(provider, {
+                    cause: `${cause(provider, difference)}, so ${lost}.`,
+                    remedy: remedy(provider, difference, origin),
+                });
+            }
+            return told();
         },
         /** Hands the waiting notices to `show` as one text. They keep waiting if `show` answers false or throws. */
         deliver(show: (notice: string) => boolean): void {
             if (waiting.size === 0 || !show(noticeText(waiting.values()))) return;
-            for (const provider of waiting.keys()) shown.add(key(provider));
+            for (const subject of waiting.keys()) shown.add(key(subject));
             waiting.clear();
         },
     };

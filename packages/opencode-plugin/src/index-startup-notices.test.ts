@@ -440,7 +440,78 @@ describe("automatic startup notices", () => {
         }
     });
 
-    test("a credential difference is one toast with its steps, held for the first TUI through a later start", async () => {
+    test("what the host answers about a route is one toast with its steps, held for the first TUI through a later start", async () => {
+        writeFileSync(
+            join(configHome, "eidnara", "eidnara.jsonc"),
+            JSON.stringify({
+                history_summarizer: { model: "anthropic/claude-test" },
+                compaction: { enabled: false },
+            }),
+        );
+        realRpcServer = true;
+        const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
+        const leftOutSpy = spyOn(moduleTransport, "runnerLeftOut");
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        try {
+            const answered = clientSpy.mock.calls.at(-1)?.[1];
+            if (answered === undefined) throw new Error("the plugin listens to no route answer");
+            const daemon = Uint8Array.of(1);
+            const other = { credentialDifferences: { anthropic: "differs" } } as const;
+            answered({ credentialDifferences: { openai: "differs" } }, daemon);
+            answered(other, daemon);
+            managedStartOk = true;
+            const demandStart = configuredDemandStart();
+            await demandStart({ origin: "plugin" as never, capability: "context" });
+
+            // The hello alone brings the notice: no route has answered since this TUI connected.
+            const first = await tui(directory, "ses_A");
+            expect(toasts(first.notifications)).toMatchObject([
+                {
+                    title: "⚠️ Eidnara's daemon does less for this session",
+                    variant: "warning",
+                    message: expect.stringMatching(
+                        /another ANTHROPIC_API_KEY .* run `eidnara daemon stop`, and start again\.$/,
+                    ),
+                },
+            ]);
+
+            answered(other, daemon);
+            const second = await tui(directory, "ses_B");
+            await receivedEverySentFrame(first);
+            expect(toasts(first.notifications)).toHaveLength(1);
+            expect(toasts(second.notifications)).toEqual([]);
+            expect(logLines(logWarnSpy, "another ANTHROPIC_API_KEY")).toHaveLength(1);
+
+            // Another daemon, which has no runner for OpenCode, answers while both are open.
+            answered({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(2));
+            await receivedEverySentFrame(second);
+            const missing = {
+                title: "⚠️ Eidnara's daemon does less for this session",
+                message: expect.stringMatching(
+                    /^Eidnara's daemon makes its model calls for OpenCode .* cannot sort memories .* Install it with `npm install -g opencode-ai@/,
+                ),
+            };
+            expect(toasts(second.notifications)).toMatchObject([missing]);
+
+            leftOutSpy.mockReturnValue("harness_copy_unwritable");
+            answered({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(3));
+            await receivedEverySentFrame(second);
+            const unwritten = {
+                message: expect.stringContaining("this session could not write one"),
+            };
+            expect(toasts(second.notifications)).toMatchObject([missing, unwritten]);
+        } finally {
+            leftOutSpy.mockRestore();
+            clientSpy.mockRestore();
+            await disposeInstance(hooks, directory);
+        }
+    });
+
+    test.each([
+        "drops",
+        "throws",
+    ] as const)("the next authenticated hello gets notices when the only live sink %s", async (failure) => {
         writeFileSync(
             join(configHome, "eidnara", "eidnara.jsonc"),
             JSON.stringify({
@@ -452,35 +523,37 @@ describe("automatic startup notices", () => {
         const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
         const server = await freshPluginServer();
         const hooks = await server({ directory, client: titledSessionClient().client });
+        const attempted: RpcNotification[] = [];
+        const disconnect = registerNotificationSink({
+            sessionId: SESSION_ID,
+            protocol: 2,
+            send(notice) {
+                attempted.push(notice);
+                if (failure === "throws") throw new Error("closed fixture socket");
+                return false;
+            },
+        });
         try {
             const answered = clientSpy.mock.calls.at(-1)?.[1];
-            if (answered === undefined) throw new Error("the plugin listens to no route answer");
-            const daemon = Uint8Array.of(1);
-            answered({ openai: "differs" }, daemon);
-            answered({ anthropic: "differs" }, daemon);
-            managedStartOk = true;
-            const demandStart = configuredDemandStart();
-            await demandStart({ origin: "plugin" as never, capability: "context" });
-
-            // The hello alone brings the notice: no route has answered since this TUI connected.
-            const first = await tui(directory, "ses_A");
-            expect(toasts(first.notifications)).toMatchObject([
-                {
-                    title: "⚠️ Eidnara's daemon has other credentials",
-                    variant: "warning",
-                    message: expect.stringMatching(
-                        /another ANTHROPIC_API_KEY .* run `eidnara daemon stop`, and start again\.$/,
-                    ),
-                },
+            if (!answered) throw new Error("the plugin listens to no route answer");
+            answered({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(1));
+            refuseStart("internal_error", "report_bug");
+            const expected = toasts(attempted);
+            expect(expected.map(({ title }) => title)).toEqual([
+                "⚠️ Eidnara's daemon does less for this session",
+                REFUSAL_TITLE,
             ]);
+            expect(toasts(drainNotifications(0, SESSION_ID, { globalLastReceivedId: 0 }))).toEqual(
+                [],
+            );
+            disconnect();
 
-            answered({ anthropic: "differs" }, daemon);
+            const first = await tui(directory, "ses_A");
+            expect(toasts(first.notifications)).toEqual(expected);
             const second = await tui(directory, "ses_B");
-            await receivedEverySentFrame(first);
-            expect(toasts(first.notifications)).toHaveLength(1);
             expect(toasts(second.notifications)).toEqual([]);
-            expect(logLines(logWarnSpy, "another ANTHROPIC_API_KEY")).toHaveLength(1);
         } finally {
+            disconnect();
             clientSpy.mockRestore();
             await disposeInstance(hooks, directory);
         }
@@ -500,8 +573,8 @@ describe("automatic startup notices", () => {
         const hooks = await server({ directory, client: titledSessionClient().client });
         try {
             const answered = clientSpy.mock.calls.at(-1)?.[1];
-            answered?.({ anthropic: "differs" }, Uint8Array.of(1));
-            answered?.({}, Uint8Array.of(2));
+            answered?.({ credentialDifferences: { anthropic: "differs" } }, Uint8Array.of(1));
+            answered?.({ credentialDifferences: {} }, Uint8Array.of(2));
             const first = await tui(directory, "ses_A");
             expect(toasts(first.notifications)).toEqual([]);
             expect(logLines(logWarnSpy, "another ANTHROPIC_API_KEY")).toHaveLength(1);
@@ -546,7 +619,7 @@ describe("automatic startup notices", () => {
         return demandStart;
     }
 
-    const STARTED = { ok: true, reason: "started", remediation: null };
+    const STARTED = { ok: true, reason: "started", remediation: null, checks: [] };
     const STORAGE_TOAST = {
         sessionId: undefined,
         title: REFUSAL_TITLE,
