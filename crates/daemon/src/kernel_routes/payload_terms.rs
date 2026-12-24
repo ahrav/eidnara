@@ -147,6 +147,8 @@ mod tests {
             ("café cafe", "a CAFE", "", true),
             ("café", "a CAFE", "", false),
             ("needle", "", "", false),
+            // A query is searched for by its terms, which are lowered.
+            ("NEEDLE Thread", "a needle", "", true),
         ] {
             let payload = stored(summary, rationale);
             let case = format!("{query:?} in {summary:?} and {rationale:?}");
@@ -157,18 +159,24 @@ mod tests {
     }
 
     /// The stored bytes give no answer where lowering decides more than they show: a text with one of the two
-    /// characters that lower into ASCII, and a term outside ASCII against a text outside ASCII. A search of the
-    /// bytes alone answers `false` for each of the three.
+    /// characters that lower into ASCII, in the summary or in the rationale, and a term outside ASCII against a text
+    /// outside ASCII, alone or beside a term of ASCII. A search of the bytes alone answers `false` for each of the six;
+    /// so does one that asks the rule of the summary alone, for the two with the rationale, and one that takes a
+    /// query for ASCII by one of its terms, for the last.
     #[test]
     fn the_stored_bytes_give_no_answer_where_lowering_decides() {
-        for (query, summary) in [
-            ("kelvin", "300 \u{212A}elvin"),
-            ("taxi", "TAX\u{130}"),
-            ("café", "CAFÉ"),
+        for (query, summary, rationale) in [
+            ("kelvin", "300 \u{212A}elvin", ""),
+            ("taxi", "TAX\u{130}", ""),
+            ("café", "CAFÉ", ""),
+            ("kelvin", "", "300 \u{212A}elvin"),
+            ("taxi", "none", "TAX\u{130}"),
+            ("thread café", "CAFÉ", ""),
         ] {
-            let payload = stored(summary, "");
-            assert_eq!(decoded(query, &payload), Some(true), "{query:?}");
-            assert_eq!(held(query, &payload), None, "{query:?}");
+            let payload = stored(summary, rationale);
+            let case = format!("{query:?} in {summary:?} and {rationale:?}");
+            assert_eq!(decoded(query, &payload), Some(true), "{case}");
+            assert_eq!(held(query, &payload), None, "{case}");
         }
     }
 
