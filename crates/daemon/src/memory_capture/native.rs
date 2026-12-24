@@ -644,6 +644,68 @@ impl HandlerCore {
     }
 }
 
+/// Gives the user's proposals that quote one paragraph written without spaces,
+/// which is one statement whatever facts it holds, one quotation and one
+/// category, so [`collapse_quotations`] freezes them as one memory. The
+/// quotation is the paragraph without the whitespace around it. The category is
+/// that of the first one that replaces a memory, which a correction shares with
+/// what it corrects, or else that of the first. One that replaces another memory
+/// keeps its own.
+pub(super) fn unify_paragraphs(prose: &super::Prose<'_>, proposed: &mut [CapturedMemory]) {
+    let whole: Vec<bool> = proposed
+        .iter()
+        .map(|memory| {
+            super::speaks_for_user(memory)
+                && super::is_unspaced(&memory.quote)
+                && super::quotes_a_paragraph(prose, &memory.quote)
+        })
+        .collect();
+    for index in (0..proposed.len()).filter(|&index| whole[index]) {
+        let same = (0..proposed.len()).filter(|&other| {
+            whole[other] && proposed[other].quote.trim() == proposed[index].quote.trim()
+        });
+        let leads = same.min_by_key(|&other| proposed[other].replaces.is_none());
+        let lead = &proposed[leads.unwrap_or(index)];
+        if proposed[index].replaces.is_none() || proposed[index].replaces == lead.replaces {
+            proposed[index].category = lead.category.clone();
+        }
+        proposed[index].quote = proposed[index].quote.trim().to_owned();
+    }
+}
+
+/// Gives proposals of one category that quote one sentence with and without
+/// its closing mark ([`super::quotation_key`]) one of their quotations, so
+/// [`collapse_quotations`] freezes them as one memory: one that is whole
+/// statements before one that is not, then the longer. Proposals that replace
+/// two different memories keep their own.
+fn share_quotations(prose: &super::Prose<'_>, proposed: &mut [CapturedMemory]) {
+    let rank = |quote: &str| {
+        (
+            super::quotes_whole_statements(prose, quote),
+            quote.trim().len(),
+        )
+    };
+    for index in 0..proposed.len() {
+        let memory = &proposed[index];
+        let shared = proposed
+            .iter()
+            .filter(|other| {
+                other.quote != memory.quote
+                    && other.category == memory.category
+                    && super::quotation_key(&other.quote) == super::quotation_key(&memory.quote)
+                    && (other.replaces.is_none()
+                        || memory.replaces.is_none()
+                        || other.replaces == memory.replaces)
+            })
+            .max_by_key(|other| rank(&other.quote))
+            .filter(|other| rank(&other.quote) > rank(&memory.quote))
+            .map(|other| other.quote.clone());
+        if let Some(quote) = shared {
+            proposed[index].quote = quote;
+        }
+    }
+}
+
 /// Memories of one source sharing a category and quotation freeze as one.
 /// A replacement target survives the collapse so the correction it carries
 /// is not lost; one quotation superseding two memories keeps one entry per
@@ -1550,7 +1612,9 @@ impl CaptureWork {
                 });
             if user_source && !super::cite::is_hashed_source_id(&job.message_id) {
                 widen_cut_quotations(prose, &mut proposed, &evidence, &mut repeated_parts);
+                unify_paragraphs(prose, &mut proposed);
             }
+            share_quotations(prose, &mut proposed);
             // The categories and quotations of the extractor's proposals. A
             // memory with one of them takes part in the placing of failure
             // lines, as it does with the readings off; a change that no

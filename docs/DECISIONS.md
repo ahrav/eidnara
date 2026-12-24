@@ -397,8 +397,8 @@ repository, on the evaluation host.
   at commit.
   Points (b) and (c) read as owner-queue row 164 changed them on 2026-12-22.
 - Choice: (a) The key is `statement_text`, the key the freeze-time copy link already uses: the stored text
-  without its `User stated: `, `Relayed text: ` or `Assistant reported: ` label, edge whitespace, and closing
-  `.` or `!` marks, with case and inner whitespace kept. The lead rule (`is_same_statement`) and the delivery-class rule
+  without its `User stated: `, `Relayed text: ` or `Assistant reported: ` label, edge whitespace, and closing marks
+  (those of D31 (d)), with case and inner whitespace kept. The lead rule (`is_same_statement`) and the delivery-class rule
   (`native::matches_delivery_class`) of that link apply to every match. (b) A checked statement is a memory
   that names no `replaces` or `also_replaces` and holds no pasted block; one that names a `duplicate_of` row is
   checked once the duplicate rule writes it beside that row. Before the writer is taken, one scan of the
@@ -496,6 +496,70 @@ repository, on the evaluation host.
   `a_line_goes_back_before_the_message_that_follows_it`, `a_line_at_the_end_keeps_its_place_once_a_message_follows_it`,
   `a_line_finds_a_message_by_the_id_the_decoder_gives_it` and `a_message_that_is_no_line_of_the_host_stays_out` in
   `crates/daemon/src/codec/opencode.rs`.
+
+### D31. A Japanese or Chinese paragraph is one statement, and so is one in which a sentence opens with code
+
+- State: in force from 2026-12-24.
+- Choice: (a) Where a sentence is written without spaces, the statement is the paragraph. A quotation that holds or
+  borders `。`, `｡`, `！`, or `？`, or beside which its paragraph holds a Japanese or Chinese letter, is widened to the
+  whole paragraph and approved as that, when the paragraph is one of plain prose (D61), as for any statement of the
+  user, holds no line that is one tag element, fits one memory and asks nothing; otherwise it stays for search. It stays
+  there too when the paragraph holds a passage in quotation marks that no one quotation of the user's holds whole, since
+  nobody has judged whose words those are. Facts of several categories quoted from one such paragraph, in part or whole,
+  are stored as one memory. (b) A sentence that opens with a closed inline code span is approved as its whole paragraph
+  too, when its own words outside every span say something of that code, and under the same rule for quoted passages.
+  The word behind an option can be its value and says nothing. In a whole paragraph a question mark inside a span asks
+  nothing. The sentence before a span ends as it did: at a lowercase letter, in code too, it stays open. (c) `か`, `吗`,
+  or `嗎` at a statement's end, behind closing emphasis too, makes it a question, since a full stop closes a question in
+  these scripts. (d) `.`, `!`, `。`, `｡`, and `！` close a statement in every comparison of stored texts, D25's among
+  them, with the whitespace before them, and two quotations of one sentence with and without that mark are one memory.
+- Reason: A rule that a user states in Japanese or Chinese beside another sentence, or one such as
+  "`main` is protected, never push to it.", was stored for explicit search alone, and no later session was given it.
+  Nothing in the form of Japanese or Chinese text tells whether the next sentence limits the one before it, and the
+  capital letter that parts two English sentences opens an exception as well, as in "(Emergency fixes only.)". So what
+  this decision approves beyond the older rule is always a whole paragraph, and in other text the older rule's sentences
+  are as they were.
+- What the paragraph costs and saves: a word of thanks, a question that closes on `か。`, or a remark of any other kind is
+  stored and delivered with the rule, at a few tokens a session, and a rule beside a question mark or in a paragraph of
+  more than 2,048 bytes is not delivered. A rule that is said again beside another sentence is stored again with that
+  sentence, and settles no contest; said alone it is a repeat, as in other text. In return this rule approves nothing
+  without the exception its paragraph holds, whatever word, mark, or bracket the exception opens with.
+- Rejected: to split at `。` and hold a rule open where the next sentence opens with one of a list of words, such as
+  `ただし` or `但`. Exceptions opened with words outside the list, behind a quotation mark, or in a bracket, and those rules
+  were approved without them; the list's short entries refused rules of their own, such as `只在CI中运行测试。`. Also to approve
+  a sentence that opens with code alone, which left a capitalized exception behind it. Also to approve a polite question
+  such as "Could you always run the tests?": no rule of form tells it from a real one; the statement reading, off by
+  default, can.
+- Known limits: words of somebody else that stand in the paragraph without quotation marks come along with the rule. A
+  rule is not approved beside a name in quotation marks that only another sentence holds, unless the extractor quotes
+  that one as well. One word behind an option, as in "`git push` --force forbidden", is read as its value, and a word
+  behind a command without an option, as in "`cargo test` api", as a word about it. A sentence behind `？` or `.` and a
+  space, in a paragraph that holds a question mark and Japanese or Chinese text beside it, stays for search; it was
+  approved before. An English paragraph with one Japanese word beside the quotation is read the same way, and Korean,
+  which writes spaces, as other text is. A sentence cut from a paragraph that is one statement replaces and ends
+  nothing: a correction does so when it is quoted as its whole paragraph. Cut out, one that the change reviewer finds
+  contests the rule. One that the extractor quotes contests it only where the sentence edges of other text hold around
+  it, a space in front of it for one, or where the statement reading, off by default, took it to stand alone; else it
+  stays for search and names no rule. A question that closes on another particle, such as `かな` or `呢`, is approved, as
+  before, and a statement that ends in one of the three, such as `静か。`, is not. Two facts of different categories, each
+  quoted from a sentence that opens with code in one English paragraph, both stay for search. A correction written with
+  no spaces counts as one word where statements are matched by their words, so it can miss the rule it corrects.
+- Evidence: `where_sentences_have_no_space_between_them_the_paragraph_is_the_statement`,
+  `a_paragraph_without_spaces_that_asks_or_is_too_long_approves_no_part_of_it`,
+  `a_paragraph_without_spaces_is_judged_by_itself_and_not_over_an_element`, and
+  `a_sentence_that_opens_with_a_code_span_is_a_statement_with_its_paragraph` in `crates/daemon/src/memory_capture.rs`,
+  `a_quotation_brings_no_quoted_passage_along_that_nobody_judged` there, and
+  `a_rule_in_japanese_and_one_that_opens_with_code_are_recorded_as_the_users_statement`,
+  `one_paragraph_without_spaces_under_two_categories_is_one_memory`, and
+  `one_sentence_quoted_with_and_without_its_closing_mark_is_one_memory` in
+  `crates/daemon/src/memory_auto_delivery_tests.rs`.
+- Counted on 2026-12-26: of 534 user messages, 2 hold Japanese or Chinese text and 1 has a paragraph that opens with
+  code. None is of the three kinds that lose an approval: a paragraph without spaces that asks or is too long, a
+  statement that closes on か, 吗 or 嗎, and a paragraph whose first sentence does not describe the code that it opens
+  with. Of the 54 rules in the 37 messages of the roadmap's count, 27 stand in the memory block of the project's next
+  session with this change and without it, with the same message for each. That count holds no session with other keys
+  (D51) and no project near the size at which a look at the records is cut short (D25), so for these two it says that
+  nobody else loses a rule, and not how many such a session or project has.
 
 ### D34. The line of an OpenCode command that runs in a subagent is offered once, at the submit
 

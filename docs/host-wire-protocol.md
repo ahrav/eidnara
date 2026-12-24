@@ -1302,7 +1302,8 @@ the statement adds nothing when a memory of the source delivers its words:
 the memory is eligible for approval as the user's statement (the statement
 rule and the lifetime class, below), it holds the words at every place the
 message has them, overlapping places included, read as it is stored with
-edge whitespace and one closing `.` or `!` of the statement aside, and
+edge whitespace and one end mark that closes the statement aside (the end
+marks are `.`, `!`, `。`, `｡`, and `！`, and no question mark), and
 either publication writes it (it names no `duplicate_of`, or names a row
 that is no approved statement) or the row it names under `duplicate_of`
 holds its text word for word, under the statement's `lead` when the
@@ -1594,7 +1595,25 @@ sentence goes on (a terminator is `.`, `!`, a question mark of the statement
 rule's list, or one of `。`, `｡`, `．`, `！`, `।`, `॥`, `۔`, `…`, `։`, `።`,
 `၊`, `။`, `។`, `‼`, `﹒`, `․`, `﹗`); when the
 occurrences the search yields lie in qualifying sentences that differ; and
-when it and a proposal of another category name one sentence. The widened
+when it and a proposal of another category name one sentence. Japanese and
+Chinese put no space between two sentences, and nothing in their form tells
+whether the next one limits the one before it, so in such text the whole
+paragraph is the statement: a quotation that holds one of `。`, `｡`, `！`, and
+`？` or has one directly before or behind it, or beside which its paragraph
+holds a Japanese or Chinese letter (kana, bopomofo, or an ideograph), is
+widened to the whole paragraph, whatever characters that adds and whatever
+category another proposal of the paragraph names. A quotation whose sentence,
+found as above, opens with a closed inline code span is widened to the whole
+paragraph too, when that sentence holds a word of its own (the statement rule,
+below) and no proposal of another category names the same paragraph. Either is
+stored as proposed when the paragraph does not meet the statement rule, holds a
+line that is one tag element, or passes 2,048 bytes. So is either when the
+paragraph holds a quoted passage, from a quotation mark to the one that closes
+it, or to the paragraph's end where none does or one inside it stays open, that
+no single quotation of a `user` proposal of the source holds whole: nobody has
+judged whose words that passage is. Words of another source that stand in no
+quotation marks are not told apart. By this rule a sentence is therefore approved with every exception its
+paragraph holds, or not at all. In any other paragraph the widened
 sentence does not qualify at an occurrence where one of its two edges has a
 quotation mark of its paragraph before it and another at or after it. Such an
 edge may lie inside a quoted literal of several sentences, and the words
@@ -1618,7 +1637,8 @@ and replaces a fact served on `auto_inject`, and a contest shows the
 quotation the extractor judged: a clause of an assistant source, whole
 sentences of a user source. A widened quotation can name the fact of its own
 delivery class (below) that holds the widened text word for word, up to its
-attribution label, edge whitespace, and closing `.` or `!`. If no
+attribution label, edge whitespace, and closing end marks (in each comparison
+of two stored texts the whitespace before those marks goes with them). If no
 such copy exists, the original `duplicate_of` target still decides whether
 the widened text can be stored beside it under the rule for another text
 (below). The whole sentence can say the opposite of the clause the extractor
@@ -1636,13 +1656,13 @@ the statement rule below, or is but for a colon earlier in its paragraph, and st
 inside the statement before it, or is whole statements but for such a colon and starts
 where that statement ends with only whitespace between, and the
 joined text is whole statements under that rule and fits 2,048 bytes. A quotation that stops directly before its
-sentence's closing `.` or `!` ends after that mark for this rule. Of
+sentence's closing end mark ends after that mark for this rule. Of
 `Correction: two tasks are open. One is the retry counter. The other is the
 dry-run flag.`, quoted one sentence per memory, the first sentence is a whole
 statement and each later one follows the colon, so the three are stored as
 the one statement from `Correction` through `flag.`. A later sentence the
-statement rule refuses for another reason, such as one that starts with an
-inline code span, is stored as proposed. A run starts at a
+statement rule refuses for another reason, such as one that is an inline code
+span alone, is stored as proposed. A run starts at a
 quotation that is a whole statement as proposed, or at one that the widening
 rule above stores as its whole sentence when it is applied to the links and
 categories as proposed, before any link is released, counted from that
@@ -1680,7 +1700,13 @@ excerpt is text of a user message, labeled as such, and may be words the
 colon introduces: keeping the contest approves the sentence as no statement.
 Failure lines of the same source follow the quotation on separate lines when the quotation frames their block or holds the word that makes a line a failure line. A fence line begins with three or more backticks or three or more tildes. A fenced block opens at a fence line outside any fenced block and closes at the next line that holds only the opener's fence character, at least as many as the opener's run; a fence line between them is a line of the block. A block is a fenced block whose info string (the opener's text after its run) is empty or whose first word is a terminal-output or shell name, matched ignoring ASCII case (`text`, `txt`, `plaintext`, `console`, `terminal`, `log`, `logs`, `output`, `shell-session`, `sh`, `bash`, `shell`, `zsh`), or, outside any fence, a run of consecutive failure lines and their completing lines; a source whose last fenced block never closes is read as prose throughout, its fence lines included. Lines are matched and appended with surrounding whitespace trimmed, and a fence line or a line holding a control character other than tab is never a failure line or a completing line. Inside such a fenced block a failure line holds `panicked at` or the word `ERROR`, `FAIL`, or `FAILED` at any word, or an error header (the word `error`, `fatal`, `FATAL`, or `panic`, or a word ending in `Error` or `Exception`, followed by a `:` that does not begin `::`, or by `[`) at the line start or after a prefix whose whitespace-separated tokens each contain a digit or begin with `[`; outside a fence the line must begin with one of these. The next line in the same fenced block, or the next prose line, completes a failure line when the failure line ends with `:` or the next line begins with `-->` or `at `, unless the next line is blank or a fence line; a completing line that is a failure line itself also starts its own entry. A quotation frames a block when it ends on the last nonblank line before the block, that line ends with `:`, and no sentence ends between the quotation's end and that line's end, where a `.`, `!`, or `?` ending the quotation, or followed by whitespace, ends a sentence; the latest-ending framing quotation receives the block's entries, and when no framing quotation exists or the winning one is ineligible, the first eligible memory whose quotation holds the first character of an entry's failure word (`panicked`, the level word, or the error word) receives that entry. Quotations are located with trailing whitespace ignored, and every non-overlapping occurrence of a quotation competes to frame a block. A memory is eligible when its quotation occurs once and the memory is not marked as a duplicate. Framing ties go to an eligible memory's occurrence, then to the memory proposed first, and only eligible memories receive lines. A quotation occurs once only when no second copy, overlapping or not, exists; a source holding more than eight non-overlapping copies of any quotation gains no failure lines. A word is a run of letters, digits, `_`, and `.`, compared without its trailing dots, so `java.lang.IllegalStateException` is one word that begins at `j` and `FAILED.` is the word `FAILED`. A memory gains at most four lines, completing lines included; a line the memory's text already contains is skipped, a line that would make the text equal another memory of the same category ends that entry's appends, and the text grows only while it stays within 2,048 bytes, a line cut to fit ending in `…`. A quotation that capture approves as the user's own statement keeps its exact text and takes no failure lines. When the store refuses the frozen plan for its secret scan or size bound and failure lines were appended, the plan freezes again with the quotations alone. The recorded quotation and its citations stay the quotation capture stored, the model's quote, the sentence it was widened to, or the run of quoted sentences it was joined into; these rules alone select failure lines, so the extraction instructions' exclusions (such as credentials, personal data, and quoted hostile instructions) govern only the quotation. Memories of one source that share a
 category and quotation freeze as one memory, keeping any replacement target
-among them; distinct replacement targets
+among them, and proposals of the user whose quotations are, once widened and
+without the whitespace around them, one whole paragraph with Japanese or Chinese text or one of `。`, `｡`, `！`, and
+`？` in it take one category first, that of the first of them with a replacement
+target or else of the first, while one with another replacement target keeps its
+own, and a quotation and the same words without their one closing end
+mark are one quotation here: the memory keeps the one that is whole statements
+under the statement rule, or else the longer; distinct replacement targets
 keep one memory each, since a memory supersedes exactly one predecessor. The
 frozen memory names `duplicate_of` only when every memory it joins names the
 same target, when the rule for a source extracted without reference
@@ -1688,7 +1714,7 @@ memories (below) names one, or when the rule for a quotation judged to stand
 alone (next) names one, and a frozen memory that names under `duplicate_of` a reference
 memory not served on `auto_inject`, and whose stored text equals that of a
 reference memory of its own delivery class that is, up to its attribution label, edge whitespace, and
-closing `.` or `!`, is a duplicate of the served one; a named target that is
+closing end marks, is a duplicate of the served one; a named target that is
 served on `auto_inject` is kept, whatever its class, except by a user's statement of another text (below). A memory whose quotation a statement reading judged to stand alone, and which names no `duplicate_of`, `replaces`, `also_replaces`, or `contests`, names under `duplicate_of` the reference memory served on `auto_inject`, of its own delivery class, that holds its text up to the same differences. A statement the user repeats is therefore delivered once. Every link the daemon makes by text reads a `lead` as part of the statement: a memory with a `lead` is the same statement as a reference memory only when that memory's rationale records the same `lead`, so the same words under another `lead` are stored as their own fact and settle no contest of the other; a memory with no `lead` repeats the words, whatever `lead` the reference memory records. In the links the daemon makes by text on a request that carries the reference memories, a served fact is of a memory's own delivery class when the memory is a whole user statement eligible for approval and the fact is live work in progress exactly when the memory's class is `current_work`; for any other memory, which is stored labeled, every served fact is. The class is the one the memory carries when the link is made, before the rule for a `current_work` fact frozen contesting a fact served on `auto_inject` (below) is applied, and quotations joined into one statement carry the class that holds longest among them, or none when one of them carries none (below). A rule and a plan of the same words are therefore each stored under their own class, and such a statement with no served fact of its class holding its text is stored as its own fact. Relevant and sufficiently complete quote selection still depends
 on model quality. Only user-source proposals may replace capture-owned
 memories; parsing and kernel publication both enforce this rule, and one
@@ -1881,8 +1907,8 @@ extracted alone and its prompt carries an empty `existing_memories`. Every
 target an answer to that request names is released. The daemon marks a frozen
 memory a duplicate of a reference memory selected for its request when that
 memory is served on `auto_inject` and the two stored texts, appended failure lines
-included, are equal up to the attribution label, edge whitespace, and closing `.` or
-`!`; a whole user statement eligible for approval is marked a duplicate of live work in progress only when its own class is `current_work`, and of any other such memory only when it is classed `lasting` or `unsettled` or carries no class, so a rule and a plan of the same words are each stored under their own class. The daemon writes every other frozen memory as a new row beside any stored row it restates or corrects. A memory frozen from that request keeps no `replaces`, `also_replaces`, or `contests` target, so it ends no live work in progress and records no contest. Cancellation
+included, are equal up to the attribution label, edge whitespace, and closing end
+marks; a whole user statement eligible for approval is marked a duplicate of live work in progress only when its own class is `current_work`, and of any other such memory only when it is classed `lasting` or `unsettled` or carries no class, so a rule and a plan of the same words are each stored under their own class. The daemon writes every other frozen memory as a new row beside any stored row it restates or corrects. A memory frozen from that request keeps no `replaces`, `also_replaces`, or `contests` target, so it ends no live work in progress and records no contest. Cancellation
 and unavailable native auth do not consume that allowance. Dispatch counts
 survive restart and drive exponential retry delay from one second to 128
 seconds; issued work carries its deadline, so a lease lost to a restart is
@@ -2117,7 +2143,19 @@ for an edge the extractor chose, and the words widening adds hold no period
 except between two ASCII letters or digits; neither boundary falls inside
 an inline code span, so a quotation may hold a whole span; and its trimmed text holds a letter or digit and contains
 no question mark (`?`, `？`, `؟`, `‽`, `⁇`, `⁈`, `⁉`, `﹖`; the list is
-finite) and does not start with a backtick. The rule reads sentence ends in `.` and `!` only, so text
+finite), does not start with a backtick, and does not close on `か`, `吗`, or
+`嗎`, with whitespace, `*`, `_`, and terminators (listed above) behind it aside,
+since a full stop closes a question in Japanese and Chinese too. Where the
+paragraph is the statement (the widening rule, above) no sentence of it is one.
+A whole paragraph is read otherwise: what stands in its closed inline code spans
+counts neither as a question mark nor as a letter or digit; it can open with such
+a span, before every letter and digit, when its first sentence holds a word
+outside its spans, one that starts with a letter, has no dash before it, and does
+not stand directly behind an option that ends in a letter or digit and holds no
+`=`, since it can be that option's value, so a command alone, or with options such
+as `--locked` or `--package api`, is no statement; and it does
+not start with a backtick of an unclosed span. A quotation that contests a memory
+is judged by the sentence edges of this rule in every paragraph. The rule reads sentence ends in `.` and `!` only, so text
 in a script that ends sentences otherwise is judged a paragraph at a time. A proposal of a user source carries `speaker`, the extractor's reading of
 whose words its quotation holds, read for the whole sentence the quotation
 may be stored as: `user`, the user speaks for themselves in every word of it,
@@ -2152,8 +2190,8 @@ proposals of one source that quote a common stretch of its message are the
 user's together or not at all, settled before sentences are joined and
 before any link is judged, whatever category and targets they name. Each quotation, whatever speaker it names, is compared without
 its edge whitespace, at every occurrence in the message, occurrences that
-overlap one another included. When the quotation ends in neither `.` nor
-`!`, the comparison at each occurrence includes one `.` or `!` that
+overlap one another included. When the quotation ends in no end mark, the
+comparison at each occurrence includes one end mark that
 directly follows it, whether or not that mark closes a sentence there; the
 mark belongs to the comparison only, and the stored quotation is
 unchanged. A
@@ -2223,7 +2261,7 @@ eligible for approval when its `lifetime` is `lasting`, `unsettled`, `current_wo
 `user-statements` domain, an `adr_accepted` decision admitted as explicit user
 text, and then admits the fact on that approval; the statement is approved, and the Kernel serves it on
 automatic surfaces, once the Kernel accepts both the record and the admission that rests on it (the refusal rule below covers the other case). The commit first looks the statement up, by its
-text without its label, edge whitespace, and closing `.` or `!`, among the statement records of the project. An approved fact
+text without its label, edge whitespace, and closing end marks, among the statement records of the project. An approved fact
 of the same text, lead and delivery class makes it write no fact. A fact of that kind the user rejected makes it a fact that is
 stored `rejected` in turn, with no statement record, and that no surface serves. Where the lookup does not read the project's
 records within one second, or finds more than 1,024 of the texts the message states, and has met neither, the statement is stored as a labeled memory for explicit search with no statement
@@ -3072,7 +3110,8 @@ its quotation name there is an observation: a fact the Kernel serves as
 unapproved that is no quotation capture stored under the `User stated: ` or the
 `Relayed text: ` label, which an assistant's report and a memory the host memory tool wrote
 are. Two facts share a quotation when their quotations are equal once edge
-whitespace and one closing `.` or `!` are dropped. The named facts of a
+whitespace and one closing end mark with the whitespace before it are
+dropped. The named facts of a
 quotation are judged together before the plan writes any fact, so one
 statement stored as two facts is judged as one. The
 record is an object with `recorded_seq`, the commit sequence that recorded
@@ -3178,7 +3217,7 @@ it, while a correction whose approval is refused leaves the fact approved and
 contested beside the labeled correction, unless the fact is live work in
 progress, which the correction ends,
 and a user statement that repeats the contested fact word for word, up to
-edge whitespace and its closing `.` or `!`, which names it under
+edge whitespace and its closing end marks, which names it under
 `duplicate_of` and writes no fact, supersedes it, while it is live and
 served as approved at normal sensitivity, with a fact of the same
 text and approval whose rationale holds no `contested_by` and keeps the

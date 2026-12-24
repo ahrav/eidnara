@@ -2758,6 +2758,31 @@ mod tests {
                 "{effect:?} on a whole sentence before the cut"
             );
         }
+        // Of Japanese text, and of a sentence that opens with code, the paragraph is the statement, so a sentence cut from it contests.
+        let cut_from = "了解。今後はタグから出す。";
+        for (text, sentence, expected) in [
+            (cut_from, "今後はタグから出す。", Action::Contest),
+            (cut_from, cut_from, Action::Replace),
+            (
+                "Thanks. `main` is protected now.",
+                "`main` is protected now.",
+                Action::Contest,
+            ),
+            ("`dev` is open now.", "`dev` is open now.", Action::Replace),
+        ] {
+            assert_eq!(
+                action(
+                    &with(sentence, Speaker::User, true, Effect::Replaced),
+                    &message("n3", text, 3)
+                ),
+                expected,
+                "{sentence}"
+            );
+        }
+        assert!(
+            ends_at_cut(cut_from, "今後はタグから出す"),
+            "the closing mark takes three bytes"
+        );
     }
 
     /// The cut text of a cut message is what the model read: words that end at the cut are held to a contest although the uncut text holds them as a whole sentence, words past the cut ground no change, and a finding's speaker settles on the places its words stand in the cut text, however many more the uncut text holds.

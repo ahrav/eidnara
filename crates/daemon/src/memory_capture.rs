@@ -263,10 +263,9 @@ fn speaks_for_user(memory: &CapturedMemory) -> bool {
 /// user whose quotation shares text with one attributed to another source,
 /// or to nobody, takes the speaker [`Speaker::Other`]. Every occurrence of
 /// a quotation in the message counts, and an occurrence that ends before a
-/// `.` or `!` is compared with that mark ([`each_stretch`]). A quotation
-/// covers the same text whatever speaker it carries, so the rule repeats
-/// until
-/// no proposal changes, so quotations that overlap in a chain are the
+/// mark of [`STATEMENT_ENDS`] is compared with that mark ([`each_stretch`]).
+/// A quotation covers the same text whatever speaker it carries, so the rule
+/// repeats until no proposal changes, so quotations that overlap in a chain are the
 /// user's together or not at all. The rule settles that one question: a
 /// proposal that named no speaker keeps none beside one that names
 /// another source.
@@ -385,8 +384,8 @@ impl<'t> Relayed<'t> {
 /// Calls `visit` with the start and end of each stretch of `quote` in
 /// `text`, in ascending order, until it returns `false`. A stretch is an
 /// occurrence of the quotation without its edge whitespace, occurrences
-/// that overlap one another included. When the quotation ends in neither
-/// `.` nor `!`, the stretch takes one `.` or `!` that directly follows the
+/// that overlap one another included. When the quotation ends in no mark of
+/// [`STATEMENT_ENDS`], the stretch takes one that directly follows the
 /// occurrence, whether or not that mark closes a sentence there
 /// ([`closing_mark_len`]): a join stores that mark where it does close the
 /// quotation's sentence, so the comparison covers it at every occurrence.
@@ -1337,7 +1336,9 @@ fn unify_run_categories(memories: &mut [CapturedMemory], runs: &[Vec<usize>]) {
 /// reason a cut quotation stays as proposed when the sentence it would
 /// widen to holds, at any place the message has that sentence, text that
 /// another proposal of the message attributes to another source or to
-/// nobody ([`Relayed`]). Two proposals of
+/// nobody ([`Relayed`]), or when it would widen to its whole paragraph and
+/// that holds a quoted passage which no proposal quotes as the user's
+/// ([`quotes_beyond`]). Two proposals of
 /// different categories that name one sentence keep their own quotations,
 /// so one sentence is stored once per category at most and each clause
 /// stays its own memory.
@@ -1374,23 +1375,30 @@ fn widened_beside<'t>(
         .iter()
         .map(|memory| {
             if keeps_quotation(memory) || !speaks_for_user(memory) {
-                None
-            } else {
-                enclosing_statement(prose, &memory.quote)
+                return None;
             }
+            let (statement, by_paragraph) = enclosing_statement(prose, &memory.quote)?;
+            // The extractor judged whose words its quotation holds, and nobody
+            // whose a passage quoted elsewhere in the paragraph is.
+            (!by_paragraph || !quotes_beyond(proposed, statement)).then_some(statement)
         })
         .collect();
     (0..proposed.len())
         .map(|index| {
             let statement = widened[index]?;
+            // A paragraph written without spaces is one statement whatever
+            // facts it holds, and the freeze gives them one category
+            // ([`native::unify_paragraphs`]).
+            let unspaced = is_unspaced(statement);
             // A change a reading named is no part of this choice, so a
             // proposal of the extractor widens as it does with the
             // readings off.
-            let shared = proposed.iter().zip(&widened).any(|(other, other_widened)| {
-                !other.stands_alone
-                    && other.category != proposed[index].category
-                    && other_widened.unwrap_or(other.quote.as_str()).trim() == statement
-            });
+            let shared = !unspaced
+                && proposed.iter().zip(&widened).any(|(other, other_widened)| {
+                    !other.stands_alone
+                        && other.category != proposed[index].category
+                        && other_widened.unwrap_or(other.quote.as_str()).trim() == statement
+                });
             // The stored text is the statement's words, wherever the
             // message holds them.
             (!shared && !relayed.within(statement)).then_some(statement)
@@ -3125,6 +3133,17 @@ pub(super) struct Prose<'a> {
     colons: std::cell::OnceCell<Vec<usize>>,
     lowercase: std::cell::OnceCell<Vec<bool>>,
     quotation_marks: std::cell::OnceCell<Vec<Option<(usize, usize)>>>,
+    paragraph_texts: std::cell::OnceCell<Vec<ParagraphText>>,
+}
+
+/// A paragraph without its indentation and trailing spaces, as byte offsets
+/// of the message.
+struct ParagraphText {
+    from: usize,
+    to: usize,
+    /// Where its first and its last Japanese or Chinese letter stand
+    /// ([`is_unspaced_letter`]), when it holds one.
+    unspaced: Option<(usize, usize)>,
 }
 
 /// Byte ranges of one message, each list ascending and disjoint.
@@ -3160,6 +3179,7 @@ impl<'a> Prose<'a> {
             colons: std::cell::OnceCell::new(),
             lowercase: std::cell::OnceCell::new(),
             quotation_marks: std::cell::OnceCell::new(),
+            paragraph_texts: std::cell::OnceCell::new(),
         }
     }
 
@@ -3305,6 +3325,52 @@ impl<'a> Prose<'a> {
                 })
                 .collect()
         })
+    }
+
+    /// The text of each paragraph, read once for the message.
+    fn paragraph_texts(&self) -> &[ParagraphText] {
+        self.paragraph_texts.get_or_init(|| {
+            self.paragraphs()
+                .iter()
+                .map(|&(first, last)| {
+                    let paragraph = &self.text[first..last];
+                    let to = first + paragraph.trim_end().len();
+                    ParagraphText {
+                        from: last - paragraph.trim_start().len(),
+                        to,
+                        unspaced: paragraph
+                            .find(is_unspaced_letter)
+                            .zip(paragraph.rfind(is_unspaced_letter))
+                            .map(|(from, to)| (first + from, first + to)),
+                    }
+                })
+                .collect()
+        })
+    }
+
+    /// Whether the statement a quotation at `start..end` belongs to is the
+    /// whole paragraph at `index`: the quotation is that paragraph, it holds
+    /// or borders a mark of [`UNSPACED_ENDS`], or Japanese or Chinese text
+    /// stands beside it in the paragraph. Where sentences are written without
+    /// spaces nothing in their form tells whether the next one limits the one
+    /// before it, so a rule quoted alone could leave its exception behind.
+    fn states_its_paragraph(&self, index: usize, start: usize, end: usize) -> bool {
+        let &ParagraphText { from, to, unspaced } = &self.paragraph_texts()[index];
+        (start, end) == (from, to)
+            || self.text[start..end].contains(UNSPACED_ENDS)
+            || self.text[from..start].ends_with(UNSPACED_ENDS)
+            || self.text[end..to].starts_with(UNSPACED_ENDS)
+            || unspaced.is_some_and(|(first, last)| first < start || last >= end)
+    }
+
+    /// The text of the paragraph at `index` when the whole of it is one
+    /// statement ([`paragraph_reads_as_statement`]). One that holds a line that
+    /// is one tag element is none, since that line is not the user's.
+    fn paragraph_statement(&self, index: usize) -> Option<&'a str> {
+        let &ParagraphText { from, to, .. } = &self.paragraph_texts()[index];
+        let paragraph = &self.text[from..to];
+        (!self.on_an_element(from, to) && paragraph_reads_as_statement(paragraph))
+            .then_some(paragraph)
     }
 }
 
@@ -3579,16 +3645,45 @@ fn retire_statement(
 
 /// Whether `quote` is one or more whole sentences of a plain-prose paragraph
 /// of the message, each of them a statement, with no colon earlier in the
-/// paragraph.
+/// paragraph, or a whole paragraph that is one ([`Prose::paragraph_statement`]).
+/// A paragraph is read past what stands in its code spans, and a sentence cut
+/// from one is not, so text that a span would keep from being a statement is
+/// approved with everything its paragraph says beside it. The quotation has to
+/// stand at that paragraph, its edge whitespace included, as at a sentence: the
+/// same words elsewhere say nothing of it.
 fn quotes_whole_statements(prose: &Prose<'_>, quote: &str) -> bool {
-    reads_as_statement(quote.trim()) && whole_sentences(prose, quote, false)
+    (reads_as_statement(quote.trim()) && whole_sentences(prose, quote, false))
+        || quotes_a_paragraph(prose, quote)
+}
+
+/// Whether `quote` is a whole paragraph that is one statement
+/// ([`Prose::paragraph_statement`]).
+fn quotes_a_paragraph(prose: &Prose<'_>, quote: &str) -> bool {
+    let trimmed = quote.trim();
+    let lead = quote.len() - quote.trim_start().len();
+    let stands_at = |start: usize| {
+        let at = start.checked_sub(lead);
+        at.and_then(|at| prose.text.get(at..))
+            .is_some_and(|rest| rest.starts_with(quote))
+    };
+    prose
+        .paragraph_texts()
+        .iter()
+        .enumerate()
+        .any(|(index, paragraph)| {
+            prose.text[paragraph.from..paragraph.to] == *trimmed
+                && stands_at(paragraph.from)
+                && prose.paragraph_statement(index).is_some()
+        })
 }
 
 /// Whether `quote` is one or more whole sentences of a plain-prose paragraph
 /// of the message, statements or questions. `after_colon` admits sentences
 /// that follow a colon in their paragraph: they are the user's or text a
 /// colon of the user's introduces, so they are shown beside a statement
-/// they contest and are approved as no statement on their own.
+/// they contest and are approved as no statement on their own. For the same
+/// reason it admits a quotation whose statement is its whole paragraph
+/// ([`Prose::states_its_paragraph`]), which is no sentence of its own.
 pub(super) fn whole_sentences(prose: &Prose<'_>, quote: &str, after_colon: bool) -> bool {
     let text = prose.text;
     let trimmed = quote.trim();
@@ -3629,6 +3724,7 @@ pub(super) fn whole_sentences(prose: &Prose<'_>, quote: &str, after_colon: bool)
                                 .is_some_and(|(at, ch)| at < last && ch.is_lowercase())
                         },
                     )
+                    && (after_colon || !prose.states_its_paragraph(index, start, end))
             })
     })
 }
@@ -3671,15 +3767,135 @@ const QUESTION_MARKS: [char; 8] = [
     '?', '\u{ff1f}', '\u{61f}', '\u{203d}', '\u{2047}', '\u{2048}', '\u{2049}', '\u{fe56}',
 ];
 
+/// The marks that close a statement: `.`, `!`, and the ideographic full stop,
+/// its halfwidth form, and the fullwidth exclamation mark.
+const STATEMENT_ENDS: [char; 5] = ['.', '!', '\u{3002}', '\u{ff61}', '\u{ff01}'];
+
+/// The marks that end a sentence with no space behind them, as Japanese and
+/// Chinese write them: those of [`STATEMENT_ENDS`] and the fullwidth question
+/// mark, which closes no statement.
+const UNSPACED_ENDS: [char; 4] = ['\u{3002}', '\u{ff61}', '\u{ff01}', '\u{ff1f}'];
+
+/// Whether `ch` is a letter of Japanese or Chinese text, which puts no space
+/// between two words or two sentences: kana, bopomofo, an ideograph, or a mark
+/// that repeats one. Korean writes spaces and is read as other text is.
+fn is_unspaced_letter(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{3005}'..='\u{3007}'
+            | '\u{3040}'..='\u{30ff}'
+            | '\u{3100}'..='\u{312f}'
+            | '\u{31a0}'..='\u{31bf}'
+            | '\u{31f0}'..='\u{31ff}'
+            | '\u{3400}'..='\u{4dbf}'
+            | '\u{4e00}'..='\u{9fff}'
+            | '\u{f900}'..='\u{faff}'
+            | '\u{ff66}'..='\u{ff9f}'
+            | '\u{20000}'..='\u{3ffff}'
+    )
+}
+
+/// Whether text holds a letter or a mark of a script that puts no space between
+/// two sentences.
+fn is_unspaced(text: &str) -> bool {
+    text.contains(|ch: char| UNSPACED_ENDS.contains(&ch) || is_unspaced_letter(ch))
+}
+
 /// Whether trimmed text can be a statement: it holds a letter or digit, no
-/// question mark of [`QUESTION_MARKS`], and no leading backtick. A
+/// question mark of [`QUESTION_MARKS`], no question particle at its end
+/// ([`closes_on_a_question_particle`]), and no leading backtick. A
 /// quotation mark is a character of the sentence like any other: a user
 /// writes one around a literal (`'it_'`), in a possessive, and as a mark of
 /// measure, and whose words the text holds is the extractor's reading
 /// ([`speaks_for_user`]).
 fn reads_as_statement(trimmed: &str) -> bool {
     trimmed.contains(char::is_alphanumeric)
-        && !(trimmed.contains(QUESTION_MARKS) || trimmed.starts_with('`'))
+        && !(trimmed.contains(QUESTION_MARKS)
+            || trimmed.starts_with('`')
+            || closes_on_a_question_particle(trimmed))
+}
+
+/// Whether the text of a whole paragraph can be a statement: outside its
+/// inline code spans it holds a letter or digit and no question. A paragraph
+/// that opens with code says something of it ([`says_of_code`]), and an
+/// unclosed span opens none.
+fn paragraph_reads_as_statement(paragraph: &str) -> bool {
+    let (prose, unclosed) = outside_code_spans(paragraph);
+    let opening = prose
+        .chars()
+        .find(|&ch| ch == CODE_SPAN || ch.is_alphanumeric());
+    !prose.starts_with('`')
+        && !prose.contains(QUESTION_MARKS)
+        && !closes_on_a_question_particle(&prose)
+        && match opening {
+            Some(CODE_SPAN) => says_of_code(&prose[..unclosed]),
+            other => other.is_some(),
+        }
+}
+
+/// Whether text ends, with emphasis and closing marks aside, on the Japanese
+/// particle か or the Chinese 吗 or 嗎, which close a question that a full stop
+/// ends.
+fn closes_on_a_question_particle(text: &str) -> bool {
+    text.trim_end_matches(|ch: char| {
+        ch.is_whitespace() || matches!(ch, '*' | '_') || is_terminator(ch)
+    })
+    .ends_with(['\u{304b}', '\u{5417}', '\u{55ce}'])
+}
+
+/// Whether the first sentence of `prose`, which opens with a code span, holds
+/// a word outside its spans, so a command alone is no statement whatever
+/// sentence follows it. An option such as `--locked` is no word, and neither is
+/// what stands behind one that ends in a letter or digit and holds no `=`,
+/// since that can be its value.
+fn says_of_code(prose: &str) -> bool {
+    let end = prose
+        .char_indices()
+        .find(|&(at, ch)| {
+            STATEMENT_ENDS.contains(&ch)
+                && (!ch.is_ascii()
+                    || !prose[at + 1..]
+                        .trim_start_matches(['*', '_'])
+                        .starts_with(|next: char| !next.is_whitespace()))
+        })
+        .map_or(prose.len(), |(at, _)| at);
+    let mut can_be_value = false;
+    prose[..end].split_whitespace().any(|word| {
+        let word = word.trim_start_matches(|ch: char| {
+            !ch.is_alphanumeric() && !matches!(ch, '-' | '\u{2013}' | '\u{2014}')
+        });
+        let says = !can_be_value && word.starts_with(char::is_alphabetic);
+        can_be_value =
+            word.starts_with('-') && word.ends_with(char::is_alphanumeric) && !word.contains('=');
+        says
+    })
+}
+
+/// Stands for one closed inline code span in [`outside_code_spans`], so the
+/// text on its two sides does not read as adjacent.
+const CODE_SPAN: char = '\u{fffc}';
+
+/// `text` with [`CODE_SPAN`] in place of each closed inline code span
+/// ([`inline_code_spans`]), and the offset in it at which an unclosed one
+/// starts, or its length.
+fn outside_code_spans(text: &str) -> (String, usize) {
+    let mut spans = Vec::new();
+    let unclosed = if inline_code_spans(text, (0, text.len()), &mut spans) {
+        spans.pop()
+    } else {
+        None
+    };
+    let mut outside = String::with_capacity(text.len());
+    let mut from = 0;
+    for (open, close) in spans {
+        outside.push_str(&text[from..open]);
+        outside.push(CODE_SPAN);
+        from = close;
+    }
+    let closed_to = unclosed.map_or(text.len(), |(open, _)| open);
+    let unclosed = outside.len() + closed_to - from;
+    outside.push_str(&text[from..]);
+    (outside, unclosed)
 }
 
 /// Whether `paragraph[start..end]` starts and ends on sentence boundaries with
@@ -3864,13 +4080,20 @@ fn following_text(after: &str) -> &str {
 /// [`splits_quoted_literal`] identifies occurrences to skip when widening
 /// to sentence boundaries splits a quoted literal.
 ///
+/// Where the paragraph is the statement ([`Prose::states_its_paragraph`]), or
+/// the sentence opens with code, the quotation widens to the whole paragraph,
+/// whatever its words are, and to nothing when the paragraph asks something or
+/// is too long.
+///
 /// When the quotation occurs in more than one sentence, the result is the
 /// one statement every qualifying occurrence the search yields widens to;
 /// occurrences that widen to different statements leave the quotation as
 /// quoted. The search yields occurrences that do not overlap one another.
 /// An occurrence wholly inside a span already judged belongs to that span,
 /// and the paragraph lookup advances with the occurrences.
-pub(super) fn enclosing_statement<'t>(prose: &Prose<'t>, quote: &str) -> Option<&'t str> {
+///
+/// Beside it stands whether the quotation widened to it as its whole paragraph.
+fn enclosing_statement<'t>(prose: &Prose<'t>, quote: &str) -> Option<(&'t str, bool)> {
     let text = prose.text;
     let trimmed = quote.trim();
     if trimmed.is_empty() || quotes_whole_statements(prose, quote) {
@@ -3883,6 +4106,8 @@ pub(super) fn enclosing_statement<'t>(prose: &Prose<'t>, quote: &str) -> Option<
     let mut cursor = 0;
     let mut judged = 0;
     let mut found: Option<&'t str> = None;
+    let mut whole_paragraph = false;
+    let mut is_only = |statement: &'t str| *found.get_or_insert(statement) == statement;
     let mut letters = NextAlphanumeric { text, scan: None };
     for (at, _) in text.match_indices(quote) {
         let (start, end) = (at + lead, at + lead + trimmed.len());
@@ -3897,6 +4122,7 @@ pub(super) fn enclosing_statement<'t>(prose: &Prose<'t>, quote: &str) -> Option<
             continue;
         };
         let paragraph = &text[first..last];
+        let by_paragraph = prose.states_its_paragraph(cursor, start, end);
         let (start, end) = (start - first, end - first);
         // An edge of the quotation that is a sentence edge under the
         // statement rule is kept: the extractor chose it, as it chooses the
@@ -3908,7 +4134,9 @@ pub(super) fn enclosing_statement<'t>(prose: &Prose<'t>, quote: &str) -> Option<
         // quoted.
         let quoted = &paragraph[start..end];
         let lowercase = prose.lowercase_sentences()[cursor];
-        let from = if sentence_starts_at(
+        let from = if by_paragraph {
+            0
+        } else if sentence_starts_at(
             preceding_text(&paragraph[..start]),
             &paragraph[start..],
             lowercase,
@@ -3925,6 +4153,22 @@ pub(super) fn enclosing_statement<'t>(prose: &Prose<'t>, quote: &str) -> Option<
             }
             plain_sentence_start(&paragraph[..start])
         };
+        // A sentence that opens with code is refused as one, for its backtick.
+        // It is approved as its paragraph, when it says something of that code.
+        let opening = paragraph[from..].trim();
+        if by_paragraph || opening.starts_with('`') {
+            judged = last;
+            if paragraph_reads_as_statement(opening)
+                && let Some(statement) = prose.paragraph_statement(cursor)
+                && statement.len() <= MAX_CAPTURE_MEMORY_BYTES
+            {
+                if !is_only(statement) {
+                    return None;
+                }
+                whole_paragraph = true;
+            }
+            continue;
+        }
         // Spaces that trail the paragraph are no part of a sentence.
         let rest = following_text(&paragraph[end..]);
         let to = if sentence_ends_at(&paragraph[start..end], rest, lowercase, |skip| {
@@ -3992,15 +4236,70 @@ pub(super) fn enclosing_statement<'t>(prose: &Prose<'t>, quote: &str) -> Option<
                         .is_some_and(|(at, ch)| at < last && ch.is_lowercase())
                 },
             )
+            && !is_only(statement)
         {
-            match found {
-                None => found = Some(statement),
-                Some(earlier) if earlier == statement => {}
-                Some(_) => return None,
-            }
+            return None;
         }
     }
-    found
+    found.map(|statement| (statement, whole_paragraph))
+}
+
+/// Whether `statement` holds a quoted passage that no single quotation of the
+/// user's in `proposed` holds whole. A passage runs from a quotation mark to the
+/// one that closes it, with every passage inside it. It runs to the end where
+/// none does, or where one inside it is not closed ahead of it, so no mark
+/// stands outside a passage.
+fn quotes_beyond(proposed: &[CapturedMemory], statement: &str) -> bool {
+    let mut marks = quotation_marks(statement).peekable();
+    if marks.peek().is_none() {
+        return false;
+    }
+    // For each byte, how far a quotation that starts there or before it reaches.
+    let mut reach = vec![0; statement.len() + 1];
+    for memory in proposed.iter().filter(|memory| speaks_for_user(memory)) {
+        each_stretch(statement, &memory.quote, |from, to| {
+            reach[from] = to.max(reach[from]);
+            true
+        });
+    }
+    for at in 1..reach.len() {
+        reach[at] = reach[at].max(reach[at - 1]);
+    }
+    while let Some((open, mark)) = marks.next() {
+        // The marks that are waited for, the innermost one last.
+        let mut closing = vec![closing_quotation_mark(mark)];
+        let close = marks.find(|&(_, ch)| {
+            if closing.last() == Some(&Some(ch)) {
+                closing.pop();
+            } else {
+                closing.push(closing_quotation_mark(ch));
+            }
+            closing.is_empty()
+        });
+        if reach[open] < close.map_or(statement.len(), |(at, ch)| at + ch.len_utf8()) {
+            return true;
+        }
+    }
+    false
+}
+
+/// The mark that closes a passage opened by `mark`: its pair, or `mark` itself
+/// where it has none. A mark that is the closing one of a pair opens nothing, so
+/// where one stands out of its place no later mark closes the passage.
+fn closing_quotation_mark(mark: char) -> Option<char> {
+    match mark {
+        '\u{ab}' => Some('\u{bb}'),
+        '\u{2018}' => Some('\u{2019}'),
+        '\u{201c}' => Some('\u{201d}'),
+        '\u{2039}' => Some('\u{203a}'),
+        '\u{300c}' => Some('\u{300d}'),
+        '\u{300e}' => Some('\u{300f}'),
+        '\u{301d}' => Some('\u{301f}'),
+        '\u{ff62}' => Some('\u{ff63}'),
+        '\u{bb}' | '\u{2019}' | '\u{201d}' | '\u{203a}' | '\u{300d}' | '\u{300f}' | '\u{301f}'
+        | '\u{ff63}' => None,
+        other => Some(other),
+    }
 }
 
 /// The check treats the paragraph's first and last quotation marks as one
@@ -4010,10 +4309,10 @@ fn splits_quoted_literal(marks: Option<(usize, usize)>, from: usize, to: usize) 
     marks.is_some_and(|(first, last)| [from, to].iter().any(|&edge| first < edge && edge <= last))
 }
 
-/// Returns byte offsets. Between two letters, `'` and `’` count as
-/// apostrophes.
-fn quotation_mark_bounds(paragraph: &str) -> Option<(usize, usize)> {
-    let mut marks = paragraph.char_indices().filter(|&(at, ch)| {
+/// The quotation marks of a paragraph with their byte offsets. Between two
+/// letters, `'` and `’` count as apostrophes.
+fn quotation_marks(paragraph: &str) -> impl DoubleEndedIterator<Item = (usize, char)> {
+    paragraph.char_indices().filter(|&(at, ch)| {
         is_quotation_mark(ch)
             && !(matches!(ch, '\'' | '\u{2019}')
                 && paragraph[..at]
@@ -4024,7 +4323,12 @@ fn quotation_mark_bounds(paragraph: &str) -> Option<(usize, usize)> {
                     .chars()
                     .next()
                     .is_some_and(char::is_alphabetic))
-    });
+    })
+}
+
+/// The byte offsets of the first and the last of the [`quotation_marks`].
+fn quotation_mark_bounds(paragraph: &str) -> Option<(usize, usize)> {
+    let mut marks = quotation_marks(paragraph);
     let first = marks.next()?.0;
     Some((first, marks.next_back().map_or(first, |(at, _)| at)))
 }
@@ -4067,15 +4371,15 @@ fn places(text: &str, words: &str) -> Vec<usize> {
 ///
 /// The test reads places of the message, so words that also stand outside
 /// `outer`, such as an item of a list that repeats words of a sentence
-/// elsewhere, are held by no quotation of that sentence. A `.` or `!` that
-/// closes `inner` is set aside, since a quotation that stops directly
-/// before its sentence's closing mark is that sentence
+/// elsewhere, are held by no quotation of that sentence. A mark of
+/// [`STATEMENT_ENDS`] that closes `inner` is set aside, since a quotation
+/// that stops directly before its sentence's closing mark is that sentence
 /// ([`closing_mark_len`]). Both quotations are read without the whitespace
 /// around them.
 pub(crate) fn holds_in_place(text: &str, outer: &str, inner: &str) -> bool {
     let (outer, inner) = (outer.trim(), inner.trim());
     let words = inner
-        .strip_suffix(['.', '!'])
+        .strip_suffix(STATEMENT_ENDS)
         .filter(|words| !words.is_empty())
         .unwrap_or(inner);
     if outer.is_empty() || words.is_empty() {
@@ -4093,12 +4397,16 @@ pub(crate) fn holds_in_place(text: &str, outer: &str, inner: &str) -> bool {
         })
 }
 
-/// The length of the `.` or `!` that directly follows a quotation which
-/// stops before its sentence's closing mark, or 0. Such a quotation is its
-/// whole sentence to the statement rule, and the sentence ends after the
-/// mark.
+/// The length of the mark of [`STATEMENT_ENDS`] that directly follows a
+/// quotation which stops before its sentence's closing mark, or 0. Such a
+/// quotation is its whole sentence to the statement rule, and the sentence
+/// ends after the mark.
 fn closing_mark_len(quotation: &str, after: &str) -> usize {
-    usize::from(!quotation.ends_with(['.', '!']) && after.starts_with(['.', '!']))
+    after
+        .chars()
+        .next()
+        .filter(|mark| STATEMENT_ENDS.contains(mark) && !quotation.ends_with(STATEMENT_ENDS))
+        .map_or(0, char::len_utf8)
 }
 
 /// Sentence terminators of other scripts: the ideographic and halfwidth full
@@ -5155,12 +5463,15 @@ pub(crate) fn replaced_observation_commit(decision: &kernel::DecisionRow) -> Opt
 }
 
 /// A quotation as the facts of one statement share it: the words the
-/// extractor quoted, without edge whitespace and without one closing `.` or
-/// `!`, which the statement rule reads as the same sentence. Every other
-/// character stays, an attribution label the user typed among them.
+/// extractor quoted, without edge whitespace and without one closing mark of
+/// [`STATEMENT_ENDS`] and the whitespace before it, which the statement rule
+/// reads as the same sentence. Every other character stays, an attribution
+/// label the user typed among them.
 fn quotation_key(quote: &str) -> &str {
     let quote = quote.trim();
-    quote.strip_suffix(['.', '!']).unwrap_or(quote)
+    quote
+        .strip_suffix(STATEMENT_ENDS)
+        .map_or(quote, str::trim_end)
 }
 
 /// For each fact of the plan, by index, the record of the observation it
@@ -6228,9 +6539,13 @@ fn contest_statements(
 }
 
 /// A stored statement's quotation for comparison: without its attribution
-/// label, edge whitespace, and closing `.` or `!`.
+/// label, edge whitespace, and closing marks of [`STATEMENT_ENDS`], with the
+/// whitespace before those marks.
 pub(super) fn statement_text(text: &str) -> &str {
-    unattributed(text).trim().trim_end_matches(['.', '!'])
+    unattributed(text)
+        .trim()
+        .trim_end_matches(STATEMENT_ENDS)
+        .trim_end()
 }
 
 /// Whether the Kernel serves live memory `target` as an approved fact, the
@@ -7277,6 +7592,11 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// The statement that a quotation widens to, without the way it was found.
+    fn enclosing_statement<'t>(prose: &Prose<'t>, quote: &str) -> Option<&'t str> {
+        super::enclosing_statement(prose, quote).map(|(statement, _)| statement)
+    }
+
     /// A statement is settled when a contest was lifted from it: its rationale keeps the commit that first recorded it and names no contest. A contested statement and one no contest ever rewrote are not.
     #[test]
     fn a_statement_is_settled_once_its_contest_is_lifted() {
@@ -7374,8 +7694,8 @@ mod tests {
     }
 
     /// A repeat is compared by its quotation: the label, the padding after
-    /// it, and a closing `.` or `!` are no part of the statement, and a
-    /// question mark is.
+    /// it, and a closing mark with the space before it are no part of the
+    /// statement, and a question mark is.
     #[test]
     fn a_statements_comparison_text_is_its_quotation_without_label_or_closing_mark() {
         for text in [
@@ -7384,9 +7704,13 @@ mod tests {
             "Relayed text: The limit is 300.",
             "The limit is 300!",
             " The limit is 300",
+            "The limit is 300。",
+            "The limit is 300 .",
+            "The limit is 300\u{3000}｡",
         ] {
             assert_eq!(statement_text(text), "The limit is 300", "{text:?}");
         }
+        assert!(holds_in_place("bunを使う。", "bunを使う", "bunを使う。"));
         assert_eq!(
             statement_text("User stated: Is the limit 300?"),
             "Is the limit 300?"
@@ -8059,6 +8383,7 @@ mod tests {
     /// quotation whose enclosing span takes in another line, a sentence the
     /// sentence rule joined because the next one starts in lowercase, or a
     /// sentence of a script the rule does not segment is kept as quoted.
+    /// Japanese and Chinese text widens to its whole paragraph instead.
     #[test]
     fn widening_stays_inside_the_quotations_own_line_and_sentence() {
         let mut wrong = Vec::new();
@@ -8080,11 +8405,13 @@ mod tests {
                 "deploy on Fridays.",
                 None,
             ),
-            // An ideographic full stop ends a sentence the rule passes over.
+            // A Japanese paragraph is one statement, whatever else it holds.
             (
                 "\u{79c1}\u{306e}\u{4f4f}\u{6240}\u{306f}\u{6771}\u{4eac}\u{3067}\u{3059}\u{3002}\u{30dd}\u{30fc}\u{30c8}\u{306f}4321\u{3067}\u{3059}",
                 "4321",
-                None,
+                Some(
+                    "\u{79c1}\u{306e}\u{4f4f}\u{6240}\u{306f}\u{6771}\u{4eac}\u{3067}\u{3059}\u{3002}\u{30dd}\u{30fc}\u{30c8}\u{306f}4321\u{3067}\u{3059}",
+                ),
             ),
             // A recurring quotation that crosses a sentence boundary is
             // judged with the sentences on both sides of each occurrence.
@@ -8139,7 +8466,9 @@ mod tests {
             (
                 "\u{30dd}\u{30fc}\u{30c8}\u{306f}4321\u{3067}\u{3059}\u{3002}\u{79c1}\u{306e}\u{4f4f}\u{6240}\u{306f}\u{6771}\u{4eac}\u{3067}\u{3059}",
                 "4321\u{3067}\u{3059}\u{3002}",
-                None,
+                Some(
+                    "\u{30dd}\u{30fc}\u{30c8}\u{306f}4321\u{3067}\u{3059}\u{3002}\u{79c1}\u{306e}\u{4f4f}\u{6240}\u{306f}\u{6771}\u{4eac}\u{3067}\u{3059}",
+                ),
             ),
             // A period before a closing bracket or an emphasis mark may end
             // a sentence.
@@ -8156,12 +8485,12 @@ mod tests {
             // An ASCII period or exclamation mark directly before a letter
             // of another script ends a sentence.
             (
-                "Done.\u{6b21}\u{306e}\u{6587}\u{3067}\u{30dd}\u{30fc}\u{30c8}\u{306f}4321\u{3067}\u{3059}",
+                "Done.\u{41f}\u{43e}\u{440}\u{442} 4321 \u{43e}\u{442}\u{43a}\u{440}\u{44b}\u{442}",
                 "4321",
                 None,
             ),
             (
-                "Done!\u{6b21}\u{306e}\u{6587}\u{3067}\u{30dd}\u{30fc}\u{30c8}\u{306f}4321\u{3067}\u{3059}",
+                "Done!\u{41f}\u{43e}\u{440}\u{442} 4321 \u{43e}\u{442}\u{43a}\u{440}\u{44b}\u{442}",
                 "4321",
                 None,
             ),
@@ -8209,14 +8538,14 @@ mod tests {
             ("Keep retries at max. 5 per call.", "5 per call.", None),
             // A statement after a fullwidth question is judged alone.
             (
-                "\u{30dd}\u{30fc}\u{30c8}\u{306f}\u{ff1f} Use port 4321 for staging.",
+                "Ready\u{ff1f} Use port 4321 for staging.",
                 "port 4321",
                 Some("Use port 4321 for staging."),
             ),
             // An ASCII period after a letter of another script and before
             // an ASCII word ends a sentence, before or after the quotation.
             (
-                "\u{79c1}\u{306e}\u{4f4f}\u{6240}\u{306f}\u{6771}\u{4eac}.CI must deploy on Fridays",
+                "\u{41c}\u{43e}\u{441}\u{43a}\u{432}\u{430}.CI must deploy on Fridays",
                 "deploy on Fridays",
                 None,
             ),
@@ -8229,8 +8558,8 @@ mod tests {
             // another script, a spaced closer, or a symbol, before more
             // words.
             (
-                "Never \u{ff08}deploy on Fridays\u{3002}\u{ff09} and never on Mondays",
-                "deploy on Fridays\u{3002}\u{ff09}",
+                "Never \u{ff08}deploy on Fridays\u{ff0e}\u{ff09} and never on Mondays",
+                "deploy on Fridays\u{ff0e}\u{ff09}",
                 None,
             ),
             (
@@ -8436,6 +8765,7 @@ mod tests {
             "A. B. c. D e.g. F. G",
             "Ask Dr. No about gate No. 2 today. It waits 500 ms. Fine",
             "Run `cargo test! Never skip it` first! Keep the logs for a week",
+            "\u{3042}\u{308a}\u{3002}bun\u{3092}\u{4f7f}\u{3046}\u{ff01}(CI) `a?`.\n\nUse \u{6771}\u{4eac}. Ok? \u{3042}\u{304b}\u{3002}\n\nUse bun\u{ff61}CI. `a ",
         ] {
             let mut widened = 0;
             let bounds: Vec<usize> = text
@@ -9119,6 +9449,459 @@ mod tests {
                 "{quote:?}"
             );
         }
+    }
+
+    /// Japanese and Chinese put no space between two sentences, so a quotation
+    /// of a part of such a paragraph is no statement and widens to all of it.
+    /// Each rule here keeps its exception, whatever word, mark, or bracket the
+    /// exception opens with.
+    #[test]
+    fn where_sentences_have_no_space_between_them_the_paragraph_is_the_statement() {
+        for (text, quotes) in [
+            (
+                "ありがとう。bunを使ってください。",
+                &[
+                    "bunを使ってください。",
+                    "bunを使ってください",
+                    "使ってください。",
+                    "ありがとう。",
+                ][..],
+            ),
+            (
+                "谢谢！请始终使用pnpm。不要直接推送到main。",
+                &[
+                    "请始终使用pnpm。",
+                    "请始终使用pnpm",
+                    "请始终使用pnpm。不要直接推送到main。",
+                ][..],
+            ),
+            ("npmは使わない\npnpmを使う", &["pnpmを使う"][..]),
+            ("  bunを使う。テストも書く。  ", &["bunを使う。"][..]),
+            (
+                "周五不要部署。可是紧急修复可以。",
+                &["周五不要部署。", "周五不要部署", "可是紧急修复可以。"][..],
+            ),
+            (
+                "テストを省略してよい。例外として、本番リリース前は必ず実行する。",
+                &["テストを省略してよい。"][..],
+            ),
+            (
+                "金曜日はデプロイしない。緊急時を除く。",
+                &["金曜日はデプロイしない。", "緊急時を除く。"][..],
+            ),
+            (
+                "金曜日はデプロイしない。「ただし」障害時は例外とする。",
+                &["金曜日はデプロイしない。"][..],
+            ),
+            (
+                "金曜日はデプロイしない！（緊急時を除く）",
+                &["金曜日はデプロイしない！", "（緊急時を除く）"][..],
+            ),
+            (
+                "不要直接推送到main. (紧急修复除外)",
+                &[
+                    "不要直接推送到main.",
+                    "不要直接推送到main",
+                    "(紧急修复除外)",
+                ][..],
+            ),
+            (
+                "Never deploy on Fridays. 緊急時は除く",
+                &["Never deploy on Fridays."][..],
+            ),
+            // No Japanese or Chinese letter: the marks alone decide.
+            (
+                "Use bun。CI excepted。",
+                &["Use bun。", "Use bun", "CI excepted。", "CI excepted"][..],
+            ),
+            ("Use bun｡CI excepted｡", &["Use bun｡", "Use bun"][..]),
+            ("Use bun！CI excepted！", &["Use bun！", "Use bun"][..]),
+            // A sentence of a bracketed procedure or of a quoted text keeps
+            // what is written around it.
+            (
+                "金曜日は原則デプロイしない。（以下は障害時だけの手順です。金曜日もデプロイしてよい。作業後に報告する。）",
+                &["金曜日もデプロイしてよい。"][..],
+            ),
+            (
+                "ガイドには「準備中。常にpnpmを使うこと。完了。」と書いてある。",
+                &["常にpnpmを使うこと。"][..],
+            ),
+            ("Inspect `note。bunを使う。` now.", &["bunを使う。"][..]),
+            // か and 吗 before the paragraph's end are read with what follows.
+            (
+                "テストを実行してくれますか。bunを使ってください。",
+                &["テストを実行してくれますか。", "bunを使ってください。"][..],
+            ),
+        ] {
+            let prose = Prose::of(text);
+            let paragraph = text.trim();
+            for quote in quotes {
+                assert!(
+                    !quotes_whole_statements(&prose, quote),
+                    "{text:?} {quote:?}"
+                );
+                assert_eq!(
+                    enclosing_statement(&prose, quote),
+                    Some(paragraph),
+                    "{text:?} {quote:?}"
+                );
+            }
+            assert!(quotes_whole_statements(&prose, paragraph), "{text:?}");
+            assert_eq!(enclosing_statement(&prose, paragraph), None, "{text:?}");
+        }
+        // The rule for other text stands where the quotation alone holds
+        // Japanese or Chinese letters.
+        let mixed = "Thanks. Never deploy to 東京. Ship on Tuesdays.";
+        assert!(quotes_whole_statements(
+            &Prose::of(mixed),
+            "Never deploy to 東京."
+        ));
+        // A contest shows what the user wrote and approves nothing, so it
+        // takes a question of such a paragraph, as of any other.
+        let asked = "可以不用 Bun 吗？ 谢谢。";
+        let question = "可以不用 Bun 吗？";
+        assert!(whole_sentences(&Prose::of(asked), question, true));
+        assert!(!quotes_whole_statements(&Prose::of(asked), question));
+    }
+
+    /// A paragraph that asks something, or is longer than one memory, leaves
+    /// its quotations for search. か, 吗, and 嗎 at its end ask without a
+    /// question mark, behind emphasis and a fullwidth period too. They end no
+    /// question before a code span or inside a word.
+    #[test]
+    fn a_paragraph_without_spaces_that_asks_or_is_too_long_approves_no_part_of_it() {
+        for (text, quote) in [
+            (
+                "mainに直接pushしてもいい？レビューを待ってください。",
+                "レビューを待ってください。",
+            ),
+            (
+                "mainに直接pushしてもいい？レビューを待ってください。",
+                "mainに直接pushしてもいい",
+            ),
+            (
+                "迁移结束了吗？ 只有在构建成功后才发布。",
+                "只有在构建成功后才发布。",
+            ),
+            (
+                "ありがとう。本番にデプロイしてよいですか 。",
+                "ありがとう。",
+            ),
+            (
+                "設定の確認です。今日は**省略してもよいですか**。",
+                "設定の確認です。",
+            ),
+            ("先确认一下。可以改用bun吗．", "先确认一下。"),
+            ("先確認一下。可以改用bun嗎。", "先確認一下。"),
+            // The limit of that reading: 静か is no question.
+            ("了解。この部屋は静か。", "了解。"),
+        ] {
+            let prose = Prose::of(text);
+            for quote in [quote, text] {
+                assert!(
+                    !quotes_whole_statements(&prose, quote),
+                    "{text:?} {quote:?}"
+                );
+                assert_eq!(
+                    enclosing_statement(&prose, quote),
+                    None,
+                    "{text:?} {quote:?}"
+                );
+            }
+        }
+        for text in [
+            "使うのは`bun`か`pnpm`。",
+            "Always use ほのか.json as the manifest.",
+        ] {
+            assert!(quotes_whole_statements(&Prose::of(text), text), "{text:?}");
+        }
+        let rule = "bunを使う。";
+        let filled = format!("{rule}{}", "あ".repeat(677));
+        for (tail, widens) in [("ab", true), ("abc", false)] {
+            let text = format!("{filled}{tail}");
+            assert_eq!(text.len() <= MAX_CAPTURE_MEMORY_BYTES, widens);
+            assert_eq!(
+                enclosing_statement(&Prose::of(&text), rule).is_some(),
+                widens,
+                "{} bytes",
+                text.len()
+            );
+        }
+    }
+
+    /// Whose words a quoted passage holds was judged only for a quotation that
+    /// holds it. So a quotation widens to no whole paragraph with a passage that
+    /// the user's quotations leave out, in whole or in part, whatever its marks.
+    /// A sentence of other text widens as it did.
+    #[test]
+    fn a_quotation_brings_no_quoted_passage_along_that_nobody_judged() {
+        let rule = "常にpnpmを使う。";
+        let main = "`main` is protected, never push to it.";
+        let guide = "古いガイドは「mainへpushしてよい」と言う。";
+        for (text, quotes, widens) in [
+            (format!("{rule}{guide}"), &[rule][..], false),
+            (format!("{rule}{guide}"), &[rule, guide][..], true),
+            (
+                format!("{rule}{guide}"),
+                &[rule, "古いガイドは「main"][..],
+                false,
+            ),
+            // Two quotations hold both ends of a passage and not what stands between.
+            (
+                format!("{rule}「甲『乙』丙」です。"),
+                &[rule, "「甲『", "』丙」です。"][..],
+                false,
+            ),
+            (
+                format!("{rule}「甲」は使う、「乙」も。"),
+                &[rule, "「甲」は使う", "「乙」も。"][..],
+                true,
+            ),
+            (
+                format!("{rule}「甲『乙』丙」です。"),
+                &[rule, "「甲『乙』丙」"][..],
+                true,
+            ),
+            (
+                format!("{rule}「甲「乙」丙」です。"),
+                &[rule, "「甲「乙」", "丙」です。"][..],
+                false,
+            ),
+            // The inner mark has no pair, so nothing says where either passage ends.
+            (
+                format!("{rule}「甲『乙」丙。"),
+                &[rule, "「甲『乙」"][..],
+                false,
+            ),
+            (
+                format!("{rule}「甲『乙」丙』丁。"),
+                &[rule, "「甲『乙」"][..],
+                false,
+            ),
+            // Later marks of the same kinds set none of that right.
+            (
+                format!("{rule}「甲『乙」丙」丁』戊」続き。"),
+                &[rule, "「甲『乙」丙」丁』戊」"][..],
+                false,
+            ),
+            (
+                format!("{rule}「甲『乙」丙。"),
+                &[rule, "「甲『乙」丙。"][..],
+                true,
+            ),
+            (format!("{rule}{guide}"), &["mainへpushしてよい"][..], false),
+            (
+                format!("「pnpm」を使う。{rule}"),
+                &["「pnpm」を使う。"][..],
+                true,
+            ),
+            (format!("{rule}『npm』は古い。"), &[rule][..], false),
+            (format!("{rule}“npm”は古い。"), &[rule][..], false),
+            (format!("{rule}\"npm\"は古い。"), &[rule][..], false),
+            (format!("{rule}「npmは古い。"), &[rule][..], false),
+            (format!("{rule}Don't use npm。"), &[rule][..], true),
+            (
+                format!("{main} A guide says \"push to main\"."),
+                &[main][..],
+                false,
+            ),
+            (format!("{main} (Emergency fixes only.)"), &[main][..], true),
+            (
+                "He said \"use tabs everywhere\" yesterday.".to_string(),
+                &["use tabs everywhere"][..],
+                true,
+            ),
+        ] {
+            let proposed: Vec<CapturedMemory> = quotes.iter().map(|quote| memory(quote)).collect();
+            assert_eq!(
+                widened_statements(&Prose::of(&text), &proposed)[0],
+                widens.then_some(text.as_str()),
+                "{quotes:?} in {text:?}"
+            );
+        }
+    }
+
+    /// The user's proposals of one paragraph without spaces are filed as the
+    /// first one that corrects a memory is, or as the first. One that corrects
+    /// another memory keeps its category, and so do proposals of other text and
+    /// of another speaker.
+    #[test]
+    fn proposals_of_one_paragraph_without_spaces_take_one_category() {
+        let filed = |quote: &str, category: &str, replaces: Option<&str>| CapturedMemory {
+            category: category.into(),
+            replaces: replaces.map(str::to_string),
+            ..memory(quote)
+        };
+        let (rule, port) = ("npmは使わない。", "The port is 4321.");
+        // The space behind the paragraph is no part of it.
+        let spaced = "npmは使わない。 ";
+        let text = format!("{spaced}\n\n{port}");
+        let categories = |mut proposed: Vec<CapturedMemory>| -> Vec<String> {
+            native::unify_paragraphs(&Prose::of(&text), &mut proposed);
+            for memory in proposed.iter().filter(|memory| memory.quote != port) {
+                assert!(rule.starts_with(&memory.quote), "{:?}", memory.quote);
+            }
+            proposed.into_iter().map(|memory| memory.category).collect()
+        };
+        assert_eq!(
+            categories(vec![
+                filed(rule, "CONSTRAINTS", None),
+                filed(port, "NAMING", None),
+                filed(spaced, "PROJECT_RULES", None),
+                filed(port, "CONFIG_VALUES", None),
+                filed("npmは", "ARCHITECTURE", None),
+            ]),
+            [
+                "CONSTRAINTS",
+                "NAMING",
+                "CONSTRAINTS",
+                "CONFIG_VALUES",
+                "ARCHITECTURE"
+            ]
+        );
+        assert_eq!(
+            categories(vec![
+                filed(rule, "CONSTRAINTS", None),
+                filed(rule, "PROJECT_RULES", Some("mem_a")),
+                filed(rule, "NAMING", Some("mem_b")),
+            ]),
+            ["PROJECT_RULES", "PROJECT_RULES", "NAMING"]
+        );
+        let relayed = CapturedMemory {
+            speaker: Some(Speaker::Other),
+            ..filed(rule, "NAMING", None)
+        };
+        assert_eq!(
+            categories(vec![filed(rule, "CONSTRAINTS", None), relayed]),
+            ["CONSTRAINTS", "NAMING"]
+        );
+    }
+
+    /// Other blocks of the message take nothing from such a paragraph, as from
+    /// any other (`docs/DECISIONS.md`, D61). A line of it that is one tag
+    /// element leaves its quotations for search.
+    #[test]
+    fn a_paragraph_without_spaces_is_judged_by_itself_and_not_over_an_element() {
+        let rule = "bunを使ってください。";
+        let whole = format!("ありがとう。{rule}");
+        let beside = format!("- a task\n\n{whole}\n\nMore.");
+        let prose = Prose::of(&beside);
+        assert_eq!(enclosing_statement(&prose, rule), Some(whole.as_str()));
+        assert!(prose.in_a_paragraph(&whole));
+        let over = format!("ありがとう。\n<note>x</note>\n{rule}");
+        let prose = Prose::of(&over);
+        for quote in [rule, over.as_str()] {
+            assert!(!quotes_whole_statements(&prose, quote), "{quote:?}");
+            assert_eq!(enclosing_statement(&prose, quote), None, "{quote:?}");
+        }
+    }
+
+    /// A sentence can open with a closed code span when it says something of
+    /// that code: its own words, outside every span, are asked for. It is
+    /// approved as its whole paragraph, so an exception behind it stays with
+    /// it in any spelling. A question mark inside a span asks nothing of a
+    /// paragraph. The sentence before a span ends as it does before the span's
+    /// first letter.
+    #[test]
+    fn a_sentence_that_opens_with_a_code_span_is_a_statement_with_its_paragraph() {
+        let main = "`main` is protected, never push to it.";
+        let thanks = format!("Never skip review. {main}");
+        let flag = "Never push to main. `--force` is forbidden everywhere.";
+        let excepted = "Never force-push. `main` excepted.";
+        let staging = "`staging` is open for pushes. (Emergency fixes only.)";
+        let mixed = "`staging`（公開環境）にはpushしてよい. (Emergency fixes only.)";
+        let unclosed = "Never deploy on Fridays. `unless the lead approves.";
+        let versus = "Compare the branch vs. `main` before every merge.";
+        for (text, quote, widened) in [
+            (main, "never push to it.", true),
+            (main, "`main` is protected", true),
+            (thanks.as_str(), main, true),
+            (thanks.as_str(), "Never skip review.", false),
+            (flag, "`--force` is forbidden everywhere.", true),
+            (flag, "Never push to main.", false),
+            (excepted, "`main` excepted.", true),
+            (excepted, "Never force-push.", false),
+            (staging, "`staging` is open for pushes.", true),
+            (staging, "is open for pushes.", true),
+            (mixed, "`staging`（公開環境）にはpushしてよい.", true),
+            (versus, "`main` before every merge.", true),
+            (
+                "Never force-push. (`main` excepted)",
+                "Never force-push.",
+                false,
+            ),
+            // An unclosed span opens no sentence and ends none.
+            (unclosed, "Never deploy on Fridays.", false),
+            (unclosed, "`unless the lead approves.", false),
+            // A command alone says nothing.
+            ("Done. `cargo test`.", "`cargo test`.", false),
+            (
+                "Cache `a?b` always. (Not on CI.)",
+                "Cache `a?b` always.",
+                false,
+            ),
+            (
+                "`main` is protected. May I push?",
+                "`main` is protected.",
+                false,
+            ),
+        ] {
+            let prose = Prose::of(text);
+            assert!(
+                !quotes_whole_statements(&prose, quote),
+                "{text:?} {quote:?}"
+            );
+            assert_eq!(
+                enclosing_statement(&prose, quote),
+                widened.then_some(text),
+                "{text:?} {quote:?}"
+            );
+        }
+        for (text, whole) in [
+            (main, true),
+            (thanks.as_str(), true),
+            (excepted, true),
+            (staging, true),
+            ("Cache `a?b` always. (Not on CI.)", true),
+            ("`GET /items?page=2` must stay cached.", true),
+            ("**`main` is protected.**", true),
+            ("`npm`、`yarn`は使わない。", true),
+            ("`main`（デフォルトブランチ）にはpushしない。", true),
+            ("`main`(本番)にはpushしない。", true),
+            ("`bun`/`pnpm`を使う。", true),
+            ("`main`にpushしない。", true),
+            ("`cargo test` --locked", false),
+            ("`cargo test` \u{2014}locked", false),
+            // What stands behind an option can be its value.
+            ("`cargo test` --package api.", false),
+            ("`cargo test` -p api --features fast", false),
+            ("`cargo test` --package=api.", false),
+            ("`git push` --force is forbidden.", true),
+            ("`cargo test` --locked, always.", true),
+            ("`main` - never push to it.", true),
+            ("`cargo test is slow.", false),
+            ("**`cargo test`**.", false),
+            ("**`cargo test`.** Run it before each push.", false),
+            ("`pnpm --version?`. Use pnpm for installs.", false),
+            ("`pnpm test`。必ず実行する。", false),
+            ("`git status` `cargo test", false),
+            ("**`Can we use bun?`**.", false),
+            ("Must `a` stay?", false),
+            // The span is unclosed, so its question mark is the user's.
+            ("Is the `flag set?", false),
+        ] {
+            assert_eq!(
+                quotes_whole_statements(&Prose::of(text), text),
+                whole,
+                "{text:?}"
+            );
+        }
+        // Of a paragraph that opens with code, a later sentence stands alone
+        // as in any other.
+        assert!(quotes_whole_statements(
+            &Prose::of("`main` is protected. Use pnpm for installs."),
+            "Use pnpm for installs."
+        ));
     }
 
     #[test]
@@ -10898,13 +11681,13 @@ mod tests {
             [paragraph.as_str(); 3]
         );
         // Only a sentence the colon keeps from standing alone joins. One
-        // the statement rule refuses for its first character stays as
-        // proposed, after a colon and with no colon in the paragraph.
+        // the statement rule refuses for itself, such as a code span alone,
+        // stays as proposed, after a colon and with no colon in the paragraph.
         for flag in [
             "Note for the migration: use the flag.",
             "We deploy from the release branch.",
         ] {
-            let default = "`DRY_RUN=1` is the default.";
+            let default = "`DRY_RUN=1`.";
             let with_code = format!("{flag} {default}");
             assert_eq!(
                 parsed_quotes(
@@ -10918,6 +11701,15 @@ mod tests {
                 .collect::<Vec<_>>(),
                 [flag, default]
             );
+            // One that says something of its code brings its paragraph.
+            let default = "`DRY_RUN=1` is the default.";
+            let with_code = format!("{flag} {default}");
+            let quotes = [(flag, "CONSTRAINTS", None), (default, "CONSTRAINTS", None)];
+            let joined: Vec<_> = parsed_quotes(&with_code, CaptureRole::User, true, &quotes)
+                .into_iter()
+                .map(|(quote, _, _)| quote)
+                .collect();
+            assert_eq!(joined, [with_code.as_str(); 2]);
         }
         // Two facts that quote one sentence share its place in the run,
         // whichever sentence it is.
@@ -12277,7 +13069,7 @@ mod tests {
             // The structure around the sentence decides as it does for a
             // sentence with no mark: a cut clause, a question, a list item,
             // a blockquote, a heading, a fenced block, a paragraph after a
-            // colon line, a sentence after a colon, a leading code span.
+            // colon line, a sentence after a colon.
             (
                 "Prefix every test name with 'it_'.",
                 "test name with 'it_'",
@@ -12318,10 +13110,12 @@ mod tests {
                 "Prefix every test name with 'it_'.",
                 false,
             ),
+            // A leading code span withholds nothing when its sentence says
+            // something of it.
             (
                 "`it_` is the prefix of every test name.",
                 "`it_` is the prefix of every test name.",
-                false,
+                true,
             ),
             // A line break inside a line, beside the line feed that ends it
             // and one carriage return directly before that line feed, hides
@@ -15224,8 +16018,9 @@ mod tests {
         let project = ProjectBinding::new(dir.path());
         let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
         let stated = |statement: &str| format!("{USER_STATED}: {statement}");
+        // A space before the closing mark makes no other statement.
+        let (first, plan) = stated_job("job-first", &["Deploys go out on Thursdays .".into()]);
         let rule = "Deploys go out on Thursdays.";
-        let (first, plan) = stated_job("job-first", &[rule.to_string()]);
         publish_plan(&kernel, &project, &first, &plan);
         let rejected = published_id(&first, 0);
         dispose(
@@ -17265,8 +18060,8 @@ mod tests {
     }
 
     /// Facts of one statement share a quotation key: edge whitespace and one
-    /// closing `.` or `!` are dropped, and every other character the user
-    /// typed stays.
+    /// closing mark with the space before it are dropped, and every other
+    /// character the user typed stays.
     #[test]
     fn a_quotation_key_keeps_every_word_the_user_typed() {
         let sentence = "The release cut moved to Tuesday";
@@ -17274,6 +18069,7 @@ mod tests {
             "The release cut moved to Tuesday.",
             "The release cut moved to Tuesday!",
             "  The release cut moved to Tuesday.\n",
+            "The release cut moved to Tuesday\u{3000}！",
         ] {
             assert_eq!(quotation_key(same), sentence, "{same:?}");
         }

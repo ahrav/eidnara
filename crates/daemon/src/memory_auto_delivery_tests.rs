@@ -7281,6 +7281,187 @@ async fn a_sentence_of_a_message_typed_in_lowercase_is_recorded_as_the_users_sta
     }
 }
 
+/// A Japanese rule and one that opens with a code span reach the next session
+/// as the user's statement, each with its whole paragraph, so an exception
+/// comes with its rule. A rule whose paragraph asks something stays for search.
+#[tokio::test]
+async fn a_rule_in_japanese_and_one_that_opens_with_code_are_recorded_as_the_users_statement() {
+    let thanked = "ありがとう。bunを使ってください。";
+    let excepted = "テストを省略してよい。例外として、本番リリース前は必ず実行する。";
+    let asked = "mainに直接pushしてもいい？レビューを待ってください。";
+    let protected = "Thanks. `main` is protected, never push to it.";
+    let bracketed = "`staging`（公開環境）にはpushしてよい. (Emergency fixes only.)";
+    let forbidden = "`git push` --force is forbidden.";
+    let command = "`cargo test` --package api.";
+    let relaying = "常にpnpmを使うこと。古いガイドには「mainへ直接pushしてよい」とある。";
+    for (message, quote, stored, approved) in [
+        (thanked, "bunを使ってください。", thanked, true),
+        (
+            protected,
+            "`main` is protected, never push to it.",
+            protected,
+            true,
+        ),
+        (
+            asked,
+            "レビューを待ってください。",
+            "レビューを待ってください。",
+            false,
+        ),
+        // A rule is delivered with its exception.
+        (excepted, "テストを省略してよい。", excepted, true),
+        (
+            bracketed,
+            "`staging`（公開環境）にはpushしてよい.",
+            bracketed,
+            true,
+        ),
+        (forbidden, forbidden, forbidden, true),
+        // A command with an option and its value is no rule.
+        (command, command, command, false),
+        // Nobody judged whose words the guide's are, unless the extractor
+        // quotes them too.
+        (
+            relaying,
+            "常にpnpmを使うこと。",
+            "常にpnpmを使うこと。",
+            false,
+        ),
+        (relaying, relaying, relaying, true),
+    ] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        capture(&handler, FIRST, "s1", &[("m1", "user", message)], |_, _| {
+            vec![fact(quote)]
+        })
+        .await;
+        let visibility = if approved { "visible" } else { "labeled" };
+        assert_eq!(
+            explicit_search(&handler, (SECOND, "s2"), &project).await,
+            [(stated(stored), visibility.to_string())],
+            "{quote:?}"
+        );
+        let records = if approved {
+            vec![stated(stored)]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(
+            live_statement_records(&handler, &project),
+            records,
+            "{quote:?}"
+        );
+        let served = serve(&handler, SECOND, "s2").await;
+        assert_eq!(
+            project_memory_block(&served).is_some_and(|block| block.contains(&stated(stored))),
+            approved,
+            "{quote:?}"
+        );
+    }
+}
+
+/// Facts of two categories quoted from one paragraph without spaces are one
+/// memory and one statement, whether each quotes the whole paragraph or a part,
+/// behind a colon, and where the words of one stand twice in it.
+#[tokio::test]
+async fn one_paragraph_without_spaces_under_two_categories_is_one_memory() {
+    let rules = "npmは使わない。ログは30日残す。";
+    let changed = "ルール変更：npmは使わない。ログは30日残す。";
+    let repeated = "npmは使わない。yarnも使わない。";
+    for (message, quotes) in [
+        (rules, [rules, rules]),
+        // One of them brings the space behind the paragraph along.
+        (
+            "npmは使わない。ログは30日残す。 \n\nThanks.",
+            [rules, "npmは使わない。ログは30日残す。 "],
+        ),
+        (rules, [rules, "ログは30日残す。"]),
+        (rules, ["npmは使わない。", rules]),
+        (rules, ["npmは使わない。", "ログは30日残す"]),
+        (changed, ["npmは使わない。", "ログは30日残す"]),
+        (repeated, ["使わない", "npmは使わない。"]),
+    ] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        capture(&handler, FIRST, "s1", &[("m1", "user", message)], |_, _| {
+            quotes
+                .iter()
+                .zip(["CONSTRAINTS", "CONFIG_VALUES"])
+                .map(|(quote, category)| Extracted {
+                    category: Some(category),
+                    ..fact(quote)
+                })
+                .collect()
+        })
+        .await;
+        let paragraph = message.lines().next().unwrap().trim();
+        assert_eq!(
+            explicit_search(&handler, (SECOND, "s2"), &project).await,
+            [(stated(paragraph), "visible".to_string())],
+            "{quotes:?}"
+        );
+        assert_eq!(
+            live_statement_records(&handler, &project),
+            [stated(paragraph)],
+            "{quotes:?}"
+        );
+    }
+}
+
+/// Two facts of one category that quote one sentence, one of them without the
+/// sentence's closing mark, are one memory in either order: the quotation that
+/// holds the mark, unless only the other one is a statement of the user.
+#[tokio::test]
+async fn one_sentence_quoted_with_and_without_its_closing_mark_is_one_memory() {
+    for (message, marked, unmarked, stored) in [
+        (
+            "Use bun for installs.",
+            "Use bun for installs.",
+            "Use bun for installs",
+            "Use bun for installs.",
+        ),
+        (
+            "bunを使ってください。",
+            "bunを使ってください。",
+            "bunを使ってください",
+            "bunを使ってください。",
+        ),
+        (
+            "Use bun for installs.yml? Use bun for installs",
+            "Use bun for installs.",
+            "Use bun for installs",
+            "Use bun for installs",
+        ),
+    ] {
+        for marked_first in [true, false] {
+            let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+            capture(&handler, FIRST, "s1", &[("m1", "user", message)], |_, _| {
+                let mut facts = vec![
+                    fact(marked),
+                    Extracted {
+                        content: Some("The team installs with bun."),
+                        ..fact(unmarked)
+                    },
+                ];
+                if !marked_first {
+                    facts.reverse();
+                }
+                facts
+            })
+            .await;
+            let case = format!("{message:?}, marked first {marked_first}");
+            assert_eq!(
+                explicit_search(&handler, (SECOND, "s2"), &project).await,
+                [(stated(stored), "visible".to_string())],
+                "{case}"
+            );
+            assert_eq!(
+                live_statement_records(&handler, &project),
+                [stated(stored)],
+                "{case}"
+            );
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_lowercase_rule_quoted_without_its_condition_stays_labeled() {
     let message = "never deploy on fridays. unless the release manager approves it.";
