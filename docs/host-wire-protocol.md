@@ -920,8 +920,8 @@ own native row's role are both `assistant`. A transform of another serializer
 profile, one that carries no native rows, and one whose native rows and
 messages differ in number each yield no source. The native role names the kind
 of Pi entry; it does not show who composed the text of a `user` entry, and the row's `userTyped` (section 7.10.3) can say that the plugin does not offer the text as the user's, never that the user typed it, so the
-user's text reaches memory capture from the Pi plugin alone, which offers this process's pairing for the entry (the text of a typing input event of a session with an
-interface, or nothing), else the entry's latest record that holds another text than the stored text (one that holds no text offers nothing), else the entry's stored text.
+user's text reaches memory capture from the Pi plugin alone, which offers this process's pairing for the entry (for a typing input event of a session with an
+interface, the event's text or, for `/eidnara-aug`'s send, the prompt given to the command; or nothing), else the entry's latest record that holds another text than the stored text (one that holds no text offers nothing), else the entry's stored text.
 Optional `model` is a nonempty provider/model identifier of at most 512 bytes
 without control characters. A checkpoint never invokes a model, with or
 without this hint.
