@@ -72,8 +72,8 @@ it to the domain statement.
 | `exhausted_budget_is_refused_before_kernel_readers_are_taken` | `crates/daemon/tests/search_catchup.rs:1876` | | unaudited |
 
 Production guards: `check_claim_bounds` (`claim_facts.rs:336-358`);
-`AcquireLimit::check` (`open.rs:1751-1757`); progress handler installed by
-`LimitedConnection::new` (`:1953-1962`).
+`AcquireLimit::check` (`open.rs:1759-1765`); progress handler installed by
+`LimitedConnection::new` (`:1961-1970`).
 
 None found: no test holds the reader pool against
 `decision_page_within_budget` specifically; no test exercises a deadline

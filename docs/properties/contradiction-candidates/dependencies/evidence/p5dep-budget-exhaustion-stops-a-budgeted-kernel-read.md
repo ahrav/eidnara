@@ -21,18 +21,18 @@ interrupt." Lens: failure recovery; C7, C8; D2.
   `is_exhausted()` checks own flag, then parent flag (and stores into own),
   then deadline (and stores into own); `:235-238` `acquire_limit()` =
   `AcquireLimit::new(deadline, Some(interrupt)).with_parent(parent)`.
-- `crates/kernel/src/open.rs:1749-1765` `AcquireLimit::check` ->
+- `crates/kernel/src/open.rs:1757-1773` `AcquireLimit::check` ->
   `Deadline` when `should_stop()`; `run` checks then runs.
-- `open.rs:1814-1842` `should_stop`: own interrupt, parent (stores into own),
+- `open.rs:1822-1850` `should_stop`: own interrupt, parent (stores into own),
   deadline.
-- `open.rs:1797-1810` `install_progress_handler` /
+- `open.rs:1805-1818` `install_progress_handler` /
   `set_progress_handler(steps, || self.should_stop())`.
-- `open.rs:756-785` `acquire_within`: `limit.check()` before each `try_lock`
+- `open.rs:764-793` `acquire_within`: `limit.check()` before each `try_lock`
   and after; `should_stop()` -> `Deadline` after a full pass; sleeps
   `WRITER_ACQUIRE_POLL` between passes.
-- `open.rs:579-591` `lock_reader_within(limit)` -> `acquire_within(readers,
+- `open.rs:587-599` `lock_reader_within(limit)` -> `acquire_within(readers,
   ..)`.
-- `open.rs:1890-1908` `reader_with_limit`: `acquire_within` when the
+- `open.rs:1898-1916` `reader_with_limit`: `acquire_within` when the
   limit has control, then `limited_connection` ->
   `LimitedConnection::new` (`:1937-1964`): `limit.check()`, zero busy timeout,
   `set_progress_handler(.., SQL_BUDGET_PROGRESS_STEPS)` when the limit has
@@ -52,7 +52,7 @@ interrupt." Lens: failure recovery; C7, C8; D2.
   `an_eligibility_read_against_held_kernel_readers_ends_at_the_budget`;
   `crates/retrieval/tests/claims.rs:993`;
   `crates/daemon/tests/search_catchup.rs:1876`. `hold_readers_for_test`
-  (`open.rs:809-814`, `test-support`) holds every reader for a duration.
+  (`open.rs:817-822`, `test-support`) holds every reader for a duration.
 
 ## Failure scenario
 
@@ -84,7 +84,7 @@ poll.
 
 ### Q: D2. Does the page API honor the budget inside the statement?
 
-- Sources examined: `slice/read.rs:126-220`, `open.rs:579-591`, `:1890-1964`.
+- Sources examined: `slice/read.rs:126-220`, `open.rs:587-599`, `:1898-1972`.
 - Findings: no. Only the acquisition wait is bounded; the scan is bounded by
   `max_rows`. The doc comment at `:121` states the wait bound accurately.
 - Missing evidence: none for the fact; the P5 author's requirement is open.
