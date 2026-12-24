@@ -325,8 +325,8 @@ impl AbortRegistry {
 /// Dropping the runtime cancels the cleanup task while a blocking job of that runtime can still hold a store.
 /// A cancelled cleanup task leaves `guard` undropped, so the instance lock stays held until the process exits.
 fn retain_lock_until_drained<H: HostHandler>(shared: Arc<HostShared<H>>, guard: InstanceGuard) {
+    let guard = std::mem::ManuallyDrop::new(guard);
     if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-        let guard = std::mem::ManuallyDrop::new(guard);
         runtime.spawn(async move {
             shared.tracker.wait().await;
             // A dispatch task that outlived the forced-close deadline left its route without
@@ -436,6 +436,7 @@ impl<H: HostHandler> Drop for PrePublicationCleanup<H> {
         };
         // Unwinding demotes the phase before draining shutdown.
         guard.begin_stopping();
+        let guard = std::mem::ManuallyDrop::new(guard);
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             let init = self.init.take();
             let shutdown = self.shutdown.take();
@@ -454,7 +455,7 @@ impl<H: HostHandler> Drop for PrePublicationCleanup<H> {
                             spawn_handler_shutdown(handler.expect("armed startup cleanup")).await;
                     }
                 }
-                drop(guard);
+                drop(std::mem::ManuallyDrop::into_inner(guard));
             });
         }
     }
@@ -500,8 +501,8 @@ impl<H: HostHandler> Drop for AbandonGuard<H> {
         // `force_close_all_routes` completes route-gone callbacks before the handler drops.
         // `AbandonGuard` moves `InstanceGuard` into the cleanup task so the lock releases after route-gone callbacks.
         // If runtime shutdown cancels the cleanup task, `guard` keeps the instance lock held while blocking jobs run.
+        let guard = std::mem::ManuallyDrop::new(guard);
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            let guard = std::mem::ManuallyDrop::new(guard);
             runtime.spawn(async move {
                 force_close_all_routes(&shared).await;
                 shared.tracker.close();

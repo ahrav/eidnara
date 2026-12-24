@@ -1033,8 +1033,18 @@ fn a_runtime_dropped_under_a_blocking_job_keeps_the_instance_lock() {
     const CALLBACK: &str = "the shutdown callback";
     const PANICKED: &str = "a job beside a shutdown callback that panicked";
     const ABANDONED: &str = "a job beside an abandoned run whose shutdown callback panicked";
+    const STARTUP: &str = "a job beside an initialization that missed its deadline";
     const DROPPED_RUN: &str = "a job under a run that the runtime drops";
-    for case in [LATE_JOB, CALLBACK, PANICKED, ABANDONED, DROPPED_RUN] {
+    const DROPPED_OUTSIDE: &str = "a job under a run dropped outside a runtime";
+    for case in [
+        LATE_JOB,
+        CALLBACK,
+        PANICKED,
+        ABANDONED,
+        STARTUP,
+        DROPPED_RUN,
+        DROPPED_OUTSIDE,
+    ] {
         let data_root = tempfile::tempdir().expect("temp root");
         let state = || {
             host_runtime::probe_lifecycle(
@@ -1060,6 +1070,7 @@ fn a_runtime_dropped_under_a_blocking_job_keeps_the_instance_lock() {
         match case {
             CALLBACK => handler.hold_shutdown(job.take().expect("the job")),
             PANICKED | ABANDONED => handler.hold_shutdown(|| panic!("the callback fails")),
+            STARTUP => handler.block_init(),
             _ => {}
         }
         let config = host_runtime::HostConfig {
@@ -1072,24 +1083,29 @@ fn a_runtime_dropped_under_a_blocking_job_keeps_the_instance_lock() {
         };
         let shutdown = host_runtime::CancellationToken::new();
         let mut host = Box::pin(host_runtime::run(handler, config, shutdown.clone()));
-        runtime.block_on(async {
-            let runs = tokio::time::timeout(BUDGET, async {
-                while state() != host_runtime::LifecycleState::Running {
-                    tokio::time::sleep(Duration::from_millis(10)).await;
+        if case != STARTUP {
+            runtime.block_on(async {
+                let runs = tokio::time::timeout(BUDGET, async {
+                    while state() != host_runtime::LifecycleState::Running {
+                        tokio::time::sleep(Duration::from_millis(10)).await;
+                    }
+                });
+                tokio::select! {
+                    result = &mut host => panic!("{case}: the host ended with {result:?}"),
+                    runs = runs => runs.expect(case),
                 }
             });
-            tokio::select! {
-                result = &mut host => panic!("{case}: the host ended with {result:?}"),
-                runs = runs => runs.expect(case),
-            }
-        });
+        }
         let failure = match case {
-            ABANDONED | DROPPED_RUN => None,
+            ABANDONED | DROPPED_RUN | DROPPED_OUTSIDE => None,
             PANICKED => Some("shutdown callback panicked"),
+            STARTUP => Some("initialize deadline expired"),
             _ => Some("shutdown callback deadline expired"),
         };
         if let Some(failure) = failure {
-            shutdown.cancel();
+            if case != STARTUP {
+                shutdown.cancel();
+            }
             let result = runtime.block_on(&mut host).expect_err(case).to_string();
             assert!(result.contains(failure), "{case}: {result}");
         }
