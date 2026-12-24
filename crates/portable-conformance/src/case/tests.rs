@@ -1823,7 +1823,26 @@ fn remainder_rows() -> Vec<Row> {
     let mut shared = bounded(case(shared), 1);
     shared["capability"]["source"] = DERIVED_SOURCE.into();
     let latest = json!({"latest": "kept"});
+    let partial = json!([{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}]);
+    let none = |members: Value| find_of("yankee", 5, members);
+    let on_unbound = |members: Value| {
+        let mut call = find(5, members);
+        call["find"]["gateway"] = "unbound".into();
+        call
+    };
     vec![
+        // Rejects a loader that holds only a stated `complete` to the loss.
+        (
+            "C53: behind the loss a lone Find of a query with a term states partial",
+            bounded(
+                case(steps(&[
+                    json!({"store": "unavailable"}),
+                    none(json!({"expect": {"count": 0, "sources": partial}})),
+                ])),
+                1,
+            ),
+            Refused(LOSS),
+        ),
         // Rejects a loader that judges a termless Find behind the loss only where it states `current`.
         (
             "C22: behind the loss a Find of a query with no term states complete and stale",
@@ -1852,6 +1871,29 @@ fn remainder_rows() -> Vec<Row> {
                 caution("kept", "outdated"),
                 find_of("", 1, json!({"expect": {"prefix_of": "x"}})),
             ])),
+            Loads,
+        ),
+        // Rejects a loader that takes a Find with no binding for one that reads every source it asks.
+        (
+            "C1: Finds on a gateway that holds no binding, joined across a caution",
+            case(steps(&[
+                on_unbound(json!({"name": "x", "expect": {}})),
+                caution("kept", "outdated"),
+                on_unbound(json!({"expect": {"equal_to": "x"}})),
+            ])),
+            Loads,
+        ),
+        // Rejects a loader that takes a count of 0, which names every memory found, for a count that names none.
+        (
+            "C1: under a scan bound, Finds that count 0 joined across a caution",
+            bounded(
+                case(steps(&[
+                    none(json!({"name": "x", "expect": {"count": 0}})),
+                    caution("kept", "outdated"),
+                    none(json!({"expect": {"equal_to": "x"}})),
+                ])),
+                1,
+            ),
             Loads,
         ),
         // Rejects a loader that takes a caution for a write of every answer to the key: `unavailable` carries no
