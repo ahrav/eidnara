@@ -52,9 +52,10 @@ fn ripe(store: &MemoryStore, now_ms: i64) -> Vec<String> {
 /// dispatch, and the clock is put right before the daemon starts again: what a machine meets whose hardware
 /// clock keeps local time, or whose clock a time service corrects after a resume.
 ///
-/// The dispatch wrote `retry_at_ms` an hour and a second ahead of the right time, and nothing reads that stamp
-/// against the longest wait a dispatch can ask for. A build that held a stamp to that wait, at the read or at
-/// the open that already clears `paused_until_ms`, would offer the turn again.
+/// The dispatch wrote `retry_at_ms` an hour and a second ahead of the right time. The turn is asked for at
+/// three times behind the restart, each further from that stamp than the longest wait a dispatch stores, so
+/// a build that reads such a stamp as over offers the turn at each of them, and so does one that keeps the
+/// wait on a clock that does not step.
 #[test]
 fn a_dispatch_stamped_by_a_clock_that_was_ahead_is_offered_again_once_its_longest_backoff_has_passed()
  {
@@ -77,7 +78,7 @@ fn a_dispatch_stamped_by_a_clock_that_was_ahead_is_offered_again_once_its_longes
     for waited_ms in [
         LONGEST_DISPATCH_BACKOFF_MS + SECOND_MS,
         10 * MINUTE_MS,
-        59 * MINUTE_MS,
+        30 * MINUTE_MS,
     ] {
         if ripe(&store, NOON + waited_ms).is_empty() {
             held_at.push(waited_ms / SECOND_MS);
