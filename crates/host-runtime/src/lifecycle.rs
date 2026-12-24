@@ -1512,28 +1512,47 @@ mod tests {
     }
 
     /// `check_data_root` refuses a directory that a group can write, as the root and on the way to it, and passes a
-    /// root whose managed directory is not safe, since it reads nothing below the root. It also passes the two roots it
-    /// leaves to the walk of a managed directory: a check that walks to every root refuses the file system's root,
-    /// under which a daemon starts.
+    /// root whose managed directory is not safe, since it reads nothing below the root. It follows no link and takes
+    /// no other entry for a directory: it refuses a symbolic link to a directory that passes, a path below that link
+    /// whose own spelling passes, and a regular file. It also passes the two roots it leaves to the walk of a managed
+    /// directory: a check that walks to every root refuses the file system's root, under which a daemon starts.
     #[test]
     fn the_check_of_a_data_root_judges_the_root_it_can_walk_to() {
         let root = temp_root();
-        for (name, mode) in [("shared", 0o775), ("shared/own", 0o700), ("eidnara", 0o777)] {
+        for (name, mode) in [
+            ("shared", 0o775),
+            ("shared/own", 0o700),
+            ("eidnara", 0o777),
+            ("real", 0o700),
+            ("real/below", 0o700),
+        ] {
             let directory = root.path().join(name);
             std::fs::create_dir(&directory).expect(name);
             std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(mode))
                 .expect(name);
         }
         let shared = root.path().join("shared");
-        for refused in [&shared, &shared.join("own")] {
-            assert!(matches!(
-                check_data_root(Some(refused)),
-                Err(InstanceError::Insecure { path, .. }) if path == shared
-            ));
+        let link = root.path().join("link");
+        std::os::unix::fs::symlink("real", &link).expect("link");
+        let file = root.path().join("file");
+        std::fs::write(&file, b"").expect("file");
+        for (given, refused) in [
+            (shared.clone(), &shared),
+            (shared.join("own"), &shared),
+            (link.clone(), &link),
+            (link.join("below"), &link),
+            (file.clone(), &file),
+        ] {
+            let judged = check_data_root(Some(&given));
+            assert!(
+                matches!(&judged, Err(InstanceError::Insecure { path, .. }) if path == refused),
+                "{given:?} must be refused at {refused:?}, got {judged:?}"
+            );
         }
         for passed in [
             root.path(),
             &root.path().join("absent"),
+            &root.path().join("real/below"),
             Path::new("/"),
             &shared.join(".."),
         ] {
