@@ -2206,24 +2206,21 @@ async fn a_refused_open_and_a_change_behind_an_admitted_one_refuse_bind() {
     let request = bind_request("b-1", &[1], "ws-alpha", "p-1");
     host.script.refuse.store(true, Ordering::SeqCst);
     let mut gateway = Gateway::new(config.clone());
-    let refused = reached!(host, gateway.bind(&request).await);
-    assert_eq!(
-        serde_json::to_value(&refused).unwrap(),
-        json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
-    );
-    let never_sent = put("m", "never sent");
-    let seeded = reached!(host, seed(&config, &request, &never_sent).await);
-    assert_eq!(seeded, Err(SeedError::Refused(Refusal::DaemonUnreachable)));
-    assert!(host.script.requests.lock().unwrap().is_empty());
     // The gateway's log tells this Bind from one that found no daemon.
     let line = serde_json::to_vec(&Request::Bind(request.clone())).unwrap();
     let (mut answers, mut log) = (Vec::new(), Vec::new());
     let served = serve(&mut gateway, line.as_slice(), &mut answers, &mut log);
     assert_eq!(reached!(host, served.await).unwrap(), Served::Ended);
+    let refusal = "{\"request_id\":\"b-1\",\"refusal\":\"daemon_unreachable\"}\n";
+    assert_eq!(String::from_utf8(answers).unwrap(), refusal);
     let first = log.split(|&byte| byte == b'\n').next().unwrap();
     let note: Value = serde_json::from_slice(first).unwrap();
     assert_eq!(note["outcome"], "daemon_unreachable", "{note}");
     assert_eq!(note["cause"], "route_not_opened", "{note}");
+    let never_sent = put("m", "never sent");
+    let seeded = reached!(host, seed(&config, &request, &never_sent).await);
+    assert_eq!(seeded, Err(SeedError::Refused(Refusal::DaemonUnreachable)));
+    assert!(host.script.requests.lock().unwrap().is_empty());
     host.script.refuse.store(false, Ordering::SeqCst);
     let rebound = reached!(host, gateway.bind(&request).await);
     gateway

@@ -767,31 +767,55 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
     assert_eq!(entries, 0, "the process wrote under its data root");
 }
 
-/// Runs a gateway under `data_root` over the request lines `input`, and returns its answers, one text line each, and
-/// its log's `answered` lines.
-fn answered(data_root: &Path, input: &[u8]) -> (Vec<String>, Vec<Value>) {
-    let output = run(data_root, &[], input);
-    assert_eq!(output.status.code(), Some(0), "{output:?}");
-    let answers = String::from_utf8(output.stdout).expect("UTF-8 answers");
-    let log = String::from_utf8(output.stderr).expect("a UTF-8 log");
-    let notes = log
-        .lines()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .filter(|note| note["event"] == "answered");
-    let notes = notes.collect();
-    (answers.lines().map(str::to_owned).collect(), notes)
+/// A temporary directory that discovery accepts under any umask of the tests' caller.
+fn private_dir() -> tempfile::TempDir {
+    let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+    let made = tempfile::Builder::new().permissions(owner_only).tempdir();
+    made.expect("a private directory")
+}
+
+/// The `answered` lines of a gateway's log; each line of the log is JSON but a notice of the process's start.
+fn answered(log: &str) -> Vec<Value> {
+    log.lines()
+        .filter(|line| !line.starts_with("eidnara-host gateway: "))
+        .map(|line| serde_json::from_str::<Value>(line).expect("a JSON line"))
+        .filter(|note| note["event"] == "answered")
+        .collect()
 }
 
 /// The cause that the log of a Bind under `data_root`, refused with `daemon_unreachable`, names; the answer holds the
-/// refusal alone.
+/// refusal alone. The driver bounds the wait for the process.
 fn unreachable_cause(data_root: &Path) -> Value {
-    let line = format!("{}\n", bind("b-1", "ws-alone"));
-    let (answers, notes) = answered(data_root, line.as_bytes());
+    let mut gateway = Process::start(data_root, &[]);
+    gateway.send(bind("b-1", "ws-alone").to_string().as_bytes());
+    let (status, answers, log) = gateway.finish();
+    assert_eq!(status, 0, "{log}");
     let refusal = r#"{"request_id":"b-1","refusal":"daemon_unreachable"}"#;
     assert_eq!(answers, [refusal], "under {data_root:?}");
-    assert_eq!(notes.len(), 1, "{notes:?}");
+    let notes = answered(&log);
+    assert_eq!(notes.len(), 1, "{log}");
     assert_eq!(notes[0]["outcome"], "daemon_unreachable");
     notes[0]["cause"].clone()
+}
+
+/// A process halted by a signal, which goes on once this is dropped, also where a test fails in between.
+struct Halted(rustix::process::Pid);
+
+impl Halted {
+    fn new(process: u32) -> Self {
+        let process = i32::try_from(process).ok();
+        let process = process.and_then(rustix::process::Pid::from_raw);
+        let process = process.expect("a process id");
+        rustix::process::kill_process(process, rustix::process::Signal::STOP)
+            .expect("the process is halted");
+        Self(process)
+    }
+}
+
+impl Drop for Halted {
+    fn drop(&mut self) {
+        let _ = rustix::process::kill_process(self.0, rustix::process::Signal::CONT);
+    }
 }
 
 /// A Bind that found no daemon logs why, in six situations that answer alike: `discovery_failed` where no publication
@@ -801,8 +825,7 @@ fn unreachable_cause(data_root: &Path) -> Value {
 /// word for the copy fails there, and one that logged one word for every failure fails at the halted daemon.
 #[tokio::test]
 async fn a_bind_that_found_no_daemon_logs_the_cause_in_each_of_six_situations() {
-    use rustix::process::{Pid, Signal, kill_process};
-    let empty = tempfile::tempdir().expect("a data root");
+    let empty = private_dir();
     assert_eq!(
         unreachable_cause(empty.path()),
         "discovery_failed",
@@ -814,12 +837,14 @@ async fn a_bind_that_found_no_daemon_logs_the_cause_in_each_of_six_situations() 
         "relative"
     );
 
-    let ended = tempfile::tempdir().expect("a data root");
+    let ended = private_dir();
     let fixture = crate::support::direct_host::FixtureProcess::start_at(ended.path().to_owned());
-    let publication = fixture.connection_file();
-    assert!(publication.exists(), "the running daemon is published");
+    assert!(
+        fixture.connection_file().exists(),
+        "the running daemon is published"
+    );
+    // The fixture's shutdown holds the daemon to withdrawing its publication.
     fixture.shutdown();
-    assert!(!publication.exists(), "the daemon withdrew its publication");
     assert_eq!(
         unreachable_cause(ended.path()),
         "discovery_failed",
@@ -827,20 +852,16 @@ async fn a_bind_that_found_no_daemon_logs_the_cause_in_each_of_six_situations() 
     );
 
     let mut daemon = Daemon::start().await;
-    let copy = tempfile::tempdir().expect("a data root");
+    let copy = private_dir();
     let copied = copy_publication(&daemon, copy.path());
     assert_eq!(unreachable_cause(copy.path()), "discovery_failed", "copied");
     let led = host_runtime::Client::connect(&copied).await;
     led.expect("a plain connect through the copy reaches the daemon");
 
     // The gateway waits the client's whole limit for a handshake here.
-    let process = i32::try_from(daemon.fixture.pid())
-        .ok()
-        .and_then(Pid::from_raw);
-    let process = process.expect("a process id");
-    kill_process(process, Signal::STOP).expect("the daemon is halted");
+    let halt = Halted::new(daemon.fixture.pid());
     let halted = unreachable_cause(daemon.fixture.root());
-    kill_process(process, Signal::CONT).expect("the daemon goes on");
+    drop(halt);
     assert_eq!(halted, "handshake_timeout", "halted");
 
     daemon.fixture.kill();
@@ -859,33 +880,36 @@ async fn a_bind_that_found_no_daemon_logs_the_cause_in_each_of_six_situations() 
 /// that kept the cause of its latest open across Binds names `discovery_failed` twice.
 #[test]
 fn a_bind_refused_for_another_reason_logs_no_cause_of_an_earlier_one() {
-    let root = tempfile::tempdir().expect("a data root");
+    let root = private_dir();
     let mut unoffered = bind("b-2", "ws-alone");
     unoffered["bind"]["versions"] = json!([99]);
     let input = format!("{}\n{unoffered}\n", bind("b-1", "ws-alone"));
-    let (_, notes) = answered(root.path(), input.as_bytes());
-    let named: Vec<[&Value; 2]> = notes
+    let output = run(root.path(), &[], input.as_bytes());
+    let [answers, log] =
+        [output.stdout, output.stderr].map(|bytes| String::from_utf8(bytes).unwrap());
+    let refusals = [
+        r#"{"request_id":"b-1","refusal":"daemon_unreachable"}"#,
+        r#"{"request_id":"b-2","refusal":"unsupported_version","versions":[1]}"#,
+        "",
+    ];
+    assert_eq!(answers, refusals.join("\n"));
+    let causes: Vec<Option<Value>> = answered(&log)
         .iter()
-        .map(|note| [&note["outcome"], &note["cause"]])
+        .map(|note| note.get("cause").cloned())
         .collect();
-    let (unreachable, unsupported) = (json!("daemon_unreachable"), json!("unsupported_version"));
-    let cause = json!("discovery_failed");
-    assert_eq!(
-        named,
-        [[&unreachable, &cause], [&unsupported, &Value::Null]]
-    );
+    assert_eq!(causes, [Some(json!("discovery_failed")), None], "{log}");
 }
 
 /// I3: no word a caller sent but a request id reaches the log or an answer with the cause of a refusal. Eighteen
-/// refused lines hold one marked word in every other place a caller writes: a value, a member no table lists, the operation's name, a candidate,
-/// a line that is not UTF-8 and one too long to be read twice. The Bind behind them holds it in its workspace,
-/// principal, session and directory and finds no daemon under a data root whose path holds it. The log names each
-/// line's fault, read off the line by hand, and the Bind's cause, so it was not silent. A decoder that named the
-/// member a line holds, or quoted its own error, fails.
+/// refused lines hold one marked word in every other place a caller writes: a value, a member no table lists, the
+/// operation's name, a candidate, a line that is not UTF-8 and one too long to be read twice. The Bind behind them
+/// holds it in its workspace, principal, session and directory and finds no daemon under a data root whose path holds
+/// it. The log names each line's fault, read off the line by hand, and the Bind's cause, so it was not silent. A
+/// decoder that named the member a line holds, or quoted its own error, fails.
 #[test]
 fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
     let word = "heliotrope";
-    let parent = tempfile::tempdir().expect("a parent of the data root");
+    let parent = private_dir();
     let root = parent.path().join(word);
     std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700)
         .create(&root)
@@ -932,6 +956,8 @@ fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
         (find_with(&word.repeat(7000), "limit", json!(word)), "wrong_type", None),
     ];
     assert_eq!(rows.len(), 18);
+    // The list, the bare word and the line that is not UTF-8 yield no request id.
+    let unnamed = [11, 15, 16];
     let mut input = Vec::new();
     for (line, ..) in &rows {
         let holds = line
@@ -951,7 +977,14 @@ fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     let [answers, log] =
         [output.stdout, output.stderr].map(|bytes| String::from_utf8(bytes).unwrap());
-    assert!(!answers.contains(word), "{answers}");
+    let refusals: String = (0..rows.len())
+        .map(|row| match unnamed.contains(&row) {
+            true => "{\"refusal\":\"malformed_request\"}\n",
+            false => "{\"request_id\":\"m\",\"refusal\":\"malformed_request\"}\n",
+        })
+        .chain(["{\"request_id\":\"b-1\",\"refusal\":\"daemon_unreachable\"}\n"])
+        .collect();
+    assert_eq!(answers, refusals, "an answer is the refusal alone");
     assert!(!log.contains(word), "{log}");
     let mut faults: Vec<Value> = (log.lines())
         .map(|line| serde_json::from_str(line).expect("a JSON line"))
