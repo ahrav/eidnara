@@ -899,8 +899,9 @@ fn a_family_that_no_cut_first_open_left_keeps_its_bytes_and_its_journal() {
 }
 
 /// The schema's journal says that the database held no page, and a store may stand beside it that is no cut first open:
-/// one put into the root of a first open that was cut, or another build's. None is emptied, whole or damaged. A copy that
-/// SQLite writes in one transaction has the residue's change counter, whatever it holds.
+/// one put into the root of a first open that was cut, or another build's. None of these is emptied, whole or damaged;
+/// the one part of another build's store that is emptied is the limit that `KernelStore::open` names, and no row lays
+/// it. A copy that SQLite writes in one transaction has the residue's change counter, whatever it holds.
 #[test]
 fn a_store_beside_the_journal_of_a_cut_schema_keeps_its_bytes() {
     fn vacuumed(root: &Path) {

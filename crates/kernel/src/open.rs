@@ -261,13 +261,15 @@ impl KernelStore {
     /// One family is emptied and made as a new store: an unused store of this
     /// build, or the part of one that a cut let through, beside the journal a
     /// first open writes for its schema, whose header says the database held no
-    /// page before its transaction. The part is known by its first page: the
-    /// database's first transaction wrote it, changing the schema as often as
-    /// this build's does, and the file is shorter than its header says. That is
-    /// the limit: the part of another build's first open passes where its
-    /// schema takes as many changes, and a `VACUUM INTO` copy that was cut
-    /// short where its source's takes one fewer. A restore cut inside its own
-    /// switch to WAL is resumed by its marker ahead of any such rollback.
+    /// page before its transaction. The part is known by its first page: pages
+    /// of 4,096 bytes, the change counter of a database's first transaction,
+    /// and this build's format epoch, count of pages and count of schema
+    /// changes, in a file shorter than that count of pages. That is the limit:
+    /// the part of another build's first open passes where its first page holds
+    /// all of these, and so does a `VACUUM INTO` copy that was cut short, where
+    /// the copy counts as many pages and its source's schema takes one change
+    /// fewer. A restore cut inside its own switch to WAL is resumed by its
+    /// marker ahead of any such rollback.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, KernelError> {
         let identity =
             probe_sqlite_engine_identity_off_path().map_err(|_| KernelError::EngineUnsupported)?;
@@ -1002,10 +1004,11 @@ struct CutFirstOpen {
 
 impl CutFirstOpen {
     /// The family below `root`, where it has these marks: no `-wal` and no `-shm`; a main file and a journal that are
-    /// their owner's alone, with one link, as the first open makes them; the kernel's header; and a journal of the
-    /// shape that one of the two transactions writes. Beside the switch's journal the main file is this build's schema
-    /// with no commit and an unstamped fence. Beside the schema's it is that, or the part of it that the cut let
-    /// through.
+    /// their owner's alone, with one link, as the first open makes them; the kernel's header on pages of 4,096 bytes;
+    /// and a journal of the shape that one of the two transactions writes, which names no other file. Beside the
+    /// switch's journal the main file is this build's schema with no commit and an unstamped fence. Beside the
+    /// schema's it is that, or the part of it that the cut let through, known by the marks that [`KernelStore::open`]
+    /// names.
     fn find(root: &File, path: &Path) -> Option<Self> {
         let absent = |suffix| entry_exists(&suffix_path(path, suffix)).is_ok_and(|exists| !exists);
         if !absent("-wal") || !absent("-shm") {
