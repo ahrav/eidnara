@@ -33,11 +33,21 @@
 //! provenance holds no member for it. The surface hides the class `secret` and a memory the store marks `rejected`,
 //! `contradicted` or `quarantined`.
 //!
-//! A rationale is answered as stored but for one case: a JSON object whose member `source` is `memory_capture`, the
-//! record that the product's capture keeps of a memory, with ids of the session, the message and other memories. Read
-//! answers what was said, the record's lead and quotation, and the empty string where it holds neither, and Find
-//! counts a query's terms in the summary and that same text. The daemon's matching page tests the stored record, so
-//! such a row can be read and counted against the scan bound for a word of the record alone; it is then no result.
+//! A rationale is answered as stored but for one case: a JSON object whose member `source` is the string
+//! `memory_capture`, the record that the product's capture keeps of a memory, with ids of the session, the message
+//! and other memories. Read answers what was said: the record's `lead` and `quote`, each where it decodes as a string,
+//! joined by ` […] ` where both do, and the empty string where neither does. The mark is the gateway's and no word of
+//! the message. Find counts a query's terms in the summary and that same text. A record that is no whole JSON object, as
+//! one that the store's redaction cut short, is answered and matched as stored, with the ids ahead of the cut.
+//!
+//! The daemon's matching page tests the stored record, which differs from the answered text in both directions. A row
+//! can be read and counted against the scan bound for a word of the record alone; it is then no result, and beside
+//! other words it counts without that one, so a Find of such a word can read further pages before it settles, up to
+//! its bound or its deadline. And a term of the answered text that the record holds only with a JSON escape for one of
+//! its letters is not in the text that page tests, so a Find for it alone leaves the row out and names no gap for it,
+//! unless the summary holds the term too. The capture escapes no letter, and of its records this meets only a term that
+//! begins with a capital sigma, behind an escape that ends in a letter and ahead of a character that is no letter with
+//! case, such as a digit or an underscore.
 //!
 //! Three residuals stand:
 //!
@@ -424,7 +434,8 @@ impl<D: Daemon> Gateway<D> {
     /// The same gateway with a scan bound of `rows` rows of the binding's memory whose stored text holds a term of a
     /// Find's query: a scan counts at most `rows` of them,
     /// in serving order, and stops at the next one, with the gap `scan_bound` unless it holds `limit` rows that each
-    /// hold every term of the query and that next row is of an older commit than each of them; rows of other kinds and
+    /// hold every term of the query, in the summary and the answered rationale together, and that next row is of an
+    /// older commit than each of them; rows of other kinds and
     /// rows past the contract's bounds do not count. The bound is no promise about time.
     pub fn with_scan_bound(self, rows: usize) -> Self {
         Self {
@@ -528,9 +539,11 @@ impl<D: Daemon> Gateway<D> {
     /// The search reads the memory decisions whose stored text holds a term of the query, of the explicit-search
     /// surface of the binding's project, page by page at the first page's
     /// snapshot, keeps those within the contract's bounds that have not expired at
-    /// `received` and whose summary or answered rationale holds a term, ranks them with the contract crate's
+    /// `received` and whose summary or answered rationale (the section "What Read serves") holds a term, ranks them
+    /// with the contract crate's
     /// reference function, cuts at the limit, reads no further page
-    /// once it holds `limit` rows that each hold every term of the query and the position to read on from is of an
+    /// once it holds `limit` rows that each hold every term of the query, in those two texts together, and the
+    /// position to read on from is of an
     /// older commit than each of them, takes each result's
     /// key and label from a chain lookup, asking again for the ids a lookup leaves `unresolved` behind its first id,
     /// and leaves out a result whose chain names another object as its head, or whose row no read by id serves, or
@@ -610,7 +623,8 @@ impl<D: Daemon> Gateway<D> {
     /// the contract's range answers `missing` there too. Then a key that is not the head's current key, or another
     /// revision than the
     /// head's, answers `changed` with the current key and revision; the current key at an equal revision answers
-    /// the head's content and provenance from that same read, with the label the lookup that resolved the key gave
+    /// the head's content, its rationale as the section "What Read serves" gives it, and provenance from that same
+    /// read, with the label the lookup that resolved the key gave
     /// the head. The Read has one budget, `deadline_ms` from
     /// `received`; a spent budget, a daemon lost at any call, a call the daemon answers with an error, an answer
     /// that holds no page or chain, a head's page that is truncated and holds no row or that holds a row of another
