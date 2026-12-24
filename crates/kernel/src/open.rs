@@ -311,7 +311,7 @@ impl KernelStore {
         let lease_store = FileLeaseStore::new(root.join("leases")).map_err(|_| KernelError::Io)?;
         let lease_key = LeaseKey::new("eidnara-kernel", "sqlite", "kernel");
         // The floor of 0 takes a lease file a power cut left empty. Its low epoch fences
-        // nothing yet: a lease not above the durable fence is re-acquired above it below.
+        // nothing yet: a lease not above the durable fence is raised above it below.
         let mut lease = lease_store
             .acquire_above(&lease_key, 0)
             .map_err(map_lease_error)?;
@@ -388,14 +388,12 @@ impl KernelStore {
         // running writer issues epochs from one again. The durable fence is the
         // record that survives that. A lease whose epoch does not exceed the fence
         // the database already carries is not the lease that last fenced it, so it
-        // is re-acquired above that fence; the stamp then only ever raises the
+        // is raised above that fence, under the lock it holds since before the census
+        // and the restore marker were read; the stamp then only ever raises the
         // fence, and a database another writer has fenced higher since is refused.
         let durable = durable_fence_epoch(&writer)?;
         if lease.epoch() <= durable {
-            drop(lease);
-            lease = lease_store
-                .acquire_above(&lease_key, durable)
-                .map_err(map_lease_error)?;
+            lease.raise_above(durable).map_err(map_lease_error)?;
         }
         let lease_epoch = lease.epoch();
         raise_writer_fence(&mut writer, lease_epoch)?;

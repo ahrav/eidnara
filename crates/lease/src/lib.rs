@@ -714,7 +714,7 @@ impl FileLeaseStore {
 
     /// Acquires an exclusive lease with an epoch greater than the persisted epoch and `epoch_floor`.
     ///
-    /// Empty sidecar recovery uses `epoch_floor` as its sole lower bound, which must cover every epoch previously authorized for the key, unless the caller writes nothing under the returned epoch before it re-acquires above its resource's fence, or removes the resource; malformed nonempty state fails closed.
+    /// Empty sidecar recovery uses `epoch_floor` as its sole lower bound, which must cover every epoch previously authorized for the key, unless the caller writes nothing under the returned epoch before it raises it above its resource's fence ([`HeldFileLease::raise_above`]), or removes the resource; malformed nonempty state fails closed.
     ///
     /// # Errors
     ///
@@ -756,6 +756,7 @@ impl FileLeaseStore {
 
         Ok(HeldFileLease {
             epoch,
+            exclusive: true,
             file,
             key: key.clone(),
         })
@@ -796,6 +797,7 @@ impl FileLeaseStore {
 
         Ok(HeldFileLease {
             epoch,
+            exclusive: false,
             file,
             key: key.clone(),
         })
@@ -843,6 +845,7 @@ impl FileLeaseStore {
 #[must_use = "bind the guard for as long as the file lease must remain held"]
 pub struct HeldFileLease {
     epoch: u64,
+    exclusive: bool,
     file: File,
     key: LeaseKey,
 }
@@ -851,6 +854,21 @@ impl HeldFileLease {
     /// Shared acquisition returns an observation-only epoch, not a write fence.
     pub fn epoch(&self) -> u64 {
         self.epoch
+    }
+
+    /// Raises the epoch above the persisted one and `epoch_floor` under the lock already held, so no other holder comes between what the caller read under this lease and the raise.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LeaseError::Io`] for a shared lease and when the lease file cannot be read or updated; [`HeldFileLease::epoch`] is then as it was.
+    pub fn raise_above(&mut self, epoch_floor: u64) -> Result<(), LeaseError> {
+        if !self.exclusive {
+            let shared = "a shared lease raises no epoch";
+            let kind = std::io::ErrorKind::InvalidInput;
+            return Err(LeaseError::Io(std::io::Error::new(kind, shared)));
+        }
+        self.epoch = bump_epoch_above(&mut self.file, Some(epoch_floor)).map_err(LeaseError::Io)?;
+        Ok(())
     }
 
     /// These fields determine the persisted lock-path identity.
@@ -1208,6 +1226,27 @@ mod tests {
             }
             assert_eq!(std::fs::read(&path).expect("read epoch"), state);
         }
+    }
+
+    /// A writer that finds its epoch at or below its resource's fence raises it under the lock it holds. A shared
+    /// holder never writes the epoch.
+    #[test]
+    fn an_exclusive_lease_is_raised_in_place_and_a_shared_one_is_not() {
+        let (store, _dir) = tmp_store();
+        let k = key("raised");
+        let mut writer = store.acquire(&k).expect("a fresh lease");
+        writer.raise_above(41).expect("the raise");
+        assert_eq!(writer.epoch(), 42);
+        assert!(matches!(store.acquire(&k), Err(LeaseError::Held { .. })));
+        drop(writer);
+
+        let mut reader = store.acquire_shared(&k).expect("a shared lease");
+        assert!(reader.raise_above(99).is_err());
+        assert_eq!(reader.epoch(), 42);
+        assert_eq!(
+            std::fs::read(store.lease_path(&k)).expect("read epoch"),
+            b"00000000000000000042"
+        );
     }
 
     /// A guard proves that a creation has lost its race only where its own file is the one that stands. A guard of
