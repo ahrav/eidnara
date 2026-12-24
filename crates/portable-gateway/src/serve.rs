@@ -16,7 +16,7 @@ use portable_contract::{
 };
 use serde::Serialize;
 
-use crate::{Daemon, Gateway, MEMORY_SOURCE, Received, word};
+use crate::{Cause, Daemon, Gateway, MEMORY_SOURCE, Received, word};
 
 /// How [`serve`] ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,10 +50,11 @@ pub enum Served {
 /// `duration_us`, `wait_us`, `request_id` when available, and the cause of two refusals, which holds no value of the
 /// request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
-///   broke, and `member`, the member at fault, where [`request_fault`] names one.
-/// - `cause` for a Bind's `daemon_unreachable`, one word: the internal client's code of the failed connect,
-///   `discovery_failed` also for a publication of another data root and `connect_failed` for a code the gateway does
-///   not know, or `route_not_opened` where a daemon answered and did not open the route.
+///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find with `candidates`, which
+///   this build does not take, `not_served` and that member.
+/// - `cause` for a Bind's `daemon_unreachable`: the word of the [`Cause`]: `discovery_failed`, `discovery_replaced`,
+///   `discovery_insecure`, `dial_failed`, `handshake_timeout`, `authentication_failed`, `connection_retired`,
+///   `connect_failed` or `route_not_opened`.
 ///
 /// A failed write or flush of `log` is ignored; a failed read of `input`, or a failed write or flush of `output`,
 /// ends `serve` with its error, with no `answered` line for that answer and no final event.
@@ -371,7 +372,7 @@ struct Answered {
     request_id: Option<String>,
     outcome: String,
     fault: Option<Fault>,
-    cause: Option<&'static str>,
+    cause: Option<Cause>,
 }
 
 impl Answered {
@@ -481,7 +482,7 @@ struct Note<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     fault: Option<Fault>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    cause: Option<&'static str>,
+    cause: Option<Cause>,
     #[serde(skip_serializing_if = "Option::is_none")]
     duration_us: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1162,7 +1163,7 @@ mod tests {
         let notes = notes(&log);
         assert_eq!(notes.len(), rows.len() + 1, "one line for each answer");
         for ((line, request_id, what, member), note) in rows.iter().zip(&notes) {
-            let shown = &line[..line.len().min(200)];
+            let shown: String = line.chars().take(200).collect();
             assert_eq!(*note, faulted(*request_id, what, *member), "{shown}");
         }
         let answers: String = rows
@@ -1259,6 +1260,7 @@ mod tests {
             (padded("n10", r#""sources":["memory"],"limit":5,"deadline_ms":500,"candidates":[["memory","k",1,[]]]"#), Some("n10"), "wrong_type", None),
             (format!(r#"{{"find":"{long}"}}"#), None, "wrong_type", None),
             (format!(r#"{{"read":["r","h","memory","k",4,500]}}{}"#, " ".repeat(70_000)), None, "wrong_type", None),
+            (format!(r#"{{"write":{{"request_id":"n11","query":"{long}"}}}}"#), Some("n11"), "no_operation", None),
             (format!(r#"["{long}"]"#), None, "no_operation", None),
             (format!(r#"["{long}"}}"#), None, "not_json", None),
             (missing_at(65_536), Some("n"), "missing_member", Some("deadline_ms")),
