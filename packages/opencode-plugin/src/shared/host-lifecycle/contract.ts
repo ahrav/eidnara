@@ -17,7 +17,7 @@ import type {
     NonFailingReason,
     Remediation,
 } from "./contract-vocabulary";
-import { coordinationDirPath, runtimeDirPath } from "./paths";
+import { coordinationDirPath, isSafeAncestor, runtimeDirPath } from "./paths";
 
 export type {
     CheckId,
@@ -592,16 +592,6 @@ type ProbeOutcome =
     | "special"
     | "access_error"
     | "unsafe_ancestor";
-
-const S_ISVTX = 0o1000;
-const GROUP_OR_OTHER_WRITABLE = 0o022;
-
-/** A safe ancestor is owned by the caller or root and is not group- or other-writable unless sticky. */
-function isSafeAncestor(stat: { uid: number; mode: number }): boolean {
-    const ours = process.geteuid?.();
-    if (ours !== undefined && stat.uid !== ours && stat.uid !== 0) return false;
-    return (stat.mode & GROUP_OR_OTHER_WRITABLE) === 0 || (stat.mode & S_ISVTX) !== 0;
-}
 
 function probeEntry(entryPath: string): ProbeOutcome {
     const absolute = path.resolve(entryPath);
