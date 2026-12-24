@@ -74,7 +74,8 @@ fn holds_a_commit_across_an_open(root: &Path) -> Result<(), String> {
 /// that was ended there, and the count of sync calls for one that made fewer and ended by itself.
 ///
 /// `strace` counts the N-th call of each system call and of each thread. A caller that cuts at each N holds the count
-/// to the cuts it made, so a sync of another call or thread, which it would pass over, fails the test.
+/// to the cuts it made, so a sync of another call or thread, which it would pass over, fails the test. A child that
+/// a signal ended is held to its trace: it began `sync` sync calls, so no other kill counts as the cut.
 fn open_cut_at(root: &Path, sync: usize) -> Option<usize> {
     let trace = root.with_extension("trace");
     let output = Command::new("strace")
@@ -87,14 +88,19 @@ fn open_cut_at(root: &Path, sync: usize) -> Option<usize> {
         .env(ROOT_ENV, root)
         .output()
         .expect("the test needs `strace` on the PATH");
+    let trace = std::fs::read_to_string(&trace).expect("the trace");
+    let syncs = trace.lines().filter(|line| line.contains("sync(")).count();
     if output.status.success() {
-        let trace = std::fs::read_to_string(&trace).expect("the trace");
-        return Some(trace.lines().filter(|line| line.contains("sync(")).count());
+        return Some(syncs);
     }
     assert_eq!(
         output.status.signal(),
         Some(9),
         "the child role under `strace`, which needs leave to trace a child of its own: {output:?}"
+    );
+    assert_eq!(
+        syncs, sync,
+        "the child was ended elsewhere than at sync {sync}:\n{trace}"
     );
     None
 }
