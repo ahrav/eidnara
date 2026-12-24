@@ -283,8 +283,8 @@ capture, and a missing or mismatched qualification receipt.
 Confidence: high - [evidence](evidence/cf-delivery-credit-requires-published-folded-capture.md).
 The fixture output, recipe failure behavior, and capture helper defaults are
 verified; fixture qualification and the per-invocation join remain unexercised.
-Existing check: `history_summarizer.rs:4202-4253`,
-`rust-mode-transform.test.ts:1733-1829`, and
+Existing check: `history_summarizer.rs:4234-4286`,
+`rust-mode-transform.test.ts:1896-1992`, and
 `rust-fold-under-pressure.test.ts:15-89`; status unaudited. The fold scenario is
 gated and does not supply a run witness here.
 Impact: Raw pass-through or a nonexistent request can be reported as
@@ -350,8 +350,18 @@ zero feature-added per-transform semantic-judge calls, native-source rereads,
 and storage queries; each positive-budget unwrapped history body must be empty
 or satisfy `estimate_tokens(body) <= effective_history_budget`. Separately check
 the wrapped-history retry policy and OpenCode's 25%-headroom heuristic gate:
-with a known limit, only an over-limit, growing candidate declines;
-`limit_unknown` and `shrinks` can accept. Preserve query gates/limits, cache
+with a known limit, an over-limit candidate that grows declines unless it is
+`small_growth`: the bytes it adds on balance to what a decline would serve,
+charged with the same headroom, are at most a quarter of the limit, the limit is
+48,000 tokens or more, the messages the user sent together last are found in the
+harness's array and hold at most 20,000 tokens of text, the request is not the
+harness's own summary call and carries no note to deliver, and no hold stands. A
+request admitted as `small_growth` whose assistant message did not end by itself
+sets the hold, whatever its error says, unless the user stopped it; a stop for
+length and an attempt that the harness repeats are no such end. The hold ends with
+a request admitted as `fits` that stands behind another fold, or another
+compaction of the harness, than that request did. `fits`, `shrinks`, and
+`limit_unknown` accept as before. Preserve query gates/limits, cache
 reuse, and admission. Measure each surface independently, without adding Rust
 and TypeScript token counts or treating the 105% retry trigger as an allowance.
 Fault/timing angle: A fidelity fix preserves more text by raising a budget,
@@ -366,7 +376,7 @@ checks are verified in source; compliance with R9 remains a claim under test.
 Existing check: `crates/daemon/src/decay_render.rs:1020-1037,1599-1770`,
 `crates/daemon/src/transform.rs:22965-22984,21111-21216`, and
 `crates/daemon/tests/transform_canonical_memory.rs:48-217,243-449`, plus
-`packages/opencode-plugin/src/hooks/context/invocation-budget.test.ts:7-55`;
+`packages/opencode-plugin/src/hooks/context/invocation-budget.test.ts:7-116`;
 status unaudited. No joined check for all R9 serving-work restrictions was found.
 Impact: A fidelity result can conceal extra production work, weakened admission,
 lost cache reuse, or a hard-budget regression. Evaluation owns cost accounting.
