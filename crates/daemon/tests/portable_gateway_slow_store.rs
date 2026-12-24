@@ -3,16 +3,16 @@
 //! The fault is a delay: `strace` holds the calling thread stopped at the entry of each traced call on one path, as
 //! a volume that answers slowly holds a thread inside the call.
 //!
-//! The two ignored tests attach `strace` to a running daemon, which needs leave to trace a process of the same user
-//! that is no child of the tracer (`kernel.yama.ptrace_scope` 0, or the capability); the CI does not set that up.
-//! They take about 105 s and 65 s, and the first of them runs by
+//! The ignored tests require `strace` to have permission to attach to a running daemon owned by the same user
+//! (`kernel.yama.ptrace_scope=0` or `CAP_SYS_PTRACE` for `strace`). CI excludes these tests.
+//! To run another ignored test, replace the held sync test's name in the command below.
 //!
 //! ```text
 //! cargo test --locked -p daemon --test portable_gateway_slow_store -- --ignored --exact \
 //!     a_daemon_started_behind_a_stop_reads_its_store_once_a_held_sync_has_returned --nocapture
 //! ```
 //!
-//! The third runs the command as a child of `strace`, which needs `strace` on the `PATH` alone.
+//! The malformed envelope test requires `strace` on `PATH`; `strace` traces its own child process.
 //!
 //! Like the lifecycle tests that start the binary, this file compiles for Linux on x86-64 with glibc alone.
 
@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 use daemon::kernel_routes::health::SAMPLE_INTERVAL;
 use serde_json::{Value, json};
 use support::gateway_process::{GatewayProcess, bind, find, gateway_command, put};
-use support::held_calls::{Held, Scene, kill, runs_the_binary};
+use support::held_calls::{Held, Scene, records_a_call};
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 const WORKSPACE: &str = "ws-slow-store";
@@ -64,7 +64,7 @@ impl Scene {
                 let found = last["results"]
                     .as_array()
                     .is_some_and(|found| !found.is_empty());
-                if last["sources"][0]["outcome"] == "complete" && found {
+                if last["sources"][0]["outcome"] == "complete" && found && began.elapsed() < wait {
                     return None;
                 }
             }
@@ -74,7 +74,8 @@ impl Scene {
         let log = std::fs::read_to_string(log).unwrap_or_default();
         let lines: Vec<&str> = log.lines().collect();
         Some(format!(
-            "a gateway answers {last}; status reads {}; the log's tail: {}",
+            "after {:?} a gateway answers {last}; status reads {}; the log's tail: {}",
+            began.elapsed(),
             words(&self.lifecycle(&["status"])),
             lines[lines.len().saturating_sub(12)..].join(" | ")
         ))
@@ -84,15 +85,6 @@ impl Scene {
 /// A command's state and reason, as its record writes them.
 fn words(record: &Value) -> String {
     format!("{}/{}", record["state"], record["reason"])
-}
-
-/// Whether the process `pid` of this crate's binary ends within `wait`.
-fn ends_within(pid: u32, wait: Duration) -> bool {
-    let began = Instant::now();
-    while runs_the_binary(pid) && began.elapsed() < wait {
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    !runs_the_binary(pid)
 }
 
 /// How long the held pass keeps the sync held behind the `start`: past the 60 s that a starting daemon waits for a
@@ -126,23 +118,24 @@ fn a_daemon_started_behind_a_stop_reads_its_store_once_a_held_sync_has_returned(
         let scene = Scene::new();
         assert_eq!(scene.start()["state"], "running", "the daemon starts");
         assert!(scene.seed("first"), "the first memory is written");
-        let first = scene.daemon_pid().expect("the first daemon's process id");
+        let first = scene.daemon().expect("the first daemon runs");
         let log = scene
             .data_root()
             .join("eidnara/context/kernel/kernel.sqlite-wal");
-        let held = Held::attach(first, "fsync,fdatasync", &log, delay);
+        let held = Held::attach(&first, "fsync,fdatasync", &log, delay);
         let mut broken = Vec::new();
         std::thread::scope(|scope| {
             // The commit that stands inside the sync. Its seeding run ends with its daemon, whatever it then says.
             scope.spawn(|| scene.seed("second"));
-            std::thread::sleep(Duration::from_secs(2));
+            held.reached(Duration::from_secs(30));
             let stopped = scene.lifecycle(&["stop"]);
             eprintln!("{run}: stop -> {}", words(&stopped));
-            if stopped["state"] == "stopped" && !ends_within(first, Duration::from_secs(2)) {
+            if stopped["state"] == "stopped" && !first.ends_within(Duration::from_secs(2)) {
                 broken.push(format!(
-                    "stop answered `stopped` ({}), and 2 s later its daemon, process {first}, still runs; \
+                    "stop answered `stopped` ({}), and 2 s later its daemon, process {}, still runs; \
                      status reads {}",
                     stopped["reason"],
+                    first.pid,
                     scene.lifecycle(&["status"])["reason"]
                 ));
             }
@@ -183,11 +176,12 @@ fn a_daemon_started_behind_a_stop_reads_its_store_once_a_held_sync_has_returned(
             }
             // The store's disk answers again, and the first daemon ends.
             drop(held);
-            if !ends_within(first, Duration::from_secs(30)) {
+            if !first.ends_within(Duration::from_secs(30)) {
                 broken.push(format!(
-                    "the first daemon, process {first}, still runs 30 s behind the last held sync"
+                    "the first daemon, process {}, still runs 30 s behind the last held sync",
+                    first.pid
                 ));
-                kill(first);
+                first.kill();
             }
             if delay.is_some() {
                 let status = scene.lifecycle(&["status"]);
@@ -204,7 +198,7 @@ fn a_daemon_started_behind_a_stop_reads_its_store_once_a_held_sync_has_returned(
             }
             if let Some(said) = scene.unserved(Duration::from_secs(15)) {
                 broken.push(format!(
-                    "no Find is served in the 15 s behind the first daemon's end: {said}"
+                    "no Find is served in the 15 s behind the last start's answer: {said}"
                 ));
             }
         });
@@ -228,7 +222,7 @@ fn a_start_given_a_malformed_envelope_answers_while_the_lifecycle_directory_does
     let mode = std::fs::Permissions::from_mode(0o700);
     std::fs::set_permissions(&directory, mode).expect("its mode");
     let trace = scene.scratch.path().join("trace");
-    let start = |input: &[u8], injected: &[&str]| {
+    let run = |command: &str, input: &[u8], injected: &[&str]| {
         let began = Instant::now();
         let mut child = Command::new("strace")
             .args(["-f", "-qq", "-e", &format!("trace={LOOKS}"), "-P"])
@@ -236,7 +230,7 @@ fn a_start_given_a_malformed_envelope_answers_while_the_lifecycle_directory_does
             .args(injected)
             .arg("-o")
             .arg(&trace)
-            .args([BIN, "start"])
+            .args([BIN, command])
             .env_clear()
             .env("PATH", std::env::var_os("PATH").expect("a PATH"))
             .env("XDG_DATA_HOME", scene.data_root())
@@ -250,27 +244,33 @@ fn a_start_given_a_malformed_envelope_answers_while_the_lifecycle_directory_does
         let output = child.wait_with_output().expect("the command exits");
         let took = began.elapsed();
         let record: Value = serde_json::from_slice(&output.stdout).expect("the command's record");
-        (record, took)
+        let looks = std::fs::read_to_string(&trace).expect("the trace");
+        (record, took, looks)
     };
 
-    let (unheld, _) = start(b"", &[]);
-    let looks = std::fs::read_to_string(&trace).expect("the trace");
+    let (unheld, _, looks) = run("start", b"", &[]);
     assert!(
-        looks.contains("stat"),
+        records_a_call(&looks, LOOKS),
         "a start that checks the namespace was not seen to look at it: {unheld}"
     );
 
     let hold = format!("inject={LOOKS}:delay_enter=8000000");
-    let (refused, took) = start(b"{", &["-e", &hold]);
-    assert_eq!(
-        json!([refused["state"], refused["reason"]]),
-        json!(["stopped", "internal_error"]),
-        "{refused}"
-    );
-    assert!(
-        took < Duration::from_secs(6),
-        "start took {took:?} to refuse a malformed envelope"
-    );
+    for command in ["start", "restart"] {
+        let (refused, took, looks) = run(command, b"{", &["-e", &hold]);
+        assert_eq!(
+            json!([refused["state"], refused["reason"]]),
+            json!(["stopped", "internal_error"]),
+            "{refused}"
+        );
+        assert!(
+            took < Duration::from_secs(6),
+            "{command} took {took:?} to refuse a malformed envelope"
+        );
+        assert!(
+            !records_a_call(&looks, LOOKS),
+            "{command} looked at the lifecycle directory: {looks}"
+        );
+    }
 }
 
 /// A `stop` does not answer `stopped` while a read of the kernel facts sampler is held: each lookup in the kernel
@@ -284,15 +284,15 @@ fn a_start_given_a_malformed_envelope_answers_while_the_lifecycle_directory_does
 fn a_stop_does_not_answer_stopped_while_a_read_of_the_facts_sampler_is_held() {
     let scene = Scene::new();
     assert_eq!(scene.start()["state"], "running", "the daemon starts");
-    let pid = scene.daemon_pid().expect("the daemon's process id");
+    let daemon = scene.daemon().expect("the daemon runs");
     // The kernel store is open: a task joins its open, so a held open would keep `stopped` away by another road.
     assert!(scene.seed("first"), "a memory is written");
     let kernel = scene.data_root().join("eidnara/context/kernel");
     let delay = Some(Duration::from_secs(240));
-    let held = Held::attach(pid, "newfstatat", &kernel, delay);
-    std::thread::sleep(SAMPLE_INTERVAL + Duration::from_secs(2));
+    let held = Held::attach(&daemon, "newfstatat", &kernel, delay);
+    held.reached(2 * SAMPLE_INTERVAL);
     let stopped = words(&scene.lifecycle(&["stop"]));
-    let ended = ends_within(pid, Duration::from_secs(2));
+    let ended = daemon.ends_within(Duration::from_secs(2));
     eprintln!("stop -> {stopped}; its daemon has ended: {ended}");
     drop(held);
     assert_eq!(
@@ -301,7 +301,7 @@ fn a_stop_does_not_answer_stopped_while_a_read_of_the_facts_sampler_is_held() {
         "stop's answer, and whether its daemon had ended 2 s later"
     );
     assert!(
-        ends_within(pid, Duration::from_secs(30)),
+        daemon.ends_within(Duration::from_secs(30)),
         "the daemon still runs 30 s behind the held read"
     );
     assert_eq!(scene.lifecycle(&["status"])["state"], "stopped");

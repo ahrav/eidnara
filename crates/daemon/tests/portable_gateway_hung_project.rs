@@ -58,7 +58,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use support::held_calls::{Held, Scene, runs_the_binary};
+use support::held_calls::{Daemon, Held, Scene};
 
 /// The workspace mapped to the project whose file system stops answering.
 const MAPPED: &str = "ws-h63-mapped";
@@ -293,13 +293,13 @@ fn named(delay: Option<Duration>, held: &str) -> String {
 #[ignore = "needs strace and leave to attach to the daemon; the head comment gives the command"]
 fn another_workspace_is_served_while_the_lookups_of_one_projects_root_do_not_return() {
     let scene = Scene::started();
-    let pid = scene.daemon_pid().expect("the daemon's process id");
+    let daemon = scene.daemon().expect("the daemon runs");
     let project = scene.project();
     for delay in [None, Some(Duration::from_secs(60))] {
         let run = named(delay, "readlink of the mapped project's root");
         let mut mapped = Gateway::bound(&scene, MAPPED, Some(&project));
         let mut other = Gateway::bound(&scene, OTHER, None);
-        let held = Held::attach(pid, "readlink", &project, delay);
+        let held = Held::attach(&daemon, "readlink", &project, delay);
         let mut broken = Vec::new();
         for number in 1..=4 {
             let (outcome, results, took) = mapped.find(500);
@@ -338,10 +338,10 @@ const WATCH: Duration = Duration::from_secs(34);
 
 /// Asks `other` for a Find every two seconds until [`WATCH`] has passed since `since`, then reads `status`: what
 /// broke `behind` the event, a Find that is not `complete` with the workspace's 2 results, which ends the watch,
-/// and a daemon that no longer reads `running` or whose process `pid` has ended.
+/// and either a daemon status transition out of `running` or the daemon process's exit.
 fn watched(
     scene: &Scene,
-    pid: u32,
+    daemon: &Daemon,
     other: &mut Gateway,
     since: Instant,
     behind: &str,
@@ -360,17 +360,13 @@ fn watched(
         std::thread::sleep(Duration::from_secs(2));
     }
     let status = scene.lifecycle(&["status"]);
-    if status["state"] != "running" || !runs_the_binary(pid) {
+    if status["state"] != "running" || !daemon.runs() {
         broken.push(format!(
             "{:?} behind {behind}, status reads {}/{}, and the daemon's process {}",
             since.elapsed(),
             status["state"].as_str().unwrap_or("no state"),
             status["reason"].as_str().unwrap_or("no reason"),
-            if runs_the_binary(pid) {
-                "runs"
-            } else {
-                "has ended"
-            }
+            if daemon.runs() { "runs" } else { "has ended" }
         ));
     }
     broken
@@ -388,13 +384,13 @@ fn watched(
 fn an_unrelated_bind_is_answered_and_the_daemon_serves_on_while_one_routes_open_waits_on_its_projects_config()
  {
     let scene = Scene::started();
-    let pid = scene.daemon_pid().expect("the daemon's process id");
+    let daemon = scene.daemon().expect("the daemon runs");
     let project = scene.project();
     let config = project.join(".eidnara/eidnara.jsonc");
     for delay in [None, Some(Duration::from_secs(45))] {
         let run = named(delay, "statx of the mapped project's config file");
         let mut other = Gateway::bound(&scene, OTHER, None);
-        let held = Held::attach(pid, "statx", &config, delay);
+        let held = Held::attach(&daemon, "statx", &config, delay);
         let mut broken = Vec::new();
         let mut mapped = Gateway::start(&scene);
         mapped.send_bind(MAPPED, Some(&project));
@@ -413,7 +409,7 @@ fn an_unrelated_bind_is_answered_and_the_daemon_serves_on_while_one_routes_open_
             broken.push(format!("the Bind of the mapped workspace: {said}"));
         }
         let route = "the open of the mapped workspace's route";
-        broken.extend(watched(&scene, pid, &mut other, opened, route));
+        broken.extend(watched(&scene, &daemon, &mut other, opened, route));
         drop(held);
         assert!(broken.is_empty(), "{run}: {broken:#?}");
     }
@@ -429,7 +425,7 @@ fn an_unrelated_bind_is_answered_and_the_daemon_serves_on_while_one_routes_open_
 #[ignore = "needs strace and leave to attach to the daemon; the head comment gives the command"]
 fn the_daemon_serves_on_behind_the_end_of_the_gateway_whose_project_does_not_answer() {
     let scene = Scene::started();
-    let pid = scene.daemon_pid().expect("the daemon's process id");
+    let daemon = scene.daemon().expect("the daemon runs");
     let project = scene.project();
     for delay in [None, Some(Duration::from_secs(45))] {
         let run = named(delay, "readlink of the mapped project's root");
@@ -437,7 +433,7 @@ fn the_daemon_serves_on_behind_the_end_of_the_gateway_whose_project_does_not_ans
         let mut other = Gateway::bound(&scene, OTHER, None);
         // The closes of the gateways that the run before left are behind the daemon before a call is held.
         std::thread::sleep(Duration::from_millis(500));
-        let held = Held::attach(pid, "readlink", &project, delay);
+        let held = Held::attach(&daemon, "readlink", &project, delay);
         let mut broken = Vec::new();
         let code = mapped.end();
         let ended = Instant::now();
@@ -447,7 +443,7 @@ fn the_daemon_serves_on_behind_the_end_of_the_gateway_whose_project_does_not_ans
             ));
         }
         let end = "the end of the mapped workspace's gateway";
-        broken.extend(watched(&scene, pid, &mut other, ended, end));
+        broken.extend(watched(&scene, &daemon, &mut other, ended, end));
         drop(held);
         assert!(broken.is_empty(), "{run}: {broken:#?}");
     }
@@ -466,7 +462,7 @@ fn the_daemon_serves_on_behind_the_end_of_the_gateway_whose_project_does_not_ans
 fn another_workspace_is_served_behind_a_routes_close_while_an_idle_routes_project_does_not_answer()
 {
     let scene = Scene::started();
-    let pid = scene.daemon_pid().expect("the daemon's process id");
+    let daemon = scene.daemon().expect("the daemon runs");
     let project = scene.project();
     for delay in [None, Some(Duration::from_secs(60))] {
         let run = named(delay, "readlink of the idle, mapped project's root");
@@ -475,7 +471,7 @@ fn another_workspace_is_served_behind_a_routes_close_while_an_idle_routes_projec
         let leaving = Gateway::bound(&scene, THIRD, None);
         // The closes of the gateways that the run before left are behind the daemon before a call is held.
         std::thread::sleep(Duration::from_millis(500));
-        let held = Held::attach(pid, "readlink", &project, delay);
+        let held = Held::attach(&daemon, "readlink", &project, delay);
         let mut broken = Vec::new();
         let (outcome, results, took) = other.find(1000);
         if (outcome.as_str(), results) != ("complete", 2) {

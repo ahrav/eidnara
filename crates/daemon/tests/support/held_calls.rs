@@ -2,18 +2,18 @@
 //! stopped answering holds them.
 
 use std::io::{BufRead as _, BufReader};
+use std::os::fd::OwnedFd;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use rustix::event::{PollFd, PollFlags, poll};
+use rustix::process::{Pid, PidfdFlags, Signal, pidfd_open, pidfd_send_signal};
 use serde_json::Value;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
-
-/// The longest a data root may be for the setup socket under it to have an address.
-const DATA_ROOT_BYTES: usize = 84;
 
 /// A data root, a development payload and the commands of this crate's binary over them; no daemon runs at first.
 pub struct Scene {
@@ -31,12 +31,8 @@ impl Scene {
         std::fs::write(payload.join("notices.txt"), b"dev notices").expect("the payload's notices");
         std::fs::create_dir(scratch.path().join("data")).expect("the data root");
         let scene = Self { scratch };
-        let root = scene.data_root();
-        assert!(
-            root.as_os_str().len() <= DATA_ROOT_BYTES,
-            "the data root {} is longer than {DATA_ROOT_BYTES} bytes; set TMPDIR to a shorter directory",
-            root.display()
-        );
+        host_runtime::data_dir_path(Some(&scene.data_root()))
+            .unwrap_or_else(|error| panic!("{error}; set TMPDIR to a shorter directory"));
         scene
     }
 
@@ -66,39 +62,55 @@ impl Scene {
         self.lifecycle(&["start", "--payload-dir", payload.to_str().expect("UTF-8")])
     }
 
-    pub fn daemon_pid(&self) -> Option<u32> {
-        let path = self.data_root().join("eidnara/run/host-lifecycle.json");
-        let record: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
-        u32::try_from(record["pid"].as_u64()?).ok()
+    /// Opening the pidfd before reading `/proc/{pid}/fd/2` and checking liveness afterward ensures the stderr path
+    /// belongs to the process identified by the returned pidfd.
+    pub fn daemon(&self) -> Option<Daemon> {
+        let root = self.data_root();
+        let record = std::fs::read(root.join("eidnara/run/host-lifecycle.json")).ok()?;
+        let record: Value = serde_json::from_slice(&record).ok()?;
+        let pid = i32::try_from(record["pid"].as_u64()?).ok()?;
+        let process = pidfd_open(Pid::from_raw(pid)?, PidfdFlags::empty()).ok()?;
+        let output = std::fs::read_link(format!("/proc/{pid}/fd/2")).ok()?;
+        let daemon = Daemon { pid, process };
+        let ours = output == root.join(".eidnara-coordination/eidnara.log") && daemon.runs();
+        ours.then_some(daemon)
     }
 }
 
 impl Drop for Scene {
-    /// Leaves no daemon behind, also behind a failed assertion: `stop` where the daemon answers, and a kill of the
-    /// process the lifecycle record named where it still runs this crate's binary.
     fn drop(&mut self) {
-        let pid = self.daemon_pid();
+        let daemon = self.daemon();
         let _ = self.lifecycle(&["stop"]);
-        if let Some(pid) = pid {
-            kill(pid);
+        if let Some(daemon) = daemon {
+            daemon.kill();
         }
     }
 }
 
-/// Kills `pid` where that process runs this crate's binary.
-pub fn kill(pid: u32) {
-    if runs_the_binary(pid) {
-        let _ = Command::new("kill")
-            .args(["-KILL", &pid.to_string()])
-            .status();
+pub struct Daemon {
+    pub pid: i32,
+    process: OwnedFd,
+}
+
+impl Daemon {
+    pub fn ends_within(&self, wait: Duration) -> bool {
+        let wait = wait.try_into().expect("a wait that poll takes");
+        let mut end = [PollFd::new(&self.process, PollFlags::IN)];
+        rustix::io::retry_on_intr(|| poll(&mut end, Some(&wait))).expect("poll") > 0
+    }
+
+    pub fn runs(&self) -> bool {
+        !self.ends_within(Duration::ZERO)
+    }
+
+    pub fn kill(&self) {
+        let _ = pidfd_send_signal(&self.process, Signal::KILL);
     }
 }
 
-/// Whether `pid` is a process of this crate's binary, so that a signal reaches no process that took the id of one
-/// that ended.
-pub fn runs_the_binary(pid: u32) -> bool {
-    let ours = std::fs::canonicalize(BIN).ok();
-    ours.is_some() && std::fs::read_link(format!("/proc/{pid}/exe")).ok() == ours
+pub fn records_a_call(trace: &str, calls: &str) -> bool {
+    let mut calls = calls.split(',');
+    calls.any(|call| trace.contains(&format!("{call}(")))
 }
 
 /// `strace` attached to every thread of the daemon. Where it has a delay, it holds each call of `calls` that names
@@ -106,13 +118,19 @@ pub fn runs_the_binary(pid: u32) -> bool {
 /// and holds none. Dropping it detaches it, which lets a held call go on.
 pub struct Held {
     strace: Child,
+    calls: String,
+    trace: tempfile::NamedTempFile,
 }
 
 impl Held {
-    pub fn attach(pid: u32, calls: &str, path: &Path, delay: Option<Duration>) -> Self {
+    pub fn attach(daemon: &Daemon, calls: &str, path: &Path, delay: Option<Duration>) -> Self {
+        let pid = daemon.pid;
+        let trace = tempfile::NamedTempFile::new().expect("a file for the trace");
         let mut command = Command::new("strace");
         command
-            .args(["-f", "-o", "/dev/null", "-p", &pid.to_string(), "-e"])
+            .args(["-f", "-p", &pid.to_string(), "-o"])
+            .arg(trace.path())
+            .arg("-e")
             .arg(format!("trace={calls}"))
             .arg("-P")
             .arg(path);
@@ -134,18 +152,42 @@ impl Held {
                 let _ = lines.send(line);
             }
         });
-        let held = Self { strace };
+        let held = Self {
+            strace,
+            calls: calls.to_owned(),
+            trace,
+        };
         let mut notes = Vec::new();
         loop {
             match heard.recv_timeout(Duration::from_secs(10)) {
                 // strace says so once it holds every thread of the process.
-                Ok(line) if line.contains("attached") => return held,
+                Ok(line) if line.contains("attached") => {
+                    assert!(daemon.runs(), "the daemon {pid} ended ahead of the trace");
+                    return held;
+                }
                 Ok(line) => notes.push(line),
                 Err(_) => panic!(
                     "strace did not attach to the daemon {pid}; this probe needs leave to trace a process of \
                      the same user that is no child of the tracer (kernel.yama.ptrace_scope 0): {notes:?}"
                 ),
             }
+        }
+    }
+
+    /// `reached` confirms that a matching syscall entered the trace; the entry remains visible after the syscall returns.
+    pub fn reached(&self, within: Duration) {
+        let began = Instant::now();
+        loop {
+            let trace = std::fs::read_to_string(self.trace.path()).expect("the trace");
+            if records_a_call(&trace, &self.calls) {
+                return;
+            }
+            assert!(
+                began.elapsed() < within,
+                "the daemon made no {} on the traced path within {within:?}, so this probe holds nothing: {trace}",
+                self.calls
+            );
+            std::thread::sleep(Duration::from_millis(20));
         }
     }
 }
