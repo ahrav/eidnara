@@ -533,8 +533,9 @@ fn reply<T>(outcome: Outcome<T>) -> Reply<T> {
 /// Whether `line` binds the Bind `request_id` to a version `offer` does not list, read from the members that
 /// keep their meaning in every version ahead of the rest of the line, under the decoder's framing and its rule on
 /// a member that appears twice: a line under `request_id` that holds no `refusal` and a whole number `version`
-/// outside `offer`. A line that holds `refusal` is a refusal whatever version stands beside it, and every other
-/// line is left to the typed decode.
+/// outside `offer`. The number is read from its digits, so one of any count of them is a version: a number past
+/// the width of an offered version is outside the offer. A line that holds `refusal` is a refusal whatever version
+/// stands beside it, and every other line is left to the typed decode.
 fn unoffered(line: &[u8], request_id: &str, offer: &[u32]) -> bool {
     let Some(mut line) = text(line).map(Reader::new) else {
         return false;
@@ -544,7 +545,7 @@ fn unoffered(line: &[u8], request_id: &str, offer: &[u32]) -> bool {
     let read = line.object(&["request_id", "version", "refusal"], |line, member| {
         match member {
             0 => id = line.string()?,
-            1 => version = line.raw()?.parse::<u64>().ok(),
+            1 => version = Some(line.raw()?),
             _ => return None,
         }
         Some(())
@@ -554,8 +555,14 @@ fn unoffered(line: &[u8], request_id: &str, offer: &[u32]) -> bool {
     read.is_some()
         && line.ended()
         && id.is_some_and(|id| id.word(&mut spelled) == request_id)
-        && version
-            .is_some_and(|version| !offer.iter().any(|&offered| u64::from(offered) == version))
+        && version.is_some_and(|version| {
+            // A JSON number written with its digits alone is a whole number; it names an offered version only
+            // where it fits one.
+            version.bytes().all(|digit| digit.is_ascii_digit())
+                && !version
+                    .parse::<u32>()
+                    .is_ok_and(|version| offer.contains(&version))
+        })
 }
 
 /// The line of a request within its ranges and the line bound, with its newline; `None` for a request the
@@ -1497,6 +1504,10 @@ mod tests {
             // that width leaves this line to the typed decode, which drops it, and the Bind waits out its time.
             r#"{"request_id":"c7","version":18446744073709551615}"#,
             r#"{"request_id":"c7","version":4294967297}"#,
+            // And above 64 bits: the document gives an answer's `version` no width, so a whole number of any
+            // count of digits is a version the Bind did not offer.
+            r#"{"request_id":"c7","version":18446744073709551616}"#,
+            r#"{"request_id":"c7","version":100000000000000000000000000000}"#,
         ] {
             assert!(unoffered(line), "{line}");
         }
@@ -1516,7 +1527,7 @@ mod tests {
             r#"{"request_id":"c7","version":2.0}"#,
             r#"{"request_id":"c7","version":-0}"#,
             r#"{"request_id":"c7","version":"2"}"#,
-            r#"{"request_id":"c7","version":18446744073709551616}"#,
+            r#"{"request_id":"c7","version":1e30}"#,
             r#"{"request_id":"c7","later\ud800":1,"version":2}"#,
         ] {
             assert!(!unoffered(line), "{line}");
