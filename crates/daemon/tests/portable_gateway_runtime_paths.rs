@@ -273,7 +273,8 @@ impl Steps {
 /// One gateway's session on `workspace`: Bind, a Find of [`WORD`], a Read of the memory seeded under `head`, and
 /// the end, with the record settled behind it. The Read names the seeded memory by the head its seed printed, so
 /// it is sent whatever the Find answered under the tracer. An answer that refuses a line fails the test: such a
-/// line reached no route.
+/// line reached no route. Returns each of the two that did not answer the seeded memory: under the tracer it can have
+/// met its deadline ahead of its work, so the record may lack calls of it.
 fn session(
     scene: &Scene,
     record: &Record,
@@ -281,7 +282,7 @@ fn session(
     workspace: &str,
     directory: Option<&Path>,
     head: &Value,
-) {
+) -> Vec<String> {
     let mut gateway = Gateway::start(scene);
     steps.begin(format!("Bind ({workspace})"));
     let deadline = Instant::now() + WAIT;
@@ -326,12 +327,24 @@ fn session(
     gateway.end();
     // The daemon learns of the ended route and runs its route-gone callback behind the gateway's exit.
     record.settled();
+    let mut short = Vec::new();
+    let found_it = (found["results"].as_array().into_iter().flatten())
+        .any(|result| result["key"] == head["object_id"]);
+    if !found_it {
+        short.push(format!("the Find of {workspace} answered {found}"));
+    }
+    let content = read["content"].to_string();
+    if !content.contains(WORD) || read["revision"] != head["revision"] {
+        short.push(format!("the Read of {workspace} answered {read}"));
+    }
+    short
 }
 
 /// `strace` attached to every thread of the daemon, writing each path-taking call and each `sendmsg` with its
 /// stack to a file. Dropping it detaches it.
 struct Record {
-    strace: Child,
+    /// `None` once it has been detached and reaped, so that no signal goes to its id again.
+    strace: Option<Child>,
     file: PathBuf,
 }
 
@@ -355,7 +368,10 @@ impl Record {
                 let _ = lines.send(line);
             }
         });
-        let record = Self { strace, file };
+        let record = Self {
+            strace: Some(strace),
+            file,
+        };
         let mut notes = Vec::new();
         loop {
             match heard.recv_timeout(Duration::from_secs(10)) {
@@ -390,18 +406,19 @@ impl Record {
         }
     }
 
-    /// Ends `strace` with the signal it detaches on; `false` where it had to be killed.
+    /// Ends `strace` with the signal it detaches on, where it still runs; `false` where it had to be killed.
     fn detach(&mut self) -> bool {
-        let _ = Command::new("kill")
-            .arg(self.strace.id().to_string())
-            .status();
+        let Some(mut strace) = self.strace.take() else {
+            return true;
+        };
+        let _ = Command::new("kill").arg(strace.id().to_string()).status();
         let deadline = Instant::now() + Duration::from_secs(30);
-        while Instant::now() < deadline && matches!(self.strace.try_wait(), Ok(None)) {
+        while Instant::now() < deadline && matches!(strace.try_wait(), Ok(None)) {
             std::thread::sleep(Duration::from_millis(10));
         }
-        let ended = matches!(self.strace.try_wait(), Ok(Some(_)));
-        let _ = self.strace.kill();
-        let _ = self.strace.wait();
+        let ended = matches!(strace.try_wait(), Ok(Some(_)));
+        let _ = strace.kill();
+        let _ = strace.wait();
         ended
     }
 
@@ -433,7 +450,7 @@ struct Call {
 
 /// The calls of a record of `strace -f -k -y -ttt`, each with the stack `strace` wrote behind it. A call that
 /// another thread's line splits in two is joined by its thread, and its stack is the one behind its second half.
-/// A line that is no call, as a signal's or an exit's, is passed over.
+/// A call the record never resumes has no stack. A line that is no call, as a signal's or an exit's, is passed over.
 fn calls(record: &str) -> Vec<Call> {
     let mut calls: Vec<Call> = Vec::new();
     let mut begun: BTreeMap<&str, Call> = BTreeMap::new();
@@ -479,7 +496,7 @@ fn calls(record: &str) -> Vec<Call> {
         let (name, frames) = (name.to_owned(), Vec::new());
         if let Some(text) = text.strip_suffix("<unfinished ...>") {
             let text = text.to_owned();
-            begun.insert(
+            calls.extend(begun.insert(
                 thread,
                 Call {
                     at,
@@ -487,7 +504,7 @@ fn calls(record: &str) -> Vec<Call> {
                     text,
                     frames,
                 },
-            );
+            ));
         } else {
             let text = text.to_owned();
             stack_of = Some(calls.len());
@@ -499,12 +516,20 @@ fn calls(record: &str) -> Vec<Call> {
             });
         }
     }
+    calls.extend(begun.into_values());
     calls
 }
 
+/// The frame that stands for the rest of a stack `strace` could not write.
+const CUT: &str = "the stack is cut here";
+
 /// The symbol of one frame as `strace -k` writes it, `module(symbol+0xoffset) [0xaddress]`: the text between the
-/// module's parenthesis and the offset, or the whole frame where it has another form.
+/// module's parenthesis and the offset, or the whole frame where it has another form. A line that names no module is
+/// the unwinder's word that it stopped, and gives [`CUT`].
 fn symbol(frame: &str) -> &str {
+    if !frame.contains('(') {
+        return CUT;
+    }
     let named = frame
         .split_once('(')
         .and_then(|(_, rest)| rest.rsplit_once("+0x"));
@@ -599,8 +624,8 @@ fn site(frames: &[String]) -> (String, String) {
 
 /// The reader on a record written by hand in `strace`'s form: a worker's call that another thread's call splits,
 /// a blocking-pool thread's call on a relative path, a signal's line, a call inside a task's `block_in_place`, a
-/// call of a task on the thread that took a worker over, and a path that holds an escaped quote. The expected
-/// values are read off the text below, not from a run.
+/// call of a task on the thread that took a worker over, a path that holds an escaped quote on a stack that is cut,
+/// and a call that never returns. The expected values are read off the text below, not from a run.
 #[test]
 fn a_record_is_read_by_its_calls_their_paths_and_their_threads() {
     let record = "\
@@ -625,13 +650,20 @@ fn a_record_is_read_by_its_calls_their_paths_and_their_threads() {
  > /b/eidnara-host(tokio::runtime::scheduler::multi_thread::worker::block_in_place::<u8>::{closure#0}::{closure#0}+0x9) [0xd]
 6  11.1 renameat(AT_FDCWD</>, \"/x/a\\\"b\", AT_FDCWD</>, \"/p/y\") = 0
  > /b/eidnara-host(daemon::rename+0x1) [0xe]
+ > too many stack frames [0xf]
+5  11.2 openat(AT_FDCWD</>, \"/p/held\", O_RDONLY <unfinished ...>
 ";
     let calls = calls(record);
     let names: Vec<&str> = calls.iter().map(|call| call.name.as_str()).collect();
     assert_eq!(
         names,
-        ["openat", "statx", "readlink", "readlink", "renameat"]
+        [
+            "openat", "statx", "readlink", "readlink", "renameat", "openat"
+        ]
     );
+    assert_eq!(calls[4].frames, ["daemon::rename", CUT]);
+    assert_eq!(paths(&calls[5].text), ["/p/held", "/"]);
+    assert!(calls[5].frames.is_empty());
     assert_eq!(
         paths(&calls[0].text),
         ["/d/run/host.json", "/d/run", "/d/run/host.json"]
@@ -642,7 +674,7 @@ fn a_record_is_read_by_its_calls_their_paths_and_their_threads() {
     let threads: Vec<bool> = (calls.iter())
         .map(|call| on_runtime_thread(&call.frames))
         .collect();
-    assert_eq!(threads, [false, true, false, true, false]);
+    assert_eq!(threads, [false, true, false, true, false, false]);
     let (innermost, entry) = site(&calls[1].frames);
     assert_eq!(innermost, "<daemon::config::SourceIdentity>::lstat");
     assert_eq!(
@@ -681,8 +713,10 @@ fn no_runtime_thread_names_a_path_in_a_tree_a_user_chooses() {
     let (project, config_home) = (scene.real("project"), scene.real("home").join(".config"));
     let record = Record::attach(pid, scene.scratch.path().join("calls.strace"));
     let mut steps = Steps(Vec::new());
-    session(&scene, &record, &mut steps, MAPPED, Some(&project), &mapped);
-    session(&scene, &record, &mut steps, UNMAPPED, None, &unmapped);
+    let mut short = session(&scene, &record, &mut steps, MAPPED, Some(&project), &mapped);
+    short.extend(session(
+        &scene, &record, &mut steps, UNMAPPED, None, &unmapped,
+    ));
     let calls = calls(&record.text());
     let chosen = |call: &Call| {
         (paths(&call.text).iter()).find_map(|path| chosen_tree(path, &project, &config_home))
@@ -701,10 +735,8 @@ fn no_runtime_thread_names_a_path_in_a_tree_a_user_chooses() {
     );
     // Each call in a chosen tree has its whole stack: strace cuts a stack at its frame limit, and writes none for
     // a call it detached from.
-    let whole = |call: &&Call| {
-        let cut = |frame: &String| frame.contains("too many stack frames");
-        !call.frames.is_empty() && !call.frames.iter().any(cut)
-    };
+    let whole =
+        |call: &&Call| !call.frames.is_empty() && !call.frames.iter().any(|frame| frame == CUT);
     let unread: Vec<&str> = (calls.iter())
         .filter(|call| chosen(call).is_some() && !whole(call))
         .map(|call| call.name.as_str())
@@ -750,5 +782,9 @@ fn no_runtime_thread_names_a_path_in_a_tree_a_user_chooses() {
         found.is_empty(),
         "{} sites of the daemon name a path in a tree a user chooses on a runtime thread: {found:#?}",
         found.len()
+    );
+    assert!(
+        short.is_empty(),
+        "no site is found, and the guard says nothing of what these did not run: {short:#?}"
     );
 }
