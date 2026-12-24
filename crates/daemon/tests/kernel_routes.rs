@@ -49,9 +49,12 @@ struct Daemon {
 
 impl Daemon {
     async fn start() -> Self {
+        Self::start_with(Handler::new()).await
+    }
+
+    async fn start_with(handler: Handler) -> Self {
         let data = tempfile::tempdir().unwrap();
         let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
-        let handler = Handler::new();
         // Disable kernel sampling so assertions observe the controlled timestamp.
         handler.disable_kernel_sampler_for_test();
         PrimaryComponent::initialize(&handler, init(&descriptor))
@@ -9943,6 +9946,204 @@ async fn a_latched_artifact_store_samples_the_recorded_latched_block() {
             "kernel_ingestion_fail_closed",
         );
     }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Hold {
+    Nothing,
+    ProjectTier,
+    UserTier,
+}
+
+impl Hold {
+    /// A table whose `enabled` the user's tier alone may set. Each case sets its own in the held project's tier, so each load of that tier reports a warning that names the case.
+    fn user_only_table(self) -> &'static str {
+        match self {
+            Self::Nothing => "source_capture",
+            Self::ProjectTier => "verifier",
+            Self::UserTier => "contradiction_candidates",
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_held_tier_read_of_one_open_holds_no_other_route() {
+    // The standing route's transform must trigger a config load for the tier-read hook to observe it, so this test sets a summarizer model in a user tier of its own.
+    const CHILD: &str = "EIDNARA_TEST_HELD_TIER_READ_USER_CONFIG";
+    if std::env::var_os(CHILD).is_none() {
+        let config_home = tempfile::tempdir().unwrap();
+        let config_dir = config_home.path().join("eidnara");
+        fs::create_dir(&config_dir).unwrap();
+        fs::write(
+            config_dir.join("eidnara.jsonc"),
+            r#"{ "history_summarizer": { "model": "model-a" } }"#,
+        )
+        .unwrap();
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--exact")
+            .arg(stringify!(
+                a_held_tier_read_of_one_open_holds_no_other_route
+            ))
+            .arg("--nocapture")
+            .env("XDG_CONFIG_HOME", config_home.path())
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success() && stdout.contains("1 passed"),
+            "{stdout}\n{stderr}"
+        );
+        for hold in [Hold::ProjectTier, Hold::UserTier] {
+            let table = hold.user_only_table();
+            let warning =
+                format!("daemon: config warning: ignoring /{table}/enabled from project tier");
+            assert!(
+                stderr.contains(&warning),
+                "{hold:?}: the held load reports its warnings: {stderr}"
+            );
+        }
+        return;
+    }
+    // The control runs last: a thread writes the warnings and nothing flushes it at the exit, so each held case's warning has a case's time to get out.
+    for hold in [Hold::ProjectTier, Hold::UserTier, Hold::Nothing] {
+        others_are_served_beside(hold).await;
+    }
+}
+
+async fn others_are_served_beside(hold: Hold) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex, mpsc};
+
+    const BOUND: Duration = Duration::from_secs(30);
+
+    let (begun, mut read_begun) = tokio::sync::mpsc::unbounded_channel();
+    let (release, held) = mpsc::channel::<()>();
+    let gate = Arc::new(Mutex::new(None));
+    let standing_loads = Arc::new(AtomicUsize::new(0));
+    let handler = Handler::new().with_tier_read_hook_for_test({
+        let gate = Arc::clone(&gate);
+        let standing_loads = Arc::clone(&standing_loads);
+        move |project_root: Option<&Path>| {
+            if project_root.is_some_and(|root| root.ends_with("project")) {
+                standing_loads.fetch_add(1, Ordering::SeqCst);
+            }
+            let named = match hold {
+                Hold::Nothing => false,
+                Hold::ProjectTier => project_root.is_some_and(|root| root.ends_with("held")),
+                Hold::UserTier => project_root.is_none(),
+            };
+            // The first named read behind the arming takes the receiver, so one read is held.
+            let held: Option<mpsc::Receiver<()>> =
+                named.then(|| gate.lock().unwrap().take()).flatten();
+            if let Some(held) = held {
+                begun.send(()).unwrap();
+                // A failed assertion drops the sender, which releases the read as well.
+                let _ = held.recv();
+            }
+        }
+    });
+    let daemon = Arc::new(Daemon::start_with(handler).await);
+    *gate.lock().unwrap() = Some(held);
+
+    let open = |name: &'static str, channel: u16| {
+        let daemon = Arc::clone(&daemon);
+        let root = daemon._data.path().join(name);
+        fs::create_dir_all(&root).unwrap();
+        let memory_off = name == "held";
+        let tier = root.join(".eidnara/eidnara.jsonc");
+        if memory_off {
+            let table = hold.user_only_table();
+            let text = json!({ "memory": { "enabled": false }, table: { "enabled": true } });
+            fs::create_dir(root.join(".eidnara")).unwrap();
+            fs::write(&tier, text.to_string()).unwrap();
+        }
+        tokio::spawn(async move {
+            let route = RouteHandle { channel, epoch: 1 };
+            let outcome = daemon
+                .handler
+                .bind(route, route_identity(&root, "pi", name))
+                .await;
+            assert!(matches!(outcome, BindOutcome::Accept), "{name}");
+            let request = read_request(&root, name, "explicit_search", None);
+            assert_state(&daemon.call(route, request).await, "available", None);
+            // A route serves under the config its open loaded, the project's own tier included: the tier is gone by now, and a load at the request would find memory on. The memory tool answers on a route of a plugin's harness alone, so the opens bind as `pi`.
+            let expected = if memory_off {
+                fs::remove_file(&tier).unwrap();
+                "memory is disabled for this project"
+            } else {
+                "memory reads are served from canonical kernel state"
+            };
+            let memory = json!({ "name": "eidnara_memory", "arguments": { "action": "get" } });
+            let answer = daemon.call(route, memory).await.to_string();
+            assert!(answer.contains(expected), "{name}: {answer}");
+        })
+    };
+
+    let held_open = open("held", 21);
+    if hold != Hold::Nothing {
+        tokio::time::timeout(BOUND, read_begun.recv())
+            .await
+            .expect("the held open reaches its tier read");
+    }
+
+    tokio::time::timeout(BOUND, open("unrelated", 22))
+        .await
+        .unwrap_or_else(|_| panic!("{hold:?}: the unrelated open has no answer"))
+        .unwrap();
+    let standing = tokio::spawn({
+        let daemon = Arc::clone(&daemon);
+        async move { daemon.read("explicit_search", None).await }
+    });
+    let standing = tokio::time::timeout(BOUND, standing)
+        .await
+        .unwrap_or_else(|_| panic!("{hold:?}: the standing route has no answer"))
+        .unwrap();
+    assert_state(&standing, "available", None);
+
+    let loads_before = standing_loads.load(Ordering::SeqCst);
+    let pass = tokio::spawn({
+        let daemon = Arc::clone(&daemon);
+        let request = json!({
+            "method": "transform",
+            "kind": "transform",
+            "boundary": null,
+            "base_revision": "held-tier-read",
+            "serializer_profile": "owned-llmrunner",
+            "session_id": SESSION,
+            "render_config": "held-tier-read",
+            "messages": [{
+                "mid": "m1",
+                "ordinal": 1,
+                "ck": {
+                    "role": "user",
+                    "content": [{"kind": {"type": "text", "text": "live prompt"}}],
+                    "meta": {"harness_id": "m1"}
+                }
+            }]
+        });
+        async move { daemon.call(daemon.route, request).await }
+    });
+    let pass = tokio::time::timeout(BOUND, pass)
+        .await
+        .unwrap_or_else(|_| panic!("{hold:?}: the standing route's pass has no answer"))
+        .unwrap();
+    assert_eq!(pass["status"], "ok", "{hold:?}: {pass}");
+    assert!(
+        standing_loads.load(Ordering::SeqCst) > loads_before,
+        "{hold:?}: the pass loads the config: {pass}"
+    );
+
+    if hold != Hold::Nothing {
+        assert!(!held_open.is_finished(), "{hold:?}: the read is still held");
+    }
+    drop(release);
+    tokio::time::timeout(BOUND, held_open)
+        .await
+        .unwrap_or_else(|_| panic!("{hold:?}: the released open has no answer"))
+        .unwrap();
     daemon.handler.shutdown().await.unwrap();
 }
 

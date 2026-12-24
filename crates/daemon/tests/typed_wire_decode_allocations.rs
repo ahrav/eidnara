@@ -155,7 +155,11 @@ fn source_has_no_envelope_tree_or_replay_entry() {
     );
     assert_eq!(
         field_lines("WireBlock"),
-        ["kind: BlockKind,", "pub provider_extras: ProviderExtras,"]
+        [
+            "kind: BlockKind,",
+            "pub provider_extras: ProviderExtras,",
+            "pub not_typed: bool,",
+        ]
     );
     for handwritten in [
         "impl<'de> Deserialize<'de> for WireMessage",

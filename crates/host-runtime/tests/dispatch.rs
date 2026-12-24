@@ -1119,30 +1119,7 @@ async fn a_control_rejection_settles_while_ordinary_egress_is_exhausted() {
         .route_open(LINKED_MODULE_ID, ROOT, "opencode", "egress-hold")
         .await
         .expect("route");
-    // `bytes + HEADER_LEN` equals `EGRESS_RESERVED_BYTES`, so ordinary egress is empty.
-    let corr = client.next_corr();
-    client
-        .send_frame(
-            TY_REQUEST,
-            FLAGS_INTERACTIVE,
-            channel,
-            epoch,
-            corr,
-            &mode_body(serde_json::json!({
-                "mode": "reserve_then_await_completion",
-                "bytes": 64 * 1024 * 1024
-            })),
-        )
-        .await
-        .expect("send maximum response request");
-    let deadline = tokio::time::Instant::now() + BUDGET;
-    while host.handler.output_reservation_count() < 1 {
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "the maximum reservation never landed"
-        );
-        tokio::task::yield_now().await;
-    }
+    hold_egress_budget(&host, &mut client, (channel, epoch)).await;
 
     let rejected = client
         .control(&serde_json::json!({"op": "nope"}))
@@ -1169,10 +1146,12 @@ const OWED_ANSWER_BYTES: u64 = 6 * 1024 * 1024;
 const OWED_ANSWERS: usize = 16;
 
 /// Opens a route on `client` and asks for [`OWED_ANSWERS`] answers of [`OWED_ANSWER_BYTES`]
-/// without reading them, then lets the handlers send. Returns once two answers have landed in
-/// the client's ring and ten more hold the egress budget, with the rest of its charges waiting
-/// on the budget ahead of any later charge: the calls' correlations, and the instant the
-/// handlers were let send, before which no answer stood unwritten.
+/// without reading them, then lets the handlers send. On a host with no reservation before it,
+/// returns once at least two answers have landed in the client's ring, others hold the egress
+/// budget, and every handler has asked for its reservation while fewer are granted, so the rest of
+/// the client's charges wait on the budget ahead of any later charge. Returned are the calls'
+/// correlations, and the instant the handlers were let send, before which no answer stood
+/// unwritten.
 async fn owe_answers_unread(
     host: &TestHost,
     client: &mut RawClient,
@@ -1214,13 +1193,19 @@ async fn owe_answers_unread(
         host.handler.release_completion();
     }
     // Two answers publish into the client's ring and return their bytes to two more charges.
-    while host.handler.output_reservation_count() < 12 {
+    while host.handler.output_reservation_count() < 12
+        || host.handler.output_ask_count() < OWED_ANSWERS
+    {
         assert!(
             tokio::time::Instant::now() < deadline,
-            "the client's ring takes two answers"
+            "every handler asks, and the client's ring takes two answers"
         );
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
+    assert!(
+        host.handler.output_reservation_count() < OWED_ANSWERS,
+        "a charge of the still client waits on the egress budget"
+    );
     (corrs, released)
 }
 
@@ -1231,6 +1216,43 @@ async fn open(client: &mut RawClient, session: &str) -> (u16, u32) {
         .route_open(LINKED_MODULE_ID, ROOT, "opencode", session)
         .await
         .expect("route")
+}
+
+/// Has one handler on `client`'s route reserve the whole egress budget and wait: `bytes +
+/// HEADER_LEN` equals `EGRESS_RESERVED_BYTES`, so ordinary egress is empty. Returns the call's
+/// correlation once the reservation is granted; `release_completion` lets the handler send.
+async fn hold_egress_budget(
+    host: &TestHost,
+    client: &mut RawClient,
+    (channel, epoch): (u16, u32),
+) -> u64 {
+    // Read ahead of the request: the count is the host's, and its next rise is this reservation's,
+    // since no other waits.
+    let granted = host.handler.output_reservation_count();
+    let corr = client.next_corr();
+    client
+        .send_frame(
+            TY_REQUEST,
+            FLAGS_INTERACTIVE,
+            channel,
+            epoch,
+            corr,
+            &mode_body(serde_json::json!({
+                "mode": "reserve_then_await_completion",
+                "bytes": 64 * 1024 * 1024
+            })),
+        )
+        .await
+        .expect("send maximum response request");
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    while host.handler.output_reservation_count() <= granted {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the maximum reservation never landed"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    corr
 }
 
 /// Sends one echo request on `route` of `client`.
@@ -1354,6 +1376,52 @@ async fn a_still_client_with_only_its_own_answers_waiting_is_not_closed() {
     host.shutdown_gracefully().await;
 }
 
+/// The rule ages frames that a writer holds, so bytes a handler has reserved and not yet sent
+/// retire nobody: behind a reservation of the whole egress budget another client's answer waits
+/// past the stall bound, and it arrives once the handler sends, with both connections standing. A
+/// host that counts a connection whose handler holds a reservation as a holder closes it here.
+#[tokio::test]
+async fn an_unsent_reservation_past_the_stall_bound_retires_nobody() {
+    let bound = Duration::from_millis(300);
+    let within = Duration::from_secs(30);
+    let host = TestHost::start_with(|config| {
+        config.timing.frame_deadline = Duration::from_secs(20);
+        config.timing.stall_bound = bound;
+    })
+    .await;
+    let mut holder = host.client().await;
+    let mut other = host.client().await;
+    let beside = open(&mut other, "beside").await;
+    let route = open(&mut holder, "holder").await;
+    let held = hold_egress_budget(&host, &mut holder, route).await;
+
+    let corr = send_echo(&mut other, beside).await;
+    // The echo's handler counts itself and asks for its bytes in one poll on this one-thread
+    // runtime, so its charge waits once it is counted.
+    let deadline = tokio::time::Instant::now() + within;
+    while host.handler.dispatch_count() < 2 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the other client's handler asks"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let early = other.frame_within(bound * 4).await;
+    assert!(
+        matches!(&early, Err(error) if error.starts_with("timed out")),
+        "the other answer waits behind the reservation: {early:?}"
+    );
+    host.handler.release_completion();
+    for (client, corr) in [(&mut holder, held), (&mut other, corr)] {
+        let (_, answer) = client
+            .frames_until_corr(corr, within)
+            .await
+            .expect("each connection stands and is answered once the handler sends");
+        assert_eq!(answer.ty, TY_RESPONSE);
+    }
+    host.shutdown_gracefully().await;
+}
+
 /// E3: a client that stops reading for less than the stall bound, while another client's answer
 /// waits behind its own, keeps its connection and every call, and the other answer is served
 /// after them. A host that retired a reader at a pause shorter than the bound, or on a clock
@@ -1412,8 +1480,8 @@ async fn a_client_that_pauses_for_less_than_the_bound_keeps_every_call() {
 }
 
 /// E4: `host.shutdown` is answered while a reservation holds every byte of the ordinary egress
-/// budget, which this rule does not retire, and the host stops. A shutdown answer charged to the
-/// egress budget waits behind the reservation and fails here.
+/// budget, which this rule does not retire. A shutdown answer charged to the egress budget waits
+/// behind the reservation and fails here.
 #[tokio::test]
 async fn host_shutdown_is_answered_while_the_egress_budget_is_spent() {
     let host = TestHost::start_with(|config| {
@@ -1425,30 +1493,7 @@ async fn host_shutdown_is_answered_while_the_egress_budget_is_spent() {
         .route_open(LINKED_MODULE_ID, ROOT, "opencode", "egress-hold")
         .await
         .expect("route");
-    // `bytes + HEADER_LEN` equals `EGRESS_RESERVED_BYTES`, so ordinary egress is empty.
-    let corr = holder.next_corr();
-    holder
-        .send_frame(
-            TY_REQUEST,
-            FLAGS_INTERACTIVE,
-            channel,
-            epoch,
-            corr,
-            &mode_body(serde_json::json!({
-                "mode": "reserve_then_await_completion",
-                "bytes": 64 * 1024 * 1024
-            })),
-        )
-        .await
-        .expect("send maximum response request");
-    let deadline = tokio::time::Instant::now() + BUDGET;
-    while host.handler.output_reservation_count() < 1 {
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "the maximum reservation never landed"
-        );
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    hold_egress_budget(&host, &mut holder, (channel, epoch)).await;
 
     let mut stopper = host.client().await;
     let stop = stopper
