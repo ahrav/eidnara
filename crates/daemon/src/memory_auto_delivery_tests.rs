@@ -9092,6 +9092,24 @@ async fn a_panic_under_the_gate_leaves_the_gate_usable_and_the_call_unjudged() {
     );
 }
 
+/// The recorder that meets a poisoned memo under the gate ends alone: it releases its place while it unwinds. Where
+/// that release panics too, the process ends here.
+#[tokio::test]
+async fn a_recorder_that_meets_a_poisoned_memo_ends_alone() {
+    let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+    let binding = failure_binding(&project, "pi", "s1");
+    let window = command_window("s1", &[failed_run("call-1", "cargo test -p api", 1_000)]);
+    let checkpoint = handler.failure_checkpoint(&binding, &window).unwrap();
+    poison(&handler.failure_memo);
+    let joined = tokio::spawn(checkpoint.run()).await;
+    assert!(joined.is_err_and(|error| error.is_panic()));
+    let memo = handler
+        .failure_memo
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    assert_eq!(memo.active_for_test(), 0);
+}
+
 /// The recorder takes a gate that an earlier holder's panic poisoned, holds it while it judges, and writes
 /// its row. Where it panics at that gate no row is written, and where it gives the gate up the gate is free
 /// at the judgment.

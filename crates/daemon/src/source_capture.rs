@@ -997,7 +997,7 @@ impl CaptureJob {
         if !documents.reads.is_empty() {
             documents.identity = Some(self.repository_identity());
         }
-        // A panic under the gate is caught here and resumed once the guard is released, so it leaves the gate unpoisoned. A later holder would take a poisoned gate too (`CommitGate`).
+        // A panic under the gate is caught here and resumed once the guard is released, so this job poisons no gate. A later holder would take a poisoned gate too (`CommitGate`).
         let gate = self
             .commit_gate
             .lock()

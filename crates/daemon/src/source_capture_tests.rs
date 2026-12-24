@@ -1123,11 +1123,11 @@ async fn a_window_is_published_behind_a_panic_under_the_capture_commit_gate() {
     assert_eq!(*held.lock().unwrap(), [true]);
 }
 
-/// A deletion that panics behind its store commit, here at the first of two poisoned memos, has already invalidated a
-/// publication handed off ahead of it: the gate it poisons is taken again, and nothing of the deleted session goes
-/// live. Where the deletion takes either memo first, the window is published.
+/// A deletion takes two poisoned memos past their poison, so it ends as a whole one does: it answers `ok`, and a
+/// publication handed off ahead of it publishes nothing. Where it panics at either memo ahead of its advance of the
+/// epoch, the window goes live behind the recovered gate.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_delete_that_panics_behind_its_store_commit_leaves_nothing_to_a_queued_window() {
+async fn a_delete_at_poisoned_memos_leaves_nothing_to_a_queued_window() {
     let (handler, _dir, _) = capture_handler(capture_config(true), true).await;
     let (entered, go) = park_source_publish(&handler);
     let window = [opencode_user(
@@ -1146,16 +1146,46 @@ async fn a_delete_that_panics_behind_its_store_commit_leaves_nothing_to_a_queued
             &json!({"method": "session.delete", "session_id": SESSION}),
         )
         .await;
-    assert!(
-        matches!(&deleted, PreparedOutcome::Error { code, .. } if code == "store_unavailable"),
-        "{deleted:?}"
-    );
-    assert!(handler.capture_commit_gate.is_poisoned());
+    assert_eq!(tool_body(deleted)["ok"], json!(true));
     go.send(()).unwrap();
     settle(&handler).await;
     let store = kernel_store(&handler);
     assert!(live(&store, OccurrenceClass::Messages).is_empty());
     assert_eq!(report(&handler)["session_invalidated"], 1);
+}
+
+/// A pass that runs while a deletion waits for a memo, its store commit behind it, has its window fenced. A pass
+/// behind the deletion publishes. Where the epoch advances ahead of the wait, the first window goes live too.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_window_handed_off_while_a_delete_waits_for_a_memo_is_not_published() {
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let (entered, go) = park_source_publish(&handler);
+    let window = |text: &str| [opencode_user("msg_u1", 1_700_000_000_000, text)];
+    let beside = async {
+        pass(
+            &handler,
+            transform_with(&window("said beside the delete"), "base-1"),
+        )
+        .await;
+        wait_parked(entered).await;
+    };
+    let behind = async |()| {
+        go.send(()).unwrap();
+        settle(&handler).await;
+    };
+    let deleted = (7, project.as_path(), SESSION);
+    around_a_delete_at_the_native_memo(&handler, deleted, beside, behind).await;
+    let store = kernel_store(&handler);
+    assert_eq!(report(&handler)["session_invalidated"], 1);
+    assert!(live(&store, OccurrenceClass::Messages).is_empty());
+    *handler.source_capture.before_publish.lock().unwrap() = None;
+    pass(
+        &handler,
+        transform_with(&window("said behind the delete"), "base-2"),
+    )
+    .await;
+    settle(&handler).await;
+    assert_eq!(live(&store, OccurrenceClass::Messages).len(), 1);
 }
 
 /// C3: a budget spent before the kernel writer is acquired commits nothing; the response was already returned, and the slot and charges are released.

@@ -836,50 +836,52 @@ fn observed_use(
     (binding, observed)
 }
 
-/// A deletion that panics behind its store commit, here at a poisoned memo, fences the record of a pass observed
-/// while the deletion ran. Where the deletion takes the memo first, the record is written for the deleted session.
+/// A pass that runs while a deletion waits for a memo, its store commit behind it, records no file and stores no
+/// text. A pass behind the deletion records. Where the count advances ahead of the wait, the record is written, and
+/// where the deletion takes the checkpoints' memo first, the checkpoint stores the deleted session's text.
 #[tokio::test]
-async fn a_delete_that_panics_behind_its_store_commit_fences_a_pass_it_ran_beside() {
-    let (handler, dir, project) = project_with(&[(NOTES, BODY)]).await;
+async fn a_pass_beside_a_delete_that_waits_for_a_memo_writes_nothing() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
     handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
-    poison(&handler.capture_memo);
-    let (binding, before) = observed_use(&handler, &project, "writer");
-    let keep = |observed: &named_files::Observed| {
-        handler.named_files.keep(
-            &binding.kernel_project,
-            &binding.session,
-            observed,
-            now_ms(),
-        )
+    let keep = |binding: &SessionBinding, observed: &named_files::Observed| {
+        handler
+            .named_files
+            .keep(
+                &binding.kernel_project,
+                &binding.session,
+                observed,
+                now_ms(),
+            )
+            .expect("the file exists")
     };
-    let writer = hold_store_writer(dir.path());
-    let core = Arc::clone(&handler.core);
-    let deletion = tokio::spawn(async move {
-        core.handle_session_delete_value(
-            test_route(WRITER),
-            &json!({"method": "session.delete", "session_id": "writer"}),
-        )
-        .await
-    });
-    // The deletion's first advance refuses the pass observed ahead of it. Then the deletion waits at the store.
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
-    while keep(&before).is_some() {
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "the deletion starts"
-        );
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-    let (_, beside) = observed_use(&handler, &project, "writer");
-    let record = keep(&beside).expect("the file exists");
-    writer.execute_batch("ROLLBACK").unwrap();
-    let deleted = deletion.await.unwrap();
-    assert!(
-        matches!(&deleted, PreparedOutcome::Error { code, .. } if code == "store_unavailable"),
-        "{deleted:?}"
-    );
-    assert_eq!(write(&handler, record), 0);
-    assert!(stored_records(&handler, &project).is_empty());
+    let messages = [capture_ingress(
+        "m1",
+        "assistant",
+        "Production listens on 8080.",
+        1,
+    )];
+    let beside = async {
+        let (binding, observed) = observed_use(&handler, &project, "writer");
+        let checkpoint = handler
+            .capture_checkpoint(
+                handler.store().unwrap(),
+                &binding,
+                &capture_transform_request(&messages),
+                1,
+                &metered_decode::unbounded_reserve(),
+            )
+            .expect("an unseen fragment needs the store");
+        (keep(&binding, &observed), checkpoint)
+    };
+    let behind = async |(record, checkpoint): (_, crate::memory_capture::CaptureCheckpoint)| {
+        assert_eq!(write(&handler, record), 0);
+        assert!(stored_records(&handler, &project).is_empty());
+        assert_eq!(checkpoint.run().await, 0);
+    };
+    let deleted = (WRITER, project.as_path(), "writer");
+    around_a_delete_at_the_native_memo(&handler, deleted, beside, behind).await;
+    let (binding, observed) = observed_use(&handler, &project, "writer");
+    assert_eq!(write(&handler, keep(&binding, &observed)), 1);
 }
 
 /// A `session.delete` that ends between its Kernel step and its memory-store step fences

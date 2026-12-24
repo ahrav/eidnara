@@ -16,9 +16,10 @@ pub(super) const RETAINED_BYTES_BOUND: u64 =
 /// between two writes of one hold. A `memory.capture` request asks what the gate guards whether its
 /// session is gone; the other writers ask fences of their own.
 ///
-/// Every holder takes a poisoned gate's guard, so a holder's panic under the gate ends no later holder.
-/// The ids stay whole, since [`DeletedSessions::insert`] is their one change and does not panic partway,
-/// and the stores and the memos that the gate orders stand under locks of their own.
+/// Every holder takes a poisoned gate's guard and leaves the poison as it is, so the gate's own poison ends no
+/// later holder. The ids stay whole, since [`DeletedSessions::insert`] is their one change and does not panic
+/// partway. The stores and the memos that the gate orders stand under locks of their own: a panic that holds a
+/// memo as well still ends the later users that report that memo's poison.
 pub(crate) type CommitGate = Mutex<DeletedSessions>;
 
 /// A session's id is added once the store has deleted its rows, in the same hold of the gate, and

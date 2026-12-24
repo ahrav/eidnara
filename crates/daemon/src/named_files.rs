@@ -746,9 +746,14 @@ impl NamedFiles {
     }
 
     /// Forgets the paths `session` recorded and advances the deletion count.
-    /// The caller holds the gate the record writes take.
+    /// The caller holds the gate the record writes take. The count is the
+    /// fence of a deletion the store has committed, so it advances past a
+    /// poisoned memo too, which every other user still reports.
     pub(crate) fn delete_session(&self, session: &str) {
-        self.memo().delete_session(session);
+        self.memo
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .delete_session(session);
     }
 
     /// The record of what an admitted pass showed: the first
