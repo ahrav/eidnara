@@ -154,6 +154,14 @@
             ]
         },
         {
+            "path": "tests/pi-emptied-project-file.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a Pi session started beside the project config file against the direct-host fixture: with no file the stored project memory is in the request, with a whole file that sets memory.enabled to false it is not, and with the file left at 0 bytes by a refused write of that document it is to be absent too",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/pi-rust-delivery.test.ts",
             "tier": "pi-rust",
             "rationale": "Pi knowledge delivery under native authority against the direct-host fixture: a compaction-off Pi session with a stored project memory gets it in m0 exactly once per request across turns and one Pi compaction, a memory written mid-session waits for the session's next HARD and stays out of m0 across turns and Pi's compaction, Pi's compaction requests carry no project-memory block or session-history shell, the provider sees one request per completed turn, and the fixture reports no summarizer firing",
