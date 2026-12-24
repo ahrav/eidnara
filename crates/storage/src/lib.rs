@@ -3812,6 +3812,36 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// A store that another build laid down under a baseline of the same object names, with one object defined
+    /// otherwise (a column added to a table, as a baseline changed in place does), is refused, and the refusal's
+    /// words tell a reader what differs. Today they hold the names of both sides' objects alone, so the two lists
+    /// the refusal calls different are equal, name for name.
+    ///
+    /// Fails a refusal that tells two schemas apart and prints only the names of their objects.
+    #[test]
+    fn a_refusal_for_an_object_defined_otherwise_does_not_print_two_equal_lists() {
+        let (root, d) = tmp();
+        drop(
+            open_sqlite(&d, "CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT);")
+                .expect("the earlier build's store"),
+        );
+        let later = "CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT, w TEXT);";
+        let message = match open_sqlite(&d, later).map(|_| ()) {
+            Err(StoreError::Baseline(message)) => message,
+            other => panic!("a store of another baseline must be refused, got {other:?}"),
+        };
+        let lists: Vec<&str> = message
+            .split('[')
+            .skip(1)
+            .filter_map(|rest| rest.split(']').next())
+            .collect();
+        assert!(
+            lists.len() != 2 || lists[0] != lists[1],
+            "the refusal calls two equal lists different: {message}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// A foreign database with committed WAL frames is refused without SQLite recovering or
     /// checkpointing it: the database, `-wal`, and `-shm` bytes are untouched.
     #[test]
