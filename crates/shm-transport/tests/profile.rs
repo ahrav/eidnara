@@ -306,7 +306,8 @@ fn profile_refuses_a_geometry_that_cannot_place_a_maximum_frame() {
     );
 }
 
-/// Rejects a return that refunds at once and one that leaves the quarantined total as it was.
+/// Rejects a return that refunds at once and one that leaves the quarantined total as it was. The
+/// second backing stays active through the return and the refund, so a refund made twice takes its charge too.
 #[test]
 fn a_quarantined_backing_charge_returns_and_refunds_with_its_last_holder() {
     let profile = pool_profile(
@@ -314,31 +315,32 @@ fn a_quarantined_backing_charge_returns_and_refunds_with_its_last_holder() {
         small_geometry(),
     )
     .unwrap();
-    let backing_charges = ResourceCharges {
-        workers: 0,
-        pinned_workers: 0,
-        ..profile.charges()
-    };
-    let controller = Arc::new(AdmissionController::new(exact_limits(profile.charges(), 1)));
+    let one = profile.charges();
+    let controller = Arc::new(AdmissionController::new(exact_limits(one, 2)));
     let totals = || {
         let snapshot = controller.snapshot().unwrap();
         (snapshot.active, snapshot.quarantined)
     };
-    let (worker, backing) = controller.admit(&profile, None).unwrap().split();
-    drop(worker);
+    let (_, backing) = controller.admit(&profile, None).unwrap().split();
+    assert_eq!(totals(), (one, ResourceCharges::ZERO));
     backing.quarantine().unwrap();
-    assert_eq!(totals(), (ResourceCharges::ZERO, backing_charges));
+    assert_eq!(totals(), (ResourceCharges::ZERO, one));
+    let (_, second) = controller.admit(&profile, None).unwrap().split();
+    assert_eq!(totals(), (one, one));
     backing.return_quarantined().unwrap();
-    assert_eq!(totals(), (backing_charges, ResourceCharges::ZERO));
+    assert_eq!(totals().1, ResourceCharges::ZERO);
+    assert_eq!(totals().0.client_instances, 2 * one.client_instances);
     assert!(controller.admit(&profile, None).is_err());
     drop(backing);
+    assert_eq!(totals(), (one, ResourceCharges::ZERO));
+    drop(second);
     assert_eq!(totals(), (ResourceCharges::ZERO, ResourceCharges::ZERO));
 }
 
 /// Another charge stands quarantined through each refusal, so a return that takes effect for a
 /// charge that is active, already returned or uncertain takes that one's out of the total.
 #[test]
-fn only_a_quarantined_charge_returns() {
+fn only_a_quarantined_charge_returns_and_it_returns_once() {
     let profile = pool_profile(
         HardwareProfileId::new("contract-return-once").unwrap(),
         small_geometry(),
@@ -346,16 +348,18 @@ fn only_a_quarantined_charge_returns() {
     .unwrap();
     let one = profile.charges().client_instances;
     let controller = Arc::new(AdmissionController::new(exact_limits(profile.charges(), 2)));
-    let admit = || {
-        let (worker, backing) = controller.admit(&profile, None).unwrap().split();
-        drop(worker);
-        backing
-    };
-    let assert_refused = |charge: &BackingAdmission| {
-        assert!(charge.return_quarantined().is_err());
+    let admit = || controller.admit(&profile, None).unwrap().split().1;
+    let assert_one_each = || {
         let snapshot = controller.snapshot().unwrap();
         assert_eq!(snapshot.active.client_instances, one);
         assert_eq!(snapshot.quarantined.client_instances, one);
+    };
+    let assert_refused = |charge: &BackingAdmission| {
+        assert_eq!(
+            charge.return_quarantined(),
+            Err(AdmissionError::ChargeUnderflow)
+        );
+        assert_one_each();
     };
     let (first, second) = (admit(), admit());
     second.quarantine().unwrap();
@@ -363,6 +367,16 @@ fn only_a_quarantined_charge_returns() {
     second.return_quarantined().unwrap();
     first.quarantine().unwrap();
     assert_refused(&second);
-    second.retain_uncertain();
+    assert!(
+        second.quarantine().is_err(),
+        "a returned charge stays active"
+    );
     assert_refused(&second);
+    drop(second);
+
+    let uncertain = admit();
+    uncertain.retain_uncertain();
+    assert_refused(&uncertain);
+    drop(uncertain);
+    assert_one_each();
 }

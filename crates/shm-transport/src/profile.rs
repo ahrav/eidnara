@@ -610,6 +610,8 @@ enum BackingState {
     /// An accounting operation failed; the charge stays counted as active forever rather than
     /// being refunded for storage nobody proved released.
     RetainedUncertain,
+    /// Back from quarantine: counted as active and refunded on drop, and never moved again.
+    Returned,
 }
 
 /// The backing portion of an admission: mapping, ledgers, descriptors, leases, handles, and
@@ -624,8 +626,9 @@ pub struct BackingAdmission {
 }
 
 impl BackingAdmission {
-    /// Moves the charge to the quarantined bucket. A failure leaves the charge counted as
-    /// active permanently: nothing may refund storage whose release is unproved.
+    /// Moves the charge to the quarantined bucket. A failure of the accounting leaves the charge
+    /// counted as active permanently: nothing may refund storage whose release is unproved. A
+    /// charge that is not active is refused and stays as it was.
     pub fn quarantine(&self) -> Result<QuarantineRecord, AdmissionError> {
         let mut state = self
             .state
@@ -644,7 +647,8 @@ impl BackingAdmission {
 
     /// Moves a quarantined charge back to the active total, where it refunds when the last
     /// holder of this admission drops. The caller must have proof that the peer dropped its
-    /// rings and every lease. A failure leaves the charge where it was.
+    /// rings and every lease. A charge returns once and is not quarantined again. A failure leaves
+    /// the charge where it was.
     pub fn return_quarantined(&self) -> Result<(), AdmissionError> {
         let mut state = self
             .state
@@ -654,7 +658,7 @@ impl BackingAdmission {
             return Err(AdmissionError::ChargeUnderflow);
         }
         self.controller.return_quarantined(self.charges)?;
-        *state = BackingState::Active;
+        *state = BackingState::Returned;
         Ok(())
     }
 
@@ -672,7 +676,7 @@ impl BackingAdmission {
     pub fn is_active(&self) -> bool {
         self.state
             .lock()
-            .is_ok_and(|state| *state == BackingState::Active)
+            .is_ok_and(|state| matches!(*state, BackingState::Active | BackingState::Returned))
     }
 }
 
@@ -683,7 +687,7 @@ impl Drop for BackingAdmission {
         let refund = self
             .state
             .lock()
-            .is_ok_and(|state| *state == BackingState::Active);
+            .is_ok_and(|state| matches!(*state, BackingState::Active | BackingState::Returned));
         if refund {
             self.controller.release(self.charges);
         }
