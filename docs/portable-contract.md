@@ -177,12 +177,21 @@ operations `find` and `read`.
   `complete` with no result and a Read answers `missing`, the answers of a project that holds no memory, unless a
   check, the deadline rules or a lost daemon answers first. No answer tells whether the project holds memory; the
   provider reads no record for such a binding, so the time of an answer depends on nothing that the project or the
-  store holds, and it may tell that memory is turned off. The configuration is read once, when the binding is made,
-  and holds for the binding's life: a binding made while memory was on reaches the project's memory until it ends,
-  also after memory is turned off, and a binding made while memory was off reaches none until it ends, also after
-  memory is turned on. No answer tells a host of the change, and a host that is to follow it ends the gateway and
-  binds a new one. A host that maps a session it
-  already started passes the working directory that session reports, not the spelling it started it with: a
+  store holds, and it may tell that memory is turned off. The configuration is read when the binding is made and at
+  no later time, and holds for the binding's life: a binding made while memory was on reaches the project's memory
+  until it ends, also after memory is turned off, and a binding made while memory was off reaches none until it
+  ends, also after memory is turned on. Where the daemon cannot read one of these files whole when the binding is
+  made, because the file is empty, cut short or malformed, because its reading is refused, or because the file is
+  itself a symbolic link to an existing file, which the daemon does not follow, the last whole version of that file
+  that the daemon holds stands in its place. Where the daemon holds none, as after its start, the binding reaches
+  none of the project's memory until it ends, also where the file never turned memory off, and it answers as a
+  binding made while memory was off. Where a file is absent whose last whole version, as the daemon holds it, turned
+  memory off, the daemon looks for it once more after a short wait, so that a save that replaces the file is not
+  taken for its removal; a file that is still absent then is removed and sets nothing. No answer tells a host that a
+  file could not be read whole; the daemon's log names the file, and a host that is to reach the memory again has
+  the file repaired, ends the gateway and binds a new one. No answer tells a host of the change, and a host that is
+  to follow it ends the gateway and binds a new one. A host that maps a session it already started passes the
+  working directory that session reports, not the spelling it started it with: a
   change of directory to a spelling with a link followed by `..` lands in the parent of the link's target. At
   Bind, the provider folds each `.` and `..`
   component out of the directory's spelling, so that `link/..` names the directory that holds the link, then
@@ -226,7 +235,8 @@ system, which is all the check covers, a directory, a file or a link, such a Bin
 kernel's process file system nothing can stand at that path, and the refusal does not occur. The user's
 configuration that the daemon reads covers such a workspace as it covers a project: where it sets `memory.enabled`
 to `false` when the binding is made, the binding reaches none of the workspace's memory until it ends, and it
-answers as the bullet on `existing_project` states of a project whose memory is turned off.
+answers as the bullet on `existing_project` states of a project whose memory is turned off. What that bullet states
+of a file that the daemon cannot read whole, or that is absent, holds here for the user's file.
 
 ### Bind's answer
 

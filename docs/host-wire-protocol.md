@@ -3744,7 +3744,10 @@ route whose memory is off, one opened under a configuration that sets
 once the `project_root`, the body and its members have passed the checks that
 ask nothing of the store, `kernel.chain` answers `available` with `absent` at
 each position of `ids`, and `kernel.read` answers `available` with an
-untruncated page of no row and no `next`, its `known_as_of` and `tip` 0.
+untruncated page of no row and no `next`, its `known_as_of` and `tip` 0. The
+memory of a route of the harness `cli` is off also where, at its open, a
+configuration file could not be read whole and the daemon held no earlier
+document of it.
 
 An available Kernel answers `chains`, one entry for each position of `ids` in
 request order, so a repeated id is answered at each of its positions. For the
