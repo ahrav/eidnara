@@ -48153,6 +48153,22 @@ mod tests {
         }
     }
 
+    /// A plugin waits for a whole transform, the open of its route included, for its send timeout and no longer, so a refusal behind that reaches no plugin.
+    #[test]
+    fn the_bound_of_a_routes_open_stands_under_the_plugins_transform_deadline() {
+        let source =
+            include_str!("../../../packages/opencode-plugin/src/hooks/context/module-transport.ts");
+        let deadline_ms: u64 = source
+            .lines()
+            .find_map(|line| {
+                line.trim()
+                    .strip_prefix("export const TRANSFORM_SEND_TIMEOUT_MS = ")
+            })
+            .and_then(|value| value.trim_end_matches(';').replace('_', "").parse().ok())
+            .expect("module-transport.ts declares TRANSFORM_SEND_TIMEOUT_MS");
+        assert!(OPEN_LOAD_BOUND < Duration::from_millis(deadline_ms));
+    }
+
     #[path = "history_open_items_tests.rs"]
     mod history_open_items_tests;
 }
