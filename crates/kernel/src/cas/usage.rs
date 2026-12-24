@@ -13,6 +13,8 @@ use std::fs::File;
 
 use rustix::fs::{self as rfs, AtFlags};
 
+#[cfg(feature = "test-support")]
+use super::ArtifactStorageStep;
 use super::ingest::{regular_file_bytes, regular_file_bytes_concurrently};
 use crate::durable_fs::{
     PublishOutcome, StorageError, durable_unlink, publish_noreplace_between_locked,
@@ -71,6 +73,8 @@ impl KernelStore {
         name: &str,
         byte_length: u64,
     ) -> Result<PublishOutcome, StorageError> {
+        #[cfg(feature = "test-support")]
+        self.storage_step(ArtifactStorageStep::Rename)?;
         let published = publish_noreplace_between_locked(source, temp_name, shard, name);
         if matches!(published, Ok(PublishOutcome::AlreadyExists)) {
             return published;
@@ -105,7 +109,17 @@ impl KernelStore {
             Ok(_) | Err(rustix::io::Errno::NOENT) => Some(0),
             Err(_) => None,
         };
-        let unlinked = durable_unlink(shard, name);
+        let unlink = || -> Result<(), StorageError> {
+            // An injected `UnlinkSync` error returns after the entry's removal and before the shard directory's sync.
+            #[cfg(feature = "test-support")]
+            {
+                self.storage_step(ArtifactStorageStep::Unlink)?;
+                crate::durable_fs::unlink_temp(shard, name)?;
+                self.storage_step(ArtifactStorageStep::UnlinkSync)?;
+            }
+            durable_unlink(shard, name)
+        };
+        let unlinked = unlink();
         let mut usage = self.counted_usage();
         usage.record_tree_change();
         if let Some(bytes) = usage.bytes.take()
