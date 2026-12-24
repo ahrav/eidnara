@@ -117,11 +117,34 @@ pub struct Counted<'a> {
 /// with [`rank_counted`], so it can check its deadline between entries.
 #[must_use]
 pub fn matched_terms(terms: &[String], text: &str) -> usize {
-    let text = text.to_lowercase();
+    let text = lowered_for(terms, text);
     terms
         .iter()
         .filter(|term| text.contains(term.as_str()))
         .count()
+}
+
+/// Whether lowering `A` to `Z` alone in `text` leaves every term of a query found or not found as lowering the
+/// whole text by `str::to_lowercase` does. `ascii_terms` says that every term of the query is ASCII.
+///
+/// In a text of ASCII the two lowerings give the same bytes. In any other text they agree for terms of ASCII
+/// where the text holds neither `İ` (U+0130), which lowers to `i` and a combining dot, nor the Kelvin sign
+/// (U+212A), which lowers to `k`: every other character outside ASCII lowers to characters outside ASCII, so
+/// the runs of ASCII in the lowered text are the lowered runs of ASCII in the text, and a term of ASCII stands
+/// inside one such run or nowhere.
+#[must_use]
+pub fn ascii_lowering_suffices(ascii_terms: bool, text: &str) -> bool {
+    text.is_ascii() || (ascii_terms && !text.contains('\u{130}') && !text.contains('\u{212A}'))
+}
+
+/// `text` lowered for a search for `terms`: `A` to `Z` alone where [`ascii_lowering_suffices`], which costs a
+/// fraction of the whole lowering of a text outside ASCII, and whole elsewhere.
+fn lowered_for(terms: &[String], text: &str) -> String {
+    if ascii_lowering_suffices(terms.iter().all(|term| term.is_ascii()), text) {
+        text.to_ascii_lowercase()
+    } else {
+        text.to_lowercase()
+    }
 }
 
 /// [`rank`] over entries whose term counts are taken: the positions of at most `limit` entries with a count
@@ -219,7 +242,7 @@ impl TermMatcher {
         match &self.automaton {
             Some(automaton) => automaton.matches(text),
             None => {
-                let text = text.to_lowercase();
+                let text = lowered_for(&self.terms, text);
                 self.terms.iter().any(|term| text.contains(term.as_str()))
             }
         }
@@ -346,7 +369,7 @@ impl Automaton {
 
     /// Hands `scan` the bytes the automaton reads for `text`. A text of ASCII alone is read as it stands, since
     /// the columns fold `A` to `Z` onto `a` to `z`, which is what lowering does to such a text; any other text
-    /// is lowered first, as [`matched_terms`] lowers it.
+    /// is lowered whole first.
     fn read<T>(text: &str, scan: impl FnOnce(&[u8]) -> T) -> T {
         if text.is_ascii() {
             scan(text.as_bytes())
