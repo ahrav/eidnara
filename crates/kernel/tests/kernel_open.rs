@@ -14,7 +14,9 @@ use kernel::sqlite_runtime::{DIRECT_FORMAT_EPOCH, compute_marker_digest};
 use kernel::{KernelError, KernelStore, OpenPhase};
 use rusqlite::{Connection, OpenFlags};
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 const INCARNATION: &str = "0123456789abcdef0123456789abcdef";
@@ -571,11 +573,9 @@ const PRIOR_BASELINE: &str = include_str!("fixtures/prior_kernel_baseline.sql");
 const PRIOR_BASELINE_DIGEST: &str =
     "13437d62f69c77d1f5bdad72195473d1f409c2647efecdcac660554e5c1db07b";
 
-/// A family laid down under the previous baseline, with a well-formed marker naming that baseline's digest, is refused as `IdentityMismatch`, and its main file and `-wal` stay byte-identical.
-#[test]
-fn a_family_created_under_the_previous_baseline_is_refused_untouched() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut conn = Connection::open(core_path(dir.path())).unwrap();
+/// A family laid down under the previous baseline, with a well-formed marker naming that baseline's digest.
+fn prior_baseline(root: &Path) {
+    let mut conn = Connection::open(core_path(root)).unwrap();
     apply_kernel_connection_profile(&mut conn, 5_000).unwrap();
     conn.pragma_update(None, "application_id", KERNEL_APPLICATION_ID)
         .unwrap();
@@ -602,7 +602,13 @@ fn a_family_created_under_the_previous_baseline_is_refused_untouched() {
         ),
     )
     .unwrap();
-    drop(conn);
+}
+
+/// A family of the previous baseline is refused as `IdentityMismatch`, and its main file and `-wal` stay byte-identical.
+#[test]
+fn a_family_created_under_the_previous_baseline_is_refused_untouched() {
+    let dir = tempfile::tempdir().unwrap();
+    prior_baseline(dir.path());
     let (before_main, before_wal) = write_wal_sentinel_and_snapshot(dir.path(), b"prior wal");
 
     assert_eq!(
@@ -614,7 +620,7 @@ fn a_family_created_under_the_previous_baseline_is_refused_untouched() {
 }
 
 fn family_path(root: &Path, suffix: &str) -> PathBuf {
-    PathBuf::from(format!("{}{suffix}", core_path(root).display()))
+    root.join(format!("kernel.sqlite{suffix}"))
 }
 
 /// The rollback journal SQLite leaves beside a database whose commit a process's end interrupts, by SQLite's file
@@ -642,11 +648,54 @@ fn hot_journal(pages_before: u32, original: Option<(u32, &[u8])>) -> Vec<u8> {
     journal
 }
 
+/// Lays a family, or derives a journal from the main file's bytes.
+type Lay = fn(&Path);
+type Journal = fn(&[u8]) -> Vec<u8>;
+
+fn pages(main: &[u8]) -> u32 {
+    u32::try_from(main.len() / 4096).unwrap()
+}
+
+/// The journal of the first open's schema, which found a database of no page.
+fn no_page(_: &[u8]) -> Vec<u8> {
+    hot_journal(0, None)
+}
+
+/// The journal of the first open's switch to WAL, which writes page 1 alone.
+fn first_page(main: &[u8]) -> Vec<u8> {
+    hot_journal(pages(main), Some((1, &before_the_switch(main))))
+}
+
+/// Page 1 of `main` as the database's first transaction leaves it: in rollback mode, with both change counters at one.
+fn before_the_switch(main: &[u8]) -> Vec<u8> {
+    let mut page = main[..4096].to_vec();
+    page[18..20].copy_from_slice(&[1, 1]);
+    for counter in [24..28, 92..96] {
+        page[counter].copy_from_slice(&[0, 0, 0, 1]);
+    }
+    page
+}
+
 /// The first open's own first write: the schema, in one transaction, on a connection in rollback mode.
-fn first_open_schema(root: &Path) -> Connection {
+fn first_open_schema(root: &Path) {
     let mut conn = Connection::open(core_path(root)).unwrap();
     apply_kernel_schema(&mut conn, INCARNATION, 1_000).unwrap();
-    conn
+}
+
+/// Lays `family` below a new directory `root` with the journal beside it, both owner-only as a first open makes them.
+fn lay(root: &Path, family: Lay, journal: Journal) {
+    fs::create_dir(root).unwrap();
+    family(root);
+    let journal = journal(&fs::read(core_path(root)).unwrap());
+    fs::write(family_path(root, "-journal"), journal).unwrap();
+    for file in [core_path(root), family_path(root, "-journal")] {
+        fs::set_permissions(file, fs::Permissions::from_mode(0o600)).unwrap();
+    }
+}
+
+fn execute(root: &Path, sql: &str) {
+    let conn = Connection::open(core_path(root)).unwrap();
+    conn.execute_batch(sql).unwrap();
 }
 
 fn commit_intent(key: &str) -> kernel::CommitIntent {
@@ -659,25 +708,40 @@ fn commit_intent(key: &str) -> kernel::CommitIntent {
     }
 }
 
-/// A store that an open has used, with one commit or with none, closed whole and in the journal mode `mode`.
-fn opened_store(root: &Path, commit: bool, mode: &str) {
-    let store = KernelStore::open(root).unwrap();
-    if commit {
-        store
-            .commit(commit_intent("held"), |_| Ok(String::new()))
-            .unwrap();
-    }
-    drop(store);
-    let set: String = Connection::open(core_path(root))
-        .unwrap()
-        .query_row(&format!("PRAGMA journal_mode={mode}"), [], |row| row.get(0))
-        .unwrap();
-    assert_eq!(set, mode);
+/// A store that an open has used and closed, in WAL mode with no log beside it.
+fn opened(root: &Path) {
+    drop(KernelStore::open(root).unwrap());
+    execute(root, "PRAGMA user_version;");
     assert!(!wal_path(root).exists());
 }
 
-/// Every entry of the family with its kind and, where it can be read, its bytes.
-fn family_entries(root: &Path) -> BTreeMap<PathBuf, (fs::FileType, Option<Vec<u8>>)> {
+/// [`opened`] with one commit.
+fn committed_wal(root: &Path) {
+    let store = KernelStore::open(root).unwrap();
+    store
+        .commit(commit_intent("held"), |_| Ok(String::new()))
+        .unwrap();
+    drop(store);
+    opened(root);
+}
+
+/// [`committed_wal`] in rollback mode.
+fn committed(root: &Path) {
+    committed_wal(root);
+    execute(root, "PRAGMA journal_mode=DELETE;");
+    assert_eq!(fs::read(core_path(root)).unwrap()[18..20], [1, 1]);
+}
+
+/// What stands under a name: a file with its bytes, a link with its target, or an entry of another kind.
+#[derive(Clone, Debug, PartialEq)]
+enum Entry {
+    File(Vec<u8>),
+    Link(PathBuf),
+    Other(fs::FileType),
+}
+
+/// Every entry of the family by its name below `root`.
+fn family_entries(root: &Path) -> BTreeMap<OsString, Entry> {
     fs::read_dir(root)
         .unwrap()
         .map(|entry| entry.unwrap())
@@ -687,121 +751,225 @@ fn family_entries(root: &Path) -> BTreeMap<PathBuf, (fs::FileType, Option<Vec<u8
         })
         .map(|entry| {
             let kind = entry.file_type().unwrap();
-            (entry.path(), (kind, fs::read(entry.path()).ok()))
+            let stands = if kind.is_file() {
+                Entry::File(fs::read(entry.path()).unwrap())
+            } else if kind.is_symlink() {
+                Entry::Link(fs::read_link(entry.path()).unwrap())
+            } else {
+                Entry::Other(kind)
+            };
+            (entry.file_name(), stands)
         })
         .collect()
 }
 
-/// A family that lacks one of the residue's marks reaches the classification byte for byte, with its journal in place:
-/// the kernel's header, a journal file with SQLite's whole header, no log and no index beside it, and either a journal
-/// of a database of no page or this build's schema unused. A family with the kernel's header beside a journal of a
-/// database of no page has every mark and is no row here: the open empties it, whatever its pages hold.
-#[cfg(unix)]
+/// Opens `root` and answers how it was refused, where it was, and whether every entry of the family stands as it did.
+/// The open runs on a thread of its own, so one that waits on an entry fails the test in place of holding it.
+fn open_over(root: &Path) -> (Option<KernelError>, bool) {
+    let before = family_entries(root);
+    let (answer, answered) = std::sync::mpsc::channel();
+    let opened = root.to_path_buf();
+    std::thread::spawn(move || answer.send(KernelStore::open(opened).err()));
+    let error = answered
+        .recv_timeout(std::time::Duration::from_secs(30))
+        .expect("the open answers");
+    (error, family_entries(root) == before)
+}
+
+/// A family that lacks one mark of a cut first open is refused byte for byte with its journal in place. Each row pairs
+/// a store that is none with a journal of the right shape, or an unused schema with a journal of another shape; the
+/// commit beside a journal of a data page is neither.
+///
+/// The schema's own journal beside the kernel's header is no row here: the open empties that family, whatever its
+/// pages hold.
 #[test]
 fn a_family_that_no_cut_first_open_left_keeps_its_bytes_and_its_journal() {
-    use KernelError::{Foreign, Inconclusive};
-
-    type Family = fn(&Path);
-    type Journal = fn(&[u8]) -> Vec<u8>;
-    let first_page: Journal = |main| {
-        let pages = u32::try_from(main.len() / 4096).unwrap();
-        hot_journal(pages, Some((1, &main[..4096])))
+    let sibling: Lay = |root| {
+        let id = storage::APPLICATION_ID;
+        execute(
+            root,
+            &format!("PRAGMA application_id={id}; CREATE TABLE legacy(value TEXT);"),
+        );
     };
-    let data_page: Journal = |main| {
-        let pages = u32::try_from(main.len() / 4096).unwrap();
-        hot_journal(pages, Some((pages, &main[main.len() - 4096..])))
+    let drifted: Lay = |root| {
+        first_open_schema(root);
+        execute(root, "CREATE TABLE unexpected(value INTEGER) STRICT;");
     };
-    let no_page: Journal = |_| hot_journal(0, None);
-    let no_magic: Journal = |_| {
-        let mut journal = hot_journal(0, None);
-        journal[7] ^= 1;
-        journal
+    let unfenced_commit: Lay = |root| {
+        first_open_schema(root);
+        execute(
+            root,
+            "INSERT INTO commit_log(
+                 transaction_id,writer_epoch,producer,operation_key,request_digest,recorded_at,actor,cause
+             ) VALUES('t1',1,'fixture','t1','',1,'actor','cause')",
+        );
     };
-    let cut_header: Journal = |_| hot_journal(0, None)[..511].to_vec();
-    let foreign: Family = |root| {
-        let conn = Connection::open(core_path(root)).unwrap();
-        conn.execute_batch("CREATE TABLE theirs(value TEXT);")
-            .unwrap();
+    let data_page: Journal =
+        |main| hot_journal(pages(main), Some((pages(main), &main[main.len() - 4096..])));
+    let no_record: Journal = |main| hot_journal(pages(main), None);
+    let fewer_pages: Journal =
+        |main| hot_journal(pages(main) - 1, Some((1, &before_the_switch(main))));
+    let no_magic: Journal = |main| altered(no_page(main), 7, 0xd6);
+    let cut_header: Journal = |main| no_page(main)[..511].to_vec();
+    let longer_sector: Journal = |main| altered(no_page(main), 22, 0x10);
+    let no_sector: Journal = |main| altered(no_page(main), 22, 0);
+    let no_page_size: Journal = |main| altered(no_page(main), 26, 0);
+    let cut_record: Journal = |main| {
+        let journal = first_page(main);
+        journal[..journal.len() - 1].to_vec()
     };
-    let sibling: Family = |root| {
-        let conn = Connection::open(core_path(root)).unwrap();
-        conn.pragma_update(None, "application_id", storage::APPLICATION_ID)
-            .unwrap();
-        conn.execute_batch("CREATE TABLE legacy(value TEXT);")
-            .unwrap();
+    let wrong_checksum: Journal = |main| {
+        let journal = first_page(main);
+        let last = journal.len() - 1;
+        let wrong = journal[last] ^ 1;
+        altered(journal, last, wrong)
     };
-    let other_baseline: Family = |root| {
-        let conn = first_open_schema(root);
-        conn.execute_batch("CREATE TABLE unexpected(value INTEGER) STRICT;")
-            .unwrap();
+    // Page 1 of a database with another `user_version`, which its transaction set to this build's.
+    let other_version: Journal = |main| {
+        let page = altered(before_the_switch(main), 63, 7);
+        hot_journal(pages(main), Some((1, &page)))
     };
-    let committed: Family = |root| opened_store(root, true, "delete");
-    let committed_wal: Family = |root| opened_store(root, true, "wal");
-    let opened: Family = |root| opened_store(root, false, "delete");
-    let unfenced_commit: Family = |root| {
-        first_open_schema(root)
-            .execute(
-                "INSERT INTO commit_log(
-                     transaction_id,writer_epoch,producer,operation_key,request_digest,
-                     recorded_at,actor,cause
-                 ) VALUES('t1',1,'fixture','t1','',1,'actor','cause')",
-                [],
-            )
-            .unwrap();
+    let other_format: Journal = |main| {
+        let page = altered(before_the_switch(main), 18, 9);
+        hot_journal(pages(main), Some((1, &page)))
     };
-    let schema: Family = |root| drop(first_open_schema(root));
+    let schema: Lay = first_open_schema;
+    let part_of_a_page: Lay = |root| {
+        first_open_schema(root);
+        let mut main = fs::read(core_path(root)).unwrap();
+        main.push(0);
+        fs::write(core_path(root), main).unwrap();
+    };
     let cases = [
-        ("a foreign database", foreign, no_page, ""),
-        ("a sibling store", sibling, first_page, ""),
-        ("another baseline", other_baseline, first_page, ""),
-        ("a commit, first page", committed, first_page, ""),
-        ("a commit, data page", committed_wal, data_page, ""),
-        ("a commit, no fence", unfenced_commit, first_page, ""),
-        ("an opened store", opened, first_page, ""),
-        ("no journal magic", schema, no_magic, ""),
-        ("a cut journal header", schema, cut_header, ""),
-        ("a file named as the log", schema, no_page, "-wal"),
-        ("a file named as the index", schema, no_page, "-shm"),
-        ("a linked journal", schema, no_page, "link"),
-        ("a directory as journal", schema, no_page, "directory"),
+        ("a sibling store", sibling, first_page as Journal),
+        ("a drifted schema", drifted, first_page),
+        ("an earlier baseline", prior_baseline, first_page),
+        ("a commit, first page", committed, first_page),
+        ("a commit, data page", committed, data_page),
+        ("a commit in WAL mode", committed_wal, first_page),
+        ("a commit, no fence", unfenced_commit, first_page),
+        ("an opened store", opened, first_page),
+        ("part of a page more", part_of_a_page, first_page),
+        ("no magic", schema, no_magic),
+        ("a cut header", schema, cut_header),
+        ("a longer sector", schema, longer_sector),
+        ("no sector", schema, no_sector),
+        ("no page size", schema, no_page_size),
+        ("no record", schema, no_record),
+        ("fewer pages", schema, fewer_pages),
+        ("a cut record", schema, cut_record),
+        ("a wrong checksum", schema, wrong_checksum),
+        ("another version", schema, other_version),
+        ("another format", schema, other_format),
     ];
     let mut changed = Vec::new();
-    for (name, family, journal, beside) in cases {
+    for (name, family, journal) in cases {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("kernel");
-        fs::create_dir(&root).unwrap();
-        family(&root);
-        let journal = journal(&fs::read(core_path(&root)).unwrap());
-        let journal_path = family_path(&root, "-journal");
-        match beside {
-            "link" => {
-                let target = dir.path().join("elsewhere");
-                fs::write(&target, journal).unwrap();
-                std::os::unix::fs::symlink(&target, &journal_path).unwrap();
-            }
-            "directory" => fs::create_dir(&journal_path).unwrap(),
-            suffix => {
-                fs::write(&journal_path, journal).unwrap();
-                if !suffix.is_empty() {
-                    fs::write(family_path(&root, suffix), b"no log").unwrap();
-                }
-            }
-        }
-        let before = family_entries(&root);
-
-        let answer = KernelStore::open(&root).err();
-        let kept = family_entries(&root) == before;
-        // A header that is not the kernel's is told apart ahead of any connection; the rest meet the standing journal.
-        let expected = if name == "a foreign database" {
-            Foreign
-        } else {
-            Inconclusive
-        };
-        if !kept || answer != Some(expected) {
-            changed.push(format!("{name}: kept {kept}, answered {answer:?}"));
+        lay(&root, family, journal);
+        let (error, kept) = open_over(&root);
+        if !kept || error != Some(KernelError::Inconclusive) {
+            changed.push(format!("{name}: kept {kept}, answered {error:?}"));
         }
     }
     assert_eq!(changed, Vec::<String>::new());
+}
+
+/// `bytes` with `value` at `at`.
+fn altered(mut bytes: Vec<u8>, at: usize, value: u8) -> Vec<u8> {
+    assert_ne!(bytes[at], value);
+    bytes[at] = value;
+    bytes
+}
+
+/// The residue of a cut first open with one entry of the family changed is refused with every entry as it stands: a
+/// file named as the log or the index, a journal that is no file, and a main file that a first open does not make. The
+/// rollback would empty a file with a second link under its other name too, and the open takes no emptied file that
+/// is not its owner's alone.
+#[test]
+fn a_cut_first_open_beside_another_entry_keeps_its_bytes_and_its_journal() {
+    fn replace_journal(root: &Path, make: impl FnOnce(&Path)) {
+        let journal = family_path(root, "-journal");
+        fs::rename(&journal, root.with_file_name("elsewhere")).unwrap();
+        make(&journal);
+    }
+    let log: Lay = |root| fs::write(wal_path(root), b"no log").unwrap();
+    let index: Lay = |root| fs::write(family_path(root, "-shm"), b"no index").unwrap();
+    let link: Lay = |root| {
+        replace_journal(root, |journal| {
+            std::os::unix::fs::symlink("../elsewhere", journal).unwrap();
+        });
+    };
+    let directory: Lay = |root| replace_journal(root, |journal| fs::create_dir(journal).unwrap());
+    let fifo: Lay = |root| {
+        replace_journal(root, |journal| {
+            let made = std::process::Command::new("mkfifo").arg(journal).status();
+            assert!(made.unwrap().success());
+        });
+    };
+    let readable: Lay = |root| {
+        fs::set_permissions(core_path(root), fs::Permissions::from_mode(0o644)).unwrap();
+    };
+    let second_link: Lay =
+        |root| fs::hard_link(core_path(root), root.with_file_name("other")).unwrap();
+    let cases = [
+        ("a file named as the log", log),
+        ("a file named as the index", index),
+        ("a linked journal", link),
+        ("a directory as journal", directory),
+        ("a FIFO as journal", fifo),
+        ("a main file others read", readable),
+        ("a main file of two names", second_link),
+    ];
+    let mut changed = Vec::new();
+    for (name, change) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("kernel");
+        lay(&root, first_open_schema, no_page);
+        change(&root);
+        let (error, kept) = open_over(&root);
+        if !kept || error != Some(KernelError::Inconclusive) {
+            changed.push(format!("{name}: kept {kept}, answered {error:?}"));
+        }
+    }
+    assert_eq!(changed, Vec::<String>::new());
+}
+
+/// A database that is not Eidnara's is told apart by its header, beside a journal that would empty it.
+#[test]
+fn a_foreign_database_beside_a_journal_of_no_page_keeps_its_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("kernel");
+    let foreign: Lay = |root| execute(root, "CREATE TABLE theirs(value TEXT);");
+    lay(&root, foreign, no_page);
+    assert_eq!(open_over(&root), (Some(KernelError::Foreign), true));
+}
+
+/// SQLite follows a super-journal's name at a journal's end, in any directory, and removes the file it names once the
+/// rollback is done. A first open writes no such name, so a journal that ends in one is left alone with that file.
+#[test]
+fn a_journal_that_names_another_file_is_not_rolled_back() {
+    for journal in [no_page as Journal, first_page] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("kernel");
+        lay(&root, first_open_schema, journal);
+        let outside = dir.path().join("outside");
+        fs::write(&outside, b"kept").unwrap();
+        // The record: a page number that no page has, the name, its length, the sum of its bytes, and the magic.
+        let name = outside.to_str().unwrap().as_bytes();
+        let sum: u32 = name.iter().map(|byte| u32::from(*byte)).sum();
+        let mut bytes = fs::read(family_path(&root, "-journal")).unwrap();
+        bytes.extend_from_slice(&u32::MAX.to_be_bytes());
+        bytes.extend_from_slice(name);
+        bytes.extend_from_slice(&u32::try_from(name.len()).unwrap().to_be_bytes());
+        bytes.extend_from_slice(&sum.to_be_bytes());
+        bytes.extend_from_within(..8);
+        fs::write(family_path(&root, "-journal"), bytes).unwrap();
+
+        let answer = open_over(&root);
+        assert_eq!(fs::read(&outside).ok().as_deref(), Some(&b"kept"[..]));
+        assert_eq!(answer, (Some(KernelError::Inconclusive), true));
+    }
 }
 
 /// The rollback writes to the main file, so it runs under the writer's lease: behind another holder's lease the
@@ -809,72 +977,116 @@ fn a_family_that_no_cut_first_open_left_keeps_its_bytes_and_its_journal() {
 #[test]
 fn a_cut_first_open_is_left_as_it_is_while_another_opener_holds_the_lease() {
     let dir = tempfile::tempdir().unwrap();
-    drop(first_open_schema(dir.path()));
-    fs::write(family_path(dir.path(), "-journal"), hot_journal(0, None)).unwrap();
-    let leases = lease::FileLeaseStore::new(dir.path().join("leases")).unwrap();
+    let root = dir.path().join("kernel");
+    lay(&root, first_open_schema, no_page);
+    let leases = lease::FileLeaseStore::new(root.join("leases")).unwrap();
     let key = lease::LeaseKey::new("eidnara-kernel", "sqlite", "kernel");
     let _held = leases.acquire(&key).unwrap();
-    let before = family_entries(dir.path());
-
-    let answer = KernelStore::open(dir.path()).unwrap_err();
-    assert_eq!(answer, KernelError::Held);
-    assert!(family_entries(dir.path()) == before);
+    assert_eq!(open_over(&root), (Some(KernelError::Held), true));
 }
 
-/// A root replaced behind the check ahead of the rollback is not rolled back in the replacement: the connection that would write is
-/// held to the root the lease covers.
+/// A root, a main file or a journal replaced behind the inspection is not rolled back: what stands there now was not
+/// inspected, although each replacement here is a cut first open too.
 #[test]
-fn a_cut_first_open_in_a_replaced_root_is_not_rolled_back() {
-    let parent = tempfile::tempdir().unwrap();
-    let root = parent.path().join("store");
-    let other = parent.path().join("other");
-    for residue in [&root, &other] {
-        fs::create_dir(residue).unwrap();
-        drop(first_open_schema(residue));
-        fs::write(family_path(residue, "-journal"), hot_journal(0, None)).unwrap();
+fn a_cut_first_open_replaced_behind_its_inspection_is_not_rolled_back() {
+    fn take(root: &Path, other: &Path, suffix: &str) {
+        fs::rename(family_path(other, suffix), family_path(root, suffix)).unwrap();
     }
-    let before: Vec<_> = family_entries(&other).into_values().collect();
+    fn swap_root(root: &Path, other: &Path) {
+        fs::rename(root, root.with_file_name("moved-away")).unwrap();
+        fs::rename(other, root).unwrap();
+    }
+    type Swap = fn(&Path, &Path);
+    let swaps: [(&str, Swap); 4] = [
+        ("the main file", |root, other| take(root, other, "")),
+        ("the journal", |root, other| take(root, other, "-journal")),
+        ("the root", swap_root),
+        ("a root with the same main file", |root, other| {
+            fs::remove_file(core_path(other)).unwrap();
+            fs::hard_link(core_path(root), core_path(other)).unwrap();
+            swap_root(root, other);
+        }),
+    ];
+    for (name, swap) in swaps {
+        let parent = tempfile::tempdir().unwrap();
+        let root = parent.path().join("store");
+        let other = parent.path().join("other");
+        lay(&root, first_open_schema, no_page);
+        lay(&other, first_open_schema, no_page);
+        let mut swapped = None;
+        let error = KernelStore::open_with_hook_for_test(&root, |phase| {
+            if phase == OpenPhase::BeforeFirstOpenRollback {
+                swap(&root, &other);
+                swapped = Some(family_entries(&root));
+            }
+        })
+        .err();
+        assert_eq!(error, Some(KernelError::Io), "{name}");
+        assert!(swapped == Some(family_entries(&root)), "{name}");
+    }
+}
 
-    let error = KernelStore::open_with_hook_for_test(&root, |phase| {
-        if phase == OpenPhase::BeforeDatabaseOpen {
-            fs::rename(&root, parent.path().join("moved-away")).unwrap();
-            fs::rename(&other, &root).unwrap();
-        }
+/// A rollback that SQLite cannot carry out is a failure of the store's file and no verdict on what it holds. A main
+/// file that its owner may not write stands for it; the root is recovered once the file can be written.
+#[test]
+fn a_cut_first_open_whose_rollback_fails_is_an_io_failure_and_keeps_its_bytes() {
+    if rustix::process::geteuid().is_root() {
+        return; // The mode below stops no write of root's.
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("kernel");
+    lay(&root, first_open_schema, no_page);
+    let mode = |mode| fs::set_permissions(core_path(&root), fs::Permissions::from_mode(mode));
+    mode(0o400).unwrap();
+    assert_eq!(open_over(&root), (Some(KernelError::Io), true));
+    mode(0o600).unwrap();
+    drop(KernelStore::open(&root).unwrap());
+}
+
+/// The incarnation of the store below `root`, whose schema is this build's and whose journal is gone.
+fn recovered_incarnation(root: &Path) -> String {
+    drop(KernelStore::open(root).unwrap());
+    assert!(!family_path(root, "-journal").exists());
+    inspect(root, |conn| {
+        let digest = kernel_schema_digest(conn).unwrap();
+        assert_eq!(digest, kernel::kernel_baseline_digest().unwrap());
+        conn.query_row(
+            "SELECT database_incarnation_id FROM kernel_format_marker",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
     })
-    .unwrap_err();
-    assert_eq!(error, KernelError::Io);
-    let after: Vec<_> = family_entries(&root).into_values().collect();
-    assert!(after == before);
+}
+
+/// A first open cut in its switch to WAL keeps the schema it had committed: the store behind the next open is the same
+/// one, whether the cut fell ahead of the write of page 1 or behind it.
+#[test]
+fn a_first_open_cut_in_the_switch_to_wal_keeps_its_store() {
+    for page_is_written in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("kernel");
+        lay(&root, first_open_schema, first_page);
+        if page_is_written {
+            let mut main = fs::read(core_path(&root)).unwrap();
+            main[18..20].copy_from_slice(&[2, 2]);
+            main[27] += 1;
+            main[95] += 1;
+            fs::write(core_path(&root), main).unwrap();
+        }
+        assert_eq!(recovered_incarnation(&root), INCARNATION);
+    }
 }
 
 /// A first open cut while it writes the schema's pages leaves a main file that no connection can read as a database.
 /// The journal's header says that the database held no page, so the open makes the store anew, under an incarnation
 /// of its own.
-#[cfg(unix)]
 #[test]
 fn a_first_open_cut_between_its_page_writes_is_made_again() {
-    use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
-    drop(first_open_schema(dir.path()));
-    let main = fs::read(core_path(dir.path())).unwrap();
-    let half = main.len() / 4096 / 2 * 4096;
-    fs::write(core_path(dir.path()), &main[..half]).unwrap();
-    // The first open makes the file for its owner alone, and takes an existing one of that mode only.
-    fs::set_permissions(core_path(dir.path()), fs::Permissions::from_mode(0o600)).unwrap();
-    fs::write(family_path(dir.path(), "-journal"), hot_journal(0, None)).unwrap();
-
-    drop(KernelStore::open(dir.path()).unwrap());
-    assert!(!family_path(dir.path(), "-journal").exists());
-    let (incarnation, digest) = inspect(dir.path(), |conn| {
-        let incarnation: String = conn
-            .query_row(
-                "SELECT database_incarnation_id FROM kernel_format_marker",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        (incarnation, kernel_schema_digest(conn).unwrap())
-    });
-    assert_ne!(incarnation, INCARNATION);
-    assert_eq!(digest, kernel::kernel_baseline_digest().unwrap());
+    let root = dir.path().join("kernel");
+    lay(&root, first_open_schema, no_page);
+    let main = fs::read(core_path(&root)).unwrap();
+    fs::write(core_path(&root), &main[..main.len() / 4096 / 2 * 4096]).unwrap();
+    assert_ne!(recovered_incarnation(&root), INCARNATION);
 }
