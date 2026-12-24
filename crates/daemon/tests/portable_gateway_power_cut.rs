@@ -186,28 +186,30 @@ impl Build {
     }
 
     /// Ends the daemon as a cut ends it, with no step of its own, and waits until it and its tracer are gone, for
-    /// ten seconds each. The answer is whether the tracer ended by itself, and so wrote a whole record.
+    /// ten seconds each. The answer is whether the tracer ended by itself with success, and so wrote a whole record.
     fn end_daemon(&mut self) -> bool {
         self.kill_recorded_daemon();
         let Some(mut tracer) = self.tracer.take() else {
             return true;
         };
         let began = Instant::now();
-        while matches!(tracer.try_wait(), Ok(None)) {
-            if began.elapsed() >= Duration::from_secs(10) {
-                // The end of the tracer lets go of a daemon that still runs.
-                let _ = tracer.kill();
-                let _ = tracer.wait();
-                self.kill_recorded_daemon();
-                return false;
+        while began.elapsed() < Duration::from_secs(10) {
+            match tracer.try_wait() {
+                Ok(Some(status)) => return status.success(),
+                Ok(None) => thread::sleep(Duration::from_millis(20)),
+                Err(_) => break,
             }
-            thread::sleep(Duration::from_millis(20));
         }
-        true
+        // The end of the tracer lets go of a daemon that still runs.
+        let _ = tracer.kill();
+        let _ = tracer.wait();
+        self.kill_recorded_daemon();
+        false
     }
 
     /// Kills the daemon that the lifecycle record names, unless it is the one ended before. The process is held by a
-    /// descriptor ahead of the check that it runs this crate's binary, so the signal reaches the process checked.
+    /// descriptor ahead of the check that it runs this crate's binary under this test's data root, so the signal
+    /// reaches the process checked, and no daemon of another test.
     fn kill_recorded_daemon(&mut self) {
         let record = self.lifecycle_record();
         if record.is_none() || record == self.ended {
@@ -220,12 +222,24 @@ impl Build {
         if let Some(pid) = pid
             && let Ok(daemon) = pidfd_open(pid, PidfdFlags::empty())
         {
-            let exe = format!("/proc/{}/exe", pid.as_raw_nonzero());
-            let runs = || std::fs::read_link(&exe).is_ok_and(|exe| exe == ours);
+            let process = PathBuf::from(format!("/proc/{}", pid.as_raw_nonzero()));
+            let root = self.data_root();
+            // The daemon holds the locks of its data root open from its first step to its last.
+            let runs = || {
+                std::fs::read_link(process.join("exe")).is_ok_and(|exe| exe == ours)
+                    && std::fs::read_dir(process.join("fd")).is_ok_and(|open| {
+                        open.flatten()
+                            .filter_map(|file| std::fs::read_link(file.path()).ok())
+                            .any(|path| path.starts_with(&root))
+                    })
+            };
             let began = Instant::now();
             while runs() && began.elapsed() < Duration::from_secs(10) {
                 let _ = pidfd_send_signal(&daemon, Signal::KILL);
                 thread::sleep(Duration::from_millis(20));
+            }
+            if runs() {
+                return;
             }
         }
         self.ended = record;

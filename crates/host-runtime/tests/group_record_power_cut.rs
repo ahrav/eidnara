@@ -78,7 +78,8 @@ fn traced(data_dir: &Path, leader: &Child, options: &[&str]) -> (ExitStatus, Str
         .arg("-o")
         .arg(&calls)
         .arg(std::env::current_exe().expect("this binary"))
-        .args(["--ignored", "--exact", CHILD_ROLE])
+        // One thread, so `strace` writes no call in two lines.
+        .args(["--ignored", "--exact", "--test-threads=1", CHILD_ROLE])
         .env(DATA_DIR_ENV, data_dir)
         .env(LEADER_ENV, leader.id().to_string())
         .stdout(Stdio::null())
@@ -189,11 +190,12 @@ fn the_sweep_retires_a_record_of_no_bytes_that_an_earlier_build_left() {
     std::fs::write(&record, b"").expect("a record of no bytes");
 
     let swept = sweep_orphaned_groups(&root);
-    // The group ends by this signal alone where the sweep sent it none.
+    // The group ends by this signal alone where the sweep sent it none, and no sweep would send it.
     let pid = i32::try_from(other.id()).ok().and_then(Pid::from_raw);
-    kill_process(pid.expect("a process id"), Signal::TERM).expect("the group's end");
+    kill_process(pid.expect("a process id"), Signal::USR1).expect("the group's end");
     let ended = other.wait().expect("the group is reaped");
-    assert_eq!(ended.signal(), Some(15), "the sweep signaled the group");
+    let sent = Signal::USR1.as_raw();
+    assert_eq!(ended.signal(), Some(sent), "the sweep signaled the group");
     assert!(matches!(swept, Ok(0)), "the sweep: {swept:?}");
     assert!(
         !record.exists(),

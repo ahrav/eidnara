@@ -39,7 +39,8 @@ fn traced(leases: &Path, options: &[&str]) -> (ExitStatus, String) {
         .arg("-o")
         .arg(&calls)
         .arg(std::env::current_exe().expect("this binary"))
-        .args(["--ignored", "--exact", CHILD_ROLE])
+        // One thread, so `strace` writes no call in two lines.
+        .args(["--ignored", "--exact", "--test-threads=1", CHILD_ROLE])
         .env(LEASES_ENV, leases)
         .stdout(Stdio::null())
         .stderr(Stdio::null())

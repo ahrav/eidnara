@@ -619,6 +619,15 @@ fn a_family_created_under_the_previous_baseline_is_refused_untouched() {
     assert_refusal_left_only_open_scaffolding(dir.path());
 }
 
+/// The one lease file of the store at `root`.
+fn lease_file(root: &Path) -> PathBuf {
+    fs::read_dir(root.join("leases"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.extension().is_some_and(|end| end == "lease"))
+        .expect("the lease file")
+}
+
 /// A power cut can leave a lease file that an earlier build made a name with no bytes: that build never synced it,
 /// and the syncs of the root's other entries make the name durable. The durable fence is the floor the open already
 /// raises the lease above where its epoch does not exceed it, as behind a lease directory that was lost. An
@@ -632,14 +641,7 @@ fn a_lease_file_left_empty_reopens_above_the_durable_fence() {
     let first_epoch = first.lease_epoch();
     drop(first);
 
-    let lease = fs::read_dir(dir.path().join("leases"))
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .find(|path| {
-            path.extension()
-                .is_some_and(|extension| extension == "lease")
-        })
-        .expect("the lease file");
+    let lease = lease_file(dir.path());
     fs::write(&lease, b"").unwrap();
 
     let second = KernelStore::open(dir.path()).expect("open behind an empty lease file");
@@ -675,11 +677,7 @@ fn a_process_opens_a_kernel_store_and_keeps_it() {
 fn an_open_behind_an_empty_lease_file_never_lets_its_lock_go() {
     let dir = tempfile::tempdir().unwrap();
     drop(KernelStore::open(dir.path()).unwrap());
-    let lease = fs::read_dir(dir.path().join("leases"))
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .find(|path| path.extension().is_some_and(|end| end == "lease"))
-        .expect("the lease file");
+    let lease = lease_file(dir.path());
     fs::write(&lease, b"").unwrap();
 
     let scratch = tempfile::tempdir().unwrap();
@@ -692,7 +690,7 @@ fn an_open_behind_an_empty_lease_file_never_lets_its_lock_go() {
             "-e",
             "signal=none",
             "-e",
-            "trace=flock",
+            "trace=flock,close",
             "-o",
         ])
         .arg(&calls)
@@ -700,6 +698,7 @@ fn an_open_behind_an_empty_lease_file_never_lets_its_lock_go() {
         .args([
             "--ignored",
             "--exact",
+            "--test-threads=1",
             "a_process_opens_a_kernel_store_and_keeps_it",
         ])
         .env(LOCKED_ROOT_ENV, dir.path())
@@ -713,7 +712,7 @@ fn an_open_behind_an_empty_lease_file_never_lets_its_lock_go() {
         .collect();
     assert!(
         locks.len() == 1 && locks[0].contains("LOCK_EX") && locks[0].ends_with(" = 0"),
-        "{status:?}; the locks of the lease file: {calls}"
+        "{status:?}; the locks and closes of the lease file: {locks:?}"
     );
     assert!(status.success(), "the child: {status:?}");
 }
@@ -732,6 +731,8 @@ fn an_exhausted_fence_is_refused_ahead_of_the_lease_and_its_repair_reopens() {
         )
         .unwrap();
     };
+    let lease = lease_file(dir.path());
+    fs::write(lease, b"").unwrap();
     fence(i64::MAX);
     assert!(KernelStore::open(dir.path()).is_err());
     fence(41);
