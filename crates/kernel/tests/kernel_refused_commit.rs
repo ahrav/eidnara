@@ -225,12 +225,29 @@ fn a_commit_refused_at_a_failed_log_sync_is_a_new_commit_when_sent_again_to_the_
     }
 }
 
-/// Gives `store` an observer that keeps each transition it is told of.
-fn observed(store: &KernelStore) -> Arc<Mutex<Vec<CommitTransition>>> {
+/// Gives `store` an observer that keeps each transition it is told of. At each call a reader on another thread reads the
+/// state the transition leaves: `Some` of the run at a refusal, `None` at the commit that lands. An observer told under the
+/// state's lock, or ahead of the state's change, pushes nothing and fails its caller's next read of what was told.
+fn observed(store: &Arc<KernelStore>) -> Arc<Mutex<Vec<CommitTransition>>> {
     let transitions = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::clone(&transitions);
+    let reader = Arc::downgrade(store);
     store.observe_refused_commits(move |transition, latched| {
         assert!(!latched);
+        let store = reader.upgrade().expect("the store stands");
+        let (sender, read) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let standing = store.refused_commits();
+            drop(store);
+            sender.send(standing)
+        });
+        // A wait of the test's own: a reader held by the state's lock would never answer.
+        let standing = read.recv_timeout(std::time::Duration::from_secs(10));
+        let left = match transition {
+            CommitTransition::Refused(run) => Some(run),
+            CommitTransition::Landed(_) => None,
+        };
+        assert_eq!(standing, Ok(left), "the state at the observer's call");
         seen.lock().unwrap().push(transition);
     });
     transitions
@@ -240,7 +257,8 @@ fn observed(store: &KernelStore) -> Arc<Mutex<Vec<CommitTransition>>> {
 /// write `NoSpace`, each as the last cause of one run of refusals, with the run's count and its first time. Within
 /// the run a read, a replayed receipt, a commit refused as a conflict and an outbox write, refused or landed, leave
 /// the state as it is, as the second refusal's settling write does, which lands; the first commit that lands clears it. The observer is told once at each end of the run. A
-/// state set by a refused outbox write, cleared by a replay or left standing behind a landed commit fails here.
+/// state set by a refused outbox write, cleared by a replay or left standing behind a landed commit fails here. A second run on
+/// the same store counts and times from its own first refusal; one that carries the first run's count or time on fails here.
 #[test]
 fn a_run_of_commits_refused_for_storage_stands_from_the_first_until_one_lands() {
     install_faults();
@@ -250,7 +268,7 @@ fn a_run_of_commits_refused_for_storage_stands_from_the_first_until_one_lands() 
     for [(fail_first, first_cause), (fail_second, second_cause)] in [[sync, write], [write, sync]] {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path();
-        let store = KernelStore::open(root).unwrap();
+        let store = Arc::new(KernelStore::open(root).unwrap());
         let transitions = observed(&store);
         let told = || std::mem::take(&mut *transitions.lock().unwrap());
         insert_domain(&store, "a", 1).unwrap();
@@ -267,9 +285,14 @@ fn a_run_of_commits_refused_for_storage_stands_from_the_first_until_one_lands() 
             "no intent commit was refused"
         );
 
+        let files = Files::of(&store);
+        let log = files.log_bytes();
         let fault = fail_first(root, usize::MAX);
         let refused = insert_domain(&store, B.0, B.1);
         assert_eq!(refused.map(|_| ()), Err(KernelError::Io));
+        // The fault's own premise: a full device took no byte of the log, a failed sync left the written frames in it.
+        let took_nothing = first_cause == StorageRefusal::NoSpace;
+        assert_eq!(files.log_bytes() == log, took_nothing);
         let run = store.refused_commits().expect("a refused commit");
         assert_eq!((run.cause, run.count), (first_cause, 1));
         let now = std::time::SystemTime::now()
@@ -313,6 +336,19 @@ fn a_run_of_commits_refused_for_storage_stands_from_the_first_until_one_lands() 
         assert_eq!(told(), [CommitTransition::Landed(run)]);
         insert_domain(&store, C.0, C.1).unwrap();
         assert_eq!(told(), [], "one call at the first commit that lands");
+
+        // A run behind a landed commit counts and times from its own first refusal.
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        let fault = fail_second(root, usize::MAX);
+        assert!(insert_domain(&store, "d", 4).is_err());
+        drop(fault);
+        let next = store.refused_commits().expect("a second run");
+        assert_eq!((next.cause, next.count), (second_cause, 1));
+        assert!(
+            next.first_at_ms > run.first_at_ms,
+            "{next:?} behind {run:?}"
+        );
+        assert_eq!(told(), [CommitTransition::Refused(next)]);
     }
 }
 
@@ -361,6 +397,8 @@ impl Drop for PanicsAtItsDrop {
 
 /// A panic of the observer, here with a payload that panics at its own drop, loses its report alone: the refused commit
 /// answers its own error, the resend its own receipt, and the state changes as it does under an observer that returns.
+/// A panic that leaves the store is caught here and its payload kept undropped, so it fails this test; the harness
+/// would drop the payload, which panics again, and the test would never end.
 #[test]
 fn a_panic_of_the_observer_changes_no_commits_answer() {
     install_faults();
@@ -372,15 +410,21 @@ fn a_panic_of_the_observer_changes_no_commits_answer() {
         *count.lock().unwrap() += 1;
         std::panic::panic_any(PanicsAtItsDrop);
     });
+    let commit = || {
+        let sent = || insert_domain(&store, B.0, B.1);
+        let answered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(sent));
+        let answered = answered.map_err(std::mem::forget);
+        answered.expect("the observer's panic stays inside the store")
+    };
     let tip = store.tip().unwrap();
     let fault = fail_log_syncs(directory.path(), usize::MAX);
-    let refused = insert_domain(&store, B.0, B.1);
+    let refused = commit();
     drop(fault);
     assert_eq!(refused.map(|_| ()), Err(KernelError::Io));
     assert_eq!(store.refused_commits().map(|run| run.count), Some(1));
     assert_eq!(store.tip().unwrap(), tip);
     for replayed in [false, true] {
-        let resent = insert_domain(&store, B.0, B.1).unwrap();
+        let resent = commit().unwrap();
         assert_eq!((resent.replayed, resent.commit_seq), (replayed, tip + 1));
         assert_eq!(store.tip().unwrap(), tip + 1);
         assert_eq!(store.refused_commits(), None);

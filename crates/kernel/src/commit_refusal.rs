@@ -160,8 +160,9 @@ impl KernelStore {
 #[cfg(test)]
 mod tests {
     use super::{StorageRefusal, unnoted};
-    use crate::{KernelStore, map_sqlite, map_sqlite_to_io};
+    use crate::{CommitReceipt, KernelStore, map_sqlite, map_sqlite_to_io};
     use rusqlite::ffi;
+    use std::sync::{Arc, Mutex};
 
     fn engine_error(code: std::ffi::c_int) -> rusqlite::Error {
         rusqlite::Error::SqliteFailure(ffi::Error::new(code), None)
@@ -197,5 +198,30 @@ mod tests {
                 assert_eq!(noted, cause, "code {code}");
             }
         }
+    }
+
+    /// The observer is told at each end of a run whether the artifact store is latched at that call. A constant in the
+    /// latch's place fails here.
+    #[test]
+    fn the_observer_is_told_whether_the_artifact_store_is_latched_at_its_call() {
+        let root = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(root.path()).unwrap();
+        let told = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&told);
+        store.observe_refused_commits(move |_, latched| seen.lock().unwrap().push(latched));
+        let run = || {
+            let refused = store.watch_commit(|| Err(map_sqlite(engine_error(ffi::SQLITE_FULL))));
+            assert!(refused.is_err());
+            let landed = CommitReceipt {
+                commit_seq: 1,
+                result: String::new(),
+                replayed: false,
+            };
+            assert_eq!(store.watch_commit(|| Ok(landed.clone())), Ok(landed));
+        };
+        run();
+        store.latch_cas_failure();
+        run();
+        assert_eq!(*told.lock().unwrap(), [false, false, true, true]);
     }
 }
