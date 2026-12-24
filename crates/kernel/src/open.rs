@@ -1019,6 +1019,8 @@ impl CutFirstOpen {
         if page[16..18] != (PAGE_BYTES as u16).to_be_bytes() {
             return None;
         }
+        // The bound passes the longest journal that is taken, the switch's of 4,616 bytes, so that a longer journal
+        // is read as longer and is not cut to that shape.
         (&journal).take(8_192).read_to_end(&mut bytes).ok()?;
         // A journal that ends in the magic names another file, which SQLite follows and removes. A first open's names
         // none; page 1's last bytes and the record's checksum could still spell one inside the switch's journal.
@@ -1091,9 +1093,12 @@ impl CutFirstOpen {
 /// The journal that a transaction of the first open writes, with the nonce of `journal`: SQLite's header in a sector
 /// of zeros, and for the switch to WAL, which finds a main file of `pages` pages, the record of page 1. `page` is the
 /// main file's page 1, which the record equals outside the fields that the switch writes; those it holds as the
-/// schema's transaction, the database's first, left them. The record of a journal equal to this writes back nothing
-/// but those fields. Such a journal names another file only where its last bytes, which are page 1's and the
-/// checksum's, spell the magic behind a name; [`CutFirstOpen::find`] refuses that one.
+/// schema's transaction, the database's first, left them. One of them is taken from `journal` like the nonce and held
+/// to no value: the version of the SQLite that wrote page 1 last, since the schema's transaction may have run under
+/// another library than the switch, or than this open. The record's checksum is SQLite's: the nonce and every 200th
+/// byte of the page, from its end. The record of a journal equal to this writes back nothing but those fields. Such
+/// a journal names another file only where its last bytes, which are page 1's and the checksum's, spell the magic
+/// behind a name; [`CutFirstOpen::find`] refuses that one.
 fn first_open_journal(journal: &[u8], pages: u32, page: Option<[u8; PAGE_BYTES]>) -> Vec<u8> {
     let nonce = journal.get(12..16).and_then(|nonce| nonce.try_into().ok());
     let nonce = nonce.map_or(0, u32::from_be_bytes);

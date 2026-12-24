@@ -1304,13 +1304,20 @@ fn recovered_incarnation(root: &Path) -> String {
 }
 
 /// A first open cut in its switch to WAL keeps the schema it had committed: the store behind the next open is the same
-/// one, whether the cut fell ahead of the write of page 1 or behind it.
+/// one, whether the cut fell ahead of the write of page 1 or behind it. The journal's record holds the version of the
+/// SQLite that wrote the schema, which need be neither the library that runs now nor the one that wrote page 1 in the
+/// switch: the record here names another than both.
 #[test]
 fn a_first_open_cut_in_the_switch_to_wal_keeps_its_store() {
     for page_is_written in [false, true] {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("kernel");
         lay(&root, first_open_schema, first_page);
+        // The version's last byte, in the record of page 1 behind the journal's sector and the page's number; the
+        // record's checksum takes none of the version's bytes but the first.
+        let record = fs::read(family_path(&root, "-journal")).unwrap();
+        let other = record[615] ^ 1;
+        fs::write(family_path(&root, "-journal"), altered(record, 615, other)).unwrap();
         if page_is_written {
             let mut main = fs::read(core_path(&root)).unwrap();
             main[18..20].copy_from_slice(&[2, 2]);
