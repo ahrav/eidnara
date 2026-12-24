@@ -1428,7 +1428,7 @@ async fn an_unsent_reservation_past_the_stall_bound_retires_nobody() {
 /// that reads only the wait, fails here.
 #[tokio::test]
 async fn a_client_that_pauses_for_less_than_the_bound_keeps_every_call() {
-    let bound = Duration::from_secs(3);
+    let bound = BUDGET + Duration::from_secs(3);
     let host = TestHost::start_with(|config| {
         config.timing.frame_deadline = Duration::from_secs(20);
         config.timing.stall_bound = bound;
