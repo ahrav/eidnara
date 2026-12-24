@@ -116,6 +116,8 @@ export function createChatMessageHook(args: {
 }
 
 export function createEventHook(args: {
+    /** Hears each update of a part of OpenCode's `question` tool, before anything is awaited. */
+    checkpointAnswers?: (part: unknown) => void;
     checkpointMemory?: (sessionId: string) => Promise<void>;
     eventHandler: (input: { event: { type: string; properties?: unknown } }) => Promise<void>;
     contextUsageMap: BoundedSessionMap<ContextUsageEntry>;
@@ -139,6 +141,12 @@ export function createEventHook(args: {
     protectedTags: number;
 }) {
     return async (input: { event: { type: string; properties?: unknown } }) => {
+        // Ahead of the first wait, so that an answer is in the session's line before a prompt whose hook
+        // the host calls next. The part names its session; the v1 shape of the event does not.
+        if (input.event.type === "message.part.updated") {
+            const updated = input.event.properties as { part?: { tool?: unknown } } | undefined;
+            if (updated?.part?.tool === "question") args.checkpointAnswers?.(updated.part);
+        }
         await args.eventHandler(input);
 
         if (input.event.type === "message.updated") {

@@ -609,6 +609,39 @@ repository, on the evaluation host.
   `packages/opencode-plugin/src/hooks/context/hook.test.ts`. No development data holds such a command, so how often a
   user meets the case is not measured.
 
+### D35. A typed answer to OpenCode's question tool and a line comment are captured from the host's record
+
+- State: in force from 2026-12-24.
+- Choice: an answer the user typed into OpenCode's `question` tool, and the comment they wrote on a line in its app, are
+  offered to memory as messages of the user, each under an id made from its part's. An answer counts when the part is
+  the tool's completed call and its output is exactly what OpenCode writes for the answers it records; a chosen option
+  counts as the agent's words. The entry is the answer or the comment alone, with no question, option, path or line. The
+  plugin offers an answer as the call completes, where it waits for the session's name as a prompt does (D40), and again
+  from the transcript, read back to the question whose answer the daemon did not take, or whole where there are several;
+  the daemon's source capture publishes the same text under the same id, so that a memory cites it and a review dates it
+  by the reply. The comparison shows that the stored answers and the text the agent read agree. It proves no author:
+  OpenCode's store, the user's plugins and the clients of their server are trusted here, as they are for a prompt and
+  its flags.
+- Reason: OpenCode returns the answer as a tool's output and the comment in a synthetic part, and capture leaves both
+  kinds out, so "vitest, always" typed as an answer reached memory only where the agent repeated it, as the agent's
+  report.
+- Rejected: to offer the question beside the answer. It is the agent's text, and it reaches the extractor together with
+  the answer only within one batch. Also rejected: to read the answers out of the output, which a question that holds
+  the same marks can imitate; the output is compared and never parsed.
+- Known limits: an answer that needs its question to make sense, such as "always", is judged without it, as a reply
+  typed at the prompt is. An answer whose output the host cut offers nothing. The text a user writes when they reject a
+  permission in a subagent reaches no event and stays out. An answer that the daemon refuses is offered again when the
+  turn ends, as a prompt is, so what is typed in between reaches the daemon ahead of it. In a session that never comes
+  to rest again after a refused offer, the answer waits until the session comes to rest in a later process, within 48
+  hours. The summarizer's lift evidence reads neither: a constraint that the user lifts only in a typed answer or in a
+  line comment stays in the folded history.
+- Evidence: the shared cases in `packages/opencode-plugin/src/shared/__fixtures__/opencode-question-answers.json`, which
+  both readers answer alike and four of which were recorded from OpenCode 1.19.6 (its 2.5.0 writes the same sentence, by
+  a read of the binary); `answers to OpenCode's question tool` in
+  `packages/opencode-plugin/src/hooks/context/hook.test.ts`; and
+  `an_answer_and_a_line_comment_are_cited_by_the_ids_the_plugin_offers` in `crates/daemon/src/source_capture_tests.rs`.
+  No development data holds a question or a line comment, so what this adds to memory is not measured.
+
 ### D38. A configuration file that gives no object turns memory off
 
 - State: in force from the pull request that lands this entry.

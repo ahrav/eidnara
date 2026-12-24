@@ -1053,10 +1053,13 @@ A checkpoint is:
 `messages` contains 1 to 32 entries with exactly `id`, `role`, and `text`, and
 optional `lead`, `tail` and `created_at_ms`.
 IDs are distinct, nonempty, at most 256 UTF-8 bytes, and contain no control
-characters. Role is `user` or `assistant`. Text is nonblank and its aggregate
-size is at most 65,536 bytes. Clients split larger native text on UTF-8
-boundaries. The id of such a part is the SHA-256 digest of the native message id in
-lower-case hex, `:`, and the part's byte offset in the message; it tells the daemon
+characters. Role is `user` or `assistant`. Text is nonblank, as Rust's `str::trim`
+reads it, and its aggregate size is at most 65,536 bytes. Clients split larger
+native text on UTF-8 boundaries, and send a message whose native id breaks these
+rules, or is no well-formed UTF-16, in the same split form; a lone surrogate in a
+text leaves as U+FFFD. The id of such a part is the SHA-256 digest of the native
+message id in lower-case hex (of its UTF-8 bytes, or of its UTF-16LE bytes where it is
+not well-formed), `:`, and the part's byte offset in the message; it tells the daemon
 that the text is a part, and a part that comes under another id is read as a whole
 message.
 
@@ -1085,22 +1088,63 @@ checkpoint with `invalid_params` and stores none of it.
 
 `created_at_ms` is when the message was said, by its harness, in milliseconds: an integer from 0 to 2^53 - 1, and any
 other value, `null` included, is refused with `invalid_params`. It is Pi's `message.timestamp`, or else its entry's
-`timestamp`, and OpenCode's `time.created`, so an answer is dated by its start. A harness can make the message later
-than the user typed it, and the user can have had capture off as they typed it. So the plugin offers the earlier of the
-message's time and the one at which it was given the text, where it has that. In Pi that is the time of the `input`
-event, for each message that the plugin can lay to one: Pi stamps the message once the input handlers, a compaction and
-the handlers of other extensions are done. Where the plugin offers the stored text and that stamp comes at most one
-second behind the event, the stamp counts and no record is written. The prompt that `/eidnara-aug` was given is sent as
-a message once the researcher is done, and it is of the time of the command. The plugin keeps the time under the key
-`eidnara-typed-at` of the text part's `metadata` in OpenCode, and as `at` of the entry's `eidnara-typed` record in Pi. A
-prompt that Pi's terminal holds back until a compaction is over has its `input` event then, and a message that the
-plugin can lay to no event keeps Pi's stamp. OpenCode names no time of the submit of a command. There `/eidnara-aug` and
-the line of a command that runs in a subagent are of the time of the plugin's hook, which OpenCode calls once it has
-prepared the command and the hooks of earlier plugins are done, and any other command is of its message's
-`time.created`, which comes behind that. Each fragment of a split message carries the message's value, and a plugin
-leaves the member out where its harness gives none. It decides only behind a time that the user had capture off (below).
+`timestamp`, and OpenCode's `time.created`, so an answer of the assistant is dated by its start. A harness can make the
+message later than the user typed it, and the user can have had capture off as they typed it. So the plugin offers the
+earlier of the message's time and the one at which it was given the text, where it has that. In Pi that is the time of
+the `input` event, for each message that the plugin can lay to one: Pi stamps the message once the input handlers, a
+compaction and the handlers of other extensions are done. Where the plugin offers the stored text and that stamp comes
+at most one second behind the event, the stamp counts and no record is written. The prompt that `/eidnara-aug` was
+given is sent as a message once the researcher is done, and it is of the time of the command. The plugin keeps the time
+under the key `eidnara-typed-at` of the text part's `metadata` in OpenCode, and as `at` of the entry's `eidnara-typed`
+record in Pi. A prompt that Pi's terminal holds back until a compaction is over has its `input` event then, and a
+message that the plugin can lay to no event keeps Pi's stamp. OpenCode names no time of the submit of a command. There
+`/eidnara-aug` and the line of a command that runs in a subagent are of the time of the plugin's hook, which OpenCode
+calls once it has prepared the command and the hooks of earlier plugins are done, and any other command is of its
+message's `time.created`, which comes behind that. What the user typed in answer to OpenCode's `question` tool carries
+that part's `state.time.end`, and a comment on a line its message's value. Each fragment of a split message carries the
+message's value, and a plugin leaves the member out where its harness gives none. It decides only behind a time that
+the user had capture off (below).
 
-Reasoning, tool output, and synthetic summaries are excluded.
+Reasoning, tool output, and synthetic summaries are excluded, except the typed
+answers of OpenCode's `question` tool and the comment of an OpenCode line-comment
+part.
+
+A typed answer is read from a completed tool part named `question`. Its
+`sessionID` is the session captured, its `id`, `messageID` and `callID` are
+strings, and in a stored message `messageID` is that message's id.
+`state.input.questions` is an array of objects, each with a string `question` and
+an array `options` of objects with a string `label`; `state.metadata.answers` is an
+array of the same length whose items are arrays of strings; and `state.time.end` is
+a nonnegative integer. `state.output` is exactly the sentence OpenCode writes for
+them: `User has answered your questions: `, then for each question
+`"<question>"="<answers>"`, joined by `, `, where the answers are joined by `, ` and
+stand as `Unanswered` when there are none, then
+`. You can now continue with the user's answers in mind.` A part that differs in any
+of this offers nothing, such as one a plugin changed or one whose output the
+host's cap on tool output cut. An answer that equals a label of its question is a
+choice among the agent's words and offers nothing either. Each other answer that is
+not blank is an entry of role `user` whose `text` is the answer alone and whose `id`
+is `opencode-question-answer#<key>#<question>#<answer>`: the two places count from
+0, and `<key>` is the part's `id` where that is 1 to 128 ASCII letters, digits, `-`
+or `_`, and else the lowercase hex SHA-256 of its UTF-8 bytes. The plugin passes over
+an answer whose `state.time.end` lies more than 48 hours back or before the
+session's own `time.created` (below), and every answer given
+in a subagent's session.
+
+A line comment is a text part of a `user` message whose `ignored` is absent or
+`false` and which holds a string under `metadata.opencodeComment.comment`, whatever
+its `synthetic` says. It is read ahead of the exclusion of synthetic parts, and it is
+no text of the message's own: its `text`, a sentence the app writes around the
+comment, is offered nowhere, and a value under `eidnara-typed` on it is no record. It
+needs none: the plugin writes `false` in an `opencode run` process alone, and in
+OpenCode 1.19 that command posts a text part of its own with every message and no
+line comment. A comment that is not blank is an entry of role `user` behind the
+message's own, with the comment as its `text` and `opencode-line-comment#<key>` as
+its `id`. The time of the message decides its age, and a message whose record says
+that nobody typed it, or that names an unknown command, offers no comment. An answer
+or a comment of more than 16 KiB is split like any other message, and no statement in
+a fragment is approved as one of a whole message is.
+
 A `pi` transform also checkpoints the text of its window, and the daemon splits
 and scans a long message of it by the same rule. Pi gives the wire
 role `user` to bash executions, extension messages, and branch and compaction
@@ -1152,8 +1196,8 @@ the record of another names neither. Neither does the answer to a read that a de
 the session overtook, nor an event behind a deletion the plugin still remembers, one
 of the last 1,000.
 
-A prompt of a session that is not named waits in the plugin for the name, ten seconds
-from its submit at most, and each offer of a session waits behind the one before it.
+A prompt or a typed answer of a session that is not named waits in the plugin for the
+name, ten seconds at most, and each offer of a session waits behind the one before it.
 Once the session is named as the user's own, what waits is offered in the order it was
 typed; once a parent is named, it is dropped. A prompt that has waited its time stays
 in OpenCode's store alone. A checkpoint, at the end of a turn or at a compaction,
@@ -1162,10 +1206,11 @@ offer waits for a checkpoint. It offers nothing without a name. The first one of
 named session offers what the store holds, in order, under its own ids, as far as it
 is at most 48 hours old when the checkpoint reads it. A checkpoint stops ahead of a
 message that still waits in the plugin, whose own offer follows. A prompt that stayed
-in the store alone, also by a restart, can so be offered behind a later one. A message
-that is older than the session's own `time.created` is not offered from the store: a
-fork holds such copies, and a copy of an agent's prompt bears no mark. A clock that is
-set back after the session was created dates an answer so too, and a prompt that was
+in the store alone, also by a restart, can so be offered behind a later one, and so
+can a prompt or a typed answer that the daemon did not take at once. A message that is
+older than the session's own `time.created` is not offered from the store: a fork
+holds such copies, and a copy of an agent's prompt bears no mark. A clock that is set
+back after the session was created dates an answer so too, and a prompt that was
 refused at its submit. The line of a subtask command, above, asks for no name, since
 an agent submits no command; it waits only for what was typed ahead of it.
 
@@ -2231,7 +2276,7 @@ the daemon retaining the exact bytes of user and completed assistant message
 text, tool outputs, tool errors, and the configured repository documents a
 pass reads for its prompt block, as Kernel source descriptors, published by
 a background supervisor after the transform response settles and reported
-through `metrics.source_capture`. Of an OpenCode message's text, source capture retains its own text parts alone, those whose `synthetic` and `ignored` are each absent or `false` and which, in a `user` message, no plugin marked with a `metadata.marker` that has a `kind`, and it admits those of a `user` message as the user's own words unless the plugin's record says otherwise: where one of them holds, under the key `eidnara-typed` of its `metadata`, `false` or a string that begins with a slash followed by a character that is not white space as JavaScript's `\s` reads it (any other value is no record), each text block capture retains of that message is admitted as untrusted repository text, which no memory review reads as the user's, and a block published before the daemon read the record keeps the class it was admitted under. A part of a `user` message that holds a block a plugin put into it, by the rule of `memory.capture` above, keeps its exact bytes and is admitted as untrusted repository text, that part alone. Where one of those parts of a `user` message holds, under the key `eidnara-typed-at` of its `metadata`, an integer from 0 to 2^53 - 1 that is less than the message's `time.created`, that time stands for `time.created` in the message's source units (any other value is none). The daemon is not told that an editor is the client, so an attached file or selection is admitted as the user's own words. Source capture admits the text of a Pi `user` message as the user's own words unless its `native_messages` row carries the plugin's `"userTyped": false`, when every text block of the message is admitted as untrusted repository text in the same way, and a block published before the daemon read the member keeps the class it was admitted under; a row whose `userTyped` holds another value, or stands beside a message that is not a `user` message, and a row whose `typedLine` is no nonempty string or stands beside no `"userTyped": false`, contributes no source and is counted as an adapter refusal (section 7.10.3). Source capture runs only when
+through `metrics.source_capture`. Of an OpenCode message's text, source capture retains its own text parts alone, those whose `synthetic` and `ignored` are each absent or `false`, that are no line comment (section 7.9) and that, in a `user` message, no plugin marked with a `metadata.marker` that has a `kind`, and it admits those of a `user` message as the user's own words unless the plugin's record says otherwise: where one of them holds, under the key `eidnara-typed` of its `metadata`, `false` or a string that begins with a slash followed by a character that is not white space as JavaScript's `\s` reads it (any other value is no record), each text block capture retains of that message is admitted as untrusted repository text, which no memory review reads as the user's, and a block published before the daemon read the record keeps the class it was admitted under. A part of a `user` message that holds a block a plugin put into it, by the rule of `memory.capture` above, keeps its exact bytes and is admitted as untrusted repository text, that part alone. Where one of those parts of a `user` message holds, under the key `eidnara-typed-at` of its `metadata`, an integer from 0 to 2^53 - 1 that is less than the message's `time.created`, that time stands for `time.created` in the message's source units (any other value is none). The daemon is not told that an editor is the client, so an attached file or selection is admitted as the user's own words. A typed answer of a completed `question` part is a `user` text of its own, under its capture id (section 7.9) at block 0 and with `state.time.end` as its revision; the daemon asks for the same proof as the plugin and applies no age limit. A line comment is one too, under its capture id at block 0 and with its message's revision, and it is admitted under the message's record as the message's own blocks are. Source capture admits the text of a Pi `user` message as the user's own words unless its `native_messages` row carries the plugin's `"userTyped": false`, when every text block of the message is admitted as untrusted repository text in the same way, and a block published before the daemon read the member keeps the class it was admitted under; a row whose `userTyped` holds another value, or stands beside a message that is not a `user` message, and a row whose `typedLine` is no nonempty string or stands beside no `"userTyped": false`, contributes no source and is counted as an adapter refusal (section 7.10.3). Source capture runs only when
 `source_capture.enabled` and `memory.enabled` both permit it, and a session
 marked `is_subagent` never captures. The configured repository documents are
 the user-only `project_docs.files` list (default `["ARCHITECTURE.md",

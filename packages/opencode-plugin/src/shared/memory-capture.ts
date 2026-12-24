@@ -54,19 +54,33 @@ function characterStart(bytes: Buffer, at: number, step: -1 | 1): number {
     return start;
 }
 
+/** Whether `text` holds the same characters as UTF-8, which a lone surrogate does not. */
+function isWellFormed(text: string): boolean {
+    return Buffer.from(text, "utf8").toString("utf8") === text;
+}
+
+/** Whether the daemon takes `id` as a message's: nonempty, short and with no control character. */
+function isWireId(id: string): boolean {
+    return id !== "" && Buffer.byteLength(id) <= 256 && !/\p{Cc}/u.test(id) && isWellFormed(id);
+}
+
 /** Splits at UTF-8 boundaries without dropping oversized messages. A fragment's
  * identity includes the native message id and byte offset, never model output. The text around a
  * fragment goes with it, so the daemon sees a credential that the cut runs through, and stores no
- * piece of it. Each text is well-formed UTF-8: the daemon refuses a whole call for half of a
- * surrogate pair in one message. */
+ * piece of it. A message whose id the daemon would refuse goes out as fragments too, since one such
+ * id refuses its whole batch. */
 export function* captureFragments(message: CaptureMessage): Generator<OfferedMessage> {
     if (blank(message.text)) return;
     const bytes = Buffer.from(message.text, "utf8");
-    if (bytes.length <= CHUNK_BYTES && Buffer.byteLength(message.id) <= 256) {
+    if (bytes.length <= CHUNK_BYTES && isWireId(message.id)) {
+        // A lone surrogate leaves as U+FFFD, as it does from the split path.
         yield { ...message, text: bytes.toString("utf8") };
         return;
     }
-    const source = createHash("sha256").update(message.id).digest("hex");
+    // Ill-formed ids are read as UTF-16, where two of them differ.
+    const source = createHash("sha256")
+        .update(Buffer.from(message.id, isWellFormed(message.id) ? "utf8" : "utf16le"))
+        .digest("hex");
     for (let start = 0; start < bytes.length; ) {
         const end = characterStart(bytes, Math.min(start + CHUNK_BYTES, bytes.length), -1);
         const text = bytes.subarray(start, end).toString("utf8");
@@ -460,20 +474,16 @@ function openCodeCreatedAtMs(info: Record<string, unknown>): number | undefined 
 }
 
 /**
- * Complete OpenCode conversation records; ignored/synthetic text is not source evidence. A user
- * message offers what each of its text parts' marks says, as `typedMark` reads them: the line the
- * user typed in place of a command's body, once for the message, or nothing; a message with no
- * mark that counts offers its stored text, less what `userWords` leaves out. `unknown` hears the id
- * of each message that offers nothing only for a line of a command not in `commands`, which a later
- * listing may name.
+ * Complete OpenCode conversation records; ignored/synthetic text is not source evidence. Each
+ * message offers its own text ({@link openCodeOwnMessages}); a completed `question` part of an
+ * assistant message then offers what the user typed as its answers, whether that message ended,
+ * failed or still runs, by the time of the answer.
  */
 export function* openCodeCaptureMessages(
     messages: Iterable<unknown>,
-    options: CaptureSourceOptions & {
-        commands?: ReadonlySet<string>;
-        unknown?: (id: string) => void;
-        /** Whether the host serves an editor, which attaches files and selections as text parts. */
-        editor?: boolean;
+    options: OpenCodeCaptureOptions & {
+        /** The session captured; a message's own `sessionID` where absent. */
+        sessionId?: string;
     } = {},
 ): Generator<CaptureMessage> {
     for (const value of messages) {
@@ -481,41 +491,166 @@ export function* openCodeCaptureMessages(
         const info = record(message?.info);
         if (!info || typeof info.id !== "string" || !Array.isArray(message?.parts)) continue;
         if (info.role !== "user" && info.role !== "assistant") continue;
-        if (info.summary === true || info.error !== undefined) continue;
-        if (info.role === "assistant" && typeof record(info.time)?.completed !== "number") continue;
-        const createdAt = openCodeCreatedAtMs(info);
-        if (tooOld(createdAt, options.notBefore)) continue;
-        const parts = message.parts.flatMap((part: unknown) => {
-            const block = sourceTextPart(part);
-            return block ? [block] : [];
-        });
-        const marks =
-            info.role === "user"
-                ? parts.map((part) =>
-                      typedMark(record(part.metadata)?.[TYPED_RECORD], options.commands),
-                  )
-                : [];
-        // One part's `false`, or line of an unknown command, offers nothing, whatever the other
-        // parts hold; only the second may offer the typed line once a listing names the command.
-        if (marks.includes(false)) continue;
-        if (marks.includes(null)) {
-            options.unknown?.(info.id);
-            continue;
-        }
-        // The command's line stands for the whole message, so its body is not read.
-        const line = marks.find((mark): mark is string => typeof mark === "string");
-        const words = () =>
-            info.role === "user"
-                ? parts.flatMap((part) => userWords(part, options.editor === true))
-                : parts.map((part) => part.text);
-        const text = line ?? words().join("\n");
-        const typedAt =
-            info.role === "user"
-                ? earliest(parts.map((part) => wireTime(record(part.metadata)?.[TYPED_AT])))
-                : undefined;
-        if (text.trim())
-            yield { id: info.id, role: info.role, text, ...saidAt(createdAt, typedAt) };
+        if (info.summary === true) continue;
+        yield* openCodeOwnMessages(info.id, info.role, info, message.parts, options);
+        if (info.role !== "assistant") continue;
+        const sessionId = options.sessionId ?? info.sessionID;
+        for (const part of message.parts)
+            if (record(part)?.messageID === info.id)
+                yield* openCodeQuestionAnswers(part, sessionId, options);
     }
+}
+
+type OpenCodeCaptureOptions = CaptureSourceOptions & {
+    commands?: ReadonlySet<string>;
+    unknown?: (id: string) => void;
+    /** Whether the host serves an editor, which attaches files and selections as text parts. */
+    editor?: boolean;
+};
+
+/**
+ * What a message itself offers. A user message offers what each of its text parts' marks says, as
+ * `typedMark` reads them: the line the user typed in place of a command's body, once for the
+ * message, or nothing; a message with no mark that counts offers its stored text, less what
+ * `userWords` leaves out. Behind it comes the comment of each of its line-comment parts, which a
+ * message whose marks offer nothing keeps back too. `unknown` hears the id of each message that
+ * offers nothing only for a line of a command not in `commands`, which a later listing may name.
+ */
+function* openCodeOwnMessages(
+    id: string,
+    role: CaptureMessage["role"],
+    info: Record<string, unknown>,
+    stored: readonly unknown[],
+    options: OpenCodeCaptureOptions,
+): Generator<CaptureMessage> {
+    if (info.error !== undefined) return;
+    if (role === "assistant" && typeof record(info.time)?.completed !== "number") return;
+    const createdAt = openCodeCreatedAtMs(info);
+    if (tooOld(createdAt, options.notBefore)) return;
+    const parts = stored.flatMap((part) => {
+        const block = sourceTextPart(part);
+        return block ? [block] : [];
+    });
+    const typedAt =
+        role === "user"
+            ? earliest(parts.map((part) => wireTime(record(part.metadata)?.[TYPED_AT])))
+            : undefined;
+    const said = saidAt(createdAt, typedAt);
+    const marks =
+        role === "user"
+            ? parts.map((part) =>
+                  typedMark(record(part.metadata)?.[TYPED_RECORD], options.commands),
+              )
+            : [];
+    // One part's `false`, or line of an unknown command, offers nothing, whatever the other
+    // parts hold; only the second may offer the typed line once a listing names the command.
+    if (marks.includes(false)) return;
+    if (marks.includes(null)) {
+        options.unknown?.(id);
+        return;
+    }
+    // The command's line stands for the whole message, so its body is not read.
+    const line = marks.find((mark): mark is string => typeof mark === "string");
+    const words = () =>
+        role === "user"
+            ? parts.flatMap((part) => userWords(part, options.editor === true))
+            : parts.map((part) => part.text);
+    const text = line ?? words().join("\n");
+    if (text.trim()) yield { id, role, text, ...said };
+    if (role !== "user") return;
+    for (const part of stored) {
+        const comment = lineComment(part);
+        const partId = record(part)?.id;
+        if (comment === undefined || blank(comment) || typeof partId !== "string") continue;
+        yield { id: `opencode-line-comment#${partKey(partId)}`, role, text: comment, ...said };
+    }
+}
+
+/** A part's id as a capture id holds it: itself where it is plain, else its SHA-256. */
+function partKey(id: string): string {
+    return /^[A-Za-z0-9_-]{1,128}$/.test(id) ? id : createHash("sha256").update(id).digest("hex");
+}
+
+/**
+ * The user's comment, where a part is an app's comment on a line: a text part that is not ignored
+ * and holds the comment as a string under `metadata.opencodeComment.comment`. The app posts it
+ * synthetic, with a sentence of its own around the comment as the part's text.
+ */
+function lineComment(value: unknown): string | undefined {
+    const part = record(value);
+    if (part?.type !== "text" || (part.ignored !== undefined && part.ignored !== false))
+        return undefined;
+    const comment = record(record(part.metadata)?.opencodeComment)?.comment;
+    return typeof comment === "string" ? comment : undefined;
+}
+
+/** Each question's text and its options' labels; `undefined` for a value of another shape. */
+function askedQuestions(value: unknown): { question: string; labels: Set<string> }[] | undefined {
+    if (!Array.isArray(value)) return undefined;
+    const asked: { question: string; labels: Set<string> }[] = [];
+    for (const item of value) {
+        const entry = record(item);
+        if (typeof entry?.question !== "string" || !Array.isArray(entry.options)) return undefined;
+        const labels = entry.options.map((option: unknown) => record(option)?.label);
+        if (!labels.every((label): label is string => typeof label === "string")) return undefined;
+        asked.push({ question: entry.question, labels: new Set(labels) });
+    }
+    return asked;
+}
+
+function isAnswerList(value: unknown): value is string[][] {
+    return (
+        Array.isArray(value) &&
+        value.every(
+            (given) => Array.isArray(given) && given.every((text) => typeof text === "string"),
+        )
+    );
+}
+
+/** The sentence OpenCode 1.19 and 2.5 hand the agent for the answers to its `question` tool. */
+function questionOutput(asked: readonly { question: string }[], answers: string[][]): string {
+    const pairs = asked.map(({ question }, index) => {
+        const given = answers[index] ?? [];
+        return `"${question}"="${given.length > 0 ? given.join(", ") : "Unanswered"}"`;
+    });
+    return `User has answered your questions: ${pairs.join(", ")}. You can now continue with the user's answers in mind.`;
+}
+
+/**
+ * What the user typed in answer to OpenCode's `question` tool, one message per typed answer and
+ * none for a chosen option, whose words are the agent's. The part has to be the tool's completed
+ * call in `sessionId`, with one list of answers per question and the output OpenCode writes for
+ * exactly those: a part that a plugin changed, or whose output the host cut, offers nothing.
+ */
+export function openCodeQuestionAnswers(
+    value: unknown,
+    sessionId: unknown,
+    options: CaptureSourceOptions = {},
+): CaptureMessage[] {
+    const part = record(value);
+    const state = record(part?.state);
+    if (part?.type !== "tool" || part.tool !== "question") return [];
+    if (state?.status !== "completed") return [];
+    if (typeof part.sessionID !== "string" || part.sessionID !== sessionId) return [];
+    if (typeof part.id !== "string" || typeof part.messageID !== "string") return [];
+    if (typeof part.callID !== "string") return [];
+    const end = record(state.time)?.end;
+    if (typeof end !== "number" || !Number.isSafeInteger(end) || end < 0) return [];
+    if (tooOld(end, options.notBefore)) return [];
+    const asked = askedQuestions(record(state.input)?.questions);
+    const answers = record(state.metadata)?.answers;
+    if (!asked || !isAnswerList(answers) || answers.length !== asked.length) return [];
+    if (state.output !== questionOutput(asked, answers)) return [];
+    const key = partKey(part.id);
+    const typed: CaptureMessage[] = [];
+    answers.forEach((given, question) => {
+        given.forEach((text, answer) => {
+            if (asked[question]?.labels.has(text) || blank(text)) return;
+            const id = `opencode-question-answer#${key}#${question}#${answer}`;
+            typed.push({ id, role: "user", text, ...saidAt(end) });
+        });
+    });
+    return typed;
 }
 
 /**
@@ -556,13 +691,14 @@ function withoutAttachments(args: string): string {
     return start < 0 ? args : args.slice(0, start).trimEnd();
 }
 
-/** A text part that is the message's own text: neither synthetic nor ignored. */
+/** A text part of the message's own: neither synthetic nor ignored, and no line comment. */
 function sourceTextPart(value: unknown): (Record<string, unknown> & { text: string }) | undefined {
     const part = record(value);
     // A flag that is present and not `false` marks the part, whatever its type.
     return part?.type === "text" &&
         (part.ignored === undefined || part.ignored === false) &&
         (part.synthetic === undefined || part.synthetic === false) &&
+        lineComment(part) === undefined &&
         typeof part.text === "string"
         ? (part as Record<string, unknown> & { text: string })
         : undefined;
@@ -669,17 +805,21 @@ export function openCodeLastFinalMessageId(messages: Iterable<unknown>): string 
     return last;
 }
 
-/** The messages of `tail` after the one with id `since`. A tail that is not exactly
- * `limit` long is the whole transcript. `undefined` means `since` fell off a full tail,
- * so the caller must read the whole transcript. */
+/** The messages of `tail` after the one with id `since`, or from the one with id `from` on where that
+ * comes first. A tail that is not exactly `limit` long is the whole transcript. `undefined` means that
+ * one of them fell off a full tail, so the caller must read the whole transcript. */
 export function openCodeMessagesSince(
     tail: unknown[],
     since: string,
     limit: number,
+    from?: string,
 ): unknown[] | undefined {
-    const index = tail.findIndex((value) => record(record(value)?.info)?.id === since);
-    if (index >= 0) return tail.slice(index + 1);
-    return tail.length === limit ? undefined : tail;
+    const indexOf = (id: string) =>
+        tail.findIndex((value) => record(record(value)?.info)?.id === id);
+    const next = indexOf(since) + 1;
+    const again = from === undefined ? next : indexOf(from);
+    if (tail.length === limit && (next === 0 || again < 0)) return undefined;
+    return tail.slice(again < 0 ? next : Math.min(next, again));
 }
 
 function stateOf(response: unknown): string | undefined {

@@ -47,6 +47,7 @@ import {
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
     openCodeMessagesSince,
+    openCodeQuestionAnswers,
     tellingOfUnreadConfiguration,
 } from "../../shared/memory-capture";
 import { createModelLimits } from "../../shared/models-dev-cache";
@@ -450,6 +451,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const CAPTURE_WAITS = 2;
     /** Messages read back per later checkpoint before falling back to the whole transcript. */
     const CAPTURE_TAIL_MESSAGES = 32;
+    /** Per session, where the next checkpoint reads from, wherever the watermark stands, since the
+     * daemon did not take a typed answer or it was let go: from the message of its question on, or the
+     * whole transcript, with no message named, behind the answers of several. Each such answer makes a
+     * new entry, so an accepted checkpoint takes out only the one it began with. */
+    const readAgainFrom = new BoundedSessionMap<{ messageId?: string }>(MAX_LIVE_USAGE_SESSIONS);
     const captureDisabled = (): boolean =>
         !memoryAutoCaptureEnabled(deps.config) ||
         // The private capture project is configured through its own `opencode.json`; without
@@ -537,12 +543,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * wait in hand for the session's name. `"unnamed"` says that they were let go without one: a
      * checkpoint of the named session reads them from the transcript. A command's line, whose caller
      * passes `offer`, is not there, and an agent posts none, so it asks for no name and waits only
-     * for what was typed ahead of it. */
+     * for what was typed ahead of it. `"copied"` says that text written at `writtenAt` is older than
+     * the session, so a fork copied it. */
     const offerUserMessages = (
         sessionId: string,
         messages: CaptureMessage[],
-        offer?: CaptureOffer,
-    ): Promise<"accepted" | "disabled" | "deleted" | "closed" | "excluded" | "unnamed"> => {
+        { offer, writtenAt }: { offer?: CaptureOffer; writtenAt?: number } = {},
+    ): Promise<
+        "accepted" | "disabled" | "deleted" | "closed" | "excluded" | "unnamed" | "copied"
+    > => {
         const until = Date.now() + nameWait.forMs;
         const entry = { sessionId, messages };
         inHand.add(entry);
@@ -555,6 +564,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 const createdAt = offer ? 0 : await namedOwnSession(sessionId, until, guard.stop);
                 if (guard.stop()) return guard.stoppedBy();
                 if (createdAt === undefined) return "unnamed";
+                if (writtenAt !== undefined && writtenAt < createdAt) return "copied";
                 const model = liveModelBySession.get(sessionId);
                 const outcome = await captureCheckpoint({
                     sessionId,
@@ -629,7 +639,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         waitingLines.add(waiting);
         const id = `opencode-command-${randomUUID()}`;
         const said = { id, role: "user", text: line, created_at_ms: Date.now() } as const;
-        void offerUserMessages(sessionId, [said], offer)
+        void offerUserMessages(sessionId, [said], { offer })
             .then(
                 (outcome) => {
                     if (outcome === "closed") closed();
@@ -670,6 +680,41 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             log(`memory capture user snapshot failed: ${failureMessage(error)}`);
             logFact("capture", { event: "lost", ...errorFields(error) }, sessionId);
         }
+    };
+    /** Offers what the user typed in answer to OpenCode's `question` tool as its call completes,
+     * ahead of the prompt they send behind it. `part` is the stored tool part. */
+    const checkpointAnswers = (part: unknown): void => {
+        if (captureClosed || captureDisabled()) return;
+        const {
+            sessionID: sessionId,
+            messageID: messageId,
+            state,
+        } = part as {
+            sessionID?: unknown;
+            messageID?: unknown;
+            state?: { time?: { end?: number } };
+        };
+        if (typeof sessionId !== "string" || typeof messageId !== "string") return;
+        const messages = openCodeQuestionAnswers(part, sessionId, {
+            notBefore: Date.now() - CAPTURE_MAX_AGE_MS,
+        });
+        if (messages.length === 0) return;
+        const readAgain = (): void => {
+            const before = readAgainFrom.peek(sessionId);
+            const alone = before === undefined || before.messageId === messageId;
+            readAgainFrom.set(sessionId, alone ? { messageId } : {});
+        };
+        void offerUserMessages(sessionId, messages, { writtenAt: state?.time?.end }).then(
+            (outcome) => {
+                if (outcome === "unnamed" || outcome === "disabled") readAgain();
+            },
+            (error) => {
+                readAgain();
+                log(
+                    `memory capture answer checkpoint pending: ${error instanceof Error ? error.message : "unknown error"}`,
+                );
+            },
+        );
     };
     const checkpointMemory = async (sessionId: string): Promise<void> => {
         if (captureClosed || captureDisabled() || excludedFromCapture(sessionId)) return;
@@ -720,13 +765,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // tail past the last final message this process already offered.
             const watermark = captureWatermark.get(sessionId);
             const since = watermark?.since;
+            // Taken ahead of the read, which need not hold an answer that is refused during it.
+            const again = readAgainFrom.get(sessionId);
             const stored =
-                since === undefined
+                since === undefined || (again !== undefined && again.messageId === undefined)
                     ? await readTranscript()
                     : (openCodeMessagesSince(
                           await readTranscript(CAPTURE_TAIL_MESSAGES),
                           since,
                           CAPTURE_TAIL_MESSAGES,
+                          again?.messageId,
                       ) ?? (await readTranscript()));
             // An offer in hand brings the whole text of its message, while the store can hold that
             // without all of its parts, or not yet. So what is in hand and what follows it are left to
@@ -749,6 +797,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const accepted = await captureCheckpoint({
                 ...scope,
                 messages: openCodeCaptureMessages(sourceMessages, {
+                    sessionId,
                     // A fork holds copies of the messages of the session that it came from, dated as
                     // they were and with no parent to tell an agent's prompt by, so nothing older than
                     // the session itself is offered.
@@ -767,6 +816,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // The daemon can still refuse what is in hand, and a message that the store did not hold yet
             // can come to stand ahead of others that it did. So the next read begins where this one did.
             if (stillInHand.size > 0) return;
+            if (stored.length > 0 && readAgainFrom.peek(sessionId) === again)
+                readAgainFrom.delete(sessionId);
             // An accepted checkpoint read every message, so `unknownCommand` is the first one.
             // Behind a failed listing the watermark stays at the last final message ahead of it,
             // so the next checkpoint reads that command again.
@@ -1177,6 +1228,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     const eventHook = createEventHook({
         eventHandler,
+        checkpointAnswers,
         checkpointMemory: async (sessionId) => {
             // Ahead of the checkpoint, whose drain could read messages of a session that the user
             // has deleted, and also where capture is off. It goes on behind two seconds in any case.

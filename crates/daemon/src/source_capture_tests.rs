@@ -3828,6 +3828,80 @@ async fn publish_cited_sources(handler: &Handler, project: &Path) -> String {
     head
 }
 
+/// What the user typed in answer to OpenCode's question tool, and their comment on a line in the app, are published under the ids the plugin offers them by: a memory of either cites its own text. The answer's text is the user's and is dated by the reply.
+#[tokio::test]
+async fn an_answer_and_a_line_comment_are_cited_by_the_ids_the_plugin_offers() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let answer = "Use port 4321 for staging.";
+    let comment = "Retry the deploy after 90 seconds.";
+    let mut asked = opencode_assistant_with_tools("msg_a1", 1_700_000_001_000);
+    asked["parts"].as_array_mut().unwrap().push(json!({
+        "id": "prt_q", "sessionID": SESSION, "messageID": "msg_a1",
+        "type": "tool", "callID": "call_question", "tool": "question",
+        "state": {
+            "status": "completed",
+            "input": { "questions": [{ "question": "Which port?", "options": [{ "label": "80" }] }] },
+            "output": format!("User has answered your questions: \"Which port?\"=\"{answer}\". You can now continue with the user's answers in mind."),
+            "metadata": { "answers": [[answer]] },
+            "time": { "start": 1_700_000_000_998u64, "end": 1_700_000_000_999u64 },
+        },
+    }));
+    let mut commented = opencode_user("msg_u2", 1_700_000_002_000, "see below");
+    commented["parts"].as_array_mut().unwrap().push(json!({
+        "id": "prt_c", "type": "text", "synthetic": true,
+        "text": format!("The user made the following comment regarding line 12 of deploy.sh: {comment}"),
+        "metadata": { "opencodeComment": { "path": "deploy.sh", "comment": comment } },
+    }));
+    let window = [
+        opencode_user("msg_u1", 1_700_000_000_000, "please run the tests"),
+        asked,
+        commented,
+    ];
+    pass(&handler, transform_with(&window, "base-1")).await;
+    settle(&handler).await;
+
+    let store = kernel_store(&handler);
+    let sources = [
+        ("opencode-question-answer#prt_q#0#0", answer),
+        ("opencode-line-comment#prt_c", comment),
+    ];
+    let kernel = kernel_db(dir.path());
+    let messages = live(&store, OccurrenceClass::Messages);
+    for ((id, text), revision) in sources.iter().zip(["1700000000999", "1700000002000"]) {
+        let row = messages
+            .iter()
+            .find(|row| identity_of(row)[3] == ("message_id", *id))
+            .unwrap_or_else(|| panic!("{id} is published"));
+        assert_eq!(bytes_of(&store, row), *text);
+        assert_eq!(row.detail.revision, revision, "{id}");
+        let class: String = kernel
+            .query_row(
+                "SELECT source_class FROM admission_decisions WHERE subject_object_id=?1",
+                [&row.object_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(class, SourceClass::ExplicitUser.as_str(), "{id}");
+    }
+
+    let evidence = message_evidence(&store);
+    rebind(&handler, &project, citing_config(true));
+    assert_eq!(
+        capture_quotes(&handler, &sources, &[answer, comment]).await,
+        "processed"
+    );
+    let decisions = captured_decisions(dir.path());
+    for (id, _) in sources {
+        let rationale = &decisions[id].rationale;
+        assert_eq!(rationale["citation"], "cited", "{id}");
+        assert_eq!(
+            rationale["citation_evidence"],
+            json!([evidence[&(id.to_owned(), 0)]]),
+            "{id}"
+        );
+    }
+}
+
 /// AC3 (anchor), AC4, AC11, and the counters: four published messages cite
 /// by `block`, `block` in the third of four items, `span`, and `first`; an
 /// unpublished sibling reports `descriptor_not_found`. Every decision of a job

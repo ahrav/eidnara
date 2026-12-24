@@ -3637,6 +3637,83 @@ fn repository_documents_publish_untrusted_supersede_and_project() {
     assert_eq!(dense, 0, "repository documents stay lexical-only");
 }
 
+/// The shared fixture holds OpenCode records with the user words the plugin offers beside a message's own text: typed answers of the question tool and line comments. The adapter yields the same ids and texts as typed user texts at block 0, dated by the reply or the message. Every tool part keeps its own unit, also one that offers no answer.
+#[test]
+fn opencode_answers_and_line_comments_match_the_shared_fixture() {
+    let fixture: Value = serde_json::from_str(
+        &std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(
+            "../../packages/opencode-plugin/src/shared/__fixtures__/opencode-question-answers.json",
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let session = SessionIdentity {
+        session_id: fixture["session"].as_str().unwrap().to_owned(),
+        ..opencode_session()
+    };
+    let cases = fixture["cases"].as_array().unwrap();
+    assert!(!cases.is_empty());
+    for case in cases {
+        let name = &case["name"];
+        let message = &case["message"];
+        let units = opencode_units(&session, message)
+            .unwrap_or_else(|refusal| panic!("{name}: {refusal:?}"));
+        let parts = message["parts"].as_array().unwrap();
+        let tools = parts.iter().filter(|part| part["type"] == "tool").count();
+        let (texts, tool_units): (Vec<_>, Vec<_>) = units
+            .iter()
+            .partition(|unit| unit.class == OccurrenceClass::Messages);
+        assert_eq!(tool_units.len(), tools, "{name}");
+        let mut own = Vec::new();
+        let mut entries = Vec::new();
+        for unit in texts {
+            assert!(!unit.not_typed, "{name}");
+            let identity = identity_of(unit);
+            let (_, id) = identity[3];
+            if id == message["info"]["id"] {
+                own.push(unit.text.as_str());
+                continue;
+            }
+            assert_eq!(identity[4], ("block_index", "0"), "{name}");
+            assert_eq!(unit.role, "user", "{name}");
+            entries.push(json!({ "id": id, "text": unit.text, "revision": unit.revision }));
+        }
+        assert_eq!(json!(entries), case["entries"], "{name}");
+        assert_eq!(json!(own.first()), case["own"], "{name}");
+    }
+}
+
+/// A line comment takes the record of its message's own text, and a mark on the comment part itself is no record.
+#[test]
+fn a_line_comment_is_as_typed_as_its_message() {
+    for (own_mark, comment_mark, not_typed) in [
+        (None, None, false),
+        (Some(json!(false)), None, true),
+        (Some(json!("/review now")), None, true),
+        (None, Some(json!(false)), false),
+    ] {
+        let mut message = opencode_user_marked("msg_u", 1_000, &[("A body.", own_mark)]);
+        let mut comment = json!({
+            "id": "prt_c", "type": "text", "text": "The user made the following comment",
+            "metadata": { "opencodeComment": { "comment": "rename this" } },
+        });
+        if let Some(mark) = comment_mark {
+            comment["metadata"]["eidnara-typed"] = mark;
+        }
+        message["parts"].as_array_mut().unwrap().push(comment);
+        let units = opencode_units(&opencode_session(), &message).unwrap();
+        let read: Vec<(&str, bool)> = units
+            .iter()
+            .map(|unit| (unit.text.as_str(), unit.not_typed))
+            .collect();
+        assert_eq!(
+            read,
+            [("A body.", not_typed), ("rename this", not_typed)],
+            "{message}"
+        );
+    }
+}
+
 /// The shared Pi codec fixture is the producer's row shape: every message entry row reaches the adapter's sources, and every other entry type is refused by its type alone.
 #[test]
 fn the_shared_pi_fixture_rows_carry_the_entry_identity_the_adapter_reads() {

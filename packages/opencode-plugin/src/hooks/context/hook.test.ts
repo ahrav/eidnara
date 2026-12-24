@@ -315,7 +315,8 @@ describe("eidnara hook", () => {
             .then(() => {
                 finished = true;
             });
-        await Promise.resolve();
+        // The event takes more than one turn even where it waits for nothing.
+        for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
         expect(finished).toBe(false);
         release({ data: hostSession("capture-user") });
         await idle;
@@ -1642,6 +1643,362 @@ describe("eidnara hook", () => {
         });
     });
 
+    describe("answers to OpenCode's question tool", () => {
+        const SESSION = "capture-answers";
+        const ANSWER = "vitest, always; jest is being removed";
+        /** The completed call as OpenCode stores it and sends it with `message.part.updated`. */
+        const question = (id = "prt_1", messageID = "msg_question") => ({
+            id,
+            sessionID: SESSION,
+            messageID,
+            type: "tool",
+            callID: "call_1",
+            tool: "question",
+            state: {
+                status: "completed",
+                input: { questions: [{ question: "Which?", options: [{ label: "jest" }] }] },
+                output: `User has answered your questions: "Which?"="${ANSWER}". You can now continue with the user's answers in mind.`,
+                metadata: { answers: [[ANSWER]] },
+                time: { start: Date.now(), end: Date.now() },
+            },
+        });
+        const entry = (id: string) => ({
+            id: `opencode-question-answer#${id}#0#0`,
+            role: "user",
+            text: ANSWER,
+        });
+        const ENTRY = entry("prt_1");
+        const message = (id: string, role: string, parts: unknown[] = []) => ({
+            info: { id, role, sessionID: SESSION, time: { created: Date.now(), completed: 1 } },
+            parts,
+        });
+
+        /** Lets the detached offers run as far as the daemon's answers allow. */
+        const settled = async () => {
+            for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
+        };
+
+        function answersHook(respond: (offers: number) => unknown = () => ({ state: "accepted" })) {
+            let offers = 0;
+            const fake = createFakeModuleClient(({ method }) =>
+                method === "memory.capture" ? respond(++offers) : { state: "ready" },
+            );
+            const client = createClientMock(undefined, "/project");
+            const transcript: unknown[] = [];
+            const limits: unknown[] = [];
+            client.session.messages = mock(async (request: { query: { limit?: number } }) => {
+                const { limit } = request.query;
+                limits.push(limit);
+                const stored = JSON.parse(JSON.stringify(transcript)) as unknown[];
+                return { data: limit === undefined ? stored : stored.slice(-limit) };
+            }) as never;
+            Object.assign(client, { command: { list: mock(async () => ({ data: [] })) } });
+            const live = createLiveSessionState();
+            live.sessionOrigins.set(SESSION, 1);
+            const hook = requireHook(
+                createEidnaraHook(
+                    createDeps({
+                        client,
+                        liveSessionState: live,
+                        rustModeModuleClient: fake.client,
+                    }),
+                ),
+            );
+            const answered = (properties: Record<string, unknown> = { part: question() }) =>
+                hook.event({ event: { type: "message.part.updated", properties } });
+            const prompt = (id: string, text: string, more: unknown[] = []) =>
+                hook["chat.message"](
+                    { sessionID: SESSION },
+                    {
+                        message: { id, role: "user" },
+                        parts: [{ type: "text", text }, ...more],
+                    },
+                );
+            const idle = async () => {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+            };
+            const sent = () =>
+                fake.calls
+                    .filter((call) => call.method === "memory.capture")
+                    .map(
+                        (call) =>
+                            (
+                                call.body as {
+                                    messages: {
+                                        id: string;
+                                        role: string;
+                                        text: string;
+                                        created_at_ms?: number;
+                                    }[];
+                                }
+                            ).messages,
+                    );
+            const offered = () =>
+                sent().map((messages) =>
+                    messages.map(({ id, role, text }) => ({ id, role, text })),
+                );
+            /** Deletes the session, then enough others to push it out of the bounded tombstones. */
+            const deleted = async () => {
+                const others = Array.from(
+                    { length: MAX_TRACKED_SESSIONS },
+                    (_, index) => `other-${index}`,
+                );
+                for (const id of [SESSION, ...others])
+                    await hook.event({
+                        event: { type: "session.deleted", properties: { info: { id } } },
+                    });
+            };
+            return {
+                hook,
+                live,
+                client,
+                transcript,
+                limits,
+                answered,
+                prompt,
+                idle,
+                sent,
+                offered,
+                deleted,
+            };
+        }
+
+        it("offers an answer ahead of the prompt sent behind it, whoever waits for the event", async () => {
+            useTempDataHome("capture-answer-order-");
+            const { answered, prompt, idle, sent, offered } = answersHook();
+            const part = question();
+            void answered({ part });
+            void prompt("native-next", "Go on.");
+            await idle();
+            // Where capture was off for a while, the daemon asks when it was said.
+            expect(sent()[0]?.[0]?.created_at_ms).toBe(part.state.time.end);
+            expect(offered()).toEqual([
+                [ENTRY],
+                [{ id: "native-next", role: "user", text: "Go on." }],
+            ]);
+        });
+
+        it("offers an answer once, from an event that repeats and from the transcript", async () => {
+            useTempDataHome("capture-answer-once-");
+            const { transcript, answered, idle, offered } = answersHook();
+            transcript.push(message("msg_question", "assistant", [question()]));
+            await answered();
+            await answered({ sessionID: SESSION, part: question() });
+            await idle();
+            expect(offered()).toEqual([[ENTRY]]);
+        });
+
+        it("offers the answers of a stored transcript at a new process's first idle checkpoint", async () => {
+            useTempDataHome("capture-answer-restart-");
+            const { transcript, idle, offered } = answersHook();
+            transcript.push(message("msg_question", "assistant", [question()]));
+            await idle();
+            expect(offered()).toEqual([[ENTRY]]);
+        });
+
+        it.each<[string, () => unknown]>([
+            ["refuses it", () => ({ state: "queue_full" })],
+            ["has capture off", () => ({ state: "disabled" })],
+            ["cannot be reached", () => Promise.reject(new Error("no daemon"))],
+        ])("reads again from the question where the daemon %s", async (_, refuse) => {
+            useTempDataHome("capture-answer-replay-");
+            // The first offer is the prompt, which sets the watermark; the next two are refused.
+            const { transcript, limits, answered, prompt, idle, offered } = answersHook((offers) =>
+                offers === 2 || offers === 3 ? refuse() : { state: "accepted" },
+            );
+            transcript.push(message("native-first", "user", [{ type: "text", text: "Begin." }]));
+            await prompt("native-first", "Begin.");
+            await idle();
+            // The answer is refused, and the turn ends behind it before the next checkpoint.
+            await answered();
+            transcript.push(message("msg_question", "assistant", [question()]));
+            transcript.push(message("msg_after", "assistant"));
+            await idle();
+            expect(offered().slice(1)).toEqual([[ENTRY], [ENTRY]]);
+            await idle();
+            expect(offered().slice(1)).toEqual([[ENTRY], [ENTRY], [ENTRY]]);
+            // The daemon has it now, so the question may fall out of the tail that is read.
+            for (let index = 0; index < 31; index++)
+                transcript.push(message(`msg_later_${index}`, "assistant"));
+            await idle();
+            expect(offered()).toHaveLength(4);
+            expect(limits).toEqual([undefined, 32, 32, 32]);
+        });
+
+        it.each([
+            "queue_full",
+            "disabled",
+        ])("reads from a question that the watermark has passed where its answer met %s", async (state) => {
+            useTempDataHome("capture-answer-passed-");
+            const { transcript, answered, idle, offered } = answersHook((offers) => ({
+                state: offers === 1 ? state : "accepted",
+            }));
+            transcript.push(
+                message("msg_question", "assistant"),
+                message("msg_after", "assistant"),
+            );
+            await idle();
+            // The question's message is final and read; its answer comes in only now.
+            await answered();
+            (transcript[0] as { parts: unknown[] }).parts.push(question());
+            await idle();
+            expect(offered()).toEqual([[ENTRY], [ENTRY]]);
+        });
+
+        it("reads the whole transcript again behind two refused questions, whichever failed first", async () => {
+            useTempDataHome("capture-answer-several-");
+            const { transcript, limits, answered, idle, offered } = answersHook((offers) => ({
+                state: offers <= 2 ? "queue_full" : "accepted",
+            }));
+            const ids = ["older", "newer"];
+            transcript.push(...ids.map((id) => message(id, "assistant")));
+            await idle();
+            for (const id of ["newer", "older"]) {
+                await answered({ part: question(`prt_${id}`, id) });
+                await settled();
+            }
+            ids.forEach((id, index) => {
+                transcript[index] = message(id, "assistant", [question(`prt_${id}`, id)]);
+            });
+            await idle();
+            expect(offered().slice(2)).toEqual([ids.map((id) => entry(`prt_${id}`))]);
+            await idle();
+            expect(limits).toEqual([undefined, undefined, 32]);
+        });
+
+        it("reads again from a refused question behind a listing that came back empty", async () => {
+            useTempDataHome("capture-answer-empty-");
+            const { transcript, answered, idle, offered } = answersHook((offers) => ({
+                state: offers === 1 ? "queue_full" : "accepted",
+            }));
+            transcript.push(
+                message("msg_question", "assistant"),
+                message("msg_after", "assistant"),
+            );
+            await idle();
+            await answered();
+            await settled();
+            const stored = transcript.splice(0);
+            await idle();
+            (stored[0] as { parts: unknown[] }).parts.push(question());
+            transcript.push(...stored);
+            await idle();
+            expect(offered()).toEqual([[ENTRY], [ENTRY]]);
+        });
+
+        it("reads again from a question refused while an earlier checkpoint was sending", async () => {
+            useTempDataHome("capture-answer-crossing-");
+            const sending = Promise.withResolvers<unknown>();
+            const { transcript, answered, idle, offered } = answersHook((offers) =>
+                offers === 1
+                    ? sending.promise
+                    : { state: offers === 2 ? "queue_full" : "accepted" },
+            );
+            transcript.push(
+                message("msg_question", "assistant"),
+                message("msg_after", "assistant"),
+            );
+            await idle();
+            const later = { id: "msg_later", role: "assistant", text: "Later." };
+            transcript.push(message(later.id, later.role, [{ type: "text", text: later.text }]));
+            const earlier = idle();
+            await settled();
+            expect(offered()).toEqual([[later]]);
+            // The checkpoint in flight read the question's message without this answer.
+            await answered();
+            await settled();
+            (transcript[0] as { parts: unknown[] }).parts.push(question());
+            sending.resolve({ state: "accepted" });
+            await earlier;
+            await idle();
+            expect(offered()).toEqual([[later], [ENTRY], [ENTRY]]);
+        });
+
+        it("stops an answer that waits behind an offer while its session is deleted", async () => {
+            useTempDataHome("capture-answer-deleted-");
+            const first = Promise.withResolvers<unknown>();
+            const { answered, prompt, offered, deleted } = answersHook(() => first.promise);
+            await prompt("native-first", "Begin.");
+            await settled();
+            void answered();
+            await deleted();
+            first.resolve({ state: "accepted" });
+            await settled();
+            expect(offered()).toHaveLength(1);
+        });
+
+        it.each([
+            ["waits in hand for", 60_000],
+            ["is let go ahead of", 0],
+        ])("offers an answer that %s the session's name", async (_, forMs) => {
+            Object.assign(__nameWaitForTest, { forMs, stepMs: 1 });
+            useTempDataHome("capture-answer-unnamed-");
+            __sessionDirectoryTest.setRetryDelayMs(0);
+            const { hook, live, client, transcript, answered, idle, offered } = answersHook();
+            // The question's message is read ahead of its answer, so a later read has to go back to it.
+            transcript.push(
+                message("msg_question", "assistant"),
+                message("msg_after", "assistant"),
+            );
+            await idle();
+            live.sessionOrigins.delete(SESSION);
+            live.sessionMetadataReadStateBySession.delete(SESSION);
+            client.session.get = mock(async () => {
+                throw new Error("starting");
+            }) as never;
+            await answered();
+            await settled();
+            expect(offered()).toEqual([]);
+            (transcript[0] as { parts: unknown[] }).parts.push(question());
+            const properties = { sessionID: SESSION, info: hostSession(SESSION) };
+            await hook.event({ event: { type: "session.updated", properties } });
+            await Bun.sleep(20);
+            expect(offered()).toEqual(forMs > 0 ? [[ENTRY]] : []);
+            await idle();
+            expect(offered()).toEqual([[ENTRY]]);
+        });
+
+        it.each([
+            ["behind", true],
+            ["ahead of", false],
+        ])("offers no answer that a fork copied, told %s the session's name", async (_, named) => {
+            useTempDataHome("capture-answer-forked-");
+            const { hook, live, client, transcript, answered, idle, offered } = answersHook();
+            const created = Date.now() - 1000;
+            const info = { ...hostSession(SESSION), time: { created, updated: created } };
+            client.session.get = mock(async () => ({ data: info })) as never;
+            live.sessionOrigins.delete(SESSION);
+            if (named)
+                await hook.event({
+                    event: { type: "session.created", properties: { sessionID: SESSION, info } },
+                });
+            const copied = question();
+            copied.state.time = { start: created - 2, end: created - 1 };
+            transcript.push(message("msg_question", "assistant", [copied]));
+            await answered({ part: copied });
+            await settled();
+            await idle();
+            expect(offered()).toEqual([]);
+            await answered({ part: question("prt_2", "msg_2") });
+            await settled();
+            expect(offered()).toEqual([[entry("prt_2")]]);
+        });
+
+        it("offers no answer given in a subagent's session", async () => {
+            useTempDataHome("capture-answer-child-");
+            const { client, answered, idle, offered } = answersHook();
+            client.session.get = mock(async () => ({
+                data: { directory: "/project", parentID: "parent" },
+            })) as never;
+            await answered();
+            await idle();
+            expect(offered()).toEqual([]);
+        });
+    });
+
     describe("memory capture drain", () => {
         const SESSION = "capture-drain";
         const DAY_MS = 24 * 60 * 60 * 1000;
@@ -2854,6 +3211,7 @@ describe("eidnara hook", () => {
                 event: { type: "session.idle", properties: { sessionID: SESSION } },
             });
             await new Promise<void>((resolve) => setTimeout(resolve, 0));
+            expect(client.session.messages).toHaveBeenCalledTimes(1);
             await hook.event({
                 event: { type: "session.deleted", properties: { info: { id: SESSION } } },
             });
