@@ -1,8 +1,10 @@
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
+import { resolve } from "node:path";
 
 import { writeFileAtomicSync } from "./atomic-file";
 import {
     asStringArray,
+    type CompactionPatch,
     type ConflictResult,
     DCP_PACKAGE_NAMES,
     extractPluginName,
@@ -38,10 +40,13 @@ interface JsonConfigDocument {
  * A FIFO or device is refused before the read so a blocking open cannot hang the fixer.
  * A fatal decoder rejects malformed UTF-8 rather than rewriting the file with U+FFFD.
  */
-function readConfig(filePath: string): JsonConfigDocument | null {
+function readConfig(
+    filePath: string,
+    planned: ReadonlyMap<string, string>,
+): JsonConfigDocument | null {
     try {
-        const target = realpathSync(filePath);
-        const text = readJsoncBytes(target);
+        const target = existsSync(filePath) ? realpathSync.native(filePath) : resolve(filePath);
+        const text = planned.get(target) ?? readJsoncBytes(target);
         const parsed = parseConfigJsonc<unknown>(text);
         if (!isRecord(parsed)) return null;
         return {
@@ -54,21 +59,6 @@ function readConfig(filePath: string): JsonConfigDocument | null {
     } catch {
         return null;
     }
-}
-
-/** A truncated `opencode.json` stops OpenCode from starting, so a partial write must never land on the destination path. */
-function writeConfig(target: string, text: string): void {
-    writeFileAtomicSync(target, text);
-}
-
-/** Returns parseable layers in the same lowest-to-highest precedence order the host merges them. */
-function readOpenCodeLayers(directory: string): JsonConfigDocument[] {
-    const layers: JsonConfigDocument[] = [];
-    for (const configPath of openCodeConfigLayerPaths(directory)) {
-        const document = readConfig(configPath);
-        if (document) layers.push(document);
-    }
-    return layers;
 }
 
 export function collectOmoConfigPaths(directory: string): string[] {
@@ -103,120 +93,169 @@ function compactionRepairTarget(
     return layers.filter((layer) => layer.editable).at(-1) ?? null;
 }
 
+/** What to repair: the conflicts that are set, and the values for `compaction`. */
+export interface ConflictRepair {
+    conflicts: Partial<ConflictResult["conflicts"]>;
+    compactionPatch: CompactionPatch;
+}
+
+export interface ConflictEdit {
+    /** The configured path, for a message. */
+    path: string;
+    /** The text that the edit was made from. */
+    from: string;
+    text: string;
+    /** The edit sets `compaction.auto`, and with it whether OpenCode folds. */
+    setsAuto: boolean;
+}
+
+export interface ConflictEdits {
+    /** By the physical path of each file. */
+    edits: ReadonlyMap<string, ConflictEdit>;
+    /** What the edits do, one line each. */
+    actions: string[];
+}
+
 /**
+ * What a repair would write. It writes nothing. `planned` holds the texts, by physical path, that the
+ * caller is about to write, so an edit of one of those files is made on top of its new text.
+ *
  * Uneditable layers can leave conflicts unresolved; callers re-run `detectConflicts` to report
  * remaining conflicts.
  */
-export function fixConflicts(
+export function planConflictEdits(
     directory: string,
-    repair: Pick<ConflictResult, "conflicts" | "compactionPatch">,
-): string[] {
-    const { conflicts, compactionPatch } = repair;
+    { conflicts, compactionPatch }: ConflictRepair,
+    planned: ReadonlyMap<string, string> = new Map(),
+): ConflictEdits {
+    const edits = new Map<string, ConflictEdit>();
     const actions: string[] = [];
-    const updatedCompactionKeys = new Map<CompactionKey, boolean>();
-    let removedDcpPlugin = false;
-    let disabledOmoHooks = false;
+    // The compaction and DCP edits to one file compose, also when two layer paths are links to it.
+    const edit = (
+        { path, target, text: from }: JsonConfigDocument,
+        change: (text: string) => string,
+        setsAuto = false,
+    ): void => {
+        const earlier = edits.get(target) ?? { path, from, text: from, setsAuto: false };
+        edits.set(target, {
+            ...earlier,
+            text: change(earlier.text),
+            setsAuto: setsAuto || earlier.setsAuto,
+        });
+    };
 
     const patchKeys = (["auto", "prune"] as const).filter(
         (key) => compactionPatch[key] !== undefined,
     );
-
+    const updated = new Set<CompactionKey>();
     if (patchKeys.length > 0 || conflicts.dcpPlugin) {
-        const layers = readOpenCodeLayers(directory);
-        // Pending text per resolved target so the compaction and DCP edits to one file compose,
-        // including when two layer paths are symlinks to the same file.
-        const pending = new Map<string, string>();
-
+        const layers = openCodeConfigLayerPaths(directory).flatMap(
+            (path) => readConfig(path, planned) ?? [],
+        );
         for (const key of patchKeys) {
-            const value = compactionPatch[key] as boolean;
+            const value = compactionPatch[key] === true;
             const target = compactionRepairTarget(layers, key, value);
             if (!target) continue;
-            const text = pending.get(target.target) ?? target.text;
-            if (isRecord(target.config.compaction)) {
-                pending.set(target.target, setJsoncValue(text, ["compaction", key], value));
-                updatedCompactionKeys.set(key, value);
-            } else {
-                // A non-object `compaction` requires whole-block replacement to apply the patched keys.
-                pending.set(target.target, setJsoncValue(text, ["compaction"], compactionPatch));
-                for (const written of patchKeys) {
-                    updatedCompactionKeys.set(written, compactionPatch[written] as boolean);
-                }
-            }
+            // A non-object `compaction` requires whole-block replacement to apply the patched keys.
+            const inPlace = isRecord(target.config.compaction);
+            const written = inPlace ? [key] : patchKeys;
+            edit(
+                target,
+                (text) =>
+                    inPlace
+                        ? setJsoncValue(text, ["compaction", key], value)
+                        : setJsoncValue(text, ["compaction"], compactionPatch),
+                written.includes("auto"),
+            );
+            for (const each of written) updated.add(each);
+        }
+        if (updated.has("auto")) {
+            actions.push(
+                compactionPatch.auto ? "Enabled auto-compaction" : "Disabled auto-compaction",
+            );
+        }
+        if (updated.has("prune")) {
+            actions.push(compactionPatch.prune ? "Enabled prune" : "Disabled prune");
         }
 
         if (conflicts.dcpPlugin) {
-            for (const layer of layers) {
-                if (!layer.editable) continue;
-                const text = pending.get(layer.target) ?? layer.text;
-                const result = removeJsoncArrayEntries(text, ["plugin"], (entry) => {
-                    const name = extractPluginName(entry);
-                    return name ? matchesPackageName(name, DCP_PACKAGE_NAMES) : false;
-                });
-                if (result.removed) {
-                    pending.set(layer.target, result.text);
-                    removedDcpPlugin = true;
-                }
+            const holders = layers.filter(
+                ({ config, editable }) =>
+                    editable && Array.isArray(config.plugin) && config.plugin.some(isDcpEntry),
+            );
+            for (const layer of holders) {
+                edit(layer, (text) => removeJsoncArrayEntries(text, ["plugin"], isDcpEntry).text);
             }
-        }
-
-        for (const [target, text] of pending) {
-            writeConfig(target, text);
+            if (holders.length > 0) actions.push("Removed opencode-dcp plugin");
         }
     }
 
-    const hooksToDisable = (
-        Object.entries(OMO_CONFLICTING_HOOKS) as Array<[keyof typeof OMO_CONFLICTING_HOOKS, string]>
-    )
-        .filter(([conflictKey]) => conflicts[conflictKey])
+    const hooks = Object.entries(OMO_CONFLICTING_HOOKS)
+        .filter(([conflict]) => conflicts[conflict as keyof typeof OMO_CONFLICTING_HOOKS])
         .map(([, hook]) => hook);
-
-    if (hooksToDisable.length > 0) {
-        for (const candidate of omoConfigCandidatePaths(directory)) {
-            const document = readConfig(candidate.path);
-            if (!document || !document.editable) {
-                continue;
-            }
-
-            const block = candidate.unified ? document.config["[opencode]"] : document.config;
-            const target = isRecord(block) ? block : {};
-            const disabledHooks = new Set(asStringArray(target.disabled_hooks));
-            const hooksToAdd = hooksToDisable.filter((hook) => !disabledHooks.has(hook));
-            if (hooksToAdd.length === 0) {
-                continue;
-            }
-
-            const hooksPath = candidate.unified
-                ? ["[opencode]", "disabled_hooks"]
-                : ["disabled_hooks"];
-            // `setJsoncValue` cannot add a child to a primitive or array node.
-            const replaceBlock = candidate.unified && block !== undefined && !isRecord(block);
-            const text = replaceBlock
-                ? setJsoncValue(document.text, ["[opencode]"], { disabled_hooks: hooksToAdd })
-                : Array.isArray(target.disabled_hooks)
-                  ? appendJsoncArrayValues(document.text, hooksPath, hooksToAdd)
-                  : setJsoncValue(document.text, hooksPath, hooksToAdd);
-            writeConfig(document.target, text);
-            disabledOmoHooks = true;
+    if (hooks.length > 0) {
+        let disabled = false;
+        for (const { path, unified } of omoConfigCandidatePaths(directory)) {
+            const document = readConfig(path, planned);
+            if (!document?.editable || edits.has(document.target)) continue;
+            const text = disableOmoHooks(document, unified, hooks);
+            if (text === null) continue;
+            edit(document, () => text);
+            disabled = true;
         }
+        if (disabled) actions.push("Disabled conflicting oh-my-opencode hooks");
     }
+    return { edits, actions };
+}
 
-    const auto = updatedCompactionKeys.get("auto");
-    if (auto !== undefined) {
-        actions.push(auto ? "Enabled auto-compaction" : "Disabled auto-compaction");
+function isDcpEntry(entry: unknown): boolean {
+    const name = extractPluginName(entry);
+    return name !== null && matchesPackageName(name, DCP_PACKAGE_NAMES);
+}
+
+/** The text with `hooks` among its disabled ones, or `null` where they are there already. */
+function disableOmoHooks(
+    { config, text }: JsonConfigDocument,
+    unified: boolean,
+    hooks: readonly string[],
+): string | null {
+    const block = unified ? config["[opencode]"] : config;
+    const target = isRecord(block) ? block : {};
+    const disabledHooks = new Set(asStringArray(target.disabled_hooks));
+    const hooksToAdd = hooks.filter((hook) => !disabledHooks.has(hook));
+    if (hooksToAdd.length === 0) return null;
+    // `setJsoncValue` cannot add a child to a primitive or array node.
+    if (unified && block !== undefined && !isRecord(block)) {
+        return setJsoncValue(text, ["[opencode]"], { disabled_hooks: hooksToAdd });
     }
+    const hooksPath = unified ? ["[opencode]", "disabled_hooks"] : ["disabled_hooks"];
+    return Array.isArray(target.disabled_hooks)
+        ? appendJsoncArrayValues(text, hooksPath, hooksToAdd)
+        : setJsoncValue(text, hooksPath, hooksToAdd);
+}
 
-    const prune = updatedCompactionKeys.get("prune");
-    if (prune !== undefined) {
-        actions.push(prune ? "Enabled prune" : "Disabled prune");
-    }
-
-    if (removedDcpPlugin) {
-        actions.push("Removed opencode-dcp plugin");
-    }
-
-    if (disabledOmoHooks) {
-        actions.push("Disabled conflicting oh-my-opencode hooks");
-    }
-
+/**
+ * Writes the edits of {@link planConflictEdits}, each file once. The edit that turns OpenCode's
+ * compaction off is the last one, and the one that turns it on is the first, so OpenCode folds where a
+ * run ends between two writes. A truncated `opencode.json` stops OpenCode from starting, so no write is
+ * partial.
+ */
+export function fixConflicts(directory: string, repair: ConflictRepair): string[] {
+    const { edits, actions } = planConflictEdits(directory, repair);
+    const first = repair.compactionPatch.auto === true;
+    const ordered = [...edits].sort(
+        ([, a], [, b]) => Number(b.setsAuto === first) - Number(a.setsAuto === first),
+    );
+    for (const [target, { text }] of ordered) writeFileAtomicSync(target, text);
     return actions;
 }
+
+/** Turns off the hooks of oh-my-opencode that overlap with Eidnara. */
+export const OMO_HOOKS_REPAIR: ConflictRepair = {
+    conflicts: {
+        omoPreemptiveCompaction: true,
+        omoContextWindowMonitor: true,
+        omoAnthropicRecovery: true,
+    },
+    compactionPatch: {},
+};

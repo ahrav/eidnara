@@ -59,7 +59,16 @@ export async function runSetup(argv: string[]): Promise<number> {
             anyFailure = true;
             continue;
         }
-        if (!dryRun) printNextSteps(adapter);
+        // Setup for Pi ends with its own next step, which depends on what it registered.
+        if (!dryRun && adapter.kind === "opencode") {
+            note(
+                [
+                    "Restart OpenCode, including a server that `opencode attach` clients use, so the plugin loads.",
+                    "Verify with: eidnara doctor",
+                ].join("\n"),
+                "Next steps",
+            );
+        }
     }
 
     if (anyFailure) {
@@ -103,27 +112,5 @@ async function dispatchSetup(adapter: HarnessAdapter, dryRun: boolean): Promise<
             return runOpenCodeSetup(dryRun);
         case "pi":
             return runPiSetup({ dryRun });
-    }
-}
-
-function printNextSteps(adapter: HarnessAdapter): void {
-    if (adapter.kind === "opencode") {
-        note(
-            [
-                "Restart OpenCode, including a server that `opencode attach` clients use, so the plugin loads.",
-                "Verify with: eidnara doctor",
-            ].join("\n"),
-            "Next steps",
-        );
-        return;
-    }
-    if (adapter.kind === "pi") {
-        note(
-            [
-                "Restart your Pi session so the extension registers.",
-                "Verify with: eidnara doctor --harness pi",
-            ].join("\n"),
-            "Next steps",
-        );
     }
 }

@@ -65,8 +65,12 @@ export function validateModelId(value: string): string | undefined {
     return undefined;
 }
 
+/** The value of the option to type a model. It is no model id, which holds a slash. */
+export const TYPE_A_MODEL = "type-a-model";
+
 /**
- * Free-text entry prevents an empty catalog from blocking setup.
+ * The list is what the harness reports, and that can be short of a model: a guarded start leaves out
+ * what a plugin or a package that is not installed would add. So a model can be typed as well.
  */
 export async function pickModel(
     prompts: PromptIO,
@@ -77,15 +81,43 @@ export async function pickModel(
     prompts.note(copy.blurb, copy.title);
 
     const options = modelOptions(allModels);
-    if (options.length === 0) {
-        return (
-            await prompts.text(`${copy.pickMessage} (type a provider/model id)`, {
-                placeholder: "e.g. anthropic/claude-haiku-4-5",
-                validate: validateModelId,
-            })
-        ).trim();
+    if (options.length > 0) {
+        options.push({ label: "Another model: type its id", value: TYPE_A_MODEL, pinned: true });
+        const picked = await prompts.selectAutocomplete(copy.pickMessage, options, {
+            placeholder: copy.placeholder,
+        });
+        if (picked !== TYPE_A_MODEL) return picked;
     }
-    return prompts.selectAutocomplete(copy.pickMessage, options, {
-        placeholder: copy.placeholder,
-    });
+    return (
+        await prompts.text(`${copy.pickMessage} (type a provider/model id)`, {
+            placeholder: "e.g. anthropic/claude-haiku-4-5",
+            validate: validateModelId,
+        })
+    ).trim();
+}
+
+/**
+ * The models that `harness` lists, or none where the user does not want it started: a start can
+ * change files of the harness, so there is none ahead of a yes. Without a list {@link pickModel} asks
+ * for the id.
+ */
+export async function askForModels(
+    prompts: PromptIO,
+    harness: string,
+    changes: string,
+    list: () => string[],
+): Promise<string[]> {
+    prompts.log.message(
+        `Setup can start ${harness} for a list of its models. When it starts, ${harness} can ${changes}. Without the list you type the id of a model.`,
+    );
+    if (!(await prompts.confirm(`Start ${harness} for the list of its models?`, false))) return [];
+    const spinner = prompts.spinner();
+    spinner.start(`Asking ${harness} for its models`);
+    const models = list();
+    spinner.stop(
+        models.length > 0
+            ? `${harness} listed ${models.length} models`
+            : `${harness} gave no list of its models`,
+    );
+    return models;
 }

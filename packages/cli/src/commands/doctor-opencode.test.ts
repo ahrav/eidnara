@@ -198,6 +198,86 @@ describe("doctor OpenCode conflict repair", () => {
         }
     });
 
+    it("resolves a relative entry beside its config, so --force does not trust one in the working directory", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const autoAfterForce = async (packageIn: string) => {
+            for (const dir of [cwd, configDir]) {
+                rmSync(join(dir, "plugin"), { recursive: true, force: true });
+            }
+            mkdirSync(join(packageIn, "plugin"));
+            writeJsonc(join(packageIn, "plugin", "package.json"), { name: "@eidnara/opencode" });
+            writeJsonc(opencodeConfigPath, { plugin: ["./plugin"], compaction: { auto: true } });
+            const { restore } = captureDoctorLog();
+            const before = process.cwd();
+            process.chdir(cwd);
+            try {
+                await runDoctor({ force: true, cwd });
+            } finally {
+                process.chdir(before);
+                restore();
+            }
+            return JSON.parse(readFileSync(opencodeConfigPath, "utf-8")).compaction.auto;
+        };
+
+        expect(await autoAfterForce(cwd)).toBe(true);
+        expect(await autoAfterForce(configDir)).toBe(false);
+    });
+
+    it("repairs the file whose compaction OpenCode uses under OPENCODE_CONFIG_DIR, and leaves the project's", async () => {
+        const { configDir } = installIsolatedHome();
+        const override = makeTempDir("eidnara-doctor-override-");
+        process.env.OPENCODE_CONFIG_DIR = override;
+        writeJsonc(join(override, "opencode.jsonc"), CONFLICTING_PLUGIN);
+        writeJsonc(join(override, "tui.jsonc"), REGISTERED_TUI);
+        writeJsonc(join(configDir, "opencode.jsonc"), { compaction: { auto: false } });
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        writeJsonc(join(cwd, "opencode.json"), { compaction: { auto: true } });
+        const { successes, restore } = captureDoctorLog();
+
+        try {
+            expect(await runDoctor({ force: true, cwd })).toBe(0);
+        } finally {
+            restore();
+        }
+
+        expect(successes).toContain("Fixed: Disabled auto-compaction");
+        const autoIn = (path: string) => JSON.parse(readFileSync(path, "utf-8")).compaction.auto;
+        // OpenCode reads the override last, so its value is the one that counts.
+        expect(autoIn(join(override, "opencode.jsonc"))).toBe(false);
+        expect(autoIn(join(cwd, "opencode.json"))).toBe(true);
+    });
+
+    it("fails each other file that names the package by its npm name, and changes none", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const named = { plugin: ["@eidnara/opencode"] };
+        const sources = [
+            join(configDir, "opencode.json"),
+            join(cwd, "opencode.json"),
+            join(configDir, "tui.json"),
+        ];
+        const look = async () => {
+            const { errors, restore } = captureDoctorLog();
+            try {
+                return { code: await runDoctor({ force: true, cwd }), errors: [...errors] };
+            } finally {
+                restore();
+            }
+        };
+        expect(await look()).toEqual({ code: 0, errors: [] });
+
+        for (const path of sources) writeJsonc(path, named);
+        const { code, errors } = await look();
+
+        expect(code).toBe(1);
+        expect(errors.map((message) => message.replace(/ names .*/, ""))).toEqual(sources);
+        for (const path of sources) expect(JSON.parse(readFileSync(path, "utf-8"))).toEqual(named);
+    });
+
     it("leaves native compaction on under --force while the server plugin is unregistered", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, { plugin: [], compaction: { auto: true } });

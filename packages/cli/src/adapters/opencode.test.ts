@@ -1,210 +1,88 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import {
-    existsSync,
-    lstatSync,
-    mkdirSync,
-    mkdtempSync,
-    readFileSync,
-    realpathSync,
-    rmSync,
-    symlinkSync,
-    writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { installedPluginEntry, isLocalPathPluginEntry, OpenCodeAdapter } from "./opencode";
+import {
+    installedPluginEntry,
+    isDevPathPluginEntry,
+    isLocalPathPluginEntry,
+    matchesPluginEntry,
+} from "./opencode";
 
-/** The repository's plugin package, which a checkout's CLI registers by its directory URL. */
-const CHECKOUT_PLUGIN_ENTRY = pathToFileURL(
-    realpathSync(join(import.meta.dir, "..", "..", "..", "opencode-plugin")),
-).href;
-
-const originalConfigDir = process.env.OPENCODE_CONFIG_DIR;
 const roots: string[] = [];
 
 afterEach(() => {
-    if (originalConfigDir === undefined) delete process.env.OPENCODE_CONFIG_DIR;
-    else process.env.OPENCODE_CONFIG_DIR = originalConfigDir;
     for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-function configRoot(): string {
-    const root = mkdtempSync(join(tmpdir(), "eidnara-opencode-adapter-"));
+function tempRoot(): string {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-opencode-adapter-")));
     roots.push(root);
-    process.env.OPENCODE_CONFIG_DIR = root;
     return root;
 }
 
-describe("OpenCodeAdapter config safety", () => {
-    it("keeps existing comments when adding the plugin entry", async () => {
-        const root = configRoot();
-        const configPath = join(root, "opencode.jsonc");
-        writeFileSync(configPath, `{\n    // keep me\n    "plugin": ["other"] /* trailing */\n}\n`);
+function pluginAt(dir: string, name = "@eidnara/opencode"): string {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name }));
+    return dir;
+}
 
-        const result = await new OpenCodeAdapter().ensurePluginEntry();
-
-        expect(result).toMatchObject({ ok: true, action: "added", configPath });
-        const written = readFileSync(configPath, "utf-8");
-        expect(written).toContain("// keep me");
-        expect(written).toContain("/* trailing */");
-        expect(written).toContain(JSON.stringify(CHECKOUT_PLUGIN_ENTRY));
-    });
-
-    it.if(process.platform !== "win32")(
-        "writes through a dangling opencode.json symlink instead of creating opencode.jsonc",
-        async () => {
-            const root = configRoot();
-            const target = join(root, "dotfiles", "opencode.json");
-            const link = join(root, "opencode.json");
-            symlinkSync(target, link);
-            expect(existsSync(target)).toBe(false);
-
-            const result = await new OpenCodeAdapter().ensurePluginEntry();
-
-            expect(result).toMatchObject({ ok: true, action: "added", configPath: link });
-            expect(lstatSync(link).isSymbolicLink()).toBe(true);
-            expect(JSON.parse(readFileSync(target, "utf-8")).plugin).toEqual([
-                CHECKOUT_PLUGIN_ENTRY,
-            ]);
-            expect(existsSync(join(root, "opencode.jsonc"))).toBe(false);
-        },
-    );
-
-    it("refuses an array document root instead of reporting a phantom add", async () => {
-        const root = configRoot();
-        const configPath = join(root, "opencode.json");
-        const original = `["not", "an", "object"]\n`;
-        writeFileSync(configPath, original);
-
-        const result = await new OpenCodeAdapter().ensurePluginEntry();
-
-        expect(result.ok).toBe(false);
-        expect(result.action).toBe("error");
-        expect(result.message).toContain("expected a JSON object at the document root");
-        expect(readFileSync(configPath, "utf-8")).toBe(original);
-    });
-
-    it("refuses prototype-pollution keys before mutating the config", async () => {
-        const root = configRoot();
-        const configPath = join(root, "opencode.json");
-        const original = `{"__proto__": {"plugin": ["@eidnara/opencode"]}}\n`;
-        writeFileSync(configPath, original);
-        const adapter = new OpenCodeAdapter();
-
-        const result = await adapter.ensurePluginEntry();
-
-        expect(result.ok).toBe(false);
-        expect(result.message).toContain("prototype-pollution");
-        expect(readFileSync(configPath, "utf-8")).toBe(original);
-        expect(adapter.hasPluginEntry()).toBe(false);
-    });
-
-    it("reports a verified dev-path entry as present", async () => {
-        const root = configRoot();
-        const plugin = join(root, "plugin");
-        mkdirSync(plugin, { recursive: true });
-        writeFileSync(join(plugin, "package.json"), JSON.stringify({ name: "@eidnara/opencode" }));
-        const configPath = join(root, "opencode.json");
-        writeFileSync(configPath, JSON.stringify({ plugin: [pathToFileURL(plugin).href] }));
-        const adapter = new OpenCodeAdapter();
-
-        expect(adapter.hasPluginEntry()).toBe(true);
-        const result = await adapter.ensurePluginEntry();
-        expect(result.action).toBe("already_present");
-    });
-
-    it.if(process.platform !== "win32")(
-        "reports a home-relative dev path as present when its manifest names the plugin",
-        async () => {
-            const root = configRoot();
-            const home = join(root, "home");
-            const plugin = join(home, "src", "opencode-plugin");
-            mkdirSync(plugin, { recursive: true });
-            writeFileSync(
-                join(plugin, "package.json"),
-                JSON.stringify({ name: "@eidnara/opencode" }),
-            );
-            writeFileSync(
-                join(root, "opencode.json"),
-                JSON.stringify({ plugin: ["~/src/opencode-plugin"] }),
-            );
-            const originalHome = process.env.HOME;
-            process.env.HOME = home;
-            try {
-                const adapter = new OpenCodeAdapter();
-                expect(adapter.hasPluginEntry()).toBe(true);
-                expect((await adapter.ensurePluginEntry()).action).toBe("already_present");
-            } finally {
-                if (originalHome === undefined) delete process.env.HOME;
-                else process.env.HOME = originalHome;
-            }
-        },
-    );
-
-    it("refuses to replace a non-array plugin value", async () => {
-        const root = configRoot();
-        const configPath = join(root, "opencode.json");
-        const before = JSON.stringify({ plugin: "custom-loader" });
-        writeFileSync(configPath, before);
-
-        const result = await new OpenCodeAdapter().ensurePluginEntry();
-
-        expect(result.ok).toBe(false);
-        expect(result.action).toBe("error");
-        expect(result.message).toContain("not an array");
-        expect(readFileSync(configPath, "utf-8")).toBe(before);
-    });
-
-    it("replaces a package-name entry, pinned or not, with the installed package", async () => {
-        const root = configRoot();
-        const configPath = join(root, "opencode.json");
-        writeFileSync(
-            configPath,
-            JSON.stringify({ plugin: ["@eidnara/opencode@0.1.0", "other", "@eidnara/opencode"] }),
-        );
-
-        const result = await new OpenCodeAdapter().ensurePluginEntry();
-
-        expect(result.action).toBe("added");
-        expect(JSON.parse(readFileSync(configPath, "utf-8")).plugin).toEqual([
-            "other",
-            CHECKOUT_PLUGIN_ENTRY,
-        ]);
-        expect((await new OpenCodeAdapter().ensurePluginEntry()).action).toBe("already_present");
-    });
-});
-
-describe("OpenCodeAdapter.ensurePluginEntry beside a local entry", () => {
-    it.each([
-        ["before", (local: string) => ["@eidnara/opencode", local, "other"]],
-        ["after", (local: string) => [local, "other", "@eidnara/opencode@0.1.0"]],
-    ])("removes a package name %s the local entry and keeps the rest", async (_order, plugins) => {
-        const root = configRoot();
-        const configPath = join(root, "opencode.json");
-        writeFileSync(configPath, JSON.stringify({ plugin: plugins(CHECKOUT_PLUGIN_ENTRY) }));
-
-        expect((await new OpenCodeAdapter().ensurePluginEntry()).action).toBe("added");
-        expect(JSON.parse(readFileSync(configPath, "utf-8")).plugin).toEqual(
-            plugins(CHECKOUT_PLUGIN_ENTRY).filter((e) => !e.startsWith("@eidnara/opencode")),
-        );
-        const after = readFileSync(configPath, "utf-8");
-        expect((await new OpenCodeAdapter().ensurePluginEntry()).action).toBe("already_present");
-        expect(readFileSync(configPath, "utf-8")).toBe(after);
-    });
-});
-
-describe("OpenCodeAdapter.hasPluginEntry", () => {
-    it("counts a local entry and no package-name entry", () => {
-        const root = configRoot();
-        const configPath = join(root, "opencode.json");
-        const adapter = new OpenCodeAdapter();
-        for (const plugin of [["@eidnara/opencode"], ["@eidnara/opencode@0.1.0"]]) {
-            writeFileSync(configPath, JSON.stringify({ plugin }));
-            expect(adapter.hasPluginEntry()).toBe(false);
+describe("isDevPathPluginEntry", () => {
+    it("looks for a relative entry beside its config and not in the working directory", () => {
+        const root = tempRoot();
+        const config = join(root, "config");
+        const cwd = join(root, "project");
+        pluginAt(join(config, "beside"));
+        pluginAt(join(cwd, "decoy"));
+        const before = process.cwd();
+        process.chdir(cwd);
+        try {
+            expect(isDevPathPluginEntry("./beside", config)).toBe(true);
+            expect(isDevPathPluginEntry(["./beside", { option: 1 }], config)).toBe(true);
+            expect(isDevPathPluginEntry("./decoy", config)).toBe(false);
+            expect(isDevPathPluginEntry("./decoy", cwd)).toBe(true);
+        } finally {
+            process.chdir(before);
         }
-        writeFileSync(configPath, JSON.stringify({ plugin: [CHECKOUT_PLUGIN_ENTRY] }));
-        expect(adapter.hasPluginEntry()).toBe(true);
+    });
+
+    it("goes by the manifest's name, for a file URL, a file in the package and a home path", () => {
+        const root = tempRoot();
+        const plugin = pluginAt(join(root, "src", "opencode-plugin"));
+        const theme = pluginAt(join(root, "eidnara-theme"), "eidnara-theme");
+        writeFileSync(join(plugin, "index.js"), "");
+        const home = process.env.HOME;
+        process.env.HOME = root;
+        try {
+            expect(isDevPathPluginEntry(pathToFileURL(plugin).href, "/")).toBe(true);
+            expect(isDevPathPluginEntry(join(plugin, "index.js"), "/")).toBe(true);
+            expect(isDevPathPluginEntry("~/src/opencode-plugin", "/")).toBe(true);
+            expect(isDevPathPluginEntry(theme, "/")).toBe(false);
+            expect(isDevPathPluginEntry(join(root, "gone"), "/")).toBe(false);
+        } finally {
+            if (home === undefined) delete process.env.HOME;
+            else process.env.HOME = home;
+        }
+    });
+});
+
+describe("matchesPluginEntry", () => {
+    it("takes the name with or without a version, and no path or other package for it", () => {
+        const matches = (entry: unknown) => matchesPluginEntry(entry, "@eidnara/opencode");
+        for (const entry of ["@eidnara/opencode", "@eidnara/opencode@0.1.0"]) {
+            expect(matches(entry)).toBe(true);
+            expect(matches([entry, { option: 1 }])).toBe(true);
+        }
+        for (const entry of [
+            "@eidnara/opencode-theme",
+            "file:///opt/@eidnara/opencode",
+            "/work/tools@npm:@eidnara/opencode",
+            "./plugins/preview@npm:@eidnara/opencode",
+            42,
+        ]) {
+            expect(matches(entry)).toBe(false);
+        }
     });
 });
 
@@ -215,8 +93,7 @@ describe("installedPluginEntry", () => {
     }
 
     it("names the plugin package installed beside the CLI package", () => {
-        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-plugin-entry-")));
-        roots.push(root);
+        const root = tempRoot();
         const scope = join(root, "node_modules", "@eidnara");
         writePackage(join(scope, "cli"), "@eidnara/cli");
         writePackage(join(scope, "opencode"), "@eidnara/opencode");
@@ -227,8 +104,7 @@ describe("installedPluginEntry", () => {
     });
 
     it("refuses when no plugin package sits beside the CLI package", () => {
-        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-plugin-entry-")));
-        roots.push(root);
+        const root = tempRoot();
         const scope = join(root, "node_modules", "@eidnara");
         writePackage(join(scope, "cli"), "@eidnara/cli");
         writePackage(join(scope, "opencode"), "eidnara-theme");

@@ -632,6 +632,22 @@ describe("collectDiagnostics Pi path resolution", () => {
         },
     );
 
+    it("counts an entry that turns the extension off as registered", async () => {
+        const { cwd, agentDir } = isolateEnv();
+        const checkout = join(agentDir, "checkout");
+        mkdirSync(checkout, { recursive: true });
+        writeFileSync(join(checkout, "package.json"), JSON.stringify({ name: "@eidnara/pi" }));
+        writeFileSync(
+            join(agentDir, "settings.json"),
+            JSON.stringify({ packages: [{ source: "checkout", extensions: [] }] }),
+        );
+
+        const report = await collectDiagnostics(cwd);
+
+        expect(report.settings.hasEidnaraPackage).toBe(true);
+        expect(report.conflicts.otherPiExtensions).toEqual([]);
+    });
+
     it("counts an npm source of the Eidnara package neither as registered nor among the other extensions", async () => {
         const { cwd, agentDir } = isolateEnv();
         writeFileSync(

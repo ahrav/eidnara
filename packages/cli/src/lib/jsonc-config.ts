@@ -8,7 +8,7 @@ import {
     sanitizeParsedJson,
 } from "@eidnara/opencode/shared/jsonc-parser";
 import { parse as parseCommentJson } from "comment-json";
-import type { Node } from "jsonc-parser";
+import { type Node, type ParseError, parse, printParseErrorCode } from "jsonc-parser";
 
 export type JsoncReadResult =
     | { kind: "missing" }
@@ -50,6 +50,11 @@ function parseErrorLocation(content: string, error: unknown): { line: number; co
 
     const messageLine = /Line (\d+)/.exec(message)?.[1];
     return { line: messageLine ? Number.parseInt(messageLine, 10) : 1, column: 1 };
+}
+
+export interface JsoncReadOptions {
+    /** A program that reads the file by `JSON.parse` and takes nothing of it where that throws. */
+    strictReader?: string;
 }
 
 type JsoncDocumentResult =
@@ -137,7 +142,7 @@ function rewriteHazard(content: string, node: Node): string | null {
  * the sanitized copy. A prototype-pollution key anywhere in the document, or
  * a non-object root, rejects the whole file.
  */
-function readJsoncDocument(path: string): JsoncDocumentResult {
+function readJsoncDocument(path: string, options: JsoncReadOptions = {}): JsoncDocumentResult {
     // The read stays inside the failure boundary: a path that exists but
     // cannot be read (permissions, a FIFO or directory, malformed UTF-8,
     // deleted before the open) reports as parse-error instead of throwing, so
@@ -153,6 +158,7 @@ function readJsoncDocument(path: string): JsoncDocumentResult {
     }
     try {
         const document = parseJsoncObject(content);
+        if (options.strictReader) assertStrictJson(document.text, options.strictReader);
         return {
             kind: "parsed",
             tree: document.tree,
@@ -162,6 +168,26 @@ function readJsoncDocument(path: string): JsoncDocumentResult {
         };
     } catch (error) {
         return { kind: "parse-error", error: new ConfigParseError(path, content, error) };
+    }
+}
+
+/** Throws where `JSON.parse` does, at the first thing in `text` that JSONC alone allows. */
+function assertStrictJson(text: string, reader: string): void {
+    try {
+        JSON.parse(text);
+    } catch {
+        const errors: ParseError[] = [];
+        parse(text, errors, { disallowComments: true });
+        const first = errors[0];
+        const above = text.slice(0, first?.offset ?? 0).split("\n");
+        const what =
+            first && printParseErrorCode(first.error) === "InvalidCommentToken"
+                ? "a comment"
+                : "text that is no strict JSON";
+        throw Object.assign(
+            new Error(`${what}. ${reader} reads this file as strict JSON and takes nothing of it`),
+            { line: above.length, column: above.at(-1)?.length ?? 0 },
+        );
     }
 }
 
@@ -205,8 +231,8 @@ export function parseJsoncObject(content: string): {
 /**
  * Callers may create a missing config but must not replace parse failures with empty objects.
  */
-export function readJsoncConfig(path: string): JsoncReadResult {
-    const result = readJsoncDocument(path);
+export function readJsoncConfig(path: string, options?: JsoncReadOptions): JsoncReadResult {
+    const result = readJsoncDocument(path, options);
     return result.kind === "parsed" ? { kind: "parsed", value: result.plain } : result;
 }
 
@@ -221,12 +247,15 @@ export function readJsoncConfigForUpdate(path: string): Record<string, unknown> 
     return readJsoncTextForUpdate(path).value;
 }
 
-/** `readJsoncConfigForUpdate` with the text it parsed, `null` for a missing file, so that a caller can put it back. */
-export function readJsoncTextForUpdate(path: string): {
+/** `readJsoncConfigForUpdate` with the text it parsed, `null` for a missing file. */
+export function readJsoncTextForUpdate(
+    path: string,
+    options?: JsoncReadOptions,
+): {
     text: string | null;
     value: Record<string, unknown>;
 } {
-    const result = readJsoncDocument(path);
+    const result = readJsoncDocument(path, options);
     if (result.kind === "missing") return { text: null, value: {} };
     if (result.kind === "parse-error") throw result.error;
     if (result.rewriteHazard !== null) {
@@ -276,11 +305,14 @@ export function assertJsoncConfigsParseable(paths: readonly string[]): void {
  * config, and a parse failure — including a non-object document root — is
  * reported as a string instead of thrown.
  */
-export function readJsoncLenient(path: string): {
+export function readJsoncLenient(
+    path: string,
+    options?: JsoncReadOptions,
+): {
     value: Record<string, unknown>;
     parseError?: string;
 } {
-    const result = readJsoncConfig(path);
+    const result = readJsoncConfig(path, options);
     if (result.kind === "missing") return { value: {} };
     if (result.kind === "parse-error") {
         return { value: {}, parseError: result.error.message };

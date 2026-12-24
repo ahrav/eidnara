@@ -3,7 +3,7 @@
 // If the DB cannot be read, the report still includes all other diagnostics.
 import { existsSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
 import {
     eidnaraProjectConfigBasePath,
@@ -226,20 +226,15 @@ export function describeProbeText(text: string): string {
         .trim();
 }
 
-/** Without a resolvable user config directory (no home), only the layers that can be located count. */
 /**
  * Whether any config layer the host loads (both user siblings, `OPENCODE_CONFIG`,
  * `OPENCODE_CONFIG_CONTENT`, and the project files) registers the plugin by a local entry.
  */
 export function pluginRegisteredInLoadedLayers(cwd: string): boolean {
-    let entries: unknown[];
-    try {
-        entries = pluginEntriesOutside(cwd);
-    } catch {
-        return false;
-    }
     // OpenCode resolves a package-name entry from the npm registry, where the plugin is not published.
-    return entries.some((entry) => isDevPathPluginEntry(entry, cwd));
+    return pluginEntriesOutside(cwd).some(({ entry, baseDir }) =>
+        isDevPathPluginEntry(entry, baseDir),
+    );
 }
 
 function readUserOpenCodeConfigs(configDir: string): {
@@ -303,7 +298,7 @@ export function readProjectOpenCodeConfigs(cwd: string): ProjectOpenCodeConfigRe
         report.paths.push(path);
         const parsed = readConfig(path);
         if (parsed.error) report.parseErrors.push(parsed.error);
-        if (configHasPluginEntry(parsed.value, cwd)) report.hasPlugin = true;
+        if (configHasPluginEntry(parsed.value, dirname(path))) report.hasPlugin = true;
     }
     return report;
 }
@@ -560,11 +555,11 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
         ...(userLevel.error ? { configPathsError: userLevel.error } : {}),
         projectDirectory: cwd,
         opencodeConfigHasPlugin: opencodeConfig.values.some((value) =>
-            configHasPluginEntry(value, cwd),
+            configHasPluginEntry(value, configPaths.configDir),
         ),
         pluginRegisteredInLoadedLayers: pluginRegisteredInLoadedLayers(cwd),
         ...(opencodeConfig.error ? { opencodeConfigParseError: opencodeConfig.error } : {}),
-        tuiConfigHasPlugin: configHasPluginEntry(tuiConfig.value, cwd),
+        tuiConfigHasPlugin: configHasPluginEntry(tuiConfig.value, configPaths.configDir),
         ...(tuiConfig.error ? { tuiConfigParseError: tuiConfig.error } : {}),
         projectOpencodeConfig: readProjectOpenCodeConfigs(cwd),
         eidnaraConfig,

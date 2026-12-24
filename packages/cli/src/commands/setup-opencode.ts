@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync } from "node:fs";
-import { basename, dirname } from "node:path";
+import { existsSync } from "node:fs";
+import { dirname } from "node:path";
 import {
     loadProjectTierAdmission,
     loadUserTierConfigDetailed,
@@ -22,7 +22,12 @@ import {
     openCodeConfigLayerPaths,
     pluginEntriesOutside,
 } from "@eidnara/opencode/shared/conflict-detector";
-import { collectOmoConfigPaths, fixConflicts } from "@eidnara/opencode/shared/conflict-fixer";
+import {
+    type ConflictRepair,
+    collectOmoConfigPaths,
+    OMO_HOOKS_REPAIR,
+    planConflictEdits,
+} from "@eidnara/opencode/shared/conflict-fixer";
 import {
     appendJsoncArrayValues,
     removeJsoncArrayEntries,
@@ -35,19 +40,25 @@ import productionInputs from "../../../../release/production-inputs.lock.json";
 import {
     installedPluginEntry,
     isDevPathPluginEntry,
-    isLocalPathPluginEntry,
     matchesPluginEntry,
+    packageNameSources,
 } from "../adapters/opencode";
 import { type AgentBlockKind, pruneInvalidAgentFields } from "../lib/agent-config";
-import { writeFileAtomic } from "../lib/atomic-write";
 import { type EidnaraModes, projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
-import { restoreFiles, snapshotFiles } from "../lib/file-snapshot";
+import {
+    describeStop,
+    type PlannedFile,
+    resolveTarget,
+    stoppedPartWay,
+    writePlanned,
+} from "../lib/file-plan";
 import {
     assertJsoncConfigsParseable,
     readJsoncConfigForUpdate,
     readJsoncLenient,
+    readJsoncTextForUpdate,
 } from "../lib/jsonc-config";
-import { pickModel } from "../lib/model-picker";
+import { askForModels, pickModel } from "../lib/model-picker";
 import { detectOpenCode } from "../lib/opencode-detect";
 import { getAvailableModels, getOpenCodeVersion } from "../lib/opencode-helpers";
 import { type ConfigPaths, detectConfigPaths } from "../lib/paths";
@@ -87,169 +98,129 @@ function resolveWriterModes(
     return modes;
 }
 
-function ensureDir(dir: string): void {
-    if (!existsSync(dir)) {
-        mkdirSync(dir, { recursive: true });
-    }
+export interface PluginFileOptions {
+    /** Take opencode-dcp out of the list as well. */
+    removeDcp?: boolean;
+    /** The `compaction` keys to write and their values; keys it omits are left as found. */
+    compaction?: CompactionPatch;
+    /** Another config that registers this plugin. OpenCode would load one entry here beside it twice. */
+    registeredBy?: string;
 }
 
-export function addPluginToOpenCodeConfig(
-    configPath: string,
-    _format: "json" | "jsonc" | "none",
-    removeDcp = false,
-    /** The `compaction` keys to write and their target values; keys it omits are left as found. */
-    compaction: CompactionPatch = EIDNARA_FOLDS_COMPACTION,
-    /** Plugin entries already effective from other config layers, such as a project config's dev path; a local Eidnara entry among them suppresses the global one so OpenCode does not load the plugin twice. */
-    effectiveElsewhere: readonly unknown[] = [],
-    /** The entry to register; see `installedPluginEntry`. */
-    pluginEntry: () => string = installedPluginEntry,
-): void {
-    const existsAtCommit = existsSync(configPath);
-    const existing = existsAtCommit ? readJsoncConfigForUpdate(configPath) : {};
-    assertPluginListValue(configPath, existing.plugin);
-    // A package-name entry in another layer loads nothing, so only a local entry counts.
-    const registeredElsewhere = effectiveElsewhere.some((plugin) => isDevPathPluginEntry(plugin));
-    if (registeredElsewhere) {
-        log.info(
-            "Eidnara is already registered by a project OpenCode config; not adding it globally.",
-        );
-    }
-    if (!existsAtCommit) {
-        ensureDir(dirname(configPath));
-        const created: Record<string, unknown> = registeredElsewhere
-            ? {}
-            : { plugin: [pluginEntry()] };
-        if (Object.keys(compaction).length > 0) {
-            created.compaction = { ...compaction };
-        }
-        writeFileAtomic(configPath, `${stringifyJsonc(created, null, 2)}\n`);
-        return;
-    }
-
-    let text = readRegularFileSync(configPath);
-    let changed = false;
-    const rawPlugins: unknown[] = Array.isArray(existing.plugin) ? existing.plugin : [];
-    const retainedPlugins = removeDcp
-        ? rawPlugins.filter((plugin) => !matchesPluginEntry(plugin, DCP_PLUGIN_NAME))
-        : rawPlugins;
-
-    if (
-        retainedPlugins.some(
-            (plugin) =>
-                isLocalPathPluginEntry(plugin) &&
-                String(plugin).includes("context") &&
-                !isDevPathPluginEntry(plugin),
-        )
-    ) {
-        log.warn(
-            "An unverifiable local OpenCode plugin path was ignored; its package name is not Eidnara.",
-        );
-    }
-
-    if (Array.isArray(existing.plugin)) {
-        if (removeDcp) {
-            const result = removeJsoncArrayEntries(text, ["plugin"], (plugin) =>
-                matchesPluginEntry(plugin, DCP_PLUGIN_NAME),
-            );
-            if (result.removed) {
-                text = result.text;
-                changed = true;
-            }
-        }
-
-        const replaced = replacePackageNameEntries(
-            text,
-            retainedPlugins,
-            registeredElsewhere,
-            pluginEntry,
-        );
-        if (replaced !== text) {
-            text = replaced;
-            changed = true;
-        }
-    } else if (!registeredElsewhere) {
-        text = setJsoncValue(text, ["plugin"], [pluginEntry()]);
-        changed = true;
-    }
-
-    const targets = Object.entries(compaction);
-    if (targets.length > 0) {
-        if (!isRecord(existing.compaction)) {
-            text = setJsoncValue(text, ["compaction"], { ...compaction });
-            changed = true;
-        } else {
-            for (const [key, value] of targets) {
-                if (existing.compaction[key] === value) continue;
-                text = setJsoncValue(text, ["compaction", key], value);
-                changed = true;
-            }
-        }
-    }
-
-    if (changed) writeFileAtomic(configPath, text);
-}
-
-export function addPluginToTuiConfig(
-    configPath: string,
-    _format: "json" | "jsonc" | "none",
-    /** The entry to register; see `installedPluginEntry`. */
-    pluginEntry: () => string = installedPluginEntry,
-): void {
-    const existsAtCommit = existsSync(configPath);
-    const existing = existsAtCommit ? readJsoncConfigForUpdate(configPath) : {};
-    assertPluginListValue(configPath, existing.plugin);
-    if (!existsAtCommit) {
-        ensureDir(dirname(configPath));
-        writeFileAtomic(configPath, `${stringifyJsonc({ plugin: [pluginEntry()] }, null, 2)}\n`);
-        return;
-    }
-
-    const rawPlugins: unknown[] = Array.isArray(existing.plugin) ? existing.plugin : [];
-    if (
-        rawPlugins.some(
-            (plugin) =>
-                isLocalPathPluginEntry(plugin) &&
-                String(plugin).includes("context") &&
-                !isDevPathPluginEntry(plugin),
-        )
-    ) {
-        log.warn(
-            "An unverifiable local TUI plugin path was ignored; its package name is not Eidnara.",
-        );
-    }
-
-    const text = readRegularFileSync(configPath);
-    const next = Array.isArray(existing.plugin)
-        ? replacePackageNameEntries(text, rawPlugins, false, pluginEntry)
-        : setJsoncValue(text, ["plugin"], [pluginEntry()]);
-    if (next !== text) writeFileAtomic(configPath, next);
+/** A file with a `plugin` list. */
+export interface PlannedPluginFile extends PlannedFile {
+    /** What the write does to this plugin's entries, as done or as planned. */
+    describe(done: boolean): string;
 }
 
 /**
- * Registers `pluginEntry` in the `plugin` array of `text`, whose parsed entries are `plugins`.
- * OpenCode resolves a package-name entry such as `@eidnara/opencode` from the npm registry, where
- * this package is not published, so every such entry is removed. A local entry that names this
- * package is kept, and with one present, or with `registeredElsewhere`, no entry is added.
+ * The file at `path` with this plugin registered, in one text with every other change that it gets. It
+ * writes nothing. OpenCode resolves a package-name entry such as `@eidnara/opencode` from the npm
+ * registry, where this package is not published, so every such entry goes. A local entry that names this
+ * package is kept, and with one here, or with `registeredBy`, none is added.
  */
-function replacePackageNameEntries(
-    text: string,
-    plugins: readonly unknown[],
-    registeredElsewhere: boolean,
-    pluginEntry: () => string,
-): string {
-    let next = removeJsoncArrayEntries(text, ["plugin"], (plugin) =>
-        matchesPluginEntry(plugin, PLUGIN_NAME),
-    ).text;
-    if (!registeredElsewhere && !plugins.some((plugin) => isDevPathPluginEntry(plugin))) {
-        next = appendJsoncArrayValues(next, ["plugin"], [pluginEntry()]);
+export function planPluginFile(
+    path: string,
+    { removeDcp = false, compaction = {}, registeredBy }: PluginFileOptions = {},
+): PlannedPluginFile {
+    const file = resolveTarget(path);
+    const { text: before, value } = readJsoncTextForUpdate(file);
+    if (value.plugin !== undefined && !Array.isArray(value.plugin)) {
+        // An edit would replace a hand-written scalar or object wholesale.
+        throw new Error(
+            `Refusing to overwrite ${path}: "plugin" must be an array of plugin entries, found ${JSON.stringify(value.plugin)}`,
+        );
     }
-    return next;
+    const plugins: unknown[] = Array.isArray(value.plugin) ? value.plugin : [];
+    const own = plugins.find((entry) => isDevPathPluginEntry(entry, dirname(path)));
+    const named = plugins.filter((entry) => matchesPluginEntry(entry, PLUGIN_NAME));
+    const adds = own === undefined && registeredBy === undefined ? installedPluginEntry() : null;
+
+    let after = before ?? "{}\n";
+    for (const name of removeDcp ? [PLUGIN_NAME, DCP_PLUGIN_NAME] : [PLUGIN_NAME]) {
+        after = removeJsoncArrayEntries(after, ["plugin"], (entry) =>
+            matchesPluginEntry(entry, name),
+        ).text;
+    }
+    if (adds !== null) after = appendJsoncArrayValues(after, ["plugin"], [adds]);
+    if (isRecord(value.compaction)) {
+        for (const [key, target] of Object.entries(compaction)) {
+            after = setJsoncValue(after, ["compaction", key], target);
+        }
+    } else if (Object.keys(compaction).length > 0) {
+        after = setJsoncValue(after, ["compaction"], compaction);
+    }
+    if (before === null) after = `${JSON.stringify(JSON.parse(after), null, 2)}\n`;
+
+    const describe = (done: boolean): string => {
+        const say = (past: string, base: string) => (done ? past : base);
+        const gone = named.map(pluginEntryName).join(", ");
+        if (adds !== null) {
+            return gone === ""
+                ? `${say("Added", "add")} ${adds} to ${path}`
+                : `${say("Replaced", "replace")} ${gone} with ${adds} in ${path}`;
+        }
+        if (gone !== "") return `${say("Removed", "remove")} ${gone} from ${path}`;
+        if (own !== undefined) {
+            return `${say("Kept", "keep")} the entry ${pluginEntryName(own)} of ${path}`;
+        }
+        const verb = before === null ? say("Created", "create") : say("Left", "leave");
+        return `${verb} ${path} without an Eidnara entry, since ${registeredBy} has one`;
+    };
+    return { path, file, before, after, describe };
 }
 
-export function findDcpPluginIndexes(plugins: unknown[]): number[] {
-    return plugins
-        .map((plugin, index) => (matchesPluginEntry(plugin, DCP_PLUGIN_NAME) ? index : -1))
-        .filter((index) => index >= 0);
+/** OpenCode's own file, and the terminal's, for which no other file can stand in. */
+function planPluginFiles(
+    paths: Pick<ConfigPaths, "opencodeConfig" | "tuiConfig">,
+    options: Pick<PluginFileOptions, "removeDcp" | "compaction"> = {},
+): { host: PlannedPluginFile; tui: PlannedPluginFile } {
+    const elsewhere = pluginEntriesOutside(process.cwd(), paths.opencodeConfig);
+    // A package-name entry in another layer loads nothing, so only a local entry counts.
+    const registeredBy = elsewhere.find(({ entry, baseDir }) =>
+        isDevPathPluginEntry(entry, baseDir),
+    )?.source;
+    return {
+        host: planPluginFile(paths.opencodeConfig, { ...options, registeredBy }),
+        tui: planPluginFile(paths.tuiConfig),
+    };
+}
+
+/**
+ * Every file of one setup, in an order in which somebody folds behind each write. Nothing is undone, so a
+ * run that ends between two writes leaves the user with what is written by then.
+ *
+ * Where Eidnara shall fold, its summarizer chain comes first, which leaves OpenCode's compaction as it is:
+ * beside `compaction.auto=true` the plugin turns itself off. That goes off with the plugin's entry, and in a
+ * project's file behind it. The hooks of oh-my-opencode and opencode-dcp go ahead of the two while OpenCode
+ * folds. Where its compaction is off already those hooks can be all that folds, so they go behind.
+ * Where OpenCode shall fold, its compaction goes on first and the chain goes behind it. The terminal's file
+ * decides nothing about folding and is the last.
+ */
+function planWrites(
+    eidnara: PlannedFile,
+    { host, tui }: { host: PlannedFile; tui: PlannedFile },
+    repair: ConflictRepair | null,
+    eidnaraFolds: boolean,
+): { files: PlannedFile[]; actions: string[] } {
+    const { edits, actions } = planConflictEdits(
+        process.cwd(),
+        repair ?? { conflicts: {}, compactionPatch: {} },
+        new Map([[host.file, host.after]]),
+    );
+    const others = [...edits].flatMap(([file, { path, from, text, setsAuto }]) =>
+        file === host.file ? [] : [{ path, file, before: from, after: text, setsAuto }],
+    );
+    const opencode = { ...host, after: edits.get(host.file)?.text ?? host.after };
+    const switches = others.filter(({ setsAuto }) => setsAuto);
+    const hooks = others.filter(({ setsAuto }) => !setsAuto);
+    const openCodeFolds = detectConflicts(process.cwd()).nativeCompaction.auto;
+    const ordered = !eidnaraFolds
+        ? [opencode, ...switches, eidnara, ...hooks]
+        : openCodeFolds
+          ? [eidnara, ...hooks, opencode, ...switches]
+          : [eidnara, opencode, ...switches, ...hooks];
+    return { files: [...ordered, tui], actions };
 }
 
 function pluginEntryName(entry: unknown): string {
@@ -258,21 +229,26 @@ function pluginEntryName(entry: unknown): string {
     return String(entry);
 }
 
+/** The opencode-dcp entry of the file at `configPath`, by its name there. */
+function dcpEntryOf(configPath: string): string | undefined {
+    const { plugin } = readJsoncLenient(configPath).value;
+    const entry = Array.isArray(plugin)
+        ? plugin.find((each) => matchesPluginEntry(each, DCP_PLUGIN_NAME))
+        : undefined;
+    return entry === undefined ? undefined : pluginEntryName(entry);
+}
+
 /** `keep` records an explicit refusal, which the broader conflict-fix pass must honor. */
 type DcpDecision = "absent" | "remove" | "keep";
 
 async function resolveDcpConflictBeforeSetup(
     configPath: string,
-    format: "json" | "jsonc" | "none",
     { log, confirm }: Pick<PromptIO, "log" | "confirm">,
 ): Promise<DcpDecision> {
-    if (format === "none") return "absent";
-    const ocConfig = readJsoncConfigForUpdate(configPath);
-    const plugins = Array.isArray(ocConfig.plugin) ? ocConfig.plugin : [];
-    const dcpIndexes = findDcpPluginIndexes(plugins);
-    if (dcpIndexes.length === 0) return "absent";
+    const entry = dcpEntryOf(configPath);
+    if (entry === undefined) return "absent";
 
-    log.warn(`Found conflicting plugin: ${pluginEntryName(plugins[dcpIndexes[0]])}`);
+    log.warn(`Found conflicting plugin: ${entry}`);
     log.message(
         "opencode-dcp (Dynamic Context Pruning) and Eidnara both manage context.\n" +
             "Running both simultaneously will cause unpredictable behavior.",
@@ -492,35 +468,15 @@ export function preflightConfigPaths(
     ];
 }
 
-/**
- * The plugin writers append to an array and would replace any other `plugin`
- * value wholesale, so a hand-written scalar or object entry is refused up
- * front rather than silently discarded.
- */
-export function assertPluginListShape(configPaths: readonly string[]): void {
-    for (const configPath of configPaths) {
-        assertPluginListValue(configPath, readJsoncLenient(configPath).value.plugin);
-    }
-}
-
-/** The writers repeat this check on the value they re-read at commit time, since a file can change while prompts are open. */
-function assertPluginListValue(configPath: string, plugin: unknown): void {
-    if (plugin !== undefined && !Array.isArray(plugin)) {
-        throw new Error(
-            `Refusing to overwrite ${configPath}: "plugin" must be an array of plugin entries, found ${JSON.stringify(plugin)}`,
-        );
-    }
-}
-
 export interface SetupDependencies {
     io: PromptIO;
-    /** `betweenWrites` runs between the OpenCode and Eidnara config writes, regardless of write order. */
-    betweenWrites?: () => void;
+    /** Runs behind each write, with the path of the file. */
+    afterWrite?: (path: string) => void;
 }
 
 export async function runSetup(
     dryRun = false,
-    { io, betweenWrites }: SetupDependencies = { io: promptIO },
+    { io, afterWrite }: SetupDependencies = { io: promptIO },
 ): Promise<number> {
     const { log } = io;
     const confirm = (message: string, defaultYes?: boolean) => io.confirm(message, defaultYes);
@@ -548,6 +504,11 @@ export async function runSetup(
         s.stop("OpenCode Desktop detected (CLI not installed)");
         log.info(
             "Model auto-discovery needs the OpenCode CLI; you will enter models manually. Install the CLI to auto-populate: https://opencode.ai",
+        );
+    } else if (dryRun) {
+        s.stop(`OpenCode found at ${detection.binary}`);
+        log.info(
+            "A dry run does not start OpenCode, so its version is not checked and you type the id of a model.",
         );
     } else {
         const version = getOpenCodeVersion(detection.binary);
@@ -578,29 +539,6 @@ export async function runSetup(
         }
     }
 
-    s.start("Fetching available models");
-
-    // OpenCode fetches a plugin that it is given by package name ahead of its answer, so while an entry
-    // names ours so, it is asked without its plugins. The entry itself is replaced further down.
-    const namesPackage = pluginEntriesOutside(process.cwd()).some((plugin) =>
-        matchesPluginEntry(plugin, PLUGIN_NAME),
-    );
-    const allModels =
-        detection.kind === "cli"
-            ? getAvailableModels(detection.binary, undefined, namesPackage)
-            : [];
-    if (allModels.length > 0) {
-        s.stop(`Found ${allModels.length} models`);
-        if (namesPackage) {
-            log.info(
-                `OpenCode was asked without its plugins, since its configuration names ${PLUGIN_NAME} by package name. Models that another plugin adds are not in the list.`,
-            );
-        }
-    } else {
-        s.stop("No models found");
-        log.warn("You can configure models manually in eidnara.jsonc later");
-    }
-
     const detected = detectConfigPaths();
     if (detected.eidnaraConfig === undefined) {
         log.error(
@@ -619,17 +557,40 @@ export async function runSetup(
         hasOmoPlugin(process.cwd()) || (omoConfigs.length > 0 && !hadExistingSetup);
 
     // The preflight is read-only, so a dry run performs it too and predicts the refusal a real run would make.
+    let eidnaraFile: string;
+    let preview: ReturnType<typeof planPluginFiles>;
     try {
         assertJsoncConfigsParseable(
             preflightConfigPaths(paths, process.cwd(), {
                 omoRepairReachable: modes.enabled && omoReachableWhenEnabled,
             }),
         );
-        assertPluginListShape([paths.opencodeConfig, paths.tuiConfig]);
+        eidnaraFile = resolveTarget(paths.eidnaraConfig);
+        preview = planPluginFiles(paths);
     } catch (error) {
         log.error(error instanceof Error ? error.message : String(error));
-        io.outro("Setup stopped — fix the malformed config and rerun setup.");
+        io.outro("Setup stopped: nothing was changed. Put that right and rerun setup.");
         return 1;
+    }
+
+    let allModels: string[] = [];
+    if (detection.kind === "cli" && !dryRun) {
+        // OpenCode fetches a plugin that it is given by package name ahead of its answer, so while an entry
+        // names ours so, it is asked without its plugins. The entry itself is replaced further down.
+        const namesPackage = pluginEntriesOutside(process.cwd()).some(({ entry }) =>
+            matchesPluginEntry(entry, PLUGIN_NAME),
+        );
+        allModels = await askForModels(
+            io,
+            "OpenCode",
+            "change files of its own and install packages",
+            () => getAvailableModels(detection.binary, undefined, namesPackage),
+        );
+        if (allModels.length > 0 && namesPackage) {
+            log.info(
+                `OpenCode was asked without its plugins, since its configuration names ${PLUGIN_NAME} by package name. Models that another plugin adds are not in the list.`,
+            );
+        }
     }
 
     const existingChain = normalizeSummarizerChain(
@@ -664,8 +625,8 @@ export async function runSetup(
 
     // The fold authority comes from the exact document setup writes, validated the way the plugin
     // loads it, before any conflict question or host edit.
-    const source = readSourceText(paths.eidnaraConfig);
-    const proposal = proposeEidnaraConfig(paths.eidnaraConfig, {
+    const source = readSourceText(eidnaraFile);
+    const proposal = proposeEidnaraConfig(eidnaraFile, {
         summarizer,
         context_researcherEnabled,
         context_researcherModel,
@@ -705,11 +666,7 @@ export async function runSetup(
     const dcpDecision: DcpDecision =
         dryRun || !enabled
             ? "absent"
-            : await resolveDcpConflictBeforeSetup(
-                  paths.opencodeConfig,
-                  paths.opencodeConfigFormat,
-                  io,
-              );
+            : await resolveDcpConflictBeforeSetup(paths.opencodeConfig, io);
     const removeDcp = dcpDecision === "remove";
     const eidnaraFolds = authority.kind === "eidnara";
     const compactionTarget: CompactionPatch = !enabled
@@ -758,12 +715,16 @@ export async function runSetup(
 
     if (dryRun) {
         log.message(
-            `[dry-run] would add the plugin to ${paths.opencodeConfig}; ${describeCompactionWrite(hostCompaction)}`,
+            `[dry-run] would ${preview.host.describe(false)}; ${describeCompactionWrite(hostCompaction)}`,
         );
+        const dcp = enabled ? dcpEntryOf(paths.opencodeConfig) : undefined;
+        if (dcp !== undefined) {
+            log.message(`[dry-run] would ask to remove ${dcp} from ${paths.opencodeConfig}`);
+        }
         log.message(
             `[dry-run] would write Eidnara config to ${paths.eidnaraConfig} (${describeFoldAuthority(authority)})`,
         );
-        log.message(`[dry-run] would add the TUI sidebar plugin to ${paths.tuiConfig}`);
+        log.message(`[dry-run] would ${preview.tui.describe(false)}`);
     }
 
     // Existing users receive the OMO hook fixes in the `hadExistingSetup` conflict pass above.
@@ -787,7 +748,7 @@ export async function runSetup(
     }
 
     let repairIncomplete = false;
-    if (!dryRun && readSourceText(paths.eidnaraConfig) !== source) {
+    if (!dryRun && readSourceText(eidnaraFile) !== source) {
         log.error(
             `${paths.eidnaraConfig} changed while setup was running; setup wrote nothing so that edit is kept.`,
         );
@@ -805,95 +766,34 @@ export async function runSetup(
         return 1;
     }
     if (!dryRun) {
-        // Every file a later step may write is captured first, so a failure part-way (a read-only
-        // directory, for example) restores the OpenCode registration and compaction flags instead
-        // of leaving the plugin active without its config.
-        let snapshot: ReturnType<typeof snapshotFiles>;
         try {
-            snapshot = snapshotFiles([
-                ...preflightConfigPaths(paths, process.cwd(), { omoRepairReachable }),
-                ...openCodeConfigLayerPaths(process.cwd()),
-            ]);
-        } catch (error) {
-            log.error(error instanceof Error ? error.message : String(error));
-            io.outro("Setup stopped before writing — make the file readable, then rerun setup.");
-            return 1;
-        }
-        try {
-            const writeHost = () => {
-                addPluginToOpenCodeConfig(
-                    paths.opencodeConfig,
-                    paths.opencodeConfigFormat,
-                    removeDcp,
-                    hostCompaction,
-                    pluginEntriesOutside(process.cwd(), paths.opencodeConfig),
-                );
-                log.success(`Plugin added to ${paths.opencodeConfig}`);
-                if (removeDcp) log.success("Removed opencode-dcp from plugin list");
-                log.info(describeCompactionWrite(hostCompaction));
-
-                if (conflictFix) {
-                    const actions = fixConflicts(process.cwd(), conflictFix);
-                    if (actions.length > 0) {
-                        for (const action of actions) log.success(action);
-                    } else {
-                        log.info("No additional conflict changes were needed");
-                    }
-                }
-            };
-            const writeEidnara = () => {
-                writeFileAtomic(paths.eidnaraConfig, proposal);
-                log.success(`Config written to ${paths.eidnaraConfig}`);
-            };
-            // A process killed between config writes leaves the first write persisted. Under Eidnara
-            // folds the summarizer chain is written before `compaction.auto=false`, so that state
-            // leaves OpenCode's previous compaction setting in effect alongside the new chain.
-            if (eidnaraFolds) {
-                writeEidnara();
-                betweenWrites?.();
-                writeHost();
-            } else {
-                writeHost();
-                betweenWrites?.();
-                writeEidnara();
-            }
-            addPluginToTuiConfig(paths.tuiConfig, paths.tuiConfigFormat);
-            log.success(`TUI sidebar plugin added to ${basename(paths.tuiConfig)}`);
-
-            if (disableOmoHooks) {
-                const actions = fixConflicts(process.cwd(), {
-                    conflicts: {
-                        compactionAuto: false,
-                        compactionPrune: false,
-                        noFoldAuthority: false,
-                        dcpPlugin: false,
-                        omoPreemptiveCompaction: true,
-                        omoContextWindowMonitor: true,
-                        omoAnthropicRecovery: true,
-                    },
-                    compactionPatch: {},
-                });
-                if (actions.includes("Disabled conflicting oh-my-opencode hooks")) {
-                    log.success("Hooks disabled in oh-my-opencode config");
-                }
-            }
-        } catch (error) {
-            log.error(error instanceof Error ? error.message : String(error));
-            let rolledBack = true;
-            try {
-                restoreFiles(snapshot);
-            } catch (rollbackError) {
-                rolledBack = false;
-                log.error(
-                    rollbackError instanceof Error ? rollbackError.message : String(rollbackError),
-                );
-            }
-            reportReadBack(paths, proposal, hostCompaction, log);
-            io.outro(
-                rolledBack
-                    ? "Setup stopped — rolled back OpenCode changes."
-                    : "Setup stopped — changes were only partly rolled back; restore the files above by hand.",
+            // Made from the files as they stand now, since a file can change while prompts are open.
+            const plugins = planPluginFiles(paths, { removeDcp, compaction: hostCompaction });
+            const { files, actions } = planWrites(
+                {
+                    path: paths.eidnaraConfig,
+                    file: eidnaraFile,
+                    before: source,
+                    after: proposal,
+                },
+                plugins,
+                conflictFix ?? (disableOmoHooks ? OMO_HOOKS_REPAIR : null),
+                eidnaraFolds,
             );
+            writePlanned(files, afterWrite);
+            log.success(plugins.host.describe(true));
+            if (removeDcp) log.success("Removed opencode-dcp from plugin list");
+            log.info(describeCompactionWrite(hostCompaction));
+            for (const action of actions) log.success(action);
+            if (conflictFix && actions.length === 0) {
+                log.info("No additional conflict changes were needed");
+            }
+            log.success(`Config written to ${paths.eidnaraConfig}`);
+            log.success(plugins.tui.describe(true));
+        } catch (error) {
+            log.error(error instanceof Error ? error.message : String(error));
+            if (stoppedPartWay(error)) reportReadBack(paths, proposal, hostCompaction, log);
+            io.outro(describeStop(error));
             return 1;
         }
         // The editor refuses some parseable files (duplicate keys, for one), so an accepted repair
@@ -912,6 +812,12 @@ export async function runSetup(
         } else {
             repairIncomplete = true;
         }
+    }
+
+    for (const source of packageNameSources(paths, process.cwd())) {
+        log.warn(
+            `${source} names ${PLUGIN_NAME} by package name, which OpenCode looks for in the npm registry. Setup leaves it as it is: take that entry out by hand.`,
+        );
     }
 
     const summary = [

@@ -1,22 +1,20 @@
-import { existsSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
 import { resolveEidnaraProjectConfigPath } from "@eidnara/opencode/config/config-paths";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { stringify as stringifyJsonc } from "comment-json";
-import { ensurePiPackageEntry, previewPiPackageEntry } from "../adapters/pi";
-import type { PluginEntryResult } from "../adapters/types";
+import { type PiRegistration, planPiRegistration } from "../adapters/pi";
 import { type AgentBlockKind, pruneInvalidAgentFields } from "../lib/agent-config";
-import { writeFileAtomic } from "../lib/atomic-write";
 import { projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
-import { assertJsoncConfigsParseable, readJsoncConfigForUpdate } from "../lib/jsonc-config";
-import { pickModel } from "../lib/model-picker";
+import { describeStop, type PlannedFile, resolveTarget, writePlanned } from "../lib/file-plan";
+import { assertJsoncConfigsParseable, readJsoncTextForUpdate } from "../lib/jsonc-config";
+import { askForModels, pickModel } from "../lib/model-picker";
 import { getPiAgentDir, getPiUserExtensionsPath, getSharedUserConfigPath } from "../lib/paths";
 import {
     detectPiBinary,
     getAvailableModels,
     getPiVersion,
     PI_MINIMUM_VERSION,
+    PI_OFFLINE_SINCE,
     PI_PACKAGE_NAME,
 } from "../lib/pi-helpers";
 import type { PromptIO } from "../lib/prompts";
@@ -41,6 +39,8 @@ export interface RunSetupOptions {
      * When true, run the interactive wizard without writing files or registering plugins; print planned changes instead.
      */
     dryRun?: boolean;
+    /** Runs behind each write, with the path of the file. */
+    afterWrite?: (path: string) => void;
 }
 
 const DEFAULT_ENV: SetupEnvironment = {
@@ -60,10 +60,6 @@ const versionWarning = (version: string): string =>
     `so older Pi installs may not load this extension.\n` +
     `Run \`pi update --self\` (or \`npm install -g @earendil-works/pi-coding-agent@latest\`) before continuing.`;
 
-function ensureDir(path: string): void {
-    if (!existsSync(path)) mkdirSync(path, { recursive: true });
-}
-
 async function getDefaultPrompts(): Promise<PromptIO> {
     const { promptIO } = await import("../lib/prompts");
     return promptIO;
@@ -76,7 +72,8 @@ function compactObject<T extends Record<string, unknown>>(obj: T): T {
     return obj;
 }
 
-export function writeEidnaraConfig(
+/** The shared config with the chosen models. It writes nothing. */
+function planEidnaraConfig(
     configPath: string,
     options: {
         history_summarizerModel: string;
@@ -86,9 +83,9 @@ export function writeEidnaraConfig(
         context_researcherThinkingLevel?: string;
         onInvalidAgentFields?: (kind: AgentBlockKind, fields: string[]) => void;
     },
-): void {
-    const config = readJsoncConfigForUpdate(configPath);
-    ensureDir(dirname(configPath));
+): PlannedFile {
+    const file = resolveTarget(configPath);
+    const { text: before, value: config } = readJsoncTextForUpdate(file);
     const reportInvalid = (kind: AgentBlockKind, block: Record<string, unknown>) => {
         const removed = pruneInvalidAgentFields(kind, block);
         if (removed.length > 0) options.onInvalidAgentFields?.(kind, removed);
@@ -123,7 +120,8 @@ export function writeEidnaraConfig(
     context_researcher.enabled = undefined;
     reportInvalid("context-researcher", compactObject(context_researcher));
     config.context_researcher = context_researcher;
-    writeFileAtomic(configPath, `${stringifyJsonc(config, null, 2)}\n`);
+    const after = `${stringifyJsonc(config, null, 2)}\n`;
+    return { path: configPath, file, before, after };
 }
 
 /**
@@ -156,7 +154,7 @@ async function pickCopilotThinkingLevel(
 export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     const prompts = options.prompts ?? (await getDefaultPrompts());
     const env = options.env ?? DEFAULT_ENV;
-    const dryRun = options.dryRun === true;
+    const { dryRun = false, afterWrite } = options;
 
     prompts.intro("Eidnara for Pi: Setup");
     if (dryRun) {
@@ -176,20 +174,12 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
 
     // Only a line that is nothing but a version counts, so a wrapper warning that quotes
     // another tool's version cannot pass as the host's; anything else is unverified.
-    const version = standaloneVersion(env.getPiVersion(binary.path));
+    const version = standaloneVersion(env.getPiVersion(binary.path, dryRun ? "none" : "known"));
     spinner.stop(
         version ? `Pi ${version} detected at ${binary.path}` : `Pi detected at ${binary.path}`,
     );
 
     const settingsPath = env.paths.getPiUserExtensionsPath();
-    // Ahead of the first question: without a package to register, every answer would be for nothing.
-    const missing = previewPiPackageEntry(settingsPath);
-    if (missing.packageMissing) {
-        prompts.log.error(missing.message);
-        prompts.outro("Setup stopped: install the missing package, then rerun setup.");
-        return 1;
-    }
-
     const versionTooOld =
         version !== null && compareVersionStrings(version, PI_MINIMUM_VERSION) < 0;
     // An unreadable version leaves the minimum unverified, so it takes the same confirmation as an old one.
@@ -197,7 +187,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         prompts.log.warn(
             version !== null
                 ? versionWarning(version)
-                : `Pi did not report a version, so the required ${PI_MINIMUM_VERSION} cannot be verified.`,
+                : `The version of this Pi is not known, so the required ${PI_MINIMUM_VERSION} cannot be verified. Setup asks only a Pi that lies in Pi's own package; \`pi --version\` tells you.`,
         );
         const proceed = await prompts.confirm(
             "Continue with setup anyway? (subagents may fail at runtime)",
@@ -214,10 +204,6 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         }
     }
 
-    spinner.start("Fetching available Pi models");
-    const allModels = env.getAvailableModels(binary.path);
-    spinner.stop(`Found ${allModels.length} model choices`);
-
     const configPath = env.paths.getPiUserConfigPath();
     if (configPath === undefined) {
         prompts.log.error(
@@ -227,29 +213,39 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         return 1;
     }
     const configureHost = await prompts.confirm("Configure Pi to load Eidnara?", true);
-    // The read-only check runs in dry-run mode too, so a dry run predicts the refusal a real run would make.
+    let preview: PiRegistration | undefined;
+    // Read-only, and ahead of the questions on models: a refusal there is one that a dry run makes too.
     try {
-        // Validate every target this run will write before writing any of
-        // them, so a later invalid target cannot leave a partial setup.
-        // The host settings file is a target only when registration is on.
+        // Settings that Pi is not to be registered in are no target, so they may be malformed.
         assertJsoncConfigsParseable(configureHost ? [settingsPath, configPath] : [configPath]);
+        resolveTarget(configPath);
+        if (configureHost) preview = planPiRegistration(settingsPath);
     } catch (error) {
         prompts.log.error(error instanceof Error ? error.message : String(error));
-        prompts.outro("Setup stopped — fix the malformed config and rerun setup.");
+        prompts.outro("Setup stopped: nothing was changed. Put that right and rerun setup.");
         return 1;
     }
-    const preview = configureHost ? previewPiPackageEntry(settingsPath) : undefined;
-    if (preview?.ok === false) {
-        prompts.log.error(preview.message);
-        prompts.outro(`Setup stopped: ${settingsPath} stays as it is.`);
-        return 1;
-    }
-    if (preview && dryRun) {
-        prompts.log.message(`[dry-run] ${preview.message}`);
-    } else if (!configureHost) {
+    if (preview === undefined) {
         prompts.log.warn("Skipped Pi package registration.");
+    } else if (dryRun) {
+        prompts.log.message(`[dry-run] ${preview.describe(false)}`);
     }
 
+    let allModels: string[] = [];
+    if (dryRun) {
+        prompts.log.info("A dry run does not start Pi, so you type the id of a model.");
+    } else if (version === null || compareVersionStrings(version, PI_OFFLINE_SINCE) < 0) {
+        prompts.log.info(
+            `Setup starts no Pi for a list of its models that is older than ${PI_OFFLINE_SINCE} or of unknown version, since that could install packages. You type the id of a model.`,
+        );
+    } else {
+        allModels = await askForModels(
+            prompts,
+            "Pi",
+            "change files of its own, its settings and saved keys among them",
+            () => env.getAvailableModels(binary.path),
+        );
+    }
     const history_summarizerModel = await pickModel(prompts, allModels, "history_summarizer");
     const history_summarizerThinkingLevel = await pickCopilotThinkingLevel(
         prompts,
@@ -282,17 +278,12 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     );
     if (projectWarning !== undefined) prompts.log.warn(projectWarning);
 
-    let registration: PluginEntryResult | undefined;
-    try {
-        if (dryRun) {
-            prompts.log.message(`[dry-run] would write Eidnara config to ${configPath}`);
-        } else {
-            if (configureHost) {
-                registration = ensurePiPackageEntry(settingsPath);
-                if (!registration.ok) throw new Error(registration.message);
-                prompts.log.success(registration.message);
-            }
-            writeEidnaraConfig(configPath, {
+    let registration: PiRegistration | undefined;
+    if (dryRun) {
+        prompts.log.message(`[dry-run] would write Eidnara config to ${configPath}`);
+    } else {
+        try {
+            const config = planEidnaraConfig(configPath, {
                 history_summarizerModel,
                 history_summarizerThinkingLevel,
                 context_researcherEnabled,
@@ -303,29 +294,17 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
                         `Dropped invalid ${kind} field${fields.length > 1 ? "s" : ""} ${fields.join(", ")} from ${configPath}; the plugin would otherwise ignore the whole ${kind} block.`,
                     ),
             });
+            // Made from the file as it stands now, since it can change while prompts are open.
+            registration = configureHost ? planPiRegistration(settingsPath) : undefined;
+            // The models come first: until the entry is there, Pi folds its sessions itself.
+            writePlanned(registration ? [config, registration] : [config], afterWrite);
             prompts.log.success(`Config written to ${configPath}`);
+            if (registration) prompts.log.success(`${registration.describe(true)}.`);
+        } catch (error) {
+            prompts.log.error(error instanceof Error ? error.message : String(error));
+            prompts.outro(describeStop(error));
+            return 1;
         }
-    } catch (error) {
-        prompts.log.error(error instanceof Error ? error.message : String(error));
-        if (registration?.undo) {
-            try {
-                registration.undo();
-            } catch (rollbackError) {
-                prompts.log.error(
-                    rollbackError instanceof Error ? rollbackError.message : String(rollbackError),
-                );
-                prompts.outro(
-                    "Setup stopped: undo the Pi plugin registration by hand, then rerun setup.",
-                );
-                return 1;
-            }
-        }
-        prompts.outro(
-            registration?.undo
-                ? "Setup stopped: rolled back Pi changes."
-                : "Setup stopped: nothing was changed.",
-        );
-        return 1;
     }
 
     const thinkingSuffix = (level: string | undefined): string =>
@@ -340,10 +319,20 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     ].join("\n");
 
     prompts.note(summary, dryRun ? "Configuration (dry run — not written)" : "Configuration");
-    prompts.outro(
-        dryRun
-            ? "Dry run complete — nothing was written."
-            : "Start a Pi session and try /eidnara-aug",
-    );
+    if (dryRun) {
+        prompts.outro("Dry run complete: nothing was written.");
+    } else if (!registration) {
+        prompts.outro(
+            `Only ${configPath} was written, and Pi's settings stay as they are. To register Eidnara in Pi, run setup again.`,
+        );
+    } else if (registration.off) {
+        prompts.outro(
+            `Written. Pi runs without Eidnara as long as its entry in ${settingsPath} turns the extension off.`,
+        );
+    } else {
+        prompts.outro(
+            "Written. Restart your Pi session and try /eidnara-aug. Verify with: eidnara doctor --harness pi",
+        );
+    }
     return 0;
 }

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import {
     chmodSync,
     existsSync,
@@ -7,6 +7,7 @@ import {
     readFileSync,
     realpathSync,
     rmSync,
+    symlinkSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,12 +15,18 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadUserTierConfigDetailed } from "@eidnara/opencode/config";
 import { foldAuthorityOf } from "@eidnara/opencode/config/fold-authority";
-import { detectConflicts } from "@eidnara/opencode/shared/conflict-detector";
+import { detectConflicts, pluginEntriesOutside } from "@eidnara/opencode/shared/conflict-detector";
 import { parse as parseJsonc } from "comment-json";
+import * as openCodeAdapter from "../adapters/opencode";
+import { MissingPackageError } from "../lib/installed-package";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
-import { proposeEidnaraConfig, QUALIFIED_OPENCODE_VERSION, runSetup } from "./setup-opencode";
+import { QUALIFIED_OPENCODE_VERSION, runSetup } from "./setup-opencode";
 
 const MODEL = "anthropic/claude-haiku-4-5";
+/** The repository's plugin package, which a checkout's CLI registers by its directory URL. */
+const PLUGIN_ENTRY = pathToFileURL(
+    realpathSync(join(import.meta.dir, "..", "..", "..", "opencode-plugin")),
+).href;
 const ENV_KEYS = [
     "HOME",
     "XDG_CONFIG_HOME",
@@ -37,6 +44,9 @@ class ScriptedPrompts implements PromptIO {
     readonly messages: string[] = [];
     readonly optionLabels: string[] = [];
     readonly confirmDefaults: Array<[string, boolean | undefined]> = [];
+    /** The question ahead of a start of OpenCode is answered here, and the others by `confirms`. */
+    readonly starts: Array<[string, boolean | undefined]> = [];
+    startsHarness = true;
     constructor(
         private readonly confirms: boolean[],
         private readonly selections: string[],
@@ -64,6 +74,10 @@ class ScriptedPrompts implements PromptIO {
     }
     // `resolveDcpConflictBeforeSetup` destructures `confirm` off the PromptIO, so it is bound here.
     confirm = async (message: string, initialValue?: boolean): Promise<boolean> => {
+        if (message.startsWith("Start OpenCode")) {
+            this.starts.push([message, initialValue]);
+            return this.startsHarness;
+        }
         this.confirmDefaults.push([message, initialValue]);
         this.beforePrompt(message);
         const answer = this.confirms.shift();
@@ -71,7 +85,9 @@ class ScriptedPrompts implements PromptIO {
         return answer;
     };
     async text(message: string): Promise<string> {
-        throw new Error(`unexpected text: ${message}`);
+        const value = this.selections.shift();
+        if (value === undefined) throw new Error(`unexpected text: ${message}`);
+        return value;
     }
     async selectOne(message: string, options: SelectOption[]): Promise<string> {
         this.beforePrompt(message);
@@ -102,7 +118,7 @@ describe("runSetup derives the fold authority from the proposed document", () =>
 
     beforeEach(() => {
         for (const key of ENV_KEYS) saved.set(key, process.env[key]);
-        root = mkdtempSync(join(tmpdir(), "eidnara-setup-authority-"));
+        root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-setup-authority-")));
         const bin = join(root, "bin");
         mkdirSync(bin);
         const fake = join(bin, "opencode");
@@ -183,11 +199,10 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         const prompts = new ScriptedPrompts([true, false, false], ["remove"]);
         expect(await runSetup(false, { io: prompts })).toBe(0);
 
-        const entry = pathToFileURL(
-            realpathSync(join(import.meta.dir, "..", "..", "..", "opencode-plugin")),
-        ).href;
-        expect(readJson(opencodeConfig).plugin).toEqual([entry]);
-        expect(readJson(join(root, ".config", "opencode", "tui.jsonc")).plugin).toEqual([entry]);
+        expect(readJson(opencodeConfig).plugin).toEqual([PLUGIN_ENTRY]);
+        expect(readJson(join(root, ".config", "opencode", "tui.jsonc")).plugin).toEqual([
+            PLUGIN_ENTRY,
+        ]);
         expect(prompts.confirmDefaults[0]).toEqual(["Continue with setup anyway?", false]);
     });
 
@@ -276,21 +291,66 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         );
     });
 
-    it("asks OpenCode for its models without its plugins while its configuration names ours by package name", async () => {
+    /** An OpenCode that writes down how it was started. */
+    const recordCalls = () => {
         const log = join(root, "calls.log");
         writeFileSync(
             join(root, "bin", "opencode"),
             `#!/bin/sh\necho "$*" >> "${log}"\nif [ "$1" = "models" ]; then echo ${MODEL}; else echo ${QUALIFIED_OPENCODE_VERSION}; fi\n`,
         );
-        const project = join(process.cwd(), "opencode.json");
-        const callsWith = async (path: string, plugin: unknown[], dryRun = true) => {
+        return () => {
+            const calls = existsSync(log) ? readFileSync(log, "utf-8").trim().split("\n") : [];
             rmSync(log, { force: true });
+            return calls;
+        };
+    };
+
+    it("starts no OpenCode in a dry run, and for its models only behind a yes", async () => {
+        const calls = recordCalls();
+
+        const dry = new ScriptedPrompts([false, false], ["model", MODEL]);
+        expect(await runSetup(true, { io: dry })).toBe(0);
+        expect(calls()).toEqual([]);
+        expect(dry.starts).toEqual([]);
+        expect(dry.transcript()).toContain("A dry run does not start OpenCode");
+
+        // The id is typed where there is no list.
+        const declined = new ScriptedPrompts([false, false], ["model", MODEL]);
+        declined.startsHarness = false;
+        expect(await runSetup(false, { io: declined })).toBe(0);
+        expect(calls()).toEqual(["--version"]);
+        expect(declined.starts).toEqual([["Start OpenCode for the list of its models?", false]]);
+        expect(declined.transcript()).toContain(
+            "OpenCode can change files of its own and install packages",
+        );
+        expect(readJson(eidnaraConfig).history_summarizer?.model).toBe(MODEL);
+
+        const accepted = new ScriptedPrompts([false, false], ["model", MODEL]);
+        expect(await runSetup(false, { io: accepted })).toBe(0);
+        expect(calls()).toEqual(["--version", "models"]);
+
+        // A refusal comes ahead of that question.
+        writeFileSync(join(root, ".config", "opencode", "tui.jsonc"), "{ malformed");
+        const refused = new ScriptedPrompts([], []);
+        expect(await runSetup(false, { io: refused })).toBe(1);
+        expect(calls()).toEqual(["--version"]);
+        expect(refused.starts).toEqual([]);
+    });
+
+    it("asks OpenCode for its models without its plugins while its configuration names ours by package name", async () => {
+        const calls = recordCalls();
+        const project = join(process.cwd(), "opencode.json");
+        const callsWith = async (path: string, plugin: unknown[]) => {
+            for (const dir of ["opencode", "eidnara"]) {
+                rmSync(join(root, ".config", dir), { recursive: true, force: true });
+                mkdirSync(join(root, ".config", dir));
+            }
             writeFileSync(path, JSON.stringify({ plugin }));
             const prompts = new ScriptedPrompts([false, false], ["remove"]);
-            expect(await runSetup(dryRun, { io: prompts })).toBe(0);
+            expect(await runSetup(false, { io: prompts })).toBe(0);
             rmSync(path);
             const said = prompts.transcript().includes("OpenCode was asked without its plugins");
-            return [...readFileSync(log, "utf-8").trim().split("\n"), said];
+            return [...calls(), said];
         };
         const pure = ["--version", "models --pure", true];
 
@@ -302,7 +362,6 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         ]) {
             expect(await callsWith(opencodeConfig, ["other-plugin", entry])).toEqual(pure);
         }
-        expect(await callsWith(opencodeConfig, ["@eidnara/opencode"], false)).toEqual(pure);
         expect(await callsWith(project, ["@eidnara/opencode"])).toEqual(pure);
         // Another plugin can add models, so its presence alone changes nothing.
         expect(await callsWith(opencodeConfig, ["other-plugin"])).toEqual([
@@ -319,7 +378,7 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(existsSync(opencodeConfig)).toBe(false);
         expect(existsSync(eidnaraConfig)).toBe(false);
         const text = prompts.transcript();
-        expect(text).toContain("[dry-run] would add the plugin");
+        expect(text).toContain("[dry-run] would add ");
         expect(text).toContain("compaction.auto=true, compaction.prune left as found");
         expect(text).toContain(
             "OpenCode's native compaction folds (no summarizer model is configured)",
@@ -628,13 +687,13 @@ const io = {
     intro: noop, outro: noop, note: noop,
     log: { info: noop, success: noop, warn: noop, error: noop, message: noop, step: noop },
     spinner: () => ({ start: noop, stop: noop, message: noop }),
-    confirm: async () => confirms.shift() ?? false,
+    confirm: async (message) => message.startsWith("Start OpenCode") || (confirms.shift() ?? false),
     text: async () => "",
     selectOne: async () => selections.shift() ?? "",
     selectMany: async () => [],
     selectAutocomplete: async () => selections.shift() ?? "",
 };
-await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGKILL") });
+await runSetup(false, { io, afterWrite: () => process.kill(process.pid, "SIGKILL") });
 `,
         );
         const result = Bun.spawnSync([process.execPath, child], {
@@ -675,52 +734,327 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         expect(detected.disposition).toBe("disable");
     });
 
-    it("a rolled-back rerun whose files already match the proposal is not reported as written", async () => {
-        writeFileSync(
-            opencodeConfig,
-            JSON.stringify({ compaction: { auto: false, prune: false } }),
+    it.each([
+        false,
+        true,
+    ])("says so ahead of its questions where the package to register is missing (dry run: %p)", async (dryRun) => {
+        const lookup = spyOn(openCodeAdapter, "installedPluginEntry").mockImplementation(() => {
+            throw new MissingPackageError("@eidnara/opencode is not installed beside @eidnara/cli");
+        });
+        const prompts = new ScriptedPrompts([], []);
+        try {
+            expect(await runSetup(dryRun, { io: prompts })).toBe(1);
+        } finally {
+            lookup.mockRestore();
+        }
+
+        expect(prompts.messages).toContain(
+            "error:@eidnara/opencode is not installed beside @eidnara/cli",
         );
-        const previous = proposeEidnaraConfig(eidnaraConfig, {
-            summarizer: { kind: "model", model: MODEL },
-            context_researcherEnabled: false,
-            context_researcherModel: null,
-            claudeMax: false,
-        });
-        writeFileSync(eidnaraConfig, previous);
-        const prompts = new ScriptedPrompts([false, false], ["model", MODEL]);
-        const code = await runSetup(false, {
-            io: prompts,
-            betweenWrites: () => {
-                throw new Error("simulated failure between the two writes");
-            },
-        });
-        expect(code).toBe(1);
-        const text = prompts.transcript();
-        expect(text).toContain("Read back:");
-        expect(text).toContain("rolled back");
-        expect(text).not.toContain("Written, restart required");
-        expect(readFileSync(eidnaraConfig, "utf-8")).toBe(previous);
+        expect(prompts.starts).toEqual([]);
+        expect(existsSync(opencodeConfig)).toBe(false);
+        expect(existsSync(eidnaraConfig)).toBe(false);
     });
 
-    it("a failure between the two writes reports the read-back of both files", async () => {
-        writeFileSync(
-            opencodeConfig,
-            JSON.stringify({ compaction: { auto: false, prune: false } }),
+    it("stops ahead of its questions at a link that cannot be followed, and writes nothing", async () => {
+        symlinkSync(join(root, "gone", "opencode.jsonc"), opencodeConfig);
+        const prompts = new ScriptedPrompts([], []);
+
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        expect(prompts.transcript()).toContain(
+            `error:${opencodeConfig} is a link that cannot be followed (ENOENT)`,
         );
-        const prompts = new ScriptedPrompts([false, false, true], ["remove"]);
+        expect(existsSync(join(root, "gone"))).toBe(false);
+        expect(existsSync(eidnaraConfig)).toBe(false);
+    });
+
+    it("a link turned while a prompt is open gives neither file the other's settings", async () => {
+        const first = join(root, "first.jsonc");
+        const second = join(root, "second.jsonc");
+        const other = JSON.stringify({ toast_duration_ms: 7000 });
+        writeFileSync(first, JSON.stringify({ language: "fr" }));
+        writeFileSync(second, other);
+        symlinkSync(first, eidnaraConfig);
+        const prompts = new ScriptedPrompts([false, false], ["model", MODEL], (message) => {
+            if (message !== "Enable context_researcher?") return;
+            rmSync(eidnaraConfig);
+            symlinkSync(second, eidnaraConfig);
+        });
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        const written = readJson(first);
+        expect(written).toMatchObject({
+            language: "fr",
+            history_summarizer: { model: MODEL },
+        });
+        expect(written.toast_duration_ms).toBeUndefined();
+        expect(readFileSync(second, "utf-8")).toBe(other);
+        expect(prompts.transcript()).toContain("The files do not both hold the proposed settings");
+    });
+
+    /** A directory that holds this plugin under `dir`. */
+    const pluginAt = (dir: string) => {
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "@eidnara/opencode" }));
+    };
+
+    it("looks for a relative entry beside the file that declares it", async () => {
+        const configDir = join(root, ".config", "opencode");
+        const setup = async () => {
+            const prompts = new ScriptedPrompts([false, false], ["remove"]);
+            expect(await runSetup(false, { io: prompts })).toBe(0);
+            return readJson(opencodeConfig).plugin;
+        };
+        // One is under the working directory alone, so OpenCode finds nothing behind the user's entry.
+        pluginAt(join(process.cwd(), "decoy"));
+        writeFileSync(opencodeConfig, JSON.stringify({ plugin: ["./decoy"] }));
+        expect(await setup()).toEqual(["./decoy", PLUGIN_ENTRY]);
+
+        pluginAt(join(configDir, "beside"));
+        writeFileSync(opencodeConfig, JSON.stringify({ plugin: ["./beside"] }));
+        expect(await setup()).toEqual(["./beside"]);
+
+        // A project's `.opencode/opencode.json` stands in for the user's file, from its own directory.
+        pluginAt(join(process.cwd(), "packages", "plugin"));
+        mkdirSync(join(process.cwd(), ".opencode"));
+        const project = join(process.cwd(), ".opencode", "opencode.json");
+        writeFileSync(project, JSON.stringify({ plugin: ["../packages/plugin"] }));
+        writeFileSync(opencodeConfig, "{}");
+        expect(await setup()).toBeUndefined();
+        writeFileSync(project, JSON.stringify({ plugin: ["./packages/plugin"] }));
+        expect(await setup()).toEqual([PLUGIN_ENTRY]);
+    });
+
+    it.each([
+        false,
+        true,
+    ])("names the other files that hold the package name, and changes none (dry run: %p)", async (dryRun) => {
+        const project = join(process.cwd(), "opencode.json");
+        const tuiSibling = join(root, ".config", "opencode", "tui.json");
+        const sibling = join(root, ".config", "opencode", "opencode.json");
+        const before = JSON.stringify({ plugin: ["@eidnara/opencode", "other"] });
+        for (const path of [project, sibling, tuiSibling]) writeFileSync(path, before);
+        for (const path of [opencodeConfig, `${tuiSibling}c`]) {
+            writeFileSync(path, JSON.stringify({ plugin: [PLUGIN_ENTRY] }));
+        }
+        process.env.OPENCODE_CONFIG_CONTENT = before;
+        const prompts = new ScriptedPrompts([false, false], ["remove"]);
+
+        expect(await runSetup(dryRun, { io: prompts })).toBe(0);
+
+        const named = prompts.messages.filter((message) =>
+            message.includes("by package name, which"),
+        );
+        expect(named.map((message) => message.replace(/ names .*/, ""))).toEqual([
+            `warn:${sibling}`,
+            `warn:${project}`,
+            "warn:OPENCODE_CONFIG_CONTENT",
+            `warn:${tuiSibling}`,
+        ]);
+        for (const path of [project, sibling, tuiSibling]) {
+            expect(readFileSync(path, "utf-8")).toBe(before);
+        }
+    });
+
+    it("a dry run says of each file what a real run does to it", async () => {
+        const dcp = "@tarquinen/opencode-dcp@latest";
+        const plugin = [PLUGIN_ENTRY, dcp];
+        writeFileSync(opencodeConfig, JSON.stringify({ plugin }));
+        const tui = join(root, ".config", "opencode", "tui.jsonc");
+
+        const dry = new ScriptedPrompts([false, false], ["remove"]);
+        expect(await runSetup(true, { io: dry })).toBe(0);
+        const said = dry.transcript();
+        expect(said).toContain(
+            `[dry-run] would keep the entry ${PLUGIN_ENTRY} of ${opencodeConfig}`,
+        );
+        expect(said).toContain(`[dry-run] would ask to remove ${dcp} from ${opencodeConfig}`);
+        expect(said).toContain(`[dry-run] would add ${PLUGIN_ENTRY} to ${tui}`);
+        expect(readJson(opencodeConfig).plugin).toEqual(plugin);
+
+        const real = new ScriptedPrompts([false, false, true, true], ["remove"]);
+        expect(await runSetup(false, { io: real })).toBe(0);
+        expect(real.messages).toContain(
+            `success:Kept the entry ${PLUGIN_ENTRY} of ${opencodeConfig}`,
+        );
+        expect(real.messages).toContain(`success:Added ${PLUGIN_ENTRY} to ${tui}`);
+        expect(readJson(opencodeConfig).plugin).toEqual([PLUGIN_ENTRY]);
+
+        // With Eidnara off nothing asks about opencode-dcp.
+        writeFileSync(opencodeConfig, JSON.stringify({ plugin }));
+        writeFileSync(eidnaraConfig, JSON.stringify({ enabled: false }));
+        const off = new ScriptedPrompts([false, false], ["remove"]);
+        expect(await runSetup(true, { io: off })).toBe(0);
+        expect(off.transcript()).not.toContain("would ask to remove");
+    });
+
+    /** Who folds by the files as they stand. The plugin turns itself off beside a conflict. */
+    const whoFolds = () => {
+        const authority = foldAuthorityOf(loadUserTierConfigDetailed(eidnaraConfig));
+        const compactionEnabled = authority.kind === "eidnara";
+        const found = detectConflicts(process.cwd(), { compactionEnabled });
+        const registered = pluginEntriesOutside(process.cwd()).some(({ entry, baseDir }) =>
+            openCodeAdapter.isDevPathPluginEntry(entry, baseDir),
+        );
+        if (compactionEnabled && registered && found.disposition === "none") return "Eidnara";
+        if (found.nativeCompaction.auto) return "OpenCode";
+        return found.conflicts.omoPreemptiveCompaction ? "oh-my-opencode" : "nobody";
+    };
+
+    const USER = ".config/opencode/opencode.jsonc";
+    const OMO = ".config/opencode/oh-my-opencode.json";
+    const TUI = ".config/opencode/tui.jsonc";
+    const CHAIN = ".config/eidnara/eidnara.jsonc";
+    const PROJECT = "project/opencode.json";
+
+    it.each([
+        {
+            label: "a first setup",
+            files: {},
+            pick: ["model", MODEL],
+            before: "OpenCode",
+            writes: [
+                [CHAIN, "OpenCode"],
+                [USER, "Eidnara"],
+                [TUI, "Eidnara"],
+            ],
+        },
+        {
+            label: "a project that keeps OpenCode's compaction on, with oh-my-opencode",
+            files: {
+                [USER]: {},
+                [PROJECT]: { plugin: ["oh-my-opencode"], compaction: { auto: true } },
+                [OMO]: {},
+            },
+            pick: ["model", MODEL],
+            before: "OpenCode",
+            writes: [
+                [CHAIN, "OpenCode"],
+                [OMO, "OpenCode"],
+                [USER, "OpenCode"],
+                [PROJECT, "Eidnara"],
+                [TUI, "Eidnara"],
+            ],
+        },
+        {
+            label: "a project whose file says nothing of compaction, and is left",
+            files: { [USER]: {}, [PROJECT]: { theme: "dark" } },
+            pick: ["model", MODEL],
+            before: "OpenCode",
+            writes: [
+                [CHAIN, "OpenCode"],
+                [USER, "Eidnara"],
+                [TUI, "Eidnara"],
+            ],
+        },
+        {
+            label: "hooks of oh-my-opencode that alone fold",
+            files: {
+                [USER]: { plugin: ["oh-my-opencode"], compaction: { auto: false } },
+                [OMO]: {},
+            },
+            pick: ["model", MODEL],
+            before: "oh-my-opencode",
+            writes: [
+                [CHAIN, "oh-my-opencode"],
+                [USER, "oh-my-opencode"],
+                [OMO, "Eidnara"],
+                [TUI, "Eidnara"],
+            ],
+        },
+        {
+            label: "a handback to OpenCode, which a project's file holds off too",
+            files: {
+                [USER]: { plugin: [PLUGIN_ENTRY], compaction: { auto: false } },
+                [PROJECT]: { compaction: { auto: false } },
+                [CHAIN]: { history_summarizer: { model: MODEL } },
+            },
+            pick: ["remove"],
+            before: "Eidnara",
+            writes: [
+                [USER, "Eidnara"],
+                [PROJECT, "OpenCode"],
+                [CHAIN, "OpenCode"],
+                [TUI, "OpenCode"],
+            ],
+        },
+    ])("somebody folds behind each write: $label", async ({ files, pick, before, writes }) => {
+        for (const [path, value] of Object.entries(files)) {
+            writeFileSync(join(root, path), JSON.stringify(value));
+        }
+        expect(whoFolds()).toBe(before);
+        const seen: string[][] = [];
+
+        const code = await runSetup(false, {
+            io: new ScriptedPrompts([false, false, true], pick),
+            // Nothing is undone, so these are the files of a run that ended here.
+            afterWrite: (path) => seen.push([path.slice(root.length + 1), whoFolds()]),
+        });
+
+        expect(code).toBe(0);
+        expect(seen).toEqual(writes);
+    });
+
+    it("a file that somebody saves meanwhile stops the run, which undoes nothing, and a second run finishes it", async () => {
+        const tui = join(root, ".config", "opencode", "tui.jsonc");
+        writeFileSync(opencodeConfig, JSON.stringify({ compaction: { auto: true } }));
+        writeFileSync(eidnaraConfig, "{}");
+        const hers = JSON.stringify({ theme: "dark", compaction: { auto: true } });
+        const prompts = new ScriptedPrompts([false, false, true], ["model", MODEL]);
+
         const code = await runSetup(false, {
             io: prompts,
-            betweenWrites: () => {
-                throw new Error("simulated failure between the two writes");
+            afterWrite: (path) => {
+                if (path === eidnaraConfig) writeFileSync(opencodeConfig, hers);
             },
         });
-        expect(code).toBe(1);
 
+        expect(code).toBe(1);
         const text = prompts.transcript();
-        expect(text).toContain("simulated failure between the two writes");
+        expect(text).toContain(
+            `error:Could not write ${opencodeConfig}: it changed after it was read.`,
+        );
+        expect(text).toContain(
+            `Written: ${eidnaraConfig}. Not written: ${opencodeConfig}, ${tui}.`,
+        );
         expect(text).toContain("Read back:");
-        expect(text).toContain("rolled back");
+        expect(text).toContain("outro:Setup stopped part-way: what is written stays.");
         expect(text).not.toContain("Written, restart required");
-        expect(readJson(opencodeConfig).compaction).toEqual({ auto: false, prune: false });
+        expect(readFileSync(opencodeConfig, "utf-8")).toBe(hers);
+        expect(readJson(eidnaraConfig).history_summarizer).toEqual({ model: MODEL });
+        expect(existsSync(tui)).toBe(false);
+        expect(whoFolds()).toBe("OpenCode");
+
+        const again = new ScriptedPrompts([false, false, true], ["model", MODEL]);
+        expect(await runSetup(false, { io: again })).toBe(0);
+        expect(readJson(opencodeConfig)).toEqual({
+            theme: "dark",
+            compaction: { auto: false, prune: false },
+            plugin: [PLUGIN_ENTRY],
+        } as never);
+        expect(readJson(tui).plugin).toEqual([PLUGIN_ENTRY] as never);
+        expect(whoFolds()).toBe("Eidnara");
     });
+
+    it.if(process.platform !== "win32" && process.getuid?.() !== 0)(
+        "says that nothing was changed where the first write fails",
+        async () => {
+            const directory = join(root, ".config", "eidnara");
+            const prompts = new ScriptedPrompts([false, false], ["model", MODEL]);
+            chmodSync(directory, 0o555);
+            try {
+                expect(await runSetup(false, { io: prompts })).toBe(1);
+            } finally {
+                chmodSync(directory, 0o755);
+            }
+
+            const text = prompts.transcript();
+            expect(text).toContain("EACCES");
+            expect(text).toContain("Written: nothing.");
+            expect(text).toContain("outro:Setup stopped: nothing was changed.");
+            expect(text).not.toContain("Read back:");
+            expect(existsSync(opencodeConfig)).toBe(false);
+        },
+    );
 });

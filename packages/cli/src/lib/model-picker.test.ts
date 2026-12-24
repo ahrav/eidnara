@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { validateModelId } from "./model-picker";
+import { modelOptions, TYPE_A_MODEL, validateModelId } from "./model-picker";
+import { showsOption } from "./prompts";
 
 describe("validateModelId", () => {
     it("accepts canonical provider/model ids, including ids that carry additional slashes", () => {
@@ -49,5 +50,19 @@ describe("validateModelId", () => {
         expect(validateModelId(`${emoji}/m`)).toMatch(/at most 256 bytes/);
         expect(validateModelId(`p/${"m".repeat(256)}`)).toBeUndefined();
         expect(validateModelId(`p/${"m".repeat(257)}`)).toMatch(/at most 256 bytes/);
+    });
+});
+
+describe("showsOption", () => {
+    it("filters the models by the typed text and keeps the option to type one", () => {
+        const another = { label: "Another model: type its id", value: TYPE_A_MODEL, pinned: true };
+        const options = [...modelOptions(["one/haiku", "two/opus"]), another];
+        const shows = showsOption(options);
+        const shown = (search: string) =>
+            options.filter((option) => shows(search, option)).map(({ value }) => value);
+
+        expect(shown("")).toEqual(["one/haiku", "two/opus", TYPE_A_MODEL]);
+        expect(shown("HAIKU")).toEqual(["one/haiku", TYPE_A_MODEL]);
+        expect(shown("three/unlisted")).toEqual([TYPE_A_MODEL]);
     });
 });

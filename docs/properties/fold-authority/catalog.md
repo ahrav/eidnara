@@ -151,7 +151,7 @@ Each record states the evidence for its label.
 | FA-N05 | [`fa-n05-native-authority-gates-fold-work`](#fa-n05-native-authority-gates-fold-work) | safety | `unreachable` | daemon | active | partial | #903 (#855); #859 PR A; #1068 (#1061) native 96 percent first-unit witness (the rerun caller has structural coverage only); wrapup ordering before snapshot and boundary work uncounted (needs human input) |
 | FA-N06 | [`fa-n06-native-state-stays-additive`](#fa-n06-native-state-stays-additive) | safety | `always` | daemon, store | active | partial | #903 (#855), #905 (#857), #906 (#858); #859 PR A; #1068 (#1061) Pi passes; "bootstrap" writer (needs human input) |
 | FA-N07 | [`fa-n07-conflict-disposition-is-authoritative`](#fa-n07-conflict-disposition-is-authoritative) | safety | `always` | plugin, cli | active | partial | #899 (#853), #904 (#856); TUI startup under `warn` unowned; TUI reading of a load failure (needs human input) |
-| FA-N08 | [`fa-n08-repair-uses-the-proposed-document`](#fa-n08-repair-uses-the-proposed-document) | safety | `always-or-unreached` | cli | active | yes | #900 (#854), #904 (#856); rollback-first failure report (needs human input) |
+| FA-N08 | [`fa-n08-repair-uses-the-proposed-document`](#fa-n08-repair-uses-the-proposed-document) | safety | `always-or-unreached` | cli | active | yes | #900 (#854), #904 (#856); each file written once, nothing undone |
 | FA-N09 | [`fa-n09-only-accepted-results-publish-derived-state`](#fa-n09-only-accepted-results-publish-derived-state) | safety | `always-or-unreached` | daemon | active | yes | #906; reference model unowned |
 | FA-N10 | [`fa-n10-unknown-served-history-defers-hints`](#fa-n10-unknown-served-history-defers-hints) | safety | `always-or-unreached` | daemon | active | yes | #906, #859 PR A |
 | FA-N11 | [`fa-n11-baseline-validity-requires-a-matching-join`](#fa-n11-baseline-validity-requires-a-matching-join) | safety | `always-or-unreached` | daemon | active | yes | #906; transform-driven diagnostics-only commit unowned |
@@ -1548,6 +1548,15 @@ tree of #1329, resolved by symbol. The decline rule
 (`packages/cli/src/commands/setup-opencode.ts:733-744`) was read in the tree
 of #1329, which scopes its warning and its kept compaction fields to a
 declined fix that includes a compaction conflict.
+Since then setup keeps no snapshot and undoes nothing. `planWrites` in
+`setup-opencode.ts` lists every file with its whole new text, in an order in
+which somebody folds behind each write, and `writePlanned`
+(`packages/cli/src/lib/file-plan.ts`) compares each file with the text that its
+plan was made from, writes it, and stops at the first that fails. The hook
+`afterWrite` stands behind every write in place of `betweenWrites`; the table
+"somebody folds behind each write" asks who folds after each, and "a file that
+somebody saves meanwhile stops the run, which undoes nothing, and a second run
+finishes it" takes the place of `:642` and `:669`.
 Correction to #900's description: `betweenWrites` is not fixed after the
 OpenCode write; `e414db3e0`, merged with #900, orders the writes by
 authority, and `setup-opencode-authority.test.ts:611` and `:628` cover both
@@ -1562,10 +1571,10 @@ repair beside a blocking DCP conflict), `:507`.
 Impact: High. Setup leaves zero or two configured fold authorities, or
 reports a partial write as done.
 Open questions:
-- D2 says a failure between the writes is reported as "written, restart
-  required" with a read-back; setup rolls back first and reports "rolled
-  back" or a mismatch. #900 records the deviation for the owner, and the
-  falsifier holds; does the owner accept it (needs human input)?
+- Resolved: D2 says a failure between the writes is reported as "written, restart
+  required" with a read-back, and #900 rolled back first. The maintainer ruled that
+  nothing is undone: setup says what is written and what is not, prints the
+  read-back, and says that a second run finishes it. The falsifier holds.
 
 ### fa-n09-only-accepted-results-publish-derived-state
 

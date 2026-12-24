@@ -1,5 +1,7 @@
 # fa-n08-repair-uses-the-proposed-document
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Proposed record FA-N08 of #834 (D2, D2b; C1; user stories 1 to 3 and 8).
@@ -9,6 +11,17 @@ patch. Surface: cli.
 Exercised status: yes - 21 command-level setup tests (the merged #900 holds
 21; its description counts 18) and three doctor tests construct every
 required fault and ran green in #900's and #904's `bun run check:repo` gates.
+
+Setup keeps no snapshot and undoes nothing since; what stands below on the
+snapshot, the rollback and `betweenWrites` describes the tree of #1329. `planWrites`
+in `setup-opencode.ts` lists every file with its whole new text, in an order in which
+somebody folds behind each write, and `writePlanned` in
+`packages/cli/src/lib/file-plan.ts` writes each file once, only while it holds the
+text that its plan was made from. It stops at the first that fails; setup then says
+what is written and what is not, prints the read-back, and a second run finishes it.
+The witnesses are "a file that somebody saves meanwhile stops the run, which undoes
+nothing, and a second run finishes it" and the table "somebody folds behind each
+write" in `setup-opencode-authority.test.ts`.
 
 ## Evidence trail
 
@@ -104,8 +117,8 @@ unloadable configuration.
   read-back, and reports "rolled back" or a partial rollback; it prints
   "Written, restart required" only when both files match. #900 records this
   for the owner. The falsifier (a partial write reported as success) holds.
-- Missing evidence: Owner acceptance of the deviation.
-- Conclusion: needs human input.
+- Missing evidence: None. The maintainer ruled that nothing is undone.
+- Conclusion: resolved with answer; a failed run says what is written and what is not.
 
 ### Q: Does #900's description of `betweenWrites` match the code?
 

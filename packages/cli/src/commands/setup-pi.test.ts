@@ -12,8 +12,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { parse as parseJsonc } from "comment-json";
 import { MissingPackageError } from "../lib/installed-package";
+import { TYPE_A_MODEL } from "../lib/model-picker";
 import { getSharedUserConfigPath } from "../lib/paths";
 import * as piHelpers from "../lib/pi-helpers";
 import { installedPiPackage, PI_MINIMUM_VERSION } from "../lib/pi-helpers";
@@ -55,6 +57,9 @@ function setConfigEnv(root: string, agentDir: string): void {
 
 class MockPrompts implements PromptIO {
     readonly messages: string[] = [];
+    /** The question ahead of a start of Pi is answered here, and the others by `confirms`. */
+    readonly starts: Array<[string, boolean | undefined]> = [];
+    startsPi = true;
     private readonly confirms: boolean[];
     private readonly texts: string[];
 
@@ -91,7 +96,11 @@ class MockPrompts implements PromptIO {
         };
     }
 
-    async confirm(): Promise<boolean> {
+    async confirm(message: string, defaultYes?: boolean): Promise<boolean> {
+        if (message.startsWith("Start Pi")) {
+            this.starts.push([message, defaultYes]);
+            return this.startsPi;
+        }
         const next = this.confirms.shift();
         if (next === undefined) throw new Error("No mock confirm response queued");
         return next;
@@ -135,152 +144,289 @@ afterEach(() => {
     }
 });
 
-describe("Pi settings rollback", () => {
-    for (const [what, before, message] of [
-        [
-            "the entry that setup replaced",
-            `{\n  "packages": [ "npm:one", /* mine */ "npm:@eidnara/pi" ], // keep\n  "other": 1\n}\n`,
-            "Replaced npm:@eidnara/pi with",
-        ],
-        ["an absent settings file", null, "Added"],
-    ] as const) {
-        it.if(canRefuseWrites)(`puts back ${what} when a later step of setup fails`, async () => {
-            const root = makeTempRoot();
-            const agentDir = join(root, ".pi", "agent");
-            setConfigEnv(root, agentDir);
-            mkdirSync(agentDir, { recursive: true });
-            const settingsPath = join(agentDir, "settings.json");
-            if (before !== null) writeFileSync(settingsPath, before);
-            const configPath = unwritableConfigPath(root);
-            const env: SetupEnvironment = {
-                detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-                getPiVersion: () => "1.10.0",
-                getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
-                paths: {
-                    getPiAgentConfigDir: () => agentDir,
-                    getPiUserConfigPath: () => configPath,
-                    getPiUserExtensionsPath: () => settingsPath,
-                },
-            };
-            // The confirmations are configurePi=true and context_researcherEnabled=false.
-            const prompts = new MockPrompts({ confirms: [true, false] });
-
-            const code = await runSetup({ prompts, env });
-
-            expect(code).toBe(1);
-            const log = prompts.messages.join("\n");
-            expect(log).toContain(message);
-            expect(log).toContain("rolled back Pi changes.");
-            expect(existsSync(settingsPath) ? readFileSync(settingsPath, "utf-8") : null).toBe(
-                before,
-            );
-        });
-    }
-
-    for (const [what, before] of [
-        ["changed", `{ "packages": ["npm:@eidnara/pi"] }`],
-        ["created", null],
-    ] as const) {
-        it.if(canRefuseWrites)(
-            `leaves a settings file that setup ${what} when another program has saved it since`,
-            async () => {
-                const root = makeTempRoot();
-                const agentDir = join(root, ".pi", "agent");
-                setConfigEnv(root, agentDir);
-                mkdirSync(agentDir, { recursive: true });
-                const settingsPath = join(agentDir, "settings.json");
-                if (before !== null) writeFileSync(settingsPath, before);
-                const configPath = unwritableConfigPath(root);
-                const env: SetupEnvironment = {
-                    detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-                    getPiVersion: () => "1.10.0",
-                    getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
-                    paths: {
-                        getPiAgentConfigDir: () => agentDir,
-                        getPiUserConfigPath: () => configPath,
-                        getPiUserExtensionsPath: () => settingsPath,
-                    },
-                };
-                const prompts = new MockPrompts({ confirms: [true, false] });
-                const newer = `{ "packages": [${JSON.stringify(installedPiPackage())}], "theme": "dark" }`;
-                // Setup reports the registration as soon as it is written, ahead of the write that fails.
-                prompts.log.success = (message) => {
-                    writeFileSync(settingsPath, newer);
-                    return prompts.messages.push(`success:${message}`);
-                };
-
-                const code = await runSetup({ prompts, env });
-
-                expect(code).toBe(1);
-                expect(readFileSync(settingsPath, "utf-8")).toBe(newer);
-                const log = prompts.messages.join("\n");
-                expect(log).toContain(`${settingsPath} changed after setup wrote it`);
-                expect(log).toContain(`pi remove ${installedPiPackage()}`);
-                expect(log).toContain("undo the Pi plugin registration by hand");
-                expect(log).not.toContain("rolled back");
-            },
-        );
-    }
-});
-
-describe("the Pi package that setup registers", () => {
-    const settingsWith = (content: string) => {
-        const root = makeTempRoot();
-        const agentDir = join(root, ".pi", "agent");
-        setConfigEnv(root, agentDir);
-        mkdirSync(agentDir, { recursive: true });
-        const settingsPath = join(agentDir, "settings.json");
-        writeFileSync(settingsPath, content);
-        const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
-        const env: SetupEnvironment = {
-            detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-            getPiVersion: () => "1.10.0",
-            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
-            paths: {
-                getPiAgentConfigDir: () => agentDir,
-                getPiUserConfigPath: () => configPath,
-                getPiUserExtensionsPath: () => settingsPath,
-            },
-        };
-        return { env, settingsPath, configPath };
+/** A Pi profile with `content` in its settings, or without the file. */
+function profileWith(content: string | null) {
+    const root = makeTempRoot();
+    const agentDir = join(root, ".pi", "agent");
+    setConfigEnv(root, agentDir);
+    mkdirSync(agentDir, { recursive: true });
+    const settingsPath = join(agentDir, "settings.json");
+    if (content !== null) writeFileSync(settingsPath, content);
+    const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
+    const env: SetupEnvironment = {
+        detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
+        getPiVersion: () => "1.10.0",
+        getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+        paths: {
+            getPiAgentConfigDir: () => agentDir,
+            getPiUserConfigPath: () => configPath,
+            getPiUserExtensionsPath: () => settingsPath,
+        },
     };
+    return { env, agentDir, settingsPath, configPath };
+}
 
-    it.each([
-        true,
-        false,
-    ])("is looked for ahead of the first question (dry run: %p)", async (dryRun) => {
-        const before = `{ "packages": ["npm:@eidnara/pi"] }`;
-        const { env, settingsPath, configPath } = settingsWith(before);
-        const lookup = spyOn(piHelpers, "installedPiPackage").mockImplementation(() => {
-            throw new MissingPackageError("@eidnara/pi is not installed beside @eidnara/cli");
+describe("the files that setup writes for Pi", () => {
+    it("are the models first and the registration behind them", async () => {
+        const { env, settingsPath, configPath } = profileWith(null);
+        const written: string[] = [];
+
+        const code = await runSetup({
+            prompts: new MockPrompts({ confirms: [true, false] }),
+            env,
+            afterWrite: (path) => written.push(path),
         });
-        // A question would throw: no answer is queued.
-        const prompts = new MockPrompts({ confirms: [] });
-        try {
-            expect(await runSetup({ prompts, env, dryRun })).toBe(1);
-        } finally {
-            lookup.mockRestore();
-        }
 
-        expect(prompts.messages).toContain(
-            "error:@eidnara/pi is not installed beside @eidnara/cli",
+        expect(code).toBe(0);
+        // Until the entry is there Pi folds, so somebody does behind either write.
+        expect(written).toEqual([configPath, settingsPath]);
+    });
+
+    it("stay as they are when the second cannot be written, and a second run finishes it", async () => {
+        const before = `{ "packages": ["npm:@eidnara/pi"] }`;
+        const { env, settingsPath, configPath } = profileWith(before);
+        const newer = `{ "packages": ["npm:@eidnara/pi"], "theme": "dark" }`;
+        const prompts = new MockPrompts({ confirms: [true, false] });
+
+        const code = await runSetup({
+            prompts,
+            env,
+            // Another program saves the settings between the two writes.
+            afterWrite: (path) => {
+                if (path === configPath) writeFileSync(settingsPath, newer);
+            },
+        });
+
+        expect(code).toBe(1);
+        const log = prompts.messages.join("\n");
+        expect(log).toContain(
+            `error:Could not write ${settingsPath}: it changed after it was read.`,
         );
+        expect(log).toContain(`Written: ${configPath}. Not written: ${settingsPath}.`);
+        expect(log).toContain("outro:Setup stopped part-way: what is written stays.");
+        expect(readFileSync(settingsPath, "utf-8")).toBe(newer);
+        const config = parseJsonc(readFileSync(configPath, "utf-8")) as {
+            history_summarizer?: { model?: string };
+        };
+        expect(config.history_summarizer?.model).toBe("anthropic/claude-haiku-4-5");
+
+        const again = new MockPrompts({ confirms: [true, false] });
+        expect(await runSetup({ prompts: again, env })).toBe(0);
+        expect(JSON.parse(readFileSync(settingsPath, "utf-8"))).toEqual({
+            packages: [installedPiPackage()],
+            theme: "dark",
+        });
+    });
+
+    it.if(canRefuseWrites)("are none when the first cannot be written", async () => {
+        const before = `{ "packages": ["npm:@eidnara/pi"] }`;
+        const { env, settingsPath } = profileWith(before);
+        const configPath = unwritableConfigPath(join(settingsPath, "..", "..", ".."));
+        env.paths.getPiUserConfigPath = () => configPath;
+        const prompts = new MockPrompts({ confirms: [true, false] });
+
+        expect(await runSetup({ prompts, env })).toBe(1);
+
+        const log = prompts.messages.join("\n");
+        expect(log).toContain("EACCES");
+        expect(log).toContain("outro:Setup stopped: nothing was changed.");
         expect(readFileSync(settingsPath, "utf-8")).toBe(before);
         expect(existsSync(configPath)).toBe(false);
     });
+});
+
+describe("a start of Pi", () => {
+    // Pi 1.10.0 takes `apiKeys` out of its settings when it starts, ahead of the write of auth.json.
+    const profile = `{"apiKeys":{"one":"dummy"},"packages":["npm:other"]}`;
+
+    it.each([
+        ["a dry run", { dryRun: true }],
+        ["a no", { startsPi: false }],
+        ["a Pi older than 0.55.1", { version: "0.55.0" }],
+        ["a Pi of unknown version", { version: null }],
+    ] as [
+        string,
+        { dryRun?: boolean; startsPi?: boolean; version?: string | null },
+    ][])("does not come for its models with %s, and the id is typed", async (_, {
+        dryRun = false,
+        startsPi = true,
+        version = "1.10.0",
+    }) => {
+        const { env, settingsPath, agentDir, configPath } = profileWith(profile);
+        const asked = spyOn(env, "getPiVersion").mockImplementation(() => version);
+        const models = spyOn(env, "getAvailableModels");
+        const current = version === "1.10.0";
+        const prompts = new MockPrompts({
+            // Whether to go on with an old Pi, no registration, no context_researcher.
+            confirms: current ? [false, false] : [true, false, false],
+            texts: ["anthropic/typed"],
+        });
+        prompts.startsPi = startsPi;
+
+        expect(await runSetup({ prompts, env, dryRun })).toBe(0);
+
+        expect(asked.mock.calls).toEqual([[expect.any(String), dryRun ? "none" : "known"]]);
+        expect(models).not.toHaveBeenCalled();
+        expect(prompts.starts).toEqual(
+            current && !dryRun ? [["Start Pi for the list of its models?", false]] : [],
+        );
+        const log = prompts.messages.join("\n");
+        expect(log).toContain("HistorySummarizer: anthropic/typed");
+        expect(log.includes("older than 0.55.1 or of unknown version")).toBe(!current);
+        expect(readFileSync(settingsPath, "utf-8")).toBe(profile);
+        expect(existsSync(join(agentDir, "auth.json"))).toBe(false);
+        expect(existsSync(configPath)).toBe(!dryRun);
+    });
+
+    it.each([
+        "0.55.1",
+        "1.10.0",
+    ])("comes for the models of Pi %s behind a yes, which says what it can change", async (version) => {
+        const { env } = profileWith(profile);
+        env.getPiVersion = () => version;
+        const models = spyOn(env, "getAvailableModels");
+        const prompts = new MockPrompts({
+            confirms: version === "1.10.0" ? [false, false] : [true, false, false],
+        });
+
+        expect(await runSetup({ prompts, env })).toBe(0);
+
+        expect(models).toHaveBeenCalledTimes(1);
+        const log = prompts.messages.join("\n");
+        expect(log).toContain(
+            "Pi can change files of its own, its settings and saved keys among them",
+        );
+        expect(log).toContain("HistorySummarizer: anthropic/claude-haiku-4-5");
+    });
+
+    it("that gives no list is not reported as a list of none", async () => {
+        const { env } = profileWith(profile);
+        env.getAvailableModels = () => [];
+        const prompts = new MockPrompts({ confirms: [false, false], texts: ["anthropic/typed"] });
+
+        expect(await runSetup({ prompts, env })).toBe(0);
+
+        expect(prompts.messages).toContain("spinner-stop:Pi gave no list of its models");
+    });
+
+    it("takes a typed model for both roles where the list lacks it", async () => {
+        const { env, configPath } = profileWith(`{ "packages": [] }`);
+        const prompts = new MockPrompts({
+            confirms: [true, true],
+            texts: [" google-antigravity/gemini-9 ", "openai-codex/gpt-9"],
+        });
+        const picked = spyOn(prompts, "selectAutocomplete").mockImplementation(
+            async (_message, options) => {
+                expect(options.at(-1)).toMatchObject({ value: TYPE_A_MODEL, pinned: true });
+                return TYPE_A_MODEL;
+            },
+        );
+
+        expect(await runSetup({ prompts, env })).toBe(0);
+
+        expect(picked).toHaveBeenCalledTimes(2);
+        const config = parseJsonc(readFileSync(configPath, "utf-8")) as {
+            history_summarizer?: { model?: string };
+            context_researcher?: { model?: string };
+        };
+        expect(config.history_summarizer?.model).toBe(
+            piModelRefToCanonical("google-antigravity/gemini-9"),
+        );
+        expect(config.context_researcher?.model).toBe(piModelRefToCanonical("openai-codex/gpt-9"));
+    });
+});
+
+describe("the Pi package that setup registers", () => {
+    for (const dryRun of [true, false]) {
+        const mode = dryRun ? "a dry run" : "a real run";
+
+        for (const register of [true, false]) {
+            const answer = register ? "is asked for" : "is declined";
+
+            it(`is looked for where its registration ${answer} (${mode})`, async () => {
+                const before = `{ "packages": ["npm:@eidnara/pi"] }`;
+                const { env, settingsPath, configPath } = profileWith(before);
+                const lookup = spyOn(piHelpers, "installedPiPackage").mockImplementation(() => {
+                    throw new MissingPackageError(
+                        "@eidnara/pi is not installed beside @eidnara/cli",
+                    );
+                });
+                // A question beyond these would throw: no answer is queued.
+                const prompts = new MockPrompts({
+                    confirms: register ? [true] : [false, false],
+                    texts: ["anthropic/typed"],
+                });
+                try {
+                    expect(await runSetup({ prompts, env, dryRun })).toBe(register ? 1 : 0);
+                    expect(lookup).toHaveBeenCalledTimes(register ? 1 : 0);
+                } finally {
+                    lookup.mockRestore();
+                }
+
+                expect(prompts.starts).toHaveLength(register || dryRun ? 0 : 1);
+                expect(prompts.messages.join("\n").includes("error:@eidnara/pi is not")).toBe(
+                    register,
+                );
+                expect(readFileSync(settingsPath, "utf-8")).toBe(before);
+                expect(existsSync(configPath)).toBe(!register && !dryRun);
+            });
+        }
+
+        it.each([
+            ["packages is no list", `{ "packages": "npm:other" }`, "`packages` is not an array"],
+            [
+                "Pi does not read the file",
+                `{\n  "packages": [] // mine\n}\n`,
+                "line 2, column 18: a comment. Pi reads this file as strict JSON",
+            ],
+        ])(`stops setup ahead of the models where %s (${mode})`, async (_, before, words) => {
+            const { env, settingsPath, configPath } = profileWith(before);
+            const prompts = new MockPrompts({ confirms: [true] });
+
+            expect(await runSetup({ prompts, env, dryRun })).toBe(1);
+
+            expect(prompts.messages.join("\n")).toContain(words);
+            expect(prompts.starts).toEqual([]);
+            expect(readFileSync(settingsPath, "utf-8")).toBe(before);
+            expect(existsSync(configPath)).toBe(false);
+        });
+    }
 
     it("is named by a dry run with the entry whose place it would take", async () => {
         const before = `{ "packages": ["npm:other", "npm:@eidnara/pi"] }`;
-        const { env, settingsPath, configPath } = settingsWith(before);
-        const prompts = new MockPrompts({ confirms: [true, false] });
+        const { env, settingsPath, configPath } = profileWith(before);
+        const prompts = new MockPrompts({ confirms: [true, false], texts: ["anthropic/typed"] });
 
         expect(await runSetup({ prompts, env, dryRun: true })).toBe(0);
 
         expect(prompts.messages).toContain(
             `message:[dry-run] would replace npm:@eidnara/pi with ${installedPiPackage()} in ${settingsPath}`,
         );
+        expect(prompts.messages).toContain("outro:Dry run complete: nothing was written.");
         expect(readFileSync(settingsPath, "utf-8")).toBe(before);
         expect(existsSync(configPath)).toBe(false);
+    });
+
+    it.each([
+        ["registered", `{ "packages": ["npm:@eidnara/pi"] }`, true, "Restart your Pi session"],
+        [
+            "registered with filters that turn it off",
+            `{ "packages": [{ "source": "npm:@eidnara/pi", "extensions": [] }] }`,
+            true,
+            "Pi runs without Eidnara as long as its entry",
+        ],
+        ["declined", `{ "packages": [] }`, false, "Pi's settings stay as they are"],
+    ])("decides what setup says at its end: %s", async (_, before, register, words) => {
+        const { env } = profileWith(before);
+        const prompts = new MockPrompts({ confirms: [register, false] });
+
+        expect(await runSetup({ prompts, env })).toBe(0);
+
+        const end = prompts.messages.at(-1) ?? "";
+        expect(end).toStartWith("outro:");
+        expect(end).toContain(words);
+        // The command is the extension's own, so nothing but a registration that loads promises it.
+        expect(end.includes("/eidnara-aug")).toBe(words === "Restart your Pi session");
     });
 });
 
@@ -401,41 +547,6 @@ describe("runSetup", () => {
         expect(config.history_summarizer?.model).toBe("anthropic/claude-haiku-4-5");
         expect(config.compaction?.enabled).toBe(false);
     });
-
-    it.if(canRefuseWrites)(
-        "changes nothing, and says so, when the registration cannot be written",
-        async () => {
-            const root = makeTempRoot();
-            const agentDir = join(root, ".pi", "agent");
-            setConfigEnv(root, agentDir);
-            mkdirSync(agentDir, { recursive: true });
-            const configPath = join(root, "eidnara.jsonc");
-            const settingsPath = join(agentDir, "settings.json");
-            const env: SetupEnvironment = {
-                detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
-                getPiVersion: () => "1.10.0",
-                getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
-                paths: {
-                    getPiAgentConfigDir: () => agentDir,
-                    getPiUserConfigPath: () => configPath,
-                    getPiUserExtensionsPath: () => settingsPath,
-                },
-            };
-            const prompts = new MockPrompts({ confirms: [true, false] });
-            chmodSync(agentDir, 0o555);
-            try {
-                expect(await runSetup({ prompts, env })).toBe(1);
-            } finally {
-                chmodSync(agentDir, 0o755);
-            }
-
-            expect(existsSync(settingsPath)).toBe(false);
-            expect(existsSync(configPath)).toBe(false);
-            const log = prompts.messages.join("\n");
-            expect(log).toContain("EACCES");
-            expect(log).toContain("outro:Setup stopped: nothing was changed.");
-        },
-    );
 
     it("warns and keeps the setting when Eidnara is disabled in the shared config", async () => {
         const root = makeTempRoot();
@@ -773,15 +884,17 @@ describe("runSetup", () => {
             forbidden: null,
         },
         {
-            label: "Pi reports no version",
+            label: "Pi has no version that setup can tell",
             version: null,
-            message: "Pi did not report a version, so the required 1.8.0 cannot be verified",
+            message:
+                "The version of this Pi is not known, so the required 1.8.0 cannot be verified",
             forbidden: null,
         },
         {
             label: "Pi prints a wrapper warning that quotes npm 10.0.0 before its own 0.70.0",
             version: "warning: npm 10.0.0 is out of date\n0.70.0 (pi, unofficial build)",
-            message: "Pi did not report a version, so the required 1.8.0 cannot be verified",
+            message:
+                "The version of this Pi is not known, so the required 1.8.0 cannot be verified",
             forbidden: "10.0.0",
         },
     ])("warns and exits without writing when $label and the user declines", async ({

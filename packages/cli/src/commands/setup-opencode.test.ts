@@ -10,15 +10,14 @@ import {
 } from "@eidnara/opencode/shared/conflict-detector";
 import { getOpenCodeConfigPaths } from "@eidnara/opencode/shared/opencode-config-dir";
 import { parse as parseJsonc } from "comment-json";
+import { writePlanned } from "../lib/file-plan";
 import { assertJsoncConfigsParseable } from "../lib/jsonc-config";
 import {
-    addPluginToOpenCodeConfig,
-    addPluginToTuiConfig,
-    assertPluginListShape,
     EIDNARA_FOLDS_COMPACTION,
-    findDcpPluginIndexes,
     hasAnthropicModel,
     hasExistingOpenCodeSetup,
+    type PluginFileOptions,
+    planPluginFile,
     preflightConfigPaths,
     proposeEidnaraConfig,
     reportRemainingConflicts,
@@ -30,6 +29,16 @@ import {
 const CHECKOUT_PLUGIN_ENTRY = pathToFileURL(
     realpathSync(join(import.meta.dir, "..", "..", "..", "opencode-plugin")),
 ).href;
+
+/** Writes one planned file, by default as the user's `opencode.json(c)` where Eidnara folds. */
+function register(
+    path: string,
+    options: PluginFileOptions = { compaction: EIDNARA_FOLDS_COMPACTION },
+): string {
+    const plan = planPluginFile(path, options);
+    writePlanned([plan]);
+    return plan.describe(true);
+}
 
 const tempDirs: string[] = [];
 
@@ -259,13 +268,13 @@ describe("setup-opencode config safety", () => {
         const path = join(tempDir(), "opencode.jsonc");
         writeFileSync(path, `{"plugin":["other"]}`);
 
-        addPluginToOpenCodeConfig(path, "jsonc");
+        register(path);
         const afterFirst = readFileSync(path, "utf-8");
         expect(parseJsonc(afterFirst)).toMatchObject({
             plugin: ["other", CHECKOUT_PLUGIN_ENTRY],
         });
 
-        addPluginToOpenCodeConfig(path, "jsonc");
+        register(path);
         expect(readFileSync(path, "utf-8")).toBe(afterFirst);
     });
 
@@ -279,8 +288,8 @@ describe("setup-opencode config safety", () => {
         );
         writeFileSync(tuiPath, `{"plugin":["@eidnara/opencode"]}`);
 
-        addPluginToOpenCodeConfig(opencodePath, "jsonc");
-        addPluginToTuiConfig(tuiPath, "jsonc");
+        register(opencodePath);
+        register(tuiPath, {});
 
         const opencode = readFileSync(opencodePath, "utf-8");
         expect(opencode).toContain("// keep");
@@ -293,68 +302,74 @@ describe("setup-opencode config safety", () => {
         );
     });
 
-    it("does not add the global entry when a project config already registers Eidnara", () => {
+    it("adds no entry where another config registers Eidnara, and says which", () => {
         const root = tempDir();
         const path = join(root, "opencode.jsonc");
         writeFileSync(path, `{"plugin":["other"]}`);
-        const devPlugin = join(root, "plugin");
-        mkdirSync(devPlugin, { recursive: true });
-        writeFileSync(
-            join(devPlugin, "package.json"),
-            JSON.stringify({ name: "@eidnara/opencode" }),
-        );
+        const options = {
+            compaction: EIDNARA_FOLDS_COMPACTION,
+            registeredBy: "/project/opencode.json",
+        };
 
-        addPluginToOpenCodeConfig(path, "jsonc", false, EIDNARA_FOLDS_COMPACTION, [
-            pathToFileURL(devPlugin).href,
-        ]);
-        expect(parseJsonc(readFileSync(path, "utf-8"))).toMatchObject({
+        expect(register(path, options)).toBe(
+            `Left ${path} without an Eidnara entry, since /project/opencode.json has one`,
+        );
+        expect(parseJsonc(readFileSync(path, "utf-8"))).toEqual({
             plugin: ["other"],
             compaction: { auto: false, prune: false },
         });
 
         const fresh = join(root, "fresh", "opencode.jsonc");
-        addPluginToOpenCodeConfig(fresh, "none", false, EIDNARA_FOLDS_COMPACTION, [
-            pathToFileURL(devPlugin).href,
-        ]);
+        expect(register(fresh, options)).toBe(
+            `Created ${fresh} without an Eidnara entry, since /project/opencode.json has one`,
+        );
         expect(parseJsonc(readFileSync(fresh, "utf-8"))).toEqual({
             compaction: { auto: false, prune: false },
         });
-
-        // A package-name entry in another layer loads nothing, so the global entry is added.
-        addPluginToOpenCodeConfig(path, "jsonc", false, EIDNARA_FOLDS_COMPACTION, [
-            "@eidnara/opencode@latest",
-        ]);
-        expect((parseJsonc(readFileSync(path, "utf-8")) as { plugin: string[] }).plugin).toEqual([
-            "other",
-            CHECKOUT_PLUGIN_ENTRY,
-        ]);
     });
 
-    it("re-detects targets created after discovery and merges them", () => {
+    it("says of each file what the write does to Eidnara's own entry, and no more", () => {
         const root = tempDir();
-        const opencodePath = join(root, "opencode.jsonc");
-        const tuiPath = join(root, "tui.jsonc");
-        writeFileSync(opencodePath, `{"theme":"dark","plugin":["other"]}`);
-        writeFileSync(tuiPath, `{"layout":"wide","plugin":["other-tui"]}`);
+        const local = join(root, "plugin");
+        mkdirSync(local);
+        writeFileSync(join(local, "package.json"), JSON.stringify({ name: "@eidnara/opencode" }));
+        const path = join(root, "opencode.jsonc");
+        const npm = "@eidnara/opencode@0.1.0";
+        const verbs: Record<string, string> = {
+            Added: "add",
+            Replaced: "replace",
+            Removed: "remove",
+            Kept: "keep",
+        };
+        for (const [plugin, sentence, left] of [
+            [
+                ["other"],
+                `Added ${CHECKOUT_PLUGIN_ENTRY} to ${path}`,
+                ["other", CHECKOUT_PLUGIN_ENTRY],
+            ],
+            [
+                [npm, "other"],
+                `Replaced ${npm} with ${CHECKOUT_PLUGIN_ENTRY} in ${path}`,
+                ["other", CHECKOUT_PLUGIN_ENTRY],
+            ],
+            [[npm, "./plugin"], `Removed ${npm} from ${path}`, ["./plugin"]],
+            [["./plugin", "other"], `Kept the entry ./plugin of ${path}`, ["./plugin", "other"]],
+        ] as const) {
+            writeFileSync(path, JSON.stringify({ plugin }));
 
-        // "none" is the stale pre-prompt detection result.
-        addPluginToOpenCodeConfig(opencodePath, "none");
-        addPluginToTuiConfig(tuiPath, "none");
-
-        expect(parseJsonc(readFileSync(opencodePath, "utf-8"))).toMatchObject({
-            theme: "dark",
-            plugin: ["other", CHECKOUT_PLUGIN_ENTRY],
-        });
-        expect(parseJsonc(readFileSync(tuiPath, "utf-8"))).toMatchObject({
-            layout: "wide",
-            plugin: ["other-tui", CHECKOUT_PLUGIN_ENTRY],
-        });
+            const planned = planPluginFile(path).describe(false);
+            // A change of compaction in the same write is no matter of this sentence.
+            expect(register(path)).toBe(sentence);
+            const [past = "", ...rest] = sentence.split(" ");
+            expect(planned).toBe([verbs[past], ...rest].join(" "));
+            expect(JSON.parse(readFileSync(path, "utf-8")).plugin).toEqual([...left]);
+        }
     });
 
     it("creates a missing config and merges a valid config", () => {
         const root = tempDir();
         const missingPath = join(root, "opencode.json");
-        addPluginToOpenCodeConfig(missingPath, "none");
+        register(missingPath);
         expect(parseJsonc(readFileSync(missingPath, "utf-8"))).toMatchObject({
             compaction: { auto: false, prune: false },
         });
@@ -364,7 +379,7 @@ describe("setup-opencode config safety", () => {
             validPath,
             `{"theme":"dark","plugin":["other","@tarquinen/opencode-dcp@latest"]}`,
         );
-        addPluginToOpenCodeConfig(validPath, "jsonc", true);
+        register(validPath, { removeDcp: true, compaction: EIDNARA_FOLDS_COMPACTION });
         const merged = parseJsonc(readFileSync(validPath, "utf-8")) as {
             theme?: string;
             plugin?: string[];
@@ -621,40 +636,40 @@ describe("setup-opencode preflight targets", () => {
 });
 
 describe("setup-opencode plugin list shape", () => {
-    it("refuses a scalar or object plugin value and accepts arrays or absence", () => {
+    it("refuses a scalar or object plugin value and leaves the file", () => {
         const root = tempDir();
-        const scalar = join(root, "scalar.json");
-        const object = join(root, "object.json");
-        const array = join(root, "array.json");
-        writeFileSync(scalar, `{"plugin":"@other/plugin"}`);
-        writeFileSync(object, `{"plugin":{"name":"@other/plugin"}}`);
-        writeFileSync(array, `{"plugin":["@other/plugin"]}`);
+        for (const [name, content] of [
+            ["scalar.json", `{"plugin":"@other/plugin"}`],
+            ["object.json", `{"plugin":{"name":"@other/plugin"}}`],
+        ] as const) {
+            const path = join(root, name);
+            writeFileSync(path, content);
 
-        expect(() => assertPluginListShape([scalar])).toThrow(/"plugin" must be an array/);
-        expect(() => assertPluginListShape([object])).toThrow(/object\.json/);
-        expect(() => assertPluginListShape([array, join(root, "missing.json")])).not.toThrow();
-
-        // The writers repeat the check on the value they re-read at commit time.
-        expect(() => addPluginToOpenCodeConfig(scalar, "json")).toThrow(
-            /"plugin" must be an array/,
-        );
-        expect(() => addPluginToTuiConfig(object, "json")).toThrow(/"plugin" must be an array/);
-        expect(readFileSync(scalar, "utf-8")).toBe(`{"plugin":"@other/plugin"}`);
-        expect(readFileSync(object, "utf-8")).toBe(`{"plugin":{"name":"@other/plugin"}}`);
+            expect(() => register(path)).toThrow(
+                `Refusing to overwrite ${path}: "plugin" must be an array of plugin entries`,
+            );
+            expect(readFileSync(path, "utf-8")).toBe(content);
+        }
     });
 });
 
 describe("setup-opencode DCP preflight", () => {
-    it("is tuple-safe and only matches canonical opencode-dcp entries", () => {
-        const plugins: unknown[] = [
+    it("is tuple-safe and removes canonical opencode-dcp entries alone", () => {
+        const path = join(tempDir(), "opencode.json");
+        const others: unknown[] = [
             ["@plannotator/opencode@latest", { workflow: "plan-agent" }],
             "@some-fork/opencode-dcp-fork",
-            ["@tarquinen/opencode-dcp@latest", { enabled: true }],
             "file:///tmp/opencode-dcp-dev",
         ];
+        const dcp = ["@tarquinen/opencode-dcp@latest", { enabled: true }];
+        writeFileSync(path, JSON.stringify({ plugin: [...others, dcp] }));
 
-        expect(() => findDcpPluginIndexes(plugins)).not.toThrow();
-        expect(findDcpPluginIndexes(plugins)).toEqual([2]);
+        register(path, { removeDcp: true });
+
+        expect(JSON.parse(readFileSync(path, "utf-8")).plugin).toEqual([
+            ...others,
+            CHECKOUT_PLUGIN_ENTRY,
+        ]);
     });
 
     it("keeps a retained DCP plugin out of the broader automatic-fix pass", () => {
@@ -703,14 +718,14 @@ describe("setup-opencode compaction-off writer (issue #266)", () => {
         const configPath = join(root, "opencode.jsonc");
         writeFileSync(configPath, JSON.stringify({ compaction: { auto: true, prune: true } }));
 
-        addPluginToOpenCodeConfig(configPath, "jsonc", false, {});
+        register(configPath, {});
         const afterOff = parseJsonc(readFileSync(configPath, "utf-8")) as {
             compaction?: { auto?: boolean; prune?: boolean };
         };
         expect(afterOff.compaction).toEqual({ auto: true, prune: true });
 
         // The same config is rewritten with the mode on, so only the mode flag can explain the change.
-        addPluginToOpenCodeConfig(configPath, "jsonc", false, EIDNARA_FOLDS_COMPACTION);
+        register(configPath);
         const afterOn = parseJsonc(readFileSync(configPath, "utf-8")) as {
             compaction?: { auto?: boolean; prune?: boolean };
         };
@@ -720,7 +735,7 @@ describe("setup-opencode compaction-off writer (issue #266)", () => {
     it("does not create a compaction block for an empty compaction patch when none exists", () => {
         const root = tempDir();
         const configPath = join(root, "opencode.jsonc");
-        addPluginToOpenCodeConfig(configPath, "jsonc", false, {});
+        register(configPath, {});
 
         const merged = parseJsonc(readFileSync(configPath, "utf-8")) as {
             compaction?: unknown;
@@ -776,7 +791,7 @@ describe("setup-opencode JSONC byte preservation", () => {
             "}\r\n";
         writeFileSync(configPath, original);
 
-        addPluginToOpenCodeConfig(configPath, "jsonc", true);
+        register(configPath, { removeDcp: true, compaction: EIDNARA_FOLDS_COMPACTION });
 
         expect(readFileSync(configPath, "utf-8")).toBe(expected);
         expect(readFileSync(configPath, "utf-8")).not.toContain("removed DCP plugin");

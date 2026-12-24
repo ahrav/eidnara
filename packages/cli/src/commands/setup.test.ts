@@ -51,3 +51,24 @@ describe("setup for a harness Eidnara does not know", () => {
         }
     });
 });
+
+describe("the next steps behind a setup", () => {
+    it("come from the dispatcher for OpenCode, and from Pi's own setup for Pi", async () => {
+        const titles: (string | undefined)[] = [];
+        const spies = [
+            spyOn(prompts, "note").mockImplementation((_message, title) => {
+                titles.push(title);
+            }),
+            spyOn(openCodeSetup, "runSetup").mockResolvedValue(0),
+            spyOn(piSetup, "runSetup").mockResolvedValue(0),
+        ];
+        try {
+            expect(await runSetup(["--harness", "pi"])).toBe(0);
+            expect(titles).toEqual([]);
+            expect(await runSetup(["--harness", "opencode"])).toBe(0);
+            expect(titles).toEqual(["Next steps"]);
+        } finally {
+            for (const spy of spies) spy.mockRestore();
+        }
+    });
+});

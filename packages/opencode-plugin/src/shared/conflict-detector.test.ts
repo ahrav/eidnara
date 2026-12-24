@@ -1,10 +1,10 @@
 /// <reference types="bun-types" />
 
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
     type CompactionPatch,
     type ConflictDisposition,
@@ -16,9 +16,9 @@ import {
     openCodeConfigLayerPaths,
     pluginEntriesOutside,
     projectOpenCodeConfigPaths,
-    projectPluginEntries,
     resolveCompactionForBoot,
 } from "./conflict-detector";
+import * as configDirs from "./opencode-config-dir";
 import { getOpenCodeConfigPaths } from "./opencode-config-dir";
 
 describe("projectOpenCodeConfigPaths", () => {
@@ -51,9 +51,7 @@ describe("detectConflicts", () => {
         mkdirSync(homeDir, { recursive: true });
 
         // The test isolates config-path resolution from inherited environment variables.
-        // `OPENCODE_CONFIG_DIR` overrides `XDG_CONFIG_HOME`.
-        // Clearing `XDG_CONFIG_HOME` prevents inherited config paths from affecting the test.
-        // test-leaked state.
+        // The user's files lie in the global directory, which the project's files override.
         originalEnv = {
             OPENCODE_CONFIG_DIR: process.env.OPENCODE_CONFIG_DIR,
             XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
@@ -64,9 +62,9 @@ describe("detectConflicts", () => {
             OPENCODE_CONFIG_CONTENT: process.env.OPENCODE_CONFIG_CONTENT,
             HOME: process.env.HOME,
         };
-        process.env.OPENCODE_CONFIG_DIR = userConfigDir;
+        process.env.XDG_CONFIG_HOME = join(root, "user-config");
         process.env.HOME = homeDir;
-        delete process.env.XDG_CONFIG_HOME;
+        delete process.env.OPENCODE_CONFIG_DIR;
         // Setting `OPENCODE_DISABLE_AUTOCOMPACT=1` isolates plugin detection from compaction detection.
         process.env.OPENCODE_DISABLE_AUTOCOMPACT = "1";
         // An inherited `OPENCODE_DISABLE_PRUNE` would hide every prune conflict under test.
@@ -105,31 +103,6 @@ describe("detectConflicts", () => {
             const result = detectConflicts(projectDir);
             expect(result.conflicts.dcpPlugin).toBe(true);
             expect(result.conflicts.omoPreemptiveCompaction).toBe(true);
-        });
-
-        it("exposes the raw project plugin entries from both project locations", () => {
-            mkdirSync(join(projectDir, ".opencode"), { recursive: true });
-            writeFileSync(
-                join(projectDir, ".opencode", "opencode.json"),
-                JSON.stringify({ plugin: [["file:///dev/eidnara", { dev: true }]] }),
-            );
-            writeProjectConfig(["other"]);
-            expect(projectPluginEntries(projectDir)).toEqual([
-                ["file:///dev/eidnara", { dev: true }],
-                "other",
-            ]);
-        });
-
-        it("exposes no project plugin entries when OPENCODE_DISABLE_PROJECT_CONFIG is set", () => {
-            writeProjectConfig(["file:///dev/eidnara"]);
-            const prev = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
-            process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
-            try {
-                expect(projectPluginEntries(projectDir)).toEqual([]);
-            } finally {
-                if (prev === undefined) delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
-                else process.env.OPENCODE_DISABLE_PROJECT_CONFIG = prev;
-            }
         });
     });
 
@@ -917,6 +890,62 @@ describe("detectConflicts", () => {
         });
     });
 
+    describe("OPENCODE_CONFIG_DIR adds a directory above every other file, like the host", () => {
+        const filesIn = (dir: string) => [join(dir, "opencode.json"), join(dir, "opencode.jsonc")];
+
+        it("lists it last, beside the global directory and not in its place", () => {
+            const override = join(root, "override");
+            process.env.OPENCODE_CONFIG_DIR = override;
+            process.env.OPENCODE_CONFIG = join(root, "custom.jsonc");
+            const project = [...filesIn(projectDir), ...filesIn(join(projectDir, ".opencode"))];
+
+            expect(openCodeConfigLayerPaths(projectDir)).toEqual([
+                ...filesIn(userConfigDir),
+                join(root, "custom.jsonc"),
+                ...project,
+                ...filesIn(override),
+            ]);
+            // The flag takes the project's files away and leaves the directory.
+            process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
+            expect(openCodeConfigLayerPaths(projectDir)).toEqual([
+                ...filesIn(userConfigDir),
+                join(root, "custom.jsonc"),
+                ...filesIn(override),
+            ]);
+        });
+
+        it("lists a directory that it names a second time once, where the host reads it last", () => {
+            const dotOpencode = join(projectDir, ".opencode");
+            process.env.OPENCODE_CONFIG_DIR = dotOpencode;
+            expect(openCodeConfigLayerPaths(projectDir)).toEqual([
+                ...filesIn(userConfigDir),
+                ...filesIn(projectDir),
+                ...filesIn(dotOpencode),
+            ]);
+
+            process.env.OPENCODE_CONFIG_DIR = userConfigDir;
+            expect(openCodeConfigLayerPaths(projectDir)).toEqual([
+                ...filesIn(projectDir),
+                ...filesIn(userConfigDir),
+                ...filesIn(dotOpencode),
+            ]);
+        });
+
+        it("goes by its value where the project sets another", () => {
+            delete process.env.OPENCODE_DISABLE_AUTOCOMPACT;
+            const override = join(root, "override");
+            mkdirSync(override);
+            process.env.OPENCODE_CONFIG_DIR = override;
+            const setAuto = (dir: string, auto: boolean) =>
+                writeFileSync(join(dir, "opencode.json"), JSON.stringify({ compaction: { auto } }));
+            for (const auto of [true, false]) {
+                setAuto(projectDir, !auto);
+                setAuto(override, auto);
+                expect(detectConflicts(projectDir).nativeCompaction.auto).toBe(auto);
+            }
+        });
+    });
+
     describe("OPENCODE_CONFIG adds a file layer between the user and project layers", () => {
         function withCustom<T>(filePath: string, run: () => T): T {
             const prev = process.env.OPENCODE_CONFIG;
@@ -1241,42 +1270,76 @@ describe("detectConflicts", () => {
 });
 
 describe("pluginEntriesOutside", () => {
-    it("collects entries from every loaded layer except the target file", () => {
+    const keys = [
+        "OPENCODE_CONFIG",
+        "OPENCODE_CONFIG_CONTENT",
+        "OPENCODE_CONFIG_DIR",
+        "XDG_CONFIG_HOME",
+    ] as const;
+
+    it("gives each entry of every layer but the target file, with its source and its directory", () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-plugin-layers-"));
-        const savedConfig = process.env.OPENCODE_CONFIG;
-        const savedContent = process.env.OPENCODE_CONFIG_CONTENT;
-        const savedXdg = process.env.XDG_CONFIG_HOME;
+        const saved = keys.map((key) => [key, process.env[key]] as const);
         try {
+            for (const key of keys) delete process.env[key];
             process.env.XDG_CONFIG_HOME = join(root, "xdg");
             const user = getOpenCodeConfigPaths({ binary: "opencode" });
-            mkdirSync(user.configDir, { recursive: true });
-            writeFileSync(user.configJson, `{ "plugin": ["from-sibling"] }`);
-            writeFileSync(user.configJsonc, `{ "plugin": ["from-target"] }`);
-            const custom = join(root, "custom.json");
-            writeFileSync(custom, `{ "plugin": ["from-custom"] }`);
-            process.env.OPENCODE_CONFIG = custom;
-            process.env.OPENCODE_CONFIG_CONTENT = `{ "plugin": ["from-inline"] }`;
             const project = join(root, "project");
-            mkdirSync(join(project, ".opencode"), { recursive: true });
-            writeFileSync(
-                join(project, ".opencode", "opencode.json"),
-                `{ "plugin": ["from-project"] }`,
-            );
+            const dotOpencode = join(project, ".opencode");
+            const override = join(root, "override");
+            for (const dir of [user.configDir, dotOpencode, override]) {
+                mkdirSync(dir, { recursive: true });
+            }
+            const custom = join(root, "custom.json");
+            process.env.OPENCODE_CONFIG = custom;
+            process.env.OPENCODE_CONFIG_DIR = override;
+            const tuple = ["./from-project", { dev: true }];
+            const files: [string, unknown][] = [
+                [user.configJson, "from-sibling"],
+                [custom, "from-custom"],
+                [join(dotOpencode, "opencode.json"), tuple],
+                [join(override, "opencode.jsonc"), "from-override"],
+            ];
+            for (const [path, entry] of [...files, [user.configJsonc, "from-target"]] as const) {
+                writeFileSync(path, JSON.stringify({ plugin: [entry] }));
+            }
+            process.env.OPENCODE_CONFIG_CONTENT = `{ "plugin": ["from-inline"] }`;
 
-            const entries = pluginEntriesOutside(project, user.configJsonc);
-            expect(entries).toContain("from-sibling");
-            expect(entries).toContain("from-custom");
-            expect(entries).toContain("from-project");
-            expect(entries).toContain("from-inline");
-            expect(entries).not.toContain("from-target");
+            expect(pluginEntriesOutside(project, user.configJsonc)).toEqual([
+                ...files.map(([source, entry]) => ({ entry, source, baseDir: dirname(source) })),
+                { entry: "from-inline", source: "OPENCODE_CONFIG_CONTENT", baseDir: project },
+            ]);
+            expect(pluginEntriesOutside(project).map(({ entry }) => entry)).toContain(
+                "from-target",
+            );
         } finally {
-            if (savedConfig === undefined) delete process.env.OPENCODE_CONFIG;
-            else process.env.OPENCODE_CONFIG = savedConfig;
-            if (savedContent === undefined) delete process.env.OPENCODE_CONFIG_CONTENT;
-            else process.env.OPENCODE_CONFIG_CONTENT = savedContent;
-            if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
-            else process.env.XDG_CONFIG_HOME = savedXdg;
+            for (const [key, value] of saved) {
+                if (value === undefined) delete process.env[key];
+                else process.env[key] = value;
+            }
             rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it("lists the layers that can be found where there is no home", () => {
+        const saved = keys.map((key) => [key, process.env[key]] as const);
+        for (const key of keys) delete process.env[key];
+        const homeless = spyOn(configDirs, "getGlobalOpenCodeConfigDir").mockImplementation(() => {
+            throw new Error("uv_os_homedir returned ENOENT");
+        });
+        try {
+            expect(openCodeConfigLayerPaths("/project")).toEqual([
+                join("/project", "opencode.json"),
+                join("/project", "opencode.jsonc"),
+                join("/project", ".opencode", "opencode.json"),
+                join("/project", ".opencode", "opencode.jsonc"),
+            ]);
+        } finally {
+            homeless.mockRestore();
+            for (const [key, value] of saved) {
+                if (value === undefined) delete process.env[key];
+                else process.env[key] = value;
+            }
         }
     });
 });

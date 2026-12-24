@@ -46,24 +46,53 @@ writes:
   settings Eidnara changes.
 - Pi: the package entry in `settings.json`: the path of the `@eidnara/pi`
   package installed beside the CLI. A local entry that Pi loads is kept as it
-  is. An `npm:@eidnara/pi` entry and one whose directory is gone are replaced:
-  the package is not published to the npm registry, and Pi passes over a
-  directory that is not there without a word. Of several such entries the first
-  with filters gives its place and its filters, and the others are removed. An
-  entry that the system refuses to look up stays as it is, and setup names it.
-  Setup looks for the package ahead of its first question and stops without it.
-  When a later step fails, setup puts `settings.json` back as it was, unless
-  another program has saved the file since; then it leaves the file and says
-  which entry to take out.
+  is, and so is one that turns the extension off, as `"extensions": []` does;
+  setup says so and adds none beside it. An `npm:@eidnara/pi` entry and the
+  path of an install, ending in `@eidnara/pi`, whose directory is gone are
+  replaced: the package is not published to the npm registry, and Pi passes
+  over a directory that is not there without a word. Of several such entries the
+  first with filters gives its place and its filters, and the others are removed.
+  Two kinds of entry nobody can look into: one that the system refuses to look
+  up, and the path of a checkout, ending in `packages/pi-plugin`, that is gone
+  and could have been another project's. Setup names such an entry, leaves it,
+  and registers nothing beside it.
+  Where no local entry stands, setup needs the package to register Pi, and stops
+  without it ahead of its questions on models. If you decline the registration,
+  it writes the user configuration alone. Pi reads `settings.json` as strict JSON
+  and takes nothing of one that holds a comment, so setup and doctor leave such a
+  file as it is and name the place.
 - Both: the user configuration at
   `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc` with its `$schema` URL.
 
-Setup reads local files and makes no network request itself. It asks the harness
-for its models, in a dry run too. Pi is started offline for that, so it installs
-no package that its settings name. OpenCode is started without its plugins where
-its configuration names `@eidnara/opencode` by package name, since it would fetch
-that package first; models that another plugin adds are then not in the list.
-What else OpenCode fetches when it starts is its own.
+Another OpenCode config that names `@eidnara/opencode` by package name, such as a
+project's file, stays as it is: setup and doctor name it, and the entry is yours
+to take out.
+
+Setup plans every file before it writes the first, and writes each one once. The
+order leaves somebody who folds your history behind every write, so nothing is
+undone when a write fails: setup stops, says what is written and what is not, and
+a second run finishes it. A file that another program saves after setup read it
+is left alone, and setup stops there too. A link is followed as the system follows
+it; one that cannot be followed is named, and setup changes nothing.
+
+Setup reads local files and makes no network request itself. For a list of models
+it has to start the harness, and a harness that starts can change files of its
+own and install packages. So setup asks first, with No as the default, and without
+the list you type the id of a model; you can do that with the list too. A dry run
+starts no harness. OpenCode is started without its plugins where its configuration
+names `@eidnara/opencode` by package name, since it would fetch that package
+first; models that another plugin adds are then not in the list. Pi is started
+offline, which stops it from installing packages and from nothing else; a Pi older
+than 0.55.1 does not know that mode and is not started.
+
+The version is asked for ahead of that question, and by doctor: OpenCode answers
+`opencode --version`, and Pi answers with an empty profile in place of yours. In a
+dry run Pi's version comes from its package file and OpenCode's is not checked. A
+Pi older than 0.55.1 is not started for it, and its package file counts. A launcher
+outside of Pi's package, as a version manager's shim is, does not show which Pi it
+starts: setup does not start it, and doctor does. Behind such a launcher a Pi older
+than 0.55.1 still reads the settings of a project in the working directory, and can
+install the packages that they name.
 
 ## Doctor
 

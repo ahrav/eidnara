@@ -9,17 +9,18 @@ export type {
     OpenCodeConfigPaths,
 } from "./opencode-config-dir-types";
 
-function getCliConfigDir(): string {
-    const envConfigDir = process.env.OPENCODE_CONFIG_DIR?.trim();
-    if (envConfigDir) {
-        return resolve(envConfigDir);
-    }
-
+/** The host's global directory, which it reads beside an `OPENCODE_CONFIG_DIR` too. */
+export function getGlobalOpenCodeConfigDir(): string {
     if (process.platform === "win32") {
         return join(homedir(), ".config", "opencode");
     }
 
     return join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "opencode");
+}
+
+function getCliConfigDir(): string {
+    const envConfigDir = process.env.OPENCODE_CONFIG_DIR?.trim();
+    return envConfigDir ? resolve(envConfigDir) : getGlobalOpenCodeConfigDir();
 }
 
 export function getOpenCodeConfigDir(_options: OpenCodeConfigDirOptions): string {

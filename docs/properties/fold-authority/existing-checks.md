@@ -23,6 +23,13 @@ exists only at that tree; the current tree has
 `tier_cache_reloads_a_rewrite_that_keeps_its_mtime` in its place, which asserts
 that a rewrite restoring the mtime is read.
 
+Setup writes each file once and undoes nothing since. Its two tests of a rollback,
+"a rolled-back rerun whose files already match the proposal is not reported as written"
+and "a failure between the two writes reports the read-back of both files", exist only
+at the recorded trees. In their place stand "a file that somebody saves meanwhile stops
+the run, which undoes nothing, and a second run finishes it" and the table "somebody
+folds behind each write" in the same file.
+
 ## Daemon and store
 
 | Check | Location | Records | Recorded run | Status |

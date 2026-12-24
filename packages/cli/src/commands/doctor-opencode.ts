@@ -1,7 +1,7 @@
 import { execSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename } from "node:path";
+import { basename, dirname } from "node:path";
 import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
 import {
     eidnaraProjectConfigBasePath,
@@ -28,6 +28,7 @@ import {
     isDevPathPluginEntry,
     isLocalPathPluginEntry,
     matchesPluginEntry,
+    packageNameSources,
 } from "../adapters/opencode";
 import {
     collectDiagnostics,
@@ -282,11 +283,11 @@ function pluginEntryName(entry: unknown): string {
     return "";
 }
 
-function isUnverifiableLocalPluginEntry(entry: unknown): boolean {
+function isUnverifiableLocalPluginEntry(entry: unknown, baseDir: string): boolean {
     return (
         isLocalPathPluginEntry(entry) &&
         String(entry).includes("context") &&
-        !isDevPathPluginEntry(entry)
+        !isDevPathPluginEntry(entry, baseDir)
     );
 }
 
@@ -345,7 +346,8 @@ export async function runDoctor(
             return false;
         }
         const rawPlugins: unknown[] = Array.isArray(config?.plugin) ? config.plugin : [];
-        if (rawPlugins.some(isUnverifiableLocalPluginEntry)) {
+        const baseDir = dirname(configPath);
+        if (rawPlugins.some((entry) => isUnverifiableLocalPluginEntry(entry, baseDir))) {
             warn(
                 `An unverifiable local ${what} path in ${configName} was ignored because its package name is not Eidnara`,
             );
@@ -353,7 +355,7 @@ export async function runDoctor(
         const packageNameEntry = rawPlugins.find((candidate) =>
             matchesPluginEntry(candidate, PLUGIN_NAME),
         );
-        const localEntry = rawPlugins.find((candidate) => isDevPathPluginEntry(candidate));
+        const localEntry = rawPlugins.find((candidate) => isDevPathPluginEntry(candidate, baseDir));
         if (packageNameEntry === undefined && localEntry === undefined) {
             if (registeredInAnotherLayer) {
                 pass(
@@ -651,6 +653,12 @@ export async function runDoctor(
     } else if (userPathsAvailable) {
         const tuiConfigName = paths.tuiConfigFormat === "jsonc" ? "tui.jsonc" : "tui.json";
         reportPluginEntry(paths.tuiConfig, tuiConfigName, "TUI sidebar plugin");
+    }
+    // Setup edits the two files above alone, so an entry in another one is the user's to take out.
+    for (const source of packageNameSources(paths, cwd)) {
+        fail(
+            `${source} names ${PLUGIN_NAME} by package name, which OpenCode looks for in the npm registry, where it is not published. Take that entry out by hand`,
+        );
     }
 
     const logPath = getEidnaraLogPath("opencode");

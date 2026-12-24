@@ -30,7 +30,13 @@ import {
     getPiUserExtensionsPath,
     hasPiAgentDir,
 } from "./paths";
-import { detectPiBinary, eidnaraPiPackageEntry, getPiVersion } from "./pi-helpers";
+import {
+    detectPiBinary,
+    eidnaraPiPackageEntries,
+    getPiVersion,
+    PI_SETTINGS_READER,
+    registeredPiPackage,
+} from "./pi-helpers";
 import { standaloneVersion } from "./semver";
 
 /** Pi-named aliases of the shared history_summarizer-dump shapes. */
@@ -590,14 +596,16 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<PiDiagnos
     // package fields report absence rather than a working-directory-relative guess.
     const agentDir = hasPiAgentDir() ? getPiAgentDir() : null;
     const settingsPath = agentDir === null ? null : getPiUserExtensionsPath();
-    const settingsParsed = settingsPath === null ? { value: {} } : readJsoncLenient(settingsPath);
+    const settingsParsed =
+        settingsPath === null ? { value: {} } : readJsoncLenient(settingsPath, PI_SETTINGS_READER);
     const packages = packageEntries(settingsParsed.value);
+    const entries = agentDir === null ? [] : eidnaraPiPackageEntries(packages, agentDir);
     const userConfigPath = getUserConfigPath();
     const projectConfigPath = getProjectConfigPath(cwd);
     const loaded = loadPiConfigUnlessBlocking(cwd);
     const logFile = statLogFile(getEidnaraLogPath("pi"));
     const otherPiExtensions = packages
-        .filter((entry) => agentDir === null || eidnaraPiPackageEntry(entry, agentDir) === null)
+        .filter((_, index) => entries[index] === null)
         .map(describePackageEntry);
     const discovery: PiSessionDiscovery =
         agentDir === null
@@ -623,9 +631,8 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<PiDiagnos
             ...(settingsParsed.parseError
                 ? { parseError: sanitizeString(settingsParsed.parseError) }
                 : {}),
-            hasEidnaraPackage:
-                agentDir !== null &&
-                packages.some((entry) => eidnaraPiPackageEntry(entry, agentDir)?.state === "loads"),
+            // An entry that turns the extension off is registered all the same.
+            hasEidnaraPackage: registeredPiPackage(entries) !== undefined,
             packages: sanitizeValue(packages) as unknown[],
         },
         configPaths: {

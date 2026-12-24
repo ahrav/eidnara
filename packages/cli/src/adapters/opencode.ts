@@ -1,15 +1,13 @@
 import { existsSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, parse as parsePath, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { pluginEntriesOutside } from "@eidnara/opencode/shared/conflict-detector";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
-import { stringify as stringifyJsonc } from "comment-json";
-import { resolveLinkTarget, writeFileAtomic } from "../lib/atomic-write";
-import { ensureParentDir } from "../lib/fs-utils";
 import { installedPackageDir } from "../lib/installed-package";
-import { readJsoncConfig, readJsoncConfigForUpdate } from "../lib/jsonc-config";
+import { readJsoncLenient } from "../lib/jsonc-config";
 import { detectOpenCode } from "../lib/opencode-detect";
-import { detectConfigPaths, envFirstHomeDir, getEidnaraLogPath } from "../lib/paths";
-import type { HarnessAdapter, HarnessConfigPaths, PluginEntryResult } from "./types";
+import { type ConfigPaths, envFirstHomeDir } from "../lib/paths";
+import type { HarnessAdapter } from "./types";
 
 const PLUGIN_NAME = "@eidnara/opencode";
 
@@ -36,106 +34,6 @@ export class OpenCodeAdapter implements HarnessAdapter {
         // OpenCode Desktop ships no invocable `opencode` binary, so a binary
         // check alone would wrongly report OpenCode as absent.
         return detectOpenCode().kind !== "none";
-    }
-
-    hasPluginEntry(): boolean {
-        const paths = detectConfigPaths();
-        if (paths.opencodeConfigFormat === "none") return false;
-        const result = readJsoncConfig(paths.opencodeConfig);
-        if (result.kind !== "parsed") return false;
-        const plugin = result.value.plugin;
-        if (!Array.isArray(plugin)) return false;
-        return plugin.some((entry) => isDevPathPluginEntry(entry));
-    }
-
-    getConfigPaths(): HarnessConfigPaths {
-        const paths = detectConfigPaths();
-        return {
-            configDir: paths.configDir,
-            pluginConfigPath: paths.opencodeConfig,
-            eidnaraConfigPath: paths.eidnaraConfig,
-            secondaryConfigPath: paths.tuiConfig,
-        };
-    }
-
-    async ensurePluginEntry(
-        pluginEntry: () => string = installedPluginEntry,
-    ): Promise<PluginEntryResult> {
-        const paths = detectConfigPaths();
-        const target = paths.opencodeConfig;
-        try {
-            const file = resolveLinkTarget(target);
-            const exists = paths.opencodeConfigFormat !== "none";
-            if (!exists) {
-                const initial = {
-                    $schema: "https://opencode.ai/config.json",
-                    plugin: [pluginEntry()],
-                };
-                ensureParentDir(target);
-                writeFileAtomic(file, `${JSON.stringify(initial, null, 4)}\n`);
-                return {
-                    ok: true,
-                    action: "added",
-                    message: `Created ${target} with plugin entry.`,
-                    configPath: target,
-                };
-            }
-
-            const cfg = readJsoncConfigForUpdate(file);
-
-            if (cfg.plugin !== undefined && !Array.isArray(cfg.plugin)) {
-                throw new Error("`plugin` is not an array; refusing to replace it");
-            }
-            const plugin = cfg.plugin ?? [];
-            const existingDevIdx = plugin.findIndex((e) => isDevPathPluginEntry(e));
-
-            // A bare package name never loads (see `installedPluginEntry`), so it is replaced; a
-            // local entry naming this package is kept as it is.
-            if (existingDevIdx === -1) {
-                const entry = pluginEntry();
-                const replaced = plugin.some((e) => matchesPluginEntry(e, PLUGIN_NAME));
-                for (let i = plugin.length - 1; i >= 0; i--) {
-                    if (matchesPluginEntry(plugin[i], PLUGIN_NAME)) plugin.splice(i, 1);
-                }
-                plugin.push(entry);
-                cfg.plugin = plugin;
-                writeFileAtomic(file, `${stringifyJsonc(cfg, null, 4)}\n`);
-                return {
-                    ok: true,
-                    action: "added",
-                    message: `${replaced ? "Replaced the package-name entry with" : "Added"} ${entry} in ${target}.`,
-                    configPath: target,
-                };
-            }
-            if (plugin.some((e) => matchesPluginEntry(e, PLUGIN_NAME))) {
-                cfg.plugin = plugin.filter((e) => !matchesPluginEntry(e, PLUGIN_NAME));
-                writeFileAtomic(file, `${stringifyJsonc(cfg, null, 4)}\n`);
-                return {
-                    ok: true,
-                    action: "added",
-                    message: `Removed the package-name entry beside ${String(plugin[existingDevIdx])} in ${target}.`,
-                    configPath: target,
-                };
-            }
-
-            return {
-                ok: true,
-                action: "already_present",
-                message: `Plugin already present (${String(plugin[existingDevIdx])}) in ${target}.`,
-                configPath: target,
-            };
-        } catch (err) {
-            return {
-                ok: false,
-                action: "error",
-                message: `Failed to update ${target}: ${(err as Error).message}`,
-                configPath: target,
-            };
-        }
-    }
-
-    getLogPath(): string {
-        return getEidnaraLogPath("opencode");
     }
 }
 
@@ -170,8 +68,11 @@ function expandHomePrefix(path: string): string {
  * Match a local plugin entry only when its nearest package.json identifies the
  * OpenCode Eidnara package. A basename substring is not sufficient: paths
  * such as `eidnara-theme` must not suppress the real plugin registration.
+ *
+ * `baseDir` is the directory of the config that declares the entry, by the path under which OpenCode names
+ * that file: a link's own directory and not its target's.
  */
-export function isDevPathPluginEntry(entry: unknown, baseDir: string = process.cwd()): boolean {
+export function isDevPathPluginEntry(entry: unknown, baseDir: string): boolean {
     const candidate =
         typeof entry === "string"
             ? entry
@@ -185,8 +86,7 @@ export function isDevPathPluginEntry(entry: unknown, baseDir: string = process.c
         if (isFileUrl(candidate)) {
             localPath = fileURLToPath(candidate);
         } else {
-            // A `~` entry is home-relative; any other relative entry is relative to the project
-            // whose config declares it.
+            // A `~` entry is home-relative; any other relative entry lies beside its config.
             localPath = resolve(baseDir, expandHomePrefix(candidate));
         }
 
@@ -222,4 +122,24 @@ export function matchesPluginEntry(entry: unknown, pkgName: string): boolean {
     const at = candidate.lastIndexOf("@");
     const head = at > 0 ? candidate.slice(0, at) : candidate;
     return head === pkgName;
+}
+
+/**
+ * The other configs that name this package by its npm name, which `setup` leaves as they are: every layer of
+ * OpenCode's but the user's file that setup edits, and the `tui.json` beside a `tui.jsonc`.
+ */
+export function packageNameSources(
+    { opencodeConfig, tuiConfig }: Pick<ConfigPaths, "opencodeConfig" | "tuiConfig">,
+    directory: string,
+): string[] {
+    const declared = pluginEntriesOutside(directory, opencodeConfig);
+    if (tuiConfig.endsWith(".jsonc")) {
+        const source = tuiConfig.replace(/c$/, "");
+        const { plugin } = readJsoncLenient(source).value;
+        for (const entry of Array.isArray(plugin) ? plugin : []) {
+            declared.push({ entry, source, baseDir: dirname(source) });
+        }
+    }
+    const named = declared.filter(({ entry }) => matchesPluginEntry(entry, PLUGIN_NAME));
+    return [...new Set(named.map(({ source }) => source))];
 }

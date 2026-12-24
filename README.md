@@ -164,6 +164,9 @@ the native payload from the tarballs, so both have to stay:
 The `export` below holds for this terminal alone. Put it into your shell's profile with the directory's full path in
 place of `$PWD`: Eidnara's notices come later, and they ask you to run `eidnara`.
 
+To upgrade in the same directory, delete `package-lock.json` and `node_modules` ahead of `npm install`. The new tarballs
+have the paths and the version of the old ones, so npm would go by the lock file and keep the old release.
+
 ```bash
 npm install
 export PATH="$PWD/node_modules/.bin:$PATH"

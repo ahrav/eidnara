@@ -20,6 +20,8 @@ export interface SelectOption {
     recommended?: boolean;
     /** `recommended` overrides `hint`; the wrapper omits Clack's `hint` to avoid displaying the suffix twice on the active row. */
     hint?: string;
+    /** Stays in an autocomplete list whatever the user types there. */
+    pinned?: boolean;
 }
 
 export interface PromptLog {
@@ -195,6 +197,16 @@ export async function selectMany(
     return result as string[];
 }
 
+/** Which options an autocomplete list shows for `search`: a match in any text of one, and each pinned one. */
+export function showsOption(options: readonly SelectOption[]) {
+    const pinned = new Set(options.filter((option) => option.pinned).map(({ value }) => value));
+    return (search: string, option: { label?: string; value: string; hint?: string }): boolean =>
+        pinned.has(option.value) ||
+        [option.label, option.hint, option.value].some((text) =>
+            text?.toLowerCase().includes(search.toLowerCase()),
+        );
+}
+
 export async function selectAutocomplete(
     message: string,
     options: SelectOption[],
@@ -205,6 +217,7 @@ export async function selectAutocomplete(
         options: options.map(toClackOption) as ClackOptionsArray,
         placeholder: opts.placeholder,
         maxItems: opts.maxItems ?? 10,
+        filter: showsOption(options),
     });
     handleCancel(result);
     return result as string;

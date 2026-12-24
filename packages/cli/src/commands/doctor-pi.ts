@@ -10,8 +10,9 @@ import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { loadPiConfig } from "@eidnara/pi/config";
 
-import { ensurePiPackageEntry } from "../adapters/pi";
+import { planPiRegistration } from "../adapters/pi";
 import { collectDiagnostics, sanitizeString } from "../lib/diagnostics-pi";
+import { writePlanned } from "../lib/file-plan";
 import { describeHistorySummarizerDumps } from "../lib/history_summarizer-dumps";
 import { readJsoncLenient, writeEmptyUserConfig } from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
@@ -24,13 +25,16 @@ import {
     hasPiAgentDir,
 } from "../lib/paths";
 import {
+    describeUnclearEntry,
     detectPiBinary,
-    eidnaraPiPackageEntry,
+    eidnaraPiPackageEntries,
     getPiVersion,
     PI_MINIMUM_VERSION,
     PI_PACKAGE_NAME,
+    PI_SETTINGS_READER,
     type PiBinaryInfo,
     type PiPackageEntry,
+    registeredPiPackage,
 } from "../lib/pi-helpers";
 import { isPromptCancelledError, type PromptIO, promptIO } from "../lib/prompts";
 import { standaloneVersion } from "../lib/semver";
@@ -164,19 +168,14 @@ function packagesFrom(settings: Record<string, unknown>): unknown[] {
     return Array.isArray(settings.packages) ? settings.packages : [];
 }
 
-// Pi resolves a relative `packages[]` path against the settings file's directory.
-function asEidnaraEntry(entry: unknown): PiPackageEntry | null {
-    return eidnaraPiPackageEntry(entry, getPiAgentDir());
-}
-
-/** Why Pi runs without the package that `entry` names, or `null` where it loads it or nobody can look. */
+/** Why Pi cannot load the package that `entry` names, or `null` where it can or nobody can look. */
 function deadPackageEntryReason(entry: PiPackageEntry): string | null {
-    if (entry.state === "loads" || entry.state === "inaccessible") return null;
+    if (entry.state !== "gone" && entry.state !== "unpublished") return null;
     const cause =
         entry.state === "gone"
             ? "which is not there, and Pi passes over it without a word"
             : "but this release is not published to the npm registry, so Pi does not load it";
-    return `packages[] names ${entry.where}, ${cause}. Run \`eidnara doctor --harness pi --force\` to register the installed package`;
+    return `packages[] names ${entry.where}, ${cause}`;
 }
 
 function describePackageEntry(entry: unknown): string {
@@ -239,6 +238,8 @@ async function runHealthChecks(options: {
     }
 
     let packages: unknown[] = [];
+    /** What each of `packages` is to Pi, at the same index. */
+    let entries: (PiPackageEntry | null)[] = [];
     if (!hasPiAgentDir()) {
         add(
             results,
@@ -250,7 +251,7 @@ async function runHealthChecks(options: {
         repairPlan.addPackageEntry = true;
     } else {
         const settingsPath = getPiUserExtensionsPath();
-        const parsed = readJsoncLenient(settingsPath);
+        const parsed = readJsoncLenient(settingsPath, PI_SETTINGS_READER);
         if (parsed.parseError) {
             add(
                 results,
@@ -259,28 +260,38 @@ async function runHealthChecks(options: {
             );
         } else {
             packages = packagesFrom(parsed.value);
+            // Pi resolves a relative path against the settings file's directory.
+            entries = eidnaraPiPackageEntries(packages, getPiAgentDir());
             add(results, "pass", `Pi settings found at ${settingsPath}`);
-            const entries = packages.flatMap((entry) => asEidnaraEntry(entry) ?? []);
-            const loaded = entries.find((entry) => entry.state === "loads");
-            const dead = entries.flatMap((entry) => deadPackageEntryReason(entry) ?? []);
-            const closed = entries.flatMap((entry) =>
-                entry.state === "inaccessible" ? [entry] : [],
-            );
-            if (loaded) {
-                add(results, "pass", `${PI_PACKAGE_NAME} is registered at ${loaded.where}`);
-            } else if (dead.length === 0 && closed.length === 0) {
-                add(results, "fail", `${PI_PACKAGE_NAME} is missing from packages[]`);
-            }
-            for (const reason of dead) add(results, "fail", reason);
-            for (const entry of closed) {
+            const registered = registeredPiPackage(entries);
+            const dead = entries.flatMap((entry) => (entry && deadPackageEntryReason(entry)) ?? []);
+            const unclear = entries.flatMap((entry) => (entry?.state === "unclear" ? [entry] : []));
+            if (registered?.state === "loads") {
+                add(results, "pass", `${PI_PACKAGE_NAME} is registered at ${registered.where}`);
+            } else if (registered) {
                 add(
                     results,
-                    loaded ? "warn" : "fail",
-                    `packages[] names ${entry.where}, which cannot be looked up (${entry.code}), so doctor cannot say whether Pi loads it. Make it readable, or take it out with \`pi remove ${entry.where}\``,
+                    "warn",
+                    `${PI_PACKAGE_NAME} is registered at ${registered.where}, and that entry turns its extension off, so Pi runs without Eidnara`,
+                );
+            } else if (dead.length === 0 && unclear.length === 0) {
+                add(results, "fail", `${PI_PACKAGE_NAME} is missing from packages[]`);
+            }
+            // Without a package that is registered the writer refuses beside an unclear entry.
+            const repairable = registered !== undefined || unclear.length === 0;
+            for (const reason of dead) {
+                add(
+                    results,
+                    "fail",
+                    repairable && repairPlan.hostSupported
+                        ? `${reason}. Run \`eidnara doctor --harness pi --force\` to register the installed package`
+                        : reason,
                 );
             }
-            // Without a loaded entry the writer refuses beside one that it cannot look up.
-            repairPlan.addPackageEntry = loaded ? dead.length > 0 : closed.length === 0;
+            for (const entry of unclear) {
+                add(results, registered ? "warn" : "fail", describeUnclearEntry(entry));
+            }
+            repairPlan.addPackageEntry = repairable && (!registered || dead.length > 0);
         }
     }
 
@@ -356,22 +367,23 @@ async function runHealthChecks(options: {
     }
 
     // Pi loads the entries in their order, and the first Eidnara of a process is the only one that registers.
-    const loading = packages.flatMap((entry) => {
-        const eidnara = asEidnaraEntry(entry);
-        return eidnara?.state === "loads" ? [eidnara.where] : [];
-    });
+    const loading = entries.flatMap((entry) => (entry?.state === "loads" ? [entry] : []));
     if (loading.length > 1) {
+        // A glob can leave the extension out, and which files it takes is Pi's to say.
+        const first = loading.some(({ filtered }) => filtered)
+            ? "the first of them whose filters leave the extension in"
+            : "the first of them";
         add(
             results,
             "fail",
-            `Multiple Eidnara entries in Pi packages[]: ${loading.join(", ")}. Pi runs the first of them; take out each one you do not want with \`pi remove <path>\``,
+            `Multiple Eidnara entries in Pi packages[]: ${loading.map(({ where }) => where).join(", ")}. Pi runs ${first}; take out each one you do not want with \`pi remove <path>\``,
         );
     } else {
         add(results, "pass", "No conflicting Eidnara entries in Pi packages[]");
     }
 
     const otherExtensions = packages
-        .filter((entry) => asEidnaraEntry(entry) === null)
+        .filter((_, index) => entries[index] === null)
         .map(describePackageEntry);
     if (otherExtensions.length > 0) {
         add(results, "info", `Other Pi extensions registered: ${otherExtensions.join(", ")}`);
@@ -438,13 +450,17 @@ function repair(plan: RepairPlan, prompts: PromptIO): RepairOutcome {
             `FAIL Leaving Pi packages[] untouched: Pi is missing, reports no usable version, or is older than ${PI_MINIMUM_VERSION}, so ${PI_PACKAGE_NAME} may not load. Install or upgrade Pi first.`,
         );
     } else if (plan.addPackageEntry) {
-        const result = ensurePiPackageEntry(getPiUserExtensionsPath());
-        if (result.ok) {
-            prompts.log.success(result.message);
-            outcome.fixed += result.action === "already_present" ? 0 : 1;
-        } else {
+        const settingsPath = getPiUserExtensionsPath();
+        try {
+            const registration = planPiRegistration(settingsPath);
+            writePlanned([registration]);
+            prompts.log.success(`${registration.describe(true)}.`);
+            outcome.fixed += registration.before === registration.after ? 0 : 1;
+        } catch (error) {
             outcome.failed += 1;
-            console.error(`FAIL ${result.message}`);
+            console.error(
+                `FAIL Failed to update ${settingsPath}: ${error instanceof Error ? error.message : String(error)}`,
+            );
         }
     }
 

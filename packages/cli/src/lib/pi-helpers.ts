@@ -1,8 +1,10 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { statSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 
-import { join, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import {
     type CommandInvocation,
@@ -12,6 +14,7 @@ import {
 import { findOnPath, isExecutableFile, packageManagerBinCandidates } from "./find-on-path";
 import { installedPackageDir } from "./installed-package";
 import { absoluteHomeDir, envFirstHomeDir } from "./paths";
+import { compareVersionStrings } from "./version";
 
 export interface PiBinaryInfo {
     path: string;
@@ -19,6 +22,9 @@ export interface PiBinaryInfo {
 }
 
 export const PI_PACKAGE_NAME = "@eidnara/pi";
+
+/** How Pi reads its `settings.json`: a comment in it, and Pi takes none of the settings. */
+export const PI_SETTINGS_READER = { strictReader: "Pi" } as const;
 
 /** The `source` string of a Pi `packages[]` entry, or `null` for an unrecognized shape. */
 export function piPackageEntrySource(entry: unknown): string | null {
@@ -47,29 +53,78 @@ function resolveLocalPackagePath(source: string, baseDir: string): string {
     return resolve(baseDir, trimmed);
 }
 
+interface PiPackageEntryOf<State extends string> {
+    state: State;
+    /** The npm source, or the resolved directory. */
+    where: string;
+    /** The entry holds a filter that Pi reads. */
+    filtered: boolean;
+}
+
+/** A path at which the package can lie and that says nothing of what it holds. */
+export interface UnclearPiPackageEntry extends PiPackageEntryOf<"unclear"> {
+    problem: string;
+    remedy: string;
+}
+
+/**
+ * - `loads`: a directory that holds the package. A glob in the entry can still leave its extension out.
+ * - `off`: such a directory whose entry turns the extension off, which is the user's choice.
+ * - `repeated`: such a directory that an earlier entry names already. Pi goes by the earlier one.
+ * - `unpublished`: an npm source. The package is not published, so Pi does not load it.
+ * - `gone`: an install's directory that is not there. Pi passes over it without a word.
+ */
 export type PiPackageEntry =
-    /** A directory that holds the package, which Pi loads. */
-    | { state: "loads"; where: string }
-    /** An npm source. The package is not published, so Pi does not load it. */
-    | { state: "unpublished"; where: string }
-    /** A directory that is not there. Pi passes over it without a word. */
-    | { state: "gone"; where: string }
-    /** An install's directory that the system refuses to look up, so nobody can say what it holds. */
-    | { state: "inaccessible"; where: string; code: string };
+    | PiPackageEntryOf<"loads" | "off" | "repeated" | "unpublished" | "gone">
+    | UnclearPiPackageEntry;
+
+/** The lists by which an entry in the object form picks what Pi loads of a package. An empty one is "nothing". */
+const PI_FILTER_LISTS = ["extensions", "skills", "prompts", "themes"] as const;
+
+/** Whether the entry holds a filter that Pi reads. It passes over any other key. */
+function isFiltered(entry: unknown): boolean {
+    return (
+        isRecord(entry) &&
+        (entry.autoload === false || PI_FILTER_LISTS.some((list) => Array.isArray(entry[list])))
+    );
+}
+
+/**
+ * Whether the entry turns off every extension that the package at `where` declares, as Pi's package manager
+ * reads it. `pi config` does so by `-<path>`, which wins over any other pattern; with `autoload: false` the
+ * last pattern that takes a file decides. What a glob takes is not looked into, so it leaves the answer at no.
+ */
+function turnsExtensionOff(entry: unknown, where: string, declared: readonly unknown[]): boolean {
+    if (!isRecord(entry)) return false;
+    const onDemand = entry.autoload === false;
+    const patterns = Array.isArray(entry.extensions) ? entry.extensions.map(String) : undefined;
+    // An empty list is "nothing", and so is no list where the entry loads on demand alone.
+    if (!patterns?.length) return onDemand || patterns !== undefined;
+    const isOff = (file: unknown): boolean => {
+        const names = (pattern: string) =>
+            resolve(where, pattern.slice(1)) === resolve(where, String(file));
+        if (!onDemand) return patterns.some((each) => each.startsWith("-") && names(each));
+        const last = [...patterns]
+            .reverse()
+            .find((each) => (/^[+-]/.test(each) ? names(each) : !each.startsWith("!")));
+        return last === undefined || last.startsWith("-");
+    };
+    return declared.length > 0 && declared.every(isOff);
+}
 
 /**
  * What Pi makes of an entry of `packages[]` that stands for `@eidnara/pi`, or `null` for an entry of
- * another package. `where` is the npm source or the resolved directory. A directory that is gone can
- * no longer name its package, so it counts by the path an install gives it.
+ * another package. A directory names its package; one that cannot be read counts by its path.
  */
 export function eidnaraPiPackageEntry(entry: unknown, baseDir: string): PiPackageEntry | null {
     const source = piPackageEntrySource(entry);
     if (source === null) return null;
+    const filtered = isFiltered(entry);
     const trimmed = source.trim();
     if (trimmed.startsWith("npm:")) {
         const spec = trimmed.slice("npm:".length).trim();
         const name = /^(@?[^@]+(?:\/[^@]+)?)(?:@.+)?$/.exec(spec)?.[1];
-        return name === PI_PACKAGE_NAME ? { state: "unpublished", where: trimmed } : null;
+        return name === PI_PACKAGE_NAME ? { state: "unpublished", where: trimmed, filtered } : null;
     }
     if (NON_LOCAL_SOURCE_PREFIXES.some((prefix) => trimmed.startsWith(prefix))) return null;
     let where: string;
@@ -81,26 +136,69 @@ export function eidnaraPiPackageEntry(entry: unknown, baseDir: string): PiPackag
     }
     try {
         // A FIFO or directory at the manifest path is rejected instead of blocking the read.
-        const manifest = JSON.parse(readRegularFileSync(join(where, "package.json"))) as {
-            name?: unknown;
-        };
-        return manifest.name === PI_PACKAGE_NAME ? { state: "loads", where } : null;
-    } catch {
-        return where.endsWith(join(sep, PI_PACKAGE_NAME)) ? unreadPackageEntry(where) : null;
+        const manifest: unknown = JSON.parse(readRegularFileSync(join(where, "package.json")));
+        if (!isRecord(manifest) || manifest.name !== PI_PACKAGE_NAME) return null;
+        const declared = isRecord(manifest.pi) ? manifest.pi.extensions : undefined;
+        const off = turnsExtensionOff(entry, where, Array.isArray(declared) ? declared : []);
+        return { state: off ? "off" : "loads", where, filtered };
+    } catch (error) {
+        const unread = unreadPackagePath(where, error);
+        return unread && { ...unread, where, filtered };
     }
 }
 
-/** An install's path whose manifest cannot be read. `existsSync` answers false for a refused lookup too. */
-function unreadPackageEntry(where: string): PiPackageEntry | null {
-    try {
-        statSync(where);
-        return null;
-    } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code ?? "unknown error";
-        return code === "ENOENT" || code === "ENOTDIR"
-            ? { state: "gone", where }
-            : { state: "inaccessible", where, code };
+/**
+ * What Pi makes of each entry of `packages[]`, at the entry's own index: `null` stands for another package.
+ * Pi takes the first entry of a directory, with its filters, and passes over a later one.
+ */
+export function eidnaraPiPackageEntries(
+    packages: readonly unknown[],
+    baseDir: string,
+): (PiPackageEntry | null)[] {
+    const seen = new Set<string>();
+    return packages.map((each): PiPackageEntry | null => {
+        const entry = eidnaraPiPackageEntry(each, baseDir);
+        if (entry?.state !== "loads" && entry?.state !== "off") return entry;
+        if (seen.has(entry.where)) return { ...entry, state: "repeated" };
+        seen.add(entry.where);
+        return entry;
+    });
+}
+
+/** The entry of a local package that stands already: one that loads, or else one that is turned off. */
+export function registeredPiPackage(
+    entries: readonly (PiPackageEntry | null)[],
+): PiPackageEntry | undefined {
+    const inState = (state: PiPackageEntry["state"]) =>
+        entries.find((entry) => entry?.state === state) ?? undefined;
+    return inState("loads") ?? inState("off");
+}
+
+/**
+ * What a path is whose manifest could not be read, for the reason that `error` gives, or `null` where
+ * nothing points to Eidnara. An install's path names the package. Setup registers `packages/pi-plugin`
+ * out of a checkout, and another project can have a directory of that name, so such an entry is never
+ * replaced or removed for its path alone.
+ */
+function unreadPackagePath(where: string, error: unknown) {
+    const install = where.endsWith(join(sep, PI_PACKAGE_NAME));
+    if (!install && !where.endsWith(join(sep, "packages", "pi-plugin"))) return null;
+    const code = (error as NodeJS.ErrnoException).code;
+    // Without a code the text was read and is no manifest, so it stands for no package of ours.
+    if (code === undefined) return null;
+    if (code !== "ENOENT" && code !== "ENOTDIR") {
+        const problem = `cannot be looked up (${code})`;
+        return { state: "unclear", problem, remedy: "Make it readable" } as const;
     }
+    if (existsSync(where)) return null;
+    if (install) return { state: "gone" } as const;
+    const problem = "is not there and may have been Eidnara's";
+    return { state: "unclear", problem, remedy: "Correct its path" } as const;
+}
+
+/** Why an unclear entry stays as it is, and what the user can do about it. */
+export function describeUnclearEntry({ where, problem, remedy }: UnclearPiPackageEntry): string {
+    return `packages[] names ${where}, which ${problem}. ${remedy}, or take it out with \`pi remove ${where}\``;
 }
 
 /** The `@eidnara/pi` package directory installed beside this CLI, the source setup and doctor register. */
@@ -142,20 +240,72 @@ export function detectPiBinary(): PiBinaryInfo | null {
 /**
  * Setup and doctor start Pi offline. A start that loads the settings, as the one for the model list
  * does, otherwise installs each npm source there that is not installed yet, and an earlier setup left
- * `npm:@eidnara/pi` among them.
+ * `npm:@eidnara/pi` among them. A Pi older than {@link PI_OFFLINE_SINCE} does not know the variable.
  */
 function offlineSpawnOptions(invocation: CommandInvocation) {
     const options = invocationSpawnOptions(invocation);
     return { ...options, env: { ...(options.env ?? process.env), PI_OFFLINE: "1" } };
 }
 
-export function getPiVersion(piPath: string, timeout = 10_000): string | null {
+/** The first Pi release that installs nothing under `PI_OFFLINE`. */
+export const PI_OFFLINE_SINCE = "0.55.1";
+
+/** The names under which Pi was published to the npm registry. */
+const PI_HOST_PACKAGES: readonly unknown[] = [
+    "@earendil-works/pi-coding-agent",
+    "@mariozechner/pi-coding-agent",
+];
+
+/** The version of the Pi package that `piPath` leads into, or `null` where it leads into none. */
+function installedPiVersion(piPath: string): string | null {
+    let dir: string;
     try {
+        dir = dirname(realpathSync(piPath));
+    } catch {
+        return null;
+    }
+    for (;;) {
+        try {
+            const manifest: unknown = JSON.parse(readRegularFileSync(join(dir, "package.json")));
+            if (isRecord(manifest) && PI_HOST_PACKAGES.includes(manifest.name)) {
+                return typeof manifest.version === "string" ? manifest.version : null;
+            }
+        } catch {
+            // No manifest to read here, so the package can begin further up.
+        }
+        const parent = dirname(dir);
+        if (parent === dir) return null;
+        dir = parent;
+    }
+}
+
+/**
+ * Pi's own answer to `--version`, or `null` where it does not exit cleanly. A Pi whose package says that it
+ * is older than {@link PI_OFFLINE_SINCE} installs what the settings name ahead of its answer, so it is not
+ * started and the package's word stands. `start` narrows that further: `"known"` starts no launcher that
+ * lies outside of Pi's package, as a version manager's shim does, and `"none"` starts nothing.
+ *
+ * Pi gets an empty agent directory for this. The settings of a project in the working directory stay in its
+ * reach: from another directory a shim could start another Pi.
+ */
+export function getPiVersion(
+    piPath: string,
+    start: "any" | "known" | "none" = "any",
+    timeout = 10_000,
+): string | null {
+    const installed = installedPiVersion(piPath);
+    const old = installed !== null && compareVersionStrings(installed, PI_OFFLINE_SINCE) < 0;
+    if (old || start === "none" || (start === "known" && installed === null)) return installed;
+    let agentDir: string | undefined;
+    try {
+        agentDir = mkdtempSync(join(tmpdir(), "eidnara-pi-version-"));
         const invocation = getPiCommandInvocation(piPath, ["--version"]);
+        const options = offlineSpawnOptions(invocation);
         const result = spawnSync(invocation.command, invocation.args, {
             encoding: "utf-8",
             timeout,
-            ...offlineSpawnOptions(invocation),
+            ...options,
+            env: { ...options.env, PI_CODING_AGENT_DIR: agentDir },
         });
         // A failing executable can print a dependency's version to stderr;
         // only a clean exit's output is a Pi version.
@@ -167,6 +317,17 @@ export function getPiVersion(piPath: string, timeout = 10_000): string | null {
         return null;
     } catch {
         return null;
+    } finally {
+        if (agentDir !== undefined) removeQuietly(agentDir);
+    }
+}
+
+/** What stays of a directory for one question does no harm. */
+function removeQuietly(dir: string): void {
+    try {
+        rmSync(dir, { recursive: true, force: true });
+    } catch {
+        // A child that outlived its time can still write there.
     }
 }
 

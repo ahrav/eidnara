@@ -1,6 +1,6 @@
 /// <reference types="bun-types" />
 
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
     chmodSync,
@@ -17,8 +17,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse as parseJsonc } from "comment-json";
+import * as atomicFile from "./atomic-file";
 import { type ConflictResult, detectConflicts } from "./conflict-detector";
-import { fixConflicts } from "./conflict-fixer";
+import { fixConflicts, planConflictEdits } from "./conflict-fixer";
 
 const noOmoConflicts = {
     omoPreemptiveCompaction: false,
@@ -73,9 +74,9 @@ describe("fixConflicts", () => {
             OPENCODE_DISABLE_PROJECT_CONFIG: process.env.OPENCODE_DISABLE_PROJECT_CONFIG,
             HOME: process.env.HOME,
         };
-        process.env.OPENCODE_CONFIG_DIR = userConfigDir;
+        process.env.XDG_CONFIG_HOME = join(root, "user-config");
         process.env.HOME = homeDir;
-        delete process.env.XDG_CONFIG_HOME;
+        delete process.env.OPENCODE_CONFIG_DIR;
         delete process.env.OPENCODE_CONFIG;
         delete process.env.OPENCODE_CONFIG_CONTENT;
         delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
@@ -390,6 +391,80 @@ describe("fixConflicts", () => {
                 compaction: { auto: false, prune: false },
                 theme: "dark",
             });
+        });
+
+        it("repairs the file under OPENCODE_CONFIG_DIR, which the host reads behind the project's", () => {
+            const override = join(root, "override");
+            mkdirSync(override);
+            process.env.OPENCODE_CONFIG_DIR = override;
+            const overridePath = join(override, "opencode.json");
+            const projectPath = join(projectDir, "opencode.json");
+            const on = JSON.stringify({ compaction: { auto: true } });
+            for (const project of [on, JSON.stringify({ compaction: { auto: false } })]) {
+                writeFileSync(overridePath, on);
+                writeFileSync(projectPath, project);
+
+                fixConflicts(projectDir, eidnaraRepair(compactionConflict));
+
+                expect(JSON.parse(readFileSync(overridePath, "utf-8")).compaction.auto).toBe(false);
+                expect(readFileSync(projectPath, "utf-8")).toBe(project);
+            }
+        });
+
+        it("makes its edits on top of a text that the caller writes ahead of them", () => {
+            const userPath = join(userConfigDir, "opencode.json");
+            const projectPath = join(projectDir, "opencode.json");
+            const project = JSON.stringify({ plugin: ["@tarquinen/opencode-dcp"] });
+            writeFileSync(projectPath, project);
+            const repair = eidnaraRepair({ ...compactionConflict, dcpPlugin: true });
+            const planned = (compaction: object) =>
+                new Map([[userPath, JSON.stringify({ compaction })]]);
+
+            // The user's file does not exist yet, and its planned value is the one that counts.
+            const off = planConflictEdits(projectDir, repair, planned({ auto: false }));
+            expect([...off.edits.keys()]).toEqual([projectPath]);
+            expect(off.actions).toEqual(["Removed opencode-dcp plugin"]);
+            expect(off.edits.get(projectPath)).toEqual({
+                path: projectPath,
+                from: project,
+                text: JSON.stringify({ plugin: [] }),
+                setsAuto: false,
+            });
+
+            const on = planConflictEdits(projectDir, repair, planned({ auto: true }));
+            expect(on.edits.get(userPath)).toMatchObject({
+                text: JSON.stringify({ compaction: { auto: false } }),
+                setsAuto: true,
+            });
+            expect(existsSync(userPath)).toBe(false);
+            expect(readFileSync(projectPath, "utf-8")).toBe(project);
+        });
+
+        it.each([
+            ["last where it goes off", false],
+            ["first where it goes on", true],
+        ])("writes the file that sets OpenCode's compaction %s", (_, auto) => {
+            const projectPath = join(projectDir, "opencode.json");
+            writeFileSync(
+                projectPath,
+                JSON.stringify({ plugin: ["oh-my-opencode"], compaction: { auto: !auto } }),
+            );
+            const omoPath = join(userConfigDir, "oh-my-opencode.json");
+            writeFileSync(omoPath, "{}");
+            const order: string[] = [];
+            const write = spyOn(atomicFile, "writeFileAtomicSync").mockImplementation((path) => {
+                order.push(path);
+            });
+            try {
+                fixConflicts(projectDir, {
+                    conflicts: { omoPreemptiveCompaction: true },
+                    compactionPatch: { auto },
+                });
+            } finally {
+                write.mockRestore();
+            }
+
+            expect(order).toEqual(auto ? [projectPath, omoPath] : [omoPath, projectPath]);
         });
 
         it("repairs prune in its own winning layer, separately from auto", () => {
@@ -1120,7 +1195,7 @@ describe("fixConflicts", () => {
         });
 
         it("composes edits when an ancestor directory symlink aliases one file", () => {
-            // The user config dir is a symlink to the project dir, so the two `opencode.json`
+            // The override directory is a symlink to the project dir, so the two `opencode.json`
             // layer paths differ in their ancestors but name one physical file.
             const configPath = join(projectDir, "opencode.json");
             writeFileSync(

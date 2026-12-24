@@ -1,8 +1,8 @@
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { detectConfigFile, parseConfigJsonc, readJsoncFile } from "./jsonc-parser";
 import { log } from "./logger";
-import { getOpenCodeConfigPaths } from "./opencode-config-dir";
+import { getGlobalOpenCodeConfigDir, getOpenCodeConfigPaths } from "./opencode-config-dir";
 import { isRecord } from "./record-type-guard";
 
 /** `readJsoncFile` does not validate parsed JSON, so consumers check runtime types before iterating. */
@@ -278,24 +278,39 @@ function hostFlagEnabled(
 }
 
 /**
- * OpenCode config files in host merge order, lowest precedence first: user-level `opencode.json`, user-level `opencode.jsonc`, the `OPENCODE_CONFIG` file, project root, then `.opencode/`.
- * Later entries override earlier ones key by key. The list contains candidate paths; callers decide whether a missing file matters.
- * `OPENCODE_DISABLE_PROJECT_CONFIG` omits the project-root and `.opencode/` layers.
+ * OpenCode config files in the host's merge order, lowest precedence first: the global directory,
+ * the `OPENCODE_CONFIG` file, the project root, `.opencode/`, then `OPENCODE_CONFIG_DIR`, and in
+ * each directory `opencode.json` ahead of `opencode.jsonc`. Later entries override earlier ones key
+ * by key. The list contains candidate paths; callers decide whether a missing file matters.
+ * `OPENCODE_DISABLE_PROJECT_CONFIG` omits the project root and `.opencode/`.
+ *
+ * Not in the list: `~/.opencode`, the directories between `directory` and the root of its worktree,
+ * and remote, account and managed configuration.
  */
 export function openCodeConfigLayerPaths(directory: string): string[] {
-    const user = getOpenCodeConfigPaths({ binary: "opencode" });
-    const layers = [user.configJson, user.configJsonc];
-    const customConfig = process.env.OPENCODE_CONFIG;
-    if (customConfig) layers.push(customConfig);
-    if (!hostFlagEnabled("OPENCODE_DISABLE_PROJECT_CONFIG")) {
-        layers.push(
-            join(directory, "opencode.json"),
-            join(directory, "opencode.jsonc"),
-            join(directory, ".opencode", "opencode.json"),
-            join(directory, ".opencode", "opencode.jsonc"),
-        );
+    const filesIn = (dir: string) => [join(dir, "opencode.json"), join(dir, "opencode.jsonc")];
+    let globalDir: string | undefined;
+    try {
+        globalDir = getGlobalOpenCodeConfigDir();
+    } catch {
+        // Without `HOME` a UID that has no passwd entry has no home, and so no global directory.
     }
-    return layers;
+    const layers = globalDir === undefined ? [] : filesIn(globalDir);
+    if (process.env.OPENCODE_CONFIG) layers.push(process.env.OPENCODE_CONFIG);
+    const walked: string[] = [];
+    if (!projectConfigDisabled()) {
+        layers.push(...filesIn(directory));
+        walked.push(join(directory, ".opencode"));
+    }
+    if (process.env.OPENCODE_CONFIG_DIR?.trim()) {
+        const { configDir } = getOpenCodeConfigPaths({ binary: "opencode" });
+        // The host walks each directory once and the global one first, also where the variable names it.
+        if (configDir === globalDir) walked.unshift(configDir);
+        else walked.push(configDir);
+    }
+    layers.push(...walked.flatMap(filesIn));
+    // A file that is merged twice counts by its last place.
+    return layers.filter((path, index) => !layers.includes(path, index + 1));
 }
 
 /**
@@ -416,44 +431,38 @@ export function asStringArray(value: unknown): string[] {
         : [];
 }
 
-/**
- * Raw `plugin` entries from the project-level OpenCode config files under `directory`, in
- * `projectOpenCodeConfigPaths` order. Entries keep their original shape so a caller can match
- * tuple options as well as names. `OPENCODE_DISABLE_PROJECT_CONFIG` yields an empty list because
- * the host loads none of these files then.
- */
 /** Mirrors the host: `OPENCODE_DISABLE_PROJECT_CONFIG=true|1` removes every project config layer. */
 export function projectConfigDisabled(): boolean {
     return hostFlagEnabled("OPENCODE_DISABLE_PROJECT_CONFIG");
 }
 
-export function projectPluginEntries(directory: string): unknown[] {
-    if (projectConfigDisabled()) return [];
-    const entries: unknown[] = [];
-    for (const configPath of projectOpenCodeConfigPaths(directory)) {
-        const config = readJsoncFile<unknown>(configPath);
-        if (!isRecord(config) || !Array.isArray(config.plugin)) continue;
-        entries.push(...config.plugin);
-    }
-    return entries;
+/** An entry of a `plugin` list, in the form that its config gives it. */
+export interface DeclaredPlugin {
+    entry: unknown;
+    /** The file that declares it, or `OPENCODE_CONFIG_CONTENT`. */
+    source: string;
+    /** The directory from which the host resolves the entry where it is a relative path. */
+    baseDir: string;
 }
 
 /**
- * Raw `plugin` entries from every layer the host loads: the user config siblings,
- * `OPENCODE_CONFIG`, the project files, and inline `OPENCODE_CONFIG_CONTENT`. A writer passes the
- * file it is about to write as `excludePath` to see what is already registered elsewhere.
+ * The `plugin` entries of each layer that `openCodeConfigLayerPaths` lists and of inline
+ * `OPENCODE_CONFIG_CONTENT`. A writer passes the file it is about to write as `excludePath` to see
+ * what is registered elsewhere.
  */
-export function pluginEntriesOutside(directory: string, excludePath?: string): unknown[] {
+export function pluginEntriesOutside(directory: string, excludePath?: string): DeclaredPlugin[] {
     const excluded = excludePath === undefined ? null : resolve(excludePath);
-    const entries: unknown[] = [];
-    for (const configPath of openCodeConfigLayerPaths(directory)) {
-        if (excluded !== null && resolve(configPath) === excluded) continue;
-        const config = readJsoncFile<unknown>(configPath);
-        if (isRecord(config) && Array.isArray(config.plugin)) entries.push(...config.plugin);
-    }
-    const inline = readInlineConfig();
-    if (inline && Array.isArray(inline.plugin)) entries.push(...inline.plugin);
-    return entries;
+    const declared = (config: unknown, source: string, baseDir: string): DeclaredPlugin[] =>
+        isRecord(config) && Array.isArray(config.plugin)
+            ? config.plugin.map((entry) => ({ entry, source, baseDir }))
+            : [];
+    return [
+        ...openCodeConfigLayerPaths(directory)
+            .map((path) => resolve(path))
+            .filter((path) => path !== excluded)
+            .flatMap((path) => declared(readJsoncFile<unknown>(path), path, dirname(path))),
+        ...declared(readInlineConfig(), "OPENCODE_CONFIG_CONTENT", directory),
+    ];
 }
 
 function collectPluginEntries(directory: string): string[] {
