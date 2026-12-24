@@ -2742,6 +2742,80 @@ fn the_results_of_memory_in_one_answer_are_all_of_the_records_or_all_of_the_copy
 }
 
 #[test]
+fn a_find_behind_the_loss_of_the_store_holds_no_result_of_a_source_that_depends_on_it() {
+    let bind = bind_of("g", r#"["memory", "derived"]"#, r#"["find", "read"]"#);
+    // Two joined Finds state nothing of their answer, and the case puts `behind` behind ahead of the loss.
+    let case = |behind: &str, sources: &str| {
+        let finds = find_of("g", sources, 5, r#""name": "x", "expect": {}"#)
+            + &find_of("g", sources, 5, r#""expect": {"equal_to": "x"}"#);
+        let steps = format!(
+            r#", {bind}, {{"store": {{"behind": {{"source": "{behind}"}}}}}}, {{"store": "unavailable"}}{finds}"#
+        );
+        needs_find(&with_memory(&steps), behind)
+    };
+    // `memory`, and a source that a store step put behind, are of the lost store: a run that takes their results, or a
+    // report that they were read, for want of a stated expectation passes the stub, and so does one whose last result,
+    // of `derived`, decides.
+    let (memory, derived) = (r#"["memory"]"#, r#"["derived"]"#);
+    let searches = Fault::SearchesWhenLost;
+    for (fault, behind, sources) in [
+        (searches, "memory", memory),
+        (searches, "memory", r#"["memory", "derived"]"#),
+        (searches, "derived", memory),
+        (searches, "derived", derived),
+        (
+            Fault::CompleteWhenLost,
+            "memory",
+            r#"["memory", "derived"]"#,
+        ),
+        (Fault::CompleteWhenLost, "derived", derived),
+    ] {
+        let case = case(behind, sources);
+        assert_eq!(alone(&mut over_both(None), &case), CaseResult::Pass);
+        let result = alone(&mut over_both(Some(fault)), &case);
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(5), reason } if reason.contains("unavailable store finds no memory")),
+            "{result:?}"
+        );
+    }
+    // A scan of the lost store that its bound cut short of a match reports `partial` with no result: a run that reads
+    // the results, or `stale`, alone passes the stub.
+    let finds = find_of("g", memory, 5, r#""name": "x", "expect": {}"#)
+        + &find_of("g", memory, 5, r#""expect": {"equal_to": "x"}"#);
+    let steps = format!(
+        r#", {}, {bind}, {{"store": "unavailable"}}{finds}"#,
+        put_as("n", "z")
+    );
+    let cut = with_member(&with_memory(&steps), r#""scan_bound": 1"#);
+    let mut partial = over_both(Some(searches));
+    let result = alone(&mut partial, &cut);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(5), reason } if reason.contains("unavailable store finds no memory")),
+        "{result:?}"
+    );
+    let report = searched("memory", true, Freshness::Current);
+    assert_eq!(answered(&partial), (vec![], &[report][..]));
+    // Another source may hold a store of its own.
+    let case = case("memory", derived);
+    let mut apart = over_both(Some(searches));
+    assert_eq!(alone(&mut apart, &case), CaseResult::Pass);
+    assert_eq!(answered(&apart).0, [pair(&apart, "derived", 0, 0)]);
+    // Where the answer also breaks a join the case states, the join is the reason: the first Find's one result is of
+    // `derived`.
+    let sources = r#"["derived", "memory"]"#;
+    let steps = format!(
+        r#", {bind}, {{"store": "unavailable"}}{}{}"#,
+        find_of("g", sources, 1, r#""name": "x", "expect": {}"#),
+        find_of("g", sources, 5, r#""expect": {"equal_to": "x"}"#)
+    );
+    let result = alone(&mut over_both(Some(searches)), &with_memory(&steps));
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(5), reason } if reason.contains("differs from the answer of")),
+        "{result:?}"
+    );
+}
+
+#[test]
 fn a_find_of_no_term_behind_a_copy_is_current_on_the_stub() {
     let expect = r#""expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}"#;
     let find =

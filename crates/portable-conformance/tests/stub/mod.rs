@@ -54,6 +54,9 @@ pub enum Fault {
     DropsReports,
     FindsRetired,
     ResultsWhenLost,
+    /// A Find that searches as before while the store is unavailable and reports itself `current`, as a source of a store
+    /// of its own does.
+    SearchesWhenLost,
     CompleteWhenLost,
     CurrentWhenBehind,
     ServesMalformedFind,
@@ -891,6 +894,7 @@ impl Stub {
         let behind = self.behind.as_deref();
         let stale = match self.fault {
             Some(Fault::CurrentWhenBehind) => false,
+            Some(Fault::SearchesWhenLost) if self.unavailable => false,
             Some(Fault::LagElsewhere) => behind.is_some_and(|lags| lags != source),
             _ => behind == Some(source),
         };
@@ -899,10 +903,11 @@ impl Stub {
         } else {
             Freshness::Current
         };
-        if self.unavailable && self.is(Fault::CompleteWhenLost) {
+        let lost = self.unavailable && !self.is(Fault::SearchesWhenLost);
+        if lost && self.is(Fault::CompleteWhenLost) {
             return Coverage::Complete { freshness };
         }
-        if self.unavailable && !self.is(Fault::ResultsWhenLost) {
+        if lost && !self.is(Fault::ResultsWhenLost) {
             return Coverage::Unavailable;
         }
         let leaky = self.is(Fault::Leaky) || self.is(Fault::LeakyAhead);
@@ -954,7 +959,7 @@ impl Stub {
                 ranked.push((matched, number, result));
             }
         }
-        if self.unavailable {
+        if lost {
             Coverage::Unavailable
         } else if bound < visible.len() && !self.vouches(&visible, bound, terms, limit) {
             let gap = if self.is(Fault::UnknownGap) {
