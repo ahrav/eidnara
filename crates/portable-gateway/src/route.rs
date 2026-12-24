@@ -29,8 +29,14 @@ pub const HARNESS: &str = "cli";
 /// The surface every page of a scan reads: the one the plugins' explicit search reads.
 const SURFACE: &str = "explicit_search";
 
-/// The host's error codes that the wire defines as answered before any dispatch.
-const NOT_DISPATCHED: [&str; 2] = ["host.server_busy", "host.unknown_channel"];
+/// The host's error codes of a request that took no effect: two that the wire defines as answered before any
+/// dispatch, and the daemon's refusal of a `kernel.commit` it does not take, such as one over its cap of 1 MiB, which
+/// it answers ahead of the write.
+const NOT_DISPATCHED: [&str; 3] = [
+    "host.server_busy",
+    "host.unknown_channel",
+    "host.invalid_params",
+];
 
 /// The route could not be opened. Each failed attempt is judged alone: a connect by the internal client's failure
 /// code, and a route's open by its failure alone.
@@ -545,7 +551,7 @@ mod tests {
             (SendOutcome::NotSent, "deadline_expired", true),
             (SendOutcome::Terminal, "host.server_busy", true),
             (SendOutcome::Terminal, "host.unknown_channel", true),
-            (SendOutcome::Terminal, "host.invalid_params", false),
+            (SendOutcome::Terminal, "host.invalid_params", true),
             (SendOutcome::Terminal, "handler_failed", false),
             (SendOutcome::OutcomeUnknown, "connection_lost", false),
         ];
