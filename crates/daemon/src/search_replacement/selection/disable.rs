@@ -40,6 +40,12 @@ impl std::fmt::Debug for MaintenanceHandle {
 }
 
 impl MaintenanceHandle {
+    /// [`EmbeddingSupervisor::before_pass_for_test`] of the supervisor this handle names.
+    #[cfg(feature = "test-support")]
+    pub fn before_pass_for_test(&self, hook: impl Fn() + Send + Sync + 'static) {
+        self.supervisor.before_pass_for_test(hook);
+    }
+
     /// Stops the supervisor and waits up to `grace` for its slice and native work to exit.
     ///
     /// # Errors

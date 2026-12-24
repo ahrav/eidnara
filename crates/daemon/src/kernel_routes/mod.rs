@@ -20,14 +20,14 @@ pub(crate) mod state;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Instant;
 
 use host_runtime::RouteHandle;
 use kernel::{KernelError, KernelStore};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use tokio_util::sync::CancellationToken;
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::dispatch::PreparedOutcome;
 use crate::{HandlerCore, StoreOpenPolicy, jittered_store_open_delay};
@@ -524,13 +524,28 @@ pub(crate) fn parse_request_body<T: DeserializeOwned>(
         .map_err(|error| crate::invalid_params_error(format!("invalid {operation}: {error}")))
 }
 
+/// Blocking store jobs that a stop can give up its wait for: those of [`blocking`], the kernel facts sample, the
+/// MemoryReviewer's side renewal and the embedding supervisor's slice. Such a job outlives the wait for it, and it
+/// holds the store until it returns. All handlers of one process share the tracker.
+pub(crate) static STORE_JOBS: LazyLock<TaskTracker> = LazyLock::new(TaskTracker::new);
+
+/// The daemon holds its lifetime lock until all jobs tracked by `STORE_JOBS` finish.
+/// Callers first stop every task that can start a job because the tracker accepts new jobs after `TaskTracker::close`.
+pub async fn store_jobs_ended() {
+    STORE_JOBS.close();
+    STORE_JOBS.wait().await;
+}
+
 /// Runs kernel work off the async workers; a panic inside the store closure is
 /// reported as an unavailable store rather than taking the handler down.
+/// An abandoned result releases its token after its value.
 pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, KernelOutcome> {
-    tokio::task::spawn_blocking(work)
+    let token = STORE_JOBS.token();
+    tokio::task::spawn_blocking(move || (work(), token))
         .await
+        .map(|(value, _)| value)
         .map_err(|_| KernelOutcome::unavailable(UnavailableReason::StoreUnavailable))
 }
 
@@ -642,6 +657,38 @@ mod tests {
     /// The runtime therefore cannot reach this deadline before the opener is parked.
     async fn wait_for_first_backoff() {
         tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+
+    #[tokio::test]
+    async fn an_abandoned_result_counts_as_a_store_job_until_it_has_dropped() {
+        struct Reservation(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>);
+        impl Drop for Reservation {
+            fn drop(&mut self) {
+                let _ = self.0.send(());
+                let _ = self.1.recv();
+            }
+        }
+        let (abandon, abandoned) = std::sync::mpsc::channel::<()>();
+        let (dropping, drops) = std::sync::mpsc::channel();
+        let (release, held) = std::sync::mpsc::channel();
+        let request = blocking(move || {
+            let _ = abandoned.recv();
+            Reservation(dropping, held)
+        });
+        let waited = tokio::time::timeout(Duration::ZERO, request).await;
+        assert!(waited.is_err(), "the request drops its wait");
+        abandon.send(()).unwrap();
+        drops.recv_timeout(Duration::from_secs(20)).unwrap();
+        assert!(
+            tokio::time::timeout(Duration::from_millis(200), store_jobs_ended())
+                .await
+                .is_err(),
+            "the store jobs ended while the abandoned result still dropped"
+        );
+        release.send(()).unwrap();
+        tokio::time::timeout(Duration::from_secs(20), store_jobs_ended())
+            .await
+            .expect("the store jobs end once the result has dropped");
     }
 
     #[tokio::test(start_paused = true)]

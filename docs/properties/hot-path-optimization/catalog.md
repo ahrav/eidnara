@@ -413,7 +413,8 @@ and runs route-gone once the tokens drop. A real held-worker test checks that
 forced shutdown with held work retains the handler and instance lock until
 release. The panic and stderr tests cover
 redaction, internal-error settlement, and charge release on unwind. Work the
-daemon submits through `kernel_routes::blocking` runs through none of this.
+daemon submits through `kernel_routes::blocking` runs through none of this; the
+daemon's own shutdown waits for it on the process tracker `STORE_JOBS`.
 The [real-transform host tests](evidence/route-cleanup-waits-for-request-owned-physical-work.md#implementation-evidence-2026-09-13)
 add post-commit request-cancel, route-close, and panic coverage. They check
 retained bindings, unit permits, exact ingress-pool return, scratch reacquisition,
@@ -462,7 +463,7 @@ Open questions:
 
 - What owns and joins any proposed off-worker transform work? The host does:
   `RequestCtx::run_blocking` enters the work in request, route, and host
-  ledgers, and the daemon keeps no drain of its own. (answered)
+  ledgers, and the daemon keeps no per-route drain of its own. (answered)
 - May work exceed the close budget or commit before cancellation settles? The
   owner explicitly approves both on 2026-09-13. Route close defers route-gone
   until unquiesced work stops; fatal shutdown remains the outcome on forced
@@ -470,13 +471,15 @@ Open questions:
   paged and slow-disk durations are unmeasured. Later Emergency95 units may skip
   on cancellation, with derived state recomputed or superseded. (answered)
 - `kernel_routes::blocking`
-  ([mod.rs:502-510](../../../crates/daemon/src/kernel_routes/mod.rs#L502-L510))
-  is a bare `spawn_blocking` whose result an aborted handler drops unread, so
+  ([mod.rs:523-534](../../../crates/daemon/src/kernel_routes/mod.rs#L523-L534))
+  spawns on the process tracker `STORE_JOBS`, which the daemon's shutdown waits
+  for. Request cancel and route close do not join it: an aborted handler drops
+  its result unread, so
   route-gone can run while a worker of one of its call sites that a request
   handler awaits is still live, and its panics reach the default hook.
   `kernel.read` and `kernel.chain` no longer call it. Does it move onto
-  `RequestCtx::run_blocking` for the other call sites, or is the unjoined path
-  accepted for them? (needs human input)
+  `RequestCtx::run_blocking` for the other call sites, or is a path that request
+  cancel and route close leave unjoined accepted for them? (needs human input)
 
 ### request-work-accounting-covers-retained-resources
 
