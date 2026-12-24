@@ -34741,26 +34741,66 @@ mod tests {
         assert_eq!(error_frame(back), refused, "once the root is back");
     }
 
+    /// A `strace` attached to this process. Its drop ends strace with the signal strace detaches and writes its record out on, also behind a failed assertion, and kills it where it has not ended in 5 s.
+    #[cfg(target_os = "linux")]
+    struct Tracer(std::process::Child);
+
+    #[cfg(target_os = "linux")]
+    impl Tracer {
+        /// Starts strace on this process's link reads with `args` behind its own, and returns once it holds every thread.
+        fn attach(args: impl IntoIterator<Item = impl AsRef<std::ffi::OsStr>>) -> Self {
+            use std::io::BufRead as _;
+            use std::process::{Command, Stdio};
+            let mut strace = Command::new("strace");
+            strace.args(["-f", "-e", "trace=readlink,readlinkat", "-p"]);
+            strace.arg(std::process::id().to_string()).args(args);
+            let mut strace = Tracer(
+                (strace.stdin(Stdio::null()).stderr(Stdio::piped()))
+                    .spawn()
+                    .expect("this test needs strace on the PATH"),
+            );
+            let said = std::io::BufReader::new(strace.0.stderr.take().unwrap());
+            let (lines, heard) = std::sync::mpsc::channel();
+            // The thread reads to the stream's end, so that strace never waits on a reader of its notes.
+            std::thread::spawn(move || {
+                for line in said.lines().map_while(Result::ok) {
+                    let _ = lines.send(line);
+                }
+            });
+            // strace says so once it holds every thread, and ends where it may not attach.
+            let mut notes: Vec<String> = Vec::new();
+            while !notes.last().is_some_and(|line| line.contains("attached")) {
+                match heard.recv_timeout(Duration::from_secs(10)) {
+                    Ok(line) => notes.push(line),
+                    Err(_) => panic!(
+                        "strace did not attach; it needs leave to trace a process that is no child of it \
+                         (kernel.yama.ptrace_scope 0): {notes:?}"
+                    ),
+                }
+            }
+            strace
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    impl Drop for Tracer {
+        fn drop(&mut self) {
+            let id = self.0.id().to_string();
+            let _ = std::process::Command::new("kill").arg(id).status();
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while Instant::now() < deadline && matches!(self.0.try_wait(), Ok(None)) {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
     /// Behind its open, a route's capture and classifier bodies, its pass, its memory tool calls and its close read no link of the route's root on the thread that serves them: a read that does not return there stops every workspace. `strace` records each link read of the opened spelling and of the resolved root with its thread; a lookup that the test makes itself, and the bind's reads of both, on the same thread, show that the record sees one. A memory tool call is sent ahead of any pass of the process, behind a pass, and by a new route of the session once the close of its first has left its proof to the store: the store resolves the root on the blocking pool, where the record shows its read. A second route through the link stays open over the first close, which asks under the bindings' mutex whether another route holds the project, and closes last. A read on another thread is the store's, on the blocking pool, and is left. The record holds link reads alone, so a pass leaves another call on the root, a stat among them, unjudged.
     #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
     #[ignore = "needs strace and leave to attach to this process, which the CI does not set up: cargo test --locked -p daemon --all-features --lib -- --ignored behind_its_open_a_route_reads_no_link_of_its_root_on_the_serving_thread"]
     #[tokio::test(flavor = "current_thread")]
     async fn behind_its_open_a_route_reads_no_link_of_its_root_on_the_serving_thread() {
-        use std::io::BufRead as _;
-        use std::process::{Child, Command, Stdio};
-        /// Ends strace with the signal it detaches and writes its record out on, also behind a failed assertion, and kills it where it has not ended in 5 s.
-        struct Tracer(Child);
-        impl Drop for Tracer {
-            fn drop(&mut self) {
-                let _ = Command::new("kill").arg(self.0.id().to_string()).status();
-                let deadline = Instant::now() + Duration::from_secs(5);
-                while Instant::now() < deadline && matches!(self.0.try_wait(), Ok(None)) {
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                let _ = self.0.kill();
-                let _ = self.0.wait();
-            }
-        }
         const CLASSIFIER: &str = "typesafe/classifier";
         let (handler, _store, dir, project) = handler_with_store_and_resolver(
             Arc::new(ProducerState::default()),
@@ -34775,37 +34815,11 @@ mod tests {
         let thread = std::fs::read_link("/proc/thread-self").unwrap();
         let thread = thread.file_name().unwrap().to_str().unwrap().to_owned();
 
-        let mut strace = Command::new("strace");
-        strace.args(["-f", "-e", "trace=readlink,readlinkat", "-p"]);
-        strace.arg(std::process::id().to_string());
-        strace.arg("-o").arg(&record);
+        let mut follow = vec![Path::new("-o"), &record];
         for path in [&link, &resolved, &mark] {
-            strace.arg("-P").arg(path);
+            follow.extend([Path::new("-P"), path]);
         }
-        let mut strace = Tracer(
-            (strace.stdin(Stdio::null()).stderr(Stdio::piped()))
-                .spawn()
-                .expect("this test needs strace on the PATH"),
-        );
-        let said = std::io::BufReader::new(strace.0.stderr.take().unwrap());
-        let (lines, heard) = std::sync::mpsc::channel();
-        // The thread reads to the stream's end, so that strace never waits on a reader of its notes.
-        std::thread::spawn(move || {
-            for line in said.lines().map_while(Result::ok) {
-                let _ = lines.send(line);
-            }
-        });
-        // strace says so once it holds every thread, and ends where it may not attach.
-        let mut notes: Vec<String> = Vec::new();
-        while !notes.last().is_some_and(|line| line.contains("attached")) {
-            match heard.recv_timeout(Duration::from_secs(10)) {
-                Ok(line) => notes.push(line),
-                Err(_) => panic!(
-                    "strace did not attach; it needs leave to trace a process that is no child of it \
-                     (kernel.yama.ptrace_scope 0): {notes:?}"
-                ),
-            }
-        }
+        let strace = Tracer::attach(follow);
         // A read of the mark, on this thread, ends a part of the record.
         let part_ends = || drop(std::fs::read_link(&mark));
 
