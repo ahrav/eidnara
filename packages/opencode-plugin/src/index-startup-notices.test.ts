@@ -45,7 +45,6 @@ function titledSessionClient() {
     const list = mock(async () => [{ id: SESSION_ID, title: SESSION_TITLE }]);
     const client = {
         config: {
-            get: async () => ({ data: { compaction: { auto: false, prune: false } } }),
             providers: async () => ({ data: { providers: [] } }),
         },
         session: {

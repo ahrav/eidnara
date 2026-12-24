@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -10,6 +10,7 @@ import {
     type MetafileInput,
     OPERATION_LITERAL,
 } from "./testing/module-graph";
+import { HOST_CONFIG_ENV, isolateEnv } from "./testing/plugin-server";
 
 const SRC = resolve(import.meta.dir);
 const PACKAGE_ROOT = resolve(SRC, "..");
@@ -93,7 +94,8 @@ function buildEntry(outdir: string): BuiltEntry {
 function fakeClient() {
     return {
         config: {
-            get: async () => ({ data: { compaction: { auto: false, prune: false } } }),
+            // OpenCode answers no request while its plugins start.
+            get: mock(() => new Promise<never>(() => {})),
             providers: async () => ({
                 data: {
                     providers: [
@@ -112,18 +114,24 @@ function fakeClient() {
     };
 }
 
+function turnOpenCodesCompactionOff(directory: string): void {
+    const text = JSON.stringify({ compaction: { auto: false, prune: false } });
+    writeFileSync(join(directory, "opencode.json"), text);
+}
+
 describe("plugin entry bundle", () => {
     let outdir: string;
     let projectDirectory: string;
     let configHome: string;
     let dataHome: string;
     let built: BuiltEntry;
-    const savedEnv: Record<string, string | undefined> = {};
+    let restoreEnv: () => void;
 
     beforeAll(() => {
         // The bundle lives under the package root so its externals resolve through `node_modules`.
         outdir = mkdtempSync(join(PACKAGE_ROOT, ".entry-smoke-dist-"));
         projectDirectory = mkdtempSync(join(tmpdir(), "eidnara-entry-project-"));
+        turnOpenCodesCompactionOff(projectDirectory);
         configHome = mkdtempSync(join(tmpdir(), "eidnara-entry-config-"));
         mkdirSync(join(configHome, "eidnara"));
         writeFileSync(
@@ -131,20 +139,14 @@ describe("plugin entry bundle", () => {
             JSON.stringify({ history_summarizer: { model: "anthropic/claude-haiku-4-5" } }),
         );
         dataHome = mkdtempSync(join(tmpdir(), "eidnara-entry-data-"));
-        for (const key of ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "EIDNARA_MODEL_EXECUTION_CHILD"]) {
-            savedEnv[key] = process.env[key];
-        }
+        restoreEnv = isolateEnv(HOST_CONFIG_ENV);
         process.env.XDG_CONFIG_HOME = configHome;
         process.env.XDG_DATA_HOME = dataHome;
-        delete process.env.EIDNARA_MODEL_EXECUTION_CHILD;
         built = buildEntry(outdir);
     }, 60_000);
 
     afterAll(() => {
-        for (const [key, value] of Object.entries(savedEnv)) {
-            if (value === undefined) delete process.env[key];
-            else process.env[key] = value;
-        }
+        restoreEnv();
         for (const dir of [outdir, projectDirectory, configHome, dataHome]) {
             rmSync(dir, { recursive: true, force: true });
         }
@@ -179,11 +181,10 @@ describe("plugin entry bundle", () => {
         };
         expect(module.default.id).toBe("eidnara-opencode");
 
-        const hooks = await module.default.server({
-            directory: projectDirectory,
-            client: fakeClient(),
-        });
+        const client = fakeClient();
+        const hooks = await module.default.server({ directory: projectDirectory, client });
         try {
+            expect(client.config.get).not.toHaveBeenCalled();
             expect(Object.keys(hooks).sort()).toEqual(EXPECTED_HOOKS);
             expect("tool.definition" in hooks).toBe(false);
             expect(Object.keys(hooks.tool as Record<string, unknown>).sort()).toEqual(
@@ -210,8 +211,9 @@ describe("plugin entry bundle", () => {
         const folding = readFileSync(userTier, "utf8");
         const nativeProject = mkdtempSync(join(tmpdir(), "eidnara-entry-native-"));
         writeFileSync(userTier, "{}");
+        // Eidnara has no summarizer model here, so neither side folds.
+        turnOpenCodesCompactionOff(nativeProject);
         try {
-            // `fakeClient` resolves `compaction.auto = false`, so neither side folds.
             const hooks = await module.default.server({
                 directory: nativeProject,
                 client: fakeClient(),
