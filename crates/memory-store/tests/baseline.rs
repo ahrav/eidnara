@@ -268,6 +268,27 @@ fn the_published_baseline_digest_is_the_one_every_open_checks() {
     assert_eq!(memory_store::baseline_digest(), stored);
 }
 
+/// The digest that the Memory Stores of earlier builds hold: the `format_marker` row of the `store.db` that each of
+/// six builds of the default branch laid down, from `1dec4b678` (24 November 2026, the merge of #1242) to
+/// `f0b847577` (24 December 2026), read with `sqlite3` and not through this crate. Every byte of `baseline.sql` is of
+/// the identity, so a build whose text differs, by a comment alone among them, refuses each of those stores
+/// (`a_file_with_a_different_baseline_is_refused_as_a_baseline_mismatch`). A change of the baseline changes this
+/// literal, and the text it replaces is frozen as `fixtures/prior_baseline.sql` is.
+const DIGEST_IN_THE_STORES_OF_EARLIER_BUILDS: &str =
+    "9cb222e4c7be5d34bb2ea6a59a89a9b67d42aa6290843c837dffe0c3d8a4522d";
+
+/// Fails a build whose `baseline.sql` differs from the one the stores of earlier builds were laid down under and
+/// that names no new digest: one that differs by a comment alone passes every other test here, which lay their stores
+/// down under its own text, and refuses the store of every user.
+#[test]
+fn this_build_opens_the_stores_that_earlier_builds_laid_down() {
+    assert_eq!(
+        memory_store::baseline_digest(),
+        DIGEST_IN_THE_STORES_OF_EARLIER_BUILDS,
+        "the storage crate's baseline.sql or this crate's changed: every existing store.db is refused by this build"
+    );
+}
+
 /// `notes` triggers require scalar functions that only `MemoryStore::open` registers,
 /// so a raw connection cannot mutate `notes`.
 #[test]
