@@ -315,6 +315,11 @@ again with an empty store.
 On public evaluation data the extraction costs about 0.05 USD per user turn with a large model, and the sorting
 about 0.002 USD per session. Both run after the agent's reply.
 
+In OpenCode each extraction runs in a session of its own, without your standing instructions and your MCP servers; a
+server that another plugin adds can still start. OpenCode before 1.19.1 can publish a session by itself
+(`"share": "auto"`). Eidnara turns that off for these sessions, and extracts nothing where another plugin turns it on
+again.
+
 ## What the measurements say
 
 Measured on public coding-agent histories, replayed through the real Pi agent loop:

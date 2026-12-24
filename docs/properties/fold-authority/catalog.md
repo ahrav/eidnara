@@ -298,7 +298,7 @@ compaction-off process issuing a fold command.
 Confidence: high -
 [evidence](evidence/fa-e02-raw-mode-controls-host-surfaces.md). Read at HEAD
 and at `265df096`. Corrections: `agent-disable.ts:19-23` is now `:21-29`,
-`tool-registry.ts:34-48` is `:38-48`, line 223 of `hook.ts` is `hook.ts:233`, and
+`tool-registry.ts:34-48` is `:38-48`, line 223 of `hook.ts` is now `hook.ts:241`, and
 `compaction-accessor-guard.test.ts:66` is `:67`. Pi decides its mode in two
 places, verified at `07ea883b5`: the boot latch `compactionOff`
 (`packages/pi-plugin/src/index.ts:391-393`; at `0ff62b29a` `:358-365`) gates
@@ -909,7 +909,7 @@ Open questions: None.
 
 Type: safety
 Reachability: default-production - every plugin boot with `enabled` runs
-`detectConflicts` (`packages/opencode-plugin/src/index.ts:186`).
+`detectConflicts` (`packages/opencode-plugin/src/index.ts:215`).
 Status: invalidated
 Invalidated: PR #899 (#853) replaces "any detected conflict disables server
 participation and stops TUI initialization" with the disposition of FA-N07
@@ -1420,7 +1420,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - every plugin boot with `enabled` runs
-`detectConflicts` (`packages/opencode-plugin/src/index.ts:179-197`), and with
+`detectConflicts` (`packages/opencode-plugin/src/index.ts:208-228`), and with
 the default empty chain an OpenCode `compaction.auto = false` left by an
 earlier setup is the `warn` state.
 Status: active
@@ -2507,7 +2507,7 @@ Type: safety
 Reachability: default-production - every pass from both plugins: Pi
 registers its handler in every mode (`packages/pi-plugin/src/index.ts:574-575`)
 and OpenCode resolves `compactionOff` once for its hook
-(`packages/opencode-plugin/src/hooks/context/hook.ts:234`).
+(`packages/opencode-plugin/src/hooks/context/hook.ts:241`).
 Status: active
 Exercised: yes - #1069's "carries the same pass fields for sessions the
 daemon binds differently" compares a folding project, a withdrawn project in
