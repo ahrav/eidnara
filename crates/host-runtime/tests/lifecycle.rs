@@ -1638,6 +1638,85 @@ async fn an_abandoned_failed_start_keeps_the_lock_behind_a_shutdown_callback_tha
     }
 }
 
+/// The startup's cleanup joins an initialization that missed its deadline ahead of the shutdown callback.
+/// The instance lock stands while that initialization is still in a poll, though the callback returns at once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_missed_start_keeps_the_lock_until_its_initialization_has_ended() {
+    let data_root = tempfile::tempdir().expect("temp root");
+    let state = || {
+        host_runtime::probe_lifecycle(
+            Some(data_root.path()),
+            &host_runtime::ProbeFreshness::default(),
+        )
+        .expect("probe")
+        .state
+    };
+    let handler = TestHandler::new();
+    let (entered, running) = std::sync::mpsc::channel();
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    handler.hold_init(move || {
+        let _ = entered.send(());
+        let _ = held.recv();
+    });
+    // The deadline is also the time the initialization has to enter its poll ahead of the cleanup's abort.
+    let init_deadline = Duration::from_millis(250);
+    let config = host_runtime::HostConfig {
+        data_dir: Some(data_root.path().to_path_buf()),
+        timing: host_runtime::HostTiming {
+            lifecycle_callback_deadline: init_deadline,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let run = host_runtime::run(
+        handler.clone(),
+        config,
+        host_runtime::CancellationToken::new(),
+    );
+    let result = tokio::time::timeout(BUDGET, run)
+        .await
+        .expect("run returns at the initialization's deadline");
+    assert!(
+        matches!(result, Err(HostError::InitFailed(ref message))
+            if message.contains("initialize deadline expired")),
+        "the held initialization must miss its deadline, got {result:?}"
+    );
+    running
+        .recv_timeout(BUDGET)
+        .expect("the initialization is in its poll");
+
+    // The watch outlasts the deadline and its double, the host's two bounds on a lifecycle callback, so a join that
+    // gives up at either one fails here.
+    let watched = tokio::time::Instant::now();
+    while watched.elapsed() < init_deadline * 3 {
+        assert_eq!(
+            state(),
+            host_runtime::LifecycleState::Stopping,
+            "the lock must stand while the initialization still runs"
+        );
+        assert!(
+            !handler.events().contains(&Event::Shutdown),
+            "the shutdown callback must not run beside the initialization"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    // Behind the initialization's end the callback returns at once, and the cleanup frees the lock.
+    release.send(()).expect("the initialization still runs");
+    let deadline = tokio::time::Instant::now() + BUDGET;
+    while state() != host_runtime::LifecycleState::Stopped {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the lock must release once the initialization and the callback have ended"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(
+        handler.events().contains(&Event::Shutdown),
+        "the shutdown callback runs behind the initialization's end"
+    );
+}
+
 /// A setup failure after successful initialization invokes the handler shutdown callback.
 /// After publication succeeds, later setup failures invoke the handler shutdown callback.
 /// An initialized handler can hold stores or background work that only its shutdown callback stops.

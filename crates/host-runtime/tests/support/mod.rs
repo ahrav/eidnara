@@ -125,6 +125,7 @@ struct Inner {
     init_result: Mutex<Result<(), String>>,
     block_init: Mutex<bool>,
     init_gate: tokio::sync::Semaphore,
+    init_hold: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     hang_route_gone: Mutex<bool>,
     block_route_gone: Mutex<bool>,
     route_gone_gate: tokio::sync::Semaphore,
@@ -190,6 +191,7 @@ impl TestHandler {
                 init_result: Mutex::new(Ok(())),
                 block_init: Mutex::new(false),
                 init_gate: tokio::sync::Semaphore::new(0),
+                init_hold: Mutex::new(None),
                 hang_route_gone: Mutex::new(false),
                 block_route_gone: Mutex::new(false),
                 route_gone_gate: tokio::sync::Semaphore::new(0),
@@ -340,6 +342,11 @@ impl TestHandler {
         self.inner.init_gate.add_permits(1);
     }
 
+    /// `initialize` runs `hold` synchronously on the thread polling the initialization future.
+    pub fn hold_init(&self, hold: impl FnOnce() + Send + 'static) {
+        *self.inner.init_hold.lock().expect("init hold lock") = Some(Box::new(hold));
+    }
+
     pub fn hang_route_gone(&self) {
         *self.inner.hang_route_gone.lock().expect("hang lock") = true;
     }
@@ -430,6 +437,10 @@ impl HostHandler for TestHandler {
     }
 
     async fn initialize(&self, _init: host_runtime::HostInit) -> Result<(), InitError> {
+        let hold = self.inner.init_hold.lock().expect("init hold lock").take();
+        if let Some(hold) = hold {
+            hold();
+        }
         if *self.inner.block_init.lock().expect("init block lock") {
             let _permit = self
                 .inner
