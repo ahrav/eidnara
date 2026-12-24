@@ -556,6 +556,38 @@ fn a_binding_of_an_unoffered_version_is_read_from_its_version_ahead_of_the_rest(
     drop(peer.join().unwrap());
 }
 
+/// A whole number of any count of digits is a version, and the client takes no binding of one its Bind did not
+/// offer: the document's client rule holds a bound answer to the offered versions, and no sentence of it bounds an
+/// answer's `version` by a width. The three versions are written by hand: 2^64 - 1, 2^64 and a number of thirty
+/// digits. A check that reads the version into 64 bits names the first unoffered and leaves the other two to the
+/// decoding of the whole line, which discards them, so that Bind waits out its wait and answers that the gateway
+/// gave no answer.
+#[test]
+fn a_binding_of_an_unoffered_version_of_any_count_of_digits_is_not_taken() {
+    for version in [
+        "18446744073709551615",
+        "18446744073709551616",
+        "100000000000000000000000000000",
+    ] {
+        let (mut client, counted, peer) = answering_peer(format!(
+            r#"{{"request_id":"ID","version":{version},"session":"s-9"}}"#
+        ));
+        assert_eq!(
+            client.bind(bind_request(), Duration::from_secs(2)),
+            BindReply::UnofferedVersion,
+            "a binding of version {version}"
+        );
+        assert_eq!(
+            counted.recv_timeout(Duration::from_secs(5)),
+            Ok(0),
+            "the peer's input ended with no request behind the Bind"
+        );
+        assert!(client.take_end());
+        drop(client);
+        drop(peer.join().unwrap());
+    }
+}
+
 #[test]
 fn a_binding_of_any_offered_version_is_taken() {
     // The first offered version and the last, so a check against one entry of the offer fails one of the two.
