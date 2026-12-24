@@ -373,7 +373,7 @@ and tokens per caller, and memory.
   `oc-on`. The three Pi arms launch the closure's pinned `dist/bundle/cli.js` of that Pi 1.10.0 install,
   the release the pi-plugin package pins, with Node's compile cache and jiti's transpile cache off as the
   daemon's Pi child runs. The `on` arms strip the temperature from every Eidnara model call
-  at the gateway, since Opus 5.5 on Bedrock refuses the parameter; `pi-onraw`
+  at the gateway, since Opus 5.6 on Bedrock refuses the parameter; `pi-onraw`
   forwards those calls with the temperature the plugin set. On every arm the
   gateway removes the harness's `thinking` request field from each forwarded
   call. Eidnara arms run the release `direct_host_fixture` with the pinned

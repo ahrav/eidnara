@@ -39,7 +39,7 @@ import {
 const REPO_ROOT = resolve(import.meta.dir, "../../../..");
 const PI_PLUGIN_ROOT = join(REPO_ROOT, "packages/pi-plugin");
 
-export const MODEL = "global.anthropic.claude-opus-5-5";
+export const MODEL = "global.anthropic.claude-opus-5-6";
 export const MODEL_REF = `amazon-bedrock/${MODEL}`;
 export const CONTEXT_LIMIT = 200_000;
 
@@ -372,7 +372,7 @@ export class PiArm extends Arm {
                     models: [
                         {
                             id: MODEL,
-                            name: "Claude Opus 5.5 (eval)",
+                            name: "Claude Opus 5.6 (eval)",
                             api: "bedrock-converse-stream",
                             reasoning: false,
                             input: ["text"],
