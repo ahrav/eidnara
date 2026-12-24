@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
+use std::task::Poll;
 use std::time::{Duration, Instant};
 
 use daemon::dispatch::PreparedOutcome;
@@ -277,6 +278,42 @@ fn in_a_process(test: &str, config_home: &Path, until: &str, times: usize) -> St
     log
 }
 
+/// How often a future was woken.
+struct Wakes {
+    count: AtomicUsize,
+    /// The task that polls the future, which each wake-up wakes as before.
+    task: Mutex<Option<std::task::Waker>>,
+}
+
+impl std::task::Wake for Wakes {
+    fn wake(self: Arc<Self>) {
+        self.count.fetch_add(1, Ordering::SeqCst);
+        if let Some(task) = &*self.task.lock().unwrap() {
+            task.wake_by_ref();
+        }
+    }
+}
+
+/// `future`, and the count of its wake-ups.
+fn counted<T>(future: impl Future<Output = T>) -> (impl Future<Output = T>, Arc<Wakes>) {
+    let wakes = Arc::new(Wakes {
+        count: AtomicUsize::new(0),
+        task: Mutex::new(None),
+    });
+    let (own, polling) = (
+        std::task::Waker::from(Arc::clone(&wakes)),
+        Arc::clone(&wakes),
+    );
+    let mut future = Box::pin(future);
+    let polled = std::future::poll_fn(move |context| {
+        *polling.task.lock().unwrap() = Some(context.waker().clone());
+        future
+            .as_mut()
+            .poll(&mut std::task::Context::from_waker(&own))
+    });
+    (polled, wakes)
+}
+
 /// The second open finds the first one's load at its project tier, behind its read of the user's. It waits for it, and binds with the user's tier as it stood when it came.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_open_beside_a_running_load_binds_with_what_stood_when_it_came() {
@@ -297,11 +334,21 @@ async fn an_open_beside_a_running_load_binds_with_what_stood_when_it_came() {
     let (first, (second, third)) = tokio::join!(biased; bind(21), async {
         gate.reached().await;
         turn_memory_off(&config_home.join("eidnara"));
-        let (second, third, ()) = tokio::join!(biased; bind(22), bind(23), async {
+        let ((second, second_woken), (third, third_woken)) = (counted(bind(22)), counted(bind(23)));
+        let (second, third, ()) = tokio::join!(biased; second, third, async {
             assert!(gate.read.try_recv().is_err(), "one load runs for the root");
-            // The load behind the first one is held until both later opens wait for it.
+            let woken = || [&second_woken, &third_woken].map(|wakes| wakes.count.load(Ordering::SeqCst));
+            let waiting = woken();
+            // The load behind the first one is held until both later opens wait for it. The first load's answer wakes them one after the other, and the one woken first starts that load, so it can reach its read ahead of the other's wake-up.
             gate.let_pass(1);
             gate.reached().await;
+            std::future::poll_fn(|_| {
+                let both = woken().iter().zip(waiting).all(|(now, then)| *now > then);
+                if both { Poll::Ready(()) } else { Poll::Pending }
+            })
+            .await;
+            // Each of them is polled ahead of this, behind its wake-up.
+            tokio::task::yield_now().await;
             assert!(gate.read.try_recv().is_err(), "the later two share a load");
             gate.release();
         });
