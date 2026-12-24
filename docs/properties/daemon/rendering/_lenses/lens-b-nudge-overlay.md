@@ -24,15 +24,15 @@ differences are where the properties live.
 ### 1. The tag prefix (`§N§`)
 
 Owned by the sibling lens. Named here only because it shares the
-`TagOverlayState` container (`transform.rs:1724-1729`) and the single application
+`TagOverlayState` container (`transform.rs:1710-1715`) and the single application
 site, so its ordering interacts with the other four.
 
 ### 2. The temporal marker (`<!-- +5m -->`)
 
 - **What it is.** An HTML comment prepended to the first text block of an
   authored user message, encoding the gap since the previous provider response
-  (`transform.rs:8205`). Only minted when the gap clears
-  `TEMPORAL_AWARENESS_THRESHOLD_MS` (5 minutes, `:112`); otherwise a row with an
+  (`transform.rs:8179`). Only minted when the gap clears
+  `TEMPORAL_AWARENESS_THRESHOLD_MS` (5 minutes, `:110`); otherwise a row with an
   empty `marker_text` is still written to record the decision
   (`:8707-8717`).
 - **Created by.** `compute_active_overlay_decisions` (`:8574`), inside the loop
@@ -46,7 +46,7 @@ site, so its ordering interacts with the other four.
   is "to avoid first-applying overlays to closed turns"
   (`memory-store/src/lib.rs:6506-6507`).
 - **Consumed.** On every render, for as long as the block is in the projection
-  (`transform.rs:8245-8247`). Never marked consumed.
+  (`transform.rs:8219-8221`). Never marked consumed.
 - **Retired by.** Nothing except a lineage descent, which deletes and then
   re-copies the rows to the descended key (`memory-store/src/lib.rs:8642-8654`,
   `:8736-8739`). There is no age or count reaper.
@@ -55,17 +55,17 @@ site, so its ordering interacts with the other four.
 
 - **What it is.** Up to three terse_text_compression-compressed fragments of stored history_segment
   bodies, wrapped in a `<eidnara-search-hint>` element and **appended to the user's
-  own text block** (`transform.rs:9084-9117`, applied at `:8249-8250` via
-  `append_user_hint_to_block` at `:8345-8355`).
+  own text block** (`transform.rs:9058-9091`, applied at `:8223-8224` via
+  `append_user_hint_to_block` at `:8319-8329`).
 - **Created by.** `maybe_decide_live_user_hint` (`:8766-8823`), called at
   `:4442` when `auto_search_active` (`:3519`).
 - **Persisted as.** One `user_hints` row per block
   (`memory-store/src/lib.rs:592-601`), primary key `(session_id, block_id)`. An
   empty-text row is a durable "decided, nothing to say" record and suppresses
-  future queries for that block (`transform.rs:8794`, filter at `:8157-8161`).
+  future queries for that block (`transform.rs:8768`, filter at `:8131-8135`).
 - **First-apply gate.** Two of them. The overlay frontier at commit
   (`memory-store/src/lib.rs:7541-7546`), and a second render-time guard:
-  `user_hint_target_was_served` (`transform.rs:8565-8572`) parks the hint in
+  `user_hint_target_was_served` (`transform.rs:8539-8546`) parks the hint in
   `meta.pending_user_hint_block_ids` when the target block already appears in
   `served_output_fingerprint` and this is not a bust pass (`:4452-4459`).
 - **Consumed.** On every render while the row is present and non-empty and the
@@ -79,8 +79,8 @@ site, so its ordering interacts with the other four.
 
 - **What it is.** A `<system-reminder>` block appended to the text of a tail tool
   result, telling the agent how many unreduced tokens have built up and naming up
-  to four reclaimable tags (`transform.rs:9841-9860`, applied at `:8251-8252`
-  via `append_channel1_to_block` at `:8356-8361`).
+  to four reclaimable tags (`transform.rs:9815-9834`, applied at `:8225-8226`
+  via `append_channel1_to_block` at `:8330-8335`).
 - **Created by.** `maybe_append_channel1_nudge` (`:9142-9177`), called at `:5335`
   whenever `tagging_active`. **There is no bust-pass gate on this call.**
 - **Persisted as.** One `channel1_appends` row per block
@@ -92,7 +92,7 @@ site, so its ordering interacts with the other four.
   Channel-1 insert at `memory-store/src/lib.rs:7559-7573` is not wrapped in the
   `previous_frontier` comparison, and nothing consults
   `served_output_fingerprint`. The target selector only requires the block to be
-  in the tail (`transform.rs:9798`, `is_tail` at `:6471-6473`), which admits a
+  in the tail (`transform.rs:9772`, `is_tail` at `:6445-6447`), which admits a
   block a previous render already served. Record
   `nudge-b-channel1-append-first-applies-without-a-frontier-gate`.
 - **Consumed.** On every render, forever, for any loaded row whose block is still
@@ -111,8 +111,8 @@ site, so its ordering interacts with the other four.
 ### 5. The Channel-2 directive
 
 This is the one overlay the module does **not** apply. It authorizes the host to
-inject, and returns the text in the response (`transform.rs:5692-5693`). Two
-completely different lifecycles, selected by serializer profile at `:9346-9377`.
+inject, and returns the text in the response (`transform.rs:5666-5667`). Two
+completely different lifecycles, selected by serializer profile at `:9320-9351`.
 
 **OpenCode arm (`SerializerProfile::OpencodeAiSdk`, `:9347-9365`).**
 
@@ -157,7 +157,7 @@ and a `tool` `ToolResult`, inserted into the served array.
   (`injection.rs:121-125`), so the bytes are a pure function of the state.
   Timestamps are pinned to `SYNTHETIC_TIMESTAMP = 0` (`injection.rs:29`,
   `:355-358`) so the pair is stable across passes.
-- **Created by.** `advance_synthetic_todo` (`transform.rs:7442-7475`), which
+- **Created by.** `advance_synthetic_todo` (`transform.rs:7416-7449`), which
   calls `advance_injection_from_meta` and on `Replace` freezes the pair with an
   anchor mid (`:7458-7460`). The state it builds from is
   `ModuleMeta::last_todo_state`, captured from the visible tail by
@@ -166,13 +166,13 @@ and a `tool` `ToolResult`, inserted into the served array.
   (`injection.rs:81-88`), inside the cache-state row. Not a separate table.
 - **Consumed.** Rendered on every pass while frozen and
   `synthetic_todo_enabled`. Two mutually exclusive insertion sites: unanchored
-  before the tail loop (`transform.rs:11804-11832`) and anchored inside it
-  (`:12091-12121`), guarded by `inserted_synthetic_todo`.
+  before the tail loop (`transform.rs:11778-11806`) and anchored inside it
+  (`:12065-12095`), guarded by `inserted_synthetic_todo`.
 - **Retired by.** `InjectionOutcome::Clear` on a bust pass when the current state
   is empty or all-terminal (`injection.rs:325-331`, applied at
-  `transform.rs:7461`); and by the stale-anchor drop in
+  `transform.rs:7435`); and by the stale-anchor drop in
   `reanchor_kept_synthetic_todo_if_folded_or_shrunk`
-  (`transform.rs:7495-7500`). A defer pass can never clear it
+  (`transform.rs:7469-7474`). A defer pass can never clear it
   (`injection.rs:306-312`). Record
   `nudge-b-frozen-todo-pair-retires-only-on-a-bust`.
 
@@ -188,7 +188,7 @@ database indefinitely.
 
 **Consumed twice within one render: no, by construction.** All four applied
 overlays live in `BTreeMap<String, _>` keyed by `block_id`
-(`transform.rs:1724-1729`), so at most one string of each kind exists per block,
+(`transform.rs:1710-1715`), so at most one string of each kind exists per block,
 and each mutator is idempotent against its own output: the temporal mutator
 checks `starts_with` (`:8338`), the hint mutator checks `ends_with` (`:8350`),
 and the Channel-1 mutator checks `ends_with` (`:8364`, `:8375`). The synthetic
@@ -208,10 +208,10 @@ is the one place where "applied again" is not the intended replay. Record
 
 Three independent inputs, read in this order:
 
-1. `is_bust_pass` (`transform.rs:4439`) — derived from the pass plan, not from
+1. `is_bust_pass` (`transform.rs:4413`) — derived from the pass plan, not from
    the caller. A defer pass short-circuits to `Keep` or `None`
    (`injection.rs:306-312`) and never builds.
-2. `todo_synthesis_verdict(req)` (`transform.rs:2626-2630`) — collapses
+2. `todo_synthesis_verdict(req)` (`transform.rs:2612-2616`) — collapses
    `req.todo_tool_present: Option<bool>` to `Some(unwrap_or(false))`. A
    `Some(false)` verdict substitutes the literal `"[]"` for the persisted state
    (`injection.rs:314-318`), which drives a `Clear`.
@@ -233,12 +233,12 @@ differs (`:333-340`), and the call id is a function of the state alone.
 
 ### What decides that a Channel-1 reminder is injected
 
-`decide_channel1` (`transform.rs:9562-9622`) over `TailHygieneBaseline` plus two
+`decide_channel1` (`transform.rs:9536-9596`) over `TailHygieneBaseline` plus two
 durable memo fields. The gates, in order: baseline evaluable and not
 generation-invalidated (`:9590-9592`); the suppression flag (`:9593-9595`, never
 set); floors `CHANNEL1_MIN_TOKENS = 60_000` and `CHANNEL1_FLOOR_TOKENS = 25_000`
-(`tail_hygiene.rs:15-16`, checked at `transform.rs:9596-9598`); severity above
-`CHANNEL1_GENTLE_FRACTION = 0.20` (`:110`, checked `:9599-9601`); the band
+(`tail_hygiene.rs:15-16`, checked at `transform.rs:9570-9572`); severity above
+`CHANNEL1_GENTLE_FRACTION = 0.20` (`:108`, checked `:9573-9575`); the band
 ladder (`:9603-9609`); and finally escalation-or-cadence (`:9610-9613`) where
 the cadence step is `max(25_000, 0.08 * tail_tokens)`
 (`channel1_refire_tokens`, `:9624-9627`).
@@ -260,9 +260,9 @@ evaluation also mutates `meta` and therefore forces a commit
 ### What decides that a Channel-2 directive is authorized
 
 On the OpenCode arm: the caller's `channel2_nudge_state` string
-(`transform.rs:9348`) and `channel2_pressure` clearing
+(`transform.rs:9322`) and `channel2_pressure` clearing
 `CHANNEL2_FLOOR_TOKENS = 50_000` and `CHANNEL2_SEVERITY_THRESHOLD = 0.75`
-(`tail_hygiene.rs:17-18`, checked `transform.rs:9385-9388`).
+(`tail_hygiene.rs:17-18`, checked `transform.rs:9359-9362`).
 
 **Idempotent across a repeated render: no.** With no module-side latch, an
 identical request with an empty `channel2_nudge_state` returns the directive
@@ -272,7 +272,7 @@ again on every pass. The suppression is entirely the caller's to assert.
 
 | Input | Source | Module validation |
 | --- | --- | --- |
-| `todo_tool_present` | caller | collapsed to a bool, `None` treated as false (`transform.rs:2628-2629`) |
+| `todo_tool_present` | caller | collapsed to a bool, `None` treated as false (`transform.rs:2614-2615`) |
 | `channel2_nudge_state` | caller | three string literals matched, anything else fails open (`:9348`) |
 | `channel2_delivered_id` | caller | compared to the pending id, otherwise unverified (`:9440-9445`) |
 | `todo_synthetic_anchor` | caller, via state sync | `pair.call_id == seed.call_id` after a local rebuild (`lib.rs:9174-9176`) |
@@ -291,12 +291,12 @@ reach the provider array verbatim.
 
 `file:line` for everything. All read back at `HEAD` `e447c927`.
 
-1. `transform.rs:2626-2630` — `todo_synthesis_verdict` returns
+1. `transform.rs:2612-2616` — `todo_synthesis_verdict` returns
    `Some(req.todo_tool_present.unwrap_or(false))`. It can never return `None`.
    Every production call to the injection API goes through it (`:4155`,
    `:4529`, `:4826`, `:7454`).
 2. `injection.rs:205`, `:228`, `:299` — three doc comments state that a missing
-   availability verdict "fails open for legacy senders". `transform.rs:738-741`
+   availability verdict "fails open for legacy senders". `transform.rs:725-728`
    states the opposite for the same field: "None is a provisional or
    legacy-sender verdict and fails closed". The code implements fail-closed.
 3. `packages/plugin/src/hooks/eidnara/rust-mode-transform.ts:1945-1951`
@@ -306,13 +306,13 @@ reach the provider array verbatim.
 4. `memory-store/src/lib.rs:2458-2461` — `channel1_reduce_suppressed` is documented
    as "Set by eidnara_reduce after the agent has acted on a reminder." A repository
    grep finds exactly six occurrences of the identifier: the field itself, three
-   production reads (`transform.rs:9156`, `:9565`, `:9593`), one production
-   clear (`transform.rs:9157`), and one write to `true`, at
-   `transform.rs:23624`, inside a `#[test]`.
-5. `transform.rs:9156-9160` — `was_suppressed` is read, the flag is cleared, and
+   production reads (`transform.rs:9130`, `:9539`, `:9567`), one production
+   clear (`transform.rs:9131`), and one write to `true`, at
+   `transform.rs:23585`, inside a `#[test]`.
+5. `transform.rs:9130-9134` — `was_suppressed` is read, the flag is cleared, and
    the function returns `None` with no record anywhere that a nudge was
    suppressed. Same shape as the sibling's record 2.
-6. `transform.rs:5335` — `maybe_append_channel1_nudge` is called under
+6. `transform.rs:5309` — `maybe_append_channel1_nudge` is called under
    `if tagging_active` alone. There is no `is_bust_pass` condition, and
    `refresh_tail_hygiene_baseline` (`tail_hygiene.rs:636-690`) returns an
    `evaluable: true` baseline on a non-busting refresh whenever the measured
@@ -321,46 +321,46 @@ reach the provider array verbatim.
    temporal marks and the user hint are both gated on
    `previous_frontier`; the Channel-1 insert is not. The frontier's documented
    purpose is at `:6506-6507`.
-8. `transform.rs:9798` — the Channel-1 target selector requires
+8. `transform.rs:9772` — the Channel-1 target selector requires
    `is_tail(block.ordinal, meta.coverage_ordinal)`, which is
    `ordinal > coverage` (`:6471-6473`). A block served on an earlier pass is
    still in the tail.
-9. `transform.rs:8161-8165` — `channel1_by_block_id` is built with no filter.
-   The sibling maps for temporal (`:8152-8156`) and user hint (`:8157-8161`)
+9. `transform.rs:8135-8139` — `channel1_by_block_id` is built with no filter.
+   The sibling maps for temporal (`:8126-8130`) and user hint (`:8131-8135`)
    both filter empty text, and the hint map also filters the parked set.
 10. `memory-store/src/lib.rs` — a grep for the three overlay tables finds no
     `DELETE` other than `user_hints`' host-driven replace-delete (`:7754`)
     and the lineage-descent wipe of the target key (`:8642-8654`), which is
     immediately followed by a copy from the source key (`:8736-8751`). There is
     no age reaper, no count cap, and no byte cap for any of the three.
-11. `transform.rs:9347-9365` — the OpenCode Channel-2 arm reads
+11. `transform.rs:9321-9339` — the OpenCode Channel-2 arm reads
     `channel2_nudge_state` and `channel2_pressure`, and writes nothing. It never
     consults or sets `meta.channel2_pressure_latched`, which only the Claude Code
     arm uses (`:9483`, `:9493`).
-12. `transform.rs:9412-9433` — both module rearm helpers call
-    `rearm_channel2_cycle` (`:9407-9410`), which clears
+12. `transform.rs:9386-9407` — both module rearm helpers call
+    `rearm_channel2_cycle` (`:9381-9384`), which clears
     `pending_channel2_directive` and `channel2_pressure_latched`. Neither field
     is read by the OpenCode arm, so on the only profile the shipped host sends
     (`rust-mode-transform.ts:1339`) both helpers have no observable effect.
-13. `transform.rs:9440-9448` — the Claude Code arm retires the pending directive
+13. `transform.rs:9414-9422` — the Claude Code arm retires the pending directive
     when `channel2_delivered_id` matches `pending.directive_id`. The id is
     returned to the caller in the response (`:5692-5693`), so echoing it back is
     trivially available; nothing else corroborates delivery.
-14. `transform.rs:9505-9513` — `channel2_directive_id` is
+14. `transform.rs:9479-9487` — `channel2_directive_id` is
     `sha256("eidnara-channel2-directive-v1\0" || session_id || "\0" ||
     arming_watermark.to_be_bytes())`. Deterministic, and derivable by anyone who
     knows the session id and the watermark.
-15. `transform.rs:9549-9555` versus `:9557-9560` —
+15. `transform.rs:9523-9529` versus `:9531-9534` —
     `build_channel2_reminder_text` returns bare prose;
     `build_channel2_host_reminder` wraps the same prose in `<system-reminder>`.
     The Claude Code arm returns the bare form (`:9491`), so the provenance
     wrapper on that arm is the host's responsibility.
-16. `transform.rs:2405-2421` — `normalize_synthetic_todo_ingress` force-sets
+16. `transform.rs:2391-2407` — `normalize_synthetic_todo_ingress` force-sets
     `meta.synthetic = true` on any inbound message containing a `ToolCall` or
     `ToolResult` whose id starts with `synthetic_todo_`
     (`is_synthetic_todo_id`, `injection.rs:195-197`, prefix-only and asserted so
     at `:906-910`). A synthetic message is then excluded from the tail loop
-    (`transform.rs:12126-12128`) and from overlay application (`:8222-8224`).
+    (`transform.rs:12100-12102`) and from overlay application (`:8196-8198`).
     Nothing in the response records the reclassification.
 17. `crates/daemon/src/codec/opencode.rs:388` and `:916-947` — the OpenCode
     encoder collapses the injected pair into a single part carrying
@@ -377,32 +377,32 @@ reach the provider array verbatim.
     wire, so the host can always distinguish the injected pair from real
     agent work. That distinction stops at the host; nothing in the module marks
     the pair for the model.
-20. `transform.rs:8521-8538` — `is_system_reminder_transport_message` decides
+20. `transform.rs:8495-8512` — `is_system_reminder_transport_message` decides
     injected-versus-authored purely from text shape, and its own comment says
     so: "wire intentionally has no transport-origin field for this Claude Code
     shape ... the narrowest safe discriminator is a message made entirely of
     balanced reminder wrappers." `is_authored_user_message` (`:8541-8550`) is
     built on it and gates the temporal marker, the user hint, and the authored
     user tail window.
-21. `transform.rs:8989-8997` — `has_stacked_user_hint_augmentation` suppresses a
+21. `transform.rs:8963-8971` — `has_stacked_user_hint_augmentation` suppresses a
     new hint when the raw prompt already contains `<context_researcher-augmentation>`,
     `<eidnara-search-hint>`, or `<eidnara-search-auto>`. It inspects the user's own
     bytes, so a user who types one of those strings suppresses the feature, and
     a user who types the full envelope produces something the model cannot tell
     from an injected hint.
-22. `transform.rs:8843-8961` — `run_user_hint_lexical_search` reads only
-    `store.load_history_segment_candidates` (`:8866`). No notes and no commits are
+22. `transform.rs:8817-8935` — `run_user_hint_lexical_search` reads only
+    `store.load_history_segment_candidates` (`:8840`). No notes and no commits are
     searched, which does not match the schema description of the feature (see
     the contract leads).
-23. `transform.rs:1145-1310` — `TransformTimings` carries `tag_mint_new`
-    (`:1218`) but no count for Channel-1 firings or suppressions, temporal marks
+23. `transform.rs:1131-1296` — `TransformTimings` carries `tag_mint_new`
+    (`:1204`) but no count for Channel-1 firings or suppressions, temporal marks
     minted, user-hint decisions, or Channel-2 arms and retirements. Only per-stage
     milliseconds exist for those (`:1182-1187`, `:1203-1212`).
-24. `transform.rs:8230-8254` — the per-block mutator order is tag prefix,
+24. `transform.rs:8204-8228` — the per-block mutator order is tag prefix,
     temporal prefix, user hint, Channel-1 reminder. Because the tag is prepended
     first and the temporal comment second, the served text of a user block that
     carries both begins with the comment and then the tag.
-25. `transform.rs:9174-9176` — the reminder's `fired_at_ms` is `ctx.now_ms`, and
+25. `transform.rs:9148-9150` — the reminder's `fired_at_ms` is `ctx.now_ms`, and
     `load_channel1_appends` orders by `fired_at_ms ASC, block_id ASC`
     (`memory-store/src/lib.rs:6484-6489`). Two rows written in the same millisecond
     are ordered by block id, so the load order is total and deterministic even
@@ -430,12 +430,12 @@ Fault/timing angle: The window is one pass. The hazard is a plan
 misclassification, not an interleaving.
 Required faults and enabling state: `req.todo_tool_present == Some(true)`,
 `meta.last_todo_state` populated, a frozen pair present, and a pass whose plan is
-not `Hard`, `MigrateHard`, or `Soft` (`transform.rs:4435-4439`). Then a second
+not `Hard`, `MigrateHard`, or `Soft` (`transform.rs:4409-4413`). Then a second
 pass with a *different* visible todowrite state on the same plan.
 Confidence: high — [evidence](../evidence/nudge-b-frozen-todo-pair-retires-only-on-a-bust.md).
 Verified the defer short-circuit at `injection.rs:306-312`, the `Clear` arm at
-`:325-331` and its only caller `transform.rs:7461`, and the stale-anchor drop at
-`transform.rs:7495-7500`. Verified that `capture_todo_state_on_bust` also
+`:325-331` and its only caller `transform.rs:7435`, and the stale-anchor drop at
+`transform.rs:7469-7474`. Verified that `capture_todo_state_on_bust` also
 refuses on a non-bust pass (`injection.rs:212-214`), so the metadata cannot move
 either.
 Existing check: `injection.rs:600-613`, `:739-771`, `:585-598`; none run in CI.
@@ -444,7 +444,7 @@ busting the provider prompt cache and, on Anthropic, presenting a tool result th
 model never asked for at a position it has already reasoned past.
 Open questions:
 
-- The stale-anchor arm at `transform.rs:7495-7500` drops the pair on a *bust*
+- The stale-anchor arm at `transform.rs:7469-7474` drops the pair on a *bust*
   when the anchor vanished without a coverage move. Can the same vanish happen
   on a defer pass, where `reanchor_kept_synthetic_todo_if_folded_or_shrunk` is
   not called (`:7462-7470`)? If so the render then fails with
@@ -472,10 +472,10 @@ never execute, but must be correct if a future call site does reach it.
 Fault/timing angle: None.
 Required faults and enabling state: To reach the branch at all, a caller of
 `advance_injection` that is not `todo_synthesis_verdict`. None exists today
-(`transform.rs:4155`, `:4529`, `:4826`, `:7454` are the four production sites and
+(`transform.rs:4129`, `:4503`, `:4800`, `:7428` are the four production sites and
 all four route through it).
 Confidence: high — [evidence](../evidence/nudge-b-todo-availability-fail-open-is-unreachable.md).
-Verified `todo_synthesis_verdict` at `transform.rs:2626-2630`, enumerated its
+Verified `todo_synthesis_verdict` at `transform.rs:2612-2616`, enumerated its
 four production callers by grep, and verified the shipped host always sends a
 boolean (`rust-mode-transform.ts:1945-1951`, `:2023-2024`,
 `resolveCombinedTodowriteVerdict` returns `Promise<boolean>` at `:141-171`).
@@ -484,7 +484,7 @@ Impact: Low as a live bug, high as a maintenance trap. Three doc comments in
 `injection.rs` describe behaviour the crate cannot exhibit and that a fourth doc
 comment in `transform.rs` explicitly forbids. A future caller that trusts the
 `injection.rs` wording would manufacture a synthetic tool call without host
-authority, which is precisely what `transform.rs:739-741` says must never happen.
+authority, which is precisely what `transform.rs:726-728` says must never happen.
 Open questions:
 
 - Which of the two doc comments is the intended contract? Fail-closed is what
@@ -508,7 +508,7 @@ Check: `always` — for every pass, assert that the set of mids
 module itself injected in an earlier render, or else that the response carries a
 field naming each reclassified mid. `always` because silently deleting an
 authored message from the provider array is wrong on every occurrence.
-Fault/timing angle: None. It runs once per request at `transform.rs:3243`.
+Fault/timing angle: None. It runs once per request at `transform.rs:3217`.
 Required faults and enabling state: One inbound `IngressMessage` with
 `meta.synthetic == false` containing a `ToolCall` or `ToolResult` whose id starts
 with `synthetic_todo_`. The benign producer is the harness replaying our own
@@ -516,8 +516,8 @@ injected pair. The adversarial producer is any path that lets a tool-call id be
 chosen upstream.
 Confidence: medium — [evidence](../evidence/nudge-b-synthetic-namespace-reclassifies-ingress-without-a-report.md).
 The mechanism is verified from source: the force-set at
-`transform.rs:2414-2415`, the tail-loop exclusion at `:12126-12128`, and the
-overlay exclusion at `:8222-8224`. What is not established is whether any
+`transform.rs:2400-2401`, the tail-loop exclusion at `:12100-12102`, and the
+overlay exclusion at `:8196-8198`. What is not established is whether any
 production path lets a non-module actor choose a tool-call id, which is a harness
 codec question and therefore 4f scope.
 Existing check: `injection.rs:906-910`; does not run in CI.
@@ -530,7 +530,7 @@ Open questions:
 - Can a tool-call id reaching `decode_opencode` or `decode_pi` be chosen by
   anything other than the harness itself? Unresolved, needs 4f.
 - Is the prefix check deliberately loose so that a pair frozen under an older
-  hash scheme still round-trips? The comment at `transform.rs:2405` does not say.
+  hash scheme still round-trips? The comment at `transform.rs:2391` does not say.
   (needs human input)
 
 ### nudge-b-injected-todo-pair-carries-no-provider-visible-provenance
@@ -554,7 +554,7 @@ independent preconditions: a pass in which `meta.synthetic_todo` is `Some` and
 `synthetic_todo_enabled` is true, plus the serializer profile under test.
 Fault/timing angle: None.
 Required faults and enabling state: A frozen pair and `synthetic_todo_enabled`
-(`transform.rs:5388-5389` passes `tail_reclaim_enabled && !req.is_subagent`).
+(`transform.rs:5362-5363` passes `tail_reclaim_enabled && !req.is_subagent`).
 Confidence: high — [evidence](../evidence/nudge-b-injected-todo-pair-carries-no-provider-visible-provenance.md).
 Verified three layers. wire: `HarnessMeta::synthetic` is serialized
 (`memory-store/src/lib.rs:64-65`), so the host can always tell. OpenCode native
@@ -569,8 +569,8 @@ made, with a `completed` status and a zero timestamp
 (`injection.rs:345`, `:355-358`). It cannot tell that from its own work, so it
 may reason about the todo list as something it already did. The three text
 overlays are better off: Channel-1 and Channel-2 carry `<system-reminder>`
-(`transform.rs:9859`, `:9559`), the hint carries `<eidnara-search-hint>`
-(`:9111`), and the temporal mark is an HTML comment (`:8205`). All four of those
+(`transform.rs:9833`, `:9533`), the hint carries `<eidnara-search-hint>`
+(`:9085`), and the temporal mark is an HTML comment (`:8179`). All four of those
 markers are plain text a user or a tool result can forge, so they are a
 convention, not a boundary.
 Open questions:
@@ -587,7 +587,7 @@ Type: safety
 Reachability: default-production
 Status: active
 Exercised: partial — `channel1_hygiene_ratio_nudge_replays_and_suppresses_refire`
-(`transform.rs:23598-23637`) exercises firing and replay, but every block it
+(`transform.rs:23559-23598`) exercises firing and replay, but every block it
 targets is newly added, so it never constructs the previously-served case. It
 does not run in CI.
 Guarantee: An overlay is first-applied only to a block that no earlier render has
@@ -602,7 +602,7 @@ all.
 Required faults and enabling state: `tagging_active` (needs
 `serializer_profile` in `{opencode-aisdk, claude-code-anthropic}` and
 `tool_present`, `lib.rs:568-577`, plus the persisted-or-bootstrap condition at
-`transform.rs:3503-3504`); a hygiene baseline that fires `decide_channel1`; and
+`transform.rs:3477-3478`); a hygiene baseline that fires `decide_channel1`; and
 the newest eligible tail tool result being one an earlier pass already served.
 The last condition is constructible: newer tool results are excluded when their
 output is JSON (`tool_result_can_carry_channel1`, `:9809-9823` rejects `Json`,
@@ -613,15 +613,15 @@ Confidence: high — [evidence](../evidence/nudge-b-channel1-append-first-applie
 Verified the three-way asymmetry at the commit site: temporal gated at
 `memory-store/src/lib.rs:7526-7541`, user hint gated at `:7541-7546`, Channel-1
 ungated at `:7559-7573`. Verified the frontier's stated purpose at `:6506-6507`.
-Verified `is_tail` admits a served block (`transform.rs:6471-6473`, used at
-`:9798`), and that `refresh_tail_hygiene_baseline` keeps the baseline evaluable
+Verified `is_tail` admits a served block (`transform.rs:6445-6447`, used at
+`:9772`), and that `refresh_tail_hygiene_baseline` keeps the baseline evaluable
 on a non-busting refresh (`tail_hygiene.rs:665-682`), so the firing pass need not
 be a bust.
-Existing check: `transform.rs:23598-23637`; does not run in CI.
+Existing check: `transform.rs:23559-23598`; does not run in CI.
 Impact: A `<system-reminder>` appears inside a tool result the provider has
 already cached, so the prefix diverges and the whole cached prompt is discarded.
 On the divergence path this also shows up as a served-fingerprint mismatch
-(`transform.rs:5513-5520`), which is a report of the symptom, not a prevention.
+(`transform.rs:5487-5494`), which is a report of the symptom, not a prevention.
 Open questions:
 
 - Is the missing gate deliberate on the grounds that Channel-1 only ever targets
@@ -650,7 +650,7 @@ Fault/timing angle: None. This is accumulation over a long session, not a race.
 Required faults and enabling state: `tagging_active`, and a session long enough
 for `decide_channel1` to clear the escalation-or-cadence gate repeatedly. The
 cadence step is `max(25_000, 0.08 * tail_tokens)` tokens of newly unreduced tool
-output (`transform.rs:9624-9627`), so each additional row costs the agent that
+output (`transform.rs:9598-9601`), so each additional row costs the agent that
 much unreduced growth.
 Confidence: high — [evidence](../evidence/nudge-b-channel1-append-rows-have-no-reaper.md).
 Verified by grepping every statement touching the three overlay tables in
@@ -683,29 +683,29 @@ Type: safety
 Reachability: default-production
 Status: active
 Exercised: partial — `channel1_hygiene_ratio_nudge_replays_and_suppresses_refire`
-(`transform.rs:23598-23637`) covers the suppression *effect*, but only by writing
-the flag directly into the store at `:23624`. That is the only write to `true`
+(`transform.rs:23559-23598`) covers the suppression *effect*, but only by writing
+the flag directly into the store at `:23585`. That is the only write to `true`
 in the repository. The test does not run in CI.
 Guarantee: The documented eidnara_reduce feedback loop exists: after the agent acts
 on a reminder, the next transform suppresses new Channel-1 appends.
 Check: `always` — assert that on any pass following a `eidnara_reduce` that froze at
 least one reduction, `decide_channel1` takes the suppressed arm
-(`transform.rs:9593-9595`) on the next transform for that session. `always`
+(`transform.rs:9567-9569`) on the next transform for that session. `always`
 because the documented contract is unconditional once the antecedent holds.
 Fault/timing angle: The window is between the `eidnara_reduce` facade commit and the
 next transform pass. If the flag were ever set, the clear at
-`transform.rs:9157` would consume it on the first `tagging_active` pass, so the
+`transform.rs:9131` would consume it on the first `tagging_active` pass, so the
 suppression is a single-pass token.
 Required faults and enabling state: A `eidnara_reduce` call that applies a reduction,
 followed by a `tagging_active` transform pass. The suppression cannot be observed
 because nothing sets the flag.
 Confidence: high — [evidence](../evidence/nudge-b-channel1-suppression-flag-is-never-set.md).
 `git grep reduce_suppressed` over the whole worktree returns six lines: the field
-(`memory-store/src/lib.rs:2461`), three reads (`transform.rs:9156`, `:9565`,
-`:9593`), one clear to `false` (`transform.rs:9157`), and one write to `true`
-inside `#[test]` (`transform.rs:23624`). The TypeScript side has no
+(`memory-store/src/lib.rs:2461`), three reads (`transform.rs:9130`, `:9539`,
+`:9567`), one clear to `false` (`transform.rs:9131`), and one write to `true`
+inside `#[test]` (`transform.rs:23585`). The TypeScript side has no
 `reduceSuppressed` equivalent, checked by the same grep.
-Existing check: `transform.rs:23598-23637`; does not run in CI and only reaches
+Existing check: `transform.rs:23559-23598`; does not run in CI and only reaches
 the code by writing the store directly.
 Impact: The agent that complies with a reminder gets no credit for it. Refire is
 throttled only by the cadence gate, which keys on `reclaimable_tokens` growth
@@ -725,7 +725,7 @@ Open questions:
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: not yet — `nudge_formula_tests` (`transform.rs:9629-9783`) covers the
+Exercised: not yet — `nudge_formula_tests` (`transform.rs:9603-9757`) covers the
 band arithmetic only. No test drives `channel2_directives` twice with the same
 inputs on the OpenCode arm.
 Guarantee: A Channel-2 authorization is emitted at most once per arming cycle, so
@@ -747,8 +747,8 @@ reclaimable tokens at or above `CHANNEL2_FLOOR_TOKENS` (50_000,
 unrecognized `channel2_nudge_state`.
 Confidence: high — [evidence](../evidence/nudge-b-opencode-channel2-arm-has-no-module-side-latch.md).
 Verified the arm reads only `channel2_nudge_state` and pressure
-(`transform.rs:9347-9365`), that `channel2_pressure` takes `&ModuleMeta` and so
-cannot latch (`:9380-9383`), that `channel2_pressure_latched` is read and written
+(`transform.rs:9321-9339`), that `channel2_pressure` takes `&ModuleMeta` and so
+cannot latch (`:9354-9357`), that `channel2_pressure_latched` is read and written
 only in the Claude Code arm (`:9483`, `:9493`), and that both module rearm
 helpers clear state this arm never reads (`:9407-9410`, `:9412-9433`). Verified
 the shipped host sends `opencode-aisdk`
@@ -766,7 +766,7 @@ maintenance hazard: a reader sees a rearm protocol that is not wired up.
 Open questions:
 
 - Is the delegation deliberate, with the module treating the OpenCode host as
-  the sole lease owner? The comment at `transform.rs:3509-3511` says tags are
+  the sole lease owner? The comment at `transform.rs:3483-3485` says tags are
   kept available on non-CC profiles so "the OpenCode host can receive the same
   ceiling decision", which reads as deliberate. It does not address the missing
   latch. (needs human input)
@@ -802,8 +802,8 @@ real deployment, so the arm is presumably reachable from a proxy outside this
 tree.
 Confidence: medium — [evidence](../evidence/nudge-b-channel2-retirement-is-caller-asserted.md).
 The mechanism is verified from source: the delivered-id comparison at
-`transform.rs:9440-9448`, the TTL at `:9450-9458`, the pressure collapse at
-`:9479`, and the id derivation at `:9505-9513`. What is not established is
+`transform.rs:9414-9422`, the TTL at `:9424-9432`, the pressure collapse at
+`:9453`, and the id derivation at `:9479-9487`. What is not established is
 whether the CC leg is live and, if so, whether the proxy has an independent
 record of delivery. Both are outside this tree.
 Existing check: none.
@@ -829,8 +829,8 @@ Type: safety
 Reachability: default-production
 Status: active
 Exercised: partial — `empty_user_hint_decision_skips_future_queries`
-(`transform.rs:23122-23137`) and the query-sanitization tests
-(`:23077-23180`) cover the decision and the query. Nothing asserts anything
+(`transform.rs:23083-23098`) and the query-sanitization tests
+(`:23038-23141`) cover the decision and the query. Nothing asserts anything
 about the authorship boundary of the appended bytes.
 Guarantee: Text the module appends to a user's message is attributable to the
 module rather than to the user, on the surface the model reads.
@@ -844,15 +844,15 @@ Fault/timing angle: None.
 Required faults and enabling state: Default configuration is enough.
 `memory.auto_search.enabled` defaults to `true`
 (`CONFIGURATION.md:682`, `assets/eidnara.schema.json:853-858`,
-`transform.rs:865-867`), `auto_search_active` needs only a non-subagent request
-(`:3519`), the prompt must clear `DEFAULT_AUTO_SEARCH_MIN_PROMPT_CHARS` of 20
+`transform.rs:851-853`), `auto_search_active` needs only a non-subagent request
+(`:3493`), the prompt must clear `DEFAULT_AUTO_SEARCH_MIN_PROMPT_CHARS` of 20
 (`config.rs:40`, checked `:8806`), at least two non-stopword tokens must match
 (`USER_HINT_MIN_MATCHED_TOKENS`, `:118`, checked `:8861`), and the top score
 must clear `DEFAULT_AUTO_SEARCH_SCORE_THRESHOLD` of 0.6 (`config.rs:39`, checked
 `:8955-8959`).
 Confidence: high — [evidence](../evidence/nudge-b-auto-search-hint-injects-unauthored-text-into-a-user-block.md).
 Verified the append target is the user's own text block
-(`transform.rs:8249-8250`, `append_user_hint_to_block` at `:8345-8355` pushes
+(`transform.rs:8223-8224`, `append_user_hint_to_block` at `:8319-8329` pushes
 onto `BlockKind::Text`), that the envelope is the plain string
 `<eidnara-search-hint>` (`:9111`), and that the same string in ingress bytes is
 treated as an existing augmentation (`has_stacked_user_hint_augmentation`,
@@ -861,12 +861,12 @@ Verified the injected fragments come from stored history_segment bodies
 (`run_user_hint_lexical_search` reads only `load_history_segment_candidates`,
 `:8866`), so the content is earlier-conversation material this turn's author did
 not write.
-Existing check: `transform.rs:23122-23137`, `:23077-23095`, `:23096-23120`;
+Existing check: `transform.rs:23083-23098`, `:23038-23056`, `:23057-23081`;
 none run in CI.
 Impact: The provider sees a user message that ends with three fragments of
 earlier conversation plus the instruction "If these fragments seem relevant to
 the current request, you may run eidnara_search to search project memory for
-their topic" (#926; `transform.rs:9109`). Attributed to the user, that reads
+their topic" (#926; `transform.rs:9083`). Attributed to the user, that reads
 as the user's own instruction. The
 module's own code shows it knows this is a text convention and not a boundary:
 `is_system_reminder_transport_message`'s comment says wire "intentionally has no
@@ -897,7 +897,7 @@ every pass, and the whole class of defects above is invisible without it.
 Fault/timing angle: None.
 Required faults and enabling state: None. Any `tagging_active` pass exercises it.
 Confidence: high — [evidence](../evidence/nudge-b-overlay-suppression-and-firing-are-unreportable.md).
-Read the whole of `TransformTimings` (`transform.rs:1144-1310`) and confirmed it
+Read the whole of `TransformTimings` (`transform.rs:1130-1296`) and confirmed it
 carries `tag_mint_candidates`, `tag_mint_new`, and
 `tag_mint_tokenized_bytes` (`:1217-1221`) but no count field for any other
 overlay. Confirmed the four overlay stages contribute milliseconds only
@@ -925,7 +925,7 @@ Type: reachability
 Reachability: default-production
 Status: active
 Exercised: not yet — `tag_overlay_replays_stably_and_new_tail_gets_next_number`
-(`transform.rs:23354`) and the Channel-1 test (`:23598`) each exercise one
+(`transform.rs:23315`) and the Channel-1 test (`:23559`) each exercise one
 overlay kind at a time. No test constructs a block carrying three.
 Guarantee: A campaign reaches the state where one block carries more than one
 overlay kind at once, so the fixed mutator order and the interaction between
@@ -941,7 +941,7 @@ interactions live.
 Fault/timing angle: None. This is situation coverage, not a race.
 Required faults and enabling state: Two reachable combinations. On an authored
 user text block: a minted tag, a gap above 5 minutes since the previous response
-so the temporal marker is non-empty (`transform.rs:8168-8173`), and a hint
+so the temporal marker is non-empty (`transform.rs:8142-8147`), and a hint
 decision with non-empty text. That needs `temporal_active`
 (`tagging_active && ctx.temporal_awareness`, `:3525`; `temporal_awareness`
 defaults on per `CONFIGURATION.md:644`) plus `auto_search_active`. On a tool
@@ -956,7 +956,7 @@ prefix, temporal prefix, user hint, Channel-1. Verified the consequence of that
 order, that the temporal comment ends up outside the tag prefix in the served
 bytes, by reading `prepend_tag` (`:8395-8399`) and
 `prepend_temporal_to_block` (`:8334-8343`).
-Existing check: `transform.rs:23354`, `:23598`; neither covers the combination,
+Existing check: `transform.rs:23315`, `:23559`; neither covers the combination,
 and neither runs in CI.
 Impact: Without this situation, three interactions go untested. First, whether
 `strip_tag_prefix` (`:8404-8406`) still inverts `prepend_tag` when a temporal
@@ -981,10 +981,10 @@ Open questions:
    open for legacy senders." Repeated at `:228` ("A frozen unavailable verdict
    makes the state effectively empty only on a bust") and `:299` ("an absent
    verdict fails open for legacy senders").
-   Contract side B: `transform.rs:738-741` — "None is a provisional or
+   Contract side B: `transform.rs:725-728` — "None is a provisional or
    legacy-sender verdict and fails closed: missing authority must never
    manufacture a synthetic tool call."
-   Code side: `todo_synthesis_verdict` (`transform.rs:2626-2630`) collapses the
+   Code side: `todo_synthesis_verdict` (`transform.rs:2612-2616`) collapses the
    `Option` with `unwrap_or(false)` before it reaches the injection API, and its
    own comment states the intent: "Normalize both explicit denial and missing
    host authority to the injection API's unavailable verdict." Every production
@@ -999,8 +999,8 @@ Open questions:
    agent has acted on a reminder. The next transform suppresses new Channel-1
    appends while still replaying every stored append row."
    Code side: the only write to `true` in the worktree is
-   `transform.rs:23624`, inside a `#[test]`. Three production reads exist
-   (`:9156`, `:9565`, `:9593`) and one production clear to `false` (`:9157`).
+   `transform.rs:23585`, inside a `#[test]`. Three production reads exist
+   (`:9130`, `:9539`, `:9567`) and one production clear to `false` (`:9131`).
    The second half of the doc sentence is accurate: stored rows do keep
    replaying, because the suppression only guards the new-append path. Record
    `nudge-b-channel1-suppression-flag-is-never-set`.
@@ -1009,7 +1009,7 @@ Open questions:
    first-applied overlays, and one of the three overlays bypasses it.**
    Contract side: `memory-store/src/lib.rs:6506-6507` — "Read the ordinal frontier
    used to avoid first-applying overlays to closed turns." Reinforced by
-   `transform.rs:8721-8723`: "Do not advance the frontier past a user whose
+   `transform.rs:8695-8697`: "Do not advance the frontier past a user whose
    temporal decision could not be evaluated."
    Code side: inside one commit transaction, temporal marks are gated on
    `previous_frontier` (`memory-store/src/lib.rs:7526-7541`) and the user hint is
@@ -1027,9 +1027,9 @@ Open questions:
    `eidnara_search` each turn". This repository's root README described the hint
    as "a search hint beside a user message when a stored memory matches it".
    Closed for those texts by owner-queue row 139: both schema descriptions and
-   `README.md:292` name the session's own folded history.
-   Code side: `run_user_hint_lexical_search` (`transform.rs:8843-8961`) reads
-   exactly one source, `store.load_history_segment_candidates` (`:8866`), and scores
+   `README.md:295` name the session's own folded history.
+   Code side: `run_user_hint_lexical_search` (`transform.rs:8817-8935`) reads
+   exactly one source, `store.load_history_segment_candidates` (`:8840`), and scores
    it with a local inverse-document-frequency sum (`:8898-8946`). No note table
    and no commit index is consulted, and it is not the `eidnara_search` code path at
    all. The comment at `:9111-9112` half-acknowledges this: "Native search
@@ -1081,7 +1081,7 @@ Open questions:
   knowledge. (needs human input)
 - Does a defer pass whose synthetic-todo anchor has vanished fail the render?
   `reanchor_kept_synthetic_todo_if_folded_or_shrunk` is called only under
-  `is_bust_pass` (`transform.rs:7462-7470`), so on a defer pass the stale pair
+  `is_bust_pass` (`transform.rs:7436-7444`), so on a defer pass the stale pair
   survives into `build_output_with_tags_inner`, where a missing anchor is
   `TransformError::SyntheticTodoAnchorMissing` (`:12125-12132`) rather than a
   drop. Whether a defer pass can lose an anchor at all needs a pass-plan trace.
@@ -1094,7 +1094,7 @@ Open questions:
   would change the provider prefix for every existing session. (needs human
   input)
 - Does the served-output divergence record (`divergence::first_divergence`,
-  `transform.rs:5513-5520`) surface anywhere an operator reads? It is the only
+  `transform.rs:5487-5494`) surface anywhere an operator reads? It is the only
   existing signal that would catch a retroactive Channel-1 append. Unresolved,
   needs `divergence.rs`, which is 4b/4c scope.
 

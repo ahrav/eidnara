@@ -24,13 +24,13 @@ Clauses and their disposition at HEAD:
 
 - "Any detected conflict disables server participation": replaced. Boot
   clears `pluginConfig.enabled` only on `disable` and logs and continues on
-  `warn` (`packages/opencode-plugin/src/index.ts:144-155`). The old test
+  `warn` (`packages/opencode-plugin/src/index.ts:200-207`). The old test
   was `hasConflict` (`index.ts:111-113` at `265df096`); `hasConflict` no
   longer exists.
 - "Stops TUI initialization": replaced. The TUI shows the dialog for any
   non-`none` result and returns only on `disable`
-  (`packages/opencode-plugin/src/tui/index.tsx:1110-1116`); at `265df096` it
-  returned on any conflict (`:1055-1058`).
+  (`packages/opencode-plugin/src/tui/index.tsx:1114-1120`); at `265df096` it
+  returned on any conflict (`:1059-1062`).
 - "Compaction repair writes only `false`": replaced. `fixConflicts`
   (`packages/opencode-plugin/src/shared/conflict-fixer.ts:110`) writes each
   patched key's target value (`:120-145`) into the layer
@@ -39,7 +39,7 @@ Clauses and their disposition at HEAD:
   of `false`. At `265df096` the writes were literal `false`
   (`conflict-fixer.ts:146`, `:156`). Doctor's direction follows the patch,
   including `auto = true` under native folds
-  (`packages/cli/src/commands/doctor-opencode.ts:571-574`).
+  (`packages/cli/src/commands/doctor-opencode.ts:583-586`).
 - "The environment flag forces `auto` false in the file-based fallback":
   preserved. `checkCompaction` applies `OPENCODE_DISABLE_AUTOCOMPACT` after
   the layer merge (`packages/opencode-plugin/src/shared/conflict-detector.ts:350-364`,
@@ -65,7 +65,7 @@ Witnesses at HEAD:
   host semantics (file-based arm)", rows `:1064`, `:1079`).
 - Resolved arm: "OPENCODE_DISABLE_AUTOCOMPACT does not override the resolved
   arm (host already applied it)" (`:743`).
-- Warn keeps the plugin: `packages/opencode-plugin/src/index.entry.test.ts:203`.
+- Warn keeps the plugin: `packages/opencode-plugin/src/index.entry.test.ts:206`.
 - Target-value repair: `conflict-fixer.test.ts:659`, `:679`, `:689`; doctor
   `packages/cli/src/commands/doctor-opencode.test.ts:359`, `:398`.
 
@@ -83,8 +83,8 @@ arm re-applies the flag and hides a real conflict.
 
 ## Timing windows and dependencies
 
-Boot falls back to the file-based arm only when the resolved-config fetch
-fails (`index.ts:137-143`).
+Boot always takes the file-based arm. The TUI takes it only when the
+resolved-config fetch fails.
 
 ## What a test must construct
 
@@ -107,7 +107,7 @@ flag with the file-based arm and with a supplied resolved configuration.
 
 ### Q: Is the TUI boot branch witnessed?
 
-- Sources examined: `tui/index.tsx:1106-1116`; #899's description.
+- Sources examined: `tui/index.tsx:1110-1120`; #899's description.
 - Findings: No runtime witness; see FA-N07.
 - Missing evidence: A TUI startup harness.
 - Conclusion: unresolved, needs a TUI startup witness.

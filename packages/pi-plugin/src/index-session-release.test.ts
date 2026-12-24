@@ -19,6 +19,8 @@ import {
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import { HostClient } from "@eidnara/opencode/shared/host-client";
+import { leaseProcessHostClient } from "@eidnara/opencode/shared/host-client/owner";
 import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
@@ -4451,14 +4453,58 @@ describe("Pi daemon transport across runtime teardown", () => {
                 HostModuleTransport.prototype,
                 "disconnect",
             ).mockImplementation(() => undefined);
+            const closeAsync = mock(async () => {});
+            const connect = spyOn(HostClient, "connect").mockResolvedValue({
+                isClosed: false,
+                closeAsync,
+            } as unknown as HostClient);
             try {
                 const { shutdown } = await registeredHandlers();
+                // The transport of the memory tools holds the same connection.
+                const { client } = leaseProcessHostClient({
+                    connectionFile: join(tmpdir(), `eidnara-host-${crypto.randomUUID()}.json`),
+                });
+                await client;
                 expect(disconnect).not.toHaveBeenCalled();
+                expect(closeAsync).not.toHaveBeenCalled();
                 await shutdown({ reason }, contextFor(`ses-${reason}`));
                 expect(disconnect).toHaveBeenCalledTimes(1);
+                expect(closeAsync).toHaveBeenCalledTimes(1);
             } finally {
                 disconnect.mockRestore();
+                connect.mockRestore();
             }
+        }
+    });
+
+    it("begins no next runtime before the connections of the ending one have closed", async () => {
+        const closing = Promise.withResolvers<void>();
+        const closeAsync = mock(() => closing.promise);
+        const connect = spyOn(HostClient, "connect").mockResolvedValue({
+            isClosed: false,
+            closeAsync,
+        } as unknown as HostClient);
+        try {
+            const { shutdown } = await registeredHandlers();
+            // The transport of the memory tools holds a connection; the one of the runtime has none.
+            await leaseProcessHostClient({
+                connectionFile: join(tmpdir(), `eidnara-host-${crypto.randomUUID()}.json`),
+            }).client;
+            const reload = async (): Promise<number> => {
+                const next = createCountingPi();
+                await eidnaraPiExtension(next.pi);
+                return next.handlers.size;
+            };
+            const ending = shutdown({ reason: "reload" }, contextFor("ses-reload"));
+            while (closeAsync.mock.calls.length === 0) await Bun.sleep(1);
+            await Bun.sleep(5);
+            expect(await reload()).toBe(0);
+            // A close that fails ends the wait as well.
+            closing.reject(new Error("the daemon went first"));
+            await ending;
+            expect(await reload()).toBeGreaterThan(0);
+        } finally {
+            connect.mockRestore();
         }
     });
 

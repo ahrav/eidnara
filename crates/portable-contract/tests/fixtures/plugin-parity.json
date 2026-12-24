@@ -170,6 +170,6 @@
     {"name": "a query that is an object id", "query": "mem_00000000000000000000000000000001", "limit": 32, "now_ms": 2000, "rows": [
       {"id": "mem_00000000000000000000000000000001", "seq": 1, "category": "DECISION", "summary": "queue", "rationale": ""}],
       "plugin": ["mem_00000000000000000000000000000001"], "crate": [],
-      "why": "the plugin's search looks a query of object ids up by id before it ranks; the crate ranks alone and reads the id as one term, which the row's text does not hold. The contract leaves the terms of a query to the provider, and a caller that holds a key reads it with Read"}
+      "why": "the plugin's search looks a query of object ids up by id before it ranks; the crate ranks alone and reads the id as one term, which the row's text does not hold. By the contract a record of memory that matches no term is no result, whichever parts of the query count as terms, and a caller that holds a key reads it with Read"}
   ]
 }

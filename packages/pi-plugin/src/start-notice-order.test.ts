@@ -159,6 +159,22 @@ describe("Pi start notice delivery order", () => {
             module.showPendingStartNotices(ctx);
             module.showPendingStartNotices(ctx);
             expect(notify.mock.calls).toEqual([[STORAGE_UNAVAILABLE_NOTICE, "warning"]]);
+
+            // Three demands that wait on one start hear of its end each, and it counts once.
+            const timedOut = { ok: false, state: "unavailable", reason: "startup_timeout" };
+            outcome = {
+                result: { ...timedOut, remediation: "wait_and_retry" },
+                storage: null,
+                attempt: {},
+            };
+            for (let waiting = 0; waiting < 3; waiting += 1) await demandStart(demand);
+            const other = { ok: false, state: "running", reason: "incompatible_daemon" };
+            outcome = { result: { ...other, remediation: "align_versions" }, storage: null };
+            await demandStart(demand);
+            module.showPendingStartNotices(ctx);
+            expect(notify.mock.calls.slice(1)).toEqual([
+                [expect.stringContaining("run `eidnara daemon stop`"), "warning"],
+            ]);
         } finally {
             configureSpy.mockRestore();
             policySpy.mockRestore();

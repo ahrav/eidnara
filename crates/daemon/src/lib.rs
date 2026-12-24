@@ -10200,12 +10200,6 @@ impl HandlerCore {
                 provenance: config::CacheTtlProvenance::Default,
             },
         );
-        let (kernel, project) = (&self.kernel, &binding.kernel_project);
-        let memory_inventory_served =
-            |inventory: &canonical_memory::MemoryInventory,
-             reads: canonical_memory::InventoryReads| {
-                canonical_memory::inventory_served(kernel, project, inventory, reads)
-            };
         let producer_ctx = transform::ProducerContext {
             project_memory: project_memory.clone(),
             project_path,
@@ -10234,7 +10228,6 @@ impl HandlerCore {
                 bind_seq: fold_authority.bind_seq,
             },
             memory_project: binding.kernel_project.digest(),
-            memory_inventory_served: &memory_inventory_served,
             smart_drops: binding.config.smart_drops,
             // Claude Code omits the value, so the host resolves the request model and records whether lookup matched.
             cache_ttl: resolved_cache_ttl.value,
@@ -14260,7 +14253,6 @@ impl CompositeComponent for Handler {
         {
             // The gate closes admission and the tracker together, preventing admitted spawns from escaping tracker observation.
             // The gate prevents a spawn that passed admission from landing after tracker observation stops.
-            // `TaskTracker::wait` observes only tasks spawned before `close`.
             let _gate = self.spawn_gate.lock().expect("module spawn gate mutex");
             self.cancel.cancel();
             self.tasks.close();
@@ -14271,7 +14263,9 @@ impl CompositeComponent for Handler {
         if let Some(owner) = &owner {
             owner.admission().close();
         }
+        // A task admitted before the cancel can still start a store job, so the task join comes first.
         self.tasks.wait().await;
+        kernel_routes::store_jobs_ended().await;
         // An owner that did not drain stays bound, with its selection, projection connection, and kernel lease live; the rest of the component is still released, and the outcome is reported so the composite does not take the primary as cleanly shut down.
         let mut unresolved = None;
         let owner = self.lifecycle_owner().or(owner);
@@ -21535,6 +21529,54 @@ mod tests {
         assert_eq!(storage_state(&handler).await, "unavailable");
     }
 
+    /// A request that a stop cancels drops its wait for a blocking store job, and the job runs on. The job here starts
+    /// behind the cancel, from a task the shutdown joins. A shutdown that waits for the handler's own tasks alone, or
+    /// for the store jobs ahead of them, returns while that job still holds its store.
+    #[tokio::test]
+    async fn shutdown_returns_only_once_a_blocking_store_job_has_ended() {
+        let handler = Handler::new();
+        let (entered, running) = tokio::sync::oneshot::channel();
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let cancel = handler.cancel.clone();
+        handler
+            .spawn_tracked_task(async move {
+                cancel.cancelled().await;
+                let job = kernel_routes::blocking(move || {
+                    let _ = entered.send(());
+                    let _ = held.recv();
+                });
+                let _ = tokio::time::timeout(Duration::ZERO, job).await;
+            })
+            .expect("the task is admitted");
+
+        let mut shutdown = std::pin::pin!(<Handler as CompositeComponent>::shutdown(&handler));
+        let own_tasks_ended = async {
+            running.await.expect("the job runs");
+            handler.tasks.wait().await;
+        };
+        tokio::select! {
+            biased;
+            _ = &mut shutdown => panic!("the shutdown returned while the blocking job still ran"),
+            () = own_tasks_ended => {}
+        }
+        tokio::time::pause();
+        for _ in 0..3 {
+            tokio::time::advance(Duration::from_secs(60)).await;
+            let polled =
+                std::future::poll_fn(|cx| std::task::Poll::Ready(shutdown.as_mut().poll(cx)));
+            assert!(
+                polled.await.is_pending(),
+                "the shutdown returned while the blocking job still ran"
+            );
+        }
+        tokio::time::resume();
+        release.send(()).expect("the job still waits");
+        tokio::time::timeout(Duration::from_secs(20), shutdown)
+            .await
+            .expect("the shutdown returns once the job has ended")
+            .unwrap();
+    }
+
     #[tokio::test]
     async fn shutdown_cancels_and_joins_tracked_history_summarizer_worker() {
         let handler = Handler::new();
@@ -21642,8 +21684,9 @@ mod tests {
         handler: &Handler,
         state: &BlockingLifecycleState,
     ) {
+        // The process's handlers share one store-job tracker, so another test's job can extend this shutdown.
         tokio::time::timeout(
-            Duration::from_secs(1),
+            Duration::from_secs(20),
             <Handler as CompositeComponent>::shutdown(handler),
         )
         .await
@@ -46829,7 +46872,6 @@ mod tests {
                 fold_authority: FoldAuthorityIntent::default(),
                 sibling_fence: &fold_authority::NoSiblings,
                 memory_project: transform::tests::PROJECT_DIGEST,
-                memory_inventory_served: &transform::tests::inventory_served,
                 smart_drops: false,
                 cache_ttl: "5m".to_string(),
                 cache_ttl_provenance: config::CacheTtlProvenance::Default,

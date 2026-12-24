@@ -209,7 +209,7 @@ describe("getAvailableModels", () => {
         expect(getAvailableModels(piPath)).toEqual([]);
     });
 
-    it.if(isPosix)("does not run the compatibility probe when --list-models succeeds", () => {
+    it.if(isPosix)("reads models from --list-models", () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-pi-models-"));
         tempDirs.push(root);
         const log = join(root, "calls.log");
@@ -221,19 +221,14 @@ describe("getAvailableModels", () => {
         expect(readFileSync(log, "utf-8").trim().split("\n")).toEqual(["--list-models"]);
     });
 
-    it.if(isPosix)("falls back to `models list` when --list-models yields nothing", () => {
+    it.if(isPosix)("never sends positional prompts when Pi lists no models", () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-pi-models-"));
         tempDirs.push(root);
         const log = join(root, "calls.log");
-        const pi = fakePi(
-            `echo "$*" >> "${log}"\nif [ "$1" = "models" ]; then printf '${HEADER}\\nanthropic claude-fable-5 1M 128K yes yes\\n'; fi`,
-        );
+        const pi = fakePi(`echo "$*" >> "${log}"\nprintf '${HEADER}\\n'`);
 
-        expect(getAvailableModels(pi)).toEqual(["anthropic/claude-fable-5"]);
-        expect(readFileSync(log, "utf-8").trim().split("\n")).toEqual([
-            "--list-models",
-            "models list",
-        ]);
+        expect(getAvailableModels(pi)).toEqual([]);
+        expect(readFileSync(log, "utf-8").trim().split("\n")).toEqual(["--list-models"]);
     });
 
     it.if(isPosix)("starts Pi offline for every probe, whatever the environment says", () => {
@@ -253,7 +248,6 @@ describe("getAvailableModels", () => {
         expect(readFileSync(log, "utf-8").trim().split("\n")).toEqual([
             "1 --version",
             "1 --list-models",
-            "1 models list",
         ]);
     });
 });

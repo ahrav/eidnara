@@ -37,7 +37,7 @@ const MemoryReviewerModelSchema = z.string().regex(MEMORY_REVIEWER_MODEL_PATTERN
 /** A reading work item names this model, so it meets the bounds the daemon applies to every
  * model a capture work item names: at most 512 UTF-8 bytes and no control character, read
  * without the whitespace around it. */
-const StatementReadingModelSchema = MemoryReviewerModelSchema.refine(
+export const StatementReadingModelSchema = MemoryReviewerModelSchema.refine(
     (value) => {
         const model = value.trim();
         return Buffer.byteLength(model, "utf8") <= 512 && !/\p{Cc}/u.test(model);

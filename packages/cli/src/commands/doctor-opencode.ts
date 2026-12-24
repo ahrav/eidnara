@@ -14,7 +14,11 @@ import {
 } from "@eidnara/opencode/config/fold-authority";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
-import { type ConflictResult, detectConflicts } from "@eidnara/opencode/shared/conflict-detector";
+import {
+    type ConflictResult,
+    detectConflicts,
+    projectConfigDisabled,
+} from "@eidnara/opencode/shared/conflict-detector";
 import { fixConflicts } from "@eidnara/opencode/shared/conflict-fixer";
 import {
     DAEMON_RESTART_STEP,
@@ -43,6 +47,7 @@ import {
     describeOpenCodeInstallations,
     type OpenCodeInstallationReport,
 } from "../lib/opencode-helpers";
+import { describePastedText } from "../lib/pasted-text";
 import { getEidnaraLogPath } from "../lib/paths";
 import {
     confirm,
@@ -85,12 +90,15 @@ function nativeEnablementOnly(result: ConflictResult): ConflictResult {
 function resolveFoldAuthorityForDoctor(cwd: string): {
     enabled: boolean;
     authority: FoldAuthority;
+    /** What the load gave, for the line on pasted blocks; `undefined` where it threw. */
+    loaded: ReturnType<typeof loadPluginConfigDetailed> | undefined;
 } {
     try {
-        const { config, admission } = loadPluginConfigDetailed(cwd);
+        const loaded = loadPluginConfigDetailed(cwd);
         return {
-            enabled: config.enabled !== false,
-            authority: foldAuthorityOf({ config, admission }),
+            enabled: loaded.config.enabled !== false,
+            authority: foldAuthorityOf(loaded),
+            loaded,
         };
     } catch (error) {
         return {
@@ -99,6 +107,7 @@ function resolveFoldAuthorityForDoctor(cwd: string): {
                 kind: "unresolved",
                 reason: error instanceof Error ? error.message : String(error),
             },
+            loaded: undefined,
         };
     }
 }
@@ -547,7 +556,7 @@ export async function runDoctor(
         serverPluginRegistered = true;
     }
 
-    const { enabled, authority } = resolveFoldAuthorityForDoctor(cwd);
+    const { enabled, authority, loaded } = resolveFoldAuthorityForDoctor(cwd);
     const compactionEnabled = authority.kind === "eidnara";
     log.info(`Fold authority: ${describeFoldAuthority(authority)}`);
     log.info(
@@ -563,6 +572,9 @@ export async function runDoctor(
             conflictDetectionError = error instanceof Error ? error.message : String(error);
         }
     }
+
+    /** The conflicts that stand when doctor is through, so those behind a repair. */
+    let standing = conflictResult;
 
     // Doctor uses the file-based compaction check because it has no OpenCode server handle.
     log.info(
@@ -624,6 +636,7 @@ export async function runDoctor(
                 );
             }
             const remaining = detectConflicts(cwd, { compactionEnabled });
+            standing = remaining;
             if (disabling) {
                 repairedCount = conflictResult.reasons.filter(
                     (reason) => !remaining.reasons.includes(reason),
@@ -642,6 +655,14 @@ export async function runDoctor(
     } else {
         pass("No conflicts detected (compaction, DCP, OMO hooks)");
     }
+    const inOpenCode = !serverPluginRegistered
+        ? "doctor found no entry in OpenCode's configuration that loads Eidnara"
+        : projectConfigDisabled()
+          ? "OPENCODE_DISABLE_PROJECT_CONFIG is set, and OpenCode's sessions save nothing under it"
+          : standing?.disposition === "disable"
+            ? "a conflict named above turns Eidnara off"
+            : undefined;
+    log.info(describePastedText(loaded, inOpenCode));
 
     if (userPathsAvailable && paths.tuiConfigFormat === "none") {
         fail(
