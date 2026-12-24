@@ -197,8 +197,9 @@ impl Trace {
         std::fs::create_dir(&calls).unwrap();
         // One file for each thread, so that a call of another thread, as the open's census of its artifacts makes,
         // splits no line of this one.
+        // `-a 1` aligns no result: by default `strace` pads a call shorter than 40 columns, and `event` reads `) = `.
         let ended = Command::new(strace())
-            .args(["-f", "-ff", "-y", "-qq", "-s", "0", "-o"])
+            .args(["-f", "-ff", "-y", "-qq", "-s", "0", "-a", "1", "-o"])
             .arg(calls.join("thread"))
             .args(["-e", &format!("trace={CALLS}")])
             .arg(std::env::current_exe().unwrap())
