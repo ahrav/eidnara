@@ -668,7 +668,7 @@ fn a_clean_close_behind_a_read_leaves_every_commit_in_the_store_file_and_no_log(
 
 /// The record's form: two slots written in turn, so that the bytes behind each of three commits are these; a slot cut
 /// inside its write leaves the other, which still refuses a store further behind; no whole slot refuses the store; a
-/// record of no bytes and none at all are made at the store's highest commit, and one below it is raised to it.
+/// record of no bytes and none at all are made whole at the store's highest commit, and one below it is raised to it.
 #[test]
 fn a_record_cut_in_one_slot_keeps_the_other_and_one_with_no_whole_slot_refuses_the_store() {
     let dir = tempfile::tempdir().unwrap();
@@ -712,12 +712,9 @@ fn a_record_cut_in_one_slot_keeps_the_other_and_one_with_no_whole_slot_refuses_t
             opens,
             record_bytes([3, 2]),
         ),
-        (
-            "of no bytes",
-            Some(Vec::new()),
-            opens,
-            record_bytes([3, 3])[..16].to_vec(),
-        ),
+        // Both slots, as the absent one gets by its publication: a record of no bytes is made whole where it stands.
+        // Left to the raise it held one slot, the 16 bytes this row took before, and no sync covered that slot.
+        ("of no bytes", Some(Vec::new()), opens, record_bytes([3, 3])),
         ("absent", None, opens, record_bytes([3, 3])),
     ] {
         let root = dir.path().join(case);

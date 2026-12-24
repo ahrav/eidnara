@@ -79,18 +79,34 @@ impl CommitRecord {
     }
 
     /// Opens the record in `root` for a store whose highest commit is `highest` and raises it to that commit, or
-    /// refuses the store below it. A root with none gets one at `highest`. The store is compared with the file that
-    /// this handle keeps, and one that appears behind the first look is never replaced.
+    /// refuses the store below it. A root with none gets one at `highest`, and a record of no bytes is made whole at
+    /// `highest` where it stands and synced, as a creation's is. The store is compared with the file that this handle
+    /// keeps, and one that appears behind the first look is never replaced.
     pub(crate) fn open(root: &File, highest: i64) -> Result<Self, KernelError> {
         // A store whose keys are all negative counts as one of no commit, since no slot holds such a position.
         let highest = highest.max(0);
-        if Self::position(root)?.is_none() {
-            publish(root, highest).map_err(|_| KernelError::Io)?;
+        // A record that cannot be read refuses the store here, as inconclusive; the open below answers a failed write.
+        Self::position(root)?;
+        let open =
+            || durable_fs::open_regular_nofollow_with(root, COMMIT_RECORD_NAME, OFlags::RDWR);
+        let file = match open() {
+            // Only where no record stands is one published: a publication replaces no file, also none of no bytes.
+            Err(StorageError::Other(source)) if source.kind() == ErrorKind::NotFound => {
+                publish(root, highest).and_then(|()| open())
+            }
+            opened => opened,
         }
-        let file = durable_fs::open_regular_nofollow_with(root, COMMIT_RECORD_NAME, OFlags::RDWR)
-            .map_err(|_| KernelError::Io)?;
-        if newest_slot(&file)?.is_some_and(|(position, _)| position > highest) {
-            return Err(KernelError::Inconclusive);
+        .map_err(|_| KernelError::Io)?;
+        match newest_slot(&file)? {
+            Some((position, _)) if position > highest => return Err(KernelError::Inconclusive),
+            Some(_) => {}
+            // Left to the raise, a record of no bytes would hold one slot that no sync covers.
+            None => {
+                let whole = [slot_bytes(highest); 2].concat();
+                let filled = file.write_all_at(&whole, 0).and_then(|()| file.sync_all());
+                filled.map_err(|_| KernelError::Io)?;
+                durable_fs::sync_directory(root).map_err(|_| KernelError::Io)?;
+            }
         }
         let mut record = Self { file, position: -1 };
         record.raise(highest)?;
