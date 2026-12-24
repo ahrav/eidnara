@@ -27,6 +27,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use daemon::kernel_routes::health::SAMPLE_INTERVAL;
+use kernel::KernelStore;
 use serde_json::{Value, json};
 use support::gateway_process::{GatewayProcess, bind, find, gateway_command, put};
 use support::held_calls::{Held, Scene, records_a_call};
@@ -305,4 +306,59 @@ fn a_stop_does_not_answer_stopped_while_a_read_of_the_facts_sampler_is_held() {
         "the daemon still runs 30 s behind the held read"
     );
     assert_eq!(scene.lifecycle(&["status"])["state"], "stopped");
+}
+
+#[test]
+#[ignore = "needs strace and leave to attach to the daemon; the head comment gives the command"]
+fn no_daemon_starts_beside_one_whose_store_open_outlasts_its_shutdown_deadline() {
+    let scene = Scene::new();
+    let kernel = scene.data_root().join("eidnara/context/kernel");
+    let lease = KernelStore::open(&kernel).expect("the kernel store");
+    assert_eq!(scene.start()["state"], "running", "the daemon starts");
+    let daemon = scene.daemon().expect("the daemon runs");
+    let delay = Some(Duration::from_secs(240));
+    let held = Held::attach(&daemon, "open,openat", &kernel.join("kernel.sqlite"), delay);
+    drop(lease);
+    held.reached(Duration::from_secs(30));
+    let stopped = words(&scene.lifecycle(&["stop"]));
+    let log = scene.data_root().join(".eidnara-coordination/eidnara.log");
+    let began = Instant::now();
+    loop {
+        let log = std::fs::read_to_string(&log).expect("the daemon's log");
+        if log.contains("shutdown callback deadline expired") {
+            break;
+        }
+        assert!(
+            began.elapsed() < Duration::from_secs(40),
+            "the open did not outlast the deadline: {log}"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    std::thread::sleep(Duration::from_secs(2));
+    let status = scene.lifecycle(&["status"]);
+    let started = words(&scene.start());
+    let runs = daemon.runs();
+    eprintln!("stop -> {stopped}; start behind the deadline -> {started}; still runs: {runs}");
+    drop(held);
+    assert_eq!(
+        (
+            stopped.as_str(),
+            status["state"].as_str(),
+            started.as_str(),
+            runs
+        ),
+        (
+            r#""stopping"/"shutdown_timeout""#,
+            Some("stopping"),
+            r#""stopping"/"lifecycle_busy""#,
+            true
+        ),
+        "stop, status, a start behind the deadline, and whether the daemon still ran"
+    );
+    assert!(
+        daemon.ends_within(Duration::from_secs(30)),
+        "the daemon still runs 30 s behind the held open"
+    );
+    assert_eq!(scene.lifecycle(&["status"])["state"], "stopped");
+    assert_eq!(words(&scene.start()), r#""running"/"started""#);
 }

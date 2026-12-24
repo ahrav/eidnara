@@ -320,9 +320,11 @@ impl AbortRegistry {
 /// The cleanup task runs handler shutdown and waits without blocking `run`'s return.
 /// The host waits for tracked callbacks and handler shutdown without deadlines to preserve the single-instance fence.
 /// Otherwise, a successor acquiring the same data directory could initialize concurrently.
-/// Process exit releases the instance lock.
+/// Dropping the runtime cancels the cleanup task while a blocking job of that runtime can still hold a store.
+/// A cancelled cleanup task leaves `guard` undropped, so the instance lock stays held until the process exits.
 fn retain_lock_until_drained<H: HostHandler>(shared: Arc<HostShared<H>>, guard: InstanceGuard) {
     if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+        let guard = std::mem::ManuallyDrop::new(guard);
         runtime.spawn(async move {
             shared.tracker.wait().await;
             // A dispatch task that outlived the forced-close deadline left its route without
@@ -334,7 +336,7 @@ fn retain_lock_until_drained<H: HostHandler>(shared: Arc<HostShared<H>>, guard: 
             }
             shared.tracker.wait().await;
             drop(shared);
-            drop(guard);
+            drop(std::mem::ManuallyDrop::into_inner(guard));
         });
     }
 }
@@ -494,7 +496,9 @@ impl<H: HostHandler> Drop for AbandonGuard<H> {
         guard.begin_stopping();
         // `force_close_all_routes` completes route-gone callbacks before the handler drops.
         // `AbandonGuard` moves `InstanceGuard` into the cleanup task so the lock releases after route-gone callbacks.
+        // If runtime shutdown cancels the cleanup task, `guard` keeps the instance lock held while blocking jobs run.
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            let guard = std::mem::ManuallyDrop::new(guard);
             runtime.spawn(async move {
                 force_close_all_routes(&shared).await;
                 shared.tracker.close();
@@ -505,7 +509,7 @@ impl<H: HostHandler> Drop for AbandonGuard<H> {
                 // The tracked callback task is never aborted; `InstanceGuard` must outlive a callback that exceeds its deadline.
                 shared.tracker.wait().await;
                 drop(shared);
-                drop(guard);
+                drop(std::mem::ManuallyDrop::into_inner(guard));
             });
         }
     }

@@ -1026,6 +1026,88 @@ async fn shutdown_callback_deadline_expiry_retains_the_handler_until_it_stops() 
     assert!(handler.events().contains(&Event::Shutdown));
 }
 
+/// After the shutdown callback deadline expires, `probe_lifecycle` reports `LifecycleState::Stopping` while a blocking
+/// job remains active during runtime drop.
+/// The instance lock remains held while runtime drop waits for the blocking job.
+#[test]
+fn a_runtime_dropped_under_a_blocking_job_keeps_the_instance_lock() {
+    const LATE_JOB: &str = "a job that starts once run has returned";
+    const CALLBACK: &str = "the shutdown callback";
+    const DROPPED_RUN: &str = "a job under a run that the runtime drops";
+    for case in [LATE_JOB, CALLBACK, DROPPED_RUN] {
+        let data_root = tempfile::tempdir().expect("temp root");
+        let state = || {
+            host_runtime::probe_lifecycle(
+                Some(data_root.path()),
+                &host_runtime::ProbeFreshness::default(),
+            )
+            .expect("probe")
+            .state
+        };
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let (entered, running) = std::sync::mpsc::channel();
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let hold = move || {
+            entered.send(()).expect("the test waits for the hold");
+            let _ = held.recv();
+        };
+        let handler = TestHandler::new();
+        let mut job = None;
+        if case == CALLBACK {
+            handler.hold_shutdown(hold);
+        } else {
+            handler.block_shutdown();
+            job = Some(hold);
+        }
+        let config = host_runtime::HostConfig {
+            data_dir: Some(data_root.path().to_path_buf()),
+            timing: host_runtime::HostTiming {
+                lifecycle_callback_deadline: Duration::from_millis(500),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let shutdown = host_runtime::CancellationToken::new();
+        let host = runtime.spawn(host_runtime::run(handler, config, shutdown.clone()));
+        let deadline = std::time::Instant::now() + BUDGET;
+        while state() != host_runtime::LifecycleState::Running {
+            assert!(std::time::Instant::now() < deadline, "the host starts");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if case != DROPPED_RUN {
+            shutdown.cancel();
+            let result = runtime.block_on(host).expect("run task joins");
+            assert!(
+                matches!(result, Err(HostError::LifecycleFatal(ref message))
+            if message == "shutdown callback deadline expired"),
+                "{case}: {result:?}"
+            );
+        }
+        if let Some(job) = job {
+            runtime.spawn_blocking(job);
+        }
+        running.recv_timeout(BUDGET).expect(case);
+
+        let dropping = std::thread::spawn(move || drop(runtime));
+        let watched = std::time::Instant::now();
+        while watched.elapsed() < Duration::from_millis(500) {
+            assert_ne!(
+                state(),
+                host_runtime::LifecycleState::Stopped,
+                "{case} is still held"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        release.send(()).expect(case);
+        dropping.join().expect("the runtime's drop ends");
+        assert_eq!(state(), host_runtime::LifecycleState::Stopping, "{case}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn delayed_lifecycle_callback_runs_shutdown_once_before_successor_starts() {
     let data_root = tempfile::tempdir().expect("temp root");

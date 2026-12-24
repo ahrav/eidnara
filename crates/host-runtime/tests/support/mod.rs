@@ -131,6 +131,7 @@ struct Inner {
     panic_route_gone: Mutex<bool>,
     block_shutdown: Mutex<bool>,
     shutdown_gate: tokio::sync::Semaphore,
+    shutdown_hold: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     block_runtime_drop: AtomicBool,
     runtime_drop_started: AtomicBool,
     runtime_drop_gate: (Mutex<bool>, Condvar),
@@ -195,6 +196,7 @@ impl TestHandler {
                 panic_route_gone: Mutex::new(false),
                 block_shutdown: Mutex::new(false),
                 shutdown_gate: tokio::sync::Semaphore::new(0),
+                shutdown_hold: Mutex::new(None),
                 block_runtime_drop: AtomicBool::new(false),
                 runtime_drop_started: AtomicBool::new(false),
                 runtime_drop_gate: (Mutex::new(false), Condvar::new()),
@@ -369,6 +371,11 @@ impl TestHandler {
 
     pub fn release_shutdown(&self) {
         self.inner.shutdown_gate.add_permits(1);
+    }
+
+    /// `shutdown` runs `hold` synchronously on the thread polling the shutdown future.
+    pub fn hold_shutdown(&self, hold: impl FnOnce() + Send + 'static) {
+        *self.inner.shutdown_hold.lock().expect("shutdown hold lock") = Some(Box::new(hold));
     }
 
     fn push(&self, event: Event) {
@@ -754,6 +761,15 @@ impl HostHandler for TestHandler {
     }
 
     async fn shutdown(&self) {
+        let hold = self
+            .inner
+            .shutdown_hold
+            .lock()
+            .expect("shutdown hold lock")
+            .take();
+        if let Some(hold) = hold {
+            hold();
+        }
         if *self
             .inner
             .block_shutdown

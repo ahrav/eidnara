@@ -291,10 +291,11 @@ impl EmbeddingSupervisor {
                         let this = Arc::clone(&self);
                         let budget = budget.clone();
                         let invalidated = invalidated.clone();
-                        let store_job = STORE_JOBS.token();
+                        let job = (this, STORE_JOBS.token());
                         self.tracker.spawn_blocking(move || {
-                            let _store_job = store_job;
-                            this.slice(kind, &budget, &invalidated)
+                            // Keeping `job` intact makes the closure drop `this` before the `STORE_JOBS` token.
+                            let job = job;
+                            job.0.slice(kind, &budget, &invalidated)
                         })
                     };
                     tokio::select! {

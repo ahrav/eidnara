@@ -522,12 +522,14 @@ pub async fn store_jobs_ended() {
 
 /// Runs kernel work off the async workers; a panic inside the store closure is
 /// reported as an unavailable store rather than taking the handler down.
+/// An abandoned result releases its token after its value.
 pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, KernelOutcome> {
-    STORE_JOBS
-        .spawn_blocking(work)
+    let token = STORE_JOBS.token();
+    tokio::task::spawn_blocking(move || (work(), token))
         .await
+        .map(|(value, _)| value)
         .map_err(|_| KernelOutcome::unavailable(UnavailableReason::StoreUnavailable))
 }
 
@@ -605,6 +607,38 @@ mod tests {
     /// The runtime therefore cannot reach this deadline before the opener is parked.
     async fn wait_for_first_backoff() {
         tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+
+    #[tokio::test]
+    async fn an_abandoned_result_counts_as_a_store_job_until_it_has_dropped() {
+        struct Reservation(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>);
+        impl Drop for Reservation {
+            fn drop(&mut self) {
+                let _ = self.0.send(());
+                let _ = self.1.recv();
+            }
+        }
+        let (abandon, abandoned) = std::sync::mpsc::channel::<()>();
+        let (dropping, drops) = std::sync::mpsc::channel();
+        let (release, held) = std::sync::mpsc::channel();
+        let request = blocking(move || {
+            let _ = abandoned.recv();
+            Reservation(dropping, held)
+        });
+        let waited = tokio::time::timeout(Duration::ZERO, request).await;
+        assert!(waited.is_err(), "the request drops its wait");
+        abandon.send(()).unwrap();
+        drops.recv_timeout(Duration::from_secs(20)).unwrap();
+        assert!(
+            tokio::time::timeout(Duration::from_millis(200), store_jobs_ended())
+                .await
+                .is_err(),
+            "the store jobs ended while the abandoned result still dropped"
+        );
+        release.send(()).unwrap();
+        tokio::time::timeout(Duration::from_secs(20), store_jobs_ended())
+            .await
+            .expect("the store jobs end once the result has dropped");
     }
 
     #[tokio::test(start_paused = true)]
