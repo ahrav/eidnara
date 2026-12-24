@@ -1176,7 +1176,7 @@ pub(crate) fn within<T: Send + 'static>(
 /// The spawn blocks its thread for the whole exec-barrier handshake, so forking on runtime workers would let concurrent runs occupy every worker and stall request handling, cancellation, and shutdown.
 /// The job owns the parent-side handshake pipe ends: the raw fd numbers captured by `pre_exec` must stay valid until the fork happens, even when the requesting task gives up first.
 ///
-/// A spawner thread that the system does not start is this run's error, and the next run starts the thread. Whatever the system's reason, the error takes a kind that `spawn_failure` classifies transient, and keeps the reason as its source.
+/// A spawner thread that the system does not start is this run's error, and the next run starts the thread. Whatever the system's reason, the error takes a kind that `spawn_failure` classifies transient, and holds the reason as its inner error (`get_ref`).
 fn queue_spawn(
     command: tokio::process::Command,
     pid_report_write: std::os::fd::OwnedFd,
@@ -3126,6 +3126,12 @@ mod tests {
             }
             return;
         }
+        // The child's own bound: its parent waits for its end, and the test holds every blocking slot.
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(30));
+            eprintln!("the child outlasted its bound");
+            std::process::exit(1);
+        });
         let data = tempfile::tempdir().expect("a data root");
         let root = super::group_registry::StateRoot::resolve(Some(data.path())).expect("a root");
         let spec = super::SubprocessSpec {
@@ -3161,6 +3167,10 @@ mod tests {
         let run = super::run(spec, &limits, &cancel, super::StdoutFilter::default());
         let refused = runtime.block_on(run).err().expect("the spawner is refused");
         assert_eq!(refused.kind(), std::io::ErrorKind::WouldBlock, "{refused}");
+        // The system's reason stands inside the error of a refused thread, and a refused fork has none inside.
+        let inner = refused.get_ref().and_then(|inner| inner.downcast_ref());
+        let reason = inner.and_then(std::io::Error::raw_os_error);
+        assert_eq!(reason, Some(libc::EAGAIN), "{refused:?}");
         assert_eq!(open(), before);
     }
 

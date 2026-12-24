@@ -5025,6 +5025,7 @@ impl HandlerCore {
         // A route can close right after its last transform, before that
         // transform's detached checkpoint has run. Only deletion retires the
         // memo; a closed session's admitted text still awaits a later harness.
+        // The deletion has committed by then, so it goes on past the memo's poison.
         if trigger == "session_delete" {
             self.capture_memo
                 .lock()
@@ -7349,7 +7350,7 @@ impl HandlerCore {
                     })?;
                 // The gate keeps the id, so a `memory.capture` request that waits behind this delete, or comes after it, stores nothing.
                 fence.session_deleted();
-                // No panic may stand between the store's delete and the two advances below: it would leave the gate to later holders, and one queued ahead of this delete would write for the deleted session. So the memos are taken past their poison. Their other users still report it.
+                // No panic may stand between the store's delete and the two advances below: it would leave the gate to later holders, and one queued ahead of this delete would write for the deleted session. So the memos are taken past their poison. Their other users still report it, but for the release of a pin or a lease and this delete's purge.
                 // The statements a reading named for the session's messages
                 // are released with them; an answer that arrives later finds
                 // its source gone from the queue and is dropped.
@@ -27440,6 +27441,12 @@ mod tests {
             handler.capture_commit_gate.is_poisoned(),
             "the claim met the memo under the gate: {claimed:?}"
         );
+        let reserved = handler
+            .native_capture
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .reserved_for_test();
+        assert_eq!(reserved, 0, "the claim released its lease");
 
         let messages = [capture_ingress(
             "m1",
@@ -27465,8 +27472,8 @@ mod tests {
         assert_eq!(memo.outstanding(&key), 0, "the checkpoint released its pin");
     }
 
-    /// Behind a holder's panic a capture, a frozen plan's publication, a checkpoint and a deletion
-    /// do their work, and the gate still knows the session deleted ahead of the panic.
+    /// Behind a holder's panic that poisons the gate alone, a capture, a frozen plan's publication, a
+    /// checkpoint and a deletion do their work, and the gate still knows the session deleted ahead of it.
     /// Where one of them panics at the gate instead, its answer or the queue's count differs. The
     /// publication and the checkpoint hold the gate while another writer holds up their write.
     #[tokio::test]

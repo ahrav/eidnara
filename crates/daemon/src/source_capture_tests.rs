@@ -1123,7 +1123,7 @@ async fn a_window_is_published_behind_a_panic_under_the_capture_commit_gate() {
     assert_eq!(*held.lock().unwrap(), [true]);
 }
 
-/// A deletion takes two poisoned memos past their poison, so it ends as a whole one does: it answers `ok`, and a
+/// A deletion takes three poisoned memos past their poison, so it ends as a whole one does: it answers `ok`, and a
 /// publication handed off ahead of it publishes nothing. Where it panics at either memo ahead of its advance of the
 /// epoch, the window goes live behind the recovered gate.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1139,6 +1139,7 @@ async fn a_delete_at_poisoned_memos_leaves_nothing_to_a_queued_window() {
     wait_parked(entered).await;
     poison(&handler.capture_memo);
     poison(&handler.native_capture);
+    handler.named_files.poison_for_test();
     let deleted = handler
         .core
         .handle_session_delete_value(

@@ -9100,9 +9100,15 @@ async fn a_recorder_that_meets_a_poisoned_memo_ends_alone() {
     let binding = failure_binding(&project, "pi", "s1");
     let window = command_window("s1", &[failed_run("call-1", "cargo test -p api", 1_000)]);
     let checkpoint = handler.failure_checkpoint(&binding, &window).unwrap();
-    poison(&handler.failure_memo);
+    // The memo is healthy when the recorder takes the gate, and poisoned when it asks there.
+    let memo = Arc::clone(&handler.failure_memo);
+    handler.failure_memo.lock().unwrap().under_gate = Some(Arc::new(move || poison(&memo)));
     let joined = tokio::spawn(checkpoint.run()).await;
     assert!(joined.is_err_and(|error| error.is_panic()));
+    assert!(
+        handler.capture_commit_gate.try_lock().is_ok(),
+        "the gate is free and holds no poison"
+    );
     let memo = handler
         .failure_memo
         .lock()

@@ -737,6 +737,18 @@ impl NamedFiles {
     }
 
     /// Takes every place `session` has in `project`.
+    /// Leaves the memo as a holder that panics under it leaves it.
+    #[cfg(test)]
+    pub(crate) fn poison_for_test(&self) {
+        std::thread::scope(|scope| {
+            let holder = scope.spawn(|| {
+                let _held = self.memo.lock();
+                panic!("a holder of the memo panics in this test");
+            });
+            assert!(holder.join().is_err());
+        });
+    }
+
     #[cfg(test)]
     pub(crate) fn fill_session_for_test(&self, project: &ProjectBinding, session: &str) {
         let owner = Self::owner(project, session);
@@ -746,9 +758,10 @@ impl NamedFiles {
     }
 
     /// Forgets the paths `session` recorded and advances the deletion count.
-    /// The caller holds the gate the record writes take. The count is the
-    /// fence of a deletion the store has committed, so it advances past a
-    /// poisoned memo too, which every other user still reports.
+    /// The caller holds the gate the record writes take. `session.delete` calls
+    /// this ahead of either store's change, which fences earlier passes also
+    /// where the delete is refused, and again once the store has committed.
+    /// Both calls advance past a poisoned memo, which every other user reports.
     pub(crate) fn delete_session(&self, session: &str) {
         self.memo
             .lock()

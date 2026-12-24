@@ -170,6 +170,7 @@ async fn a_session_delete_behind_a_moment_with_no_new_thread_is_served() {
     assert_eq!(kept, (None, tip));
     let retired = retired_at(&daemon, &source);
     assert!(retired.is_some());
+    let tip = daemon.tip();
     assert_eq!(delete(&daemon).await, "ok");
-    assert_eq!(retired_at(&daemon, &source), retired);
+    assert_eq!((retired_at(&daemon, &source), daemon.tip()), (retired, tip));
 }

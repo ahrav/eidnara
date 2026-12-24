@@ -349,7 +349,7 @@ async fn gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread
     let kept = call(&client, capturing, delete("s-h78-2")).await;
     drop(shortage);
     let served = refused.get("refusal").is_none() && inside["ok"] == true && kept["ok"] == true;
-    if privileged(pid) && served {
+    if served && privileged(pid) {
         assert!(std::env::var_os("CI").is_none(), "{UNBOUND}");
         eprintln!("{UNBOUND}");
         return;
@@ -436,10 +436,10 @@ async fn second_warning_is_logged(short: bool) -> bool {
     let client = host_runtime::Client::connect(build.publication()).await;
     let client = client.expect("the daemon authenticates");
     let pid = build.daemon_pid();
+    let shortage = short.then(|| Shortage::of(pid));
     if short && privileged(pid) {
         eprintln!("the daemon is privileged, so the limit can leave it its threads");
     }
-    let shortage = short.then(|| Shortage::of(pid));
     route_with_a_warning(&client, &build, "s-h78-a", 2).await;
     if !short {
         assert!(warned(&build, 2), "the first warning: {}", build.log());

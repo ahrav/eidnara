@@ -87,7 +87,8 @@ pub use runtime::{HostError, run, run_with_publish_hook};
 
 /// Writes one diagnostic line to the host's standard error through its bounded queue. A handler
 /// task that must end whether or not standard error makes progress reports through it: the call
-/// returns at once, and [`reportln`] names where a line is dropped or cut.
+/// waits for no write, and at most for another caller's start of the writer. [`reportln`] names
+/// where a line is dropped or cut.
 pub use dispatch::stderr_line;
 
 /// Runs `callback` with panic diagnostics redacted on the current thread, as every handler
@@ -99,7 +100,8 @@ pub fn redact_panics<T>(callback: impl FnOnce() -> T) -> T {
 
 /// A handle to what `cell` keeps, or to what `start` started now. A refused start leaves the cell empty, so the next
 /// call starts again: a thread that the system does not give in one moment is asked for again behind it. The cell's
-/// lock is held through `start`, so callers that come at once share one start, and it is not held behind the call.
+/// lock is held through `start` and the clone. So callers that come at once share a start that succeeds, each caller
+/// behind a refused one makes its own, and neither may use this cell or wait for a thread that does.
 pub fn keep_started<T: Clone>(
     cell: &std::sync::Mutex<Option<T>>,
     start: impl FnOnce() -> std::io::Result<T>,
@@ -140,7 +142,7 @@ pub(crate) fn cut_report(mut line: String) -> String {
 /// `eprintln!` takes them. `eprintln!` panics where the write fails, which ends the task that reports; here a line
 /// is dropped.
 ///
-/// A thread of its own writes the lines in their order, so the call returns ahead of the write. A line is dropped
+/// A thread of its own writes the lines in their order, so the call waits for no write. A line is dropped
 /// where its write fails, where 64 lines wait, where the process ends with it queued, and where that thread does not
 /// run and cannot be started; the next line starts it again. A line longer than 64 KiB is cut there and says so. A line that
 /// another writer puts on standard error can stand ahead of a queued one.
@@ -153,29 +155,27 @@ macro_rules! reportln {
 
 #[cfg(test)]
 mod report_tests {
-    /// A refused start is not kept. Behind it eight callers come at once and share one start, which is held open while
-    /// they come. A helper that keeps the refusal fails them, and one that starts for each caller, or for a cell that
-    /// is filled, counts more starts.
+    /// A start that is refused, or that panics, is not kept, and the next call starts. No other caller can look at the
+    /// cell while a start runs, so callers that come at once share it. A cell that is filled starts nothing.
     #[test]
-    fn callers_behind_a_refused_start_share_one_start() {
+    fn a_cell_keeps_the_first_start_that_succeeds_and_no_other() {
         let cell = std::sync::Mutex::new(None);
         let refused = super::keep_started(&cell, || Err(std::io::ErrorKind::WouldBlock.into()));
         assert!(refused.is_err());
-        let starts = std::sync::atomic::AtomicUsize::new(0);
-        let start = || {
-            std::thread::sleep(std::time::Duration::from_millis(50));
-            Ok(starts.fetch_add(1, std::sync::atomic::Ordering::SeqCst))
-        };
-        let together = std::sync::Barrier::new(8);
-        std::thread::scope(|scope| {
-            for _ in 0..8 {
-                scope.spawn(|| {
-                    together.wait();
-                    assert_eq!(super::keep_started(&cell, start).unwrap(), 0);
-                });
-            }
+        let panicked = std::panic::catch_unwind(|| {
+            super::keep_started(&cell, || panic!("a start panics in this test"))
         });
-        assert_eq!(starts.into_inner(), 1);
+        assert!(panicked.is_err() && cell.is_poisoned());
+        let started = super::keep_started(&cell, || {
+            assert!(matches!(
+                cell.try_lock(),
+                Err(std::sync::TryLockError::WouldBlock)
+            ));
+            Ok(7)
+        });
+        assert_eq!(started.unwrap(), 7);
+        let kept = super::keep_started(&cell, || panic!("a filled cell starts nothing"));
+        assert_eq!(kept.unwrap(), 7);
     }
 
     /// A report of 64 KiB is queued as it is, and one of a byte more is cut to 64 KiB and the mark.

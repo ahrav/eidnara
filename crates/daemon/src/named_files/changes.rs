@@ -2191,10 +2191,15 @@ mod tests {
             .spawn()
             .unwrap();
         let log = std::io::BufReader::new(child.stderr.take().unwrap());
+        let mut ended = false;
         let logged: Vec<String> = std::io::BufRead::lines(log)
             .map_while(Result::ok)
-            .take_while(|line| line != END)
+            .take_while(|line| {
+                ended = line == END;
+                !ended
+            })
             .collect();
+        assert!(ended, "the child's last report did not arrive: {logged:#?}");
         // `wait_with_output` closes the child's standard input first.
         let child = child.wait_with_output().unwrap();
         let stdout = String::from_utf8_lossy(&child.stdout);
