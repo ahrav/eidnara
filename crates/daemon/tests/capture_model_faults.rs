@@ -11,7 +11,8 @@
 //! - an answer cut at the output limit: `output_limit`;
 //! - an answer of text that is no document of the extraction contract: the plugin submits it as the output, and the
 //!   daemon refuses it as `extraction_failed`;
-//! - a call that reaches no provider (refused, unresolved, no byte inside the time limit): `provider_unavailable`.
+//! - a call that reaches no provider (refused, closed before any byte, no byte inside the time limit):
+//!   `provider_unavailable`.
 //!
 //! The daemon counts the first three kinds against the source. Each dispatch is counted as well, whatever its end. A
 //! model failure of a source's ninth or later dispatch abandons the source: its text is erased and its identity is
@@ -35,6 +36,8 @@ const MODEL: &str = "test/model";
 const STATEMENT: &str = "Always run the tests with --locked.";
 /// Longer than the longest dispatch backoff, 128 s.
 const PAST_THE_BACKOFF_MS: i64 = 129_000;
+/// Longer than the pause behind a source's third failure, six hours.
+const PAST_THE_PAUSE_MS: i64 = 6 * 60 * 60 * 1000 + 1_000;
 
 /// Whether this process is the parent of the test `name`: it then runs the test in a child whose user tier names
 /// the summarizer chain, and fails with the child's output where the child fails.
@@ -154,13 +157,14 @@ async fn stored(daemon: &KernelDaemon) -> usize {
         .count()
 }
 
-/// What the queue and the store hold of the statement once the model answers again: the statement is offered,
-/// `faults` end its first dispatches, each behind the backoff of the one before, and a start of the daemon follows
-/// every third model failure, as a user's restart of a product that does not work does. Then the model answers
+/// What the queue and the store hold of the statement once the model answers again: the statement is offered, and
+/// `faults` end its first dispatches, each behind the backoff of the one before. Every third model failure pauses
+/// the source for six hours. With `restarts` a start of the daemon follows it, as a user's restart of a product
+/// that does not work does, and a start ends the pause; else the clock passes the pause. Then the model answers
 /// whole, the harness offers the same message once more, and the daemon is started once more.
 ///
 /// Returns how many stored memories hold the statement, and the trail of the daemon's answers for a failure.
-async fn stored_behind(faults: &[End]) -> (usize, String) {
+async fn stored_behind(faults: &[End], restarts: bool) -> (usize, String) {
     let mut daemon = start(None).await;
     let offered = daemon.call(offer()).await;
     assert_eq!(
@@ -181,7 +185,9 @@ async fn stored_behind(faults: &[End]) -> (usize, String) {
         kernel::test_clock::step(PAST_THE_BACKOFF_MS);
         if !matches!(end, End::Reported("provider_unavailable" | "cancelled")) {
             failures += 1;
-            if failures % 3 == 0 {
+            if failures % 3 == 0 && !restarts {
+                kernel::test_clock::step(PAST_THE_PAUSE_MS);
+            } else if failures % 3 == 0 {
                 daemon = start(Some(daemon.shutdown_keeping_data().await)).await;
             }
         }
@@ -218,7 +224,7 @@ async fn nine_calls_that_reach_no_provider_keep_a_typed_statement() {
     if ran_in_a_child("nine_calls_that_reach_no_provider_keep_a_typed_statement") {
         return;
     }
-    let (count, trail) = stored_behind(&[End::Reported("provider_unavailable"); 9]).await;
+    let (count, trail) = stored_behind(&[End::Reported("provider_unavailable"); 9], true).await;
     assert_eq!(count, 1, "the statement is stored once:\n{trail}");
 }
 
@@ -229,7 +235,18 @@ async fn nine_answers_cut_in_their_stream_keep_a_typed_statement() {
     if ran_in_a_child("nine_answers_cut_in_their_stream_keep_a_typed_statement") {
         return;
     }
-    let (count, trail) = stored_behind(&[End::Reported("model_failed"); 9]).await;
+    let (count, trail) = stored_behind(&[End::Reported("model_failed"); 9], true).await;
+    assert_eq!(count, 1, "the statement is stored once:\n{trail}");
+}
+
+/// The daemon runs on and is started by nobody: the nine cut answers lie over two pauses of six hours, a little
+/// more than twelve hours of a model at fault.
+#[tokio::test]
+async fn nine_cut_answers_over_twelve_hours_of_one_daemon_keep_a_typed_statement() {
+    if ran_in_a_child("nine_cut_answers_over_twelve_hours_of_one_daemon_keep_a_typed_statement") {
+        return;
+    }
+    let (count, trail) = stored_behind(&[End::Reported("model_failed"); 9], false).await;
     assert_eq!(count, 1, "the statement is stored once:\n{trail}");
 }
 
@@ -239,7 +256,7 @@ async fn nine_answers_cut_at_the_output_limit_keep_a_typed_statement() {
     if ran_in_a_child("nine_answers_cut_at_the_output_limit_keep_a_typed_statement") {
         return;
     }
-    let (count, trail) = stored_behind(&[End::Reported("output_limit"); 9]).await;
+    let (count, trail) = stored_behind(&[End::Reported("output_limit"); 9], true).await;
     assert_eq!(count, 1, "the statement is stored once:\n{trail}");
 }
 
@@ -249,7 +266,7 @@ async fn nine_answers_of_cut_text_keep_a_typed_statement() {
     if ran_in_a_child("nine_answers_of_cut_text_keep_a_typed_statement") {
         return;
     }
-    let (count, trail) = stored_behind(&[End::CutText; 9]).await;
+    let (count, trail) = stored_behind(&[End::CutText; 9], true).await;
     assert_eq!(count, 1, "the statement is stored once:\n{trail}");
 }
 
@@ -262,7 +279,7 @@ async fn an_outage_and_one_cut_answer_keep_a_typed_statement() {
     }
     let mut faults = [End::Reported("provider_unavailable"); 9];
     faults[8] = End::Reported("model_failed");
-    let (count, trail) = stored_behind(&faults).await;
+    let (count, trail) = stored_behind(&faults, true).await;
     assert_eq!(count, 1, "the statement is stored once:\n{trail}");
 }
 
