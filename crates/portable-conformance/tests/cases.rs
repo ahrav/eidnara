@@ -1494,7 +1494,7 @@ fn l6_l7_a_read_and_a_bind_ahead_of_the_loss_are_answered_as_the_store_stands() 
         ),
         (moved(latest, "{}"), None),
         (moved(r#"{"ahead": "kept"}"#, "{}"), None),
-        // Past the bound a provider reaches no head, so a retired memory's key answers as a live one's.
+        // Past the bound a provider resolves the key to no head, so a retired memory's key answers as a live one's.
         (
             moved(latest, "{}").replace(corrected, &format!("{corrected}{retired}")),
             None,

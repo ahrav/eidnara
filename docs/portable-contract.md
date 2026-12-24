@@ -523,10 +523,10 @@ Every answer holds `request_id`, when the line yielded one, and either `refusal`
 A provider resolves the key to the record it leads to and reads that record's head before it compares keys or
 revisions. It follows a correction or a replacement only to a record the binding may see: a record on that way
 that the binding may not see is as an unwritten one, and a Read through it answers `missing`. A head that the
-provider reaches and that the binding may not see, a head that is not live, a head that
+provider resolves the key to and that the binding may not see, a head that is not live, a head that
 is no record of the source, and a head whose key, revision, source kind, lineage or text field falls outside its
 bound answer `missing` whatever revision the request holds: such a key never answers `changed` and never names a
-revision. A key of the binding's memory that leads past the bound on corrections reaches no head, so it answers
+revision. A key of the binding's memory that leads past the bound on corrections is resolved to no head, so it answers
 `unavailable` whatever the state of its head, as the section on keys and revisions gives. For any other head the
 provider compares, and answers `content` or `changed`:
 
@@ -536,7 +536,7 @@ provider compares, and answers `content` or `changed`:
 | `changed` | `key`, `revision` | the head is current under another key or another revision |
 | `missing` | none | the key was never written, lies outside the memory the binding reaches, was retired, is not served, or leads to a head that answers `missing` above; also when the read of its record returns no row and the look-up once more finds the same record |
 | `denied` | none | the source or Read is outside the binding, the handle is unknown, or no Bind came first |
-| `unavailable` | none | the provider could not answer: the daemon is lost or no longer accepts the binding's project, the deadline ended, the line waited past its deadline and the client's grace and the provider shed it, a record the binding may see could not be resolved, or a key of the binding's memory leads past the bound on corrections under keys and revisions, whatever the state of its head, or a record that moved at each of the Read's lookups, whatever its visibility |
+| `unavailable` | none | the provider could not answer: the daemon is lost or no longer accepts the binding's project, the deadline ended, the line waited past its deadline and the client's grace and the provider shed it, a record the binding may see could not be resolved, or a key of the binding's memory leads past the bound on corrections under keys and revisions, whatever the state of its head, or a record that moved at each of the Read's lookups, whatever its visibility, or a scope or record whose stored form does not load failed the Read, whether or not the binding may see that scope or record, as the sixth exception under what no answer reveals gives |
 
 `denied` is decided before any record is read. `unavailable` carries no cause.
 
@@ -587,12 +587,13 @@ out, with no record from below the limit in its place, and its source reports `p
 unless an earlier cause already set the source's gap, Read of its key answers `unavailable`, and resending changes
 neither. Only a record that was visible to the
 binding in the state searched sets that gap, and a provider must know that apart from the walk that failed. Past the
-bound a provider never reaches the head, so a key of the binding's memory answers `unavailable` whatever the state
-of its head: whether the binding may see it, whether it is live, and whether it is served. A key of memory the
+bound a key of the binding's memory is resolved to no head, so it answers `unavailable` whatever the state of its
+head: whether the binding may see that head, whether it is live, and whether it is served. A key of memory the
 binding does not reach and a key never written still answer `missing`.
 
 `changed` names the current key and revision, and the key may differ from the one asked for. The cases hold for
-a head that Read serves; any other head that the provider reaches reads `missing`, as the section on Read gives:
+a head that Read serves; any other head that the provider resolves the key to reads `missing`, as the section on
+Read gives:
 
 - **A correction** keeps the key and gives the record another revision: Read of the old pair answers `changed`
   with the same key and the new revision, and content is answered only for the current pair.
@@ -780,7 +781,7 @@ binding when the answer is made, or corrected by then to a head the binding may 
 record in its place, and its source reports `partial` with
 `read_interrupted` unless an earlier cause already set the source's gap, as the rule of one state under what Find
 promises says. The third is the bound on corrections under keys and revisions: past it, a key of the binding's
-memory answers `unavailable` whatever the state of its head, since the provider never reaches the head; a key of
+memory answers `unavailable` whatever the state of its head, since the provider resolves the key to no head; a key of
 memory the binding does not reach and a key never written still answer `missing`. The fourth is a Read whose
 record moves at each of its lookups: it may answer `unavailable` whatever the record's visibility, since a
 provider reads visibility at a head, and the head moved. The fifth is freshness: a record whose visibility to the
@@ -788,8 +789,9 @@ binding differs between the two states that the freshness word compares for deri
 the records at the instant the answer is made, may change that word and nothing else; it is never returned, counted
 or hinted at in the results. The sixth is a damaged store: a scope or record whose stored form does not load, a scope
 or record the binding may not see among them, may fail a Find that scans with `unavailable`, or with `partial` and
-`read_interrupted`, and records the binding may not see may decide whether or on which page the scan reaches that
-damage.
+`read_interrupted`, or a Read with `unavailable`, and records the binding may not see may decide whether or on which
+page the scan reaches that damage. A Read of a key the binding may not see, of memory it does not reach or of a record
+hidden from it, may then answer `unavailable` where a key never written answers `missing`.
 
 No answer carries a score, a count of records the binding cannot see, a position in a store or a measure of how
 far a store lags. `unavailable` carries no cause.
@@ -857,8 +859,11 @@ Release 1 pins one build of this product. That build's gateway serves:
   holds is tested by no Find: neither is a result, and neither fails a Find. On a damaged store, a scope whose terms
   or project set do not load, or a record of the binding's project whose stored form does not load, a scope or record
   the binding may not see among them, may fail a Find that scans (`unavailable` on the first page, `partial` with
-  `read_interrupted` on a later one; for a project whose own scope is damaged, `unavailable`), and hidden records of
-  the binding's project may decide whether or on which page the scan reaches that damage;
+  `read_interrupted` on a later one; for a project whose own scope is damaged, `unavailable`) or a Read
+  (`unavailable`), and hidden records of the binding's project may decide whether or on which page the scan reaches
+  that damage. A Read of a key that another project holds under a scope that does not load, or of a hidden record of
+  the binding's project where that record, that project's own scope or another project's scope does not load, may then
+  answer `unavailable` where a key never written answers `missing`;
 - a result that was corrected while the scan ran is left out, with `partial` and `read_interrupted` under the
   rule of one state;
 - a Find whose deadline ends after `memory` read at least one page, in the scan or in the lookup of keys behind
@@ -956,6 +961,13 @@ Release 1 pins one build of this product. That build's gateway serves:
   file system, and a host that cannot ensure that maps no directory. An unmapped workspace is apart from every
   project and from every other workspace only where the daemon sees the kernel's process file system at `/proc`,
   or nothing at `/proc/eidnara-workspace`, as the section on Bind states; mapping no directory does not ensure that.
+- A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root
+  the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a
+  data root of its own, served by a daemon that runs as a user of that organization alone.
+- Within one data root, two hosts that bind one workspace id with no statement, or whose statements map one existing
+  project, reach one memory, whichever organization each acts for; and every process that runs as the daemon's user
+  can read the daemon's key and with it reach every workspace and every existing project under that root, also where
+  that user runs the daemon of another organization's data root.
 - A pinned build runs under a data root of its own, never one whose integrations run the installed product.
   Memory under the installed product's data root is reached through the installed product's own gateway.
   A gateway binds only through the publication of its own data root: that publication must name the setup socket
