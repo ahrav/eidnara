@@ -2092,6 +2092,12 @@ mod sqlite_backend {
             .acquire_above(&key, epoch_floor)
             .map_err(StoreError::Lease)?;
         let epoch = lease.epoch();
+        // An opener that ended inside its inspection left its copy of the store beside it. The exclusive
+        // lease excludes every inspection of this database, so a copy that stands now is such a one. A
+        // copy that cannot be removed does not keep the store from opening.
+        if let Some(file_name) = Path::new(&path).file_name() {
+            let _ = remove_stale_inspection_copies(&parent, file_name);
+        }
 
         let claimed = open_claimed(&path, &expected, inspected, epoch)?;
         Ok(SqliteStore::over(claimed, epoch, Some(lease)))
