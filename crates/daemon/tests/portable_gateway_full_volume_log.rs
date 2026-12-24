@@ -1,12 +1,14 @@
-//! The shipped host, `eidnara-host`, while its log refuses every write, as on a full data volume.
+//! The shipped host, `eidnara-host`, while its log refuses every write, as on a full data volume, and under a file-size
+//! limit.
 //!
 //! The daemon's standard output and standard error are one file on the data volume itself,
 //! `<data root>/.eidnara-coordination/eidnara.log`. A report drops a line that the log refuses, and the task that
-//! reports goes on to its next step. Each test but the last starts the host once with the log taking its writes and
-//! once with the log refusing them, and holds the second arm to what the first answers. The last test's log stands past
-//! a file-size limit, which `prlimit` sets.
+//! reports goes on to its next step. Each test of the full volume starts the host once with the log taking its writes
+//! and once with the log refusing them, and holds the second arm to what the first answers. The last two tests run
+//! under a file-size limit, which `prlimit` sets: a daemon whose log stands past the limit, and a `start` whose staged
+//! payload the limit refuses.
 //!
-//! The fault of the others is made by `strace`, which must be installed and allowed to trace: it refuses the calls
+//! The fault of the full volume is made by `strace`, which must be installed and allowed to trace: it refuses the calls
 //! that write to the named files with `ENOSPC`. The host's `start` runs under `strace -f`, which follows the daemon
 //! that `start` spawns. Ending `strace` lifts the fault, which is the volume with space freed.
 //!
@@ -25,7 +27,7 @@ mod support;
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
@@ -112,6 +114,18 @@ impl Host {
         let (status, record) = self.run(&["stop"]);
         assert_eq!(status, 0, "stop answered {record}");
         self.running = false;
+    }
+
+    /// Runs `start` under a file-size limit of `bytes`, which the daemon it spawns inherits, and answers how the
+    /// command ended and its record.
+    fn start_under_a_file_size_limit(&mut self, bytes: u64) -> (ExitStatus, Value) {
+        let mut start = Command::new("/usr/bin/prlimit");
+        start.arg(format!("--fsize={bytes}")).arg(BIN);
+        self.environment(start.args(self.start_args()).stdin(Stdio::null()));
+        self.running = true;
+        let output = start.output().expect("prlimit runs the start");
+        let record = serde_json::from_slice(&output.stdout).unwrap_or(Value::Null);
+        (output.status, record)
     }
 
     /// What `search status` says of the kernel store: `open` once the store is open, and else the kernel's state
@@ -537,16 +551,11 @@ fn a_daemon_started_with_its_log_past_a_file_size_limit_serves_a_find_and_a_plug
     let resized = file.and_then(|file| file.set_len(LOG_PAST_THE_LIMIT));
     resized.expect("the log grows");
     std::fs::rename(&grown, &log).expect("the grown log takes the log's place");
-    let mut start = Command::new("/usr/bin/prlimit");
-    start.arg(format!("--fsize={FILE_SIZE_LIMIT}")).arg(BIN);
-    host.environment(start.args(host.start_args()).stdin(Stdio::null()));
-    host.running = true;
-    let output = start.output().expect("prlimit runs the start");
-    let record: Value = serde_json::from_slice(&output.stdout).unwrap_or(Value::Null);
+    let (status, record) = host.start_under_a_file_size_limit(FILE_SIZE_LIMIT);
     assert_eq!(
-        (output.status.code(), &record["state"]),
+        (status.code(), &record["state"]),
         (Some(0), &Value::from("running")),
-        "start answered {record}"
+        "start ended as {status} and answered {record}"
     );
     let opened = host.search_status_within("open", Duration::from_secs(20));
     assert_eq!(opened, "open");
@@ -574,4 +583,24 @@ fn a_daemon_started_with_its_log_past_a_file_size_limit_serves_a_find_and_a_plug
     assert_eq!(answered, expected);
     host.stop();
     assert_eq!(length(), LOG_PAST_THE_LIMIT, "the log took a line");
+}
+
+/// A `start` under a file-size limit of no byte meets the limit at the first file it writes, a file of the payload it
+/// stages, and goes on to its record: the payload is refused, and no daemon starts.
+///
+/// `start` stands here for the subcommands outside `gateway` and the daemon's own start. This rejects a host that
+/// ignores `SIGXFSZ` in those two alone: the signal ends its `start` at the refused write, with no record.
+#[test]
+fn a_start_whose_staged_payload_a_file_size_limit_refuses_answers_its_record() {
+    let mut host = Host::new();
+    let (status, record) = host.start_under_a_file_size_limit(0);
+    assert_eq!(
+        (status.code(), &record["state"], &record["reason"]),
+        (
+            Some(1),
+            &Value::from("stopped"),
+            &Value::from("native_payload_invalid")
+        ),
+        "start ended as {status} and answered {record}"
+    );
 }
