@@ -1058,11 +1058,32 @@ export function givenUpNotice(count: number, unopened = 0): string {
     );
 }
 
+/** The most rejected memories the daemon names in one answer. */
+const MAX_REJECTED_REPEATS = 64;
+
+/** The memories a `ready` or `pending` answer names, each once: the user of the calling session
+ * stated the rule of a rejected or quarantined one again, and the daemon kept the repeat out. */
+function rejectedRepeats(response: unknown): string[] {
+    const ids = record(response)?.rejected_repeats;
+    if (!Array.isArray(ids)) return [];
+    const memories = ids.filter((id) => typeof id === "string" && /^mem_[0-9a-f]{32}$/.test(id));
+    return [...new Set<string>(memories)].slice(0, MAX_REJECTED_REPEATS);
+}
+
+/** What the user is told, in the session where they stated them, of the rules kept out. */
+export function rejectedRepeatNotice(memories: readonly string[]): string {
+    const mark = `/${MEMORY_MARK_COMMAND} mark_stale`;
+    return memories.length === 1
+        ? `You took this rule out of memory before, so it stays out. To bring it back, try ${mark} ${memories[0]}, then state it again.`
+        : `You took these rules out of memory before, so they stay out. To bring one back, try ${mark} with its id, then state it again: ${memories.join(", ")}.`;
+}
+
 /** Native auth/model execution stays in the harness. Only bounded proposals go
  * back to the daemon; its confirmed receipts, not model success, finish capture.
  * An aborted `signal` stops before the next batch and cancels the batch in flight.
  * `onGivenUp` gets each count of given-up messages that an answer carries: the
- * daemon names each message in one answer alone. */
+ * daemon names each message in one answer alone. `onRepeats` receives the rejected
+ * memories the session's user stated again, where the last answer has any. */
 export async function flushMemoryCapture(
     client: Pick<RustModeModuleClient, "call">,
     input: { sessionId: string; projectRoot: string; model?: string },
@@ -1070,6 +1091,7 @@ export async function flushMemoryCapture(
     signal?: AbortSignal,
     onUnread?: (unread: UnreadText) => void,
     onGivenUp?: (count: number, unopened: number) => void,
+    onRepeats?: (memories: string[]) => void,
 ): Promise<MemoryCaptureFlushResult> {
     // A toast of OpenCode covers the one before it, so what is lost is told alone, and what waits by a later pass.
     let hasToldOfLoss = false;
@@ -1115,9 +1137,16 @@ export async function flushMemoryCapture(
         if (signal?.aborted) return "pending";
         const response = await call("memory.capture.next", { model: input.model });
         tellUnread(response);
-        const outcome = flushOutcome(stateOf(response));
+        const state = stateOf(response);
+        const outcome = flushOutcome(state);
         if (outcome === "failed") throw unfinished();
-        if (outcome !== "work") return outcome;
+        if (outcome !== "work") {
+            // `stale` counts as `pending` for the drain and names no memories.
+            const names = state === "ready" || state === "pending";
+            const repeats = names ? rejectedRepeats(response) : [];
+            if (repeats.length > 0 && !signal?.aborted) onRepeats?.(repeats);
+            return outcome;
+        }
         let lease: string;
         let work: NativeCaptureWork;
         try {
@@ -1195,6 +1224,8 @@ export interface MemoryCaptureDrainHooks {
     /** Receives how many messages the daemon gave up, of any project, while the pass still runs. The daemon says each
      * number once, so one that arrives during a close is received as well. */
     onGivenUp(scope: MemoryCaptureScope, count: number, unopened: number): void;
+    /** Receives the rejected memories whose rules the user of `scope.sessionId` stated again. */
+    onRepeats?(scope: MemoryCaptureScope, memories: string[]): void;
 }
 
 export interface MemoryCaptureDrain {
@@ -1248,6 +1279,7 @@ export function createMemoryCaptureDrain(
                             isLossTold = true;
                             guarded(() => hooks.onGivenUp(scope, count, unopened));
                         },
+                        (memories) => notify(() => hooks.onRepeats?.(scope, memories)),
                     );
                 } catch (error) {
                     notify(() => hooks.onFailed(scope, error, isLossTold));

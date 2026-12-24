@@ -4,6 +4,7 @@ import {
     flushMemoryCapture,
     type MemoryCaptureScope,
     NativeCaptureError,
+    rejectedRepeatNotice,
 } from "./memory-capture";
 
 const scope = { sessionId: "s", projectRoot: "/project", model: "custom/model" };
@@ -506,6 +507,41 @@ async function tick(): Promise<void> {
 }
 
 describe("memory capture drain", () => {
+    it("hands the rejected memories a drain's end names to the hook, with the session that asked", async () => {
+        const [first, second] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
+        const answers = [
+            { state: "ready", rejected_repeats: [first, "mem_short", 7, second, first] },
+            { state: "pending", rejected_repeats: [second] },
+            { state: "disabled", rejected_repeats: [first] },
+            { state: "ready", rejected_repeats: first },
+            { state: "ready", rejected_repeats: [] },
+            { state: "stale", rejected_repeats: [first] },
+        ];
+        const repeats: unknown[] = [];
+        const failed: unknown[] = [];
+        const drain = createMemoryCaptureDrain({ call: async () => answers.shift() }, noExecutor, {
+            onSettled: () => undefined,
+            onFailed: (_scope, error) => failed.push(error),
+            onGivenUp: () => undefined,
+            onRepeats: (asked, memories) => repeats.push([asked.sessionId, memories]),
+        });
+        for (const sessionId of ["first", "second", "third", "fourth", "fifth", "sixth"]) {
+            drain.schedule({ ...scope, sessionId });
+            await drain.settle();
+        }
+        expect(failed).toEqual([]);
+        expect(repeats).toEqual([
+            ["first", [first, second]],
+            ["second", [second]],
+        ]);
+        expect(rejectedRepeatNotice([first])).toBe(
+            `You took this rule out of memory before, so it stays out. To bring it back, try /eidnara-memory-mark mark_stale ${first}, then state it again.`,
+        );
+        expect(rejectedRepeatNotice([first, second])).toBe(
+            `You took these rules out of memory before, so they stay out. To bring one back, try /eidnara-memory-mark mark_stale with its id, then state it again: ${first}, ${second}.`,
+        );
+    });
+
     it("coalesces schedules for one project into a single rerun", async () => {
         const daemon = controlledDaemon();
         const settled: Array<[MemoryCaptureScope, string]> = [];

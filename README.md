@@ -40,56 +40,54 @@ sessions, and a long session keeps working inside its context window.
   of the rules typed in long projects with them on and 74 % with them off, and a review of their code left findings open
   (`docs/DECISIONS.md`, D11).
 - **Scope and lifetime.** Statements are kept per project. A Pi session's project is the Git worktree root of its
-  working directory, or that directory outside a repository, and an OpenCode session's project is the directory
-  OpenCode reports for it. A second worktree (git worktree add), a second clone and a submodule are projects of their
-  own: each begins without the statements of the others, and no command copies them. Memory is kept by the path, so a
-  checkout made where another one stood before has that one's statements.
-  A preference stated in one project, such as "no red or green in charts", reaches the
-  block of that project's sessions only. A standing rule stated with a time limit, such as "for this week, skip
-  the slow e2e suite" or "until Friday, don't push to main", is kept with those words and no expiry, and it stays
-  eligible for the block after the limit passes. `/eidnara-memory-mark list` in the harness shows the memories stored
-  for the project, a few a page: each one's object id, whether it can enter the block, and how its text starts. A
-  page number or words to look for may follow `list`. Both cover one read of the newest rows, which the daemon
-  bounds: the list says when older rows were not read, and no page and no word reaches those. Rejected, contradicted
-  and quarantined memories and the named files are not listed. No mark and no tool takes a named file out: later
-  sessions can be given its path while the file exists, and again when it is back. With `memory.auto_inject.enabled`
-  set to `false` in your user configuration it stays out with the whole block, and the stored path goes only when all of
-  the store is deleted. When a rule no longer applies, run
-  `/eidnara-memory-mark mark_stale <object_id>` with its id. For a rule that can enter the block the first answer
-  only names the change, and nothing is written until you confirm it: in Pi's dialog, or by running the command that
-  the answer gives, which ends in `--yes`. A stale rule leaves the block and stays listed, and stating it again can
-  store it as a new rule. Where memory takes a statement of yours as the correction of a stored rule, it normally
-  replaces that rule and is kept word for word, with the old value where you name it, so later blocks can hold that value
-  again. To have a value out of the block, mark the rule that holds it stale and state the new rule without the value.
-  The text of a replaced rule stays in the store. A rule stays in memory where you undo the message in which you typed
-  it, or go back ahead of that message in Pi's tree: mark it stale. After `explicit_reject` or `quarantine` no read shows
-  the memory. If it is a rule of yours
-  that capture had approved for the block, the same words stated again are normally kept out as well; a memory stored
-  for search alone is only hidden. To take that back, run the command that the reply to it names, then state the rule
-  again: it is normally stored as a new memory with its own id. That command is refused if the memory has no valid
-  approval. Another copy of the same words that you took out can still hold them back.
-  In OpenCode the answers of Eidnara's commands are no part of the conversation. In its terminal they open through
-  Eidnara's terminal plugin. An answer that comes while the terminal shows another session or an open dialog waits
-  until that is over, and of one command in one session the newest waits alone. Where no terminal has shown it at
-  once, or none has the plugin, a notice names the outcome alone, and of `/eidnara-status` and the list of memories
-  only whether they could be read. Every other client of OpenCode gets the answer as the text of a failed request,
-  also when the command succeeded: the web app shows it as its error message, under a title that says that sending
-  failed, and puts the command back into the input if nothing was typed there since, and `opencode run` prints it
-  behind `Error:`, or in the `error` field of one JSON line with `--format json`, and exits with 1. The text says what
-  was done, and neither the title nor the exit status does. `/eidnara-aug` alone returns no text when it succeeds: it
-  sends your prompt, and the agent's turn follows. For scripts, `eidnara doctor` exits with 1 on a failure.
-  `/eidnara-recomp`, which had the summaries of a session written anew, is off for now: it could take the early part of
-  a long session away from the model. It says so and changes nothing.
-  When you change a convention that a document of the project states, change the document too: Eidnara does not compare
-  the two, and a session can be given both.
-  A subagent that OpenCode starts for a task gets a block of its own, chosen at its first request. A rule that you
-  correct, mark stale or reject later leaves that block as well, once a read that reached every memory shows it. In a
-  project with more memories than one read may hold (8,192, or 8 MiB), or where the list of the block's rules was too
-  large to store, a subagent that is open can keep it. A rule that you add does not change the block. It comes in only
-  where the block is built again. The project's documents come with it only where Eidnara does not manage the
-  context window. A rule that you state in the same message that sets the agent to work can still be missing there: then
-  the task text that the agent writes for the subagent is what carries it. Where Eidnara manages the context window and
-  its memory store was still opening at the subagent's first request, the subagent has no block, and no notice says so.
+  working directory, or that directory outside a repository, and an OpenCode session's project is the directory OpenCode
+  reports for it. A second worktree (git worktree add), a second clone and a submodule are projects of their own: each
+  begins without the statements of the others, and no command copies them. Memory is kept by the path, so a checkout
+  made where another one stood before has that one's statements. A preference stated in one project, such as "no red or
+  green in charts", reaches the block of that project's sessions only. A standing rule stated with a time limit, such as
+  "for this week, skip the slow e2e suite" or "until Friday, don't push to main", is kept with those words and no
+  expiry, and it stays eligible for the block after the limit passes. `/eidnara-memory-mark list` in the harness shows
+  the memories stored for the project, a few a page: each one's object id, whether it can enter the block, and how its
+  text starts. A page number or words to look for may follow `list`. Both cover one read of the newest rows, which the
+  daemon bounds: the list says when older rows were not read, and no page and no word reaches those. Rejected,
+  contradicted and quarantined memories and the named files are not listed. No mark and no tool takes a named file out:
+  later sessions can be given its path while the file exists, and again when it is back. With
+  `memory.auto_inject.enabled` set to `false` in your user configuration it stays out with the whole block, and the
+  stored path goes only when all of the store is deleted. When a rule no longer applies, run
+  `/eidnara-memory-mark mark_stale <object_id>` with its id. For a rule that can enter the block the first answer only
+  names the change, and nothing is written until you confirm it: in Pi's dialog, or by running the command that the
+  answer gives, which ends in `--yes`. A stale rule leaves the block and stays listed, and stating it again can store it
+  as a new rule. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
+  rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To
+  have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of
+  a replaced rule stays in the store. A rule stays in memory where you undo the message in which you typed it, or go
+  back ahead of that message in Pi's tree: mark it stale. After `explicit_reject` or `quarantine` no read shows the
+  memory. If it is a rule of yours that capture had approved for the block, the same words stated again are normally
+  kept out as well, and that session says so once; a memory stored for search alone is only hidden. To take that back,
+  run the command that the reply to it or that notice names, then state the rule again: it is normally stored as a new
+  memory with its own id. That command is refused if the memory has no valid approval. Another copy of the same words
+  that you took out can still hold them back. In OpenCode the answers of Eidnara's commands are no part of the
+  conversation. In its terminal they open through Eidnara's terminal plugin. An answer that comes while the terminal
+  shows another session or an open dialog waits until that is over, and of one command in one session the newest waits
+  alone. Where no terminal has shown it at once, or none has the plugin, a notice names the outcome alone, and of
+  `/eidnara-status` and the list of memories only whether they could be read. Every other client of OpenCode gets the
+  answer as the text of a failed request, also when the command succeeded: the web app shows it as its error message,
+  under a title that says that sending failed, and puts the command back into the input if nothing was typed there
+  since, and `opencode run` prints it behind `Error:`, or in the `error` field of one JSON line with `--format json`,
+  and exits with 1. The text says what was done, and neither the title nor the exit status does. `/eidnara-aug` alone
+  returns no text when it succeeds: it sends your prompt, and the agent's turn follows. For scripts, `eidnara doctor`
+  exits with 1 on a failure. `/eidnara-recomp`, which had the summaries of a session written anew, is off for now: it
+  could take the early part of a long session away from the model. It says so and changes nothing. When you change a
+  convention that a document of the project states, change the document too: Eidnara does not compare the two, and a
+  session can be given both. A subagent that OpenCode starts for a task gets a block of its own, chosen at its first
+  request. A rule that you correct, mark stale or reject later leaves that block as well, once a read that reached every
+  memory shows it. In a project with more memories than one read may hold (8,192, or 8 MiB), or where the list of the
+  block's rules was too large to store, a subagent that is open can keep it. A rule that you add does not change the
+  block. It comes in only where the block is built again. The project's documents come with it only where Eidnara does
+  not manage the context window. A rule that you state in the same message that sets the agent to work can still be
+  missing there: then the task text that the agent writes for the subagent is what carries it. Where Eidnara manages the
+  context window and its memory store was still opening at the subagent's first request, the subagent has no block, and
+  no notice says so.
 - **Search.** The agent searches stored memory through the `eidnara_search` tool, including the statements and open work
   a block leaves out. Where Eidnara folds the session, the tool also searches the summaries of its earlier messages,
   those among them that have left the request. An answer has up to three of them behind the memories, and says that a

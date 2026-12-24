@@ -435,27 +435,34 @@ repository, on the evaluation host.
 - Known limits: "taken out" is said here of a memory with the mark `rejected` or `quarantined`, as the store holds it,
   whoever had the right to set it. The check covers one that holds a visible statement record. A labeled row that is
   taken out, and a memory whose statement record was itself rejected, have none. A `review_only` row is hidden on
-  explicit search too. A user who states such a rule again in the same words, in the same delivery class and under
-  the same lead, gets such a row, and no message beyond the daemon's log line. No event of the Kernel's
-  admission table returns the memory itself to `active`, and a correction of its lineage is refused. The way back is two
-  steps: `/eidnara-memory-mark mark_stale <object_id>` moves the memory to `stale` while the approval of its own
-  statement record is valid, and the same words stated after that are approved as a row of their own. The id is that of
-  the memory that was taken out, which no block and no search shows and that log line names; the mark on a repeat, which
-  holds no approval, is denied. Where two approved copies of the same words were taken out, each holds them back until
-  it is marked. A match found only at commit settles no contest: an unlinked repeat of a contested statement writes
-  nothing and the contest stays. A session review looks up the sentence that it would write in the same way, inside its
-  commit, whatever it does with it: words of a memory that was taken out replace, contest, retire and end nothing, and
-  neither do words whose lookup met a damaged row or did not reach its end. An earlier message's change of that
-  statement is written in their place. A quotation that capture stores as the correction of another memory is not looked
-  up, so a correction in the words of a rule that was taken out is approved. A memory with the disposition
-  `contradicted` holds nothing back: the agent's memory tool can record that one where its `dispute` action is allowed,
-  and the user's later statement is newer than its evidence. A project whose records take longer than the scan's second
-  gets each new statement of the user on explicit search alone, until a scan fits: the statement stated again then is
-  approved as a row of its own. The scan takes the time it is given on the host it runs on, so a slow disk can end one
-  that a faster one would finish. On an x86-64 server that held the store in memory, a release build read 300,000
-  records of some 470 bytes in 0.26 seconds at the most, so a second reaches about a million there; a store that comes
-  from the disk was not measured. The log lines are best effort: a plan whose receipt is stored replays it before
-  anything is read, and logs none.
+  explicit search too. A user who states such a rule again in the same words, in the same delivery class and under the
+  same lead, gets such a row, and is told so once, in the session where the message was said (changed on 2026-12-24).
+  The commit names the memory that was taken out; the daemon holds it in memory for that session, 64 at most over all
+  sessions, and the answer that ends the session's next drain carries it, whichever session's drain did the work.
+  OpenCode tells it by a toast of 30 seconds that waits until a terminal shows the session. It comes by itself, so it
+  writes no row, which would commit a waiting undo (D22), and opens no dialog, which would take the keys from a user who
+  types; since a toast goes away, `/eidnara-memory-mark` leads its list with the last two until the session or the
+  server ends. A lost answer, a daemon that stops, a deleted session, and a session that ends no later drain leave the
+  daemon's log line alone. The repeat does not lift the mark by itself: text that was rejected as pasted could come back
+  by being pasted again. No event of the Kernel's admission table returns the memory itself to `active`, and a
+  correction of its lineage is refused. The way back is two steps: `/eidnara-memory-mark mark_stale <object_id>` moves
+  the memory to `stale` while the approval of its own statement record is valid, and the same words stated after that
+  are approved as a row of their own. The id is that of the memory that was taken out, which no block and no search
+  shows and the notice and that log line name; the mark on a repeat, which holds no approval, is denied. Where two
+  approved copies of the same words were taken out, each holds them back until it is marked. A match found only at
+  commit settles no contest: an unlinked repeat of a contested statement writes nothing and the contest stays. A session
+  review looks up the sentence that it would write in the same way, inside its commit, whatever it does with it: words
+  of a memory that was taken out replace, contest, retire and end nothing, and neither do words whose lookup met a
+  damaged row or did not reach its end. An earlier message's change of that statement is written in their place. A
+  quotation that capture stores as the correction of another memory is not looked up, so a correction in the words of a
+  rule that was taken out is approved. A memory with the disposition `contradicted` holds nothing back: the agent's
+  memory tool can record that one where its `dispute` action is allowed, and the user's later statement is newer than
+  its evidence. A project whose records take longer than the scan's second gets each new statement of the user on
+  explicit search alone, until a scan fits: the statement stated again then is approved as a row of its own. The scan
+  takes the time it is given on the host it runs on, so a slow disk can end one that a faster one would finish. On an
+  x86-64 server that held the store in memory, a release build read 300,000 records of some 470 bytes in 0.26 seconds at
+  the most, so a second reaches about a million there; a store that comes from the disk was not measured. The log lines
+  are best effort: a plan whose receipt is stored replays it before anything is read, and logs none.
 - Evidence: the tests `a_statement_committed_after_the_plan_was_frozen_is_stored_once`,
   `a_statement_the_user_rejected_is_stored_rejected_when_stated_again`,
   `a_restatement_of_a_stale_memory_or_one_of_another_class_is_approved`,
@@ -476,6 +483,8 @@ repository, on the evaluation host.
   `a_review_takes_a_sentence_whose_record_scan_is_cut_for_a_rejected_one` in `crates/daemon/src/memory_capture.rs`,
   `a_plan_whose_record_scan_is_cut_completes_and_the_next_plan_runs`,
   `a_statement_whose_record_scan_is_cut_reaches_no_block_through_its_contest`,
+  `a_rejected_rule_stated_again_is_told_once_where_it_was_said`,
+  `a_repeat_committed_by_a_later_drain_is_told_where_it_was_said`,
   `a_rejected_rule_marked_stale_is_delivered_when_the_user_states_it_again` and
   `a_rejected_rule_whose_statement_record_is_rejected_too_stays_rejected` in
   `crates/daemon/src/memory_auto_delivery_tests.rs`, and `a_change_named_on_two_rows_of_one_text_changes_both` and

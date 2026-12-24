@@ -8202,7 +8202,7 @@ impl HandlerCore {
                 core.native_capture
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .forget_session_readings(&session_id);
+                    .forget_session(&session_id);
                 // Behind the wait above, so a checkpoint admitted during it is retired too.
                 core.capture_memo
                     .lock()

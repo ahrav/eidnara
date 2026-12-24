@@ -3221,7 +3221,7 @@ impl CaptureWork {
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         let mut reasons = Vec::new();
-        let receipt = match publish_captured_memories(
+        let (receipt, repeated) = match publish_captured_memories(
             &kernel,
             &self.binding.kernel_project,
             job,
@@ -3235,11 +3235,17 @@ impl CaptureWork {
             },
             &mut reasons,
         ) {
-            Ok(receipt) => receipt,
+            Ok(published) => published,
             Err(error) => return Err((unpublished(error), Some(frozen))),
         };
         if !receipt.replayed {
             self.source_capture.record_capture_decisions(&reasons);
+        }
+        if !repeated.is_empty() {
+            self.native
+                .lock()
+                .expect("native capture leases mutex")
+                .hold_repeats(job, repeated);
         }
         if self
             .store
@@ -7393,6 +7399,9 @@ fn live_successor(
 /// user-attributed memory the labeled commit wrote, so the user's words stay
 /// on explicit search and the refusal is counted. Both commits wait for the
 /// Kernel writer until `time.deadline`, and each starts from an empty `reasons`.
+///
+/// Beside the receipt it returns the rejected memories that a statement of the
+/// user in this commit repeats, each once; a replayed receipt names none.
 #[allow(clippy::too_many_arguments)]
 fn publish_captured_memories(
     kernel: &kernel::KernelStore,
@@ -7404,7 +7413,7 @@ fn publish_captured_memories(
     pasted_text: bool,
     time: PublicationTime,
     reasons: &mut Vec<crate::source_capture::Count>,
-) -> Result<kernel::CommitReceipt, kernel::KernelError> {
+) -> Result<(kernel::CommitReceipt, Vec<String>), kernel::KernelError> {
     use sha2::{Digest, Sha256};
     let intent = || -> Result<kernel::CommitIntent, kernel::KernelError> {
         Ok(kernel::CommitIntent {
@@ -7423,7 +7432,7 @@ fn publish_captured_memories(
         && let (_, Some(receipt)) = kernel
             .preview_within_budget(&time.budget(), |preview| preview.stored_receipt(intent()?))?
     {
-        return Ok(receipt);
+        return Ok((receipt, Vec::new()));
     }
     // Read before any link is cleared: a plan that corrected something as it
     // was frozen keeps the rule for a plan that corrects.
@@ -7495,11 +7504,11 @@ fn publish_captured_memories(
     // The parse of the job's text serves both commits.
     let stated = statements(job, &prose, &output.memories);
     let approval_refused = std::cell::Cell::new(false);
-    let notes = std::cell::RefCell::new(Vec::new());
+    let notes = std::cell::RefCell::new(CommitNotes::default());
     let commit = |approval: Approval, reasons: &mut Vec<crate::source_capture::Count>| {
         reasons.clear();
         approval_refused.set(false);
-        notes.borrow_mut().clear();
+        *notes.borrow_mut() = CommitNotes::default();
         kernel.commit_before(time.deadline, intent()?, |envelope| {
             let reread = recorded.behind(envelope, kernel, project, &keys, time)?;
             let recorded = reread.as_ref().unwrap_or(&recorded);
@@ -7520,24 +7529,35 @@ fn publish_captured_memories(
             write_captured_memories(envelope, &plan, reasons)
         })
     };
-    let outcome = match commit(Approval::Record, reasons) {
+    let receipt = match commit(Approval::Record, reasons) {
         Err(kernel::KernelError::AdmissionPolicy) if approval_refused.get() => {
             let receipt = commit(Approval::Refused, reasons)?;
             reportln!(
                 "daemon: memory capture statement approval refused; its memories are stored for explicit search"
             );
-            Ok(receipt)
+            receipt
         }
-        outcome => outcome,
+        outcome => outcome?,
     };
-    if outcome.as_ref().is_ok_and(|receipt| !receipt.replayed) {
-        for note in notes.borrow().iter() {
-            reportln!("daemon: memory capture {note}");
-            #[cfg(test)]
-            LOGGED_NOTES.with(|logged| logged.borrow_mut().push(note.clone()));
-        }
+    if receipt.replayed {
+        return Ok((receipt, Vec::new()));
     }
-    outcome
+    let CommitNotes { lines, repeated } = notes.into_inner();
+    for note in lines {
+        reportln!("daemon: memory capture {note}");
+        #[cfg(test)]
+        LOGGED_NOTES.with(|logged| logged.borrow_mut().push(note));
+    }
+    Ok((receipt, repeated))
+}
+
+/// What a commit tells beside its receipt.
+#[derive(Default)]
+struct CommitNotes {
+    /// Lines for the daemon's log.
+    lines: Vec<String>,
+    /// The rejected memories a statement of the user repeats.
+    repeated: Vec<String>,
 }
 
 /// How a commit admits the plan's user-attributed memories.
@@ -7575,7 +7595,7 @@ struct Publication<'a> {
     earlier: &'a HashMap<String, kernel::DecisionRow>,
     /// See [`recorded_statements`].
     recorded: &'a StatementRecords,
-    notes: &'a std::cell::RefCell<Vec<String>>,
+    notes: &'a std::cell::RefCell<CommitNotes>,
 }
 
 /// Writes the plan's decisions inside one commit and returns how many it
@@ -7959,17 +7979,21 @@ fn write_captured_memories(
         }
         if let Some(row) = &rejected {
             kernel_routes::commit::reject_capture(envelope, id)?;
-            notes.borrow_mut().push(format!(
+            notes.borrow_mut().lines.push(format!(
                 "stored {id} rejected: it repeats {row}, a memory that was taken out"
             ));
+            let mut notes = notes.borrow_mut();
+            if attributed && !notes.repeated.contains(row) {
+                notes.repeated.push(row.clone());
+            }
         }
         if unread {
-            notes.borrow_mut().push(format!(
+            notes.borrow_mut().lines.push(format!(
                 "stored {id} for explicit search alone: the lookup of its text among the project's statement records was cut short"
             ));
         }
         if unchecked {
-            notes.borrow_mut().push(format!(
+            notes.borrow_mut().lines.push(format!(
                 "wrote {id} unchecked: the stored statements of its text were not read in full"
             ));
         }
@@ -8096,6 +8120,7 @@ mod tests {
             },
             reasons,
         )
+        .map(|(receipt, _)| receipt)
     }
 
     fn render_capture_prompt(messages: &[CaptureMessage]) -> Result<String, &'static str> {
@@ -16928,6 +16953,59 @@ mod tests {
         );
     }
 
+    /// A commit names the rejected memory that a statement of the user repeats. The
+    /// first statement repeats none, and a replayed receipt names none.
+    #[test]
+    fn a_commit_names_the_rejected_memory_it_repeats_and_its_replay_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let state = |key: &str| {
+            let (mut source, plan) = stated_job(key, &["Logs rotate every night.".to_string()]);
+            source.session_id = key.into();
+            let frozen = serde_json::to_string(&plan).unwrap();
+            let (receipt, repeated) = publish_captured_memories(
+                &kernel,
+                &project,
+                &source,
+                plan,
+                &frozen,
+                SettlementOutcome::Settled,
+                false,
+                PublicationTime {
+                    deadline: Instant::now() + COMMIT_WAIT,
+                    statement_scan: STATEMENT_SCAN,
+                },
+                &mut Vec::new(),
+            )
+            .unwrap();
+            (published_id(&source, 0), receipt.replayed, repeated)
+        };
+        let (first, replayed, repeated) = state("job-first");
+        assert!(!replayed && repeated.is_empty(), "{repeated:?}");
+        dispose(
+            &kernel,
+            &project,
+            &first,
+            "reject",
+            kernel::EventKind::ExplicitReject,
+        );
+        let (again, replayed, repeated) = state("job-again");
+        assert_eq!((replayed, repeated), (false, vec![first]));
+        assert_eq!(state("job-again"), (again, true, vec![]));
+    }
+
+    /// The repeats that wait for their sessions are bounded: past the bound the
+    /// oldest goes. One that waits already is held once.
+    #[test]
+    fn the_held_repeats_keep_the_newest() {
+        let mut state = native::NativeCaptureState::default();
+        let ids: Vec<String> = (0..65).map(|index| format!("mem_{index:032x}")).collect();
+        state.hold_repeats(&job("job-a"), ids.clone());
+        state.hold_repeats(&job("job-a"), vec![ids[64].clone()]);
+        assert_eq!(state.held_repeats_for_test(), ids[1..]);
+    }
+
     /// The records of one text are read in batches, so a rejected statement is
     /// found among more records of its own words than one read by ids takes.
     #[test]
@@ -17043,7 +17121,7 @@ mod tests {
         let state = |key: &str, statement_scan: Duration| {
             let (mut source, plan) = stated_job(key, &[rule.to_string()]);
             source.session_id = key.into();
-            let receipt = publish_captured_memories(
+            let (receipt, _) = publish_captured_memories(
                 &kernel,
                 &project,
                 &source,

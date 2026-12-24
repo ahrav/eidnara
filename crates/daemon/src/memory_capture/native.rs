@@ -21,6 +21,9 @@ const COMPACT_CAPTURE_REFERENCES: bool = true;
 
 type LeaseKey = (String, String);
 
+/// The repeats of rejected statements held at most, over all sessions.
+const MAX_HELD_REPEATS: usize = 64;
+
 #[derive(Default)]
 pub(crate) struct NativeCaptureState {
     leases: HashMap<LeaseKey, NativeLease>,
@@ -29,6 +32,9 @@ pub(crate) struct NativeCaptureState {
     readings: super::reading::Readings,
     /// The sources whose last extractions got no answer.
     unanswered: unanswered::Unanswered,
+    /// The rejected memories users have stated again, oldest first, until the
+    /// session where one was said ends a drain.
+    repeats: std::collections::VecDeque<RejectedRepeat>,
     #[cfg(test)]
     pub(crate) compact_for_test: Option<bool>,
     /// Runs in each claim before it looks for work.
@@ -78,10 +84,53 @@ impl NativeCaptureState {
         self.unanswered.forget(rowid);
     }
 
-    /// Releases what is held of the sources of a deleted session: their readings and their ends without an answer.
-    pub(crate) fn forget_session_readings(&mut self, session_id: &str) {
+    /// Holds, for the session of `job`, the rejected `memories` its message states
+    /// again. One that already waits for the session is held once.
+    pub(super) fn hold_repeats(&mut self, job: &CaptureJob, memories: Vec<String>) {
+        for memory in memories {
+            let repeat = RejectedRepeat {
+                key: (job.project.clone(), job.harness.clone()),
+                session: job.session_id.clone(),
+                memory,
+            };
+            if self.repeats.contains(&repeat) {
+                continue;
+            }
+            if self.repeats.len() == MAX_HELD_REPEATS {
+                self.repeats.pop_front();
+            }
+            self.repeats.push_back(repeat);
+        }
+    }
+
+    /// `answer`, which ends a drain of `session`, with the rejected memories the
+    /// session's user stated again. They are given once.
+    fn end_of_drain(
+        &mut self,
+        key: &LeaseKey,
+        session: &str,
+        mut answer: Value,
+    ) -> PreparedOutcome {
+        let mut told = Vec::new();
+        self.repeats.retain(|repeat| {
+            let theirs = repeat.key == *key && repeat.session == session;
+            if theirs {
+                told.push(repeat.memory.clone());
+            }
+            !theirs
+        });
+        if !told.is_empty() {
+            answer["rejected_repeats"] = json!(told);
+        }
+        respond(answer)
+    }
+
+    /// Releases what is held for a deleted session: its sources' readings, their ends without an answer, and its
+    /// user's repeats of rejected statements.
+    pub(crate) fn forget_session(&mut self, session_id: &str) {
         self.readings.forget_session(session_id);
         self.unanswered.forget_session(session_id);
+        self.repeats.retain(|repeat| repeat.session != session_id);
     }
 
     /// Leaves the leases that `route` claimed to the next claim of their queue. A harness can lose
@@ -131,6 +180,14 @@ impl NativeCaptureState {
         self.leases.len()
     }
 
+    /// The rejected memories that wait to be named to a session, oldest first.
+    pub(crate) fn held_repeats_for_test(&self) -> Vec<String> {
+        self.repeats
+            .iter()
+            .map(|repeat| repeat.memory.clone())
+            .collect()
+    }
+
     /// The count of sources that hold a reading.
     pub(crate) fn held_readings_for_test(&self) -> usize {
         self.readings.held_for_test()
@@ -144,6 +201,14 @@ impl NativeCaptureState {
             .map(|lease| lease.expires.saturating_duration_since(Instant::now()))
             .min()
     }
+}
+
+/// A rejected memory the user of `session` has stated again.
+#[derive(PartialEq, Eq)]
+struct RejectedRepeat {
+    key: LeaseKey,
+    session: String,
+    memory: String,
 }
 
 struct NativeLease {
@@ -281,8 +346,8 @@ impl Drop for DeliveryWatch {
 
 /// What one blocking-pool claim produced: a plan to lease, or the final reply.
 enum NextStep {
-    Work(NativePlan, String),
-    Done(PreparedOutcome),
+    Work(Box<NativePlan>, String),
+    Done(Value),
 }
 
 impl HandlerCore {
@@ -385,27 +450,31 @@ impl HandlerCore {
         if !capture_enabled(&binding) {
             return respond(json!({"state":"disabled"}));
         }
-        // Text a transform admitted but has not yet stored is not drained
-        // work yet, and the drain is not done either.
-        if self
-            .capture_memo
-            .lock()
-            .expect("capture memo mutex")
-            .outstanding(&capture_project(&binding))
-            > 0
-        {
-            return respond(json!({"state":"pending"}));
-        }
+        let key = (capture_project(&binding), binding.harness.clone());
         // The handler uses the request's `model` only for format validation.
         let _model = match request.get("model") {
             None => None,
             Some(Value::String(model)) if valid_capture_model(model) => Some(model.as_str()),
             _ => return invalid_params_error("capture model must be a provider/model string"),
         };
+        // Text a transform admitted but has not yet stored is not drained
+        // work yet, and the drain is not done either.
+        if self
+            .capture_memo
+            .lock()
+            .expect("capture memo mutex")
+            .outstanding(&key.0)
+            > 0
+        {
+            return self
+                .native_capture
+                .lock()
+                .expect("native capture leases mutex")
+                .end_of_drain(&key, &session, json!({"state":"pending"}));
+        }
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
-        let key = (capture_project(&binding), binding.harness.clone());
         let mut nonce = [0_u8; 16];
         if getrandom::getrandom(&mut nonce).is_err() {
             return respond(json!({"state":"unavailable"}));
@@ -435,13 +504,13 @@ impl HandlerCore {
                     decided: decided.clone(),
                 });
             if state.leases.contains_key(&key) || state.leases.len() >= MAX_CAPTURE_WORKERS {
-                return respond(json!({"state":"pending"}));
+                return state.end_of_drain(&key, &session, json!({"state":"pending"}));
             }
             state.leases.insert(
                 key.clone(),
                 NativeLease {
                     token: token.clone(),
-                    session,
+                    session: session.clone(),
                     route: Some(channel),
                     expires: Instant::now() + LEASE_DURATION,
                     plan: None,
@@ -491,8 +560,20 @@ impl HandlerCore {
             };
             work.keep_named_models(named);
             let (plan, prompt) = match work.claim(compact_references) {
-                NextStep::Work(plan, prompt) => (plan, prompt),
-                NextStep::Done(outcome) => return outcome,
+                NextStep::Work(plan, prompt) => (*plan, prompt),
+                // A caller that went away, or whose drain failed, is told nothing, so its repeats
+                // stay held.
+                NextStep::Done(answer)
+                    if !wanted.load(Ordering::Acquire) || answer["state"] == "store_failed" =>
+                {
+                    return respond(answer);
+                }
+                NextStep::Done(answer) => {
+                    return state
+                        .lock()
+                        .expect("native capture leases mutex")
+                        .end_of_drain(&guard.key, &session, answer);
+                }
             };
             if !wanted.load(Ordering::Acquire) {
                 return respond(json!({"state":"pending"}));
@@ -1144,7 +1225,7 @@ impl CaptureWork {
 
     fn claim(&self, compact_references: bool) -> NextStep {
         match self.next_native_plan(compact_references) {
-            Ok(Some((plan, prompt))) => NextStep::Work(plan, prompt),
+            Ok(Some((plan, prompt))) => NextStep::Work(Box::new(plan), prompt),
             Ok(None) => NextStep::Done(match self.store.memory_capture_status(&self.project()) {
                 Ok(status) => {
                     // One condition answers `ready` and starts the judging
@@ -1164,17 +1245,17 @@ impl CaptureWork {
                     {
                         answer["oldest_unread_at_ms"] = json!(oldest);
                     }
-                    respond(answer)
+                    answer
                 }
-                Err(_) => respond(json!({"state":"store_failed"})),
+                Err(_) => json!({"state":"store_failed"}),
             }),
             Err(code) => {
                 reportln!("daemon: native memory capture preparation failed: {code}");
-                NextStep::Done(respond(json!({"state": if code == "store_failed" {
+                NextStep::Done(json!({"state": if code == "store_failed" {
                     "store_failed"
                 } else {
                     "pending"
-                }})))
+                }}))
             }
         }
     }

@@ -2658,6 +2658,93 @@ async fn fridays_served(
     )
 }
 
+/// The state that answers a drain of `session` with no work left for it, and the
+/// rejected memories the answer names.
+async fn drained(handler: &Handler, channel: u16, session: &str) -> (String, Value) {
+    let next = json!({"method": "memory.capture.next", "session_id": session, "model": "custom-native/model"});
+    let answer = body(
+        handler
+            .handle_native_capture_next(test_route(channel), &next)
+            .await,
+    );
+    (
+        answer["state"].as_str().unwrap().to_owned(),
+        answer["rejected_repeats"].clone(),
+    )
+}
+
+/// States [`FRIDAYS`] in one session, rejects it, and queues it again from the
+/// session `says` on channel 32, beside the session `works` on channel 33.
+/// Returns the rejected memory and the job of the repeat.
+async fn fridays_repeated(handler: &Handler, project: &Path) -> (String, String) {
+    let first = state_fridays(handler, project, 31, "states").await;
+    mark(handler, project, &first, "explicit_reject").await;
+    bind(handler, 32, project, "says", capture_config());
+    bind(handler, 33, project, "works", capture_config());
+    let repeat = [("again", "user", FRIDAYS)];
+    let job = enqueue(handler, 32, "says", &repeat).await.remove(0);
+    (first, job)
+}
+
+/// The session where a rejected rule is stated again is told of it once, with the
+/// memory rejected first, when its own drain ends. The session whose drain
+/// extracted and committed the repeat is told nothing.
+#[tokio::test]
+async fn a_rejected_rule_stated_again_is_told_once_where_it_was_said() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let (first, _) = fridays_repeated(&handler, &project).await;
+    let repeat = [("again", "user", FRIDAYS)];
+    drain(&handler, 33, "works", &repeat, |_, _| vec![fact(FRIDAYS)]).await;
+
+    let ready = |told: Value| ("ready".to_owned(), told);
+    assert_eq!(
+        drained(&handler, 33, "works").await,
+        ready(Value::Null),
+        "the session that did the work"
+    );
+    assert_eq!(drained(&handler, 32, "says").await, ready(json!([first])));
+    assert_eq!(drained(&handler, 32, "says").await, ready(Value::Null));
+}
+
+/// The commit of a repeat can come after the submission that froze its plan, in a
+/// later drain of another session. The session where the rule was said is told
+/// then, and not before. What waits for a session goes with its deletion.
+#[tokio::test]
+async fn a_repeat_committed_by_a_later_drain_is_told_where_it_was_said() {
+    for deleted in [false, true] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        let (first, job) = fridays_repeated(&handler, &project).await;
+        let repeat = [("again", "user", FRIDAYS)];
+        waits(&handler, Duration::ZERO, Duration::ZERO);
+        drain(&handler, 33, "works", &repeat, |_, _| vec![fact(FRIDAYS)]).await;
+        let held = || {
+            handler
+                .native_capture
+                .lock()
+                .unwrap()
+                .held_repeats_for_test()
+        };
+        assert!(held().is_empty(), "the plan is not committed yet");
+
+        production_waits(&handler);
+        set_retry_at(&store, &[&job], 0);
+        let ready = |told: Value| ("ready".to_owned(), told);
+        assert_eq!(drained(&handler, 33, "works").await, ready(Value::Null));
+        assert_eq!(held(), std::slice::from_ref(&first));
+        if deleted {
+            let request = json!({"method": "session.delete", "session_id": "says"});
+            let answer = handler
+                .core
+                .handle_session_delete_value(test_route(32), &request)
+                .await;
+            assert_eq!(body(answer)["ok"], true);
+            assert!(held().is_empty());
+        } else {
+            assert_eq!(drained(&handler, 32, "says").await, ready(json!([first])));
+        }
+    }
+}
+
 /// The way back from a rejection. A rule the user rejected keeps the
 /// approval of its own statement record, so the user's `mark_stale` on its
 /// id moves it from `rejected` to `stale`. The same words stated after that

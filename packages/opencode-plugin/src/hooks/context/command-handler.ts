@@ -509,7 +509,8 @@ function memoryListReply({ title, text }: MemoryList): string {
 }
 
 async function executeMemoryList(
-    deps: Parameters<typeof executeMemoryMark>[0] & { memoryNotice?: string },
+    deps: Parameters<typeof executeMemoryMark>[0] &
+        Pick<CommandHandlerDeps, "memoryNotice" | "rejectedRepeats">,
     sessionId: string,
     request: MemoryListRequest,
     signal: AbortSignal,
@@ -530,7 +531,16 @@ async function executeMemoryList(
         signal,
     });
     if (list === undefined || isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
-    return list;
+    const repeats = deps.rejectedRepeats?.(sessionId);
+    if (repeats === undefined) return list;
+    // It leads the page, since the list itself shows no rejected memory and a dialog can cut the end.
+    const stated = [
+        "You stated again in this session what you had taken out of memory, and that repeat was kept out:",
+        ...repeats.map((id) => `- ${id}`),
+        "To bring one back, if you have not yet, mark it stale and state the rule once more:",
+        `/${MEMORY_MARK_COMMAND} mark_stale ID`,
+    ];
+    return { ...list, text: `${stated.join("\n")}\n\n${list.text}` };
 }
 
 interface CommandHandlerDeps extends ReplyDeps {
@@ -545,6 +555,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     memoryNotice?: string;
     /** Whether this instance hands in what is said in its sessions, its subagents aside. */
     offersCapture?: () => boolean;
+    /** The rejected memories whose rules the session's user stated again. */
+    rejectedRepeats?: (sessionId: string) => readonly string[] | undefined;
     /** The `session.wrapup` request carries no subagent flag, so the handler gates `/eidnara-wrapup` on this predicate. */
     isSubagentSession: (sessionId: string) => boolean | Promise<boolean>;
     /** Prevents a command whose route lookup lost to session deletion from recreating daemon state. */

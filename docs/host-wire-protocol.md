@@ -1533,6 +1533,17 @@ of the store, since the expiry runs over all of them, and it names none. It is
 absent where no such source waits. A plugin tells the user once in a process
 when that was four days ago or longer.
 
+`ready` and `pending` can carry `rejected_repeats`, an array of memory ids: the user of the calling session stated again,
+in a message of that session, a rule they had rejected or quarantined, and the commit stored the repeat `rejected`
+(below). Each id is that memory's and not the repeat's. It does not matter which session's drain did the work, nor
+whether the commit came with a submission or with a later `next`. The daemon holds the ids in memory, by project, harness
+and session, at most 64 in all, and drops the oldest past that; one that waits already for the session is held once. The
+answer that carries them ends their wait: one that does not arrive is not repeated, and a rule stated once more after it
+is named once more. A replayed receipt adds none, and a restart of the daemon or the deletion of the session drops what
+waits. A client shows them to the user in the session it asked for and in no other, with the way back: `mark_stale` on
+the id, which the Kernel accepts while the approval of that memory's statement record is valid, and then the rule stated
+again. A client that does not know the member passes over it.
+
 A `next` call that finds the queue drained, the `ready` reply with `pending`
 0, also starts the judging of the project's unjudged lasting memories (the
 `block-order` records, section on the `<project-memory>` block, below) on the

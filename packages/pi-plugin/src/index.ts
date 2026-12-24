@@ -98,6 +98,7 @@ import {
     piMessageText,
     piTypedRecord,
     piTypedRecordData,
+    rejectedRepeatNotice,
     TYPED_RECORD,
     tellingOfUnreadConfiguration,
 } from "@eidnara/opencode/shared/memory-capture";
@@ -1222,6 +1223,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     pi.on("before_agent_start", (event, ctx) => {
         dropOpeningDrains();
+        contextInUse = ctx;
         scheduleMemoryDrainFor(ctx);
         runPromptModes.set(ctx.sessionManager, new WeakRef(event.systemPromptOptions));
     });
@@ -1293,6 +1295,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // leaf: entries its last checkpoint could not store must stay available for retry, and
     // the daemon replays the rest as no-ops.
     pi.on("session_start", async (event, ctx) => {
+        contextInUse = ctx;
         // A session that is open answers classifier work from its start, before its first prompt.
         answerReviewClassifierFor(ctx);
         drainMemoryAfterOpening(ctx);
@@ -1725,6 +1728,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // The status line is informational; a UI that cannot render it does not stop capture.
         }
     }
+    /**
+     * The context of the session the user is in, whatever its project: that of the latest start of a
+     * session or of a run. Only those set it, since the work of a session left behind can end, and
+     * schedule its drain, after the next one has begun.
+     */
+    let contextInUse: ExtensionContext | undefined;
     // The drain reports only a scope, while the model executor and the status line need the
     // harness context, so each project root keeps the context of its latest schedule.
     interface ProjectCapture {
@@ -1754,6 +1763,20 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                               ? "Memory capture: unconfirmed"
                               : undefined,
                     ),
+                onRepeats: (asked, memories) => {
+                    const text = rejectedRepeatNotice(memories);
+                    info(text);
+                    // A session can go on in another folder under its id, and the contexts of a
+                    // session left behind keep answering.
+                    const ctx = contextInUse;
+                    if (!ctx?.hasUI) return;
+                    const shown = captureScope(ctx);
+                    if (
+                        shown?.sessionId === asked.sessionId &&
+                        shown.projectRoot === asked.projectRoot
+                    )
+                        ctx.ui.notify(text, "warning");
+                },
                 onFailed: ({ sessionId }, error) => {
                     warnFailed(sessionId, "memory capture remains pending:", error);
                     const obstacle =
@@ -2230,6 +2253,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         startNoticeContext = undefined;
         isEnding = true;
         dropOpeningDrains();
+        contextInUse = undefined;
         // Closing cancels the model work in flight and hands its lease back. It comes ahead of the
         // waits below, so that a claim which is answered during one of them starts no model call.
         const closed = Promise.all([

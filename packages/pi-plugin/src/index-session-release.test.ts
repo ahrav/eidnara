@@ -30,6 +30,7 @@ import {
     MEMORY_EXTRACTION_OFF_STATUS,
     MEMORY_EXTRACTION_WAITS_STATUS,
     piCaptureMessages,
+    rejectedRepeatNotice,
 } from "@eidnara/opencode/shared/memory-capture";
 import { createCountingPi } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
@@ -1007,6 +1008,106 @@ describe("Pi daemon transport across runtime teardown", () => {
             ]);
         } finally {
             call.mockRestore();
+        }
+    });
+
+    it("tells of a rejected rule stated again in the session where it was stated, and in no other", async () => {
+        const memory = `mem_${"c".repeat(32)}`;
+        const next = Promise.withResolvers<unknown>();
+        let held = true;
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) => {
+                if (input.method !== "memory.capture.next") return { state: "accepted" };
+                return held ? next.promise : { state: "ready", rejected_repeats: [memory] };
+            },
+        );
+        try {
+            const { agentEnd, registrations } = await agentEndHandler();
+            const sessionStart = registrations.handlers.get("session_start") as SessionHandler;
+            const ctx = captureContext({ model: { provider: "openai", id: "test" } });
+            await sessionStart({ reason: "startup" }, ctx);
+            await agentEnd({}, ctx);
+            // The context goes on to another session while the first one's drain is out.
+            const { getSessionId } = ctx.sessionManager;
+            ctx.sessionManager.getSessionId = () => "another-session";
+            next.resolve({ state: "ready", rejected_repeats: [memory] });
+            await __test.settleMemoryCapture();
+            expect(ctx.ui.notify).not.toHaveBeenCalled();
+
+            held = false;
+            ctx.sessionManager.getSessionId = getSessionId;
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(ctx.ui.notify).toHaveBeenCalledTimes(1);
+            expect(ctx.ui.notify).toHaveBeenCalledWith(rejectedRepeatNotice([memory]), "warning");
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("tells a session of its own rejected rule alone where another one's work ends after its start", async () => {
+        const left = `mem_${"a".repeat(32)}`;
+        const own = `mem_${"b".repeat(32)}`;
+        const held = Promise.withResolvers<void>();
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async ({ method, sessionId }) => {
+                if (method === "memory.capture" && sessionId === "left") await held.promise;
+                return method === "memory.capture.next"
+                    ? { state: "ready", rejected_repeats: [sessionId === "left" ? left : own] }
+                    : { state: "accepted" };
+            },
+        );
+        try {
+            const { agentEnd, registrations } = await agentEndHandler();
+            const sessionStart = registrations.handlers.get("session_start") as SessionHandler;
+            const notify = mock(() => undefined);
+            // Two sessions of one screen, one behind the other.
+            const contextOf = (sessionId: string) => {
+                const ctx = captureContext({ model: { provider: "openai", id: "test" } });
+                ctx.sessionManager.getSessionId = () => sessionId;
+                ctx.ui.notify = notify;
+                return ctx;
+            };
+            const first = contextOf("left");
+            const second = contextOf("own");
+            await sessionStart({ reason: "startup" }, first);
+            const ending = agentEnd({}, first);
+            await sessionStart({ reason: "new" }, second);
+            // The daemon takes the first session's checkpoint now, and its drain begins.
+            held.resolve();
+            await ending;
+            await __test.settleMemoryCapture();
+            expect(notify).not.toHaveBeenCalled();
+            await agentEnd({}, second);
+            await __test.settleMemoryCapture();
+            expect(notify.mock.calls as unknown[]).toEqual([
+                [rejectedRepeatNotice([own]), "warning"],
+            ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("tells of no rejected rule in another folder the session went on in", async () => {
+        const next = Promise.withResolvers<unknown>();
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) =>
+                input.method === "memory.capture.next" ? next.promise : { state: "accepted" },
+        );
+        const folder = mkdtempSync(join(tmpdir(), "eidnara-pi-other-folder-"));
+        try {
+            const { agentEnd, registrations } = await agentEndHandler();
+            const sessionStart = registrations.handlers.get("session_start") as SessionHandler;
+            const ctx = captureContext({ model: { provider: "openai", id: "test" } });
+            await agentEnd({}, ctx);
+            // The same session and the same screen, in a folder of another project.
+            await sessionStart({ reason: "resume" }, { ...ctx, cwd: folder });
+            next.resolve({ state: "ready", rejected_repeats: [`mem_${"e".repeat(32)}`] });
+            await __test.settleMemoryCapture();
+            expect(ctx.ui.notify).not.toHaveBeenCalled();
+        } finally {
+            call.mockRestore();
+            rmSync(folder, { recursive: true, force: true });
         }
     });
 

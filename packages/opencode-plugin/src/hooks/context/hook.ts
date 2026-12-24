@@ -49,14 +49,16 @@ import {
     openCodeLastFinalMessageId,
     openCodeMessagesSince,
     openCodeQuestionAnswers,
+    rejectedRepeatNotice,
     tellingOfUnreadConfiguration,
 } from "../../shared/memory-capture";
+import { MEMORY_MARK_COMMAND } from "../../shared/memory-mark-command";
 import { createModelLimits } from "../../shared/models-dev-cache";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
 import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
-import { dropWaitingAnswers, notifySession } from "../../shared/rpc-notifications";
+import { answerSession, dropWaitingAnswers, notifySession } from "../../shared/rpc-notifications";
 import { resendDeletions } from "../../shared/session-deletions";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
@@ -112,6 +114,16 @@ export type { CommandExecuteInput, CommandExecuteOutput } from "./command-handle
 const nameWait = { forMs: 10_000, stepMs: 100 };
 /** Tests shorten the wait. */
 export const __nameWaitForTest = nameWait;
+
+/** How long the notice of lost messages has the screen. */
+const lossToast = { forMs: 20_000 };
+/** Tests shorten it. */
+export const __lossToastForTest = lossToast;
+
+/** Long enough to copy a memory's id out of the toast that names it. */
+const REPEATS_TOAST_MS = 30_000;
+/** The list of memories is cut to a small terminal, and these stand ahead of it. */
+const MAX_LISTED_REPEATS = 2;
 
 export interface EidnaraDeps {
     client: PluginContext["client"];
@@ -382,6 +394,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * `captureWarned` alone: a store that fails or a full queue behind it is another loss. */
     const failedExtractions = new Map<string, number>();
     const FAILED_EXTRACTIONS_TOLD = 3;
+    /** The rejected memories whose rules a session's user stated again, the newest first. The daemon
+     * names each once, and the list of memories shows them until the session ends or this process. */
+    const rejectedRepeats = new BoundedSessionMap<string[]>(MAX_LIVE_USAGE_SESSIONS);
+    /** Until when, by `performance.now()`, the newest notice of lost messages has the screen. */
+    let lossStandsUntil = 0;
     // Model batches run detached from the idle checkpoint that schedules them, so the idle event
     // returns before any extraction work. One drain per completed turn sees the user's message
     // and the answer together.
@@ -390,6 +407,45 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (result === "pending") return;
             captureWarned.delete(scope.projectRoot);
             failedExtractions.delete(scope.projectRoot);
+        },
+        // This comes by itself. A row of the session would make an undo final that still waits, and a
+        // dialog would take the keys from a user who types, so it is a toast that waits for the session.
+        onRepeats: ({ sessionId }, memories) => {
+            const text = rejectedRepeatNotice(memories);
+            sessionLog(sessionId, text);
+            if (deletedSessions.has(sessionId)) return;
+            const earlier = rejectedRepeats.get(sessionId) ?? [];
+            const named = [...new Set([...memories, ...earlier])].slice(0, MAX_LISTED_REPEATS);
+            rejectedRepeats.set(sessionId, named);
+            const list = `/${MEMORY_MARK_COMMAND}`;
+            const tell = () => {
+                if (deletedSessions.has(sessionId)) return;
+                answerSession({
+                    command: "rejected-rule",
+                    sessionId,
+                    type: "toast",
+                    payload: {
+                        message: `${text} ${list} names it once more.`,
+                        variant: "warning",
+                        duration: REPEATS_TOAST_MS,
+                    },
+                    // This one reaches every terminal of the server, so it quotes nothing.
+                    onUnshown: () =>
+                        void showHostToast(deps.client, {
+                            title: "Eidnara memory",
+                            message: `You stated a rule that you had taken out of memory, so it stays out. ${list} in that session names it and the way back.`,
+                            variant: "warning",
+                        }),
+                });
+            };
+            // One answer of the daemon can carry a loss as well. A toast takes the place of the one before it, and
+            // nothing shows the loss again, so this one waits for its turn.
+            const wait = lossStandsUntil - performance.now();
+            if (wait <= 0) tell();
+            else
+                void delay(wait, undefined, { ref: false, signal: captureStop.signal })
+                    .then(tell)
+                    .catch(() => undefined);
         },
         onFailed: (scope, error, isLossTold) => {
             sessionLog.warn(scope.sessionId, "memory capture drain failed:", error);
@@ -412,7 +468,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const notice = givenUpNotice(count, unopened);
             sessionLog.warn(scope.sessionId, `memory capture: ${notice}`);
             // It comes once and no status shows it again, so it stays long enough for its length.
-            void showCaptureWarning(notice, 20_000);
+            void showCaptureWarning(notice, lossToast.forMs);
+            lossStandsUntil = performance.now() + lossToast.forMs;
         },
         onUnread: (scope, unread) =>
             noticeUnreadText(
@@ -1159,6 +1216,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             refusalNoticed.delete(sessionId);
             commandLifetimes.end(sessionId);
             dropWaitingAnswers(sessionId);
+            rejectedRepeats.delete(sessionId);
             // Memory reads from hooks, tools, and sidebar polls hold kernel routes on the shared transport; host route capacity is finite.
             closeKernelSession(deps.config, sessionId);
             systemPromptHash.clearSession(sessionId);
@@ -1179,6 +1237,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         foldAuthority: deps.foldAuthority,
         memoryNotice: memoryExtractionNotice(deps.config),
         offersCapture: () => !captureDisabled(),
+        rejectedRepeats: (sessionId) => rejectedRepeats.get(sessionId),
         resolveProjectRoot: projectRootForCommand,
         namedProjectRoot,
         isSessionDeleted: (sessionId) => deletedSessions.has(sessionId),

@@ -28,6 +28,7 @@ import {
     type CaptureMessage,
     MEMORY_EXTRACTION_WAITS_NOTICE,
     openCodeCaptureMessages,
+    rejectedRepeatNotice,
 } from "../../shared/memory-capture";
 import {
     __resetNotificationStateForTests,
@@ -52,7 +53,7 @@ import {
     REFUSED_UNFOLDED_NOTICE,
 } from "./event-handler";
 import * as eventResolvers from "./event-resolvers";
-import { __nameWaitForTest, createEidnaraHook, type EidnaraDeps } from "./hook";
+import { __lossToastForTest, __nameWaitForTest, createEidnaraHook, type EidnaraDeps } from "./hook";
 import {
     createKernelClient,
     resetKernelClientsForTest,
@@ -2031,7 +2032,7 @@ describe("eidnara hook", () => {
         function createCaptureHook(
             fake: FakeModuleClient,
             transcript: unknown[],
-            options: { liveModel?: boolean } = {},
+            options: { liveModel?: boolean; host?: { connection_file: string } } = {},
         ): {
             hook: NonNullable<ReturnType<typeof createEidnaraHook>>;
             client: EidnaraDeps["client"];
@@ -2044,9 +2045,15 @@ describe("eidnara hook", () => {
                     providerID: "provider",
                     modelID: "model",
                 });
+            const { config } = createDeps();
             const hook = requireHook(
                 createEidnaraHook(
-                    createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
+                    createDeps({
+                        client,
+                        config: options.host ? { ...config, host: options.host } : config,
+                        liveSessionState,
+                        rustModeModuleClient: fake.client,
+                    }),
                 ),
             );
             return { hook, client };
@@ -2723,6 +2730,126 @@ describe("eidnara hook", () => {
             ]);
             expect(fake.calls.at(-1)?.method).toBe("memory.capture.next");
             expect(client.tui.showToast).toHaveBeenCalled();
+        });
+
+        it("tells of a rejected rule stated again by a toast that waits for its session, and the list names it", async () => {
+            __resetNotificationStateForTests();
+            const connection_file = join(useTempDataHome("capture-rejected-repeat-"), "host.json");
+            writeFileSync(connection_file, "{}");
+            const host = { connection_file };
+            const memory = `mem_${"b".repeat(32)}`;
+            const fake = createFakeModuleClient(({ method }) =>
+                method === "memory.capture.next"
+                    ? { state: "ready", rejected_repeats: [memory] }
+                    : { state: "accepted" },
+            );
+            const { hook, client } = createCaptureHook(
+                fake,
+                [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
+                { host },
+            );
+            createKernelClient({ sessionId: SESSION, projectRoot: "/project", config: { host } });
+            const shared = sharedStateForTest({ host })?.module;
+            if (!shared) throw new Error("the kernel client must resolve a shared transport");
+            const kernel = new FakeKernel();
+            shared.call = async (request) => kernel.reply(request);
+
+            await hook.event({
+                event: { type: "session.idle", properties: { sessionID: SESSION } },
+            });
+            await hook.memoryCaptureDrain.settle();
+            expect(__waitingAnswersForTests(SESSION)).toMatchObject([
+                {
+                    type: "toast",
+                    payload: {
+                        message: `${rejectedRepeatNotice([memory])} /eidnara-memory-mark names it once more.`,
+                        duration: 30_000,
+                    },
+                },
+            ]);
+            // No terminal is connected, so OpenCode's own toast tells of it and names no memory.
+            await Bun.sleep(0);
+            const { showToast } = client.tui as unknown as { showToast: ReturnType<typeof mock> };
+            expect(showToast).toHaveBeenCalledTimes(1);
+            expect(JSON.stringify(showToast.mock.calls)).toContain("had taken out of memory");
+            expect(JSON.stringify(showToast.mock.calls)).not.toContain(memory);
+
+            const answer = await answerOf(
+                hook["command.execute.before"](
+                    { command: "eidnara-memory-mark", sessionID: SESSION, arguments: "list" },
+                    { parts: [] } as never,
+                ),
+            );
+            expect(answer).toContain(`that repeat was kept out:\n- ${memory}\n`);
+            // A row of the session would make an undo final that the user has waiting.
+            for (const send of [client.session.prompt, client.session.promptAsync])
+                expect(send).not.toHaveBeenCalled();
+            __resetNotificationStateForTests();
+        });
+
+        it("leaves a loss on the screen for its time, and tells of a rejected rule behind it", async () => {
+            __resetNotificationStateForTests();
+            useTempDataHome("capture-rejected-repeat-behind-loss-");
+            const fake = createFakeModuleClient(({ method }) =>
+                method === "memory.capture.next"
+                    ? {
+                          state: "ready",
+                          given_up: 1,
+                          rejected_repeats: [`mem_${"e".repeat(32)}`],
+                      }
+                    : { state: "accepted" },
+            );
+            const { hook, client } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            const shown: { message: string; at: number }[] = [];
+            client.tui.showToast = mock(async ({ body }: { body: { message: string } }) => {
+                shown.push({ message: body.message, at: performance.now() });
+                return { data: true };
+            }) as never;
+            const { forMs } = __lossToastForTest;
+            __lossToastForTest.forMs = 400;
+            try {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+                // A slow host makes the second one later still, so no time but the least one is asked for.
+                const until = performance.now() + 20_000;
+                while (shown.length < 2 && performance.now() < until) await Bun.sleep(5);
+            } finally {
+                __lossToastForTest.forMs = forMs;
+            }
+            expect(shown.map(({ message }) => message)).toEqual([
+                expect.stringContaining("Eidnara gave up on 1 message"),
+                expect.stringContaining("had taken out of memory"),
+            ]);
+            const [loss, repeat] = shown;
+            expect((repeat?.at ?? 0) - (loss?.at ?? 0)).toBeGreaterThan(300);
+            __resetNotificationStateForTests();
+        }, 30_000);
+
+        it("tells of no rejected rule in a session deleted while its drain was out", async () => {
+            __resetNotificationStateForTests();
+            useTempDataHome("capture-rejected-repeat-deleted-");
+            const next = Promise.withResolvers<unknown>();
+            const fake = createFakeModuleClient(({ method }) =>
+                method === "memory.capture.next" ? next.promise : { state: "accepted" },
+            );
+            const { hook, client } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            await hook.event({
+                event: { type: "session.idle", properties: { sessionID: SESSION } },
+            });
+            await hook.event({
+                event: { type: "session.deleted", properties: { info: { id: SESSION } } },
+            });
+            next.resolve({ state: "ready", rejected_repeats: [`mem_${"d".repeat(32)}`] });
+            await hook.memoryCaptureDrain.settle();
+            await Bun.sleep(0);
+            expect(__waitingAnswersForTests(SESSION)).toEqual([]);
+            expect(client.tui.showToast).not.toHaveBeenCalled();
         });
 
         it("isolates a toast that throws synchronously from the idle lifecycle hook", async () => {
