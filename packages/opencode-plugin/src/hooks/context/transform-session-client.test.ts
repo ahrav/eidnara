@@ -7,6 +7,7 @@ import { canonicalJsonLength } from "./edit-recipe";
 import { type CaptureLease, TransformCaptureAdmission } from "./transform-capture";
 import {
     createTransformSessionClient,
+    isOtherFront,
     type RustModeModuleClient,
     type TransformPassOutcome,
     type TransformPassSource,
@@ -471,6 +472,27 @@ describe("transform session client over plain data", () => {
     });
 });
 
+it("takes a front for another one only where both are known and differ", () => {
+    const fold = (sequence: number) => ({ mid: `m${sequence}`, sequence });
+    const front = { boundary: fold(1), hostHead: "a" };
+    for (const [now, other] of [
+        [{}, false],
+        [{ hostHead: "b" }, true],
+        [{ boundary: fold(2) }, true],
+        [{ boundary: null }, true],
+        [{ hostHead: undefined }, false],
+        [{ boundary: undefined }, false],
+        [{ hostHead: undefined, boundary: fold(2) }, true],
+        [{ hostHead: "b", boundary: undefined }, true],
+    ] as const) {
+        const changed = { ...front, ...now };
+        expect([isOtherFront(front, changed), isOtherFront(changed, front)]).toEqual([
+            other,
+            other,
+        ]);
+    }
+});
+
 describe("transform session client invocation gate before the window", () => {
     async function gatedPass(
         host: PlainHost,
@@ -517,6 +539,27 @@ describe("transform session client invocation gate before the window", () => {
         });
     }
 
+    it("counts what the user sent last no further than the share allows", async () => {
+        for (const [bytes, asked, outcome] of [
+            [40_000, [9, 8], { kind: "declined", servedLastApplied: false, overLimit: true }],
+            [9, [9, 8, 7, 6, 5, 4, 3, 2, 1, 0], { kind: "applied", boundary: null, grew: true }],
+        ] as const) {
+            const host = plainHost(10);
+            for (const value of host.values) value.text = "x".repeat(20_000);
+            const slots: number[] = [];
+            const gate = {
+                contextLimit: () => 50_000,
+                userBytesAt: (index: number) => {
+                    slots.push(index);
+                    return bytes;
+                },
+            };
+            const options = { reply: wideFoldReply(10_000), source: gate };
+            expect(await gatedPass(host, null, options)).toEqual(outcome);
+            expect(slots).toEqual([...asked]);
+        }
+    });
+
     it("reads only the host messages before the window that cover the candidate's growth", async () => {
         const host = plainHost(100);
         const anchor = { mid: "m91", sequence: 9 };
@@ -540,6 +583,7 @@ describe("transform session client invocation gate before the window", () => {
         expect(await gatedPass(host, anchor)).toEqual({
             kind: "declined",
             servedLastApplied: false,
+            overLimit: true,
         });
         expect(host.published).toEqual([]);
         expect(host.windows).toEqual([
@@ -568,17 +612,15 @@ describe("transform session client invocation gate before the window", () => {
     it("measures the messages before the window ahead of the final publication guards", async () => {
         const host = plainHost(100);
         const anchor = { mid: "m91", sequence: 9 };
-        const planted = host.values[89] as { id: string; text: string };
-        host.values[89] = new Proxy(planted, {
-            ownKeys(target) {
-                host.values[99] = { id: "m100", text: "edited while measuring" };
-                return Reflect.ownKeys(target);
+        const outcome = await gatedPass(host, anchor, {
+            source: {
+                readWindow: (start, end) => {
+                    if (end <= 90) host.values[99] = { id: "m100", text: "edited while measuring" };
+                    return host.values.slice(start, end);
+                },
             },
         });
-        expect(await gatedPass(host, anchor)).toEqual({
-            kind: "declined",
-            servedLastApplied: false,
-        });
+        expect(outcome).toEqual({ kind: "declined", servedLastApplied: false });
         expect(host.published).toEqual([]);
     });
 
@@ -595,6 +637,7 @@ describe("transform session client invocation gate before the window", () => {
         expect(await gatedPass(host, anchor)).toEqual({
             kind: "declined",
             servedLastApplied: false,
+            overLimit: true,
         });
         expect(host.published).toEqual([]);
     });
@@ -608,6 +651,7 @@ describe("transform session client invocation gate before the window", () => {
         expect(await gatedPass(host, anchor)).toEqual({
             kind: "declined",
             servedLastApplied: false,
+            overLimit: true,
         });
         expect(host.published).toEqual([]);
     });
@@ -648,7 +692,7 @@ describe("transform session client invocation gate before the window", () => {
                 release: () => lease.release(),
             }),
         });
-        expect(outcome).toEqual({ kind: "declined", servedLastApplied: false });
+        expect(outcome).toEqual({ kind: "declined", servedLastApplied: false, overLimit: true });
         expect(host.published).toEqual([]);
         expect(host.windows.filter(([, end]) => end <= 190)).toHaveLength(1);
     });

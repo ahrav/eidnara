@@ -170,6 +170,7 @@ fn decode_rows<'a, E>(
             .unwrap_or_default();
 
         let mut blocks = Blocks::new(retain_sidecar, parts.len());
+        let not_typed = crate::harness_sources::opencode_not_typed(&role, parts);
 
         for (part_index, part) in parts.iter().enumerate() {
             let part_type = part
@@ -182,7 +183,8 @@ fn decode_rows<'a, E>(
                         .then(|| string_field(part, "text"))
                         .flatten()
                         .unwrap_or_default();
-                    let block = block_with_extras(BlockKind::Text { text }, part);
+                    let mut block = block_with_extras(BlockKind::Text { text }, part);
+                    block.not_typed = not_typed || !crate::harness_sources::own_text(part);
                     blocks.push(block, part_index, part, "text");
                 }
                 "reasoning" | "thinking" => {
