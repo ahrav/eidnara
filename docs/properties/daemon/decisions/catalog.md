@@ -264,7 +264,7 @@ Workspace nextest includes daemon library and integration targets
 (`.github/workflows/ci.yml:413-417`). The budget-reader integration check loads
 a 500-token user config, asserts row trimming, and checks revision stability
 after an excluded-row edit
-(`crates/daemon/tests/transform_canonical_memory.rs:448-539`). The absence of
+(`crates/daemon/tests/transform_canonical_memory.rs:390-523`). The absence of
 CI or integration execution is therefore not an open config-layer gap. Every
 check remains `unaudited`; source inclusion does not establish oracle adequacy.
 
@@ -337,11 +337,11 @@ that source-catalog contract, not a census of all current user-facing docs.
 | `execute_threshold_percentage` (object form) | not parsed | documented, example at `:791` | none | **No.** `number_at` (`config.rs:963-968`) returns `None` for an object; 4b's `sel-per-model-and-token-thresholds-inert-in-module` |
 | `execute_threshold_tokens` | not parsed | documented (`:168`, `:319-338`), doc claims clamp to `90% x context_limit` | none in the config reader | Not through this reader: the adapter sets token thresholds to `None` (`transform.rs:5447-5454`). The scheduler does implement a token cap when supplied directly (`scheduler.rs:419-427`); parser absence is not implementation absence |
 | `compaction.enabled` | `true` (`config.rs:116`) | `true` (`:172`) | none; user-only (`config.rs:663-672`) | Yes, user tier (`config.rs:812-816`); project warns (`config.rs:729-732`) |
-| `memory.enabled` | `true` (`config.rs:117`) | `true` (`:589`) | none | Yes, read at `config.rs:817-821`. A project may only turn it off; a project `true` over a user `false` warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs:1407-1410` in the current tree) |
+| `memory.enabled` | `true` (`config.rs:117`) | `true` (`:589`) | none | Yes, read at `config.rs:817-821`. A project may only turn it off; a project `true` over a user `false` warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs:1547-1550` in the current tree) |
 | `memory.injection_budget_tokens` | `4000.0` (`config.rs:23`, `config.rs:123`) | `4000`, range `500-20000` (`:591`) | `.max(1.0)` only (`config.rs:847-851`); in the current tree `apply_memory_budget` (`crates/daemon/src/config.rs`) keeps `500` through `20000` and warns and keeps the default outside it | Yes, user tier only: `UserOnly` and `privileged()` (`config.rs:627-693`); project warns (`config.rs:729-732`). Divergent at the snapshot: neither documented bound existed |
 | `memory.budget_tokens` (deprecated) | falls back to the same field (`config.rs:852-864`) | absent from the documented table | `.max(1.0)` (`config.rs:856`); the snapshot applied the same range as the standard key | No in the current reader: the key is not read, so it does not change the budget and adds no warning |
 | `memory.user_profile_budget_tokens` | `4000.0` (`config.rs:25`, `config.rs:124`) | **undocumented** | snapshot `.max(1.0)` (`config.rs:865-869`) | No in the current reader: the key is not read, so the field stays at 4000 |
-| `memory.auto_promote` | `true` (`config.rs:120`) | `true` (`:592`) | none | Yes, read at `config.rs:870-874`. A project may only turn it off; a project `true` over a user `false` warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs:1411-1414` in the current tree) |
+| `memory.auto_promote` | `true` (`config.rs:120`) | `true` (`:592`) | none | Yes, read at `config.rs:870-874`. A project may only turn it off; a project `true` over a user `false` warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs:1551-1554` in the current tree) |
 | `memory.auto_search.enabled` | `true` (`config.rs:58`) | `true` (`:682`) | none | Yes, both tiers (`config.rs:822-826`, `config.rs:717-733`) |
 | `memory.auto_search.score_threshold` | `0.6` (`config.rs:34`) | `0.6`, prose range `0.3-0.95` (`:683`, `:706`) | `clamp(0.3, 0.95)`, silent (`config.rs:827-831`) | Yes. Bound matches the prose; the clamp is invisible to the caller |
 | `memory.auto_search.min_prompt_chars` | `20` (`config.rs:35`) | `20`, **no range documented** (`:684`, `:707`) | `clamp(5, 500)` (`config.rs:832-836`); a `0` is silently discarded by `positive_usize_at` (`config.rs:955-961`) | Yes. **Divergent**: an undocumented bound and an undocumented discard |
@@ -380,11 +380,11 @@ privileged.
 
 | Reader classification | Keys at the snapshot | Evidence at the snapshot | Keys in the current tree |
 | --- | --- | --- | --- |
-| User-only | 14 | `config.rs:659-672` | 25 (`crates/daemon/src/config.rs:1369-1393`) |
-| Project-allowed | 9 | `config.rs:673-681` | 7 (`crates/daemon/src/config.rs:1394-1400`) |
-| Project-raise-only | 2 | `config.rs:682-692` | 3 (`crates/daemon/src/config.rs:1401-1414`) |
-| Total registered | 25 | `config.rs:560-586`, `config.rs:588-618` | 35 (`crates/daemon/src/config.rs:1239-1275`) |
-| Privileged subset | 12 | `config.rs:627-640`; overlaps the tier classes above | 24 (`crates/daemon/src/config.rs:1329-1352`) |
+| User-only | 14 | `config.rs:659-672` | 25 (`crates/daemon/src/config.rs:1509-1533`) |
+| Project-allowed | 9 | `config.rs:673-681` | 7 (`crates/daemon/src/config.rs:1534-1540`) |
+| Project-raise-only | 2 | `config.rs:682-692` | 3 (`crates/daemon/src/config.rs:1541-1554`) |
+| Total registered | 25 | `config.rs:560-586`, `config.rs:588-618` | 35 (`crates/daemon/src/config.rs:1379-1415`) |
+| Privileged subset | 12 | `config.rs:627-640`; overlaps the tier classes above | 24 (`crates/daemon/src/config.rs:1469-1492`) |
 
 The source-catalog nine/thirteen-defect debate and 24-key route matrix are
 historical framing, preserved in the
@@ -549,7 +549,7 @@ range for each key from a user-only resolution, and the third compares the
 bounds and the default with the plugin schema. The default, precedence, and
 tier-policy checks named in the evidence remain `unaudited`; project rejection
 is not evidence that a user-tier range is enforced. The reader
-integration check at `crates/daemon/tests/transform_canonical_memory.rs:448-539`
+integration check at `crates/daemon/tests/transform_canonical_memory.rs:390-523`
 loads a 500-token user value and checks trimming and revision stability; status
 `unaudited`. It does not supply an out-of-range budget.
 Impact: losing the range check would let a user value that the plugin loaders
@@ -608,10 +608,10 @@ Exercised: partial - snapshot evidence at `74044960e`: the hostile fixture at
 effective values, but derives its expected ignored-key count from `tier_class`;
 the pointer inventory at `:1820-1855` checks registration, not policy. In the
 current tree the hostile fixture
-(`crates/daemon/src/config.rs:3219-3379`) supplies all 35 registered keys with
+(`crates/daemon/src/config.rs:3400-3560`) supplies all 35 registered keys with
 the same derived count, and
 `project_tier_may_only_turn_memory_and_auto_promote_off`
-(`crates/daemon/src/config.rs:2825-2870`) asserts four rows for each memory
+(`crates/daemon/src/config.rs:3006-3051`) asserts four rows for each memory
 switch with literal expectations: user false with project true, user true with
 project false, and no user tier with project true and with project false. No
 single independent per-key oracle covers this whole contract.
@@ -681,8 +681,9 @@ memory-switch rows above. That daemon test has no row whose project value equals
 loader tests named "project memory switches" in the OpenCode and Pi
 `config/index.test.ts` files assert the rule in the plugins, including the
 agreeing-false row. For a non-boolean project value over a user `false`, both
-loaders warn and the daemon reads no value and stays silent; the effective value
-is `false` in all three. Status `unaudited` for each check; their presence is
+loaders warn; the daemon warns for `memory.enabled`, and reads no value and stays
+silent for `memory.auto_promote`; the effective value is `false` in all three.
+Status `unaudited` for each check; their presence is
 not a full independent policy oracle.
 Impact: a policy regression can let repository configuration select a model,
 widen an input budget, change unattended-task controls, replace trusted

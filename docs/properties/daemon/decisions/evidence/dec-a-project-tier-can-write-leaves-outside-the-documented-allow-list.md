@@ -19,9 +19,10 @@ replaces that decision for these two switches only: a project may only turn
 either off, as `docs/host-wire-protocol.md:1740-1741` and the schema descriptions
 (`packages/opencode-plugin/src/config/schema/eidnara.ts:792` and `:819`) state.
 Source and tests establish implementation evidence. The absent source-catalog
-`CONFIGURATION.md` is not current evidence. A reference labeled "in the current
-tree" names its line in the tree of #1308; every other Rust line reference
-names the snapshot.
+`CONFIGURATION.md` is not current evidence. A Rust reference labeled "in the
+current tree" names its line in the tree of #1660, any other reference with that
+label names the tree of #1308, and every other Rust line reference names the
+snapshot.
 
 ## Evidence trail
 
@@ -29,10 +30,9 @@ names the snapshot.
 `tier_class()` (`:657-693`) assigns 14 to `UserOnly`, nine to
 `ProjectAllowed`, and two to `ProjectRaiseOnly`. These counts describe the
 source snapshot, not the expected policy used by the check. In the current tree,
-`tier_class()` (`crates/daemon/src/config.rs:1379-1439`) assigns 30 of 41 keys
-to `UserOnly`, seven to `ProjectAllowed`, and four to `ProjectRaiseOnly`:
-`execute_threshold_percentage`, `memory.enabled`, `memory.auto_promote`, and
-`user_memories.enabled`.
+`tier_class()` (`crates/daemon/src/config.rs:1507-1556`) assigns 25 of 35 keys
+to `UserOnly`, seven to `ProjectAllowed`, and three to `ProjectRaiseOnly`:
+`execute_threshold_percentage`, `memory.enabled`, and `memory.auto_promote`.
 
 `merge_tiers_with_warnings` (`:710-755`) applies the user tier first, then
 examines each supplied project key. A user-only key warns without calling
@@ -43,16 +43,19 @@ The effective threshold is clamped to `[1, 90]` after the merge.
 
 The predicates at `:682-692` require a higher threshold or a gate transition
 from open to closed. In the current tree the predicates for `memory.enabled`
-and `memory.auto_promote` (`crates/daemon/src/config.rs:1424-1431`) require the
+and `memory.auto_promote` (`crates/daemon/src/config.rs:1547-1554`) require the
 switch to go from true to false, and a rejected value warns with "project tier
-may only turn it off" (`crates/daemon/src/config.rs:1460`). The TypeScript
+may only turn it off" (`crates/daemon/src/config.rs:1577`). The TypeScript
 loaders reach the same effective values before the merge through
 `constrainProjectMemorySwitches`
 (`packages/opencode-plugin/src/config/project-security.ts:644-660`), which
-removes any project leaf other than a literal `false` over a user `false`. Their
-diagnostics differ for a non-boolean project value over a user `false`: the
-loaders warn, and the daemon reads no value and stays silent; the effective
-value is `false` in all three.
+removes any project leaf other than a literal `false` over a user `false`. The
+daemon and the loaders differ for a `memory.enabled` that is no boolean. Over a
+user `false` all three warn, and the effective value is `false`. Where neither
+tier holds a literal `false`, the daemon reads such a value of either tier as
+`false` and warns, and the loaders read the default. For a non-boolean project
+`memory.auto_promote` over a user `false` the loaders warn, and the daemon reads
+no value and stays silent; the effective value is `false`.
 
 The loaders keep a literal `false` through schema recovery with
 `keepMemorySwitchOptOuts`
@@ -83,7 +86,7 @@ alias, `memory.user_profile_budget_tokens`, and
 forbids `ProjectAllowed` for a privileged key. It does not enforce the complete
 policy: changing a user-only key to raise-only, or changing an unprivileged
 key's class, needs an independent expected result to detect it. In the current
-tree `privileged()` (`crates/daemon/src/config.rs:1335-1363`) names 29 keys,
+tree `privileged()` (`crates/daemon/src/config.rs:1467-1505`) names 24 keys,
 including `memory.enabled` and `memory.auto_promote`, so a change of either
 switch to `ProjectAllowed` fails to compile.
 
@@ -114,19 +117,21 @@ the same user config and defaults.
 
 Use the catalog's fixed key lists to construct distinct user and project values,
 including both boolean directions, both threshold directions, and the schedule
-alias, with a distinct project value for each of the 30 user-only keys the
+alias, with a distinct project value for each of the 25 user-only keys the
 catalog Check names. Assert final values and warning keys independently of
 `tier_class`, `privileged`, and `ALL`. Include the user-only guidance-path
 resolution, not only the in-memory merge.
 
 Observe tier policy and file admission apart. In the in-memory merge, the
 project tier is read only through the registered pointers, so a key outside
-`ConfigKey::pointer()` leaves the effective config unchanged. File admission is
+`ConfigKey::pointer()` leaves the effective config unchanged, except a `memory`
+that is no object, which reads as `memory.enabled` off. File admission is
 a separate verdict: an unknown key inside the `history_summarizer` or
 `compaction` block of a file-backed tier marks the configuration `Unresolved`
 and withdraws fold authority (`authority_rejections`,
-`crates/daemon/src/config.rs:1914` in the current tree), even when a previously
-admitted copy of that tier still supplies its values.
+`crates/daemon/src/config.rs:1993` in the current tree), even when a previously
+admitted copy of that tier still supplies its values, apart from a
+`memory.enabled` that the rejected tier reads as off.
 
 Existing checks remain `unaudited`. The first seven are snapshot evidence at
 `74044960e`:
@@ -147,20 +152,20 @@ Existing checks remain `unaudited`. The first seven are snapshot evidence at
   reads. It does not establish permissions or detect a `Value::get` read or a
   runtime-built pointer that bypasses the table.
 - In the current tree, `privileged_keys_are_the_model_budget_and_schedule_levers`
-  (`crates/daemon/src/config.rs:2778-2824`) pins 29 privileged names, including
+  (`crates/daemon/src/config.rs:3056-3097`) pins 24 privileged names, including
   both memory switches, and the hostile fixture
-  (`crates/daemon/src/config.rs:3127-3287`) supplies all 41 registered keys with
+  (`crates/daemon/src/config.rs:3400-3560`) supplies all 35 registered keys with
   a warning count derived from the classes.
 - In the current tree, `project_tier_may_only_turn_memory_and_auto_promote_off`
-  (`crates/daemon/src/config.rs:2728-2773`) asserts four rows for each memory
+  (`crates/daemon/src/config.rs:3006-3051`) asserts four rows for each memory
   switch: user `false` with project `true`, which reads `false` with the exact
   warning; user `true` with project `false`, which reads `false` with no
   warning; and no user tier with project `true` and with project `false`, which
   read the project value with no warning. It has no row whose project value
   equals the user's. The OpenCode and Pi loader tests named "project memory
   switches" assert the agreeing-false row, a non-boolean project value over a
-  user `false` (the loaders warn; the daemon reads no value), both switches in
-  one project block, and the opt-outs through schema recovery.
+  user `false` (the loaders warn; the daemon warns for `memory.enabled` alone),
+  both switches in one project block, and the opt-outs through schema recovery.
 
 These checks justify partial exercise, not a complete independent policy oracle.
 
