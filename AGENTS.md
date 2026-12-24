@@ -3,6 +3,7 @@
 Rust 1.98 workspace with a thin Bun/TypeScript layer.
 
 - `docs/host-wire-protocol.md` is the normative host wire contract. The wire has one contract, and a change to wire names, literals, or shapes lands in one PR with the document and every Rust and TypeScript peer.
+- `docs/portable-contract.md` is the normative public contract for hosts, and a change to its names, literals, or shapes lands in one PR with the contract crate (`crates/portable-contract`) and the case files (`crates/portable-conformance/fixtures`).
 - Use `.github/workflows/ci.yml` as the source of truth for required checks. Pass `--locked` to Cargo commands except deliberate dependency-update checks.
 - Never append a comment-lint `allow(...)` override marker to a comment. `scripts/forbid-comment-markers.sh` rejects it in CI and in the tracked `.githooks/pre-commit` hook (installed by `bun install` through the root `prepare` script). Rewrite or delete the comment instead.
 - The repository holds no Python, and no tool, script, test, hook, or workflow of it starts a Python interpreter. `scripts/forbid-python-files.sh` holds the first rule, with no allow-list: it rejects a tracked file whose name ends in `.py`, `.pyi`, `.pyw`, or `.ipynb`, or whose first line is a `#!` line that holds `python` or `pypy` behind a path. Review holds the second rule; the script reads no source line for it. `scripts/forbid-comment-markers.sh` runs the script first, so the CI `gates` job and the tracked `.githooks/pre-commit` hook both reject what it rejects.
