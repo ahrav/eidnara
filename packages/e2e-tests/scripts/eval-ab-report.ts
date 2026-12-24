@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { estimatedUsd, loadRun, readJsonl } from "../src/ab-eval/results";
+import { estimatedUsd, loadRun, PRICE_NOTE, readJsonl } from "../src/ab-eval/results";
 
 interface TurnRow {
     arm: string;
@@ -64,10 +64,7 @@ function main(): void {
     const out = resolve(process.argv[2] ?? join(tmpdir(), "ab-eval/runs/latest"));
     const lines: string[] = [`# A/B report: ${out}`, ""];
     const { model, arms, turnsByArm, callsByArm } = loadRun<TurnRow, Call>(out);
-    lines.push(
-        `Model: ${model ?? "unrecorded"}. est $ is at list price, with every cache write at the five-minute rate.`,
-        "",
-    );
+    lines.push(`Model: ${model ?? "unrecorded"}. ${PRICE_NOTE}`, "");
 
     lines.push(
         "## Accuracy by fact kind (correct/total; s=stale a=abstained w=wrong f=failed)",

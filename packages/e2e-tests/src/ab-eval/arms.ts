@@ -328,7 +328,15 @@ export function piArmLaunch(
     ];
     if (spec.eidnara) args.push("--extension", PI_PLUGIN_ROOT);
     args.push("--model", MODEL_REF);
-    return { args, switches: { NODE_DISABLE_COMPILE_CACHE: "1", JITI_FS_CACHE: "false" } };
+    // The main process writes its cache for five minutes, the duration that the reports price.
+    return {
+        args,
+        switches: {
+            NODE_DISABLE_COMPILE_CACHE: "1",
+            JITI_FS_CACHE: "false",
+            PI_CACHE_RETENTION: "short",
+        },
+    };
 }
 
 export class PiArm extends Arm {
@@ -593,9 +601,10 @@ export class OpencodeArm extends Arm {
                 : {}),
             extraEnv: {
                 ...DUMMY_AWS,
-                // The pinned OpenCode's catalog is older than MODEL. This server reads that catalog alone: a
-                // refresh in the background, or a catalog that the caller's environment names, would change
-                // the model's reasoning settings between sessions.
+                // The catalog compiled into the pinned OpenCode is older than MODEL. A refresh in the
+                // background, or a catalog that the caller's environment names, would change the model's
+                // reasoning settings between sessions. /dev/null holds no catalog that parses, and this
+                // server on 1.19.6 then reads the compiled one.
                 OPENCODE_DISABLE_MODELS_FETCH: "1",
                 OPENCODE_MODELS_PATH: "/dev/null",
                 HOME: join(this.ctx.root, "home"),

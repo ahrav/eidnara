@@ -22,6 +22,10 @@ export function readJsonl<T>(path: string): T[] {
  */
 export const PRICE = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
 
+/** What both reports say of the estimate. */
+export const PRICE_NOTE =
+    "est $ takes the list price of Claude Opus 5.6 and 5.5 through the global profile, with every cache write at the five-minute rate.";
+
 /** The estimate of CALLS at `PRICE` in USD, with every cache write at the five-minute rate. */
 export function estimatedUsd(
     calls: Record<
@@ -29,16 +33,16 @@ export function estimatedUsd(
         number
     >[],
 ): number {
-    const sum = calls.reduce(
-        (usd, call) =>
-            usd +
+    const microUsd = calls.reduce(
+        (total, call) =>
+            total +
             call.inputTokens * PRICE.input +
             call.outputTokens * PRICE.output +
             call.cacheReadTokens * PRICE.cacheRead +
             call.cacheWriteTokens * PRICE.cacheWrite,
         0,
     );
-    return sum / 1e6;
+    return microUsd / 1e6;
 }
 
 export interface RunResults<Turn, Call> {

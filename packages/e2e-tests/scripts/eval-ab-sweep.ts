@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { estimatedUsd, loadRun } from "../src/ab-eval/results";
+import { estimatedUsd, loadRun, PRICE_NOTE } from "../src/ab-eval/results";
 
 interface TurnRow {
     session: number;
@@ -83,6 +83,7 @@ function main(): void {
             );
         }
     }
+    lines.push("", PRICE_NOTE);
     const table = lines.join("\n");
     console.log(table);
     const out = process.env.EVAL_AB_SWEEP_OUT;

@@ -86,7 +86,8 @@ describe("eval-ab-sweep", () => {
         try {
             const result = sweep(...roots);
             expect(result.status).toBe(0);
-            const rows = result.stdout.trim().split("\n");
+            const rows = result.stdout.split("\n").filter((line) => line.startsWith("|"));
+            expect(result.stdout).toContain("every cache write at the five-minute rate");
             const at = (rows[0] as string).split("|").findIndex((c) => c.trim() === "model");
             expect(rows.slice(2).map((row) => row.split("|")[at]?.trim())).toEqual([
                 "made/model-a",

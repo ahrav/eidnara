@@ -420,6 +420,7 @@ describe("eval-ab-report", () => {
             });
             expect(result.status).toBe(0);
             expect(result.stdout).toContain("Model: made/model-a.");
+            expect(result.stdout).toContain("every cache write at the five-minute rate");
             expect(result.stdout).toMatch(/\| pi-on \| main\/main \| 1 \|.*\| 10000 \| 0\.21 \|/);
             const resources = result.stdout.slice(result.stdout.indexOf("## Resources"));
             expect(resources).toContain("closures disk MB");

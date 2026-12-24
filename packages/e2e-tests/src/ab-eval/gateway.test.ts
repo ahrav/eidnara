@@ -149,7 +149,7 @@ describe("gateway upstream retries", () => {
     });
 });
 
-describe("forwarding a stream", () => {
+describe("forwarding a call", () => {
     it("records a stream with metadata but no messageStop as an incomplete call", async () => {
         const dumpDir = mkdtempSync(join(tmpdir(), "ab-gateway-"));
         const records: CallRecord[] = [];
