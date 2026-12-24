@@ -1498,7 +1498,10 @@ pub(super) fn resume_restore(path: &Path, root: File) -> Result<(), KernelError>
 
 // A crash between removing the marker and cleaning up leaves the prior family,
 // which may hold sensitive rows, under `.restore-*` with nothing to reclaim it.
-// A name or a content the store does not write is someone else's and is left alone.
+// An unlocked directory is taken where a restore could have left it: by a number
+// `is_restore_number` takes, with the owner and mode of a recovery directory, and
+// with no entry but regular files that `family_member_names` names. Any other stays
+// whole, one that holds a member a later build added among them.
 pub(super) fn reap_orphan_restore_recovery(
     path: &Path,
     parent_dir: &File,
@@ -1515,23 +1518,15 @@ pub(super) fn reap_orphan_restore_recovery(
     let mut reaped = false;
     for entry in entries {
         let entry = entry.map_err(|_| KernelError::Inconclusive)?;
-        let name = std::ffi::OsStr::from_bytes(entry.file_name().to_bytes()).to_os_string();
-        if !name
-            .to_string_lossy()
-            .strip_prefix(&prefix)
-            .is_some_and(is_restore_number)
-        {
-            continue;
-        }
-        let Ok(candidate) = rfs::openat(
-            parent_dir,
-            &name,
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-            Mode::empty(),
-        ) else {
+        let Ok(name) = entry.file_name().to_str() else {
             continue;
         };
-        let candidate = File::from(candidate);
+        if !name.strip_prefix(&prefix).is_some_and(is_restore_number) {
+            continue;
+        }
+        let Ok(candidate) = open_secure_directory(parent_dir, name) else {
+            continue;
+        };
         // A restore that is still running holds its recovery directory locked and
         // may have displaced the live family into it; only an unlocked directory
         // is an orphan.
@@ -1548,7 +1543,7 @@ pub(super) fn reap_orphan_restore_recovery(
             }
         }
         drop(candidate);
-        if rfs::unlinkat(parent_dir, &name, AtFlags::REMOVEDIR).is_err() {
+        if rfs::unlinkat(parent_dir, name, AtFlags::REMOVEDIR).is_err() {
             continue;
         }
         reaped = true;
@@ -1559,14 +1554,16 @@ pub(super) fn reap_orphan_restore_recovery(
     remove_restore_scratch(path, parent_dir)
 }
 
-/// Whether every entry of `directory` is named in `names`. A directory that
-/// cannot be read is taken to hold another entry.
+/// Whether every entry of `directory` is a regular file named in `names`. A
+/// directory that cannot be read does not pass.
 fn holds_only(directory: &File, names: &[std::ffi::OsString]) -> bool {
     rfs::Dir::read_from(directory).is_ok_and(|mut entries| {
         entries.all(|entry| {
             entry.is_ok_and(|entry| {
-                let name = entry.file_name().to_bytes();
-                matches!(name, b"." | b"..") || names.iter().any(|known| known.as_bytes() == name)
+                let name = std::ffi::OsStr::from_bytes(entry.file_name().to_bytes());
+                matches!(name.as_bytes(), b"." | b"..")
+                    || (names.iter().any(|known| known == name)
+                        && regular_file_present(directory, name))
             })
         })
     })

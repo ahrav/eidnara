@@ -17,11 +17,11 @@ use kernel::KernelStore;
 const COPY: (&str, &[u8]) = ("kernel.sqlite", b"a copy of the store");
 /// A foreign entry whose name opens with the store's.
 const NOTE: (&str, &[u8]) = ("kernel.sqlite.note", b"why the copy was taken");
+const LOG: (&str, &[u8]) = ("kernel.sqlite-wal", b"a log");
 
 /// A root that holds a store no process has open.
 fn closed_store() -> tempfile::TempDir {
     let root = tempfile::tempdir().unwrap();
-    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
     open_again(root.path());
     root
 }
@@ -58,23 +58,25 @@ fn contents(directory: &Path) -> Option<BTreeMap<String, Vec<u8>>> {
     )
 }
 
-/// Plants one directory with `entries` for each number, opens the store, and expects each directory as planted.
+/// The restore sweep must preserve every entry name and every file's bytes in each planted directory across both opens.
 fn assert_an_open_keeps(numbers: &[&str], entries: &[(&str, &[u8])], message: &str) {
     let root = closed_store();
     for number in numbers {
         plant_directory(root.path(), number, entries);
     }
-    open_again(root.path());
     let planted: BTreeMap<_, _> = entries
         .iter()
         .map(|(name, bytes)| ((*name).to_owned(), bytes.to_vec()))
         .collect();
-    for number in numbers {
-        assert_eq!(
-            contents(&beside(root.path(), number)).as_ref(),
-            Some(&planted),
-            "{message}: {number}"
-        );
+    for _ in 0..2 {
+        open_again(root.path());
+        for number in numbers {
+            assert_eq!(
+                contents(&beside(root.path(), number)).as_ref(),
+                Some(&planted),
+                "{message}: {number}"
+            );
+        }
     }
 }
 
@@ -132,15 +134,17 @@ fn a_scratch_file_named_by_a_date_is_kept() {
     );
 }
 
-/// A date with a time in milliseconds has 17 digits, one fewer than the least number the sweep takes. The other two
-/// have 18 characters, but the store pads no number of that width and writes digits alone.
+/// In order: a time in milliseconds, one digit short of the least number the sweep takes; 18 and 19 digits that open
+/// with a zero; 21 digits; and a time of 19 characters that are not all digits.
 #[test]
-fn a_directory_named_by_a_time_in_milliseconds_is_kept() {
+fn directories_of_names_the_store_does_not_write_are_kept() {
     assert_an_open_keeps(
         &[
             "20251224143015123",
             "012345678901234567",
-            "before-the-upgrade",
+            "0123456789012345678",
+            "003120580326531792901",
+            "2025-12-24T14-30-15",
         ],
         &[COPY],
         "the sweep took a directory of a name the store does not write",
@@ -161,9 +165,66 @@ fn a_directory_named_by_a_time_in_microseconds_is_kept() {
 fn a_directory_of_an_earlier_builds_width_keeps_a_foreign_entry_and_all_beside_it() {
     assert_an_open_keeps(
         &["312058032653179290"],
-        &[COPY, NOTE],
+        &[COPY, NOTE, LOG],
         "the sweep removed an entry of a directory that holds a foreign entry",
     );
+}
+
+/// A family-named subdirectory disqualifies the entire directory from the sweep, preserving the sibling copy.
+#[test]
+fn a_directory_with_a_subdirectory_of_a_family_name_is_kept() {
+    let root = closed_store();
+    let directory = plant_directory(root.path(), "312058032653179290", &[COPY]);
+    let subdirectory = directory.join(LOG.0);
+    fs::create_dir(&subdirectory).unwrap();
+    let scratch = beside(root.path(), "312058032653179294.tmp");
+    fs::write(&scratch, COPY.1).unwrap();
+
+    open_again(root.path());
+
+    assert_eq!(
+        fs::read(directory.join(COPY.0)).ok().as_deref(),
+        Some(COPY.1),
+        "the sweep removed an entry of a directory that holds a subdirectory"
+    );
+    assert!(subdirectory.is_dir());
+    assert!(
+        !scratch.exists(),
+        "the sweep ended at the directory it kept"
+    );
+}
+
+#[test]
+fn directories_of_a_mode_no_restore_gives_are_kept() {
+    let root = closed_store();
+    let modes = [
+        ("312058032653179290", 0o755),
+        ("312058032653179291", 0o700),
+        ("312058032653179292", 0o500),
+    ];
+    for (number, mode) in modes {
+        let directory = plant_directory(root.path(), number, &[COPY]);
+        fs::set_permissions(directory, fs::Permissions::from_mode(mode)).unwrap();
+    }
+    let scratch = beside(root.path(), "312058032653179294.tmp");
+    fs::write(&scratch, COPY.1).unwrap();
+
+    open_again(root.path());
+
+    for (number, mode) in modes {
+        let directory = beside(root.path(), number);
+        let kept = (mode != 0o700).then_some(COPY.1);
+        assert_eq!(
+            fs::read(directory.join(COPY.0)).ok().as_deref(),
+            kept,
+            "the directory of mode {mode:o}"
+        );
+        if kept.is_some() {
+            // `TempDir` needs directory write permission to remove the entries during cleanup.
+            fs::set_permissions(directory, fs::Permissions::from_mode(0o700)).unwrap();
+        }
+    }
+    assert!(!scratch.exists(), "the sweep ended at a directory it kept");
 }
 
 /// Control: what an earlier build's killed restore left is still reclaimed, also where the kill came before the family
@@ -173,14 +234,11 @@ fn directories_of_an_earlier_builds_width_that_hold_the_family_alone_are_removed
     let root = closed_store();
     plant_directory(root.path(), "312058032653179290", &[COPY, NOTE]);
     let leftovers = [
-        plant_directory(root.path(), "312058032653179291", &[COPY]),
-        plant_directory(
-            root.path(),
-            "312058032653179292",
-            &[("kernel.sqlite-wal", b"a log")],
-        ),
+        plant_directory(root.path(), "3120580326531792901", &[COPY]),
+        plant_directory(root.path(), "312058032653179292", &[LOG]),
         plant_directory(root.path(), "312058032653179293", &[]),
     ];
+    plant_directory(root.path(), "312058032653179295", &[COPY, NOTE]);
     let scratch = beside(root.path(), "312058032653179294.tmp");
     fs::write(&scratch, COPY.1).unwrap();
 

@@ -1202,7 +1202,10 @@ fn an_orphan_that_holds_what_a_restore_displaced_is_reclaimed_whole_and_kept_wit
     fs::remove_file(root.path().join("kernel.sqlite.restore")).unwrap();
     let orphan = destination_entries(root.path())
         .into_iter()
-        .find(|path| path.is_dir() && path.to_str().unwrap().contains(".restore-"))
+        .find(|path| {
+            let name = path.file_name().unwrap().to_string_lossy();
+            name.starts_with("kernel.sqlite.restore-") && path.is_dir()
+        })
         .expect("the restore leaves its recovery directory");
     assert_eq!(names(&orphan), family);
 
@@ -1215,11 +1218,13 @@ fn an_orphan_that_holds_what_a_restore_displaced_is_reclaimed_whole_and_kept_wit
             .collect::<BTreeMap<_, _>>()
     };
     let planted = bytes();
-    drop(KernelStore::open(root.path()).unwrap());
-    assert!(
-        bytes() == planted,
-        "the sweep removed an entry of a directory that holds a foreign entry"
-    );
+    for _ in 0..2 {
+        drop(KernelStore::open(root.path()).unwrap());
+        assert!(
+            bytes() == planted,
+            "the sweep removed an entry of a directory that holds a foreign entry"
+        );
+    }
 
     fs::remove_file(&note).unwrap();
     drop(KernelStore::open(root.path()).unwrap());
@@ -1342,10 +1347,19 @@ fn orphan_cleanup_does_not_follow_symlinks_out_of_the_store_root() {
             .join("kernel.sqlite.restore-00000000000000000123"),
     )
     .unwrap();
+    let scratch_link = root
+        .path()
+        .join("kernel.sqlite.restore-00000000000000000124.tmp");
+    std::os::unix::fs::symlink(&victim, &scratch_link).unwrap();
 
     let reopened = KernelStore::open(root.path()).unwrap();
     assert_eq!(fs::read(&victim).unwrap(), b"someone else's database");
     assert_eq!(fs::read(&victim_wal).unwrap(), b"someone else's wal");
+    assert_eq!(
+        fs::read_link(&scratch_link).ok(),
+        Some(victim),
+        "the scratch sweep removed a link"
+    );
     assert_eq!(reopened.facts(1).unwrap().commit_seq, 1);
 }
 
@@ -1357,12 +1371,15 @@ fn scratch_cleanup_spares_files_the_store_could_not_have_written() {
     drop(store);
 
     // `restore_temp_path` writes only decimal digits between the prefix and suffix.
+    let [first, second, directory] = ["4242", "4243", "4244"].map(|number| {
+        root.path()
+            .join(format!("kernel.sqlite.restore-{number:0>20}.tmp"))
+    });
+    fs::write(&first, b"leftover staging").unwrap();
     let operator = root.path().join("kernel.sqlite.restore-incident.tmp");
     fs::write(&operator, b"operator diagnostic").unwrap();
-    let generated = root
-        .path()
-        .join("kernel.sqlite.restore-00000000000000004242.tmp");
-    fs::write(&generated, b"leftover staging").unwrap();
+    fs::create_dir(&directory).unwrap();
+    fs::write(&second, b"leftover staging").unwrap();
 
     let reopened = KernelStore::open(root.path()).unwrap();
     assert_eq!(
@@ -1370,7 +1387,10 @@ fn scratch_cleanup_spares_files_the_store_could_not_have_written() {
         b"operator diagnostic",
         "operator file was deleted"
     );
-    assert!(!generated.exists(), "generated scratch was not reclaimed");
+    assert!(directory.is_dir(), "a directory was deleted as scratch");
+    for generated in [first, second] {
+        assert!(!generated.exists(), "generated scratch was not reclaimed");
+    }
     assert_eq!(reopened.facts(1).unwrap().commit_seq, 1);
 }
 
@@ -1939,7 +1959,16 @@ fn an_orphan_sweep_leaves_a_restore_in_progress_alone() {
     let swept = Cell::new(None);
     let restored = store
         .restore_with_hook_for_test(&backup.destination_path, || {
+            let recovery = destination_entries(root.path())
+                .into_iter()
+                .find(|path| path.is_dir() && path.join("kernel.sqlite").exists())
+                .expect("the restore displaced the live family");
+            let displaced = destination_entries(&recovery);
             swept.set(Some(store.sweep_restore_orphans_for_test()));
+            assert!(
+                recovery.is_dir() && destination_entries(&recovery) == displaced,
+                "the sweep took the family that a running restore displaced"
+            );
         })
         .unwrap();
     assert_eq!(swept.into_inner(), Some(Ok(())));

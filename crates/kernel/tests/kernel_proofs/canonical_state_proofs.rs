@@ -5,6 +5,8 @@
 //! Each proof mutates an isolated `tempfile` root and compares table-level digests. Helper
 //! failures panic because every setup step is part of the proof. Clock values are Unix
 //! milliseconds; polling avoids assumptions about timer resolution.
+//!
+//! One test reads the store itself: the resume behind a marker that this file's fixture writes.
 
 use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
@@ -373,6 +375,29 @@ fn cross_root_recovery_markers_compare_by_validity_not_presence() {
         orphaned.table("recovery_markers"),
         valid.table("recovery_markers")
     );
+}
+
+#[test]
+fn a_marker_that_names_a_short_number_rolls_its_restore_back() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().canonicalize().unwrap();
+    let store = seed(&path);
+    let seeded = digest(&path, Profile::SameRoot);
+    drop(store);
+    write_restore_marker(&path, false);
+    let recovery = path.join("kernel.sqlite.restore-7");
+    std::fs::rename(path.join("kernel.sqlite"), recovery.join("kernel.sqlite")).unwrap();
+    let [short, scratch] = ["7", "312058032653179290"]
+        .map(|number| path.join(format!("kernel.sqlite.restore-{number}.tmp")));
+    for file in [&short, &scratch] {
+        std::fs::write(file, b"a staged copy").unwrap();
+    }
+
+    drop(KernelStore::open(&path).unwrap());
+
+    digest(&path, Profile::SameRoot).assert_same(&seeded, "the displaced store");
+    assert!(!recovery.exists() && !path.join("kernel.sqlite.restore").exists());
+    assert!(short.exists() && !scratch.exists());
 }
 
 #[test]
