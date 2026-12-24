@@ -939,8 +939,20 @@ fn a_store_beside_the_journal_of_a_cut_schema_keeps_its_bytes() {
         prior_baseline_at_once(root);
         count_the_changes_of_this_builds_schema(root);
     };
+    // A file of 1,024-byte pages holds fewer pages of 4,096 bytes by its length than its header counts.
+    let smaller_pages: Lay = |root| {
+        let id = KERNEL_APPLICATION_ID;
+        let held = "CREATE TABLE held(value BLOB); INSERT INTO held VALUES(zeroblob(8000));";
+        execute(
+            root,
+            &format!("PRAGMA page_size=1024; BEGIN; PRAGMA application_id={id}; {held} COMMIT;"),
+        );
+        count_the_changes_of_this_builds_schema(root);
+        let main = fs::read(core_path(root)).unwrap();
+        assert!(main.len() > 8192 && main[16..18] == [4, 0]);
+    };
     // Each row says whether the file's change counter is the residue's.
-    let cases: [(&str, Lay, bool); 12] = [
+    let cases: [(&str, Lay, bool); 13] = [
         ("a commit", committed, false),
         ("a commit in WAL mode", committed_wal, false),
         ("an opened store", opened, false),
@@ -953,6 +965,7 @@ fn a_store_beside_the_journal_of_a_cut_schema_keeps_its_bytes() {
         ("an earlier baseline", prior_baseline_at_once, true),
         ("an earlier baseline, half the pages", half_a_baseline, true),
         ("one of as many changes", as_many_changes, true),
+        ("a whole store of smaller pages", smaller_pages, true),
     ];
     let mut changed = Vec::new();
     for (name, family, first_change) in cases {

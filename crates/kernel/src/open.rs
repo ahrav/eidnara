@@ -1010,6 +1010,10 @@ impl CutFirstOpen {
         let (journal, main) = (open("kernel.sqlite-journal")?, open("kernel.sqlite")?);
         let (mut page, mut bytes) = ([0_u8; PAGE_BYTES], Vec::new());
         main.read_exact_at(&mut page, 0).ok()?;
+        // Every count below is in pages of `PAGE_BYTES`, so a file of another page size is no first open of this build's.
+        if page[16..18] != (PAGE_BYTES as u16).to_be_bytes() {
+            return None;
+        }
         (&journal).take(8_192).read_to_end(&mut bytes).ok()?;
         // A page cut short counts as a page, as SQLite counts it, so it makes the file longer than the journal says.
         let length = main.metadata().ok()?.len();
