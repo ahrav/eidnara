@@ -51,7 +51,7 @@ Each lifecycle slice:
 A slice ends within the manifest's `supervisor_slice_ms`, within the caller's
 budget, and for an Intent within the record's own deadline.
 
-A storage failure that the store's own mapping meets, other than a full device, an exhausted quota, or an open
+A storage failure that the store's own mapping meets, other than a full device, an exhausted quota, a file-size limit, or an open
 or create that the system refused for lack of a descriptor, latches the kernel's artifact store (Section 7.6 of `docs/host-wire-protocol.md`
 names the other latch sites), and each new artifact ingest is refused until the
 store is opened again, which today is a restart of the daemon. An ingest refused for lack of a descriptor ends its claim-source slice blocked too, with the store open, and the next slice tries that memory again. A claim-source
