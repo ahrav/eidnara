@@ -635,9 +635,13 @@ fn a_retired_consumer_leaves_past_commits_after_its_certified_checkpoint() {
     let combined = store.capture_consumer_tip_within_budget(&budget, "successor");
     assert!(combined.unwrap().consumer_checkpoint.is_some());
     let recorded = std::fs::read(directory.path().join("acknowledged-commits")).unwrap();
-    let tip = store.tip().unwrap().to_le_bytes();
-    let slots = [&recorded[..8], &recorded[16..24]];
-    assert!(slots.contains(&tip.as_slice()), "the read recorded the tip");
+    let tip = store.tip().unwrap();
+    let slot = [tip.to_le_bytes(), (!tip).to_le_bytes()].concat();
+    let slots = [&recorded[..16], &recorded[16..]];
+    assert!(
+        slots.contains(&slot.as_slice()),
+        "the read recorded the tip"
+    );
     assert!(retire().unwrap().replayed);
     assert_eq!(store.outbox_consumer_checkpoint("retiring").unwrap(), None);
     let payload: String = inspect(directory.path())

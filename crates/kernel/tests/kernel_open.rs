@@ -625,7 +625,7 @@ fn a_store_that_lost_an_acknowledged_commit_with_its_log_is_refused_and_a_whole_
             let behind = files.clone().map(|path| fs::read(path).unwrap());
             assert!(behind == before, "{case}: the refusal wrote to the store");
             // Where no log stood, the read that classifies the store makes one of no bytes, which reads as none.
-            let log_behind = fs::read(wal_path(&root)).unwrap();
+            let log_behind = fs::read(wal_path(&root)).unwrap_or_default();
             assert!(log_behind == left.unwrap_or_default(), "{case}: the log");
             assert_eq!(
                 kernel::store_refused_by_its_record(&root),
@@ -888,6 +888,25 @@ fn a_lock_on_the_record_that_is_never_released_fails_the_commit_and_does_not_hol
     let repeat = commit_domain(&store, "a").unwrap();
     assert_eq!((repeat.replayed, repeat.commit_seq), (true, 1));
     assert_eq!(recorded(dir.path()), 1);
+}
+
+/// A record whose slots are damaged under an open store is not written over: the next commit is durable and
+/// unacknowledged, the one behind it is refused ahead of its rows, and the store is refused at its next open.
+#[test]
+fn a_record_damaged_under_an_open_store_acknowledges_no_further_commit_and_keeps_its_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(dir.path()).unwrap();
+    commit_domain(&store, "a").unwrap();
+    let damaged = vec![7; 32];
+    fs::write(record_path(dir.path()), &damaged).unwrap();
+    for key in ["b", "c"] {
+        assert_eq!(commit_domain(&store, key).map(drop), Err(KernelError::Io));
+        assert_eq!(store.tip().unwrap(), 2, "{key}");
+    }
+    drop(store);
+    assert_eq!(fs::read(record_path(dir.path())).unwrap(), damaged);
+    let opened = KernelStore::open(dir.path()).map(drop);
+    assert_eq!(opened, Err(KernelError::Inconclusive));
 }
 
 /// `AUTOINCREMENT` gives no negative key and the schema refuses none. A store that holds one alone opens as one of no

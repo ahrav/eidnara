@@ -466,6 +466,14 @@ fn a_deletion_whose_commit_record_was_not_written_is_acknowledged_by_no_answer_u
             assert_eq!(answered, ArtifactErrorKind::ReferenceCommit, "{kind:?}");
             assert_eq!(store.tip().unwrap(), deleted_at, "{kind:?}: one commit");
         }
+        // The refusal of a digest that was never taken in proves no commit, so it does not wait for the record.
+        let never = store.delete_artifact(delete_request(
+            "never",
+            &"0".repeat(64),
+            ArtifactDeletionKind::Delete,
+        ));
+        let never = never.map_err(|error| error.kind()).unwrap_err();
+        assert_eq!(never, ArtifactErrorKind::ReferenceUnavailable, "{kind:?}");
         // Nor does maintenance unlink the bytes of a purge that a lost log could still take back.
         let swept = store.run_staging_maintenance(4).unwrap();
         assert_eq!(swept.artifact_gc.reclaimed_objects, 0, "{kind:?}");
@@ -485,7 +493,9 @@ fn a_deletion_whose_commit_record_was_not_written_is_acknowledged_by_no_answer_u
             assert_eq!(repeat.barrier_id, barrier, "the one it committed");
             repeat
         } else {
-            delete().unwrap()
+            let repeat = delete().unwrap();
+            assert_eq!(store.tip().unwrap(), deleted_at, "a replay commits nothing");
+            repeat
         };
         assert_eq!(
             (repeat.already_applied, repeat.commit_seq),

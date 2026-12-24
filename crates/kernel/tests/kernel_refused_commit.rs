@@ -216,8 +216,11 @@ fn an_open_whose_log_sync_fails_leaves_no_record_of_the_commits_it_recovered() {
         let opened = KernelStore::open(root).map(drop);
         assert_eq!(opened, Err(KernelError::Io));
         assert!(fault.failed() > 0, "the open met the fault");
-        let left = std::fs::read(&record).ok();
-        assert_eq!(left, (!absent).then_some(below), "ahead of the log's sync");
+        if absent {
+            assert!(!record.try_exists().unwrap(), "ahead of the log's sync");
+        } else {
+            assert_eq!(std::fs::read(&record).unwrap(), below);
+        }
         drop(fault);
         assert_eq!(KernelStore::open(root).unwrap().tip().unwrap(), 1);
         assert!(record.exists());

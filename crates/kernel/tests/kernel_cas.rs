@@ -801,11 +801,15 @@ fn a_first_ingest_whose_commit_record_was_not_written_keeps_its_object() {
     let store = KernelStore::open(root.path()).unwrap();
     seed_domain(&store);
     let ingest = || store.ingest_artifact(request("unrecorded", b"unrecorded".to_vec()));
+    let tip = store.tip().unwrap() + 1;
     store.fail_commit_record_writes_for_test(true);
     let refused = ingest().map_err(|error| error.kind());
     assert_eq!(refused.map(drop), Err(ArtifactErrorKind::ReferenceCommit));
+    // Ahead of the repeat, which would put missing bytes back.
+    let digest = format!("{:x}", Sha256::digest(b"unrecorded"));
+    let object = artifact_path(root.path(), &digest);
+    assert_eq!(fs::read(object).unwrap(), b"unrecorded");
     store.fail_commit_record_writes_for_test(false);
-    let tip = store.tip().unwrap();
     let handle = ingest().unwrap();
     assert_eq!(store.tip().unwrap(), tip, "one reference");
     assert!(artifact_path(root.path(), &handle.digest).is_file());

@@ -725,8 +725,16 @@ fn a_settlement_whose_commit_record_was_not_written_is_acknowledged_by_no_answer
         assert_eq!(fixture.store.tip().unwrap(), tip + 1, "{key}: one commit");
     }
     assert_eq!(settlement(), Err(failed));
+    // A refusal that rests on the settlement waits for its record too.
+    let other = ProposalTarget::StagedCandidate {
+        candidate_id: "another".to_string(),
+    };
+    let changed = || fixture.accept_as("caller-3", &staged, staged.run.clone(), other.clone());
+    assert_eq!(changed(), Err(failed));
 
     fixture.store.fail_commit_record_writes_for_test(false);
+    let refused = AcceptanceError::Refused(AcceptanceRefusal::Changed);
+    assert_eq!(changed(), Err(refused));
     let read = settlement().unwrap().expect("the settlement");
     assert_eq!(read.commit_seq, tip + 1);
     let replayed = fixture.accept("caller-2", &staged).unwrap();
