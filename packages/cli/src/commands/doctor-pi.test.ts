@@ -303,6 +303,9 @@ describe("Pi doctor", () => {
         expect(code).toBe(0);
         const output = prompts.messages.join("\n");
         expect(output).toContain("PASS Pi 1.10.0 detected");
+        expect(output).toContain(
+            "INFO Gemini (google/...) models do not run through the daemon on Pi in this release",
+        );
         expect(output).toContain("PASS @eidnara/pi is registered at ");
         expect(output).toContain("PASS No conflicting Eidnara entries in Pi packages[]");
         expect(output).toContain("INFO Other Pi extensions registered: npm:other-pi-extension");
