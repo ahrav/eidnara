@@ -1275,8 +1275,9 @@ fn a_latch_set_with_no_mapped_failure_names_none_behind_a_later_failure() {
 }
 
 /// A payload write that the process's file-size limit cuts reads `StorageExhausted`, as on a full device: it latches
-/// nothing, leaves no object, reference or temporary file, and the same ingest is served once the limit is lifted.
-/// A classifier that takes `EFBIG` for a fault of the store fails here. The limit and the signal's disposition are the
+/// nothing, leaves the store's state as it was and no temporary file, and the same ingest is served once the limit is
+/// lifted. A classifier that takes `EFBIG` for a fault of the store fails here, and so does an ingest that leaves a
+/// reservation or an entry outside the shards behind the refusal. The limit and the signal's disposition are the
 /// process's own, so the case runs in a child, which ignores `SIGXFSZ` as `eidnara-host` does.
 #[test]
 fn an_ingest_past_the_file_size_limit_is_exhaustion_and_is_served_behind_the_limit() {
@@ -1301,6 +1302,7 @@ fn an_ingest_past_the_file_size_limit_is_exhaustion_and_is_served_behind_the_lim
     let root = tempfile::tempdir().unwrap();
     let store = KernelStore::open(root.path()).unwrap();
     seed_domain(&store);
+    let before = SemanticState::read(root.path());
     let payload = vec![b'x'; 3 * 1024 * 1024];
     let ingest = || store.ingest_artifact(ingest_request("past-the-limit", &payload));
     let unlimited = getrlimit(Resource::Fsize);
@@ -1317,9 +1319,8 @@ fn an_ingest_past_the_file_size_limit_is_exhaustion_and_is_served_behind_the_lim
     );
     assert_eq!(store.artifact_latch_cause(), None);
     assert!(!store.artifact_ingestion_fail_closed());
-    let left = SemanticState::read(root.path());
-    assert_eq!((left.canonical_refs.len(), left.objects.len()), (0, 0));
-    assert_eq!(scan_temp_names(root.path()), Vec::<String>::new());
+    assert_eq!(SemanticState::read(root.path()), before);
+    assert_no_leaked_temps(root.path(), "the refused write");
 
     let handle = ingest().unwrap();
     let size = payload.len() as u64;
