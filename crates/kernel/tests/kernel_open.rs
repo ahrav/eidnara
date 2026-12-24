@@ -694,6 +694,13 @@ fn first_open_schema(root: &Path) {
     apply_kernel_schema(&mut conn, INCARNATION, 1_000).unwrap();
 }
 
+/// [`first_open_schema`] as a cut among its page writes leaves it: the first half of its pages.
+fn half_a_schema(root: &Path) {
+    first_open_schema(root);
+    let main = fs::read(core_path(root)).unwrap();
+    fs::write(core_path(root), &main[..main.len() / 8192 * 4096]).unwrap();
+}
+
 /// Lays `family` below a new directory `root` with the journal beside it, both owner-only as a first open makes them.
 fn lay(root: &Path, family: Lay, journal: Journal) {
     fs::create_dir(root).unwrap();
@@ -790,7 +797,8 @@ fn open_over(root: &Path) -> (Option<KernelError>, bool) {
 
 /// A family that lacks one mark of a cut first open is refused byte for byte with its journal in place. Each row pairs
 /// a store that is none with a journal of the right shape, or an unused schema with a journal of another shape; the
-/// commit beside a journal of a data page is neither.
+/// commit beside a journal of a data page is neither. The last rows pair half a schema, which the schema's own
+/// journal alone marks, with a journal of another shape.
 #[test]
 fn a_family_that_no_cut_first_open_left_keeps_its_bytes_and_its_journal() {
     let sibling: Lay = |root| {
@@ -870,6 +878,9 @@ fn a_family_that_no_cut_first_open_left_keeps_its_bytes_and_its_journal() {
         ("a wrong checksum", schema, wrong_checksum),
         ("another version", schema, other_version),
         ("another format", schema, other_format),
+        // The part that a cut lets through is taken beside the schema's journal alone.
+        ("half the schema, a record", half_a_schema, first_page),
+        ("half the schema, no magic", half_a_schema, no_magic),
     ];
     let mut changed = Vec::new();
     for (name, family, journal) in cases {
@@ -1108,10 +1119,14 @@ fn a_journal_that_names_another_file_is_not_rolled_back() {
         record.extend_from_slice(&[0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7]);
         record
     }
-    for journal in [no_page as Journal, first_page] {
+    for (family, journal) in [
+        (first_open_schema as Lay, no_page as Journal),
+        (first_open_schema, first_page),
+        (half_a_schema, no_page),
+    ] {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("kernel");
-        lay(&root, first_open_schema, journal);
+        lay(&root, family, journal);
         let outside = dir.path().join("outside");
         fs::write(&outside, b"kept").unwrap();
         // Ahead of the name stands a page number that no page has.
