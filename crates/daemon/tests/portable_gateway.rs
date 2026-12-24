@@ -24,6 +24,8 @@ mod matching;
 mod planted;
 #[path = "portable_gateway/process.rs"]
 mod process;
+#[path = "portable_gateway/questions.rs"]
+mod questions;
 #[path = "portable_gateway/read.rs"]
 mod read;
 #[path = "portable_gateway/scripted.rs"]

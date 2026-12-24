@@ -20,7 +20,7 @@ use serde_json::json;
 use super::{ALPHA_ROOT, Daemon, bind_request, insert_decision, start};
 
 /// The memories of the search fixture and its questions, each with the index of the memory that answers it.
-fn fixture() -> (Vec<String>, Vec<(String, usize)>) {
+pub(super) fn fixture() -> (Vec<String>, Vec<(String, usize)>) {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../packages/e2e-tests/tests/fixture-production-search.test.ts");
     let source = std::fs::read_to_string(path).expect("the search fixture");
@@ -179,8 +179,8 @@ impl Host {
     }
 }
 
-/// Over the 24 questions of the search fixture at limit 10, a host that sends a Read for every result sends 235, and
-/// one that asks the client for held content first gets the same 235 texts with one Read for each memory found, at
+/// Over the 24 questions of the search fixture at limit 10, a host that sends a Read for every result sends 172, and
+/// one that asks the client for held content first gets the same 172 texts with one Read for each memory found, at
 /// most the 60 the store holds. Fails a client that holds nothing, one that drops what a later Find leaves out, one
 /// that answers a Read from what it holds with no line, and one that gives another record's content.
 #[tokio::test(flavor = "multi_thread")]
@@ -223,7 +223,7 @@ async fn a_host_that_asks_for_held_content_first_reads_each_memory_once() {
     let [(every, reads), (beside_held, fewer_reads)] = &arms[..] else {
         panic!("two arms");
     };
-    assert_eq!((every.len(), *reads), (235, 235));
+    assert_eq!((every.len(), *reads), (172, 172));
     assert_eq!(beside_held, every, "the same results for each question");
     let memories: HashSet<_> = every.iter().map(|(_, key)| key).collect();
     assert_eq!(*fewer_reads, memories.len());

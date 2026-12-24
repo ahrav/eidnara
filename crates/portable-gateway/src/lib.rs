@@ -413,10 +413,10 @@ impl<D: Daemon> Gateway<D> {
         }
     }
 
-    /// The same gateway with a scan bound of `rows` rows of the binding's memory that hold a term of a Find's
-    /// query: a scan ranks at most `rows` of them,
+    /// The same gateway with a scan bound of `rows` rows of the binding's memory that hold a term a Find takes from
+    /// its query: a scan ranks at most `rows` of them,
     /// in serving order, and stops at the next one, with the gap `scan_bound` unless it holds `limit` rows that each
-    /// hold every term of the query and that next row is of an older commit than each of them; rows of other kinds and
+    /// hold every such term and that next row is of an older commit than each of them; rows of other kinds and
     /// rows past the contract's bounds do not count. The bound is no promise about time.
     pub fn with_scan_bound(self, rows: usize) -> Self {
         Self {
@@ -531,11 +531,12 @@ impl<D: Daemon> Gateway<D> {
     /// source; then each source the binding does not serve Find on answers `denied`, and the memory source is
     /// searched. Nothing is sent to the daemon before the search.
     ///
-    /// The search reads the memory decisions that hold a term of the query, of the explicit-search surface of the
+    /// The search takes its terms from the query, without the query's stop words where another term stands
+    /// (`find::scan_query`). It reads the memory decisions that hold one of them, of the explicit-search surface of the
     /// binding's project, page by page at the first page's
     /// snapshot, keeps those within the contract's bounds and that have not expired at
-    /// `received`, ranks them with the contract crate's reference function, cuts at the limit, reads no further page
-    /// once it holds `limit` rows that each hold every term of the query and the position to read on from is of an
+    /// `received`, ranks them by those terms in the reference function's order, cuts at the limit, reads no further page
+    /// once it holds `limit` rows that each hold every one of the terms and the position to read on from is of an
     /// older commit than each of them, takes each result's
     /// key and label from a chain lookup, asking again for the ids a lookup leaves `unresolved` behind its first id,
     /// and leaves out a result whose chain names another object as its head, or whose row no read by id serves, or

@@ -1,9 +1,9 @@
-//! The reference ranking function, which the shared fixture holds a provider to; scoring stays each provider's
-//! own. In this tree the crate's own tests, the conformance crate's scripted provider and a test of the gateway's
-//! scan call [`rank`]; the gateway counts terms with a [`TermMatcher`] and orders with [`rank_counted`], and the
-//! conformance crate's test stub and the TypeScript plugins rank with their own code. The daemon's matching page
-//! of `kernel.read` asks a [`TermMatcher`] only whether a decision's text holds a term, to choose the candidates
-//! it reads; it counts and ranks nothing. [`rank`] states its place.
+//! The reference ranking function, which the shared fixture compares with the plugins' search; scoring stays each
+//! provider's own. In this tree the crate's own tests, the conformance crate's scripted provider and a test of the
+//! gateway's scan call [`rank`]; the gateway counts the terms it takes from a query with a [`TermMatcher`] and orders
+//! with [`rank_counted`], and the conformance crate's test stub and the TypeScript plugins rank with their own code.
+//! The daemon's matching page of `kernel.read` asks a [`TermMatcher`] only whether a decision's text holds a term, to
+//! choose the candidates it reads; it counts and ranks nothing. [`rank`] states its place.
 
 use std::cmp::Reverse;
 

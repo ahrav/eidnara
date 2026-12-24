@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -32,13 +33,15 @@ type Pages = HashMap<Option<(u64, String)>, Vec<u8>>;
 /// The pages of one Find's scan, and those of them that say rows follow and hold none.
 type Read = (usize, usize);
 
-/// The fixture daemon's seam. It counts the pages of a scan that sends what it asks for. With `every_row` it drops the
+/// The fixture daemon's seam. It counts the pages and the rows of a scan that sends what it asks for. With
+/// `every_row` it drops the
 /// ask, and gives a truncated page, which then carries no `next`, the position of its last row; it keeps each page
 /// of the surface, since the store stands still while a test asks.
 struct Arm {
     wire: Wire,
     every_row: bool,
     pages: Arc<Mutex<Read>>,
+    rows: Arc<AtomicUsize>,
     kept: Mutex<Pages>,
 }
 
@@ -70,6 +73,8 @@ impl Seam for Arm {
             let mut pages = self.pages.lock().unwrap();
             pages.0 += 1;
             pages.1 += usize::from(rowless);
+            let rows = page["rows"].as_array().map_or(0, Vec::len);
+            self.rows.fetch_add(rows, Ordering::Relaxed);
             return Ok(body);
         }
         if let Some(page) = self.kept.lock().unwrap().get(&at) {
@@ -95,20 +100,24 @@ impl Seam for Arm {
     }
 }
 
-/// A gateway bound to `ws-alpha` through an [`Arm`], and the count of the pages its scans read.
-struct Asker {
+/// A gateway bound to `ws-alpha` through an [`Arm`], the pages its latest scan read, and the rows all its scans were
+/// served.
+pub(super) struct Asker {
     gateway: Gateway<Arm>,
     handle: String,
     pages: Arc<Mutex<Read>>,
+    pub(super) rows: Arc<AtomicUsize>,
 }
 
 impl Asker {
-    async fn bound(daemon: &Daemon, every_row: bool, scan_bound: usize) -> Self {
+    pub(super) async fn bound(daemon: &Daemon, every_row: bool, scan_bound: usize) -> Self {
         let pages = Arc::<Mutex<Read>>::default();
+        let rows = Arc::<AtomicUsize>::default();
         let seam = Arm {
             wire: Wire::at(&daemon.fixture.connection_file()),
             every_row,
             pages: Arc::clone(&pages),
+            rows: Arc::clone(&rows),
             kept: Mutex::default(),
         };
         let mut gateway = Gateway::with_daemon(daemon.config(), seam)
@@ -120,11 +129,12 @@ impl Asker {
             gateway,
             handle,
             pages,
+            rows,
         }
     }
 
     /// The answer of a Find for `query` at `limit`, and the pages its scan read.
-    async fn find(&self, query: &str, limit: u32) -> (Value, Read) {
+    pub(super) async fn find(&self, query: &str, limit: u32) -> (Value, Read) {
         *self.pages.lock().unwrap() = (0, 0);
         let request = FindRequest {
             request_id: "f-1".to_owned(),
@@ -158,13 +168,13 @@ fn scan_bound() -> Value {
 }
 
 /// The object id of the memory `index`, which is its key.
-fn key(index: usize) -> String {
+pub(super) fn key(index: usize) -> String {
     format!("alpha-{index:05}")
 }
 
 /// Writes the memories `indexes` in `ws-alpha`, `per_commit` to a commit, each with the text `text` gives it. Of two
 /// memories the one of the later commit is served and ranked first, and inside a commit the one of the lower index.
-async fn memories(
+pub(super) async fn memories(
     daemon: &Daemon,
     indexes: std::ops::Range<usize>,
     per_commit: usize,
