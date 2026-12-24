@@ -5,8 +5,6 @@
 use std::collections::{HashMap, HashSet};
 use std::io::BufReader;
 use std::path::Path;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -43,12 +41,11 @@ fn entries<T: DeserializeOwned>(source: &str, name: &str) -> Vec<T> {
 struct Host {
     client: Client,
     handle: String,
-    /// The Read lines that reached the gateway.
-    at_gateway: Arc<AtomicUsize>,
-    gateway: JoinHandle<()>,
-    /// The Reads sent, and those among them that answered `content`.
+    /// The thread the gateway serves on, which answers the request ids of the Read lines that reached it.
+    gateway: JoinHandle<Vec<String>>,
+    /// How many Reads were sent, and the request ids of the answers among theirs that held `content`.
     sent: usize,
-    reads: usize,
+    answered: Vec<String>,
     /// The calls sent again.
     resent: usize,
 }
@@ -58,26 +55,27 @@ impl Host {
         daemon.await_live_connections(1).await;
         let (requests, to_gateway) = std::io::pipe().expect("a pipe");
         let (from_gateway, answers) = std::io::pipe().expect("a pipe");
-        let at_gateway = Arc::<AtomicUsize>::default();
         let mut gateway = daemon.gateway().with_clock(start);
-        let (runtime, seen) = (tokio::runtime::Handle::current(), Arc::clone(&at_gateway));
+        let runtime = tokio::runtime::Handle::current();
         let gateway = std::thread::spawn(move || {
+            let mut reads = Vec::new();
             let arrivals = Ingress::start(BufReader::new(requests)).expect("the ingress starts");
-            let counted = arrivals.inspect(|arrival| {
+            let noted = arrivals.inspect(|arrival| {
                 let line = arrival
                     .as_ref()
                     .ok()
                     .and_then(|arrival| arrival.line.as_deref());
-                if matches!(line.map(decode_request), Some(Ok(Request::Read(_)))) {
-                    seen.fetch_add(1, Ordering::SeqCst);
+                if let Some(Ok(Request::Read(read))) = line.map(decode_request) {
+                    reads.push(read.request_id);
                 }
             });
             runtime.block_on(async {
                 let log = std::io::sink();
-                let served = serve_arrivals(&mut gateway, counted, answers, log).await;
+                let served = serve_arrivals(&mut gateway, noted, answers, log).await;
                 assert_eq!(served.expect("the gateway answers"), Served::Ended);
                 gateway.close().await;
             });
+            reads
         });
         let mut client = Client::new(BufReader::new(from_gateway), to_gateway).expect("a client");
         let request = bind_request("", &[1], "ws-alpha", "p-1");
@@ -91,10 +89,9 @@ impl Host {
         Self {
             client,
             handle,
-            at_gateway,
             gateway,
             sent: 0,
-            reads: 0,
+            answered: Vec::new(),
             resent: 0,
         }
     }
@@ -148,10 +145,10 @@ impl Host {
             });
             match reply {
                 Reply::Answer(ReadAnswer {
+                    request_id: Some(id),
                     body: ReadBody::Answered(ReadOutcome::Content { content, .. }),
-                    ..
                 }) => {
-                    self.reads += 1;
+                    self.answered.push(id);
                     return content;
                 }
                 Reply::Unavailable
@@ -164,19 +161,21 @@ impl Host {
         }
     }
 
-    /// Ends the gateway and answers the Reads that gave content. The gateway saw each of those, and no Read that the
-    /// host did not send.
+    /// Ends the gateway and answers how many of the Reads that reached it gave the host content: each Read the host
+    /// has content from reached it as one line, and no Read reached it that the host did not send.
     fn end(self) -> usize {
         drop(self.client);
-        self.gateway.join().expect("the gateway ends");
-        let at_gateway = self.at_gateway.load(Ordering::SeqCst);
+        let at_gateway = self.gateway.join().expect("the gateway ends");
+        let lines: HashSet<&String> = at_gateway.iter().collect();
+        assert_eq!(lines.len(), at_gateway.len(), "a Read line came twice");
         assert!(
-            (self.reads..=self.sent).contains(&at_gateway),
-            "{at_gateway} Reads reached the gateway, {} were sent and {} gave content",
-            self.sent,
-            self.reads
+            at_gateway.len() <= self.sent,
+            "a Read the host did not send"
         );
-        self.reads
+        let answered: HashSet<&String> = self.answered.iter().collect();
+        assert_eq!(answered.len(), self.answered.len(), "an answer came twice");
+        assert!(answered.is_subset(&lines), "content with no Read line");
+        answered.len()
     }
 }
 
@@ -204,11 +203,10 @@ async fn a_host_that_asks_for_held_content_first_reads_each_memory_once() {
         .close_route(route)
         .await
         .expect("route closes");
-    let mut results_and_reads = Vec::new();
-    let mut found = HashSet::new();
+    let mut arms = Vec::new();
     for asks_held in [false, true] {
         let mut host = Host::bound(&daemon).await;
-        let mut results = 0;
+        let mut found = Vec::new();
         for (question, _) in &questions {
             for result in host.find(question) {
                 let held = asks_held.then(|| host.client.held(&result)).flatten();
@@ -217,11 +215,16 @@ async fn a_host_that_asks_for_held_content_first_reads_each_memory_once() {
                     None => host.read(&result),
                 };
                 assert_eq!(&content.summary, texts[&result.key]);
-                results += 1;
-                found.insert(result.key);
+                found.push((question, result.key));
             }
         }
-        results_and_reads.push((results, host.end()));
+        arms.push((found, host.end()));
     }
-    assert_eq!(results_and_reads, [(235, 235), (235, found.len())]);
+    let [(every, reads), (beside_held, fewer_reads)] = &arms[..] else {
+        panic!("two arms");
+    };
+    assert_eq!((every.len(), *reads), (235, 235));
+    assert_eq!(beside_held, every, "the same results for each question");
+    let memories: HashSet<_> = every.iter().map(|(_, key)| key).collect();
+    assert_eq!(*fewer_reads, memories.len());
 }
