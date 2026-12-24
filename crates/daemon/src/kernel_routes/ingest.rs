@@ -18,20 +18,22 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use context_core::canonical_json::is_lower_hex;
-use host_runtime::RouteHandle;
+use host_runtime::{CancelSignal, RouteHandle};
 use kernel::{
     ArtifactHandle, ArtifactIngestRequest, KernelStore, MAX_PAYLOAD_BYTES, ProviderEgress,
     RepositoryProvenance, Sensitivity,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use super::project::IntentRequest;
 use super::{
-    InvalidReason, KernelOpenCoordinator, KernelOutcome, UnavailableReason, blocking,
-    kernel_response, state_only,
+    InvalidReason, KernelOpenCoordinator, KernelOutcome, UnavailableReason, WRITE_GATE_POLL,
+    blocking, kernel_response, state_only, stopped_write, wait_write_gate, write_unit,
 };
 use crate::dispatch::PreparedOutcome;
+use crate::transform_unit::UnitRunner;
 use crate::{HandlerCore, SessionBinding, sha256_hex};
 
 const BEGIN: &str = "kernel.artifact.ingest.begin";
@@ -223,6 +225,20 @@ enum PageRejection {
     DigestMismatch,
 }
 
+fn decode_page(encoded: &str, expected_digest: &str) -> Result<Page, PageRejection> {
+    let bytes = base64_simd::STANDARD
+        .decode_to_vec(encoded.as_bytes())
+        .map_err(|_| PageRejection::NotBase64)?;
+    if bytes.len() as u64 > PAGE_BYTES_MAX {
+        return Err(PageRejection::TooLarge);
+    }
+    let digest = sha256_hex(&bytes);
+    if digest != expected_digest {
+        return Err(PageRejection::DigestMismatch);
+    }
+    Ok(Page { digest, bytes })
+}
+
 /// One route's in-flight upload: the declared layout, the pages received so
 /// far by index, and the request the assembled bytes will be ingested under.
 struct Upload {
@@ -275,12 +291,8 @@ pub(crate) struct UploadCoordinator {
     latest_generation: HashMap<RouteHandle, u64>,
     stale_after: Duration,
     next_generation: u64,
-    /// Decoded page bytes currently in flight, bounded by `decode_max`.
-    decoding_bytes: u64,
-    decode_max: u64,
-    /// Page jobs currently in flight, bounded by `decode_jobs_max`.
-    decoding_jobs: usize,
-    decode_jobs_max: usize,
+    decode_bytes: Arc<Semaphore>,
+    decode_jobs: Arc<Semaphore>,
 }
 
 impl Default for UploadCoordinator {
@@ -291,10 +303,8 @@ impl Default for UploadCoordinator {
             latest_generation: HashMap::new(),
             stale_after: UPLOAD_STALE_AFTER,
             next_generation: 1,
-            decoding_bytes: 0,
-            decode_max: PAGE_DECODE_BYTES_MAX,
-            decoding_jobs: 0,
-            decode_jobs_max: PAGE_DECODE_JOBS_MAX,
+            decode_bytes: Arc::new(Semaphore::new(PAGE_DECODE_BYTES_MAX as usize)),
+            decode_jobs: Arc::new(Semaphore::new(PAGE_DECODE_JOBS_MAX)),
         }
     }
 }
@@ -403,25 +413,17 @@ impl UploadCoordinator {
         self.budget.release(bytes);
     }
 
-    /// Admits one page job of `bytes` when both the in-flight byte total and
-    /// the job count stay under their caps.
-    fn reserve_decode(&mut self, bytes: u64) -> bool {
-        if self.decoding_jobs >= self.decode_jobs_max {
-            return false;
-        }
-        match self.decoding_bytes.checked_add(bytes) {
-            Some(total) if total <= self.decode_max => {
-                self.decoding_bytes = total;
-                self.decoding_jobs += 1;
-                true
-            }
-            _ => false,
-        }
-    }
-
-    fn release_decode(&mut self, bytes: u64) {
-        self.decoding_bytes = self.decoding_bytes.saturating_sub(bytes);
-        self.decoding_jobs = self.decoding_jobs.saturating_sub(1);
+    /// Admits one page job of `bytes` only if both caps have room. Release takes no
+    /// coordinator lock: a cancelled page may be giving up its wait for that lock.
+    fn reserve_decode(&self, bytes: u64) -> Option<DecodeReservation> {
+        let job = Arc::clone(&self.decode_jobs).try_acquire_owned().ok()?;
+        let bytes = Arc::clone(&self.decode_bytes)
+            .try_acquire_many_owned(u32::try_from(bytes).ok()?)
+            .ok()?;
+        Some(DecodeReservation {
+            _bytes: bytes,
+            _job: job,
+        })
     }
 
     /// An upload already handed out by `take_complete` is no longer in the
@@ -537,16 +539,34 @@ impl Drop for StagingReservation {
     }
 }
 
-/// Holds a share of [`PAGE_DECODE_BYTES_MAX`] from before a page is decoded
-/// until it is staged or refused.
+/// Holds the page's byte and job charges until the page is staged or dropped.
 struct DecodeReservation {
-    kernel: Arc<KernelOpenCoordinator>,
-    bytes: u64,
+    _bytes: OwnedSemaphorePermit,
+    _job: OwnedSemaphorePermit,
 }
 
-impl Drop for DecodeReservation {
-    fn drop(&mut self) {
-        self.kernel.uploads().release_decode(self.bytes);
+#[cfg(test)]
+pub(crate) struct PageStageObserver {
+    pub(crate) decoded: Box<dyn FnOnce() + Send>,
+    pub(crate) waiting: tokio::sync::oneshot::Sender<()>,
+}
+
+impl KernelOpenCoordinator {
+    /// Waits for the coordinator without putting a runtime thread behind its mutex.
+    async fn uploads_for_page(
+        &self,
+        cancel: &CancelSignal,
+    ) -> Option<std::sync::MutexGuard<'_, UploadCoordinator>> {
+        while !cancel.is_cancelled() {
+            if let Some(uploads) = self.try_uploads() {
+                return (!cancel.is_cancelled()).then_some(uploads);
+            }
+            tokio::select! {
+                () = cancel.cancelled() => return None,
+                () = tokio::time::sleep(WRITE_GATE_POLL) => {}
+            }
+        }
+        None
     }
 }
 
@@ -703,6 +723,7 @@ impl HandlerCore {
         &self,
         channel: RouteHandle,
         request: Value,
+        runner: &dyn UnitRunner,
     ) -> PreparedOutcome {
         let (_, parsed) = match self.kernel_request_behind_switch::<PageRequest>(
             channel,
@@ -725,8 +746,11 @@ impl HandlerCore {
         // bytes per four characters beside it.
         let encoded_bytes = parsed.bytes_base64.len() as u64;
         let decode_bytes = encoded_bytes + encoded_bytes.div_ceil(4) * 3;
-        let generation = {
-            let mut uploads = self.kernel.uploads();
+        let cancel = runner.cancel_signal();
+        let (generation, decoding) = {
+            let Some(mut uploads) = self.kernel.uploads_for_page(&cancel).await else {
+                return stopped_write();
+            };
             let generation = match uploads.accepts_page(
                 channel,
                 &parsed.upload_id,
@@ -736,67 +760,68 @@ impl HandlerCore {
                 Ok(generation) => generation,
                 Err(reason) => return state_only(KernelOutcome::invalid(reason)),
             };
-            if !uploads.reserve_decode(decode_bytes) {
+            let Some(decoding) = uploads.reserve_decode(decode_bytes) else {
                 return state_only(KernelOutcome::unavailable(UnavailableReason::QueueFull));
+            };
+            (generation, decoding)
+        };
+        let kernel = Arc::clone(&self.kernel);
+        // Keep the body before its reservation in the queued closure's drop order.
+        let job = (parsed, decoding);
+        // The request owns the decode and staging as one unit. The upload lock never covers decoding.
+        write_unit(runner, move || {
+            if cancel.is_cancelled() {
+                drop(job);
+                return stopped_write();
             }
-            generation
-        };
-        let decoding = DecodeReservation {
-            kernel: Arc::clone(&self.kernel),
-            bytes: decode_bytes,
-        };
-        // Decoding and hashing a page is CPU work proportional to the frame,
-        // so both run in one hop off the async workers and before the
-        // coordinator lock. The reservation rides in the job's result: a
-        // dropped `spawn_blocking` handle does not stop its worker, so a
-        // cancelled handler must not release the charge while the worker still
-        // holds the bytes.
-        let decoded = blocking(move || {
-            let page = base64_simd::STANDARD
-                .decode_to_vec(parsed.bytes_base64.as_bytes())
-                .map_err(|_| PageRejection::NotBase64)
-                .and_then(|bytes| {
-                    if bytes.len() as u64 > PAGE_BYTES_MAX {
-                        return Err(PageRejection::TooLarge);
-                    }
-                    let digest = sha256_hex(&bytes);
-                    if digest != parsed.page_digest {
-                        return Err(PageRejection::DigestMismatch);
-                    }
-                    Ok((parsed.upload_id, parsed.index, Page { digest, bytes }))
-                });
-            (page, decoding)
+            let (parsed, _decoding) = job;
+            let PageRequest {
+                upload_id,
+                index,
+                bytes_base64,
+                page_digest,
+            } = parsed;
+            let page = match decode_page(&bytes_base64, &page_digest) {
+                Ok(page) => page,
+                Err(PageRejection::NotBase64) => {
+                    return crate::invalid_params_error(format!(
+                        "{PAGE} bytes_base64 is not standard base64"
+                    ));
+                }
+                Err(PageRejection::TooLarge) => {
+                    return state_only(KernelOutcome::invalid(InvalidReason::PageTooLarge));
+                }
+                Err(PageRejection::DigestMismatch) => {
+                    return state_only(KernelOutcome::invalid(InvalidReason::PageDigest));
+                }
+            };
+            #[cfg(test)]
+            let mut waiting = {
+                let observer = kernel.page_stage_observer.lock().unwrap().take();
+                observer.map(|observer| {
+                    (observer.decoded)();
+                    observer.waiting
+                })
+            };
+            let Some(mut uploads) = wait_write_gate(&cancel, || {
+                let uploads = kernel.try_uploads();
+                #[cfg(test)]
+                if uploads.is_none()
+                    && let Some(waiting) = waiting.take()
+                {
+                    let _ = waiting.send(());
+                }
+                uploads
+            }) else {
+                return stopped_write();
+            };
+            match uploads.stage(channel, &upload_id, generation, index, page, Instant::now()) {
+                Ok(progress) => kernel_response(&KernelOutcome::Available, progress),
+                Err(reason) => state_only(KernelOutcome::invalid(reason)),
+            }
         })
-        .await;
-        let (upload_id, index, page, _decoding) = match decoded {
-            Ok((Ok((upload_id, index, page)), decoding)) => (upload_id, index, page, decoding),
-            Ok((Err(PageRejection::NotBase64), _)) => {
-                return crate::invalid_params_error(format!(
-                    "{PAGE} bytes_base64 is not standard base64"
-                ));
-            }
-            Ok((Err(PageRejection::TooLarge), _)) => {
-                return state_only(KernelOutcome::invalid(InvalidReason::PageTooLarge));
-            }
-            Ok((Err(PageRejection::DigestMismatch), _)) => {
-                return state_only(KernelOutcome::invalid(InvalidReason::PageDigest));
-            }
-            Err(outcome) => return state_only(outcome),
-        };
-        // Bound to a local so the coordinator guard is released before the
-        // decode reservation's drop takes the same lock.
-        let staged = self.kernel.uploads().stage(
-            channel,
-            &upload_id,
-            generation,
-            index,
-            page,
-            Instant::now(),
-        );
-        match staged {
-            Ok(progress) => kernel_response(&KernelOutcome::Available, progress),
-            Err(reason) => state_only(KernelOutcome::invalid(reason)),
-        }
+        .await
+        .unwrap_or_else(state_only)
     }
 
     pub(crate) async fn handle_kernel_ingest_finish(
@@ -1386,26 +1411,24 @@ mod tests {
 
     #[test]
     fn page_decoding_is_bounded_by_bytes_and_by_jobs_and_released_exactly() {
-        let mut uploads = UploadCoordinator {
-            decode_max: 10,
-            decode_jobs_max: 3,
+        let uploads = UploadCoordinator {
+            decode_bytes: Arc::new(Semaphore::new(10)),
+            decode_jobs: Arc::new(Semaphore::new(3)),
             ..UploadCoordinator::default()
         };
-        assert!(uploads.reserve_decode(6));
-        assert!(!uploads.reserve_decode(5));
-        assert!(uploads.reserve_decode(4));
-        assert!(!uploads.reserve_decode(1));
-        uploads.release_decode(6);
-        assert!(uploads.reserve_decode(6));
-        assert!(!uploads.reserve_decode(1));
-        uploads.release_decode(10);
-        assert!(uploads.reserve_decode(10));
-        // Two jobs are in flight; the third fits and a fourth is refused even
-        // at zero bytes.
-        assert!(uploads.reserve_decode(0));
-        assert!(!uploads.reserve_decode(0));
-        uploads.release_decode(0);
-        assert!(uploads.reserve_decode(0));
+        let six = uploads.reserve_decode(6).unwrap();
+        assert!(uploads.reserve_decode(5).is_none());
+        let four = uploads.reserve_decode(4).unwrap();
+        assert!(uploads.reserve_decode(1).is_none());
+        drop(six);
+        let six = uploads.reserve_decode(6).unwrap();
+        assert!(uploads.reserve_decode(1).is_none());
+        let zero = uploads.reserve_decode(0).unwrap();
+        assert!(uploads.reserve_decode(0).is_none());
+        drop(zero);
+        assert!(uploads.reserve_decode(0).is_some());
+        drop((six, four));
+        assert!(uploads.reserve_decode(10).is_some());
     }
 
     #[test]

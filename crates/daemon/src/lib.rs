@@ -3037,6 +3037,9 @@ struct LoadAnswer {
 pub type ConnectionKeyHook =
     Box<dyn FnOnce([u8; 32], u128) -> Result<(), &'static str> + Send + 'static>;
 
+#[cfg(test)]
+type BeforeCaptureEnqueue = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
+
 /// The daemon's state and behavior. [`Handler`] owns one behind an `Arc` and derefs to it.
 /// Every field is behind a `Mutex`, an `Arc`, or an atomic and no method takes `&mut self`, so
 /// the state is shared through the `Arc` rather than borrowed; `Handler` has no `DerefMut`, so
@@ -3076,6 +3079,10 @@ pub struct HandlerCore {
     native_capture: Arc<Mutex<memory_capture::NativeCaptureState>>,
     block_order: Arc<block_order::Judging>,
     capture_commit_gate: Arc<memory_capture::CommitGate>,
+    #[cfg(test)]
+    capture_request_wait_polls: Arc<std::sync::atomic::AtomicUsize>,
+    #[cfg(test)]
+    capture_request_before_enqueue: BeforeCaptureEnqueue,
     capture_memo: Arc<Mutex<memory_capture::CaptureCheckpointMemo>>,
     named_files: Arc<named_files::NamedFiles>,
     /// The tool calls each session's failure recorder has judged, and the
@@ -4262,6 +4269,10 @@ impl Handler {
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::default())),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
+            #[cfg(test)]
+            capture_request_wait_polls: Arc::default(),
+            #[cfg(test)]
+            capture_request_before_enqueue: Arc::default(),
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
             use_outcome_lifecycle: Arc::default(),
@@ -4906,6 +4917,8 @@ impl Handler {
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::for_test())),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
+            capture_request_wait_polls: Arc::default(),
+            capture_request_before_enqueue: Arc::default(),
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
             use_outcome_lifecycle: Arc::default(),
@@ -15961,8 +15974,13 @@ impl HandlerCore {
                     self.handle_native_capture_submit(channel, &request).await
                 }
                 "memory.capture" => {
-                    self.handle_memory_capture_on(channel, &request, entry.meter.reserve())
-                        .await
+                    self.handle_memory_capture_on(
+                        channel,
+                        &request,
+                        entry.runner,
+                        entry.meter.reserve(),
+                    )
+                    .await
                 }
                 memory_reviewer::classifier_wire::NEXT => {
                     self.handle_review_classify_next(channel, &request)
@@ -16028,7 +16046,10 @@ impl HandlerCore {
                 "session.wrapup" => self.handle_session_wrapup_value(channel, &request).await,
                 "kernel.read" => self.handle_kernel_read(entry, request).await,
                 "kernel.chain" => self.handle_kernel_chain(entry, request).await,
-                "kernel.commit" => self.handle_kernel_commit(channel, request).await,
+                "kernel.commit" => {
+                    self.handle_kernel_commit(channel, request, entry.runner)
+                        .await
+                }
                 "kernel.eligibility.batch" => {
                     self.handle_kernel_eligibility_batch(channel, request).await
                 }
@@ -16037,7 +16058,8 @@ impl HandlerCore {
                     self.handle_kernel_ingest_begin(channel, request).await
                 }
                 "kernel.artifact.ingest.page" => {
-                    self.handle_kernel_ingest_page(channel, request).await
+                    self.handle_kernel_ingest_page(channel, request, entry.runner)
+                        .await
                 }
                 "kernel.artifact.ingest.finish" => {
                     self.handle_kernel_ingest_finish(channel, request).await
@@ -29321,8 +29343,9 @@ mod tests {
 
         // A pool without room for them refuses the request, which can come again.
         let held = pool.hold(room - copies);
+        let runner = crate::transform_unit::DetachedRunner::default();
         let refused = handler
-            .handle_memory_capture_on(test_route(7), &request, &pool)
+            .handle_memory_capture_on(test_route(7), &request, &runner, &pool)
             .await;
         assert!(matches!(refused, PreparedOutcome::Error { code, .. } if code == "queue_full"));
         drop(held);
@@ -29330,7 +29353,7 @@ mod tests {
         {
             let _deletion = handler.capture_commit_gate.lock().unwrap();
             let mut capture =
-                Box::pin(handler.handle_memory_capture_on(test_route(7), &request, &pool));
+                Box::pin(handler.handle_memory_capture_on(test_route(7), &request, &runner, &pool));
             let mut context = std::task::Context::from_waker(std::task::Waker::noop());
             assert!(capture.as_mut().poll(&mut context).is_pending());
             drop(capture);

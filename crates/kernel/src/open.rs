@@ -157,6 +157,8 @@ pub struct KernelStore {
     writer: Mutex<Connection>,
     pub(super) commit_record: Mutex<CommitRecord>,
     pub(super) purge_intent_log: Mutex<File>,
+    #[cfg(feature = "test-support")]
+    writer_wait_polls: AtomicUsize,
     /// What the writer's slot and each reader's slot remember between hand-outs: `reader_slots[i]` is that of
     /// `readers[i]`.
     writer_slot: Mutex<SlotState>,
@@ -525,6 +527,8 @@ impl KernelStore {
             writer: Mutex::new(writer),
             commit_record: Mutex::new(commit_record),
             purge_intent_log: Mutex::new(purge_intent_log),
+            #[cfg(feature = "test-support")]
+            writer_wait_polls: AtomicUsize::new(0),
             writer_slot: Mutex::default(),
             reader_slots: readers.iter().map(|_| Mutex::default()).collect(),
             store_file: Mutex::new(regular_entry_identity(
@@ -659,13 +663,27 @@ impl KernelStore {
         self.writer.try_lock().is_ok()
     }
 
+    /// Failed acquisitions of the writer mutex or the cancellable SQLite BEGIN, before retrying.
+    #[cfg(feature = "test-support")]
+    pub fn writer_wait_polls_for_test(&self) -> usize {
+        self.writer_wait_polls.load(Ordering::SeqCst)
+    }
+
+    fn note_writer_wait(&self) {
+        #[cfg(feature = "test-support")]
+        self.writer_wait_polls.fetch_add(1, Ordering::SeqCst);
+    }
+
     /// `Mutex::lock` has no timeout, so a bounded caller polls instead of
     /// blocking behind an operation that may outlive its own budget.
     pub(crate) fn lock_writer_within(
         &self,
         limit: &AcquireLimit,
     ) -> Result<PooledConnection<'_>, KernelError> {
-        let (_, writer) = self.acquire_within(std::slice::from_ref(&self.writer), 0, limit)?;
+        let (_, writer) =
+            self.acquire_within(std::slice::from_ref(&self.writer), 0, limit, || {
+                self.note_writer_wait();
+            })?;
         let writer = self.hand_out_writer(writer, Some(limit));
         // A replacement runs outside the limit's polls, so the limit is asked behind it, whatever it answered.
         limit.check()?;
@@ -692,7 +710,7 @@ impl KernelStore {
         self.plain_reader_acquisitions
             .fetch_add(1, Ordering::SeqCst);
         let start = self.next_reader.fetch_add(1, Ordering::Relaxed);
-        let (index, reader) = self.acquire_within(&self.readers, start, limit)?;
+        let (index, reader) = self.acquire_within(&self.readers, start, limit, || {})?;
         let reader = self.hand_out_reader(index, reader);
         limit.check()?;
         reader
@@ -891,6 +909,7 @@ impl KernelStore {
         candidates: &'pool [Mutex<Connection>],
         start: usize,
         limit: &AcquireLimit,
+        on_wait: impl Fn(),
     ) -> Result<(usize, std::sync::MutexGuard<'pool, Connection>), KernelError> {
         loop {
             if self.poisoned.load(Ordering::Acquire) {
@@ -913,6 +932,7 @@ impl KernelStore {
             if limit.should_stop() {
                 return Err(KernelError::Deadline);
             }
+            on_wait();
             std::thread::sleep(WRITER_ACQUIRE_POLL);
         }
     }
@@ -2908,6 +2928,7 @@ impl KernelStore {
                 &self.readers,
                 self.next_reader.fetch_add(1, Ordering::Relaxed),
                 limit,
+                || {},
             )?;
             // Handed out as `lock_reader_within` hands a reader out, without its count of a plain acquisition.
             let reader = self.hand_out_reader(index, reader);
@@ -3025,6 +3046,48 @@ fn replacement_step<T>(
             }
             (Err(_), _) => return Err(KernelError::Io),
         }
+    }
+}
+
+impl KernelStore {
+    /// Polls for the SQLite writer lock while the caller still wants to start a write.
+    /// Restores the connection's busy timeout before the admitted transaction runs.
+    pub(crate) fn begin_immediate_until<'c>(
+        &self,
+        connection: &'c Connection,
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<Transaction<'c>, KernelError> {
+        struct RestoreBusy<'c>(&'c Connection, std::time::Duration);
+        impl Drop for RestoreBusy<'_> {
+            fn drop(&mut self) {
+                let _ = self.0.busy_timeout(self.1);
+            }
+        }
+
+        let timeout_ms: i32 = connection
+            .query_row("PRAGMA busy_timeout", [], |row| row.get(0))
+            .map_err(super::map_sqlite)?;
+        let timeout = std::time::Duration::from_millis(u64::try_from(timeout_ms).unwrap_or(0));
+        connection
+            .busy_timeout(std::time::Duration::ZERO)
+            .map_err(super::map_sqlite)?;
+        let _restore = RestoreBusy(connection, timeout);
+        let started = Instant::now();
+        while !stopped() {
+            match Transaction::new_unchecked(connection, TransactionBehavior::Immediate) {
+                Ok(tx) if !stopped() => return Ok(tx),
+                Ok(_) => break,
+                Err(error)
+                    if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy)
+                        && started.elapsed() < timeout =>
+                {
+                    self.note_writer_wait();
+                    std::thread::sleep(WRITER_ACQUIRE_POLL);
+                }
+                Err(error) => return Err(super::map_sqlite(error)),
+            }
+        }
+        Err(KernelError::Deadline)
     }
 }
 

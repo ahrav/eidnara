@@ -1074,7 +1074,7 @@ impl KernelStore {
         intent: CommitIntent,
         operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     ) -> Result<CommitReceipt, KernelError> {
-        self.commit_inner(intent, operation, || Ok(()), None)
+        self.commit_inner(intent, operation, || Ok(()), None, None)
     }
 
     #[cfg(feature = "test-support")]
@@ -1083,7 +1083,7 @@ impl KernelStore {
         intent: CommitIntent,
         operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     ) -> Result<CommitReceipt, KernelError> {
-        self.commit_inner(intent, operation, || Err(KernelError::Fault), None)
+        self.commit_inner(intent, operation, || Err(KernelError::Fault), None, None)
     }
 
     /// `commit` takes the writer with `Mutex::lock`, which has no timeout.
@@ -1111,6 +1111,30 @@ impl KernelStore {
         self.commit_within(&budget.acquire_limit(), intent, operation)
     }
 
+    /// Commits as in [`Self::commit_within_budget`], also polling for the SQLite write lock
+    /// instead of sleeping inside SQLite. `stopped` reads the request's stop signal directly
+    /// at admission, even if another task has not yet relayed it to `budget` during the mutex
+    /// wait. Once admitted, the transaction runs to its own outcome.
+    pub fn commit_with_cancellable_wait(
+        &self,
+        budget: &crate::applicability::EvalBudget,
+        stopped: impl Fn() -> bool,
+        intent: CommitIntent,
+        operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
+    ) -> Result<CommitReceipt, KernelError> {
+        let stopped = || stopped() || budget.is_exhausted();
+        if stopped() {
+            return Err(KernelError::Deadline);
+        }
+        self.commit_inner(
+            intent,
+            operation,
+            || Ok(()),
+            Some(budget.acquire_limit()),
+            Some(&stopped),
+        )
+    }
+
     /// `commit_before` for a caller carrying a cooperative interrupt as well as,
     /// or instead of, a deadline.
     pub(crate) fn commit_within(
@@ -1119,7 +1143,7 @@ impl KernelStore {
         intent: CommitIntent,
         operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     ) -> Result<CommitReceipt, KernelError> {
-        self.commit_inner(intent, operation, || Ok(()), Some(limit.clone()))
+        self.commit_inner(intent, operation, || Ok(()), Some(limit.clone()), None)
     }
 
     /// `limit` of `None` waits for the writer without a bound.
@@ -1129,6 +1153,7 @@ impl KernelStore {
         operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
         after_events: impl FnOnce() -> Result<(), KernelError>,
         limit: Option<AcquireLimit>,
+        stopped: Option<&dyn Fn() -> bool>,
     ) -> Result<CommitReceipt, KernelError> {
         intent.refuse_reserved_producer()?;
         let intent = RedactedIntent::new(intent)?;
@@ -1144,6 +1169,7 @@ impl KernelStore {
             transaction_id,
             operation,
             after_events,
+            stopped,
         )
     }
 
@@ -1786,11 +1812,15 @@ fn commit_prepared_with_writer(
     transaction_id: String,
     operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     after_events: impl FnOnce() -> Result<(), KernelError>,
+    stopped: Option<&dyn Fn() -> bool>,
 ) -> Result<CommitReceipt, KernelError> {
     let lease_epoch = store.lease_epoch();
-    let tx = writer
-        .transaction_with_behavior(TransactionBehavior::Immediate)
-        .map_err(map_sqlite)?;
+    let tx = match stopped {
+        Some(stopped) => store.begin_immediate_until(writer, stopped),
+        None => writer
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(map_sqlite),
+    }?;
     check_fence(&tx, lease_epoch)?;
     // A replay rests on the tip. For a new commit the record stands below the tip only where an earlier write of
     // it failed, and a commit there would be one more that is durable and answered as failed.
@@ -1800,8 +1830,13 @@ fn commit_prepared_with_writer(
         let repair_alignment = commit_affects_alignment(&tx, receipt.commit_seq)?;
         tx.commit().map_err(map_sqlite)?;
         if repair_alignment {
-            // The commit is already durable, so a repair failure cannot change its outcome.
-            let _ = super::slice::rebuild_alignment_with_writer(writer, lease_epoch);
+            // The commit is already durable, so a stopped or failed repair cannot change its outcome.
+            let _ = match stopped {
+                Some(stopped) => store
+                    .begin_immediate_until(writer, stopped)
+                    .and_then(|tx| super::slice::rebuild_alignment_after_begin(tx, lease_epoch)),
+                None => super::slice::rebuild_alignment_with_writer(writer, lease_epoch),
+            };
         }
         return Ok(receipt);
     }
@@ -2063,6 +2098,7 @@ pub(crate) fn commit_intent_with_writer(
         transaction_id,
         operation,
         after_events,
+        None,
     )
 }
 
@@ -2962,6 +2998,7 @@ fn commit_watched(
     transaction_id: String,
     operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     after_events: impl FnOnce() -> Result<(), KernelError>,
+    stopped: Option<&dyn Fn() -> bool>,
 ) -> Result<CommitReceipt, KernelError> {
     store.watch_commit(|| {
         commit_prepared_with_writer(
@@ -2971,6 +3008,7 @@ fn commit_watched(
             transaction_id,
             operation,
             after_events,
+            stopped,
         )
     })
 }
