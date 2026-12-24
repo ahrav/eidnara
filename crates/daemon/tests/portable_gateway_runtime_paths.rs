@@ -9,32 +9,33 @@
 //!
 //! The test starts this crate's own `eidnara-host` under a data root of its own, attaches `strace -f -k` to the
 //! daemon, and has one gateway bind a workspace mapped to a project directory, find, read and end, and a second
-//! gateway do the same on an unmapped workspace. `strace` writes every call that names a path with the stack of
-//! the thread that made it. The rule: no call whose stack stands in a worker of the multi-threaded runtime, and
-//! in no `block_in_place`, names a path in a tree a user chooses: the project's directory, a directory above it,
-//! the config home, or the identity root of an unmapped workspace under `/proc/eidnara-workspace`. A failure
-//! names each site by the innermost frame of the daemon's own crates, the step of the session and the tree.
+//! gateway do the same on an unmapped workspace. `strace` writes every call that names a path, and every
+//! `sendmsg`, with the stack of the thread that made it. The rule: no call that a task of a worker of the
+//! multi-threaded runtime makes, outside a `block_in_place` of that task, names a path in a tree a user chooses:
+//! the project's directory, the config home, or the identity root of an unmapped workspace under
+//! `/proc/eidnara-workspace`. A failure names each site by the innermost frame of the daemon's own crates, the
+//! handler's entry, the step of the session and the tree.
 //!
-//! At `96997af05` the test fails on a route's open alone, with three sites under `Handler::bind`: the load of
-//! the effective config (`daemon::config::SourceIdentity::lstat`, `daemon::config::read_bounded_file`) and the
-//! resolution of the root (`memory_store::canonical_root`), for both workspaces. Find, Read and a route's end
-//! name no such path there. At `4b59fdb5c`, ahead of the change that reads a bound route's root from its binding
-//! (#1509), the same test names two sites more: `memory_store::canonical_root` under `Handler::handle`, three
-//! times for a Find and twice for a Read, and under `Handler::route_gone` at a gateway's end, which are the calls
-//! that file's first, third and fourth hold test each stop. With the open's load and resolution run inside
-//! `block_in_place`, planted once for one run and removed, the test passes; it passes for good once a route's
-//! open runs them off the runtime's threads.
+//! A daemon that loads a route's config or resolves its root on a runtime thread at the route's open fails under
+//! `Bind`; one that resolves a bound route's root again for each kernel request fails under `Find` and `Read`; one
+//! whose route-gone callback resolves a root fails under the gateway's end.
+//!
+//! Three things keep a pass from being read off nothing. The record must hold a `sendmsg` on a runtime worker,
+//! the grant the host runtime sends each connection, so the reader can tell a runtime thread in this record. It
+//! must hold a call on the project with a stack through the runtime. And a call in a chosen tree whose stack
+//! `strace` did not write whole fails the test.
 //!
 //! What the rule does not hold: a call on a blocking-pool thread or on a thread of its own, which parks that
-//! thread and no runtime thread; a lock held across a call; a call on an open descriptor (`read`, `fstat`,
-//! `getdents64`), which `strace`'s class of path-taking calls leaves out; and every request the two gateways do
-//! not send, a plugin's pass, note or capture among them.
+//! thread and no runtime thread; a lock held across a call; a `read`, a `write` or a `getdents64` on an open
+//! descriptor, which `strace`'s class of path-taking calls leaves out; a directory above the project, which a
+//! walk to the data root names as well; a path that reaches a chosen tree through `..`, which the reader does
+//! not fold; and every request the two gateways do not send, a plugin's pass, note or capture among them.
 //!
 //! The test is ignored, as that file's tests are: it needs `strace` with stack traces (`strace -k`, built with
 //! libdw or libunwind) on the `PATH` and leave to attach to a process of the same user that is no child of the
 //! tracer (`kernel.yama.ptrace_scope` 0, or the capability). It runs by
-//! `cargo test --locked -p daemon --test portable_gateway_runtime_paths -- --ignored` and takes about ten
-//! seconds; `strace` reads the binary's symbols again for each stack, about 0.4 s a call. A data root longer than
+//! `cargo test --locked -p daemon --test portable_gateway_runtime_paths -- --ignored` and takes about half a
+//! minute; `strace` reads the binary's symbols again for each stack, about 0.4 s a call. A data root longer than
 //! 84 bytes fails it at its start.
 //!
 //! Like the lifecycle tests that start the binary, this file compiles for Linux on x86-64 with glibc alone.
@@ -73,6 +74,9 @@ const DATA_ROOT_BYTES: usize = 84;
 /// binary's symbols again for each stack it writes.
 const WAIT: Duration = Duration::from_secs(120);
 
+/// How long the record must stand unchanged to count as settled: several times what `strace` takes for one stack.
+const SETTLED: Duration = Duration::from_secs(3);
+
 /// A data root with its daemon, a development payload, a project directory and a config home, all in one
 /// scratch directory and each outside the others.
 struct Scene {
@@ -80,7 +84,7 @@ struct Scene {
 }
 
 impl Scene {
-    /// A started daemon whose store holds one memory of each workspace.
+    /// A started daemon whose store takes seeds.
     fn started() -> Self {
         let scratch = tempfile::tempdir().expect("a scratch directory");
         let payload = scratch.path().join("payload");
@@ -105,8 +109,6 @@ impl Scene {
         assert_eq!(started["state"], "running", "start answered {started}");
         std::fs::write(root.join("eidnara/portable-seeding.marker"), b"")
             .expect("the seeding marker");
-        scene.seed(MAPPED, true, "mapped-1");
-        scene.seed(UNMAPPED, false, "unmapped-1");
         scene
     }
 
@@ -144,7 +146,8 @@ impl Scene {
     }
 
     /// One memory that holds [`WORD`], put through the seeding mode; `mapped` maps the workspace to the project.
-    fn seed(&self, workspace: &str, mapped: bool, name: &str) {
+    /// Returns the head the seeding mode printed: the memory's `object_id`, which is its key, and its `revision`.
+    fn seed(&self, workspace: &str, mapped: bool, name: &str) -> Value {
         let memory = json!({"category": "DECISION", "summary": format!("{WORD} {name} stands"),
             "rationale": "because", "source_kind": "user", "lineage": name});
         let mut statement =
@@ -162,6 +165,7 @@ impl Scene {
             "the seed {name} was not written: {}",
             String::from_utf8_lossy(&output.stderr).trim()
         );
+        serde_json::from_slice(&output.stdout).expect("the seeding mode prints the head it wrote")
     }
 }
 
@@ -266,8 +270,18 @@ impl Steps {
     }
 }
 
-/// One gateway's session on `workspace`: Bind, a Find of [`WORD`], a Read of its first result, and the end.
-fn session(scene: &Scene, steps: &mut Steps, workspace: &str, directory: Option<&Path>) {
+/// One gateway's session on `workspace`: Bind, a Find of [`WORD`], a Read of the memory seeded under `head`, and
+/// the end, with the record settled behind it. The Read names the seeded memory by the head its seed printed, so
+/// it is sent whatever the Find answered under the tracer. An answer that refuses a line fails the test: such a
+/// line reached no route.
+fn session(
+    scene: &Scene,
+    record: &Record,
+    steps: &mut Steps,
+    workspace: &str,
+    directory: Option<&Path>,
+    head: &Value,
+) {
     let mut gateway = Gateway::start(scene);
     steps.begin(format!("Bind ({workspace})"));
     let deadline = Instant::now() + WAIT;
@@ -295,21 +309,27 @@ fn session(scene: &Scene, steps: &mut Steps, workspace: &str, directory: Option<
         &json!({"find": {"request_id": "find", "handle": handle, "query": WORD,
         "sources": ["memory"], "limit": 8, "deadline_ms": 5000}}),
     );
-    // Under the tracer a Find may meet its deadline; the calls it made stand in the record all the same.
-    if let Some(result) = found["results"].get(0) {
-        steps.begin(format!("Read ({workspace})"));
-        gateway.ask(
-            &json!({"read": {"request_id": "read", "handle": handle, "source": "memory",
-            "key": result["key"], "revision": result["revision"], "deadline_ms": 5000}}),
-        );
-    }
+    assert!(
+        found["refusal"].is_null() && found["sources"][0]["outcome"] != "denied",
+        "the Find of {workspace} answered {found}"
+    );
+    steps.begin(format!("Read ({workspace})"));
+    let read = gateway.ask(
+        &json!({"read": {"request_id": "read", "handle": handle, "source": "memory",
+        "key": head["object_id"], "revision": head["revision"], "deadline_ms": 5000}}),
+    );
+    assert!(
+        read["refusal"].is_null() && read["outcome"] != "denied",
+        "the Read of {workspace} answered {read}"
+    );
     steps.begin(format!("the gateway's end ({workspace})"));
     gateway.end();
     // The daemon learns of the ended route and runs its route-gone callback behind the gateway's exit.
-    std::thread::sleep(Duration::from_secs(2));
+    record.settled();
 }
 
-/// `strace` attached to every thread of the daemon, writing each path-taking call and its stack to a file.
+/// `strace` attached to every thread of the daemon, writing each path-taking call and each `sendmsg` with its
+/// stack to a file. Dropping it detaches it.
 struct Record {
     strace: Child,
     file: PathBuf,
@@ -318,17 +338,8 @@ struct Record {
 impl Record {
     fn attach(pid: u32, file: PathBuf) -> Self {
         let mut strace = Command::new("strace")
-            .args([
-                "-f",
-                "-k",
-                "-y",
-                "-ttt",
-                "-s",
-                "4096",
-                "-e",
-                "trace=%file",
-                "-o",
-            ])
+            .args(["-f", "-k", "-y", "-ttt", "-s", "4096"])
+            .args(["-e", "trace=%file,sendmsg", "-o"])
             .arg(&file)
             .args(["-p", &pid.to_string()])
             .stdin(Stdio::null())
@@ -360,8 +371,27 @@ impl Record {
         }
     }
 
-    /// Detaches `strace` and returns what it wrote.
-    fn text(mut self) -> String {
+    /// Waits until the record has not grown for [`SETTLED`], so that the calls the daemon makes behind a step
+    /// stand in it whole: `strace` writes a call when it returns, and holds the daemon about 0.4 s for each stack.
+    fn settled(&self) {
+        let length = || std::fs::metadata(&self.file).map_or(0, |file| file.len());
+        let deadline = Instant::now() + WAIT;
+        let (mut held, mut since) = (length(), Instant::now());
+        while since.elapsed() < SETTLED {
+            assert!(
+                Instant::now() < deadline,
+                "the record still grew after {WAIT:?}"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+            let now = length();
+            if now != held {
+                (held, since) = (now, Instant::now());
+            }
+        }
+    }
+
+    /// Ends `strace` with the signal it detaches on; `false` where it had to be killed.
+    fn detach(&mut self) -> bool {
         let _ = Command::new("kill")
             .arg(self.strace.id().to_string())
             .status();
@@ -369,15 +399,31 @@ impl Record {
         while Instant::now() < deadline && matches!(self.strace.try_wait(), Ok(None)) {
             std::thread::sleep(Duration::from_millis(10));
         }
+        let ended = matches!(self.strace.try_wait(), Ok(Some(_)));
         let _ = self.strace.kill();
         let _ = self.strace.wait();
+        ended
+    }
+
+    /// Detaches `strace` and returns what it wrote.
+    fn text(mut self) -> String {
+        assert!(
+            self.detach(),
+            "strace did not detach from the daemon in 30 s; its record may lack its last calls"
+        );
         std::fs::read_to_string(&self.file).expect("the record strace wrote")
+    }
+}
+
+impl Drop for Record {
+    /// Leaves no tracer on the daemon behind a failed assertion, so that the scene's `stop` reaches it.
+    fn drop(&mut self) {
+        self.detach();
     }
 }
 
 /// One call of a record: when it began, its name, its arguments with its result, and the symbols of its stack,
 /// innermost first.
-#[derive(Debug, Default, PartialEq)]
 struct Call {
     at: f64,
     name: String,
@@ -465,14 +511,28 @@ fn symbol(frame: &str) -> &str {
     named.map_or(frame, |(symbol, _)| symbol)
 }
 
-/// The paths a call names: each quoted argument, joined to the directory its descriptor's annotation gives where
-/// the argument is relative, and the path of each annotated descriptor.
+/// The place in `text` of the first `"` that no backslash escapes, as `strace` escapes one inside a string.
+fn closing_quote(text: &str) -> Option<usize> {
+    let mut escaped = false;
+    for (at, byte) in text.bytes().enumerate() {
+        match byte {
+            _ if escaped => escaped = false,
+            b'\\' => escaped = true,
+            b'"' => return Some(at),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The paths a call names: each quoted argument as `strace` wrote it, joined to the directory its descriptor's
+/// annotation gives where the argument is relative, and the path of each annotated descriptor.
 fn paths(text: &str) -> Vec<String> {
     let mut paths = Vec::new();
     let mut rest = text;
     while let Some(open) = rest.find('"') {
         let (ahead, quoted) = rest.split_at(open);
-        let Some(close) = quoted[1..].find('"') else {
+        let Some(close) = closing_quote(&quoted[1..]) else {
             break;
         };
         let argument = &quoted[1..=close];
@@ -496,23 +556,27 @@ fn paths(text: &str) -> Vec<String> {
     paths
 }
 
-/// Whether the stack is a runtime thread's: it runs a task of a worker of the multi-threaded runtime, outside
-/// `block_in_place`, which hands the worker's other tasks to another thread.
+/// Whether a runtime thread made the call: its stack runs a task of a worker of the multi-threaded runtime, and
+/// no `block_in_place` stands between the call and that task. A frame of `block_in_place` further out is the
+/// thread's own start: the runtime starts the thread that takes a worker over from inside `block_in_place`, and
+/// that thread is a runtime thread as the one it replaced was.
 fn on_runtime_thread(frames: &[String]) -> bool {
-    let has = |text: &str| frames.iter().any(|frame| frame.contains(text));
-    has("multi_thread::worker::Context>::run_task") && !has("block_in_place")
+    let runs_a_task = |frame: &String| {
+        frame.contains("multi_thread::worker::Context") && frame.contains("run_task")
+    };
+    let handed_over = |frame: &String| frame.contains("block_in_place");
+    let task = frames.iter().position(runs_a_task);
+    task.is_some_and(|task| !frames[..task].iter().any(handed_over))
 }
 
-/// The crates of the daemon whose frames name a site.
-const OURS: [&str; 8] = [
+/// The crates of the daemon whose frames name a site: those that make a file-system call of their own.
+const OURS: [&str; 6] = [
     "daemon::",
     "memory_store::",
     "host_runtime::",
     "kernel::",
     "storage::",
     "lease::",
-    "context_core::",
-    "retrieval::",
 ];
 
 /// The innermost frame of the daemon's own crates, without its generic arguments' tail, and the outermost frame of
@@ -534,8 +598,9 @@ fn site(frames: &[String]) -> (String, String) {
 }
 
 /// The reader on a record written by hand in `strace`'s form: a worker's call that another thread's call splits,
-/// a blocking-pool thread's call on a relative path, and a signal's line. The expected values are read off the
-/// text below, not from a run.
+/// a blocking-pool thread's call on a relative path, a signal's line, a call inside a task's `block_in_place`, a
+/// call of a task on the thread that took a worker over, and a path that holds an escaped quote. The expected
+/// values are read off the text below, not from a run.
 #[test]
 fn a_record_is_read_by_its_calls_their_paths_and_their_threads() {
     let record = "\
@@ -554,20 +619,30 @@ fn a_record_is_read_by_its_calls_their_paths_and_their_threads() {
  > /b/eidnara-host(memory_store::canonical_root::<&std::path::Path>+0x7c) [0x8]
  > /b/eidnara-host(tokio::runtime::scheduler::multi_thread::worker::block_in_place::<u8>+0x1) [0x9]
  > /b/eidnara-host(<tokio::runtime::scheduler::multi_thread::worker::Context>::run_task+0x5b2) [0xa]
+6  11.0 readlink(\"/p\", 0x7f02, 1023) = -1 EINVAL (Invalid argument)
+ > /b/eidnara-host(memory_store::canonical_root::<&std::path::Path>+0x7c) [0xb]
+ > /b/eidnara-host(<tokio::runtime::scheduler::multi_thread::worker::Context>::run_task+0x5b2) [0xc]
+ > /b/eidnara-host(tokio::runtime::scheduler::multi_thread::worker::block_in_place::<u8>::{closure#0}::{closure#0}+0x9) [0xd]
+6  11.1 renameat(AT_FDCWD</>, \"/x/a\\\"b\", AT_FDCWD</>, \"/p/y\") = 0
+ > /b/eidnara-host(daemon::rename+0x1) [0xe]
 ";
     let calls = calls(record);
     let names: Vec<&str> = calls.iter().map(|call| call.name.as_str()).collect();
-    assert_eq!(names, ["openat", "statx", "readlink"]);
+    assert_eq!(
+        names,
+        ["openat", "statx", "readlink", "readlink", "renameat"]
+    );
     assert_eq!(
         paths(&calls[0].text),
         ["/d/run/host.json", "/d/run", "/d/run/host.json"]
     );
     assert_eq!(paths(&calls[1].text), ["/p/.eidnara/eidnara.jsonc", "/"]);
+    assert_eq!(paths(&calls[4].text), ["/x/a\\\"b", "/p/y", "/", "/"]);
     assert_eq!(calls[1].at, 10.5);
     let threads: Vec<bool> = (calls.iter())
         .map(|call| on_runtime_thread(&call.frames))
         .collect();
-    assert_eq!(threads, [false, true, false]);
+    assert_eq!(threads, [false, true, false, true, false]);
     let (innermost, entry) = site(&calls[1].frames);
     assert_eq!(innermost, "<daemon::config::SourceIdentity>::lstat");
     assert_eq!(
@@ -580,11 +655,11 @@ fn a_record_is_read_by_its_calls_their_paths_and_their_threads() {
 
 /// The tree of the scene that `path` lies in, where a user chooses that tree: the project, the config home, or the
 /// identity root of an unmapped workspace.
-fn chosen_tree(path: &str, project: &Path, home: &Path) -> Option<&'static str> {
+fn chosen_tree(path: &str, project: &Path, config_home: &Path) -> Option<&'static str> {
     let path = Path::new(path);
     if path.starts_with(project) {
         Some("the project")
-    } else if path.starts_with(home) {
+    } else if path.starts_with(config_home) {
         Some("the config home")
     } else if path.starts_with(IDENTITY_ROOT) {
         Some("an unmapped workspace's identity root")
@@ -596,37 +671,56 @@ fn chosen_tree(path: &str, project: &Path, home: &Path) -> Option<&'static str> 
 /// While one gateway binds a mapped workspace, finds, reads and ends, and a second does the same on an unmapped
 /// workspace, no runtime thread of the daemon makes a call that names a path in the project, in the config home or
 /// under an unmapped workspace's identity root.
-///
-/// A daemon that loads a route's config or resolves its root on a runtime thread at the route's open fails here
-/// under `Bind`; one that resolves a bound route's root again for each kernel request fails under `Find` and
-/// `Read`, and one whose route-gone callback resolves a root under the gateway's end.
 #[test]
 #[ignore = "needs strace -k and leave to attach to the daemon; the head comment gives the command"]
 fn no_runtime_thread_names_a_path_in_a_tree_a_user_chooses() {
     let scene = Scene::started();
+    let mapped = scene.seed(MAPPED, true, "mapped-1");
+    let unmapped = scene.seed(UNMAPPED, false, "unmapped-1");
     let pid = scene.daemon_pid().expect("the daemon's process id");
-    let (project, home) = (scene.real("project"), scene.real("home"));
+    let (project, config_home) = (scene.real("project"), scene.real("home").join(".config"));
     let record = Record::attach(pid, scene.scratch.path().join("calls.strace"));
     let mut steps = Steps(Vec::new());
-    session(&scene, &mut steps, MAPPED, Some(&project));
-    session(&scene, &mut steps, UNMAPPED, None);
+    session(&scene, &record, &mut steps, MAPPED, Some(&project), &mapped);
+    session(&scene, &record, &mut steps, UNMAPPED, None, &unmapped);
     let calls = calls(&record.text());
-
-    // What the rule is read from: the record holds the open's calls on the project with their stacks.
-    let stacked = |call: &&Call| {
-        call.frames
-            .iter()
-            .any(|frame| frame.contains("tokio::runtime"))
-    };
     let chosen = |call: &Call| {
-        (paths(&call.text).iter()).find_map(|path| chosen_tree(path, &project, &home))
+        (paths(&call.text).iter()).find_map(|path| chosen_tree(path, &project, &config_home))
     };
-    let on_project =
-        (calls.iter().filter(stacked)).filter(|call| chosen(call) == Some("the project"));
+
+    // What the rule is read from. A runtime worker's stack is told in this record: the host runtime sends each
+    // connection its grant from one.
+    let grants = (calls.iter())
+        .filter(|call| call.name == "sendmsg" && on_runtime_thread(&call.frames))
+        .count();
+    assert!(
+        grants > 0,
+        "the record of {} calls holds no sendmsg on a runtime worker, where the host runtime sends a connection \
+         its grant: the guard cannot tell a runtime thread in this record",
+        calls.len()
+    );
+    // Each call in a chosen tree has its whole stack: strace cuts a stack at its frame limit, and writes none for
+    // a call it detached from.
+    let whole = |call: &&Call| {
+        let cut = |frame: &String| frame.contains("too many stack frames");
+        !call.frames.is_empty() && !call.frames.iter().any(cut)
+    };
+    let unread: Vec<&str> = (calls.iter())
+        .filter(|call| chosen(call).is_some() && !whole(call))
+        .map(|call| call.name.as_str())
+        .collect();
+    assert!(
+        unread.is_empty(),
+        "strace wrote no whole stack for calls in a chosen tree: {unread:?}"
+    );
+    // The scene's project is told in this record: a route's open names it, on whichever thread.
+    let through_runtime = |frame: &String| frame.contains("tokio::runtime");
+    let on_project = (calls.iter())
+        .filter(|call| chosen(call) == Some("the project"))
+        .filter(|call| call.frames.iter().any(through_runtime));
     assert!(
         on_project.count() > 0,
-        "the record of {} calls holds none on the project with a stack through the runtime: the guard read \
-         nothing. It needs strace with stack traces (-k).",
+        "the record of {} calls holds none on the project with a stack through the runtime",
         calls.len()
     );
 
