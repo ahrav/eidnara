@@ -294,8 +294,9 @@ describe("pre-native outcomes", () => {
         expect(managedStartupDefaults({ HOME: "/home/u", AWS_PROFILE: "" })).toEqual({
             startupRefusal: "harness_unavailable",
         });
-        expect(managedStartupDefaults({ OPENAI_API_KEY: "k" })).toEqual({
-            defaultStartupEnvelope: { schema: 2, credentials: { OPENAI_API_KEY: "k" } },
+        const key = "k";
+        expect(managedStartupDefaults({ OPENAI_API_KEY: key }, {})).toEqual({
+            defaultStartupEnvelope: { schema: 2, credentials: { OPENAI_API_KEY: key } },
         });
     });
 
@@ -878,6 +879,7 @@ describe("native invocation mapping", () => {
                         ...compatibleObservation(),
                         aws_credentials: aws_credentials as never,
                         bedrock_endpoint: "https://gw.corp",
+                        network: { taken: ["NO_PROXY"], left_out: {} },
                         readiness: {
                             transport: { state: "ready", reason: "healthy" },
                             storage: { state: "ready", reason: "healthy" },
@@ -890,6 +892,7 @@ describe("native invocation mapping", () => {
                     expect(result.reason).toBe("healthy");
                     expect(result.aws_credentials).toEqual(aws_credentials as never);
                     expect(result.bedrock_endpoint).toBe("https://gw.corp");
+                    expect(result.network).toEqual({ taken: ["NO_PROXY"], left_out: {} });
                     expect(parseDaemonResult(JSON.stringify(result)).aws_credentials).toEqual(
                         aws_credentials as never,
                     );

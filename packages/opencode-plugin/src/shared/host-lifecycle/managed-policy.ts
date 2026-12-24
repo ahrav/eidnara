@@ -15,6 +15,7 @@ import {
     sameDaemonId,
     sourceBinding,
 } from "../host-client";
+import { parseNetworkReport } from "../network-report";
 import { type OpenFilesShortage, parseOpenFiles } from "../open-files";
 import { type AwsCredentialsHealth, parseAwsCredentialsBlock } from "../source-health";
 import { type FailedRuns, parseFailedRuns } from "../summarizer-failure";
@@ -25,7 +26,8 @@ import {
     observedEpochsFromContextMetrics,
 } from "./compatibility";
 import type { DaemonReason } from "./contract";
-import type { NativeStartupEnvelope } from "./native-launcher";
+import { type NativeStartupEnvelope, withNetworkSettings } from "./native-launcher";
+import { networkSettings } from "./network-settings";
 import { prepareManagedLaunchTarget, resolveManagedPayloadDir } from "./owner";
 import {
     admitLifecycleFilesystem,
@@ -82,13 +84,19 @@ export function buildManagedCredentialEnvelope(
     return { schema: 2, ...sourceBinding(captureAwsSource(env), credentials) };
 }
 
-/** `envelope` with what `started`, the environment of this process's start, sets for Pi's Bedrock calls. */
-export function withBedrockSettings(
+/**
+ * `envelope` with what `started`, the environment of this process's start, sets for Pi's Bedrock calls and for the
+ * network of every model call. The network settings go in last, since they alone give way where the room ends.
+ */
+export function withStartedSettings(
     envelope: NativeStartupEnvelope,
     started: Readonly<Record<string, string | undefined>> = startingEnvironment(),
 ): NativeStartupEnvelope {
     const bedrock = bedrockSettings(started);
-    return bedrock === undefined ? envelope : { ...envelope, bedrock };
+    return withNetworkSettings(
+        bedrock === undefined ? envelope : { ...envelope, bedrock },
+        networkSettings(started),
+    );
 }
 
 export function managedStartupDefaults(
@@ -97,7 +105,7 @@ export function managedStartupDefaults(
 ): { defaultStartupEnvelope: NativeStartupEnvelope } | { startupRefusal: "harness_unavailable" } {
     try {
         const envelope = buildManagedCredentialEnvelope(env);
-        return { defaultStartupEnvelope: withBedrockSettings(envelope, started) };
+        return { defaultStartupEnvelope: withStartedSettings(envelope, started) };
     } catch (error) {
         if (!(error instanceof AwsSourceError)) throw error;
         return { startupRefusal: "harness_unavailable" };
@@ -381,6 +389,10 @@ async function readCompatibilityProbe(
         if (monotonicNow() >= deadline) break;
     }
     const contextMetrics = componentMetrics(status.metrics, "context");
+    const network = parseNetworkReport(
+        componentMetrics(status.metrics, "model_execution")?.network,
+    );
+    const bedrock_endpoint = bedrockEndpointObservation(status.metrics);
     // The probe reports observations, not a compatibility verdict.
     const snapshot = {
         authenticatedPeer: {
@@ -392,6 +404,8 @@ async function readCompatibilityProbe(
         catalog,
         epochs: observedEpochsFromContextMetrics(contextMetrics),
         evaluatedThrough: "epochs" as const,
+        ...(network === null ? {} : { network }),
+        ...(bedrock_endpoint === undefined ? {} : { bedrock_endpoint }),
     };
     return { snapshot, status };
 }
@@ -465,11 +479,9 @@ async function probeManagedReadiness(root: string, budgetMs: number): Promise<Ob
     const aws_credentials = awsCredentialsObservation(status.metrics);
     const summarizer_failures = summarizerFailuresObservation(status.metrics);
     const open_files = openFilesObservation(status.sharedMemory);
-    const bedrock_endpoint = bedrockEndpointObservation(status.metrics);
     return {
         ...compatibility,
         ...(aws_credentials === undefined ? {} : { aws_credentials }),
-        ...(bedrock_endpoint === undefined ? {} : { bedrock_endpoint }),
         ...(summarizer_failures === undefined ? {} : { summarizer_failures }),
         ...(open_files === undefined ? {} : { open_files }),
         readiness: {

@@ -9,6 +9,7 @@ pub mod aws_transaction;
 pub mod backend;
 pub mod bedrock;
 pub mod config;
+pub mod network;
 pub mod opencode;
 pub mod pi;
 pub mod protocol;
@@ -32,6 +33,7 @@ use aws_refresh::SourceOwner;
 use aws_source::AwsProfileSource;
 use backend::{Harness, LlmExecutionBackend};
 use bedrock::BedrockEndpoint;
+use network::NetworkSettings;
 use protocol::{Request, RequestError};
 use source_claim::ClaimKey;
 use source_health::{SourceHealthCell, SourceKind, SourceObservation, SourceState};
@@ -56,6 +58,10 @@ pub struct ModelExecutionComponent {
     is_keyless: bool,
     /// [`BedrockEndpoint::shown`] of the address the Pi children get.
     bedrock_endpoint: Option<String>,
+    /// The settings whose [`NetworkSettings::report`] the health shows. Two empty members mean a
+    /// start without settings. `None` means the component was built without them, and the report is
+    /// `null`.
+    network: Option<Arc<NetworkSettings>>,
     /// The same root the backends write crash-ownership records to; `initialize` sweeps it.
     state_root: StateRoot,
     /// The startup sweep, which outlives an `initialize` that is dropped; `shutdown` joins it once `initialize` has ended. The blocking job holds the tracker's token, so a runtime that shuts down does not end that wait under a running sweep.
@@ -201,6 +207,7 @@ impl ModelExecutionComponent {
             aws_owner: None,
             is_keyless: false,
             bedrock_endpoint: None,
+            network: None,
             state_root,
             sweeps: tokio_util::task::TaskTracker::new(),
         }
@@ -236,6 +243,7 @@ impl ModelExecutionComponent {
             aws_owner: None,
             is_keyless: false,
             bedrock_endpoint: None,
+            network: None,
             state_root,
             sweeps: tokio_util::task::TaskTracker::new(),
         }
@@ -245,6 +253,13 @@ impl ModelExecutionComponent {
     #[must_use]
     pub fn with_bedrock_endpoint(mut self, endpoint: Option<&BedrockEndpoint>) -> Self {
         self.bedrock_endpoint = endpoint.map(BedrockEndpoint::shown);
+        self
+    }
+
+    /// Reports by name which of `settings` the children get.
+    #[must_use]
+    pub fn with_network(mut self, settings: Arc<NetworkSettings>) -> Self {
+        self.network = Some(settings);
         self
     }
 
@@ -585,6 +600,7 @@ impl CompositeComponent for ModelExecutionComponent {
         let mut metrics = serde_json::json!({
             "model_execution_state": state,
             source_health::AWS_CREDENTIALS_KEY: source.to_json(),
+            network::NETWORK_KEY: self.network.as_ref().map(|network| network.report()),
         });
         if let Some(shown) = &self.bedrock_endpoint {
             metrics[bedrock::BEDROCK_ENDPOINT_KEY] = shown.as_str().into();

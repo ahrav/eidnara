@@ -279,6 +279,16 @@ and answers `harness_unavailable`. A daemon that gives no report is restarted.
 With `--json` the host stands in `bedrock_endpoint`, of `status` too, and `null`
 is the public address.
 
+`doctor` also names the proxy and certificate settings available to the daemon's
+model calls, settings left out with the reason, and settings that only the
+terminal or only the daemon has. It compares names, shows no value, and does
+not tell whether a particular request used a proxy. With `--json` the settings
+stand in `network`, of `status` too, with the members `taken` and `left_out`.
+`eidnara doctor` warns where the daemon runs without the certificates of
+`NODE_EXTRA_CA_CERTS`. `restart` gives the daemon the proxy settings and
+certificates of the terminal, or none where the terminal has none. Where that
+drops a proxy or certificate setting, its last line says so; with `--json` it does not.
+
 While the daemon runs, `status` and `doctor` ask it for its own report. When none
 comes in five seconds they print `running (no report)` and the warning
 `host_status_unobserved`, and the exit code stays `0`: the daemon holds its

@@ -1384,6 +1384,134 @@ async fn a_start_takes_the_users_bedrock_address_and_a_join_keeps_it() {
     }
 }
 
+/// A start hands the daemon the user's proxy and a copy of their certificates, and neither a join nor a second daemon that
+/// finds the place taken changes them. No output, no log and no status answer holds the password of the proxy's address.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_start_takes_the_users_network_settings_and_a_join_changes_none() {
+    use host_runtime::generation::{CurrentProfile, GenerationStore};
+
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let corp = root.path().join("corp.pem");
+    let made = rcgen::generate_simple_self_signed(vec!["corp".to_owned()]).expect("certificate");
+    std::fs::write(&corp, made.cert.pem()).expect("certificate file");
+    let key = "owner-secret";
+    let envelope = |proxy: &str, file: &Path| {
+        serde_json::json!({
+            "schema": 2,
+            "credentials": {"OPENAI_API_KEY": key},
+            "network": {
+                "variables": {"HTTPS_PROXY": proxy, "no_proxy": "intern.corp"},
+                "extra_ca_file": file,
+                "left_out": {"HTTP_PROXY": "value_too_long"},
+            }
+        })
+    };
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let first = envelope("http://user:hunter-two@proxy.corp", &corp);
+    let started = run_with_envelope(
+        &data,
+        &["start", "--payload-dir", payload_arg],
+        Some(&first),
+    );
+    janitor.active = true;
+    assert_eq!(
+        started.code, 0,
+        "start failed: {} {}",
+        started.stdout, started.stderr
+    );
+    let copies = || -> Vec<(PathBuf, Vec<u8>)> {
+        std::fs::read_dir(data.join("eidnara/harness-closures"))
+            .expect("closure root")
+            .map(|entry| entry.expect("entry").path())
+            .filter(|path| path.to_string_lossy().contains("/extra-ca"))
+            .map(|path| (path.clone(), std::fs::read(path).expect("a copy")))
+            .collect()
+    };
+    let copied = copies();
+    assert_eq!(copied.len(), 1, "one copy of the certificates");
+
+    // A broken address and a file that is gone, by a harness that joins.
+    let second = envelope("user:hunter-three@", &root.path().join("gone.pem"));
+    let joined = run_with_envelope(&data, &["start"], Some(&second));
+    assert_result(&joined.json(), "start", true, "running", "already_running");
+    assert_eq!(copies(), copied, "the same copy");
+
+    // A second daemon has read certificates of its own before it finds the place taken.
+    let store = GenerationStore::open_probe(Some(&data)).expect("store");
+    let Ok(CurrentProfile::Current(digest)) = store.expect("a staged generation").read_current()
+    else {
+        panic!("the start selected no generation");
+    };
+    let made = rcgen::generate_simple_self_signed(vec!["late".to_owned()]).expect("certificate");
+    let late = root.path().join("late.pem");
+    std::fs::write(&late, made.cert.pem()).expect("certificate file");
+    let late = serde_json::json!({
+        "schema": 3,
+        "data_dir": data,
+        "payload_manifest_digest": digest,
+        "network": {"extra_ca_file": late},
+    });
+    let refused = run_with_envelope(&data, &["serve"], Some(&late));
+    let taken = "another eidnara-host instance holds the lock";
+    assert!(refused.stderr.contains(taken), "{}", refused.stderr);
+    assert_eq!(copies(), copied, "the copy of the daemon that runs");
+
+    let publication = host_runtime::runtime_dir_path(Some(&data))
+        .expect("runtime dir")
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let client = host_runtime::Client::connect(&publication)
+        .await
+        .expect("published daemon authenticates");
+    let deadline = tokio::time::Instant::now() + BUDGET;
+    let metrics = loop {
+        let status = client.host_status().await.expect("host status");
+        let network = &status.metrics["components"]["model_execution"]["metrics"]["network"];
+        if !network.is_null() {
+            assert_eq!(
+                *network,
+                serde_json::json!({
+                    "taken": ["HTTPS_PROXY", "no_proxy", "NODE_EXTRA_CA_CERTS"],
+                    "left_out": {"HTTP_PROXY": "value_too_long"},
+                })
+            );
+            break status.metrics.to_string();
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the host never named its network settings"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    drop(client);
+    let stopped = run(&data, &["stop"]);
+    assert_eq!(stopped.code, 0);
+    // The next daemon has no such setting, so no child reads the copy any more.
+    let bare = serde_json::json!({"schema": 2, "credentials": {"OPENAI_API_KEY": key}});
+    let next = run_with_envelope(&data, &["start", "--payload-dir", payload_arg], Some(&bare));
+    assert_result(&next.json(), "start", true, "running", "started");
+    assert!(copies().is_empty());
+    assert_eq!(run(&data, &["stop"]).code, 0);
+    janitor.active = false;
+    let log = std::fs::read_to_string(coordination_dir(&data).join("eidnara.log")).expect("log");
+    let told = [&started, &joined, &stopped]
+        .map(|out| format!("{}{}", out.stdout, out.stderr))
+        .concat();
+    for text in [metrics, log, told] {
+        for value in ["hunter", "proxy.corp", "intern.corp"] {
+            assert!(!text.contains(value), "{value} in {text}");
+        }
+    }
+}
+
 /// A closure root that the release qualification names in the environment.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn named_closure_root(name: &str) -> PathBuf {

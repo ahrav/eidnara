@@ -41,6 +41,7 @@ import * as hostLifecycle from "../../shared/host-lifecycle";
 import { HostLifecyclePolicy, WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/memory-capture";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
+import { type DaemonWay, networkNotice } from "../../shared/network-report";
 import { answerOf } from "../../testing/command-answer";
 import { createEidnaraCommandHandler } from "./command-handler";
 import {
@@ -4553,24 +4554,57 @@ describe("managed startup envelope harness closures", () => {
         }
     });
 
-    test("a managed start carries the Bedrock settings of its environment", async () => {
-        const answer = {
-            result: { ok: true, reason: "healthy", checks: [] },
-            storage: "ready",
-        };
+    test("a managed start carries the settings of its environment, and hears where the daemon's are others", async () => {
+        let daemon: DaemonWay = {};
+        let outcome: Record<string, unknown> = { storage: "ready" };
+        let ok = true;
         const demand = spyOn(HostLifecyclePolicy.prototype, "demandStart").mockImplementation(
-            async () => answer as never,
+            async () =>
+                ({ result: { ok, reason: "healthy", checks: [], ...daemon }, ...outcome }) as never,
         );
-        try {
+        const own = {
+            HTTPS_PROXY: "http://proxy.corp",
+            AWS_ENDPOINT_URL: "https://gw.corp",
+            OTHER: "a",
+        };
+        const told: string[] = [];
+        const [openCode, pi] = ["@eidnara/opencode", "@eidnara/pi"].map((parentPackageName) => {
             const start = createLazyManagedDemandStart({
                 declaringModuleUrl: import.meta.url,
-                parentPackageName: "@eidnara/opencode",
-                startedEnvironment: () => ({ AWS_ENDPOINT_URL: "https://gw.corp", OTHER: "a" }),
+                parentPackageName,
+                startedEnvironment: () => own,
+                onNetworkNotice: (notice) => told.push(notice),
             });
-            await start({ origin: "plugin" as never, capability: "context" });
-            expect(demand.mock.calls[0]?.[0].startupEnvelope?.bedrock).toEqual({
-                endpoint: "https://gw.corp",
+            return () => start({ origin: "plugin" as never, capability: "context" });
+        });
+        try {
+            await openCode?.();
+            expect(demand.mock.calls[0]?.[0].startupEnvelope).toMatchObject({
+                bedrock: { endpoint: "https://gw.corp" },
+                network: { variables: { HTTPS_PROXY: "http://proxy.corp" } },
             });
+            daemon = {
+                network: { taken: ["HTTPS_PROXY"], left_out: {} },
+                bedrock_endpoint: "https://gw.corp",
+            };
+            await openCode?.();
+            await pi?.();
+            expect(told).toEqual([]);
+            daemon = { network: { taken: [], left_out: {} }, bedrock_endpoint: null };
+            // Eidnara is off then, and the notice that says so stands alone.
+            outcome = { storage: "unavailable", storageReported: true };
+            await pi?.();
+            [outcome, ok] = [{ storage: null }, false];
+            await pi?.();
+            expect(told).toEqual([]);
+            [outcome, ok] = [{ storage: "ready" }, true];
+            await openCode?.();
+            await pi?.();
+            expect(told).toEqual([
+                networkNotice(daemon, own, "opencode") ?? "a notice",
+                networkNotice(daemon, own, "pi") ?? "a notice",
+            ]);
+            expect(told[1]).not.toBe(told[0]);
         } finally {
             demand.mockRestore();
         }

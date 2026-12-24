@@ -69,15 +69,14 @@ export function parseShownEndpoint(value: unknown): string | undefined {
 export type ShownEndpoint = string | null;
 
 /**
- * What a doctor says where the daemon, or the terminal with the environment `shell`, has an address of its own, and
- * whether the two differ. Hosts are compared and not paths, since the daemon tells no more. `undefined` is a daemon
- * that did not tell, and nothing to say.
+ * The two addresses in words, and whether they differ. Hosts are compared and not paths, since the daemon tells no more.
+ * `undefined` where the daemon did not tell its own, and where neither side has one.
  */
-export function bedrockEndpointReport(
+function compared(
     daemon: ShownEndpoint | undefined,
-    shell: Environment,
-): { text: string; differs: boolean } | undefined {
-    const address = bedrockEndpoint(shell);
+    env: Environment,
+): { there: string; here: string; differs: boolean } | undefined {
+    const address = bedrockEndpoint(env);
     const here = address === undefined ? null : shown(address);
     if (daemon === undefined || (daemon === null && here === null)) return undefined;
     const named = (value: ShownEndpoint): string => {
@@ -87,13 +86,38 @@ export function bedrockEndpointReport(
     // `shown` takes the port off that the scheme implies, which the daemon leaves as the user wrote it.
     const there = daemon === null || daemon === NOT_SHOWN ? daemon : shown(daemon);
     const comparable = there === null || here === null || ![there, here].includes(NOT_SHOWN);
-    const differs = comparable && there !== here;
-    const text = `Bedrock calls that the daemon makes through Pi go to ${named(daemon)}.`;
-    if (!differs) return { text, differs };
+    return { there: named(daemon), here: named(here), differs: comparable && there !== here };
+}
+
+/**
+ * What a doctor says where the daemon, or the terminal with the environment `shell`, has an address of its own, and
+ * whether the two differ. `undefined` is nothing to say.
+ */
+export function bedrockEndpointReport(
+    daemon: ShownEndpoint | undefined,
+    shell: Environment,
+): { text: string; differs: boolean } | undefined {
+    const both = compared(daemon, shell);
+    if (both === undefined) return undefined;
+    const text = `Bedrock calls that the daemon makes through Pi go to ${both.there}.`;
+    if (!both.differs) return { text, differs: false };
     return {
         text:
-            `${text} The environment of this terminal names ${named(here)}. The daemon keeps what it was started with. ` +
+            `${text} The environment of this terminal names ${both.here}. The daemon keeps what it was started with. ` +
             "To give it this terminal's: close every harness, run `eidnara daemon stop`, and start again.",
-        differs,
+        differs: true,
     };
+}
+
+/** What follows for a Pi session with the environment `session` where the daemon has another host, or `undefined`. */
+export function bedrockDifference(
+    daemon: ShownEndpoint | undefined,
+    session: Environment,
+): string | undefined {
+    const both = compared(daemon, session);
+    if (!both?.differs) return undefined;
+    return (
+        `the daemon sends Pi's Bedrock calls to ${both.there} and this terminal names ${both.here}, ` +
+        "so where a Bedrock model folds this session's history, its text goes to the daemon's address"
+    );
 }

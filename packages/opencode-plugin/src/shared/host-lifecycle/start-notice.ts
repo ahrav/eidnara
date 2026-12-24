@@ -227,6 +227,7 @@ export function createStartRefusalAnnouncer(
     let storageAnnounced = false;
     // Apart from the start's reasons, which are strings of the daemon's.
     const kernelAnnounced = new Set<KernelStoreRefusal>();
+    let networkAnnounced = false;
     // A listener that throws or rejects costs its notice and nothing else: a rejection nobody catches
     // would end the harness, and a throw would fail the daemon demand that raised the notice.
     const hand = (listener: NonNullable<typeof deliver>, notice: string, logged: string): void => {
@@ -275,6 +276,11 @@ export function createStartRefusalAnnouncer(
             if (kernelAnnounced.has(refusal)) return;
             kernelAnnounced.add(refusal);
             emit(KERNEL_NOTICES[refusal]);
+        },
+        network(notice: string): void {
+            if (networkAnnounced) return;
+            networkAnnounced = true;
+            emit(notice);
         },
         listen(listener: NonNullable<typeof deliver>): void {
             deliver = listener;

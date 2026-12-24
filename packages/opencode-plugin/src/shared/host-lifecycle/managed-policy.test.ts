@@ -61,6 +61,7 @@ function client(options: {
     authenticated?: AuthenticatedPeer;
     catalog?: CatalogEntry[];
     status?: unknown;
+    model?: Record<string, unknown>;
     calls: string[];
 }): ManagedCompatibilityClient {
     return {
@@ -78,6 +79,7 @@ function client(options: {
                         context: {
                             metrics: options.status ?? wireEpochs(),
                         },
+                        ...(options.model && { model_execution: { metrics: options.model } }),
                     },
                 },
             };
@@ -142,6 +144,25 @@ describe("managed authenticated compatibility probe", () => {
         expect(snapshot.evaluatedThrough).toBe("epochs");
         expect(snapshot.epochs).toEqual({ ...hostRelease.epochs });
         expect(calls).toEqual(["catalog.list", "host.status"]);
+    });
+
+    test("the snapshot has what the daemon told of the way of its model calls, in its closed form alone", async () => {
+        const told = (model?: Record<string, unknown>) =>
+            readCompatibilitySnapshot(client({ model, calls: [] }), performance.now() + 1_000);
+        const network = { taken: ["HTTPS_PROXY"], left_out: {} };
+        expect(await told({ network, bedrock_endpoint: "https://gw.corp" })).toMatchObject({
+            network,
+            bedrock_endpoint: "https://gw.corp",
+        });
+        expect((await told({ network })).bedrock_endpoint).toBeNull();
+        const address = "https://user:canary@gw.corp";
+        for (const model of [
+            undefined,
+            { network: { ...network, taken: [address] }, bedrock_endpoint: address },
+        ]) {
+            const snapshot = await told(model);
+            expect("network" in snapshot || "bedrock_endpoint" in snapshot).toBe(false);
+        }
     });
 
     test("a host that has not published its first health snapshot is polled, not judged", async () => {

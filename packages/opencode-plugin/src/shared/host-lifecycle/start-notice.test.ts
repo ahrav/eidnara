@@ -588,6 +588,15 @@ describe("managed start notice", () => {
         }
     });
 
+    it("tells once of the daemon's network settings, though each start finds them so", () => {
+        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const seen: string[] = [];
+        announcer.network("the first start's notice");
+        announcer.network("the second start's notice");
+        announcer.listen((notice) => seen.push(notice));
+        expect(seen).toEqual(["the first start's notice"]);
+    });
+
     it("lets no listener that rejects or throws reach the demand or the process", async () => {
         const rejections: unknown[] = [];
         const onRejection = (reason: unknown): void => {

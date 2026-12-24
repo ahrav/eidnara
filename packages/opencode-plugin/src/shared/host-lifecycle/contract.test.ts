@@ -140,6 +140,17 @@ describe("parseDaemonResult", () => {
         }
     });
 
+    test("accepts the names of the daemon's network settings and refuses anything beside them", () => {
+        const network = { taken: ["HTTPS_PROXY"], left_out: { NO_PROXY: "value_too_long" } };
+        const parse = (value: unknown) =>
+            parseDaemonResult(JSON.stringify(validResult({ network: value }))).network;
+        expect(parse(network)).toEqual(network as never);
+        expect(parseDaemonResult(JSON.stringify(validResult())).network).toBeUndefined();
+        for (const bad of [null, { ...network, taken: ["http://user:canary@proxy"] }]) {
+            expect(() => parse(bad)).toThrow(ContractViolation);
+        }
+    });
+
     test("normalizes the native shared-memory readiness name", () => {
         const parsed = parseDaemonResult(
             JSON.stringify(

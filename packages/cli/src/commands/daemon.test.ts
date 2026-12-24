@@ -668,6 +668,87 @@ describe("daemon command contract", () => {
         }
     });
 
+    test("doctor names the daemon's proxy and certificates, and what this terminal has beside them", async () => {
+        const network = {
+            taken: ["HTTPS_PROXY"],
+            left_out: { NODE_EXTRA_CA_CERTS: "file_missing" },
+        } as const;
+        const storage = {
+            id: "readiness.storage",
+            status: "pass",
+            reason: "healthy",
+            remediation: null,
+        } as const;
+        const h = harness((command) => result(command, { network, checks: [storage] }));
+        h.dependencies.env = { NO_PROXY: "intern.corp", HTTPS_PROXY: "http://u:hunter-two@p" };
+        expect(await runDaemonCommand(["doctor"], h.dependencies)).toBe(0);
+        const text = h.stdout.pop() ?? "";
+        expect(text).toContain(
+            "\nProxy and certificate settings of the daemon's model calls: HTTPS_PROXY\n",
+        );
+        expect(text).toContain("NODE_EXTRA_CA_CERTS (file_missing)");
+        expect(text).toContain("this terminal has NO_PROXY and the daemon has not.");
+        expect(text).not.toContain("hunter-two");
+        await runDaemonCommand(["doctor", "--json"], h.dependencies);
+        expect(JSON.parse(h.stdout.pop() ?? "").network).toEqual(network);
+        await runDaemonCommand(["status"], h.dependencies);
+        expect(h.stdout.pop()).not.toContain("Proxy and certificates");
+
+        // `eidnara doctor` has one line for the daemon.
+        const check = await daemonStorageCheck(async () =>
+            h.dependencies.createPolicy({}, "doctor").doctor(),
+        );
+        expect(check?.status).toBe("warn");
+        expect(check?.message).toStartWith(
+            "Daemon check readiness.storage: pass (healthy). Eidnara's daemon started without the certificates ",
+        );
+    });
+
+    test("a restart that takes the daemon's proxy or certificates away is made, and says so", async () => {
+        const proxy = { HTTPS_PROXY: "http://u:hunter-two@p" };
+        const certificates = { NODE_EXTRA_CA_CERTS: "/corp.pem" };
+        const taken = ["https_proxy", "NODE_EXTRA_CA_CERTS"];
+        const refused = { ok: false, reason: "startup_timeout" } as const;
+        const cases: [
+            names: string[] | undefined,
+            env: Record<string, string>,
+            told: string | undefined,
+            outcome?: Partial<DaemonResultV1>,
+        ][] = [
+            [taken, {}, "had a proxy setting and certificates; this terminal sets none. "],
+            [taken, { ...proxy, NO_PROXY: "a" }, "had certificates; this terminal sets none. "],
+            [
+                taken,
+                { ...certificates, HTTPS_PROXY: "" },
+                "had a proxy setting; this terminal sets none. ",
+            ],
+            [taken, { ...proxy, ...certificates }, undefined],
+            [["NO_PROXY"], {}, undefined],
+            [undefined, {}, undefined],
+            [taken, {}, undefined, refused],
+        ];
+        for (const [names, env, told, outcome] of cases) {
+            const h = harness((command) =>
+                result(command, {
+                    ...(command === "restart" ? outcome : {}),
+                    ...(command === "status" && names
+                        ? { network: { taken: names, left_out: {} } }
+                        : {}),
+                }),
+            );
+            h.dependencies.env = env;
+            expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(outcome ? 1 : 0);
+            expect(h.calls).toEqual(["status", "restart"]);
+            const text = h.stdout.pop() ?? "";
+            expect(text).not.toContain("hunter-two");
+            if (told === undefined) expect(text).not.toContain("this terminal sets none");
+            else {
+                expect(text).toContain(`\nThe daemon ${told}`);
+                expect(text).toEndWith("start it from a terminal or a harness that does.");
+            }
+        }
+    });
+
     test("the production storage reader runs one observational doctor for the CLI", async () => {
         const doctor = mock(async () =>
             result("doctor", {

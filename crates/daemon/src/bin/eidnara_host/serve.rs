@@ -41,6 +41,7 @@ use host_runtime::model_execution::backend::{
 };
 use host_runtime::model_execution::bedrock::BedrockSettings;
 use host_runtime::model_execution::config::AVAILABILITY_PROBE_BUDGET;
+use host_runtime::model_execution::network::NetworkSettings;
 use host_runtime::model_execution::opencode::{OpenCodeBackend, OpenCodeRuntime};
 use host_runtime::model_execution::pi::{PiBackend, PiRuntimeDescriptor};
 use host_runtime::model_execution::source_health::{
@@ -56,6 +57,7 @@ use host_runtime::{
 };
 use sha2::Sha256;
 
+use crate::network;
 use crate::spawn::MAX_ENVELOPE_BYTES;
 
 const ACTIVE_HARNESS_SELECTION: &str = "active-selection.json";
@@ -99,6 +101,9 @@ pub struct StartupEnvelope {
     pub aws_source: Option<AwsProfileSource>,
     #[serde(default, skip_serializing_if = "BedrockSettings::is_empty")]
     pub bedrock: BedrockSettings,
+    /// The user's network settings, as the launcher got them.
+    #[serde(default, skip_serializing_if = "NetworkSettings::is_empty")]
+    pub network: NetworkSettings,
 }
 
 /// The launcher receives parent input.
@@ -124,6 +129,10 @@ pub struct LauncherEnvelope {
     /// daemon's.
     #[serde(default, skip_serializing_if = "BedrockSettings::is_empty")]
     pub bedrock: BedrockSettings,
+    /// The network settings of the environment the user's harness was started with. A start that
+    /// joins a running daemon changes none of the daemon's.
+    #[serde(default, skip_serializing_if = "NetworkSettings::is_empty")]
+    pub network: NetworkSettings,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -243,6 +252,7 @@ pub struct PreparedLauncherEnvelope {
     pi: Option<HarnessSnapshot>,
     credentials: BTreeMap<String, String>,
     bedrock: BedrockSettings,
+    network: NetworkSettings,
     pub changed: bool,
     /// What the running daemon has got from joins with this one, where this one brings a harness and changes nothing else.
     joined: Option<JoinedHarnesses>,
@@ -276,6 +286,7 @@ impl PreparedLauncherEnvelope {
             credentials: self.credentials.clone(),
             aws_source: self.selection.aws_source.clone(),
             bedrock: self.bedrock.clone(),
+            network: self.network.clone(),
         }
     }
 
@@ -320,6 +331,21 @@ impl PreparedLauncherEnvelope {
 }
 
 impl StartupEnvelope {
+    /// Leaves the network settings out where they do not fit [`MAX_ENVELOPE_BYTES`] beside the
+    /// rest, by name where the names fit, so that they stop no start that would go without them.
+    pub fn fit_network(&mut self) {
+        let fits = |envelope: &Self| {
+            serde_json::to_vec(envelope).is_ok_and(|bytes| bytes.len() <= MAX_ENVELOPE_BYTES)
+        };
+        if self.network.is_empty() || fits(self) {
+            return;
+        }
+        self.network = self.network.without_room();
+        if !fits(self) {
+            self.network = NetworkSettings::default();
+        }
+    }
+
     /// Validates schema, absolute data root, canonical digests, and credential bounds.
     pub fn validate(&self) -> Result<(), &'static str> {
         if self.schema != STARTUP_ENVELOPE_SCHEMA {
@@ -334,6 +360,7 @@ impl StartupEnvelope {
         validate_snapshot(self.opencode.as_ref())?;
         validate_snapshot(self.pi.as_ref())?;
         validate_credentials(&self.credentials)?;
+        self.network.validate()?;
         validate_source_binding(self.aws_source.as_ref(), &self.credentials)
             .map_err(|_| "startup envelope source conflicts with its credentials")
     }
@@ -354,6 +381,7 @@ impl LauncherEnvelope {
         validate_candidate(self.opencode.as_ref())?;
         validate_candidate(self.pi.as_ref())?;
         validate_credentials(&self.credentials)?;
+        self.network.validate()?;
         validate_source_binding(self.aws_source.as_ref(), &self.credentials)
             .map_err(|_| "launcher envelope source conflicts with its credentials")
     }
@@ -567,6 +595,7 @@ impl LauncherEnvelope {
             pi,
             credentials: self.credentials,
             bedrock: self.bedrock,
+            network: self.network,
             changed: changed && !adds_harness,
             joined: brought,
             left_out,
@@ -1150,12 +1179,27 @@ fn read_selection(
 
 fn write_selection(closure_root: &Path, selection: &HarnessSelection) -> Result<(), &'static str> {
     let bytes = serde_json::to_vec(selection).map_err(|_| "selection serialization failed")?;
-    write_private_file(closure_root, ACTIVE_HARNESS_SELECTION, &bytes)
+    // The shared texts name no file, and a start fails on this one.
+    write_private_file(closure_root, ACTIVE_HARNESS_SELECTION, &bytes).map_err(
+        |error| match error {
+            PRIVATE_FILE_TEMP_FAILED => "active harness selection temp creation failed",
+            PRIVATE_FILE_WRITE_FAILED => "active harness selection write failed",
+            PRIVATE_FILE_PROMOTION_FAILED => "active harness selection promotion failed",
+            PRIVATE_FILE_SYNC_FAILED => "active harness selection fsync failed",
+            other => other,
+        },
+    )
 }
+
+/// How [`write_private_file`] fails. It writes several files, so its caller names the one that a reader has to know.
+const PRIVATE_FILE_TEMP_FAILED: &str = "private file temp creation failed";
+const PRIVATE_FILE_WRITE_FAILED: &str = "private file write failed";
+const PRIVATE_FILE_PROMOTION_FAILED: &str = "private file promotion failed";
+const PRIVATE_FILE_SYNC_FAILED: &str = "private file fsync failed";
 
 /// Writes `bytes` to a file of its own and renames it to `name`. Where this fails, the file at `name` is as it was.
 /// `syncs` waits for the disk ahead of the rename, for a file that is read once the daemon is gone.
-fn promote_private_file(
+pub fn promote_private_file(
     closure_root: &Path,
     name: &str,
     bytes: &[u8],
@@ -1164,7 +1208,7 @@ fn promote_private_file(
     let temp = stage_private_file(closure_root, bytes, syncs)?;
     std::fs::rename(&temp, closure_root.join(name)).map_err(|_| {
         let _ = std::fs::remove_file(&temp);
-        "active harness selection promotion failed"
+        PRIVATE_FILE_PROMOTION_FAILED
     })
 }
 
@@ -1175,8 +1219,7 @@ fn stage_private_file(
     bytes: &[u8],
     syncs: bool,
 ) -> Result<PathBuf, &'static str> {
-    let temp = HarnessClosureStore::temp_name()
-        .map_err(|_| "active harness selection temp creation failed")?;
+    let temp = HarnessClosureStore::temp_name().map_err(|_| PRIVATE_FILE_TEMP_FAILED)?;
     let temp = closure_root.join(temp);
     let mut file = std::fs::OpenOptions::new()
         .write(true)
@@ -1184,15 +1227,15 @@ fn stage_private_file(
         .mode(0o600)
         .custom_flags(libc::O_NOFOLLOW)
         .open(&temp)
-        .map_err(|_| "active harness selection temp creation failed")?;
-    // `open` applies the umask to `mode`, and a launcher inherited umask that masks owner bits would leave a selector no later invocation can open; `fchmod` through the descriptor restores the exact mode before promotion.
+        .map_err(|_| PRIVATE_FILE_TEMP_FAILED)?;
+    // `open` applies the umask to `mode`, and a launcher inherited umask that masks owner bits would leave a file no later invocation can open; `fchmod` through the descriptor restores the exact mode before promotion.
     let written = file
         .set_permissions(std::fs::Permissions::from_mode(0o600))
         .and_then(|()| file.write_all(bytes))
         .and_then(|()| if syncs { file.sync_all() } else { Ok(()) });
     if written.is_err() {
         let _ = std::fs::remove_file(temp);
-        return Err("active harness selection write failed");
+        return Err(PRIVATE_FILE_WRITE_FAILED);
     }
     Ok(temp)
 }
@@ -1206,7 +1249,7 @@ fn write_private_file(closure_root: &Path, name: &str, bytes: &[u8]) -> Result<(
         }
         std::fs::File::open(closure_root)
             .and_then(|dir| dir.sync_all())
-            .map_err(|_| "active harness selection fsync failed")
+            .map_err(|_| PRIVATE_FILE_SYNC_FAILED)
     })();
     if result.is_err() {
         let _ = std::fs::remove_file(closure_root.join(name));
@@ -1408,7 +1451,7 @@ impl LlmExecutionBackend for JoinedBackend {
 
 /// `<data dir>/<managed dir>/harness-closures`, the closure store root the lifecycle
 /// launcher stages into and the daemon reads from.
-fn closure_root(data_dir: &Path) -> PathBuf {
+pub fn closure_root(data_dir: &Path) -> PathBuf {
     data_dir
         .join(host_runtime::MANAGED_DIR_NAME)
         .join("harness-closures")
@@ -1419,11 +1462,12 @@ fn closure_root(data_dir: &Path) -> PathBuf {
 fn aws_dispatch(
     selector: &AwsProfileSource,
     state_root: &StateRoot,
+    network: &Arc<NetworkSettings>,
 ) -> Result<AwsDispatch, &'static str> {
     let source = OwnerSource::from_selector(selector);
     let admitted =
         admit_owner_source(&source).map_err(|_| "aws profile source is not admissible")?;
-    let refresh = aws_refresh(source, state_root)?;
+    let refresh = aws_refresh(source, state_root, Arc::clone(network))?;
     let health = SourceHealthCell::new(SourceObservation::unknown(SourceKind::Profile));
     let owner = SourceOwner::new(refresh, SystemClock, admitted, health);
     Ok(AwsDispatch::new(owner, selector.region().to_owned()))
@@ -1434,6 +1478,7 @@ fn aws_dispatch(
 fn aws_refresh(
     source: OwnerSource,
     state_root: &StateRoot,
+    network: Arc<NetworkSettings>,
 ) -> Result<TransactionRefresh, &'static str> {
     #[cfg(target_os = "linux")]
     let executable = PathBuf::from("/proc/self/exe");
@@ -1446,6 +1491,7 @@ fn aws_refresh(
         state_root.clone(),
         HelperLimits::default(),
         test_origin,
+        network,
     ))
 }
 
@@ -1822,20 +1868,24 @@ pub fn run() -> Result<(), &'static str> {
         .inspect_err(log_cause)
         .map_err(|_| "SQLite temporary directory is unavailable")?;
 
+    let mut network = envelope.network.clone();
+    let certificates = network::take_certificates(&mut network, &closure_root(&root));
+    let network = Arc::new(network);
     let env = EnvSnapshot::capture_from(
         envelope
             .credentials
             .iter()
             .map(|(name, value)| (OsString::from(name), OsString::from(value))),
     )
-    .map_err(|_| "credential snapshot exceeds bounds")?;
+    .map_err(|_| "credential snapshot exceeds bounds")?
+    .with_network(Arc::clone(&network));
     let local_embeddings = local_embeddings_component(&generation);
     let model_execution_state =
         StateRoot::resolve(Some(&root)).map_err(|_| "model_execution state root is unavailable")?;
     let aws = envelope
         .aws_source
         .as_ref()
-        .map(|selector| aws_dispatch(selector, &model_execution_state))
+        .map(|selector| aws_dispatch(selector, &model_execution_state, &network))
         .transpose()?;
     let committed = Arc::new(OnceLock::new());
     let backend: Arc<dyn LlmExecutionBackend> = Arc::new(harness_backend(
@@ -1851,7 +1901,8 @@ pub fn run() -> Result<(), &'static str> {
     let model_execution =
         model_execution_component(&envelope, backend, env.clone(), model_execution_state)
             .with_source_owner(aws.as_ref().map(|aws| aws.owner().clone()))
-            .with_bedrock_endpoint(envelope.bedrock.endpoint.as_ref());
+            .with_bedrock_endpoint(envelope.bedrock.endpoint.as_ref())
+            .with_network(Arc::clone(&network));
     // The daemon commits its own harness selection when the host hands it the bearer key, before publication, so a launcher killed after publication cannot leave a daemon serving harnesses that no selection on disk records. The launcher's later commit rewrites the same content.
     let selection_root = closure_root(&root);
     let selection = HarnessSelection {
@@ -1881,8 +1932,11 @@ pub fn run() -> Result<(), &'static str> {
         Arc::clone(&memory_reviewer_host),
         committed,
     );
+    // The host hands out the key once it holds the instance, and no route is served before.
+    let on_instance =
+        network::commit_ahead_of_copy(commit_selection, certificates, closure_root(&root));
     let handler = daemon::Handler::new_with_connection_file(Some(publication))
-        .with_connection_key_hook(commit_selection)
+        .with_connection_key_hook(on_instance)
         .with_capability_source(capability_source)
         .with_source_health(model_execution.source_health())
         .with_local_embeddings(local_embeddings.clone())
@@ -2578,6 +2632,30 @@ mod tests {
         .expect("write stale selection");
     }
 
+    /// A selection that cannot be written is told by its name, and any other private file by the operation alone.
+    #[test]
+    fn a_failed_write_names_the_selection_and_no_other_file() {
+        let root = tempfile::tempdir().expect("root");
+        let selection = HarnessSelection::default();
+        let absent = root.path().join("absent");
+        // A directory cannot be replaced by a file.
+        std::fs::create_dir(root.path().join(ACTIVE_HARNESS_SELECTION)).expect("a directory");
+        std::fs::create_dir(root.path().join("other")).expect("a directory");
+        for (at, operation) in [
+            (absent.as_path(), "temp creation failed"),
+            (root.path(), "promotion failed"),
+        ] {
+            assert_eq!(
+                write_selection(at, &selection),
+                Err(format!("active harness selection {operation}").as_str())
+            );
+            assert_eq!(
+                write_private_file(at, "other", b"{}"),
+                Err(format!("private file {operation}").as_str())
+            );
+        }
+    }
+
     #[test]
     fn a_selection_outside_the_one_shape_is_invalid_and_cleared() {
         let root = tempfile::tempdir().expect("selection root");
@@ -2695,6 +2773,7 @@ mod tests {
             credentials: BTreeMap::new(),
             aws_source: None,
             bedrock: BedrockSettings::default(),
+            network: Default::default(),
         };
         assert_eq!(
             envelope.prepare(data_dir, SelectionMode::Fresh).err(),
@@ -2725,6 +2804,120 @@ mod tests {
         .expect("selector")
     }
 
+    /// The serve envelope can be longer than the launcher's, so the launcher measures it again.
+    #[test]
+    fn network_settings_that_do_not_fit_the_serve_envelope_are_left_out_by_name() {
+        let variables = BTreeMap::from([("NO_PROXY".to_owned(), "x".repeat(4_096))]);
+        let network = NetworkSettings {
+            variables,
+            extra_ca_file: Some(PathBuf::from("/data/extra-ca.pem")),
+            ..NetworkSettings::default()
+        };
+        let named = network.without_room();
+        assert!(named.validate().is_ok() && named.left_out.len() == 2);
+        let with_key = |length: usize, network: &NetworkSettings| StartupEnvelope {
+            schema: STARTUP_ENVELOPE_SCHEMA,
+            data_dir: PathBuf::from("/data"),
+            payload_manifest_digest: "cd".repeat(32),
+            opencode: None,
+            pi: None,
+            credentials: BTreeMap::from([("OPENAI_API_KEY".to_owned(), "k".repeat(length))]),
+            aws_source: None,
+            bedrock: BedrockSettings::default(),
+            network: network.clone(),
+        };
+        let size = |envelope: &StartupEnvelope| serde_json::to_vec(envelope).unwrap().len();
+        // The longest key beside which `added` still fits.
+        let longest = |added| MAX_ENVELOPE_BYTES - size(&with_key(0, added));
+        for (length, expected) in [
+            (longest(&network), &network),
+            (longest(&network) + 1, &named),
+            (longest(&named), &named),
+            (longest(&named) + 1, &NetworkSettings::default()),
+        ] {
+            let mut envelope = with_key(length, &network);
+            envelope.fit_network();
+            assert!(envelope.network == *expected, "{length}");
+            assert!(size(&envelope) <= MAX_ENVELOPE_BYTES, "{length}");
+        }
+    }
+
+    #[test]
+    fn maximum_size_bypass_lists_fit_both_hops_or_are_left_out_by_name() {
+        let root = tempfile::tempdir().expect("data root");
+        let network = NetworkSettings {
+            variables: BTreeMap::from([
+                ("NO_PROXY".to_owned(), "é".repeat(8_192)),
+                ("no_proxy".to_owned(), "x".repeat(16_384)),
+                (
+                    "HTTPS_PROXY".to_owned(),
+                    "http://one.proxy.invalid:3128".to_owned(),
+                ),
+                (
+                    "http_proxy".to_owned(),
+                    "http://two.proxy.invalid:3128".to_owned(),
+                ),
+            ]),
+            extra_ca_file: Some(PathBuf::from("/fixtures/extra-ca.pem")),
+            ..NetworkSettings::default()
+        };
+        let with_padding = |length: usize| LauncherEnvelope {
+            credentials: BTreeMap::from([
+                (
+                    "OPENAI_API_KEY".to_owned(),
+                    "a".repeat(CREDENTIAL_VALUE_CAP_BYTES),
+                ),
+                ("ANTHROPIC_API_KEY".to_owned(), "b".repeat(length)),
+            ]),
+            network: network.clone(),
+            ..LauncherEnvelope::empty()
+        };
+        let to_serve = |launcher: LauncherEnvelope| {
+            launcher
+                .prepare(root.path().to_path_buf(), SelectionMode::Fresh)
+                .expect("prepare a fresh launch")
+                .to_startup("cd".repeat(32))
+        };
+        // Keep each credential within its own bound while crossing the combined envelope ceiling.
+        let launcher_room =
+            MAX_ENVELOPE_BYTES - serde_json::to_vec(&with_padding(1)).unwrap().len() + 1;
+        let serve_room = MAX_ENVELOPE_BYTES
+            - serde_json::to_vec(&to_serve(with_padding(1)))
+                .unwrap()
+                .len()
+            + 1;
+        assert!(
+            0 < serve_room
+                && serve_room < launcher_room
+                && launcher_room <= CREDENTIAL_VALUE_CAP_BYTES
+        );
+        let omitted = network.without_room();
+        assert_eq!(omitted.left_out.len(), 5);
+        for (length, expected) in [(serve_room, &network), (launcher_room, &omitted)] {
+            let input = serde_json::to_vec(&with_padding(length)).unwrap();
+            if length == launcher_room {
+                assert_eq!(input.len(), MAX_ENVELOPE_BYTES);
+            } else {
+                assert!(input.len() < MAX_ENVELOPE_BYTES);
+            }
+            let launcher: LauncherEnvelope = serde_json::from_slice(&input).unwrap();
+            assert_eq!(launcher.validate(), Ok(()));
+            let mut serve = to_serve(launcher);
+            let bytes_before_fit = serde_json::to_vec(&serve).unwrap().len();
+            if length == serve_room {
+                assert_eq!(bytes_before_fit, MAX_ENVELOPE_BYTES);
+            } else {
+                assert!(bytes_before_fit > MAX_ENVELOPE_BYTES);
+            }
+            serve.fit_network();
+            let output = serde_json::to_vec(&serve).unwrap();
+            assert!(output.len() <= MAX_ENVELOPE_BYTES);
+            let received: StartupEnvelope = serde_json::from_slice(&output).unwrap();
+            assert_eq!(received.validate(), Ok(()));
+            assert_eq!(&received.network, expected);
+        }
+    }
+
     #[test]
     fn both_native_hops_refuse_conflicts_null_and_prior_schemas() {
         let source = profile("corp", "/home/u/.aws/config");
@@ -2736,6 +2929,7 @@ mod tests {
             credentials,
             aws_source: Some(source.clone()),
             bedrock: BedrockSettings::default(),
+            network: Default::default(),
         };
         assert_eq!(
             launcher(LAUNCHER_ENVELOPE_SCHEMA, conflicting.clone())
@@ -2761,6 +2955,7 @@ mod tests {
             credentials,
             aws_source,
             bedrock: BedrockSettings::default(),
+            network: Default::default(),
         };
         assert_eq!(
             startup(STARTUP_ENVELOPE_SCHEMA, conflicting, Some(source.clone()))
@@ -2866,6 +3061,7 @@ mod tests {
             credentials: BTreeMap::new(),
             aws_source: Some(profile("corp", missing.to_str().expect("utf-8"))),
             bedrock: BedrockSettings::default(),
+            network: Default::default(),
         };
         assert_eq!(
             envelope
@@ -2901,6 +3097,7 @@ mod tests {
             credentials: BTreeMap::new(),
             aws_source: Some(profile("corp", missing.to_str().expect("utf-8"))),
             bedrock: BedrockSettings::default(),
+            network: Default::default(),
         };
         assert_eq!(
             envelope()
@@ -2948,6 +3145,7 @@ mod tests {
             credentials: BTreeMap::new(),
             aws_source: Some(source.clone()),
             bedrock: BedrockSettings::default(),
+            network: Default::default(),
         };
         let mode = |require_previous_credentials| SelectionMode::Running {
             daemon: OWN_DAEMON,
@@ -3212,6 +3410,7 @@ mod tests {
             credentials: BTreeMap::new(),
             aws_source: None,
             bedrock: BedrockSettings::default(),
+            network: Default::default(),
         };
         let env = EnvSnapshot::capture_from(Vec::new()).expect("empty snapshot");
         let written = Arc::new(OnceLock::new());
@@ -3335,6 +3534,7 @@ mod tests {
             pi: None,
             credentials: BTreeMap::new(),
             bedrock: BedrockSettings::default(),
+            network: Default::default(),
             changed: false,
             joined: None,
             left_out: None,
@@ -3512,6 +3712,7 @@ mod tests {
                     pi: None,
                     credentials: credentials.clone(),
                     bedrock: BedrockSettings::default(),
+                    network: Default::default(),
                     aws_source: None,
                 },
                 Arc::new(TakenIn::default()),
@@ -3607,6 +3808,7 @@ mod tests {
                 pi: None,
                 credentials: BTreeMap::new(),
                 bedrock: BedrockSettings::default(),
+                network: Default::default(),
                 changed: false,
                 joined,
                 left_out: Some(HARNESS_INPUTS_DIFFER),
@@ -3771,6 +3973,7 @@ mod tests {
             credentials: credentials.clone(),
             aws_source: None,
             bedrock: BedrockSettings::default(),
+            network: Default::default(),
         };
         let mode = |require_previous_credentials| SelectionMode::Running {
             daemon: OWN_DAEMON,
@@ -3971,6 +4174,7 @@ mod tests {
             credentials: BTreeMap::new(),
             aws_source: None,
             bedrock: BedrockSettings::default(),
+            network: Default::default(),
         };
         let prepared = envelope()
             .prepare(data_dir.clone(), SelectionMode::Fresh)
@@ -4010,6 +4214,7 @@ mod tests {
             credentials: BTreeMap::new(),
             aws_source: None,
             bedrock: BedrockSettings::default(),
+            network: Default::default(),
         };
         for mode in [
             SelectionMode::Fresh,
@@ -4245,6 +4450,7 @@ mod tests {
                 credentials: BTreeMap::new(),
                 aws_source: None,
                 bedrock: BedrockSettings::default(),
+                network: Default::default(),
             };
             let mode = SelectionMode::Running {
                 daemon: OWN_DAEMON,
@@ -4502,7 +4708,8 @@ mod tests {
             async move { outcome.await.failure }
         };
 
-        let startup = aws_refresh(source.clone(), &state).expect("the startup refresh");
+        let startup =
+            aws_refresh(source.clone(), &state, Arc::default()).expect("the startup refresh");
         // A refresh that executes the launcher pathname is the positive control for the replacement's marker.
         let by_pathname = TransactionRefresh::new(
             source,
@@ -4510,6 +4717,7 @@ mod tests {
             state.clone(),
             HelperLimits::default(),
             None,
+            Arc::default(),
         );
         std::fs::rename(&replacement, &launcher).expect("replace the launcher pathname");
         assert_eq!(
@@ -4564,6 +4772,7 @@ mod tests {
             credentials: BTreeMap::new(),
             aws_source: None,
             bedrock: BedrockSettings::default(),
+            network: Default::default(),
         };
         envelope
             .prepare(root.path().to_path_buf(), SelectionMode::Fresh)

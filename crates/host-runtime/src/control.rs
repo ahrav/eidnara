@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use crate::handler::{
     CredentialDifferences, ManifestSnapshot, RouteClass, RouteIdentity, RouteTarget, TargetKind,
 };
-use crate::model_execution::{bedrock, source_health};
+use crate::model_execution::{bedrock, network, source_health};
 
 pub const CODE_INVALID_CONTROL_REQUEST: &str = "invalid_control_request";
 pub const CODE_UNSUPPORTED_OPERATION: &str = "unsupported_operation";
@@ -1055,6 +1055,13 @@ pub fn host_status_response_json(
             sanitize_context_metrics(metrics, &mut sanitized_metrics);
         }
         if module == MODEL_EXECUTION_COMPONENT
+            && let Some(network) = metrics
+                .and_then(|metrics| metrics.get(network::NETWORK_KEY))
+                .and_then(network::sanitize)
+        {
+            sanitized_metrics.insert(network::NETWORK_KEY.to_owned(), network);
+        }
+        if module == MODEL_EXECUTION_COMPONENT
             && let Some(aws_credentials) = metrics
                 .and_then(|metrics| metrics.get(source_health::AWS_CREDENTIALS_KEY))
                 .and_then(source_health::sanitize)
@@ -1692,6 +1699,42 @@ mod tests {
             status("https://user:canary@gw.corp"),
             serde_json::json!({"model_execution_state": "ready"})
         );
+    }
+
+    #[test]
+    fn host_status_names_the_network_settings_and_holds_no_value() {
+        let status = |network: serde_json::Value| {
+            let report = crate::handler::HealthReport {
+                status: crate::handler::HealthStatus::Ok,
+                detail: None,
+                metrics: Some(serde_json::json!({
+                    "components": {"model_execution": {"status": "ok", "metrics": {
+                        "model_execution_state": "ready",
+                        "network": network,
+                    }}}
+                })),
+            };
+            let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
+                &report,
+                serde_json::json!({"state": "healthy"}),
+            ))
+            .expect("status JSON");
+            response["metrics"]["components"]["model_execution"]["metrics"].clone()
+        };
+        let block = serde_json::json!({
+            "taken": ["HTTPS_PROXY"],
+            "left_out": {"NODE_EXTRA_CA_CERTS": "file_missing"},
+        });
+        assert_eq!(status(block.clone())["network"], block);
+        for other in [
+            serde_json::Value::Null,
+            serde_json::json!({"taken": ["http://user:canary@proxy"], "left_out": {}}),
+        ] {
+            assert_eq!(
+                status(other),
+                serde_json::json!({"model_execution_state": "ready"})
+            );
+        }
     }
 
     #[test]

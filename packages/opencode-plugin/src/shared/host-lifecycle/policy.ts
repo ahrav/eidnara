@@ -19,6 +19,7 @@ import { relative } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import type { ShownEndpoint } from "../bedrock";
 import type { AuthenticatedPeer, CatalogEntry } from "../host-client";
+import type { NetworkReport } from "../network-report";
 import type { OpenFilesShortage } from "../open-files";
 import { hasParentPathComponent } from "../path-spelling";
 import { isHeldStrictly } from "../safe-ancestor";
@@ -102,12 +103,15 @@ export interface CompatibilitySnapshot {
     epochs: ObservedEpochs;
     /** Last stage reached by the ordered authenticated compatibility probe. */
     evaluatedThrough?: CompatibilityStage;
+    /** The names of the user's network settings that the daemon has, where it told them. */
+    network?: NetworkReport;
+    /** Where the daemon's Bedrock calls through Pi go, where it told that. */
+    bedrock_endpoint?: ShownEndpoint;
 }
 
 export interface ObservationalHealth extends CompatibilitySnapshot {
     readiness: DaemonReadiness;
     aws_credentials?: AwsCredentialsHealth;
-    bedrock_endpoint?: ShownEndpoint;
     summarizer_failures?: FailedRuns;
     open_files?: OpenFilesShortage;
 }
@@ -1233,9 +1237,6 @@ export class HostLifecyclePolicy {
                 ...(observed.aws_credentials === undefined
                     ? {}
                     : { aws_credentials: observed.aws_credentials }),
-                ...(observed.bedrock_endpoint === undefined
-                    ? {}
-                    : { bedrock_endpoint: observed.bedrock_endpoint }),
                 ...(observed.summarizer_failures === undefined
                     ? {}
                     : { summarizer_failures: observed.summarizer_failures }),
@@ -1284,6 +1285,10 @@ export class HostLifecyclePolicy {
                 ok,
                 reason: verdict.ok ? result.reason : verdict.reason,
                 remediation: verdict.ok ? result.remediation : remediationForReason(verdict.reason),
+                ...(snapshot.network === undefined ? {} : { network: snapshot.network }),
+                ...(snapshot.bedrock_endpoint === undefined
+                    ? {}
+                    : { bedrock_endpoint: snapshot.bedrock_endpoint }),
                 checks: [...checksById.values()].sort((left, right) =>
                     left.id.localeCompare(right.id),
                 ),

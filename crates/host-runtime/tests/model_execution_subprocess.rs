@@ -36,6 +36,7 @@ use host_runtime::model_execution::backend::{
     LlmExecutionBackend, SinkStatus,
 };
 use host_runtime::model_execution::bedrock::{BedrockEndpoint, BedrockSettings};
+use host_runtime::model_execution::network::NetworkSettings;
 use host_runtime::model_execution::opencode::{
     EIDNARA_MODEL_EXECUTION_CHILD_ENV, OPENCODE_MODEL_EXECUTION_AGENT, OpenCodeBackend,
     OpenCodeRuntime,
@@ -405,6 +406,10 @@ fn main() {
         (
             "the_users_bedrock_settings_reach_a_pi_child_that_calls_bedrock_alone",
             the_users_bedrock_settings_reach_a_pi_child_that_calls_bedrock_alone,
+        ),
+        (
+            "a_child_with_an_api_key_gets_the_users_network_settings",
+            a_child_with_an_api_key_gets_the_users_network_settings,
         ),
         (
             "profile_rows_without_lifetime_start_no_child",
@@ -5714,6 +5719,71 @@ fn bedrock(setup: &RunSetup, harness: Harness) -> BackendRequest {
 
 const RUN_DEADLINE_SECS: u64 = 20;
 
+fn certificate_copy() -> &'static std::path::Path {
+    use std::sync::OnceLock;
+    static FILE: OnceLock<std::path::PathBuf> = OnceLock::new();
+    FILE.get_or_init(|| {
+        let dir = tempfile::tempdir().unwrap().keep();
+        let file = dir.join("extra-ca.pem");
+        std::fs::write(&file, "certificates").unwrap();
+        file
+    })
+}
+
+fn users_network() -> Arc<NetworkSettings> {
+    Arc::new(NetworkSettings {
+        variables: BTreeMap::from([("https_proxy".to_owned(), "http://proxy.corp".to_owned())]),
+        extra_ca_file: Some(certificate_copy().to_path_buf()),
+        ..NetworkSettings::default()
+    })
+}
+
+fn assert_users_network(env: &BTreeMap<String, String>) {
+    let names = ["https_proxy", "HTTPS_PROXY", "NODE_EXTRA_CA_CERTS"];
+    assert_eq!(
+        names.map(|name| env.get(name).map(String::as_str)),
+        [
+            Some("http://proxy.corp"),
+            None,
+            Some(certificate_copy().to_str().unwrap()),
+        ]
+    );
+}
+
+/// The user's proxy and certificates reach a child beside its credential row, whichever source the
+/// row comes from; `profile_rows_reach_each_child_alone_and_rotate_through_one_owner` asks for them
+/// under an AWS profile.
+fn a_child_with_an_api_key_gets_the_users_network_settings() {
+    let setup = RunSetup::new();
+    let transcript = write_transcript(
+        setup.scratch.path(),
+        "opencode.ndjson",
+        &opencode_success_lines("through the proxy"),
+    );
+    let snapshot = setup.snapshot(&[(TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy())]);
+    let backend = OpenCodeBackend::with_limits(
+        OpenCodeRuntime {
+            closure: fixture_closure(&setup, "opencode", &[]),
+            executable_node: "bin/runtime".to_owned(),
+        },
+        snapshot.with_network(users_network()),
+        state_root(),
+        quick_limits(),
+    );
+    let run = request(
+        setup.project.path(),
+        Harness::OpenCode,
+        "anthropic/claude-test",
+        None,
+    );
+    let (terminal, _) = execute(&backend, run);
+    assert!(
+        matches!(terminal, BackendTerminal::Completed { .. }),
+        "{terminal:?}"
+    );
+    assert_users_network(&setup.env());
+}
+
 fn profile_rows_reach_each_child_alone_and_rotate_through_one_owner() {
     let setup = RunSetup::new();
     let opencode_transcript = write_transcript(
@@ -5733,7 +5803,7 @@ fn profile_rows_reach_each_child_alone_and_rotate_through_one_owner() {
             closure: fixture_closure(&setup, "opencode", &[]),
             executable_node: "bin/runtime".to_owned(),
         },
-        unrelated_snapshot(),
+        unrelated_snapshot().with_network(users_network()),
         state_root(),
         quick_limits(),
     )
@@ -5745,7 +5815,7 @@ fn profile_rows_reach_each_child_alone_and_rotate_through_one_owner() {
             entrypoint_node: "node_modules/pi/entry.mjs".to_owned(),
             provider_extension_nodes: Vec::new(),
         },
-        unrelated_snapshot(),
+        unrelated_snapshot().with_network(users_network()),
         state_root(),
         None,
         quick_limits(),
@@ -5761,6 +5831,7 @@ fn profile_rows_reach_each_child_alone_and_rotate_through_one_owner() {
             Some(format!("session-{call}").as_str())
         );
         assert_eq!(env.get("AWS_REGION").map(String::as_str), Some("us-west-2"));
+        assert_users_network(env);
         assert!(
             !env.contains_key("ANTHROPIC_API_KEY"),
             "no unrelated credential reaches the child"

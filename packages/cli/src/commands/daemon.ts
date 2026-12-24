@@ -11,10 +11,16 @@ import {
     sensitiveRootsFor,
 } from "@eidnara/opencode/shared/host-lifecycle";
 import { remediationForReason } from "@eidnara/opencode/shared/host-lifecycle/contract";
+import { EXTRA_CA_VARIABLE } from "@eidnara/opencode/shared/host-lifecycle/network-settings";
 import {
     adviceBeside,
     unconfirmedDaemon,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import {
+    certificatesNotice,
+    networkLines,
+    restartLoss,
+} from "@eidnara/opencode/shared/network-report";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import {
@@ -96,11 +102,10 @@ async function invoke(policy: DaemonPolicy, action: LifecycleCommand): Promise<D
  * environment of this terminal, which can lack the user's gateway. The native restart refuses other credentials with
  * the same reason. A daemon without an address of its own, or one that does not tell, is restarted.
  */
-async function lostBedrock(
-    policy: DaemonPolicy,
+function lostBedrock(
+    running: DaemonResultV1 | undefined,
     env: Record<string, string | undefined>,
-): Promise<DaemonResultV1 | undefined> {
-    const running = await policy.status().catch(() => undefined);
+): DaemonResultV1 | undefined {
     if (!running?.bedrock_endpoint) return undefined;
     // One that the daemon does not show cannot be compared, so the terminal may lack it.
     const canBeLost =
@@ -247,17 +252,24 @@ export async function daemonStorageCheck(
         result.checks.find(isMissingReport);
     if (check === undefined) return result.ok ? undefined : unreportedDaemon(result);
     const lead = isMissingReport(check) ? "The daemon runs but gave no report. " : "";
-    const message = `${lead}Daemon check ${renderDaemonCheck(check)}`;
+    const certificates = result.network?.left_out[EXTRA_CA_VARIABLE];
     const endpoint = bedrockEndpointReport(result.bedrock_endpoint, env);
+    const troubled = certificates !== undefined || endpoint?.differs === true;
+    const beside = [
+        ...(certificates === undefined ? [] : [certificatesNotice(certificates)]),
+        ...(endpoint === undefined ? [] : [endpoint.text]),
+    ];
     return {
         status:
             check.status === "skip"
                 ? "info"
-                : check.status === "pass" && endpoint?.differs
+                : check.status === "pass" && troubled
                   ? "warn"
                   : check.status,
         reason: check.reason,
-        message: endpoint === undefined ? message : `${message}. ${endpoint.text}`,
+        message: [`${lead}Daemon check ${renderDaemonCheck(check)}`, beside.join(" ")]
+            .filter(Boolean)
+            .join(". "),
         ...(result.summarizer_failures === undefined
             ? {}
             : { summarizerFailures: result.summarizer_failures }),
@@ -381,10 +393,13 @@ export async function runDaemonCommand(
     let result: DaemonResultV1;
     let obstacle: string | undefined;
     let kept: DaemonResultV1 | undefined;
+    let replaced: DaemonResultV1 | undefined;
     try {
         const policy = dependencies.createPolicy(dependencies.env, parsed.action);
-        kept =
-            parsed.action === "restart" ? await lostBedrock(policy, dependencies.env) : undefined;
+        if (parsed.action === "restart") {
+            replaced = await policy.status().catch(() => undefined);
+            kept = lostBedrock(replaced, dependencies.env);
+        }
         result = kept ?? (await invoke(policy, parsed.action));
         if (!parsed.json) obstacle = obstacleOf(policy, result);
     } catch {
@@ -398,8 +413,9 @@ export async function runDaemonCommand(
     let ok: boolean;
     try {
         const redacted = redactResult(result, dependencies.env);
+        const doctor = parsed.action === "doctor";
         const endpoint =
-            parsed.action === "doctor" || kept
+            doctor || kept
                 ? bedrockEndpointReport(redacted.bedrock_endpoint, dependencies.env)
                 : undefined;
         const lines = [renderDaemonHuman(redacted, obstacle)];
@@ -412,6 +428,12 @@ export async function runDaemonCommand(
             );
         }
         if (endpoint) lines.push(endpoint.text);
+        if (doctor && redacted.network) {
+            lines.push(...networkLines(redacted.network, dependencies.env));
+        }
+        const loss =
+            result.ok && !kept ? restartLoss(replaced?.network, dependencies.env) : undefined;
+        if (loss) lines.push(loss);
         rendered = parsed.json ? JSON.stringify(redacted) : lines.join("\n");
         ok = redacted.ok;
     } catch {
