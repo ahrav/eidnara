@@ -516,7 +516,7 @@ impl Admitted {
             && (load > self.at || (changed(tier), load) >= (changed(&self.tier), self.load))
     }
 
-    /// Whether a load that began its lookup at `looked` found no file where this document was read, and the document turns memory off. The document then stands in for what the load read, unless an earlier load missed the file at least [`REMOVAL_WAIT`] before: then the absence stays as read, for the load to admit. A miss older than an open's bound and that wait together is another save's, so it counts as none and the document stands in again. A load that finds the file forgets the earlier miss.
+    /// Whether a load that began its lookup at `looked` found no file where this document was read, and the document turns memory off. The document then stands in for what the load read, unless an earlier load missed the file at least [`REMOVAL_WAIT`] before: then the absence stays as read, for the load to admit. A miss older than an open's bound and that wait together counts as none, since no open's two lookups lie further apart, and the document stands in again. A load that finds the file forgets the earlier miss.
     fn misses_file(&mut self, (_, read): &mut TierRead, looked: Instant) -> bool {
         if self.tier.value.as_ref().and_then(memory_enabled_at) != Some(false) {
             return false;
@@ -531,12 +531,11 @@ impl Admitted {
             }
             return false;
         }
-        let age = |missed: &Instant| looked.saturating_duration_since(*missed);
-        let first = self.tier.missed;
-        match first.filter(|missed| age(missed) <= crate::OPEN_LOAD_BOUND + REMOVAL_WAIT) {
-            Some(missed) if age(&missed) >= REMOVAL_WAIT => return true,
-            Some(_) => {}
-            None => {
+        let age = (self.tier.missed).map(|missed| looked.saturating_duration_since(missed));
+        match age {
+            Some(age) if age < REMOVAL_WAIT => {}
+            Some(age) if age <= crate::OPEN_LOAD_BOUND + REMOVAL_WAIT => return true,
+            _ => {
                 let held = Arc::make_mut(&mut self.tier);
                 held.missed = Some(Instant::now());
                 // The next load reads the file again, also one that is back under its old stamp.
@@ -5447,7 +5446,7 @@ mod memory_switch {
         }
     }
 
-    /// A second miss inside the wait leaves the document standing, and one behind it gives the document up. The lookups' times are given, so nothing here waits. A loader that takes any second miss for a removal fails the second row.
+    /// A second miss inside the wait leaves the document standing, one from the wait to the upper age gives it up, and one behind that age is a first miss again. The lookups' times are given, so nothing here waits. A loader that takes any second miss for a removal fails the second row.
     #[test]
     fn a_second_miss_inside_the_wait_leaves_the_document_standing() {
         let path = Path::new("eidnara.jsonc");
@@ -5478,40 +5477,29 @@ mod memory_switch {
         assert!(again && anew > missed, "a first miss again");
     }
 
-    /// A load misses the user's file in one save's gap, the file comes back with no load to see it, and a second save leaves none. The test sets the miss back by hand in place of waiting. Behind the upper age the second gap's first load answers from the held document, and so does a load right behind it; inside that age the first admits the absence, which stays a limit.
+    /// A load misses the user's file in one save's gap, and no load sees it back ahead of a second save's gap. The test sets the miss back by hand in place of waiting. The second gap's first load answers from the held document and admits nothing: the file breaks behind it, and the document still stands.
     #[test]
     fn an_old_miss_and_a_second_gap_leave_the_opt_out_held() {
-        let upper_age = crate::OPEN_LOAD_BOUND + REMOVAL_WAIT;
-        for (age, memory_enabled) in [
-            (upper_age, false),
-            (upper_age - Duration::from_secs(2), true),
-        ] {
-            let home = tempfile::tempdir().unwrap();
-            let project = tempfile::tempdir().unwrap();
-            write_tier(home.path().join("eidnara"), Some(OFF), 1_000);
-            let cache = Mutex::new(ConfigCache::default());
-            let reader = reader_of(home.path().join("eidnara/eidnara"));
-            let load = || ConfigCache::effective_for_project(&cache, &reader, project.path());
-            assert!(!load().memory_enabled);
-            std::fs::remove_file(home.path().join("eidnara/eidnara.jsonc")).unwrap();
-            assert!(!load().memory_enabled, "the first gap");
-            {
-                let mut cache = cache.lock().unwrap();
-                let held = &mut cache.admitted_user.as_mut().unwrap().tier;
-                Arc::make_mut(held).missed = Instant::now().checked_sub(age);
-                assert!(held.missed.is_some());
-            }
-            assert_eq!(
-                load().memory_enabled,
-                memory_enabled,
-                "the second gap, {age:?}"
-            );
-            assert_eq!(
-                load().memory_enabled,
-                memory_enabled,
-                "right behind, {age:?}"
-            );
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let file = home.path().join("eidnara/eidnara.jsonc");
+        write_tier(home.path().join("eidnara"), Some(OFF), 1_000);
+        let cache = Mutex::new(ConfigCache::default());
+        let reader = reader_of(home.path().join("eidnara/eidnara"));
+        let load = || ConfigCache::effective_for_project(&cache, &reader, project.path());
+        assert!(!load().memory_enabled);
+        std::fs::remove_file(&file).unwrap();
+        assert!(!load().memory_enabled, "the first gap");
+        {
+            let mut cache = cache.lock().unwrap();
+            let held = &mut cache.admitted_user.as_mut().unwrap().tier;
+            let upper_age = crate::OPEN_LOAD_BOUND + REMOVAL_WAIT;
+            Arc::make_mut(held).missed = Instant::now().checked_sub(upper_age);
+            assert!(held.missed.is_some());
         }
+        assert!(!load().memory_enabled, "the second gap");
+        std::fs::write(&file, "{").unwrap();
+        assert!(!load().memory_enabled, "the document is held");
     }
 
     /// A settled file that parses is one whose merge the cache keeps, and the next load is answered from it.
@@ -6210,7 +6198,7 @@ mod interleaved_loads {
         std::fs::write(dir, "").unwrap();
     }
 
-    /// The cache holds a missing file for a tier beside the document a load admitted for it. A load whose status call on that tier fails has seen no absence: it warns and keeps the document. A cache that takes the failure for a missing file is handed the held one, admits it over the document and answers the defaults without a warning. The project's document leaves memory on, since one that turns it off stands in for its missing file, and the cache then holds no missing one.
+    /// The cache holds a missing file for a tier beside the document a load admitted for it. A load whose status call on that tier fails has seen no absence: it warns and keeps the document. A cache that takes the failure for a missing file is handed the held one, and answers without a warning. The project's document leaves memory on, since one that turns it off stands in for its missing file, and the cache then holds no missing one.
     #[test]
     fn a_failed_status_call_beside_a_held_missing_file_keeps_the_admitted_document() {
         // An older load, which found no project file, merges behind the load that admitted the document.
@@ -6227,6 +6215,8 @@ mod interleaved_loads {
                 fixture.load(&fixture.other_root);
             },
         );
+        let missing = fixture.cache.lock().unwrap().project.value.is_none();
+        assert!(missing, "the cache holds a missing file");
         fail_lookups_below(&root.join(".eidnara"));
         let config = fixture.load(&root);
         assert_unresolved(&config);
