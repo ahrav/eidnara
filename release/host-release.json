@@ -80,6 +80,7 @@
       ],
       "local_embeddings": [
         "ready",
+        "idle",
         "starting",
         "degraded",
         "unsupported"

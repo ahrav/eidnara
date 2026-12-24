@@ -110,7 +110,7 @@ function storageState(metrics: Record<string, unknown>): "ready" | "starting" | 
 }
 
 export type LocalEmbeddingsReadiness =
-    | { state: "ready"; reason: "healthy" }
+    | { state: "ready" | "idle"; reason: "healthy" }
     | { state: "starting"; reason: "local_embeddings_starting" }
     | { state: "degraded"; reason: "local_embeddings_degraded" }
     | { state: "unsupported"; reason: "local_embeddings_unsupported" };
@@ -120,7 +120,8 @@ export function local_embeddingsReadiness(
 ): LocalEmbeddingsReadiness {
     const component = componentRecord(metrics, "local_embeddings");
     const state = asRecord(component?.metrics)?.local_embeddings_state;
-    if (state === "ready") return { state: "ready", reason: "healthy" };
+    // An idle lane has its model at hand and nothing that needs it.
+    if (state === "ready" || state === "idle") return { state, reason: "healthy" };
     if (state === "starting") return { state: "starting", reason: "local_embeddings_starting" };
     if (state === "unsupported")
         return { state: "unsupported", reason: "local_embeddings_unsupported" };
