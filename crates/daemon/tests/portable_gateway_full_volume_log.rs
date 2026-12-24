@@ -436,7 +436,7 @@ fn start_on_a_kernel_store_that_refuses_writes(refuse_log: bool) -> Arm {
         trace.meets(&FAILED);
     } else {
         // The daemon hands the line to a thread that writes it, so the log is read until the line stands in it.
-        let named = format!(": {}", host.kernel().join("kernel.sqlite").display());
+        let named = format!(": {:?}", host.kernel().join("kernel.sqlite"));
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             let log = std::fs::read_to_string(host.log()).expect("the log");
