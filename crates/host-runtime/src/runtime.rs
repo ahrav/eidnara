@@ -129,6 +129,8 @@ pub struct HostShared<H> {
     abort_handles: Mutex<AbortRegistry>,
     /// The shutdown-callback latch prevents abandon cleanup from spawning a second callback while the graceful callback still runs.
     shutdown_callback_ran: AtomicBool,
+    /// `shutdown_callback_returned` stays unset after a callback panic or cancellation, so cleanup keeps the instance guard.
+    shutdown_callback_returned: CancellationToken,
     pub shutdown: CancellationToken,
     /// `host.shutdown` uses a commit latch shared by every connection.
     pub shutdown_latch: Arc<crate::lifecycle::ShutdownLatch>,
@@ -335,6 +337,7 @@ fn retain_lock_until_drained<H: HostHandler>(shared: Arc<HostShared<H>>, guard: 
                 crate::reportln!("eidnara-host: deferred handler shutdown failed: {message}");
             }
             shared.tracker.wait().await;
+            shared.shutdown_callback_returned.cancelled().await;
             drop(shared);
             drop(std::mem::ManuallyDrop::into_inner(guard));
         });
@@ -508,6 +511,7 @@ impl<H: HostHandler> Drop for AbandonGuard<H> {
                 run_handler_shutdown(&shared).await;
                 // The tracked callback task is never aborted; `InstanceGuard` must outlive a callback that exceeds its deadline.
                 shared.tracker.wait().await;
+                shared.shutdown_callback_returned.cancelled().await;
                 drop(shared);
                 drop(std::mem::ManuallyDrop::into_inner(guard));
             });
@@ -916,6 +920,7 @@ pub async fn run_with_publish_hook<H: HostHandler>(
         deferred_trackers: Mutex::new(Vec::new()),
         abort_handles: Mutex::new(AbortRegistry::new()),
         shutdown_callback_ran: AtomicBool::new(false),
+        shutdown_callback_returned: CancellationToken::new(),
         shutdown: shutdown.clone(),
         shutdown_latch: Arc::new(crate::lifecycle::ShutdownLatch::new()),
         draining: AtomicBool::new(false),
@@ -1252,11 +1257,13 @@ async fn run_handler_shutdown<H: HostHandler>(shared: &Arc<HostShared<H>>) -> bo
     let handler = Arc::clone(&shared.handler);
     let polls = crate::lifecycle_deadline::PollTime::default();
     let callback_polls = polls.clone();
+    let returned = shared.shutdown_callback_returned.clone();
     let mut task = shared.spawn_lifecycle(async move {
         let callback = crate::panic_boundary::redact_sync(|| handler.shutdown());
         callback_polls
             .timing(crate::panic_boundary::redact(callback))
             .await;
+        returned.cancel();
     });
     match crate::lifecycle_deadline::within_timed(
         shared.timing.lifecycle_callback_deadline,

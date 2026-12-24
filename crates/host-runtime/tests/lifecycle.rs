@@ -1026,15 +1026,15 @@ async fn shutdown_callback_deadline_expiry_retains_the_handler_until_it_stops() 
     assert!(handler.events().contains(&Event::Shutdown));
 }
 
-/// After the shutdown callback deadline expires, `probe_lifecycle` reports `LifecycleState::Stopping` while a blocking
-/// job remains active during runtime drop.
-/// The instance lock remains held while runtime drop waits for the blocking job.
+/// Before and during runtime drop, `probe_lifecycle` reports the instance lock as held while each blocking job runs.
 #[test]
 fn a_runtime_dropped_under_a_blocking_job_keeps_the_instance_lock() {
     const LATE_JOB: &str = "a job that starts once run has returned";
     const CALLBACK: &str = "the shutdown callback";
+    const PANICKED: &str = "a job beside a shutdown callback that panicked";
+    const ABANDONED: &str = "a job beside an abandoned run whose shutdown callback panicked";
     const DROPPED_RUN: &str = "a job under a run that the runtime drops";
-    for case in [LATE_JOB, CALLBACK, DROPPED_RUN] {
+    for case in [LATE_JOB, CALLBACK, PANICKED, ABANDONED, DROPPED_RUN] {
         let data_root = tempfile::tempdir().expect("temp root");
         let state = || {
             host_runtime::probe_lifecycle(
@@ -1051,17 +1051,16 @@ fn a_runtime_dropped_under_a_blocking_job_keeps_the_instance_lock() {
             .expect("runtime");
         let (entered, running) = std::sync::mpsc::channel();
         let (release, held) = std::sync::mpsc::channel::<()>();
-        let hold = move || {
-            entered.send(()).expect("the test waits for the hold");
+        let mut job = Some(move || {
+            entered.send(()).expect("the test waits for the job");
             let _ = held.recv();
-        };
+        });
         let handler = TestHandler::new();
-        let mut job = None;
-        if case == CALLBACK {
-            handler.hold_shutdown(hold);
-        } else {
-            handler.block_shutdown();
-            job = Some(hold);
+        handler.block_shutdown();
+        match case {
+            CALLBACK => handler.hold_shutdown(job.take().expect("the job")),
+            PANICKED | ABANDONED => handler.hold_shutdown(|| panic!("the callback fails")),
+            _ => {}
         }
         let config = host_runtime::HostConfig {
             data_dir: Some(data_root.path().to_path_buf()),
@@ -1072,36 +1071,55 @@ fn a_runtime_dropped_under_a_blocking_job_keeps_the_instance_lock() {
             ..Default::default()
         };
         let shutdown = host_runtime::CancellationToken::new();
-        let host = runtime.spawn(host_runtime::run(handler, config, shutdown.clone()));
-        let deadline = std::time::Instant::now() + BUDGET;
-        while state() != host_runtime::LifecycleState::Running {
-            assert!(std::time::Instant::now() < deadline, "the host starts");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        if case != DROPPED_RUN {
+        let mut host = Box::pin(host_runtime::run(handler, config, shutdown.clone()));
+        runtime.block_on(async {
+            let runs = tokio::time::timeout(BUDGET, async {
+                while state() != host_runtime::LifecycleState::Running {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            });
+            tokio::select! {
+                result = &mut host => panic!("{case}: the host ended with {result:?}"),
+                runs = runs => runs.expect(case),
+            }
+        });
+        let failure = match case {
+            ABANDONED | DROPPED_RUN => None,
+            PANICKED => Some("shutdown callback panicked"),
+            _ => Some("shutdown callback deadline expired"),
+        };
+        if let Some(failure) = failure {
             shutdown.cancel();
-            let result = runtime.block_on(host).expect("run task joins");
-            assert!(
-                matches!(result, Err(HostError::LifecycleFatal(ref message))
-            if message == "shutdown callback deadline expired"),
-                "{case}: {result:?}"
-            );
+            let result = runtime.block_on(&mut host).expect_err(case).to_string();
+            assert!(result.contains(failure), "{case}: {result}");
         }
         if let Some(job) = job {
             runtime.spawn_blocking(job);
         }
         running.recv_timeout(BUDGET).expect(case);
-
-        let dropping = std::thread::spawn(move || drop(runtime));
-        let watched = std::time::Instant::now();
-        while watched.elapsed() < Duration::from_millis(500) {
-            assert_ne!(
-                state(),
-                host_runtime::LifecycleState::Stopped,
-                "{case} is still held"
-            );
-            std::thread::sleep(Duration::from_millis(10));
+        if case == DROPPED_RUN || case == ABANDONED {
+            let run = runtime.spawn(host);
+            if case == ABANDONED {
+                run.abort();
+            }
+        } else {
+            drop(host);
         }
+
+        let watch = |when: &str| {
+            let watched = std::time::Instant::now();
+            while watched.elapsed() < Duration::from_millis(500) {
+                assert_ne!(
+                    state(),
+                    host_runtime::LifecycleState::Stopped,
+                    "{case} is still held {when}"
+                );
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        watch("ahead of the runtime drop");
+        let dropping = std::thread::spawn(move || drop(runtime));
+        watch("during the runtime drop");
         release.send(()).expect(case);
         dropping.join().expect("the runtime's drop ends");
         assert_eq!(state(), host_runtime::LifecycleState::Stopping, "{case}");

@@ -84,6 +84,7 @@ fn shared() -> Arc<HostShared<UnusedHandler>> {
         deferred_trackers: Mutex::new(Vec::new()),
         abort_handles: Mutex::new(AbortRegistry::new()),
         shutdown_callback_ran: AtomicBool::new(false),
+        shutdown_callback_returned: CancellationToken::new(),
         shutdown: CancellationToken::new(),
         shutdown_latch: Arc::new(crate::lifecycle::ShutdownLatch::new()),
         draining: AtomicBool::new(false),
