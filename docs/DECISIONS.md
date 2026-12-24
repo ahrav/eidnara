@@ -572,3 +572,24 @@ repository, on the evaluation host.
   user asks for no longer raises the second one: the sidebar's poll does.
 - Evidence: the review rounds of owner-queue rows 138 part (4), 148 part (3) and 233, and the tests of
   `packages/opencode-plugin/src/hooks/context/command-handler.test.ts`.
+
+### D60. The daemon loads the embedding model at the first need of the search index, not at each start
+
+- State: measured 2026-12-24 on one x86-64 machine, with a warm page cache and three starts of each side. Behind its
+  first served pass the daemon of a standard installation holds 61.4 MB of private memory, and 761.1 MB with the model
+  loaded at the start. The first pass is served after 1,247 ms and 1,241 ms. An installation without the model's files
+  holds 60.7 MB and serves its first pass after 446 ms.
+- Choice: a configured lane starts `idle`, which is healthy. The search index's owner asks for it behind both
+  admission records, and a client asks by opening the module's route. A search never asks. A healthy model is not
+  unloaded when nothing needs it any more; a fault that disables the lane lets go of it until the next start.
+- Reason: a standard installation holds no admission records, so nobody there searches by meaning. The daemon still
+  loaded a model of about 600 MB behind each start and held it for its life.
+- Not changed: a start still hashes every file of its generation, the model's too, once in the launcher and once in the
+  daemon. A projection that is disabled while its records stay installed still loads the model.
+- Cost: an index's owner waits for the load from the first slice on instead of from the start. `idle` can be shown for
+  one health interval, 30 seconds, after a load has begun. The tarball smoke installs the records of the test-only
+  generator, since a stock installation no longer proves that the shipped ONNX Runtime works on the machine.
+- Evidence: owner-queue rows 304 and 308 with their two source readings, and the tests
+  `a_slice_asks_for_the_model_only_behind_both_admission_records`,
+  `a_configured_lane_is_idle_and_healthy_until_a_bind_asks_for_it`, and
+  `a_prose_request_is_not_embedded_where_no_family_is_selected`.

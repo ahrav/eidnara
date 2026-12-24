@@ -106,7 +106,7 @@ The host MUST acquire a single-instance lock before minting credentials, binding
 
 Stale publication temporaries matching the host's private naming pattern MAY be removed after ten minutes. Cleanup is best effort and MUST NOT delay publication. The host MUST never publish through a symlink.
 
-Host publication, client discovery, and cleanup MUST reject symbolic links and unsafe ancestors. Deployment bind mounts are outside pathname traversal; the mounted file must still pass regular-file, owner, mode, bounded-read, replacement, and descriptor-identity checks.
+Host publication, client discovery, and cleanup MUST reject symbolic links and unsafe ancestors. The way to the data root, `${dataDir}`, is the one exception, since a home directory on another disk is often reached through a link: the host and every client MUST resolve the data root by the following rule before they derive a path from it. A link at the data root or on the way to it is followed where the data root as it is spelled is UTF-8, the running user or root owns the link, its target is UTF-8, and every part passed on the way to it is a directory and a safe ancestor: owned by the running user or root, and either not writable by group or other or sticky. The directory that holds the link is not writable by group or other, sticky or not. The link's target is walked by the same rule, with at most 40 links in all. A parent segment in it leaves only a directory that the rule accepts, with all ahead of it. A part that does not exist yet is taken as it is spelled. A data root without a link is used as it is spelled. So is one with any other link, and the checks of this section then refuse it. `release/data-root-links.json` holds cases with their results. An explicit equivalent path (Section 4.1) is not resolved, so a link on the way to it is refused. Deployment bind mounts are outside pathname traversal; the mounted file must still pass regular-file, owner, mode, bounded-read, replacement, and descriptor-identity checks.
 
 Shutdown removal MUST occur while the instance lock is held. Before unlinking, the host MUST reread metadata without following links and confirm that the file is its own publication, including matching daemon ID. An old process MUST NOT remove a replacement host's credential. The handler is dropped before lock release.
 
@@ -437,7 +437,7 @@ The application error vocabulary is closed:
 | Code | Meaning | Retry disposition |
 | --- | --- | --- |
 | `queue_full` | admission capacity (job count, aggregate queued request bytes, or query-lane slot) exhausted before admission, or the fail-fast resident-byte reservation for request parsing, input ownership, or a result page could not be acquired; in every case no state was created | bounded client-side retry; every `queue_full` carries a retry hint: query-lane admission rejection carries the configured `query_retry_after_ms`, and batch admission, parse-reservation, and result-page reservation rejections carry the configured `retry_after_ms` |
-| `model_loading` | reserved; not emitted by the current host: initialization completes before publication, so loading faults surface as bind-time `artifact_invalid` | bounded retry |
+| `model_loading` | reserved; not emitted by the current host: a bind of a lane that is not loaded is rejected with `module_reloading` (Section 10.2), and a failed load surfaces as bind-time `artifact_invalid` | bounded retry |
 | `timeout` | request-scoped deadline expired host-side | caller policy |
 | `artifact_invalid` | bundle missing/invalid (bind rejection) or response identity guard failed | permanent; no retry |
 | `substitution_rejected` | request named a model/fingerprint/epoch the lane does not serve, or `allow_equivalent`/`accept_declared` was not `false` | permanent |
@@ -552,12 +552,28 @@ Both languages MUST produce identical bytes: UTF-8 pass-through for non-ASCII, t
 The response has `op:"host.status"`, `health:"ok|degraded|failing"`, and a
 sanitized `metrics.components` object. The fixed profile reports Context
 `storage_state` as `ready | starting | unavailable`, LocalEmbeddings
-`local_embeddings_state` as `ready | starting | degraded | unsupported`, and ModelExecution
+`local_embeddings_state` as `ready | idle | starting | degraded | unsupported`, and ModelExecution
 `model_execution_state` as `ready | unavailable`. It reads the latest host-owned health
 snapshot and sends no routed application body. During post-publication
 activation, starting components refresh on a bounded 50 ms cadence; after
 activation settles, polling returns to the configured health interval.
 Handler detail strings are tainted and omitted.
+
+`idle` is a healthy state: the host has a model bundle, nothing has needed it,
+and neither the model nor the ONNX Runtime is loaded. The first need begins the
+one load. A healthy model then stays loaded until the host stops, needed or not;
+a fault that disables the lane lets go of it, and the lane stays off until the
+host is started again. A need is either a lifecycle slice
+of the search projection that finds both admission records under the data home,
+or a bind of `local_embeddings`, which is rejected with `module_reloading` until
+the load settles. A search begins no load and uses the lane where that is ready. While no
+component starts, the snapshot is as old as the health interval allows, so
+`idle` may still be reported for that long behind the begin of a load.
+
+A runtime that does not load and a bundle that fails its certification are
+reported as `degraded` behind the first need. The check of the generation's
+files is another one and comes ahead of every state here: a start uses no staged
+file that differs from its manifest entry, whether the lane is needed or not.
 
 Each `host.status` answer takes one of its connection's terminal credits (at most 63 a connection; Section 11 of `docs/payload-pool-protocol.md` states the rule), as an
 admitted request's terminal does, and holds it until the answer's transport block
@@ -4199,7 +4215,7 @@ Old host fences connection-file removal by daemon ID, closes generations, and dr
 
 ### 13.7 Source binding
 
-The owner selects the model credential source once per client process. A nonempty process-owned `AWS_PROFILE` selects profile mode and requires `AWS_REGION`; an absent `AWS_PROFILE` selects the nonrefreshable environment mode; an empty one is invalid. The selector is the closed object `{"kind":"profile","profile","region","config_file","credentials_file","sso_cache_root"}`. `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` overrides are absolute; defaults and `sso_cache_root` derive from the owner's absolute `HOME`. Paths are normalized lexically, and project configuration never selects credentials.
+The owner selects the model credential source once per client process. A nonempty process-owned `AWS_PROFILE` selects profile mode and requires `AWS_REGION`; an absent `AWS_PROFILE` selects the nonrefreshable environment mode; an empty one is invalid. The selector is the closed object `{"kind":"profile","profile","region","config_file","credentials_file","sso_cache_root"}`. `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` overrides are absolute; defaults and `sso_cache_root` derive from the owner's absolute `HOME`. Paths are normalized lexically, and project configuration never selects credentials. The host reads each file through the links on the way to its directory by the rule of Section 4.2, and refuses a file that is a link itself.
 
 The launcher envelope (schema 2), the serve envelope (schema 3), and the active selection carry the selector as optional `aws_source`. Absence is environment mode, and `null` is invalid. Profile mode removes `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, and `AWS_REGION` from the environment credential map, and both native hops reject an envelope that carries both. The launcher captures and admits the selected profile graph before it starts a host; an inadmissible graph fails the start with `harness_unavailable`. A profile-mode host always verifies route claims, including when its environment credential map is empty. A running host keeps its selector: an owner that supplies a different one is refused.
 

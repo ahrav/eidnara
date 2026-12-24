@@ -637,7 +637,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `malformed_request` | Bind, Find, Read | Fix the request; the same line is refused again. |
 | `directory_unresolved` | Bind | Fix the directory: bind one that resolves to a directory whose real path is UTF-8 and is not the home directory's real path, and whose project root is not the home directory; where the directory did not stand still while Bind resolved it, bind again once it stands still; or bind without the statement, unmapped, under the workspace's own identity. |
 | `reserved_path_present` | Bind | The machine has no process file system at `/proc`: mount it, or map an existing project. |
-| `daemon_unreachable` | Bind | Where no daemon runs, start the daemon, then bind again; where one runs, start no daemon and bind again; retryable. Where the host command answers the state `unavailable` with the reason `no_data_dir`, `data_dir_too_long` or `data_dir_insecure`, starting or binding again does not help until the data root is named as an absolute path or changed, as Deployment says, and the gateway is started anew with it, or until the root is made safe, which the same gateway then serves. |
+| `daemon_unreachable` | Bind | Where no daemon runs, start the daemon, then bind again; where one runs, start no daemon and bind again; retryable. Where the host command answers the state `unavailable` with the reason `no_data_dir`, `data_dir_too_long` or `data_dir_insecure`, starting or binding again does not help until the data root is named as an absolute path or changed, as Deployment says, and the gateway is started anew with it, or until the root is made safe. The same gateway then serves it, except where the repair changes which links on the way to the root are followed: then the gateway is started anew too. |
 | `already_bound` | Bind | Use the first binding, or start a new gateway for another. |
 | `daemon_busy` | Bind | Start no daemon: end a gateway that is no longer needed, or bind again later; retryable. |
 | an unknown refusal | Bind, Find, Read | Read it as not retryable. |
@@ -1006,17 +1006,21 @@ Release 1 pins one build of this product. That build's gateway serves:
   standard error; a gateway under it binds no request: each Bind that passes the refusals ahead of it in Bind's table
   answers `daemon_unreachable`, and its log says so.
 - A data root is accepted only when every directory on the way to it, and the root itself, is owned by the running
-  user or by root and is either not writable by group or other, or sticky, and when none of them is a symbolic
-  link: the product opens each without following a link and refuses one it finds there. A data root under a
+  user or by root and is either not writable by group or other, or sticky. A symbolic link at the data root or on the
+  way to it is followed where the running user or root owns the link, every directory passed on the way to it is
+  accepted by the same rule, and the directory that holds the link is writable by its owner alone, sticky or not; the
+  data root is then the directory behind its links, for the bound above too. Any other link there is refused, and so is
+  each one that the product finds below the data root. A gateway settles which links it follows once, at its start, so
+  it is started anew where that changes, also by a repair of a directory's owner or mode. A data root under a
   directory of another owner is refused.
   This refusal also meets a data root inside a container whose user mapping leaves a parent of the home directory
   unmapped, since that parent then shows another owner.
   Where the rule of owner, mode and link refuses the root or a directory on the way to it, the same commands answer
   the state `unavailable`, the reason `data_dir_insecure` and the remediation `secure_data_directory`, and name the
-  refused directory on standard error, whether or not a daemon runs under the root; a gateway binds no request: each
-  Bind that passes the refusals ahead of it in Bind's table answers `daemon_unreachable`, and its log says so. The
-  answer says nothing of the daemon: one that runs keeps running, and is reached and stopped again once the
-  directory's owner and mode are put back.
+  refused directory on standard error, or the first link on the way where a link is refused, whether or not a daemon
+  runs under the root; a gateway binds no request: each Bind that passes the refusals ahead of it in Bind's table
+  answers `daemon_unreachable`, and its log says so. The answer says nothing of the daemon: one that runs keeps
+  running, and is reached and stopped again once the directory's owner and mode are put back.
   In a build of release 1, each directory is opened before its owner and mode are read, so where the running user
   may not open the root or a directory on the way to it, the same commands may answer the state `wedged`, the reason
   `internal_error` and the remediation `report_bug` instead of `data_dir_insecure`, naming the path and the operating

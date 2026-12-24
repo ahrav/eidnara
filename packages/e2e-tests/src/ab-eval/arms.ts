@@ -27,6 +27,7 @@ import { isSensitiveEnvKey } from "../secret-env-keys";
 import { StillRunningError, settleWithin } from "./deadline";
 import { BedrockGateway, type CallRecord, type TurnScope } from "./gateway";
 import { running, stopOwnedTree } from "./procs";
+import { PRICE } from "./results";
 import {
     ensureSandboxScript,
     nodeRoot,
@@ -39,7 +40,7 @@ import {
 const REPO_ROOT = resolve(import.meta.dir, "../../../..");
 const PI_PLUGIN_ROOT = join(REPO_ROOT, "packages/pi-plugin");
 
-export const MODEL = "global.anthropic.claude-opus-5-5";
+export const MODEL = "global.anthropic.claude-opus-5-6";
 export const MODEL_REF = `amazon-bedrock/${MODEL}`;
 export const CONTEXT_LIMIT = 200_000;
 
@@ -60,8 +61,8 @@ export interface ArmSpec {
 }
 
 /**
- * The `on` arms strip the temperature from every Eidnara model call at the gateway; `pi-onraw`
- * forwards those calls as the plugin builds them.
+ * The `on` arms strip a temperature from the daemon's model calls at the closure gateway; `pi-onraw`
+ * forwards those calls with the temperature they carry.
  */
 const ARM_SPECS: Record<string, Omit<ArmSpec, "name">> = {
     "pi-off": { harness: "pi", eidnara: false, stripClosureTemperature: false },
@@ -327,7 +328,15 @@ export function piArmLaunch(
     ];
     if (spec.eidnara) args.push("--extension", PI_PLUGIN_ROOT);
     args.push("--model", MODEL_REF);
-    return { args, switches: { NODE_DISABLE_COMPILE_CACHE: "1", JITI_FS_CACHE: "false" } };
+    // The main process writes its cache for five minutes, the duration that the reports price.
+    return {
+        args,
+        switches: {
+            NODE_DISABLE_COMPILE_CACHE: "1",
+            JITI_FS_CACHE: "false",
+            PI_CACHE_RETENTION: "short",
+        },
+    };
 }
 
 export class PiArm extends Arm {
@@ -372,13 +381,13 @@ export class PiArm extends Arm {
                     models: [
                         {
                             id: MODEL,
-                            name: "Claude Opus 5.5 (eval)",
+                            name: "Claude Opus 5.6 (eval)",
                             api: "bedrock-converse-stream",
                             reasoning: false,
                             input: ["text"],
                             contextWindow: CONTEXT_LIMIT,
                             maxTokens: 8192,
-                            cost: { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
+                            cost: PRICE,
                         },
                     ],
                 },
@@ -592,6 +601,12 @@ export class OpencodeArm extends Arm {
                 : {}),
             extraEnv: {
                 ...DUMMY_AWS,
+                // The catalog compiled into the pinned OpenCode is older than MODEL. A refresh in the
+                // background, or a catalog that the caller's environment names, would change the model's
+                // reasoning settings between sessions. /dev/null holds no catalog that parses, and this
+                // server on 1.19.6 then reads the compiled one.
+                OPENCODE_DISABLE_MODELS_FETCH: "1",
+                OPENCODE_MODELS_PATH: "/dev/null",
                 HOME: join(this.ctx.root, "home"),
                 XDG_STATE_HOME: join(this.ctx.root, "home/state"),
                 EIDNARA_LOG_PATH: join(this.ctx.root, "eidnara.log"),
