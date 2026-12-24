@@ -31,13 +31,23 @@ fn a_process_acquires_a_fresh_lease() {
 
 /// The child role under `strace` with `options`, and the record of its calls on each file.
 fn traced(leases: &Path, options: &[&str]) -> (ExitStatus, String) {
-    let calls = leases.with_extension("strace");
+    let calls = "trace=write,fsync,fdatasync,/^rename";
+    let (status, record) = traced_calls(leases, calls, options);
+    assert!(
+        record.contains("write("),
+        "the child under `strace`: {status:?}; `strace` needs leave to trace a child of its own"
+    );
+    (status, record)
+}
+
+/// The child role under `strace` with `options`, and the record of the calls that `calls` names.
+fn traced_calls(leases: &Path, calls: &str, options: &[&str]) -> (ExitStatus, String) {
+    let record = leases.with_extension("strace");
     let status = Command::new("strace")
-        .args(["-f", "-y", "-qq", "-e", "signal=none"])
-        .args(["-e", "trace=write,fsync,fdatasync,/^rename"])
+        .args(["-f", "-y", "-qq", "-e", "signal=none", "-e", calls])
         .args(options)
         .arg("-o")
-        .arg(&calls)
+        .arg(&record)
         .arg(std::env::current_exe().expect("this binary"))
         // One thread, so `strace` writes no call in two lines.
         .args(["--ignored", "--exact", "--test-threads=1", CHILD_ROLE])
@@ -46,11 +56,7 @@ fn traced(leases: &Path, options: &[&str]) -> (ExitStatus, String) {
         .stderr(Stdio::null())
         .status()
         .expect("the test needs `strace` on the PATH");
-    let record = std::fs::read_to_string(&calls).unwrap_or_default();
-    assert!(
-        record.contains("write("),
-        "the child under `strace`: {status:?}; `strace` needs leave to trace a child of its own"
-    );
+    let record = std::fs::read_to_string(&record).unwrap_or_default();
     (status, record)
 }
 
@@ -108,6 +114,34 @@ fn a_failed_sync_of_the_directory_fails_the_acquisition_and_leaves_the_file_to_t
         failed.is_some_and(|call| call.contains(&format!("<{}>", leases.display()))),
         "{record}"
     );
+    let store = FileLeaseStore::new(&leases).expect("an absolute root");
+    let lease = std::fs::read(store.lease_path(&key())).expect("the published file");
+    assert_eq!(lease, b"00000000000000000000");
+    let next = store.acquire(&key()).expect("the next acquisition");
+    assert_eq!(next.epoch(), 1);
+}
+
+/// A lease directory whose open fails for another reason than a denied permission, as in a process that has run out
+/// of descriptors, is not synced either, and the acquisition says so as it does for a sync that fails. A creation
+/// that skips the sync behind every failed open returns a lease whose name no sync made last.
+#[test]
+fn a_directory_whose_open_fails_for_another_reason_than_permission_fails_the_acquisition() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let leases = leases_in(&scratch);
+    let directory = leases.to_str().expect("UTF-8");
+    // `-P` holds the record and the fault to the calls that name the directory itself, and its open for the sync
+    // is the first of them. The file that stands by then shows that the open refused came behind the rename.
+    let fails = ["-P", directory, "-e", "inject=openat:error=EMFILE:when=1"];
+    let (status, record) = traced_calls(&leases, "trace=openat", &fails);
+    let refused: Vec<_> = record
+        .lines()
+        .filter(|call| call.contains("EMFILE"))
+        .collect();
+    assert!(
+        refused.len() == 1 && refused[0].contains(&format!("\"{directory}\"")),
+        "the fault reached no open of the directory; `strace` needs leave to trace a child of its own:\n{record}"
+    );
+    assert!(!status.success(), "the child acquired a lease:\n{record}");
     let store = FileLeaseStore::new(&leases).expect("an absolute root");
     let lease = std::fs::read(store.lease_path(&key())).expect("the published file");
     assert_eq!(lease, b"00000000000000000000");
