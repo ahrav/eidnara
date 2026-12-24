@@ -335,8 +335,8 @@ fn calls(record: &str) -> Vec<String> {
 
 /// The files the record shows written, and those it shows synced with success. A file takes both across a rename,
 /// and the file that stood under the new name is gone with its own. A write behind a file's sync does not take the
-/// sync back: the cut takes whole files alone. Neither a file removed and made again under its name nor a file whose
-/// directory is renamed is followed, and the cut then leaves it whole.
+/// sync back: the cut takes whole files alone. A file removed and made again takes the marks its name had, and
+/// a file whose directory is renamed keeps them under the old name, so the cut misses it.
 fn written_and_synced(record: &str) -> (BTreeSet<String>, BTreeSet<String>) {
     let (mut written, mut synced) = (BTreeSet::new(), BTreeSet::new());
     for call in calls(record) {
