@@ -367,13 +367,15 @@ Measured on public coding-agent histories, replayed through the real Pi agent lo
 - A pasted log with a sentence that names an identifier is the main loss: the turn is stored for 11% of such
   probes.
 
-`memory.pasted_text.enabled` is off by default. With it set to true in your user file, and with
-`memory.enabled`, `memory.auto_promote` and `memory.auto_capture` on, Eidnara can save a fenced
-block of your message with the paragraph before it, up to 1,024 bytes in all, for `eidnara_search`.
-It takes out the secrets that it recognizes; one that it does not know stays. A saved block is not put
-into a request by itself. It has no end date, it stays when its session is deleted, and no command
-erases a single one; setting the key to false stops new ones. The 11% is for fenced pastes, which is
-all that these sets hold. In a small sample of real messages most pastes had no fence.
+`memory.pasted_text.enabled` is off by default. With it set to true in your user file, a summarizer
+configured (`eidnara setup` asks for one), and `memory.enabled`, `memory.auto_promote` and
+`memory.auto_capture` on, as they are by default, Eidnara can save a fenced block of your message
+with the paragraph before it, up to 1,024 bytes in all, for `eidnara_search`. A block with no paragraph
+before it is not saved, nor is any of a message over 16 KiB. It takes out the secrets that it recognizes;
+one that it does not know stays. A saved block is not put into a request by itself. It has no end date, it
+stays when its session is deleted, and no command erases a single one; setting the key to false stops
+new ones. The 11% is for fenced pastes, which is all that these sets hold. In a small sample of real
+messages most pastes had no fence.
 
 `docs/ROADMAP.md` ranks the remaining losses.
 
