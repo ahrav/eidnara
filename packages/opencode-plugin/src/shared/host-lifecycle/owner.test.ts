@@ -443,7 +443,7 @@ describe("managed lifecycle owner", () => {
         expect(() => prepare(f, true)).toThrow(/launcher source digest mismatch/);
     });
 
-    test("a process whose launcher is staged opens no payload file, whatever bytes one of them has", () => {
+    test("a start check with a staged launcher opens no payload file, whatever bytes one of them has", () => {
         const f = fixture();
         const staged = prepare(f, true);
         const payload = join(f.packageDir, "payload");
