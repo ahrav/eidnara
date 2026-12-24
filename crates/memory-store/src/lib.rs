@@ -23708,7 +23708,7 @@ mod tests {
         );
     }
 
-    /// A stored root is resolved and compared with the store's connection released. The comparison asks the store, which refuses a second take of its connection on the thread that holds it. Two rows spell one link, which the first comparison turns to another directory; the second row then names that directory, so no row was resolved ahead of the comparisons, under the connection.
+    /// A stored root is resolved and compared with the store's connection released. The first comparison asks the store, which refuses a second take of its connection on the thread that holds it. Two rows, as an older build stored them, spell one link, which that comparison turns to another directory; the second row then names that directory, so it was not resolved ahead of the comparisons, under the connection.
     #[cfg(unix)]
     #[test]
     fn a_sessions_stored_roots_are_compared_with_the_connection_released() {
@@ -23721,25 +23721,6 @@ mod tests {
         std::fs::create_dir(&behind).unwrap();
         symlink(&before, &link).unwrap();
         let store = MemoryStore::open(&descriptor(&root)).unwrap();
-        let initial = store.load("ses").unwrap();
-        store
-            .commit_transform(
-                "ses",
-                TransformCommit {
-                    project_root: before.to_str(),
-                    ..base_commit(initial.row_version, &initial.core, &initial.meta)
-                },
-            )
-            .unwrap();
-        let mut answers = Vec::new();
-        let known = store.any_committed_transform_session_root("ses", |_| {
-            answers.push(store.has_cache_state("ses").unwrap_or(false));
-            false
-        });
-        assert!(!known.unwrap());
-        assert_eq!(answers, [true], "the store answers beside a comparison");
-
-        // Rows of an older build, in the spellings it was given.
         store
             .inner
             .with_conn_unfenced(|conn| {
@@ -23747,16 +23728,17 @@ mod tests {
                     conn.execute(
                         "INSERT INTO transform_session_roots
                              (session_id, project_root, observed_at)
-                         VALUES ('older', ?1, 1)",
+                         VALUES ('ses', ?1, 1)",
                         params![spelling.to_str()],
                     )?;
                 }
                 Ok(())
             })
             .unwrap();
-        let mut resolved = Vec::new();
-        let known = store.any_committed_transform_session_root("older", |stored| {
+        let (mut answers, mut resolved) = (Vec::new(), Vec::new());
+        let known = store.any_committed_transform_session_root("ses", |stored| {
             if resolved.is_empty() {
+                answers.push(store.has_cache_state("ses").is_ok());
                 std::fs::remove_file(&link).unwrap();
                 symlink(&behind, &link).unwrap();
             }
@@ -23764,6 +23746,7 @@ mod tests {
             false
         });
         assert!(!known.unwrap());
+        assert_eq!(answers, [true], "the store answers beside a comparison");
         assert_eq!(resolved, [before, behind]);
     }
 

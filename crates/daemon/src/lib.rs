@@ -34742,7 +34742,7 @@ mod tests {
         assert_eq!(error_frame(back), refused, "once the root is back");
     }
 
-    /// A `strace` attached to this process. Its drop ends strace with the signal strace detaches and writes its record out on, also behind a failed assertion, and kills it where it has not ended in 5 s.
+    /// A `strace` attached to this process, which takes one at a time. Its drop ends strace with the signal strace detaches and writes its record out on, also behind a failed assertion, and kills it where it has not ended in 5 s. A call that strace delays goes on once strace has detached.
     #[cfg(target_os = "linux")]
     struct Tracer(std::process::Child);
 
@@ -34923,7 +34923,7 @@ mod tests {
         );
     }
 
-    /// Beside a lookup for a session whose row names a project whose file system does not answer, the store serves every other caller: a note call for a session with no cache state, a note call for a session proven in this process and a transform's start each answer inside 8 s, and four note calls on a runtime of four threads, the daemon's count, leave it a thread for a task that asks no store. The hold is 30 s on each link read of the second project's root, which `strace` delays at the call's entry; the held session's own call waits it out, and is refused behind it as lineage on another root. The calls run on threads of the test's own, so that one held on its thread holds no other.
+    /// Beside a lookup for a session whose row names a project whose file system does not answer, the store serves every other caller: a note call for a session with no cache state, a note call for a session proven in this process and a transform's start each answer inside 8 s, and four note calls on a runtime of four threads, the daemon's count, leave it a thread for a task that asks no store. The hold is 30 s on each link read of the second project's root, which `strace` delays at the call's entry and records there; the held session's own call stays held until the test ends strace, and is then refused as lineage on another root. The calls run on threads of the test's own, so that one held on its thread holds no other.
     #[cfg(target_os = "linux")]
     #[ignore = "needs strace and leave to attach to this process, which the CI does not set up: cargo test --locked -p daemon --all-features --lib -- --ignored a_lookup_held_on_a_second_project_keeps_the_store_from_no_other_caller --nocapture"]
     #[test]
@@ -34944,26 +34944,19 @@ mod tests {
                 .unwrap()
                 .block_on(call)
         }
-        async fn pass(handler: &Handler, channel: u16, session: &str) {
+        async fn pass(handler: &Handler, channel: u16) {
             let mut pass = request(vec![ck("m0", 0, "a")]);
-            pass["session_id"] = json!(session);
+            pass["session_id"] = json!(format!("ses-{channel}"));
             let passed = call_transform_request_on_channel(handler, channel, pass).await;
             assert_eq!(passed["committed"], json!(true), "{passed}");
         }
         async fn note(handler: &Handler, channel: u16) -> PreparedOutcome {
             call_facade_on_channel(handler, channel, "eidnara_note", note_write()).await
         }
-        let (handler, _store, dir, project) = handler_with_store_and_resolver(
-            Arc::new(ProducerState::default()),
-            default_test_config(),
-            Arc::new(MissingSessionResolver),
-        );
-        let second = canonical_root(dir.path()).join("second-project");
-        std::fs::create_dir_all(&second).unwrap();
-        // The close of the session's only route leaves its proof on the second project to the store alone.
-        bind_ses(&handler, 7, &second);
-        on_this_thread(pass(&handler, 7, "ses"));
-        handler.unbind_route(test_route(7));
+        let (handler, _store, dir, second) = on_this_thread(handler_with_a_stored_proof());
+        let second = canonical_root(second);
+        let project = dir.path().join("healthy-project");
+        std::fs::create_dir_all(&project).unwrap();
         bind_ses(&handler, 8, &project);
         for channel in 9..ON_FOUR_THREADS.end {
             let session = format!("ses-{channel}");
@@ -34971,17 +34964,22 @@ mod tests {
             let binding = binding_with_harness(root, OPENCODE_HARNESS, &session);
             handler.bind_route(test_route(channel), binding);
         }
-        on_this_thread(pass(&handler, 9, "ses-9"));
+        on_this_thread(pass(&handler, 9));
         let handler = Arc::new(handler);
 
         let hold = "inject=readlink,readlinkat:delay_enter=30000000";
-        let [out, none, inject, at] = ["-o", "/dev/null", "-e", "-P"].map(Path::new);
-        let strace = Tracer::attach([out, none, inject, Path::new(hold), at, &second]);
+        let record = dir.path().join("record");
+        let (at, out) = (second.to_str().unwrap(), record.to_str().unwrap());
+        let strace = Tracer::attach(["-o", out, "-e", hold, "-P", at]);
         let held = std::thread::spawn({
             let handler = Arc::clone(&handler);
             move || on_this_thread(note(&handler, 8))
         });
-        std::thread::sleep(Duration::from_secs(1));
+        let asked = Instant::now();
+        while !std::fs::read_to_string(&record).is_ok_and(|calls| calls.contains(at)) {
+            assert!(asked.elapsed() < OWED, "no lookup reached {at}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
 
         let (answers, answered) = mpsc::channel();
         let began = Instant::now();
@@ -34989,7 +34987,7 @@ mod tests {
             let (handler, answers) = (Arc::clone(&handler), answers.clone());
             std::thread::spawn(move || {
                 if name == TRANSFORM {
-                    on_this_thread(pass(&handler, channel, "ses-11"));
+                    on_this_thread(pass(&handler, channel));
                 } else {
                     assert!(!tool_is_error(on_this_thread(note(&handler, channel))));
                 }
@@ -35011,13 +35009,14 @@ mod tests {
             .unwrap();
         // Each call has a thread of the runtime before one of them begins.
         let each_has_a_thread = Arc::new(std::sync::Barrier::new(ON_FOUR_THREADS.len() + 1));
-        for channel in ON_FOUR_THREADS {
+        let calls = ON_FOUR_THREADS.map(|channel| {
             let (handler, begin) = (Arc::clone(&handler), Arc::clone(&each_has_a_thread));
             four.spawn(async move {
                 begin.wait();
-                assert!(!tool_is_error(note(&handler, channel).await));
-            });
-        }
+                note(&handler, channel).await
+            })
+        });
+        let calls: Vec<_> = calls.collect();
         each_has_a_thread.wait();
         std::thread::sleep(Duration::from_millis(200));
         let (ran, task) = mpsc::channel();
@@ -35025,15 +35024,18 @@ mod tests {
         four.spawn(async move { ran.send(queued.elapsed()) });
         let ran = task.recv_timeout(OWED).ok();
         println!("a task behind four note calls on four runtime threads ran: {ran:?}");
-        let still_held = !held.is_finished();
-        // The drop of a runtime waits for a call that holds one of its threads.
-        four.shutdown_background();
-        assert!(
-            waiting.is_empty() && ran.is_some(),
-            "beside a lookup held on a second project: no answer in {OWED:?} from {waiting:?}; a task behind \
-             four note calls on four runtime threads ran: {ran:?}"
-        );
-        assert!(still_held, "the lookup on the second project ended");
+        if !waiting.is_empty() || ran.is_none() {
+            // The drop of a runtime waits for a call that holds one of its threads.
+            four.shutdown_background();
+            panic!(
+                "beside a lookup held on a second project: no answer in {OWED:?} from {waiting:?}; a task \
+                 behind four note calls on four runtime threads ran: {ran:?}"
+            );
+        }
+        for call in calls {
+            assert!(!tool_is_error(four.block_on(call).unwrap()));
+        }
+        assert!(!held.is_finished(), "the lookup on {at} ended");
         drop(strace);
         let refused = (
             "session_unresolved".to_string(),
