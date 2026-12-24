@@ -950,7 +950,7 @@ and where the daemon accepted an earlier request of the line, the daemon can hol
 all or part of it.
 
 `accepted` with `jobs` acknowledges source text that is queued, redacted and durable, or was before, not
-a saved memory. Exact replay is idempotent. `disabled` writes nothing.
+a saved memory. Exact replay is idempotent. `disabled` writes nothing. An `accepted` whose `jobs` is empty answers a request of a deleted session, also when the request reached the daemon before the deletion ended: nothing is stored, and nothing is to be offered again. The daemon keeps the ids of the last 4,096 deleted sessions and forgets them when it stops, so a session that comes back under its old id, as by an import, is captured again after the daemon restarts or behind 4,096 later deletions. A deletion that fails adds no id, and the session is captured as before; one that fails in the memory store has already retired the session's sources in the Kernel. `memory.capture` alone asks for these ids; what a transform stores of a session does not.
 `queue_full`, `project_mismatch`, and `store_failed` include `accepted`, the
 identities queued before refusal; on `store_failed` an empty `accepted` does not
 prove that nothing was queued. A conversation previously captured under a
