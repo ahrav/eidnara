@@ -1083,6 +1083,15 @@ async fn a_revoked_membership() {
         note
     );
     ended(ended_binding);
+    // A second binding that wrote nothing, mapped to a directory.
+    let checkout = site.project("frank-checkout-77bb");
+    let frank = Who::new("ws-frank-55aa", "frank-3e9d").mapped(&checkout);
+    let (mut mapped_binding, frank_handle) = site.bound(1, &frank).await;
+    assert_eq!(
+        found(&mut mapped_binding, &frank_handle, "zeppelin rotation"),
+        BTreeSet::new()
+    );
+    ended(mapped_binding);
     site.settled(1).await;
     let session = internal_session("team-x", "erin-7c1f", "hs-erin-9d2e");
     let left: Vec<(&str, Vec<String>)> = [
@@ -1091,6 +1100,9 @@ async fn a_revoked_membership() {
         ("the gateway's session with the daemon", session.as_str()),
         ("a term of the query", "zeppelin"),
         ("the handle", erin_handle.as_str()),
+        ("a mapped binding's workspace id", "ws-frank-55aa"),
+        ("a mapped binding's principal", "frank-3e9d"),
+        ("a mapped binding's directory", "frank-checkout-77bb"),
     ]
     .into_iter()
     .map(|(what, needle)| (what, site.holding(needle)))
@@ -1098,8 +1110,10 @@ async fn a_revoked_membership() {
     println!("left under the data root by a binding that wrote nothing: {left:?}");
     assert!(left.iter().all(|(_, files)| files.is_empty()), "{left:?}");
     table.row(
-        "a member's binding that wrote nothing has ended: every file under the data root is searched for its \
-         principal, its host session, its session with the daemon, a term of its query and its handle",
+        "two members' bindings that wrote nothing have ended, one of them mapped to a directory: every file \
+         under the data root is searched for the principal, the host session, the session with the daemon, a \
+         term of the query and the handle of the one, and the workspace id, the principal and the directory's \
+         name of the other",
         "none in any file",
         "none",
         Verdict::Same,
