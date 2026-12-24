@@ -536,7 +536,8 @@ mod tests {
     }
 
     /// Text the form finds no fault in keeps the decoder's kind and place: text that is no JSON, and a repeated
-    /// member. A listed member is named ahead of an unlisted one, and white space changes no reading. An object under
+    /// member. Of two listed members at fault the first in the form's order is named, wherever the statement holds
+    /// it, and a listed member is named ahead of an unlisted one; white space changes no reading. An object under
     /// `serde_json`'s private key is an object to the form, which reads no text inside it: a [`Value`] would read the
     /// string there as JSON again, and enough of them nested end the process.
     #[test]
@@ -549,6 +550,10 @@ mod tests {
             ),
             (r#""workspace":"w","#, "a Syntax error at line 1 column 18"),
             (r#""worksapce":"w""#, "workspace is required and missing"),
+            (
+                r#""existing_project":2,"workspace":1"#,
+                "workspace is not a string",
+            ),
             (
                 r#" "workspace" : "w" , "existing_project" : false , "zebra" : 1 "#,
                 "the statement holds a member its form does not list",
