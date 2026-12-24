@@ -578,6 +578,20 @@ describe("capture native source adapters", () => {
         expect(parts[0]?.metadata).toEqual({ "eidnara-typed": "/\u0085release v2" });
     });
 
+    it("returns no line for a subagent's command whose line fails the reader's shape", () => {
+        // OpenCode's one part for a command that runs in a subagent: no text part takes a mark.
+        const subtask = () => [{ type: "subtask", prompt: "The body.", agent: "review" }];
+        for (const name of ["", " release", "\trelease", "\u00a0release"])
+            expect(markOpenCodeCommandParts(name, "v2", subtask()), JSON.stringify(name)).toBe(
+                undefined,
+            );
+        // A name the shape admits keeps its line, and so does one led by U+0085.
+        expect(markOpenCodeCommandParts("release", "v2", subtask())).toBe("/release v2");
+        expect(markOpenCodeCommandParts("\u0085release", "v2", subtask())).toBe(
+            "/\u0085release v2",
+        );
+    });
+
     it("reads back the line of a command whose name holds a slash or a space", () => {
         // OpenCode names a command file in a subdirectory `git/commit`, and a configured one by its key.
         const read = (name: string, args: string, known: string[]) => {

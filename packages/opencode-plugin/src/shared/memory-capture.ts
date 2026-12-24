@@ -314,8 +314,8 @@ function typedMark(
  * metadata with the part and hands it to no model.
  *
  * A command that runs in a subagent has one `subtask` part, which takes no metadata. Where no text
- * part took the mark beside it and the arguments are not blank, the line is returned: no later read
- * of the message offers it.
+ * part took the mark beside it, the arguments are not blank and the line has the readers' shape,
+ * the line is returned: no later read of the message offers it.
  */
 export function markOpenCodeCommandParts(
     command: string,
@@ -326,7 +326,7 @@ export function markOpenCodeCommandParts(
     const line = `/${command}${typed}`;
     const marked = markOpenCodeParts(COMMAND_LINE.test(line) ? line : false, parts);
     const subtask = parts.some((part) => record(part)?.type === "subtask");
-    return subtask && typed && !marked ? line : undefined;
+    return COMMAND_LINE.test(line) && subtask && typed && !marked ? line : undefined;
 }
 
 /**
