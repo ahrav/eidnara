@@ -149,7 +149,7 @@ pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
 pub use route::{
-    BUSY_WINDOW, CallFailed, Daemon, Matching, NextPage, Route, Rows, Unreachable, Wire,
+    BUSY_WINDOW, CallFailed, Cause, Daemon, Matching, NextPage, Route, Rows, Unreachable, Wire,
 };
 pub use seed::{SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed};
 pub use serve::{Arrival, Ingress, Served, serve, serve_arrivals};
@@ -439,6 +439,17 @@ impl<D: Daemon> Gateway<D> {
     /// I/O and time drivers.
     #[must_use = "the answer carries the binding's only handle"]
     pub async fn bind(&mut self, request: &BindRequest) -> BindAnswer {
+        self.bind_with_cause(request, &mut None).await
+    }
+
+    /// [`Gateway::bind`] for a caller that logs: `cause` holds behind it why the Bind answered `daemon_unreachable`,
+    /// and `None` under any other answer.
+    pub(crate) async fn bind_with_cause(
+        &mut self,
+        request: &BindRequest,
+        cause: &mut Option<Cause>,
+    ) -> BindAnswer {
+        *cause = None;
         let refused = |refusal, versions| BindAnswer {
             request_id: Some(request.request_id.clone()),
             body: BindBody::Refused { refusal, versions },
@@ -463,7 +474,10 @@ impl<D: Daemon> Gateway<D> {
         };
         let (route, project_root) = match route::open(&self.daemon, &self.config, &identity).await {
             Ok(opened) => opened,
-            Err(refusal) => return refused(refusal, None),
+            Err((refusal, why)) => {
+                *cause = why;
+                return refused(refusal, None);
+            }
         };
         let served = if request.sources.iter().any(|source| source == MEMORY_SOURCE) {
             SERVED_OPERATIONS
