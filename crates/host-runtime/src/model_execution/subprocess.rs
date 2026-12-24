@@ -2702,7 +2702,7 @@ pub mod group_registry {
             let checksum = sha256_hex(body.as_bytes());
             body.push_str(&checksum);
             body.push('\n');
-            // A record is visible only once it is complete: a host crash between create and write must not leave a truncated record that the sweep discards without signaling its group.
+            // A record is visible only once it is complete: a host crash between create and write must not leave a truncated record that the sweep discards without signaling its group. The sync before the rename keeps a power cut from leaving the published name with no bytes.
             let temp = dir.join(format!(".{name}.tmp"));
             let written = fs::OpenOptions::new()
                 .write(true)
@@ -2713,7 +2713,8 @@ pub mod group_registry {
                     use std::io::Write;
                     // The `open(2)` mode is umask-filtered; `fchmod` through the descriptor forces `0600` so a successor daemon can read the record after a crash.
                     file.set_permissions(fs::Permissions::from_mode(0o600))?;
-                    file.write_all(body.as_bytes())
+                    file.write_all(body.as_bytes())?;
+                    file.sync_all()
                 })
                 .and_then(|()| fs::rename(&temp, &path));
             if written.is_err() {
@@ -2740,7 +2741,7 @@ pub mod group_registry {
     /// `sweep` kills groups recorded by dead host incarnations and removes their entries.
     /// `sweep` leaves entries owned by live hosts untouched, so concurrent hosts do not sweep each other's runs.
     ///
-    /// `sweep` propagates unreadable-registry, unreadable-record, uninterpretable-record, and indeterminate `/proc` lookup errors without removing the record.
+    /// `sweep` propagates unreadable-registry, unreadable-record, uninterpretable-record, and indeterminate `/proc` lookup errors without removing the record. A record of no bytes is removed.
     /// Treating an unknown `/proc` result as "no orphan" can refire a run while its descendant executes.
     pub fn sweep_orphaned_groups(root: &StateRoot) -> io::Result<usize> {
         let dir = root.registry_dir()?;
@@ -2838,9 +2839,11 @@ pub mod group_registry {
             return Ok(0);
         };
         // A record from a different boot is removed without signaling because its PIDs may be reused. The boot line is trusted only when the record's checksum verifies, so a corrupted boot line cannot masquerade as a stale record.
-        if Entry::verified_body(&text)
-            .and_then(|body| body.lines().nth(1))
-            .is_some_and(|boot| boot != current_boot)
+        // A record of no bytes names no boot, group or owner, and it is retired without signaling. A host publishes a record only once it is whole, so the expected source is an earlier build whose unsynced record a power cut emptied.
+        if text.is_empty()
+            || Entry::verified_body(&text)
+                .and_then(|body| body.lines().nth(1))
+                .is_some_and(|boot| boot != current_boot)
         {
             remove_swept_record(path)?;
             return Ok(0);
@@ -3027,7 +3030,7 @@ pub mod group_registry {
             {
                 continue;
             }
-            // A published record this host cannot interpret may be its own, so the read answers unknown, as the startup sweep does for the same record.
+            // A published record this host cannot interpret may be its own, so the read answers unknown. The startup sweep refuses it too, unless it holds no bytes.
             let Some(record) = Entry::parse(&text) else {
                 return Err(io::Error::other(
                     "a published registry record cannot be interpreted",

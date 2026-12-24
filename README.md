@@ -93,7 +93,6 @@ sessions, and a long session keeps working inside its context window.
 |---|---|---|
 | Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0 | `@eidnara/pi` | supported |
 | OpenCode 1.19.6 | `@eidnara/opencode` | supported |
-| Oh My Pi | `@eidnara/pi` | not supported in this release |
 
 The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. Node.js 24.15 or newer is
 required.
@@ -262,13 +261,11 @@ conflict dialog made these changes:
   `compaction.auto` set to `true` while Eidnara was on with its compaction off; and, while Eidnara was on, a
   `@tarquinen/opencode-dcp` plugin entry removed and `context-window-monitor`, `preemptive-compaction`, and
   `anthropic-context-window-limit-recovery` added to oh-my-opencode's `disabled_hooks`.
-- Oh My Pi: this release changes nothing there. `eidnara doctor --harness omp` names the commands that turn OMP's own
-  compaction and memory on again, where a setup of an earlier release turned them off.
 
-Then check the host's effective configuration with `opencode debug config` or `omp config get <key> --json`, run in
-the directory and environment the harness starts with, since environment overrides such as `OPENCODE_DISABLE_PRUNE`
-apply. Other layers a host supports, such as managed, organization, remote, or launch-flag configs, can set the same
-keys. The oh-my-opencode hooks live in oh-my-opencode's own config files, which those checks do not read.
+Then check OpenCode's effective configuration with `opencode debug config`, run in the directory and environment it
+starts with, since environment overrides such as `OPENCODE_DISABLE_PRUNE` apply. Other layers it supports, such as
+managed, organization, remote, or launch-flag configs, can set the same keys. The oh-my-opencode hooks live in
+oh-my-opencode's own config files, which that command does not read.
 
 `enabled: false` leaves a running daemon up. `eidnara daemon stop` stops the managed daemon of the data root it
 resolves from its environment, so run it with the harness's `HOME` and `XDG_DATA_HOME`; a daemon reached through
@@ -280,8 +277,8 @@ The user configuration is `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc`; its schema i
 [`assets/eidnara.schema.json`](assets/eidnara.schema.json). The defaults are the measured configuration. A setting that
 the file does not name follows the default of each release, unless the project's own configuration sets it; a project
 may set some keys alone, and a few of them in one direction. A file that `eidnara doctor --force` of an earlier release
-wrote for Pi or OMP sets most keys to that release's defaults: delete the keys you did not choose. The keys a user is
-most likely to change:
+wrote sets most keys to that release's defaults: delete the keys you did not choose. The keys a user is most likely to
+change:
 
 | Key | Default | Effect |
 |---|---|---|
@@ -366,6 +363,17 @@ Measured on public coding-agent histories, replayed through the real Pi agent lo
 - The same probes on the ten projects of more than 1,000 turns: 73% with Eidnara.
 - A pasted log with a sentence that names an identifier is the main loss: the turn is stored for 11% of such
   probes.
+
+`memory.pasted_text.enabled` is off by default. With it set to true in your user file, a summarizer
+configured (`eidnara setup` asks for one), and `memory.enabled`, `memory.auto_promote` and
+`memory.auto_capture` on, as they are by default, Eidnara can save a fenced block of your message
+with the paragraph before it, up to 1,024 bytes in all, for `eidnara_search`. A block with no paragraph
+before it is not saved. Nor is a pasted block saved from a message that the plugins split because it
+exceeds 16 KiB. It takes out the secrets that it recognizes;
+one that it does not know stays. A saved block is not put into a request by itself. It has no end date, it
+stays when its session is deleted, and no command erases a single one; setting the key to false stops
+new ones. The 11% is for fenced pastes, which is all that these sets hold. In a small sample of real
+messages most pastes had no fence.
 
 `docs/ROADMAP.md` ranks the remaining losses.
 

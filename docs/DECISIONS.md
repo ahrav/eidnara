@@ -327,7 +327,7 @@ repository, on the evaluation host.
 - Choice: when an Eidnara config file holds an unknown key, the OpenCode server writes the refusal to the Eidnara
   log at error level and returns no hooks, and the OpenCode TUI entry shows it in a host dialog from its own read
   of the file. Pi shows it with `ctx.ui.notify` from the refused factory run's own `session_start` handler, or as
-  one stderr line for the process's first factory run in print, JSON, or OMP headless mode. Neither host gets a
+  one stderr line for the process's first factory run in print or JSON mode. Neither host gets a
   session message for it.
 - Reason: `sendIgnoredMessage` in `packages/opencode-plugin/src/hooks/context/send-session-notification.ts` calls
   `session.prompt` or `session.promptAsync` with `noReply` when no TUI toast sink is connected. On OpenCode 1.19.6

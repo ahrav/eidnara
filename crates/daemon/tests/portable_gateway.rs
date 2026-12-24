@@ -14,6 +14,8 @@ mod support;
 mod conformance;
 #[path = "portable_gateway/find.rs"]
 mod find;
+#[path = "portable_gateway/held.rs"]
+mod held;
 #[path = "portable_gateway/label.rs"]
 mod label;
 #[path = "portable_gateway/matching.rs"]
@@ -1018,9 +1020,9 @@ async fn at_the_daemons_bound_a_bind_right_behind_a_close_is_bound() {
 /// A connect that runs past the internal client's time limit for a connect is no busy connect: the Bind answers
 /// `daemon_unreachable`, which a gateway that reads every connect that failed behind its dial as a daemon with no
 /// connection to give answers `daemon_busy`. The daemon here is stopped behind its publication, so the connect
-/// passes its limit while it waits for the daemon's proof, which the client reports as a failed authentication or
-/// as a passed limit. A limit passed at the client's own setup behind the daemon's grant is reported as a passed
-/// limit, a code the route's unit test of the connect's codes holds to `daemon_unreachable`.
+/// passes its limit while it waits for the daemon's proof. The route's unit test of the connect's codes holds the
+/// client's code for a passed limit, `handshake_timeout`, to an unreachable daemon; this test holds the Bind's refusal
+/// and that the Bind took at least the limit.
 #[tokio::test]
 async fn a_connect_that_runs_past_its_time_limit_is_unreachable_and_not_busy() {
     use rustix::process::{Pid, Signal, kill_process};
