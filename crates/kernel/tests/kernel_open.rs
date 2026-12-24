@@ -717,3 +717,28 @@ fn an_open_behind_an_empty_lease_file_never_lets_its_lock_go() {
     );
     assert!(status.success(), "the child: {status:?}");
 }
+
+/// A fence at the last epoch a row can hold has no successor. An open that raises its lease first writes an epoch
+/// into the lease file that no row can hold, and refuses the store behind a repaired row too.
+#[test]
+fn an_exhausted_fence_is_refused_ahead_of_the_lease_and_its_repair_reopens() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(KernelStore::open(dir.path()).unwrap());
+    let fence = |epoch: i64| {
+        let conn = rusqlite::Connection::open(dir.path().join("kernel.sqlite")).unwrap();
+        conn.execute(
+            "UPDATE writer_fence SET writer_epoch=?1 WHERE id=0",
+            [epoch],
+        )
+        .unwrap();
+    };
+    fence(i64::MAX);
+    assert!(KernelStore::open(dir.path()).is_err());
+    fence(41);
+    let repaired = KernelStore::open(dir.path()).expect("the open behind the repaired fence");
+    assert_eq!(repaired.lease_epoch(), 42);
+    drop(repaired);
+    fence(i64::MAX - 1);
+    let last = KernelStore::open(dir.path()).expect("the last epoch a row can hold");
+    assert_eq!(last.lease_epoch(), i64::MAX as u64);
+}

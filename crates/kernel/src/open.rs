@@ -392,6 +392,11 @@ impl KernelStore {
         // and the restore marker were read; the stamp then only ever raises the
         // fence, and a database another writer has fenced higher since is refused.
         let durable = durable_fence_epoch(&writer)?;
+        // The raise would write an epoch into the lease file that no fence row can hold,
+        // and the store would stay refused behind a repaired row.
+        if durable >= i64::MAX as u64 {
+            return Err(KernelError::IdentityMismatch);
+        }
         if lease.epoch() <= durable {
             lease.raise_above(durable).map_err(map_lease_error)?;
         }
