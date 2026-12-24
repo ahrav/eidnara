@@ -1,5 +1,13 @@
 import { createHash } from "node:crypto";
-import { closeSync, constants as fsConstants, fstatSync, openSync, readSync } from "node:fs";
+import {
+    closeSync,
+    constants as fsConstants,
+    fstatSync,
+    lstatSync,
+    openSync,
+    readSync,
+    type Stats,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import {
@@ -72,7 +80,7 @@ export type ResolveManagedPayloadDirOptions = Omit<
     "dataRoot" | "allowStaging"
 >;
 
-/** A package whose manifest and files verified; the digests the daemon and the retained bootstrap are keyed by. */
+/** A package whose manifest verified and whose files have the listed type, size, and mode; the digests the daemon and the retained bootstrap are keyed by. */
 interface VerifiedPayload {
     payloadDir: string;
     launcherPath: string;
@@ -97,7 +105,16 @@ function compareManifestPaths(a: string, b: string): number {
     return Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
 }
 
-function verifyManifestFile(packageDir: string, raw: unknown, previous: string | null): string {
+/**
+ * Checks one manifest entry and its file's type, size, and mode, and reads none of the file's bytes.
+ *
+ * The bytes are hashed where they are used: the launcher when it is staged and when a process takes
+ * the staged one to run it (`bootstrap.ts`), the addon when `@eidnara/shm-native` loads it, and every
+ * file when `eidnara-host` copies it into a generation (`GenerationStore::stage`). A process that
+ * joins a running daemon uses the addon alone, and the model has 600 MB, which this thread would
+ * hash while the harness stands still.
+ */
+function checkManifestFile(packageDir: string, raw: unknown, previous: string | null): string {
     const entry = exactRecord(raw, FILE_KEYS, "payload manifest file");
     const path = entry.path;
     if (
@@ -116,49 +133,16 @@ function verifyManifestFile(packageDir: string, raw: unknown, previous: string |
     ) {
         fail("payload manifest file entry is invalid");
     }
-    let fd: number;
+    let stat: Stats;
     try {
-        fd = openSync(
-            join(packageDir, path),
-            fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK,
-        );
+        stat = lstatSync(join(packageDir, path));
     } catch {
-        fail("payload file is not openable without following links");
+        fail("payload file is absent or not reachable");
     }
-    try {
-        const before = fstatSync(fd);
-        // The installer's umask clears archive permission bits (644 lands as 600 under umask 077). The on-disk file may omit declared bits but cannot add any.
-        const declaredMode = Number.parseInt(entry.mode, 8);
-        if (
-            !before.isFile() ||
-            before.size !== entry.size ||
-            (before.mode & 0o777 & ~declaredMode) !== 0
-        ) {
-            fail("payload file metadata does not match its manifest");
-        }
-        const hash = createHash("sha256");
-        const buffer = Buffer.allocUnsafe(128 * 1024);
-        let position = 0;
-        for (;;) {
-            const count = readSync(fd, buffer, 0, buffer.length, position);
-            if (count === 0) break;
-            position += count;
-            if (position > before.size) fail("payload file grew during verification");
-            hash.update(buffer.subarray(0, count));
-        }
-        const after = fstatSync(fd);
-        if (
-            before.dev !== after.dev ||
-            before.ino !== after.ino ||
-            before.size !== after.size ||
-            before.mtimeMs !== after.mtimeMs ||
-            position !== before.size ||
-            hash.digest("hex") !== entry.sha256
-        ) {
-            fail("payload file bytes do not match its manifest");
-        }
-    } finally {
-        closeSync(fd);
+    // The installer's umask clears archive permission bits (644 lands as 600 under umask 077). The on-disk file may omit declared bits but cannot add any.
+    const declaredMode = Number.parseInt(entry.mode, 8);
+    if (!stat.isFile() || stat.size !== entry.size || (stat.mode & 0o777 & ~declaredMode) !== 0) {
+        fail("payload file metadata does not match its manifest");
     }
     return path;
 }
@@ -355,7 +339,7 @@ function verifyPackage(packageDir: string, target: PayloadTarget): VerifiedPaylo
     if (!Array.isArray(manifest.files)) fail("payload manifest files must be an array");
     let previous: string | null = null;
     for (const raw of manifest.files) {
-        previous = verifyManifestFile(packageDir, raw, previous);
+        previous = checkManifestFile(packageDir, raw, previous);
     }
     const launcher = manifest.files.find(
         (raw) =>
@@ -406,7 +390,7 @@ function resolveVerifiedPayload(options: ResolveManagedPayloadDirOptions): Verif
 /**
  * Resolves the launch target for the installed payload: the retained bootstrap
  * staged from its launcher when one exists, or a fresh staging when the caller
- * allows it. The package is read to learn the digests either way; only staging
+ * allows it. The manifest is read to learn the digests either way; only staging
  * writes.
  */
 export function prepareManagedLaunchTarget(

@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, statSync } from "node:fs";
 import os from "node:os";
-import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-paths";
 
 // ============================================================================
@@ -193,121 +193,6 @@ export function getSharedUserConfigPath(): string | undefined {
  */
 export function getPiUserExtensionsPath(): string {
     return join(getPiAgentDir(), "settings.json");
-}
-
-// ============================================================================
-// OMP paths
-// ============================================================================
-
-export interface OmpPaths {
-    configRoot: string;
-    agentDir: string;
-    dataRoot: string;
-    dataAgentRoot: string;
-    pluginsDir: string;
-    sessionsRoot: string;
-}
-
-/** `resolveOmpPaths` resolves OMP profile, custom-directory, and XDG paths without importing OMP. */
-export function resolveOmpPaths(): OmpPaths {
-    const rawProfile = process.env.OMP_PROFILE ?? process.env.PI_PROFILE;
-    const normalizedProfile = rawProfile?.trim();
-    const profile =
-        normalizedProfile &&
-        normalizedProfile !== "default" &&
-        /^[a-z0-9][a-z0-9._-]{0,63}$/.test(normalizedProfile)
-            ? normalizedProfile
-            : undefined;
-    const configDirName = process.env.PI_CONFIG_DIR?.trim() || ".omp";
-    const baseConfigRoot = join(envFirstHomeDir(), configDirName);
-    const configRoot = profile ? join(baseConfigRoot, "profiles", profile) : baseConfigRoot;
-    const defaultAgentDir = join(configRoot, "agent");
-    // Named profiles ignore `PI_CODING_AGENT_DIR` so an override cannot escape the profile root.
-    const override = profile ? undefined : process.env.PI_CODING_AGENT_DIR?.trim();
-    const agentDir = override ? resolve(override) : defaultAgentDir;
-    const canUseXdg =
-        (process.platform === "linux" || process.platform === "darwin") &&
-        agentDir === defaultAgentDir;
-    let dataRoot = configRoot;
-    if (canUseXdg) {
-        const xdgDataHome = process.env.XDG_DATA_HOME?.trim();
-        // XDG requires an absolute value; a relative one would resolve against this process's cwd.
-        if (xdgDataHome && isAbsolute(xdgDataHome)) {
-            const appRoot = join(xdgDataHome, "omp");
-            const candidate = profile ? join(appRoot, "profiles", profile) : appRoot;
-            if (existsSync(candidate)) dataRoot = candidate;
-        }
-    }
-    // OMP flattens the `agent/` prefix when XDG data is active.
-    const dataAgentRoot = dataRoot === configRoot ? agentDir : dataRoot;
-    return {
-        configRoot,
-        agentDir,
-        dataRoot,
-        dataAgentRoot,
-        pluginsDir: join(dataRoot, "plugins"),
-        sessionsRoot: join(dataAgentRoot, "sessions"),
-    };
-}
-
-/* */
-export function getOmpAgentDir(): string {
-    return resolveOmpPaths().agentDir;
-}
-
-/** OMP stores session JSONL files under this root, including in its XDG data layout. */
-export function getOmpSessionsRoot(): string {
-    return resolveOmpPaths().sessionsRoot;
-}
-
-/** OMP stores global settings in this YAML file. */
-export function getOmpConfigPath(): string {
-    return join(resolveOmpPaths().agentDir, "config.yml");
-}
-
-/** Nix, Guix, and source installations use this OMP package-root override. */
-export function getOmpPackageDir(): string | undefined {
-    const value = process.env.PI_PACKAGE_DIR?.trim();
-    if (!value) return undefined;
-    if (value === "~") return envFirstHomeDir();
-    if (value.startsWith("~/") || value.startsWith("~\\")) {
-        return resolve(envFirstHomeDir(), value.slice(2));
-    }
-    return resolve(value);
-}
-
-/**
- * OMP's non-global settings layers can override `omp config set`.
- *
- * `PI_CONFIG_FILES` paths resolve relative to the command cwd.
- * `<cwd>/.omp/config.yml` overrides the global agent config. Callers must not mutate global settings for values from `PI_CONFIG_FILES` or `<cwd>/.omp/config.yml`.
- */
-export function getOmpNonGlobalConfigSources(cwd = process.cwd()): string[] {
-    const sources =
-        process.env.PI_CONFIG_FILES?.split(delimiter)
-            .map((entry) => entry.trim())
-            .filter(Boolean)
-            .map((entry) => {
-                if (entry === "~") return envFirstHomeDir();
-                const expanded =
-                    entry.startsWith("~/") || entry.startsWith("~\\")
-                        ? join(envFirstHomeDir(), entry.slice(2))
-                        : entry;
-                return resolve(cwd, expanded);
-            }) ?? [];
-    const projectConfig = resolve(cwd, ".omp", "config.yml");
-    if (existsSync(projectConfig)) sources.push(projectConfig);
-    return [...new Set(sources)];
-}
-
-/** OMP uses this root for npm and linked plugins, including profile and XDG data layouts. */
-export function getOmpPluginsDir(): string {
-    return resolveOmpPaths().pluginsDir;
-}
-
-/** OMP's plugin runtime uses this lock file. */
-export function getOmpPluginsLockPath(): string {
-    return join(resolveOmpPaths().pluginsDir, "omp-plugins.lock.json");
 }
 
 // ============================================================================

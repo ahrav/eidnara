@@ -85,8 +85,8 @@ pub struct NotServed {
     pub capability: Needed,
 }
 
-/// Reads and checks every case file of `dir`, then runs them all; a refused file stops the suite before any
-/// call.
+/// Reads and checks every case file of `dir` as [`load_cases`] does, then runs them all; a refused file or directory
+/// stops the suite before any call.
 pub fn run_dir(
     provider: &mut dyn Provider,
     dir: &Path,

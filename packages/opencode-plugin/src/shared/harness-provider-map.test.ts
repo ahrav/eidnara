@@ -1,9 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
     modelRefLookupOrder,
-    ompModelRefToCanonical,
     piModelRefToCanonical,
-    resolveModelRefForOmp,
     resolveModelRefForPi,
 } from "./harness-provider-map";
 
@@ -58,35 +56,17 @@ describe("harness-provider-map", () => {
                 expect(modelRefLookupOrder("custom-provider/model")).toEqual([
                     "custom-provider/model",
                 ]);
-                // OMP keeps its `google-antigravity` form; Pi's form of a Google ref is the canonical one.
+                // An extension of Pi registers the second one, and a config can name it.
                 expect(modelRefLookupOrder("google/gemini-2.5-flash")).toEqual([
                     "google/gemini-2.5-flash",
                     "google-antigravity/gemini-2.5-flash",
                 ]);
+                // A name without a provider has no other spelling, also where it begins like one.
+                for (const bare of ["openai1", "googleX", "/openai"]) {
+                    expect(modelRefLookupOrder(bare)).toEqual([bare]);
+                }
             });
         });
-    });
-});
-
-describe("OMP provider boundary", () => {
-    const representativeRefs = [
-        ["openai/gpt-5.5", "openai-codex/gpt-5.5"],
-        ["google/antigravity/gemini-3.5-flash", "google-antigravity/antigravity/gemini-3.5-flash"],
-        ["anthropic/claude-opus-4-8", "anthropic/claude-opus-4-8"],
-        ["@scope/provider/nested/model", "@scope/provider/nested/model"],
-    ] as const;
-
-    it.each(
-        representativeRefs,
-    )("round-trips canonical %s through OMP selector %s", (canonical, omp) => {
-        expect(resolveModelRefForOmp(canonical)).toBe(omp);
-        expect(ompModelRefToCanonical(omp)).toBe(canonical);
-    });
-
-    it("normalizes an already-native OMP selector idempotently", () => {
-        const selector = "openai-codex/team/nested/gpt-5.5";
-        expect(resolveModelRefForOmp(selector)).toBe(selector);
-        expect(resolveModelRefForOmp(ompModelRefToCanonical(selector))).toBe(selector);
     });
 
     it("passes through provider ids that collide with Object.prototype members", () => {
@@ -96,8 +76,6 @@ describe("OMP provider boundary", () => {
             "__proto__/model",
             "hasOwnProperty/model",
         ]) {
-            expect(resolveModelRefForOmp(ref)).toBe(ref);
-            expect(ompModelRefToCanonical(ref)).toBe(ref);
             expect(resolveModelRefForPi(ref)).toBe(ref);
             expect(piModelRefToCanonical(ref)).toBe(ref);
         }
