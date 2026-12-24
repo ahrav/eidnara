@@ -154,7 +154,8 @@ operations `find` and `read`.
   reach one workspace's memory. Two Binds with different ids that no statement maps share nothing, whatever else
   they hold in common, under the condition that the paragraph below on a workspace that no statement maps gives;
   Binds whose statements map one existing project reach that project's memory, whatever their workspace ids. A
-  binding made while memory is turned off reaches no memory, as this section gives below.
+  binding made while memory is turned off, or while the daemon cannot read an existing configuration file whole and
+  holds no whole version of it, reaches no memory, as this section gives below.
 - `principal` names who the binding acts for; it is returned in the binding's scope.
 - `host_session` names the host's own session. The gateway derives its session with the daemon from the
   workspace, the principal and the host session, so two Binds that differ in any of the three get different
@@ -831,7 +832,8 @@ far a store lags. `unavailable` carries no cause.
 Version 1 keeps workspaces apart, under the condition that Bind's paragraph on a workspace that no statement maps
 gives, and no more. The principal is required at Bind and returned in the binding's
 scope, and the gateway's session with the daemon differs for each principal, but every principal bound to one
-workspace reads that workspace's whole memory, apart from a binding made while memory is turned off, as the
+workspace reads that workspace's whole memory, apart from a binding made while memory is turned off, or while the
+daemon cannot read an existing configuration file whole and holds no whole version of it, as the
 section on Bind gives: one principal finds and reads what another's session wrote. A host
 that must keep two principals' memory apart binds them to different workspaces that no statement maps to one
 project. A later version that keeps principals apart does so under a new version number, with a scope word of its
@@ -987,10 +989,11 @@ Release 1 pins one build of this product. That build's gateway serves:
   or nothing at `/proc/eidnara-workspace`, as the section on Bind states; mapping no directory does not ensure that.
   A binding to a project or to an unmapped workspace for which the configuration sets `memory.enabled` to `false`
   reaches none of its memory, as the section on Bind states, with when the configuration is read and what a host
-  does to follow a change of it. A seeding run stands outside that switch: it is no operation of this contract, it
-  writes only under a data root whose managed directory holds the seeding marker, and there it writes also into a
-  project or a workspace whose memory is turned off, where only a binding made while memory is on finds or reads
-  what it wrote.
+  does to follow a change of it. A binding made while the daemon cannot read an existing configuration file whole
+  and holds no whole version of it reaches none of its memory either, as the section on Bind states. A seeding run
+  stands outside that switch: it is no operation of this contract, it writes only under a data root whose managed
+  directory holds the seeding marker, and there it writes also into a project or a workspace whose memory is turned
+  off, where only a binding made while memory is on finds or reads what it wrote.
 - A pinned build runs under a data root of its own, never one whose integrations run the installed product.
   Memory under the installed product's data root is reached through the installed product's own gateway.
   A gateway binds only through the publication of its own data root: that publication must name the setup socket
