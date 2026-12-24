@@ -593,6 +593,8 @@ interface OpeningRoute {
     state: {
         /** `closeSession` sets `closed` during an in-flight open; the open then skips caching its route. */
         closed: boolean;
+        /** The caller that opened ran out of its own time, which says nothing of the route. */
+        openerLeft: boolean;
     };
     promise: Promise<EnsuredRoute>;
 }
@@ -652,6 +654,8 @@ export class HostModuleTransport {
      * A passive connection remains reusable because no daemon identity exists to re-check.
      */
     private connectionCertification: ConnectionCertification | null = null;
+    /** The daemon that this transport has met over `client`; absent until the client names one. */
+    private metDaemonId: Uint8Array | undefined;
     constructor(
         connectionFileOrOptions?: string | HostModuleTransportOptions,
         moduleId = DEFAULT_MODULE_ID,
@@ -882,6 +886,12 @@ export class HostModuleTransport {
             if (remaining > 0) this.wrapupSessions.set(args.sessionId, remaining);
             else this.wrapupSessions.delete(args.sessionId);
         };
+        // A body that belongs to the connection is sent on that one alone. A call that names no generation means the one that
+        // stands as it begins. The field is read, since the getter lets go of a lost client and names the connection behind it.
+        // That holds for one call: a turnover between two pages is seen only where the caller names the first page's.
+        const expectedGeneration =
+            args.expectedGeneration ??
+            (args.generationSensitive ? this.connectionGeneration : undefined);
         // The epoch is read before lane admission so a close that lands while this call is queued is observed.
         const closeEpoch = this.sessionLanes.get(args.sessionId)?.closeEpoch ?? 0;
         const sessionClosedSinceStart = (): boolean =>
@@ -937,12 +947,12 @@ export class HostModuleTransport {
                         );
                     }
                     if (
-                        args.expectedGeneration !== undefined &&
-                        ensuredRoute.generation !== args.expectedGeneration
+                        expectedGeneration !== undefined &&
+                        ensuredRoute.generation !== expectedGeneration
                     ) {
                         return {
                             transport_status: "connection_generation_changed",
-                            previous_generation: args.expectedGeneration,
+                            previous_generation: expectedGeneration,
                             current_generation: ensuredRoute.generation,
                         } satisfies ModuleTransportGenerationChangedResult;
                     }
@@ -1147,8 +1157,8 @@ export class HostModuleTransport {
                         () => detached("while its route opened"),
                     );
                 } catch (error) {
-                    const openerLeft = error instanceof WaiterDetachedError && !signal?.aborted;
-                    if (!openerLeft || deadline.isExpired()) throw error;
+                    const { openerLeft } = opening.state;
+                    if (!openerLeft || signal?.aborted || deadline.isExpired()) throw error;
                 }
                 // The caller that opened ran out of its own time, and this one has some left.
                 if (this.routeOpenings.get(routeKey) === opening)
@@ -1168,7 +1178,7 @@ export class HostModuleTransport {
         }
         this.detachExpired(deadline, "before its route was opened");
 
-        const state = { closed: false };
+        const state = { closed: false, openerLeft: false };
         const routeOpening = { client, generation, credentialSourceVersion, state } as OpeningRoute;
         routeOpening.promise = (async (): Promise<EnsuredRoute> => {
             // A local close and a turnover can each come while the route opens. Neither is a failure of the connection.
@@ -1177,6 +1187,10 @@ export class HostModuleTransport {
                     throw new ConnectionTurnoverError("module route was closed while it opened");
                 }
                 this.assertGoesOn(generation);
+            };
+            const left = (stage: string): WaiterDetachedError => {
+                state.openerLeft = true;
+                return detached(stage);
             };
             const target: RouteTarget = { kind: "tool_provider", module_id: this.moduleId };
             const identity: BindIdentity = {
@@ -1204,7 +1218,7 @@ export class HostModuleTransport {
                         open,
                         deadline,
                         "opening the module route",
-                        () => detached("while its route opened"),
+                        () => left("while its route opened"),
                     );
                     break;
                 } catch (error) {
@@ -1224,10 +1238,9 @@ export class HostModuleTransport {
                     );
                     delayMs = Math.min(delayMs * 2, ROUTE_OPEN_RETRY_CAP_MS);
                     if (deadline.isExpired()) {
+                        const expired = left("while its route opened again");
                         // A route that the host took back says nothing of the connection either.
-                        if (isConnectionFailure(error))
-                            throw detached("while its route opened again");
-                        throw error;
+                        throw isConnectionFailure(error) ? expired : error;
                     }
                     // The fence and the connection can both move during the sleep; a local close or turnover must not start another bind.
                     assertWanted();
@@ -1240,6 +1253,7 @@ export class HostModuleTransport {
                 void client.closeRoute(route).catch(() => undefined);
                 throw error;
             }
+            this.metDaemonId ??= client.authenticated?.daemonId;
             this.routes.set(routeKey, { route, generation, credentialSourceVersion: bindVersion });
             return { ...connection, route, routeKey, projectRoot };
         })();
@@ -1261,11 +1275,26 @@ export class HostModuleTransport {
         return this.connectionFile;
     }
 
-    /** Advances each time this transport lets go of its connection. A mutation token's `known_as_of` is a position in the event sequence of the daemon that minted it, so an owner caching tokens across calls must discard them when this changes: the daemon behind the same connection file may have been replaced, and a cache that only advances cannot otherwise recover from a token ahead of the new daemon's sequence. Reading it lets go of a client that was closed meanwhile, so a generation read before a call names the connection which that call uses. */
+    /** Advances each time this transport lets go of its connection. A mutation token's `known_as_of` is a position in the event sequence of the daemon that minted it, so an owner caching tokens across calls must discard them when this changes: the daemon behind the same connection file may have been replaced, and a cache that only advances cannot otherwise recover from a token ahead of the new daemon's sequence. Reading it lets go of a client that was closed or left its daemon meanwhile (`letGoOfEnded`), so a generation read before a call names the connection which that call uses. */
     get generation(): number {
         // The transports of one file share a client, and each holds its own part in it. The client closes for all of them where its connection is lost, where a request ran out of time, where no start check has named its daemon, and at the end of the last runtime. It serves no request then, so this transport lets go of its part: its generation advances, its routes are dropped, and its next call takes a connection anew.
-        if (this.client?.isClosed) void this.letGo();
+        this.letGoOfEnded();
         return this.connectionGeneration;
+    }
+
+    /**
+     * Lets go of a client that was closed, or that has left the daemon which this transport met over it. An id names one
+     * run of a daemon. A start check's id fences each route and request, so a client that has one may connect again
+     * behind it; without one, nothing else compares the daemons. A client that this transport has met no daemon over is
+     * on its way to one, for this holder or for another, and stays.
+     */
+    private letGoOfEnded(): void {
+        const { client, metDaemonId } = this;
+        if (!client) return;
+        const fenced = this.connectionCertification?.expectedDaemonId !== undefined;
+        const left =
+            !fenced && metDaemonId && !sameDaemonId(client.authenticated?.daemonId, metDaemonId);
+        if (client.isClosed || left) void this.letGo();
     }
 
     /** The owner of this transport is done with it: the calls under way end with their sessions, and the transport lets go of the connection and its routes, so that no socket, channel poller, or ring mapping is kept for the process lifetime. The process closes the connection with its last holder. A later call on this instance dials or joins again. */
@@ -1399,11 +1428,11 @@ export class HostModuleTransport {
     /**
      * Ahead of each step that takes something: a start check, a dial or a lease, and a route. Each comes behind a wait, in
      * which the call's session can have closed, and this transport can have let go of the connection that the attempt
-     * began with.
+     * began with, or have to let go of it: `generation` asks for that.
      */
     private assertGoesOn(generation: number, assertSessionOpen: () => void = () => {}): void {
         assertSessionOpen();
-        if (generation !== this.connectionGeneration) {
+        if (generation !== this.generation) {
             throw new ConnectionTurnoverError(
                 "the transport let go of its connection while the call waited",
             );
@@ -1555,6 +1584,7 @@ export class HostModuleTransport {
                 this.client = candidate;
                 this.lease = lease;
                 this.connectionCertification = certification;
+                this.metDaemonId = candidate.authenticated?.daemonId;
                 this.routes.clear();
                 this.backoffMs = CONNECT_BACKOFF_INITIAL_MS;
                 this.nextProbeMs = 0;
@@ -1629,6 +1659,7 @@ export class HostModuleTransport {
         const routes = [...this.routes.values()];
         this.connectionGeneration += 1;
         this.connectionCertification = null;
+        this.metDaemonId = undefined;
         this.client = null;
         this.lease = null;
         this.routes.clear();

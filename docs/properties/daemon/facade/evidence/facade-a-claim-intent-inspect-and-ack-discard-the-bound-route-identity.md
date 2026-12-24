@@ -1,5 +1,10 @@
 # facade-a-claim-intent-inspect-and-ack-discard-the-bound-route-identity
 
+<!-- line anchors: pinned -->
+
+Line numbers are those of the source tree that this record was copied from, the host repository at
+`eb6da6109`. Names are those of this workspace.
+
 ## Discovery trigger
 
 The task handed me the claim intent ledger at `lib.rs:10082-10182` with Part 3's
@@ -12,7 +17,7 @@ guarantee that three of the four do not implement.
 
 ### The stated contract
 
-`crates/daemon/src/lib.rs:10087-10092`
+`crates/daemon/src/lib.rs:10062-10067`
 
     /// Resolve the daemon-bound route root for a claim facade request.
     ///
@@ -85,7 +90,7 @@ handlers.
   `{name, arguments}` bodies for `claim.intent.stage`, `claim.intent.inspect`,
   `claim.intent.ack`, and `claim.effects.apply`. So these are facade-envelope
   commands, routed at `lib.rs:10048-10051`.
-- `module-transport.ts:1025-1086` sends them.
+- `module-transport.ts:1026-1087` sends them.
 - `hook.ts:938-990` wires `commitModuleClaimIntent` with all four.
 
 Reachability class: default-production. No feature flag, no config gate. The

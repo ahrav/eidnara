@@ -585,8 +585,9 @@ export class KernelClient {
     }
 
     /**
-     * A read at `asOf` that the daemon reports as diverged drops the project's
-     * tokens and reads the tip once; a second divergence surfaces as-is.
+     * A read that diverges drops the project's tokens and reads the tip once; a second divergence surfaces as-is. A
+     * read with a cursor is not sent again: its cursor is a position in the snapshot that diverged, so whoever reads the
+     * pages stops there or begins at the first one.
      */
     async read(args: ReadArgs): Promise<ReadResult> {
         if (args.objectIds !== undefined && args.objectIds.length > MAX_READ_OBJECT_IDS) {
@@ -597,6 +598,7 @@ export class KernelClient {
         const first = await this.readAt(args, args.asOf ?? null, deadline);
         if (!isSnapshotDiverged(first.state)) return first;
         this.tokens.dropProject(this.projectRoot);
+        if (args.before !== undefined) return first;
         return await this.readAt(args, null, deadline);
     }
 
@@ -761,13 +763,18 @@ export class KernelClient {
     }
 
     /**
-     * A target still absent after a complete refresh read is not live in this project's scope (retired, hidden, or foreign), so the envelope is never sent: the daemon checks only the tokens it receives and would otherwise mutate the object unfenced.
+     * A target still absent after a complete refresh read on one connection is not live in this project's scope (retired, hidden, or foreign), so the envelope is never sent: the daemon checks only the tokens it receives and would otherwise mutate the object unfenced.
+     * A connection that changed behind the refresh drops its tokens too, so nothing is known of the target then: `snapshot_diverged`, and `commit` reads once more.
      */
     private async commitOnce(args: CommitArgs, deadline: Deadline): Promise<CommitResult> {
+        const connection = this.connectionIdentity();
         let { tokens, missing } = this.collectTokens(args);
         if (missing.length > 0) {
             const failure = await this.refreshTokens(missing, args, deadline);
             if (failure) return { state: failure };
+            if (this.connectionIdentity() !== connection) {
+                return { state: nonAvailable(unavailable("snapshot_diverged")) };
+            }
             ({ tokens, missing } = this.collectTokens(args));
             if (missing.length > 0) return { state: nonAvailable(conflict("retracted")) };
         }
