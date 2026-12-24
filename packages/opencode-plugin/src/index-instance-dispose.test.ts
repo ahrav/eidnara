@@ -7,12 +7,16 @@ import * as nativeCapture from "./hooks/context/memory-capture-native";
 import { HostModuleTransport } from "./hooks/context/module-transport";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
-import { disposeInstance, freshPluginServer } from "./testing/plugin-server";
+import {
+    disposeInstance,
+    freshPluginServer,
+    HOST_CONFIG_ENV,
+    isolateEnv,
+} from "./testing/plugin-server";
 
 function fakeClient() {
     return {
         config: {
-            get: async () => ({ data: { compaction: { auto: false, prune: false } } }),
             providers: async () => ({ data: { providers: [] } }),
         },
         session: {
@@ -29,19 +33,16 @@ describe("daemon transport teardown on instance disposal", () => {
     let otherDirectory: string;
     let configHome: string;
     let dataHome: string;
-    const savedEnv: Record<string, string | undefined> = {};
+    let restoreEnv: () => void;
 
     beforeEach(() => {
         directory = mkdtempSync(join(tmpdir(), "eidnara-dispose-project-"));
         otherDirectory = mkdtempSync(join(tmpdir(), "eidnara-dispose-other-project-"));
         configHome = mkdtempSync(join(tmpdir(), "eidnara-dispose-config-"));
         dataHome = mkdtempSync(join(tmpdir(), "eidnara-dispose-data-"));
-        for (const key of ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "EIDNARA_MODEL_EXECUTION_CHILD"]) {
-            savedEnv[key] = process.env[key];
-        }
+        restoreEnv = isolateEnv(HOST_CONFIG_ENV);
         process.env.XDG_CONFIG_HOME = configHome;
         process.env.XDG_DATA_HOME = dataHome;
-        delete process.env.EIDNARA_MODEL_EXECUTION_CHILD;
         rpcStartSpy = spyOn(rpcServer.EidnaraRpcServer.prototype, "start").mockImplementation(
             async () => {},
         );
@@ -52,10 +53,7 @@ describe("daemon transport teardown on instance disposal", () => {
     afterEach(() => {
         disconnectSpy.mockRestore();
         rpcStartSpy.mockRestore();
-        for (const [key, value] of Object.entries(savedEnv)) {
-            if (value === undefined) delete process.env[key];
-            else process.env[key] = value;
-        }
+        restoreEnv();
         for (const dir of [directory, otherDirectory, configHome, dataHome]) {
             rmSync(dir, { recursive: true, force: true });
         }

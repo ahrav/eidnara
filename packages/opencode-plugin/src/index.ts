@@ -44,12 +44,7 @@ import { createMessagesTransformHandler } from "./plugin/messages-transform";
 import { registerRpcHandlers } from "./plugin/rpc-handlers";
 import { createToolRegistry } from "./plugin/tool-registry";
 import { openCodeConfigRefusalNotice } from "./shared/config-refusal-notice";
-import {
-    type ConflictResult,
-    detectConflicts,
-    type ResolvedCompaction,
-    resolveCompactionForBoot,
-} from "./shared/conflict-detector";
+import { type ConflictResult, detectConflicts } from "./shared/conflict-detector";
 import { getEidnaraStorageDir } from "./shared/data-path";
 import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-status";
 import { closeProcessHostClients } from "./shared/host-client/owner";
@@ -194,27 +189,12 @@ const server: Plugin = async (ctx) => {
         }
     }
 
-    // Pass `resolvedCompaction` explicitly because `detectConflicts` does not re-derive it from config files.
-    // When Eidnara compaction is off, native `compaction.auto=true` is not a conflict.
-    // When Eidnara compaction is off, native `compaction.auto=true` leaves the plugin enabled.
-    //
-    // `ctx.client.config.get()` returns the configuration shown by `opencode debug config`.
-    // Native compaction state is read from `ctx.client.config.get()`, not re-derived from config files.
-    // File-based re-derivation defaults `compaction.auto` to `true` when no configuration file resolves.
-    // File-based detection can disable the plugin when `auto=false` is defined in an unresolved configuration layer.
-    // If the resolved-config fetch fails or times out, conflict detection uses the file-based check.
+    // Detection goes by the configuration files. OpenCode answers no request while a plugin starts, so a
+    // question for its resolved configuration would wait here in vain.
     let conflictResult: ConflictResult | null = null;
-    let resolvedCompaction: ResolvedCompaction | null = null;
     if (pluginConfig.enabled) {
-        resolvedCompaction = await resolveCompactionForBoot(ctx.client);
-        if (resolvedCompaction === null) {
-            log(
-                "[eidnara] resolved-config fetch failed; using file-based compaction detection (the running server's resolved config may differ — `opencode debug config` is authoritative)",
-            );
-        }
         conflictResult = detectConflicts(ctx.directory, {
             compactionEnabled: isCompactionEnabled(pluginConfig),
-            resolvedCompaction: resolvedCompaction ?? undefined,
         });
         const findings = [...conflictResult.reasons, ...conflictResult.unresolved].join("; ");
         if (conflictResult.disposition === "disable") {
@@ -268,7 +248,6 @@ const server: Plugin = async (ctx) => {
             client: ctx.client,
             liveSessionState,
             rustModeModuleClient: moduleClient,
-            nativeCompaction: resolvedCompaction ?? undefined,
             foldAuthority,
         });
         rpcServer.start().catch((err) => {

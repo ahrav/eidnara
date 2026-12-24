@@ -24,7 +24,6 @@ function fakeClient() {
     const accessed: string[] = [];
     const target = {
         config: {
-            get: async () => ({ data: { compaction: { auto: false, prune: false } } }),
             providers: async () => ({ data: { providers: [] } }),
         },
         session: {
@@ -174,17 +173,9 @@ describe("plugin factory with a config file that holds an unknown key", () => {
         expect(lines[0]).toEndWith(" Restart OpenCode after fixing the file.");
     });
 
-    test("the timer recorder sees the 2000 ms resolved-config timer of an admitted factory", async () => {
-        const server = await freshPluginServer();
-        const fake = fakeClient();
-        const [enabled, delays] = await withRecordedTimers(() =>
-            server({ directory, client: fake.client }),
-        );
-        try {
-            expect(delays).toContain(2000);
-        } finally {
-            await disposeInstance(enabled, directory);
-        }
+    test("the timer recorder sees a timer that is set while it runs", async () => {
+        const [, delays] = await withRecordedTimers(async () => void setTimeout(() => {}, 7));
+        expect(delays).toEqual([7]);
     });
 
     test("a daemon refusal after a refused instance still requests one warning toast", async () => {
