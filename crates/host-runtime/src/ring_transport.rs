@@ -190,6 +190,10 @@ pub struct RingTransport {
     /// them to the caller, the last point at which nothing has been exposed to a peer.
     #[cfg(any(test, feature = "test-support"))]
     fail_next_descriptor_transfer: Arc<std::sync::atomic::AtomicBool>,
+    /// Test hook: the next endpoint whose peer keeps its rings past the grace finds its charge
+    /// refused by the quarantine, as a failure of the accounting leaves it.
+    #[cfg(test)]
+    fail_next_quarantine: Arc<std::sync::atomic::AtomicBool>,
 }
 
 pub(crate) struct PreparedRing {
@@ -300,6 +304,23 @@ impl BackingRegistry {
                 charge,
             });
     }
+
+    /// Drops the record of `charge`'s connection, whose charge the accounting refused to move to
+    /// quarantine: it stays counted as active and no pass can return it. Its backings leave the
+    /// registry uncounted, since nothing proved them released. One that a lease of the host's still
+    /// maps leaves with them, so `return_snapshot` counts neither it nor that lease from here on.
+    fn forget(&self, charge: &Arc<BackingAdmission>) {
+        let mut quarantined = self.quarantined.lock().expect("quarantine registry lock");
+        let Some(index) = quarantined
+            .iter()
+            .position(|connection| Arc::ptr_eq(&connection.charge, charge))
+        else {
+            return;
+        };
+        let gone = quarantined.swap_remove(index).backings;
+        let mut entries = self.entries.lock().expect("backing registry lock");
+        entries.retain(|backing| !gone.iter().any(|held| held.ptr_eq(backing)));
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -333,6 +354,8 @@ impl RingTransport {
             publish_hook: Mutex::new(None),
             #[cfg(any(test, feature = "test-support"))]
             fail_next_descriptor_transfer: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            #[cfg(test)]
+            fail_next_quarantine: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }
     }
 
@@ -574,6 +597,8 @@ impl RingTransport {
         let backing_registry = Arc::clone(&self.backings);
         #[cfg(any(test, feature = "test-support"))]
         let fail_transfer = Arc::clone(&self.fail_next_descriptor_transfer);
+        #[cfg(test)]
+        let fail_quarantine = Arc::clone(&self.fail_next_quarantine);
         let panic_root = root.clone();
         let panic_retired = queue.retired.clone();
         // Held outside `run_endpoint` so a panic there can still deliver an
@@ -662,10 +687,16 @@ impl RingTransport {
                     backing_registry.quarantine(&rings, doorbells, Arc::clone(&backing_admission));
                 }
                 drop(rings);
+                #[cfg(test)]
+                if quarantined && fail_quarantine.swap(false, Ordering::AcqRel) {
+                    backing_admission.retain_uncertain();
+                }
                 if quarantined && backing_admission.quarantine().is_err() {
                     // Quarantine accounting failed: the charge stays counted rather than falling
-                    // through to a refund of storage nobody proved released.
+                    // through to a refund of storage nobody proved released, and nothing can
+                    // return it, so the registry keeps no record of the connection.
                     backing_admission.retain_uncertain();
+                    backing_registry.forget(&backing_admission);
                 }
                 // A released backing with no lease in flight has unmapped; one still leased is
                 // pruned by a later admission or snapshot. A peer that let go since the grace ended
@@ -5777,5 +5808,39 @@ mod tests {
             names.sort();
             assert_eq!(names, members, "the members of {object:?}");
         }
+    }
+
+    /// Rejects an endpoint that leaves its connection's record in the registry where the charge
+    /// could not be quarantined. No pass can return such a charge, so the record, the two doorbell
+    /// ends it holds and the entries of its backings would stay for the process's life. The host
+    /// holds a frame of the connection through the refusal, so a backing left in the registry would
+    /// count as released behind that frame's return. A second connection stands quarantined beside
+    /// it, so a drop of another's record leaves that one's charge with no return.
+    #[tokio::test]
+    async fn a_charge_that_cannot_be_quarantined_leaves_no_record() {
+        let transport = RingTransport::for_ring_profile(process_limits(2).expect("two fit"));
+        let (bystander, held) = retired_beside_its_peer(&transport).await;
+        drop(held);
+        wait_until(|| transport.accounting().unwrap().active == ResourceCharges::ZERO);
+        assert_eq!(status_counts(&transport), (0, 1, 0));
+        transport
+            .fail_next_quarantine
+            .store(true, Ordering::Release);
+        let (peer, held) = retired_beside_its_peer(&transport).await;
+        // A worker's charge refunds last, behind the settlement of the backing's.
+        wait_until(|| transport.accounting().unwrap().active.workers == 0);
+        assert_eq!(
+            status_counts(&transport),
+            (1, 1, 0),
+            "the refused charge stays counted as active, and nothing is proved released"
+        );
+        assert_eq!(transport.backings.quarantined.lock().unwrap().len(), 1);
+        assert_eq!(transport.backings.entries.lock().unwrap().len(), 2);
+        held.release().expect("release");
+        assert_eq!(status_counts(&transport), (1, 1, 0));
+        drop(peer);
+        assert_eq!(status_counts(&transport), (1, 1, 0));
+        drop(bystander);
+        assert_eq!(status_counts(&transport), (1, 0, 2));
     }
 }

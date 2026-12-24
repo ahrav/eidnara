@@ -11,10 +11,10 @@ acceptance section and ties it to the requirements and decisions the
 Resolved against the tree of #1573, 24 December 2026:
 
 - `crates/shm-transport/src/backend/retained.rs:388`
-- `crates/host-runtime/src/ring_transport.rs:348`
-- `crates/host-runtime/src/ring_transport.rs:462`
+- `crates/host-runtime/src/ring_transport.rs:371`
+- `crates/host-runtime/src/ring_transport.rs:485`
 
-Witness status: yes - `crates/host-runtime/src/ring_transport.rs:5599` takes one snapshot of live backings, outstanding leases, and released backing bytes while the endpoint runs and again after it ends, and shows `reclamation.completed`, advanced by a direct call, leaving released backing as it was; `RingTransport::return_snapshot` (`crates/host-runtime/src/ring_transport.rs:348`) counts live backings and outstanding leases in one pass over the registry and loads the released count behind it, and `diagnostics()` reports `reclamation.meaning`, `returns`, and `exhaustion.by_resource` as distinct objects under the existing wire names; `a_quarantined_backing_is_not_counted_as_released` and `a_quarantined_charge_returns_once_the_peer_has_dropped_its_rings` in crates/host-runtime/src/ring_transport.rs read the released count at zero while the charge is quarantined and at two behind its return.
+Witness status: yes - `crates/host-runtime/src/ring_transport.rs:5630` takes one snapshot of live backings, outstanding leases, and released backing bytes while the endpoint runs and again after it ends, and shows `reclamation.completed`, advanced by a direct call, leaving released backing as it was; `RingTransport::return_snapshot` (`crates/host-runtime/src/ring_transport.rs:371`) counts live backings and outstanding leases in one pass over the registry and loads the released count behind it, and `diagnostics()` reports `reclamation.meaning`, `returns`, and `exhaustion.by_resource` as distinct objects under the existing wire names; `a_quarantined_backing_is_not_counted_as_released` and `a_quarantined_charge_returns_once_the_peer_has_dropped_its_rings` in crates/host-runtime/src/ring_transport.rs read the released count at zero while the charge is quarantined and at two behind its return.
 
 ## Failure scenario
 
