@@ -794,7 +794,8 @@ fn a_refusal_of_the_arguments_names_only_the_binarys_own_options() {
         ));
     }
     // One failure behind the loop prints every row.
-    assert!(said == expected, "{}", said.join("\n"));
+    let (said, expected) = (said.join("\n"), expected.join("\n"));
+    assert!(said == expected, "{said}\nexpected:\n{expected}");
 }
 
 /// `--help` and `-h` of the binary and of `gateway` print the usage in lines on standard output and exit 0. A wrong

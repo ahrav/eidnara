@@ -767,7 +767,7 @@ const OPTIONS: [&str; 10] = [
 ];
 
 /// `reason`, with `arg` behind it only where `arg` is one of `OPTIONS`.
-fn refusal(reason: &str, arg: &str) -> String {
+fn refusal(reason: &'static str, arg: &str) -> String {
     if OPTIONS.contains(&arg) {
         format!("{reason}: {arg}")
     } else {
@@ -826,7 +826,8 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
             .ok_or("install-search-admission takes a manifest and a campaign path")?;
         return Ok(Command::InstallSearchAdmission { manifest, campaign });
     }
-    // The match below judges the first word alone, so a word that is no command is refused ahead of its arguments.
+    // Each command of the match below parses with nothing behind it, so this call fails only on a first word that is
+    // no command, ahead of its arguments.
     if args.len() > 1 {
         parse_args(&args[..1])?;
     }
@@ -3323,7 +3324,6 @@ mod tests {
     /// `OPTIONS` is what a refusal may repeat, so it holds each word of the usage that begins with a dash and no other.
     #[test]
     fn options_are_the_ones_the_usage_names() {
-        use std::collections::BTreeSet;
         let named: BTreeSet<&str> = USAGE
             .split(|c: char| c.is_whitespace() || "[]<>".contains(c))
             .filter(|word| word.starts_with('-'))
@@ -3331,8 +3331,8 @@ mod tests {
         assert_eq!(named, BTreeSet::from(OPTIONS));
     }
 
-    /// I3: whatever the command and wherever a word stands, a refusal repeats a caller's word only where the whole
-    /// word is one of the binary's options.
+    /// I3: behind each command and one unknown word, a refusal of the lines below repeats a caller's word only where
+    /// the whole word is one of the binary's options.
     #[test]
     fn no_refusal_repeats_a_word_that_is_not_an_option() {
         let refused = |line: &[&str]| {
@@ -3365,14 +3365,19 @@ mod tests {
                 &["--payload-dir", "zebrine", "zebrine"],
                 &["--payload-manifest-digest", "zebrine"],
                 &["--scan-bound", "zebrine"],
-                &["recover", "--authorization", "zebrine", "zebrine"],
+                &[
+                    "recover",
+                    "--authorization",
+                    "zebrine",
+                    "--authorization=zebrine",
+                ],
                 &[
                     "abandon",
                     "--operator",
                     "zebrine",
                     "--reason",
                     "zebrine",
-                    "zebrine",
+                    "--reason=zebrine",
                 ],
             ] {
                 let line = [&[command], tail].concat();
@@ -3390,6 +3395,7 @@ mod tests {
                 format!("{option} zebrine"),
                 format!("{option}zebrine"),
                 option.to_uppercase(),
+                option[..option.len() - 1].to_owned(),
             ] {
                 assert_eq!(
                     refused(&["status", &other]),
