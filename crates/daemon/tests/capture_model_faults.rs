@@ -512,3 +512,52 @@ async fn a_second_sessions_statement_outlives_the_first_sessions_cut_answers() {
         "the second session's statement is stored once:\n{trail}"
     );
 }
+
+/// The other half of the question, a statement stored twice: the same text offered again under a second message
+/// id behind its first capture, and typed again by a second session, is extracted again each time and stored once.
+#[tokio::test]
+async fn a_statement_offered_again_under_a_second_id_and_by_a_second_session_is_stored_once() {
+    if ran_in_a_child(
+        "a_statement_offered_again_under_a_second_id_and_by_a_second_session_is_stored_once",
+    ) {
+        return;
+    }
+    let daemon = start(None).await;
+    daemon.call(offer()).await;
+    let (_, settled) = dispatch(&daemon, End::Whole).await;
+    assert_eq!(settled.unwrap()["state"], "processed");
+    assert_eq!(stored(&daemon).await, 1);
+
+    let again = daemon
+        .call(
+            json!({"method": "memory.capture", "session_id": SESSION, "messages": [
+                {"id": "typed-1-again", "role": "user", "text": STATEMENT},
+            ]}),
+        )
+        .await;
+    assert_eq!(again["jobs"].as_array().map(Vec::len), Some(1), "{again}");
+    let (work, settled) = dispatch(&daemon, End::Whole).await;
+    assert_eq!(work["state"], "work", "{work}");
+    assert_eq!(settled.unwrap()["state"], "processed");
+    assert_eq!(stored(&daemon).await, 1);
+
+    let second = bind_second(&daemon).await;
+    let offered = daemon
+        .call_on(
+            second,
+            json!({"method": "memory.capture", "session_id": SECOND, "messages": [
+                {"id": "typed-2", "role": "user", "text": STATEMENT},
+            ]}),
+        )
+        .await;
+    assert_eq!(
+        offered["jobs"].as_array().map(Vec::len),
+        Some(1),
+        "{offered}"
+    );
+    let (work, settled) = dispatch(&daemon, End::Whole).await;
+    assert_eq!(work["state"], "work", "{work}");
+    assert_eq!(settled.unwrap()["state"], "processed");
+    assert_eq!(stored(&daemon).await, 1);
+    daemon.shutdown().await;
+}

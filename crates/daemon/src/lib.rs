@@ -45242,13 +45242,14 @@ mod tests {
         );
     }
 
-    /// The model's answer lands while `session.delete` works: the delete has started and has not yet asked the
-    /// firing to stop. The firing then writes after the delete's commit, and its first write finds no row and
-    /// makes one. Each round releases the answer a little later behind the start of the delete, from 100 µs to
-    /// 1 ms; a delete of this store takes longer than that. Found by the outside seat `outside-attack-faults`
-    /// (h96) of the portable memory interface campaign: 195 of 200 rounds left the row on the host that found it.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_summarizer_answer_that_lands_inside_a_session_delete_writes_no_state_back() {
+    /// The rows the store holds for the deleted session, by round, where the firing's model call ends while
+    /// `session.delete` works: the delete has started and has not yet asked the firing to stop. The firing then
+    /// writes after the delete's commit, and its first write finds no row and makes one. Each of ten rounds
+    /// releases the call's end a little later behind the start of the delete, from 100 µs to 1 ms; a delete of
+    /// this store takes longer than that. With `fails` the call ends as a failed run, else with a whole answer.
+    async fn rows_behind_a_model_call_that_ends_inside_a_session_delete(
+        fails: bool,
+    ) -> Vec<String> {
         let mut left = Vec::new();
         for round in 1..=10_u64 {
             let producer = Arc::new(ProducerState::default());
@@ -45258,6 +45259,11 @@ mod tests {
             let transformed = call_transform(&handler, big_messages()).await;
             assert_eq!(transformed["history_summarizer"]["fired"], json!(true));
             wait_for_count(&producer.await_outputs, 1).await;
+            if fails {
+                producer.await_results.lock().unwrap().push_back(Err(
+                    HistorySummarizerProducerError::Protocol("provider refused".to_string()),
+                ));
+            }
             let release = {
                 let producer = Arc::clone(&producer);
                 std::thread::spawn(move || {
@@ -45321,6 +45327,25 @@ mod tests {
                 ));
             }
         }
+        left
+    }
+
+    /// The model's answer lands inside the delete. Found by the outside seat `outside-attack-faults` (h96) of the
+    /// portable memory interface campaign: 195 of 200 rounds left the rows on the host that found it.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_summarizer_answer_that_lands_inside_a_session_delete_writes_no_state_back() {
+        let left = rows_behind_a_model_call_that_ends_inside_a_session_delete(false).await;
+        assert!(
+            left.is_empty(),
+            "the deleted session holds rows again in {} of 10 rounds: {left:#?}",
+            left.len()
+        );
+    }
+
+    /// The model call fails inside the delete, and the firing records its failure.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_summarizer_failure_that_lands_inside_a_session_delete_writes_no_state_back() {
+        let left = rows_behind_a_model_call_that_ends_inside_a_session_delete(true).await;
         assert!(
             left.is_empty(),
             "the deleted session holds rows again in {} of 10 rounds: {left:#?}",
