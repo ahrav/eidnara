@@ -281,7 +281,7 @@ function parseReadinessRecord(value: unknown, component: string): ReadinessRecor
     // `ready` accepts only non-failing reasons.
     // `unsupported` may pair with `local_embeddings_unsupported` without failing.
     // `starting` accepts only failing reasons.
-    // `non-ready` does not imply a failing reason because `unsupported` can be non-failing.
+    // `non-ready` does not imply a failing reason: `idle` is healthy, and `unsupported` can be non-failing.
     const allowed = {
         transport: {
             ready: ["healthy"],
@@ -295,6 +295,7 @@ function parseReadinessRecord(value: unknown, component: string): ReadinessRecor
         },
         local_embeddings: {
             ready: ["healthy"],
+            idle: ["healthy"],
             starting: ["local_embeddings_starting", "starting"],
             degraded: ["local_embeddings_degraded"],
             unsupported: ["local_embeddings_unsupported"],

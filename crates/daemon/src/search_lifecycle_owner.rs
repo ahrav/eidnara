@@ -481,7 +481,9 @@ impl SearchLifecycleOwner {
     ) -> Result<ProjectionIdentity, SpecRefusal> {
         let lane = match self.local_embeddings.status() {
             LocalEmbeddingsStatus::Ready(lane) => LaneIdentity::from(&lane),
-            LocalEmbeddingsStatus::Starting => return Err(SpecRefusal::LaneNotReady("starting")),
+            LocalEmbeddingsStatus::Idle | LocalEmbeddingsStatus::Starting => {
+                return Err(SpecRefusal::LaneNotReady("starting"));
+            }
             LocalEmbeddingsStatus::Disabled { .. } => {
                 return Err(SpecRefusal::LaneNotReady("disabled"));
             }
@@ -531,6 +533,8 @@ impl SearchLifecycleOwner {
                 );
                 // The bound runs from the slice's start, so time spent waiting for the manager is not granted again here, and it only shortens the deadline fixed before the manager was taken.
                 let budget = budget.bounded_by(slice_started + slice);
+                // A slice that both records are there for is the index's need of the model, and this is the one place of the daemon that names it. A home without the records never loads it, and a request that reads the identity finds the lane as it is.
+                self.local_embeddings.require();
                 let identity = self.identity(inputs.manifest(), &budget)?;
                 let bounds = coverage_bounds(inputs.manifest())?;
                 Ok((inputs, identity, bounds, budget))
@@ -1812,6 +1816,13 @@ impl SearchLifecycleOwner {
                 .map_err(|denial| denial.code()),
         };
         verdict.map_err(|code| self.named_refusal(code))
+    }
+
+    /// `false` when no family is selected, so [`Self::pin`] would refuse; `true` when one is, or when a slice or another reader has the manager and the answer is not known. It reads memory alone and never waits, so an async caller may ask; it admits nothing.
+    pub fn may_hold_family(&self) -> bool {
+        self.try_lock_free().is_none_or(
+            |managed| matches!(&*managed, Managed::Selection(selection) if selection.has_selected()),
+        )
     }
 
     pub fn pin_refusal(&self, error: &BuildError) -> &'static str {

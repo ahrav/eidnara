@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use host_runtime::{Client, RequestOptions, RouteIdentity, RouteTarget, TargetKind};
+use host_runtime::{Client, ClientRoute, RequestOptions, RouteIdentity, RouteTarget, TargetKind};
 use serde_json::Value;
 use sha2::Digest as _;
 
@@ -14,7 +14,7 @@ const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 const BUNDLE_DIR: &str = "payload/model/gte-modernbert-base-f32";
 const ORT_LIBRARY: &str = "payload/ort/libonnxruntime.so";
 
-/// The locked hard budget for embedding certification after publication.
+/// The locked hard budget for embedding certification, counted here from the first bind that asks for the lane.
 fn certification_budget() -> Duration {
     let lock: Value = serde_json::from_str(daemon::production_inputs::PRODUCTION_INPUTS_LOCK_JSON)
         .expect("production inputs lock parses");
@@ -99,33 +99,56 @@ impl Drop for Daemon {
     }
 }
 
-/// Polls host health from the first read after `start`, which follows publication, until the lane
-/// leaves `starting`. Polling outlasts the locked budget so a miss reports its elapsed time; the
-/// settled state must arrive within the budget.
-async fn settled_lane_state(client: &Client) -> String {
+async fn lane_state(client: &Client) -> String {
+    let status = client.host_status().await.expect("host status");
+    status.metrics["components"]["local_embeddings"]["metrics"]["local_embeddings_state"]
+        .as_str()
+        .unwrap_or("absent")
+        .to_owned()
+}
+
+/// Opens the module's route, which asks for the lane, until the lane has settled: the route, or the
+/// code that refuses it. The client gives one open 30 seconds and then says that its own deadline has
+/// passed, which tells nothing of the lane, so that is asked again as a lane that still loads is.
+/// Polling outlasts the locked budget so a miss reports its elapsed time; the settled answer must
+/// arrive within the budget.
+async fn settled_route(daemon: &Daemon, client: &Client) -> Result<ClientRoute, String> {
     let budget = certification_budget();
     let started = tokio::time::Instant::now();
     loop {
-        let status = client.host_status().await.expect("host status");
-        let state =
-            status.metrics["components"]["local_embeddings"]["metrics"]["local_embeddings_state"]
-                .as_str()
-                .unwrap_or("absent")
-                .to_owned();
+        let opened = client
+            .open_route(
+                RouteTarget {
+                    module_id: "local_embeddings".to_owned(),
+                    kind: TargetKind::ManagementSurface,
+                },
+                RouteIdentity {
+                    project_root: daemon.data.path().to_path_buf(),
+                    harness: "opencode".to_owned(),
+                    session: "payload-witness".to_owned(),
+                    consumer_module_id: None,
+                    consumer_launch_nonce: None,
+                    consumer_capabilities: Vec::new(),
+                    admission_facts: None,
+                    credential_fingerprints: Default::default(),
+                },
+            )
+            .await
+            .map_err(|error| error.code().to_owned());
         let elapsed = started.elapsed();
-        if state != "starting" {
+        let loading = |code: &String| code == "host.module_reloading" || code == "deadline_expired";
+        if !opened.as_ref().err().is_some_and(loading) {
             assert!(
                 elapsed <= budget,
-                "the lane settled {state} after {elapsed:?}, beyond the locked {budget:?} budget"
+                "the lane settled after {elapsed:?}, beyond the locked {budget:?} budget"
             );
-            return state;
+            return opened;
         }
         assert!(
             elapsed < 2 * budget,
-            "the lane never settled within {:?}: {status:?}",
+            "the lane never settled within {:?}",
             2 * budget
         );
-        tokio::time::sleep(Duration::from_millis(200)).await;
     }
 }
 
@@ -135,7 +158,14 @@ async fn a_built_payload_reaches_ready_and_serves_a_certified_embedding() {
     let payload = payload_dir();
     let daemon = Daemon::start(&payload);
     let client = daemon.client().await;
-    assert_eq!(settled_lane_state(&client).await, "ready");
+    assert_eq!(
+        lane_state(&client).await,
+        "idle",
+        "nothing has asked for the lane"
+    );
+    let route = settled_route(&daemon, &client)
+        .await
+        .expect("local_embeddings route opens");
 
     let bundle = payload.join(BUNDLE_DIR);
     let manifest: Value =
@@ -144,25 +174,6 @@ async fn a_built_payload_reaches_ready_and_serves_a_certified_embedding() {
     let corpus: Value =
         serde_json::from_slice(&std::fs::read(bundle.join("corpus.json")).expect("corpus"))
             .expect("corpus json");
-    let route = client
-        .open_route(
-            RouteTarget {
-                module_id: "local_embeddings".to_owned(),
-                kind: TargetKind::ManagementSurface,
-            },
-            RouteIdentity {
-                project_root: daemon.data.path().to_path_buf(),
-                harness: "opencode".to_owned(),
-                session: "payload-witness".to_owned(),
-                consumer_module_id: None,
-                consumer_launch_nonce: None,
-                consumer_capabilities: Vec::new(),
-                admission_facts: None,
-                credential_fingerprints: Default::default(),
-            },
-        )
-        .await
-        .expect("local_embeddings route opens");
     let probe = &corpus["items"][0];
     let body = serde_json::json!({
         "method": "embed.query",
@@ -241,7 +252,23 @@ async fn a_valid_payload_whose_runtime_fails_to_initialize_reports_degraded() {
     payload_with_broken_runtime(&payload_dir(), copy.path());
     let daemon = Daemon::start(copy.path());
     let client = daemon.client().await;
-    assert_eq!(settled_lane_state(&client).await, "degraded");
+    let refused = settled_route(&daemon, &client)
+        .await
+        .expect_err("a lane that failed to load serves no route");
+    assert_eq!(refused, "host.artifact_invalid");
+    // Nothing starts any more, so the next health poll is one health interval away.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+    loop {
+        let state = lane_state(&client).await;
+        if state == "degraded" {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the lane still reads {state}"
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
 }
 
 #[tokio::test]

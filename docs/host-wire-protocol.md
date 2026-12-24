@@ -437,7 +437,7 @@ The application error vocabulary is closed:
 | Code | Meaning | Retry disposition |
 | --- | --- | --- |
 | `queue_full` | admission capacity (job count, aggregate queued request bytes, or query-lane slot) exhausted before admission, or the fail-fast resident-byte reservation for request parsing, input ownership, or a result page could not be acquired; in every case no state was created | bounded client-side retry; every `queue_full` carries a retry hint: query-lane admission rejection carries the configured `query_retry_after_ms`, and batch admission, parse-reservation, and result-page reservation rejections carry the configured `retry_after_ms` |
-| `model_loading` | reserved; not emitted by the current host: initialization completes before publication, so loading faults surface as bind-time `artifact_invalid` | bounded retry |
+| `model_loading` | reserved; not emitted by the current host: a bind of a lane that is not loaded is rejected with `module_reloading` (Section 10.2), and a failed load surfaces as bind-time `artifact_invalid` | bounded retry |
 | `timeout` | request-scoped deadline expired host-side | caller policy |
 | `artifact_invalid` | bundle missing/invalid (bind rejection) or response identity guard failed | permanent; no retry |
 | `substitution_rejected` | request named a model/fingerprint/epoch the lane does not serve, or `allow_equivalent`/`accept_declared` was not `false` | permanent |
@@ -552,12 +552,28 @@ Both languages MUST produce identical bytes: UTF-8 pass-through for non-ASCII, t
 The response has `op:"host.status"`, `health:"ok|degraded|failing"`, and a
 sanitized `metrics.components` object. The fixed profile reports Context
 `storage_state` as `ready | starting | unavailable`, LocalEmbeddings
-`local_embeddings_state` as `ready | starting | degraded | unsupported`, and ModelExecution
+`local_embeddings_state` as `ready | idle | starting | degraded | unsupported`, and ModelExecution
 `model_execution_state` as `ready | unavailable`. It reads the latest host-owned health
 snapshot and sends no routed application body. During post-publication
 activation, starting components refresh on a bounded 50 ms cadence; after
 activation settles, polling returns to the configured health interval.
 Handler detail strings are tainted and omitted.
+
+`idle` is a healthy state: the host has a model bundle, nothing has needed it,
+and neither the model nor the ONNX Runtime is loaded. The first need begins the
+one load. A healthy model then stays loaded until the host stops, needed or not;
+a fault that disables the lane lets go of it, and the lane stays off until the
+host is started again. A need is either a lifecycle slice
+of the search projection that finds both admission records under the data home,
+or a bind of `local_embeddings`, which is rejected with `module_reloading` until
+the load settles. A search begins no load and uses the lane where that is ready. While no
+component starts, the snapshot is as old as the health interval allows, so
+`idle` may still be reported for that long behind the begin of a load.
+
+A runtime that does not load and a bundle that fails its certification are
+reported as `degraded` behind the first need. The check of the generation's
+files is another one and comes ahead of every state here: a start uses no staged
+file that differs from its manifest entry, whether the lane is needed or not.
 
 Each `host.status` answer takes one of its connection's terminal credits (at most 63 a connection; Section 11 of `docs/payload-pool-protocol.md` states the rule), as an
 admitted request's terminal does, and holds it until the answer's transport block
