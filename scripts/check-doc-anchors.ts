@@ -59,6 +59,52 @@ export function findAnchors(text: string): Anchor[] {
     return anchors;
 }
 
+/** A citation of a definition, `path#name`. It holds while the file defines the name, wherever the lines go. */
+export interface DefinitionCitation {
+    line: number;
+    text: string;
+    path: string;
+    form: Anchor["form"];
+    name: string;
+}
+
+/**
+ * One pattern for each language, by the words ahead of a defined name, and no parser: it does not find a method of a
+ * TypeScript class, a field, or a variant of an enum. A line that looks like a definition inside a block comment, a raw
+ * string, or a template counts as one. `type Name` counts where `=` or `<` follows, since a list of imports or
+ * re-exports has it too.
+ */
+const RUST_DEFINITION =
+    /^[ \t]*(?:pub(?:\([^)]*\))? )?(?:(?:default|const|async|unsafe|extern(?: "[^"]*")?) )*(?:(?:fn|struct|enum|union|trait|type|mod|const|static(?: mut)?) |macro_rules! )([A-Za-z_]\w*)/gm;
+const SCRIPT_DEFINITION =
+    /^[ \t]*(?:export )?(?:default )?(?:declare )?(?:abstract )?(?:async )?(?:(?:const )?enum|function\*?|class|interface|type(?= [\w$]+\s*[=<])|namespace|const|let|var) ([A-Za-z_$][\w$]*)/gm;
+
+const CITATION =
+    /(\]\(\s*<?|^\s*\[[^\]]+\]:\s*<?)?(?<![\w/.-])((?:[\w.-]+\/)*[\w.-]+\.(?:rs|tsx?|js|mjs))#(?!L\d+(?:-L?\d+)?(?![\w$]))([A-Za-z_$](?:[\w$:-]*[\w$])?)/g;
+
+/** A run of characters with a scheme or a query, such as a URL or a link to `page.md?from=a.rs#top`. A path in it is no citation. */
+const URL_OR_QUERY = /(?<![^\s()<>"`|])[^\s()<>"`|]*(?::\/\/|\?\w)[^\s()<>"`|]*/g;
+
+/**
+ * Reads `path#name` in running text, in a link, and in a reference definition. `path#L3` cites a line. Text in a fence is
+ * read as prose is, since records quote sources there.
+ */
+export function findDefinitionCitations(text: string): DefinitionCitation[] {
+    return text.split("\n").flatMap((content, index) =>
+        [...content.replace(URL_OR_QUERY, " ").matchAll(CITATION)].map((match): DefinitionCitation => {
+            const path = match[2] ?? "";
+            const linked = match[1] !== undefined || path.startsWith("./") || path.startsWith("../");
+            const name = match[3] ?? "";
+            return { line: index + 1, text: `${path}#${name}`, path, form: linked ? "relative" : "bare", name };
+        }),
+    );
+}
+
+export function definedNames(path: string, text: string): Set<string> {
+    const pattern = path.endsWith(".rs") ? RUST_DEFINITION : SCRIPT_DEFINITION;
+    return new Set([...text.matchAll(pattern)].map((match) => match[1] ?? ""));
+}
+
 export interface Hunk {
     oldStart: number;
     oldCount: number;
@@ -94,7 +140,8 @@ function hunkLines(hunks: Hunk[], side: "old" | "new"): Set<number> {
  */
 function removedAnchors(baseText: string, hunks: Hunk[]): Set<string> {
     const removed = hunkLines(hunks, "old");
-    return new Set(findAnchors(baseText).filter((anchor) => removed.has(anchor.line)).map((anchor) => anchor.text));
+    const anchors = [...findAnchors(baseText), ...findDefinitionCitations(baseText)];
+    return new Set(anchors.filter((anchor) => removed.has(anchor.line)).map((anchor) => anchor.text));
 }
 
 export type Mapped = { kind: "same" } | { kind: "moved"; start: number; end: number } | { kind: "changed" };
@@ -153,7 +200,7 @@ function lineCount(text: string): number {
     return text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
 }
 
-export function resolveAnchor(paths: Set<string>, doc: string, anchor: Anchor): string | undefined {
+export function resolveAnchor(paths: Set<string>, doc: string, anchor: Pick<Anchor, "form" | "path">): string | undefined {
     if (anchor.form === "relative") {
         const path = normalize(`${dirname(doc)}/${anchor.path}`);
         return path !== undefined && paths.has(path) ? path : undefined;
@@ -181,7 +228,7 @@ export interface Report {
 
 /**
  * A document with this line directly below its title, after one blank line, records lines as they stood in the trees that its text names.
- * A bare anchor that a change keeps in it is reported as a notice when the cited lines move. A link and an added anchor are checked as in any document.
+ * A bare anchor that a change keeps in it is reported as a notice when the cited lines move or the cited name goes. A link and an added anchor are checked as in any document.
  */
 const PINNED = /^# [^\n]*\n\n<!-- line anchors: pinned -->\n/;
 
@@ -193,6 +240,12 @@ export function checkAnchors(repo: Repository): Report {
         if (change === undefined || (change.kind === "modified" && change.base === path)) baseTracked.add(path);
     }
     const docs = [...repo.tracked].filter((path) => path.endsWith(".md")).sort();
+    const definitions = new Map<string, Set<string>>();
+    const defines = (path: string, name: string): boolean => {
+        const names = definitions.get(path) ?? definedNames(path, repo.text(path));
+        definitions.set(path, names);
+        return names.has(name);
+    };
     for (const doc of docs) {
         const docChange = repo.changes.get(doc);
         const docAdded = docChange?.kind === "added";
@@ -202,7 +255,17 @@ export function checkAnchors(repo: Repository): Report {
             docChange?.kind === "modified" && docHunks.some((hunk) => hunk.oldCount > 0)
                 ? removedAnchors(repo.baseText(docChange.base), docHunks)
                 : new Set<string>();
-        const pinned = docChange !== undefined && PINNED.test(repo.text(doc));
+        const pinned = PINNED.test(repo.text(doc));
+        // Checked in every document and not in the changed ones alone, since the change that takes a name away does not
+        // touch the documents that cite it.
+        for (const citation of findDefinitionCitations(repo.text(doc))) {
+            const target = resolveAnchor(repo.tracked, doc, citation);
+            if (target !== undefined && defines(target, citation.name)) continue;
+            const isAdded = docAdded || (added.has(citation.line) && !kept.has(citation.text));
+            const recorded = pinned && citation.form === "bare" && !isAdded;
+            const message = target === undefined ? "names no single tracked file" : `names nothing that ${target} defines`;
+            (recorded ? report.notices : report.findings).push({ doc, line: citation.line, message: `${citation.text} ${message}` });
+        }
         for (const anchor of findAnchors(repo.text(doc))) {
             const recorded = pinned && anchor.form === "bare";
             const entries = docChange === undefined || recorded ? report.notices : report.findings;
@@ -384,9 +447,9 @@ if (import.meta.main) {
     }
     for (const notice of report.notices) console.log(annotation("notice", notice));
     if (report.findings.length > 0) {
-        console.error("line anchors in changed Markdown need updating:");
+        console.error("anchors in Markdown need updating:");
         for (const finding of report.findings) console.log(annotation("error", finding));
         process.exit(1);
     }
-    console.log(`doc anchors: changed Markdown cites current or pinned lines (${report.notices.length} notices)`);
+    console.log(`doc anchors: no citation fails (${report.notices.length} notices)`);
 }
