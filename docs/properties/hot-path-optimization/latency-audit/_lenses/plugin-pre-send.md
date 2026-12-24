@@ -488,7 +488,7 @@ call site. `messageCacheSignature` is defined at 363-368; 1152, 1264, and
 [evlog]: ../../../../../packages/opencode-plugin/src/hooks/context/event-handler.ts#L121-L240
 [redaction]: ../../../../../packages/opencode-plugin/src/shared/redaction.ts#L1-L20
 [injection]: ../../../../../crates/daemon/src/injection.rs#L195-L230
-[hostcap]: ../../../../../crates/daemon/src/lib.rs#L15905-L15928
+[hostcap]: ../../../../../crates/daemon/src/lib.rs#L15898-L15921
 [hostpage]: ../../../../../crates/daemon/src/lib.rs#L739-L740
 [hostpagecheck]: ../../../../../crates/daemon/src/lib.rs#L9411-L9417
 [t377]: ../../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L377

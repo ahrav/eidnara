@@ -181,11 +181,11 @@ deferred-punch bound, the durable-counter reconciliation action, the SOFT
 constants' status, and the plugin fail-open default remain owner gates named
 in the records' open questions.
 
-[handle]: ../../../../crates/daemon/src/lib.rs#L11945-L11963
+[handle]: ../../../../crates/daemon/src/lib.rs#L11938-L11956
 [capacity]: ../../../../crates/host-runtime/src/handler.rs#L486-L491
 [pools]: ../../../../crates/host-runtime/src/runtime.rs#L814-L822
 [paging]: ../../../../packages/opencode-plugin/src/hooks/context/module-wire.ts#L666-L676
-[testentry]: ../../../../crates/daemon/src/lib.rs#L12627-L12636
+[testentry]: ../../../../crates/daemon/src/lib.rs#L12620-L12629
 [pageapply]: ../../../../crates/daemon/src/lib.rs#L9558-L9573
 [expand]: ../../../../crates/daemon/src/lib.rs#L4225-L4312
 [hook]: ../../../../crates/daemon/src/lib.rs#L8368-L8376
@@ -204,7 +204,7 @@ in the records' open questions.
 [b3]: catalog.md#tag-baseline-cache-entry-is-never-mutated-by-a-pass
 [b4]: catalog.md#hygiene-digest-is-kind-prefixed-part-content
 [b5]: catalog.md#replayed-synthetic-pair-arrives-unflagged-on-a-delta-turn
-[synthetic-delta-witness]: ../../../../crates/daemon/src/lib.rs#L24116-L24397
+[synthetic-delta-witness]: ../../../../crates/daemon/src/lib.rs#L24109-L24390
 [c1]: catalog.md#consolidated-cache-state-reads-match-per-consumer-loads
 [c2]: catalog.md#pass-trace-writes-count-every-pass-outside-the-cache-cas
 [c3]: catalog.md#side-channel-drain-delivers-each-row-once-and-keeps-its-schedule
