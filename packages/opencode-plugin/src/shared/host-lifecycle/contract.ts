@@ -300,7 +300,13 @@ function parseReadinessRecord(value: unknown, component: string): ReadinessRecor
             unsupported: ["local_embeddings_unsupported"],
         },
         kernel: {
-            ready: ["healthy", "kernel_lagging", "kernel_capacity_warn", "no_required_consumer"],
+            ready: [
+                "healthy",
+                "kernel_commit_refused_for_storage",
+                "kernel_lagging",
+                "kernel_capacity_warn",
+                "no_required_consumer",
+            ],
             starting: ["kernel_starting", "starting"],
             unavailable: ["kernel_unavailable", "kernel_ingestion_fail_closed"],
         },

@@ -17952,6 +17952,14 @@ pub(super) fn offered_id(rows: &[Value], text: &str, work: Option<bool>) -> Stri
     row["id"].as_str().unwrap().to_owned()
 }
 
+/// A lasting statement of the user that contests the memory `target`. It stands here, behind the lines the property catalogs cite by number.
+pub(super) fn contesting(quote: &str, target: &str) -> Extracted {
+    Extracted {
+        contests: vec![target.to_string()],
+        ..classed(quote, "lasting")
+    }
+}
+
 /// Records the failed runs `runs` of `cargo test`, numbered across the
 /// project, as passes of the sessions that hold them: a session holds 64 runs,
 /// the most records it writes.

@@ -96,7 +96,10 @@ export function sendCtxStatusMessage(
     pi: PiMessageSender,
     content: CtxStatusMessageContent,
     details?: unknown,
-    /** What the log keeps in place of a text that quotes the user: `doctor --issue` posts the log. */
+    /**
+     * What the log keeps in place of the text shown. `doctor --issue` posts the log, so a text that quotes the
+     * user is left out; a failure is kept as it was written, and that report redacts it by its own rules.
+     */
     logged = content.text,
 ): void {
     const data: CtxStatusEntryData = {

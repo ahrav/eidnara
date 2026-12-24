@@ -1,6 +1,7 @@
 //! Closed, loss-aware conversion between Pi `AgentMessage` rows and canonical wire messages.
 //!
-//! A row is `{"id": <plugin-assigned id>, "message": <AgentMessage>}`. The id is the persisted Pi
+//! A row is `{"id": <plugin-assigned id>, "message": <AgentMessage>}`, and may carry the adapter's
+//! `userTyped`, which marks its decoded blocks and changes no byte of them. The id is the persisted Pi
 //! entry id for a host message and a reserved id for a synthetic entry. The role set is closed to
 //! Pi 1.8.0's `AgentMessage` union less `system`, which Pi's `context` event omits; a row with any
 //! other role makes [`derive_pi_window`] decline the window. Encoding reads the window's rows directly: a served message equal to its row's
@@ -201,7 +202,12 @@ fn decode_rows(rows: &[Arc<Value>]) -> Result<DecodedHarnessMessages, PiDecline>
     for (index, row) in rows.iter().enumerate() {
         let (mid, message, role) = classify_row(index, row)?;
         let ordinal = (index as u64).saturating_add(1);
-        let (content, block_metas) = decode_content(message, role, ordinal);
+        let (mut content, block_metas) = decode_content(message, role, ordinal);
+        // Capture offers a row's text as the user's only where the row carries no `userTyped`, so a value it refuses marks the row as `false` does.
+        let not_typed = crate::harness_sources::pi_not_typed(row, role.wire_id()) != Ok(false);
+        content
+            .iter_mut()
+            .for_each(|block| block.not_typed = not_typed);
         let origin = if role == PiRole::Assistant {
             pi_origin(message)
         } else {

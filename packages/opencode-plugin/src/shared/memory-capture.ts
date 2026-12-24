@@ -176,9 +176,10 @@ export function piMessageText(message: { content?: unknown }): string {
 
 /**
  * Native text only: no tool results, reasoning, synthetic summaries, or failed responses. A user
- * entry offers what the user typed, as Pi's `input` event gave it: the pairing `typed` kept in
- * this process, else the latest record among `entries` that names the entry with another text
- * than the stored one ({@link piUserOffer}), else the stored text.
+ * entry offers what counts as typed, as Pi's `input` event gave it or, for a message
+ * `/eidnara-aug` sent, the prompt given to the command: the pairing `typed` kept in this
+ * process, else the latest record among `entries` that names the entry with another text than the
+ * stored one ({@link piUserOffer}), else the stored text.
  */
 export function* piCaptureMessages(
     entries: Iterable<unknown>,
@@ -280,6 +281,12 @@ function sourceTextPart(value: unknown): (Record<string, unknown> & { text: stri
 }
 
 /**
+ * The shape of a command's typed line, which both readers of the mark test: a slash and then a
+ * character that is no white space as JavaScript's `\s` reads it.
+ */
+const COMMAND_LINE = /^\/\S/;
+
+/**
  * What a part's mark says. The server takes a posted part's metadata as it stands, so a mark
  * counts only where it is `false`, which says nobody typed the message, or a command line:
  * - the line of a known command, `/<name>` and, after a space, its arguments, is the typed text;
@@ -296,17 +303,20 @@ function typedMark(
     // OpenCode names a command in a subdirectory with a slash, so the line is matched by its name.
     for (const name of commands ?? [])
         if (value === `/${name}` || value.startsWith(`/${name} `)) return value;
-    return /^\/\S/.test(value) ? null : undefined;
+    return COMMAND_LINE.test(value) ? null : undefined;
 }
 
 /**
  * Marks each text part of a command the user typed with the typed line, `/<name>` and, where they
- * are not blank, a space and the arguments; synthetic and ignored parts stay unmarked. OpenCode
- * stores a part's metadata with the part and hands it to no model.
+ * are not blank, a space and the arguments; synthetic and ignored parts stay unmarked. The line of a
+ * name that is empty or led by white space fails the readers' shape: the daemon would read it as
+ * no record and admit the body as the user's, and a process whose listing lacks the name would
+ * offer the body, so such a command's parts are marked not typed. OpenCode stores a part's
+ * metadata with the part and hands it to no model.
  *
  * A command that runs in a subagent has one `subtask` part, which takes no metadata. Where no text
- * part took the mark beside it and the arguments are not blank, the line is returned: no later read
- * of the message offers it.
+ * part took the mark beside it, the arguments are not blank and the line has the readers' shape,
+ * the line is returned: no later read of the message offers it.
  */
 export function markOpenCodeCommandParts(
     command: string,
@@ -315,9 +325,9 @@ export function markOpenCodeCommandParts(
 ): string | undefined {
     const typed = args?.trim() ? ` ${args}` : "";
     const line = `/${command}${typed}`;
-    const marked = markOpenCodeParts(line, parts);
+    const marked = markOpenCodeParts(COMMAND_LINE.test(line) ? line : false, parts);
     const subtask = parts.some((part) => record(part)?.type === "subtask");
-    return subtask && typed && !marked ? line : undefined;
+    return COMMAND_LINE.test(line) && subtask && typed && !marked ? line : undefined;
 }
 
 /**

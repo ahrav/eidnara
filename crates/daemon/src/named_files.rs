@@ -17,8 +17,9 @@
 //! role, the daemon's own synthetic and summary rows left out: a
 //! prompt the user types, a template the user invokes, or a prompt an
 //! extension sends in the user's name. A text part of it names files when it
-//! is text someone typed ([`crate::chunk_text::is_typed_text`]), the test
-//! the summarizer's lift evidence applies to a user message.
+//! is text someone typed ([`crate::chunk_text::is_typed_text`]), one of the
+//! tests of the summarizer's lift evidence, which also reads the adapters'
+//! marks and the message's prose layout.
 //! The daemon reads the paths the message names and the calls use from that
 //! window alone, keeps no state of the turn, and records each such path once
 //! for the session when the path names a regular file of the project.

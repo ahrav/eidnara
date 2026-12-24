@@ -206,6 +206,11 @@ export interface PiPassInputs {
      */
     eidnaraFolds: boolean;
     contextLimit: number | undefined;
+    /**
+     * The selected model routes each request to another one, whose window nobody names here. The
+     * limit is then no measure of what may be added to a request that is over it.
+     */
+    routed?: boolean;
     /** `completedAtMs(index)` returns the session-write timestamp for the message at `index`. */
     fields(
         messages: readonly Json[],
@@ -316,7 +321,7 @@ function evictedSummary(committed: CompactionEntry | undefined): string | undefi
 export function createPiTransform(options: PiTransformOptions) {
     const client = createTransformSessionClient({ moduleClient: options.moduleClient });
     const admission = options.captureAdmission ?? defaultTransformCaptureAdmission;
-    /** Sessions whose latest admitted pass returned no replacement array. */
+    /** Sessions whose latest admitted pass returned nothing, or an array let grow past the limit. */
     const declined = new Set<string>();
     const acknowledged = new Map<string, Acknowledged>();
 
@@ -387,6 +392,17 @@ export function createPiTransform(options: PiTransformOptions) {
             idOf: (value) => (value as PiRow).id,
             liveWindow: (start, end) => rows(start, end, false),
             contextLimit: () => inputs.contextLimit,
+            ...(inputs.routed
+                ? {}
+                : {
+                      userBytesAt(index: number) {
+                          const message = inputs.messages[index] as Json;
+                          if (message.role === "assistant") return null;
+                          return message.role === "user"
+                              ? Buffer.byteLength(piMessageText(message))
+                              : undefined;
+                      },
+                  }),
             prepare: async (members) => {
                 const window = members as PiRow[];
                 const writtenAt = (index: number): number | undefined => {
@@ -416,8 +432,10 @@ export function createPiTransform(options: PiTransformOptions) {
                 acknowledged.set(inputs.sessionId, { boundary: outcome.boundary, summary });
             else acknowledged.delete(inputs.sessionId);
         }
-        // A declined pass returns nothing, so Pi keeps its own array.
-        if (replacement) declined.delete(inputs.sessionId);
+        // A declined pass returns nothing, so Pi keeps its own array. A pass let grow past the
+        // limit came with no fold either, so Pi's compaction stays that session's recovery too.
+        const grew = outcome.kind === "applied" && outcome.grew === true;
+        if (replacement && !grew) declined.delete(inputs.sessionId);
         return {
             ...(replacement ? { messages: replacement } : {}),
             outcome,
@@ -502,12 +520,13 @@ export function createPiTransform(options: PiTransformOptions) {
             return evictedSummary(latestCompaction(branch, reader));
         },
         /**
-         * `folds` returns `false` after a declined pass until a pass supplies replacement
-         * messages or `clearSession` clears the session.
+         * `folds` returns `false` after a declined pass, or one let grow past the limit, until
+         * another pass supplies replacement messages or `clearSession` clears the session.
          */
         folds(sessionId: string): boolean {
             return !declined.has(sessionId);
         },
+        settle: client.settle,
         /** The fold authority the daemon last reported for the session: `true` under native authority, which serves Pi's messages untagged. */
         nativeAuthority(sessionId: string): boolean | undefined {
             return client.state(sessionId).nativeAuthority;
