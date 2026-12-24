@@ -562,7 +562,7 @@ fn gateway_serve(scan_bound: usize) -> i32 {
         return 3;
     };
     let (connection_file, error) = match publication_path() {
-        // A refused root is told as a missing one is; its path stays, so a Bind serves once the root is made safe.
+        // A refused root is told as a missing one is; its path stays, so a Bind serves once that path is made safe.
         Ok(path) => {
             let look = || NamespaceAnchor::capture(None).err();
             let refused = look_within(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, look);
