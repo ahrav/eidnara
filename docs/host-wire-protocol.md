@@ -2062,11 +2062,11 @@ can be wrong in either direction: a quotation of the user's own read as
 `user` are approved when they also pass the structure check and the lifetime
 check. For the user this means that a rule or a correction counts as the
 user's only from a message of one block: typed beside another paragraph, a
-list behind a blank line, a fence, or text a harness or a command puts into the
-message (a file Pi wraps, the tag block Pi's `/eidnara-aug` appends), it is
+list behind a blank line, a fence, or text a harness puts into the
+message (a file Pi wraps), it is
 read as a quotation with `speaker` `other`, which is kept for explicit search
 unless it repeats a fact the store holds, is not delivered as a statement of
-its own, and corrects nothing. A user sees an approved statement in the block with the label
+its own, and corrects nothing. The tag block Pi's `/eidnara-aug` appends counts as such text only where the plugin offers the entry's stored text (above); otherwise the plugin offers the prompt alone or nothing. A user sees an approved statement in the block with the label
 `User stated:` and its exact words, and a later statement of the user
 replaces it (below). A proposal of a user source may carry `lifetime`, the extractor's class of
 how long the statement holds: `lasting`, a rule, preference, convention,
