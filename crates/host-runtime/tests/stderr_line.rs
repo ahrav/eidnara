@@ -199,8 +199,8 @@ const BEHIND: &str = "the report behind the moment";
 const UNBOUND: &str = "the lowered limit refused no thread, so this run shows nothing";
 
 /// The child's first report falls in a moment in which the system gives it no new thread, so its writer does not
-/// start, and that report is lost. The next one, behind the moment, arrives. Where the outcome of the first start is
-/// kept, nothing arrives; where the first report waits for a writer, it arrives ahead of the second.
+/// start, and that report is lost. The next one, behind the moment, arrives alone. Where the outcome of the first
+/// start is kept, nothing arrives; where the first report waits for a writer, it arrives too.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_report_behind_one_that_met_no_new_thread_arrives() {
@@ -218,18 +218,28 @@ fn a_report_behind_one_that_met_no_new_thread_arrives() {
         .unwrap();
     let reports = BufReader::new(child.stderr.take().unwrap());
     let (sender, arrived) = mpsc::channel();
-    std::thread::spawn(move || sender.send(reports.lines().next()));
+    std::thread::spawn(move || {
+        let mut seen = Vec::new();
+        for line in reports.lines().map_while(Result::ok) {
+            let end = line == END;
+            seen.push(line);
+            if end {
+                break;
+            }
+        }
+        sender.send(seen)
+    });
     let arrived = arrived.recv_timeout(WAIT);
     let _ = child.kill();
     let _ = child.wait();
 
-    let report = arrived.expect("the report behind the moment with no new thread did not arrive");
-    let report = report.expect("the child ended with no report").unwrap();
-    if report == UNBOUND {
+    let reports = arrived.expect("the report behind the moment with no new thread did not arrive");
+    if reports == [UNBOUND] {
+        assert!(std::env::var_os("CI").is_none(), "{UNBOUND}");
         eprintln!("{UNBOUND}");
         return;
     }
-    assert_eq!(report, BEHIND);
+    assert_eq!(reports, [BEHIND, END]);
 }
 
 #[cfg(target_os = "linux")]
@@ -254,6 +264,7 @@ fn child_reports_inside_and_behind_a_moment_with_no_new_thread() {
     host_runtime::reportln!("the report inside the moment");
     setrlimit(Resource::Nproc, whole).unwrap();
     host_runtime::reportln!("{BEHIND}");
+    host_runtime::reportln!("{END}");
     // A report that is queued when its process ends is lost, so the parent ends this process once it has read.
     let _ = std::io::stdin().read(&mut [0]);
 }

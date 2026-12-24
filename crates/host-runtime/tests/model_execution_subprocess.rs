@@ -489,6 +489,12 @@ mod fixture {
             "grandchild" => grandchild(),
             "record_group" => record_group(),
             "thread_shortage" => {
+                // The child's own bound, past its three runs' time limits: its parent waits for its end.
+                std::thread::spawn(|| {
+                    std::thread::sleep(Duration::from_secs(120));
+                    eprintln!("the child outlasted its bound");
+                    std::process::exit(1);
+                });
                 runs_in_and_behind_a_moment_with_no_new_thread();
                 remove_process_fixtures();
             }
@@ -5338,11 +5344,17 @@ fn runs_in_and_behind_a_moment_with_no_new_thread() {
     setrlimit(Resource::Nproc, whole).expect("the soft limit rises back");
     if !refused {
         // The limit does not bind root or a process that holds CAP_SYS_RESOURCE or CAP_SYS_ADMIN.
-        println!("the lowered limit refused no thread, so this run shows nothing");
+        let unbound = "the lowered limit refused no thread, so this run shows nothing";
+        assert!(std::env::var_os("CI").is_none(), "{unbound}");
+        println!("{unbound}");
         return;
     }
 
-    assert_eq!(failed(&inside).class, ErrorClass::Transient, "{inside:?}");
+    let refusal = failed(&inside);
+    assert_eq!(refusal.class, ErrorClass::Transient, "{inside:?}");
+    // No run came ahead of this one, so the start that is refused is the spawner's.
+    let at_the_start = format!("could not start ({})", std::io::ErrorKind::WouldBlock);
+    assert!(refusal.message.contains(&at_the_start), "{inside:?}");
     assert!(left.is_dir(), "no thread removed the dropped directory");
     for _ in 0..2 {
         let (terminal, _) = execute(&*backend, asked());
@@ -5359,6 +5371,7 @@ fn runs_in_and_behind_a_moment_with_no_new_thread() {
         std::thread::sleep(Duration::from_millis(10));
     }
     assert!(!removed.exists(), "the cleanup thread starts and removes");
+    assert!(left.is_dir(), "the refused removal is not made up for");
     let component = ModelExecutionComponent::new(backend, state_root());
     let failure = runtime
         .block_on(CompositeComponent::shutdown(&component))
@@ -5366,7 +5379,7 @@ fn runs_in_and_behind_a_moment_with_no_new_thread() {
     assert!(
         failure
             .0
-            .contains("1 run(s) could not remove their private run files"),
+            .starts_with("1 run(s) could not remove their private run files"),
         "{failure}"
     );
 }

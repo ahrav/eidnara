@@ -14,7 +14,7 @@
 //! What the test holds next: behind the shortage, the route whose `session.delete` fell inside it deletes its
 //! session, and another session's route, under another project, takes a capture. At the commit that
 //! added this file they did not: the delete's work started a listing thread with `Scope::spawn`, which panics
-//! where the start fails, while it held the capture commit gate, and every later holder of that gate panics at
+//! where the start fails, while it held the capture commit gate, and every later holder of that gate panicked at
 //! the poisoned lock. See the finding of the outside seat `outside-attack-faults` (h78) of the portable memory
 //! interface campaign.
 //!
@@ -102,12 +102,6 @@ impl Build {
             .expect("a process id")
     }
 
-    /// Whether the daemon's process still runs this crate's binary.
-    fn daemon_runs(&self, pid: u32) -> bool {
-        let ours = std::fs::canonicalize(BIN).ok();
-        ours.is_some() && std::fs::read_link(format!("/proc/{pid}/exe")).ok() == ours
-    }
-
     /// Puts one memory through the seeding mode and returns the head it printed.
     fn seed(&self, name: &str) -> Value {
         let statement = json!({"workspace": WORKSPACE, "existing_project": false, "write": {"put": {
@@ -156,27 +150,71 @@ fn summary(name: &str) -> String {
 /// limit back, also while a failed assertion unwinds, so that the daemon can be stopped.
 struct Shortage {
     pid: Pid,
+    /// When the process started, which tells it from a later process of the same id.
+    started: String,
     whole: Rlimit,
 }
 
 impl Shortage {
+    /// The limit of `pid` alone, which has to run this crate's binary: the id comes from a file, and the system can
+    /// give an ended daemon's id to another process. A window between the look and the call stays.
     fn of(pid: u32) -> Self {
+        assert!(
+            runs_the_binary(pid),
+            "the daemon ended ahead of the shortage"
+        );
         let pid = Pid::from_raw(i32::try_from(pid).expect("a process id")).expect("a process id");
         // The hard limit stays as it stands, so that the soft one can rise back.
         let short = Rlimit {
             current: Some(1),
             maximum: hard_limit(pid.as_raw_nonzero().get()),
         };
+        let started = started_at(pid).expect("the daemon's start time");
         let whole = prlimit(Some(pid), Resource::Nproc, short).expect("the soft limit lowers");
-        Self { pid, whole }
+        Self {
+            pid,
+            started,
+            whole,
+        }
     }
 }
 
 impl Drop for Shortage {
     fn drop(&mut self) {
         // A process that has ended meanwhile has no limit to raise.
-        let _ = prlimit(Some(self.pid), Resource::Nproc, self.whole);
+        if started_at(self.pid).as_ref() == Some(&self.started) {
+            let _ = prlimit(Some(self.pid), Resource::Nproc, self.whole);
+        }
     }
+}
+
+/// The start time of the process `pid`, in the system's own ticks.
+fn started_at(pid: Pid) -> Option<String> {
+    let stat = std::fs::read_to_string(format!("/proc/{}/stat", pid.as_raw_nonzero())).ok()?;
+    // The program's name stands in parentheses and can hold spaces; the start time is the 20th field behind it.
+    let (_, fields) = stat.rsplit_once(") ")?;
+    fields.split(' ').nth(19).map(str::to_owned)
+}
+
+/// Whether the process `pid` runs this crate's binary.
+fn runs_the_binary(pid: u32) -> bool {
+    let ours = std::fs::canonicalize(BIN).ok();
+    ours.is_some() && std::fs::read_link(format!("/proc/{pid}/exe")).ok() == ours
+}
+
+const UNBOUND: &str = "the limit binds no thread of this daemon, so this run shows nothing";
+
+/// Whether the limit can leave the daemon `pid` its threads, as it does a process of root or one that holds
+/// CAP_SYS_RESOURCE or CAP_SYS_ADMIN. The limit can still bind root of a user namespace.
+fn privileged(pid: u32) -> bool {
+    let status = std::fs::read_to_string(format!("/proc/{pid}/status")).expect("its status");
+    let field = |name: &str| {
+        let rest = status.lines().find_map(|line| line.strip_prefix(name));
+        let first = rest.and_then(|rest| rest.split_whitespace().next());
+        first.expect("a field of the status").to_owned()
+    };
+    let capabilities = u64::from_str_radix(&field("CapEff:"), 16).expect("the capabilities");
+    field("Uid:") == "0" || capabilities & (1 << 21 | 1 << 24) != 0
 }
 
 /// The route of one integration's session on the daemon's module `context`.
@@ -310,15 +348,16 @@ async fn gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread
     let inside = call(&client, deleting, delete("s-h78-1")).await;
     let kept = call(&client, capturing, delete("s-h78-2")).await;
     drop(shortage);
-    if refused.get("refusal").is_none() && inside["ok"] == true {
-        // The limit does not bind a daemon of root or one that holds CAP_SYS_RESOURCE or CAP_SYS_ADMIN.
-        eprintln!("the lowered limit refused the daemon no thread, so this run shows nothing");
+    let served = refused.get("refusal").is_none() && inside["ok"] == true && kept["ok"] == true;
+    if privileged(pid) && served {
+        assert!(std::env::var_os("CI").is_none(), "{UNBOUND}");
+        eprintln!("{UNBOUND}");
         return;
     }
     assert_eq!(refused["refusal"], "daemon_busy", "{refused}");
 
     // Behind the shortage, the control: the daemon runs, a Bind binds, and the bound gateway finds and reads.
-    assert!(build.daemon_runs(pid), "the daemon ended: {}", build.log());
+    assert!(runs_the_binary(pid), "the daemon ended: {}", build.log());
     let status = build.lifecycle(&["status"]);
     assert_eq!(status["state"], "running", "{status}");
     handle_of(&late.exchange(&bind("b-2", WORKSPACE)), "b-2");
@@ -396,7 +435,11 @@ async fn second_warning_is_logged(short: bool) -> bool {
     assert_eq!(started["state"], "running", "{started}");
     let client = host_runtime::Client::connect(build.publication()).await;
     let client = client.expect("the daemon authenticates");
-    let shortage = short.then(|| Shortage::of(build.daemon_pid()));
+    let pid = build.daemon_pid();
+    if short && privileged(pid) {
+        eprintln!("the daemon is privileged, so the limit can leave it its threads");
+    }
+    let shortage = short.then(|| Shortage::of(pid));
     route_with_a_warning(&client, &build, "s-h78-a", 2).await;
     if !short {
         assert!(warned(&build, 2), "the first warning: {}", build.log());
