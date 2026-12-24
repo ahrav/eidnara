@@ -444,10 +444,11 @@ fn caller_supplied_evidence_id_selects_the_digest_and_reissue_has_no_effects() {
 
 /// A deletion that is durable and whose commit record's write failed is acknowledged neither by its own answer nor by
 /// a repeat's, which is answered from what the first one left. Once the write passes, the repeat reports the one
-/// commit, and a purge's bytes are gone.
+/// commit, and a purge's bytes are gone: by the repeat, or by maintenance where it sweeps ahead of the repeat.
 #[test]
 fn a_deletion_whose_commit_record_was_not_written_is_acknowledged_by_no_answer_until_it_is() {
-    for kind in [ArtifactDeletionKind::Delete, ArtifactDeletionKind::Purge] {
+    use ArtifactDeletionKind::{Delete, Purge};
+    for (kind, sweeps_again) in [(Delete, false), (Purge, false), (Purge, true)] {
         let root = tempfile::tempdir().unwrap();
         let store = KernelStore::open(root.path()).unwrap();
         seed_domain(&store);
@@ -474,9 +475,13 @@ fn a_deletion_whose_commit_record_was_not_written_is_acknowledged_by_no_answer_u
         ));
         let never = never.map_err(|error| error.kind()).unwrap_err();
         assert_eq!(never, ArtifactErrorKind::ReferenceUnavailable, "{kind:?}");
-        // Nor does maintenance unlink the bytes of a purge that a lost log could still take back.
+        // Nor does maintenance unlink the bytes of a purge that a lost log could still take back. The sweep takes the
+        // purge's bytes up and gives them up at the record, the one write that fails here; a delete's are withheld
+        // ahead of it.
         let swept = store.run_staging_maintenance(4).unwrap();
         assert_eq!(swept.artifact_gc.reclaimed_objects, 0, "{kind:?}");
+        let given_up = usize::from(kind == ArtifactDeletionKind::Purge);
+        assert_eq!(swept.artifact_gc.failed_candidates, given_up, "{kind:?}");
         assert!(object_path(root.path(), &handle.digest).exists());
         store.fail_commit_record_writes_for_test(false);
         let repeat = if kind == ArtifactDeletionKind::Delete {
@@ -493,6 +498,12 @@ fn a_deletion_whose_commit_record_was_not_written_is_acknowledged_by_no_answer_u
             assert_eq!(repeat.barrier_id, barrier, "the one it committed");
             repeat
         } else {
+            if sweeps_again {
+                // The same sweep takes the purge's bytes once the record takes its write: the record alone stopped it.
+                let swept = store.run_staging_maintenance(4).unwrap().artifact_gc;
+                assert_eq!((swept.reclaimed_objects, swept.failed_candidates), (1, 0));
+                assert!(!object_path(root.path(), &handle.digest).exists());
+            }
             let repeat = delete().unwrap();
             assert_eq!(store.tip().unwrap(), deleted_at, "a replay commits nothing");
             repeat
