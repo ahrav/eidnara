@@ -350,7 +350,7 @@ async fn a_handle_of_one_process_is_denied_by_another() {
 
 /// CF3 and K12: a statement without the seed flag is a usage error, status 2, and the flag without the marker file,
 /// or with no data root to hold one, refuses with status 1; neither writes, as the store's tip shows. The refusal for
-/// want of the marker names the marker's file, where nothing or a link stands at its name. With both, a
+/// want of the marker names the marker's file, where nothing, a link or a directory stands at its name. With both, a
 /// put, a correct and a retire are written under the scope a Bind of the workspace returns, by any principal, and
 /// the mode answers no line of its standard input. The serving mode takes its scan bound from its arguments.
 #[tokio::test]
@@ -402,6 +402,12 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     assert_eq!(String::from_utf8_lossy(&linked.stderr), absent);
     assert_eq!(daemon.tip().await, tip, "a link counted as the marker");
     std::fs::remove_file(&marker).expect("the link is removed");
+    std::fs::create_dir(&marker).expect("a directory at the marker's name");
+    let directory = run(root, &["--seed", &statement], b"");
+    assert_eq!(directory.status.code(), Some(1), "{directory:?}");
+    assert_eq!(String::from_utf8_lossy(&directory.stderr), absent);
+    assert_eq!(daemon.tip().await, tip, "a directory counted as the marker");
+    std::fs::remove_dir(&marker).expect("the directory is removed");
 
     place_marker(&daemon);
     let mut words = vec!["--seed"];
@@ -721,9 +727,10 @@ fn an_unknown_gateway_argument_is_a_usage_error() {
     }
 }
 
-/// `--help` and `-h` of the binary and of `gateway` print the usage in lines on standard output and exit 0. A wrong
-/// command, and `--help` behind another command or ahead of an argument, exit 2 with their reason and the same lines
-/// on standard error. A standard output that takes no write ends `--help` with 1.
+/// `--help` and `-h` of the binary and of `gateway` print the usage in lines on standard output and exit 0. Every
+/// command the binary takes starts a line of it. A wrong command, and `--help` behind another command or ahead of an
+/// argument, exit 2 with their reason and the same lines on standard error. A standard output that takes no write
+/// ends `--help` with 1.
 #[test]
 fn help_exits_0_with_the_usage_in_lines() {
     let ran = |args: &[&str]| {
@@ -749,12 +756,38 @@ fn help_exits_0_with_the_usage_in_lines() {
     }
     assert!(usage.lines().count() >= 8, "{usage}");
     assert!(usage.lines().all(|line| line.len() <= 110), "{usage}");
-    for command in ["start", "stop", "status", "gateway [--scan-bound <rows>]"] {
-        let named = usage.lines().filter(|line| {
+    let named = |command: &str| {
+        let starts = |line: &&str| {
             let rest = line.trim_start().strip_prefix(command);
             rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
-        });
-        assert_eq!(named.count(), 1, "{command}: {usage}");
+        };
+        usage.lines().filter(starts).count()
+    };
+    for command in ["start", "stop", "status", "gateway [--scan-bound <rows>]"] {
+        assert_eq!(named(command), 1, "{command}: {usage}");
+    }
+    // Every command of the parser but `gateway`, written here by hand: a usage that lost the line of one fails, and
+    // so does a parser that takes `--help` behind one as its help.
+    for command in [
+        "serve",
+        "start",
+        "stop",
+        "restart",
+        "status",
+        "probe",
+        "release-info",
+        "input-lock-digest",
+        "build-profile",
+        "install-search-admission",
+        "search",
+        "--version",
+        "--help",
+    ] {
+        assert!(named(command) >= 1, "{command}: {usage}");
+        let (code, stdout, stderr) = ran(&[command, "--help"]);
+        assert_eq!((code, stdout.as_str()), (2, ""), "{command} --help");
+        let lines = format!("\n{usage}");
+        assert!(stderr.ends_with(&lines), "{command} --help: {stderr}");
     }
     for (args, reason) in [
         (&["zebra"][..], "unknown command: zebra"),

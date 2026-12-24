@@ -688,6 +688,7 @@ impl Staging<'_> {
         if self
             .store
             .confirm_staged(&digest, self.transaction, observer)?
+            .is_some()
         {
             return Ok(digest);
         }

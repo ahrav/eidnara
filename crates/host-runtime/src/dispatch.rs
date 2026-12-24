@@ -1660,6 +1660,18 @@ pub(crate) const MAX_DEFERRED_WORK: usize = 64;
 /// Stderr logging is best-effort: one long-lived writer thread drains a bounded queue, and a
 /// line that finds the queue full behind a stalled stderr is dropped. The caller never blocks.
 pub fn stderr_line(line: String) {
+    if let Some(queue) = report_queue() {
+        let _ = queue.try_send(crate::cut_report(line));
+    }
+}
+
+/// Starts the writer thread of [`stderr_line`] ahead of a caller that reports under a lock, so that its first report
+/// does not start it.
+pub fn start_stderr_writer() {
+    let _ = report_queue();
+}
+
+fn report_queue() -> Option<&'static std::sync::mpsc::SyncSender<String>> {
     use std::sync::{OnceLock, mpsc};
     static QUEUE: OnceLock<Option<mpsc::SyncSender<String>>> = OnceLock::new();
     let queue = QUEUE.get_or_init(|| {
@@ -1675,9 +1687,7 @@ pub fn stderr_line(line: String) {
             .ok()
             .map(|_| tx)
     });
-    if let Some(queue) = queue {
-        let _ = queue.try_send(crate::cut_report(line));
-    }
+    queue.as_ref()
 }
 
 pub async fn close_generation<H: HostHandler>(

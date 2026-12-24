@@ -244,6 +244,7 @@
         "healthy",
         "host_status_unobserved",
         "kernel_capacity_warn",
+        "kernel_commit_refused_for_storage",
         "kernel_lagging",
         "no_required_consumer",
         "started",
@@ -253,6 +254,7 @@
       "warn_remediations": {
         "host_status_unobserved": "inspect_daemon_process",
         "kernel_capacity_warn": "inspect_storage",
+        "kernel_commit_refused_for_storage": "inspect_storage",
         "kernel_lagging": "inspect_kernel_projector"
       }
     },

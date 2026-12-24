@@ -293,7 +293,9 @@ fn run_client(
 /// with 0; a Find with no result exits with 1 behind the two answers and one line on standard error that says
 /// so, and once the daemon is stopped, its Bind is
 /// refused `daemon_unreachable` and it exits with 1. Against scripted gateways, a refused Find and a Read that
-/// answers with no content exit with 1, and a usage error with 2. An answer that holds a refusal, gap or scope word
+/// answers with no content exit with 1, as does a gateway that ends ahead of its answer to the Bind, the Find or the
+/// Read, binds a version the client did not offer or answers every Read `changed`, and the client says the line of
+/// the empty Find at none of these; a usage error exits with 2. An answer that holds a refusal, gap or scope word
 /// the client does not know is one it cannot encode: it prints no line for it and says so on standard error in one
 /// fixed sentence, which does not hold the word. A Bind refused with such a word exits with 1, and a Read's
 /// content under such a scope ends the round trip at 0. A standard output that takes no write, the first or a later
@@ -510,18 +512,31 @@ i=3; while [ $i -le 7 ] && read -r l; do echo "{{\"request_id\":\"c$i\",\"outcom
         6,
         "four Reads: {output:?}"
     );
+    assert!(output.stderr.is_empty(), "{output:?}");
     // A Read that answers with no content and a refused Find exit with 1 behind the answers that arrived, and a
-    // usage error exits with 2.
+    // usage error exits with 2. A gateway that ends ahead of its answer to the Bind, the Find or the Read, and one
+    // that binds a version the Bind did not offer, end the client with 1 too. None of the six is a Find that names no
+    // result, so standard error stays empty: a client that says that line at each end with 1 fails here.
+    let bind_line = bound.lines().next().expect("the Bind's line");
     let missing = format!(
         r#"{bound}
 read -r l; echo '{{"request_id":"c3","outcome":"missing"}}'; read -r l"#
     );
     let refused = format!(
-        r#"{}
-read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l"#,
-        bound.lines().next().expect("the Bind's line")
+        r#"{bind_line}
+read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l"#
     );
-    for (script, answers) in [(&missing, 3), (&refused, 2)] {
+    let unoffered = bind_line.replace(r#""version":1"#, r#""version":2"#) + "\nread -r l";
+    let ended_at_find = format!("{bind_line}\nread -r l");
+    let ended_at_read = format!("{bound}\nread -r l");
+    for (script, answers) in [
+        (&missing, 3),
+        (&refused, 2),
+        (&"read -r l".to_owned(), 0),
+        (&unoffered, 0),
+        (&ended_at_find, 1),
+        (&ended_at_read, 2),
+    ] {
         let output = Command::new(&client)
             .args([workspace, "lantern", "sh", "-c", script])
             .output()
@@ -2249,4 +2264,36 @@ exec "$LAUNCHED_HOST" "$@"
     let counted = (count("client"), count("itself"), count("unavailable"));
     assert_eq!(counted, (270, 20, 3), "the filter's lines");
     assert_eq!(words.lines().count(), 293, "one word for each line sent");
+}
+
+/// Runs the case files of `dir` on a real build, which serves and passes each of the `count` and leaves no daemon
+/// behind the run.
+fn passes_on_a_real_build(dir: &Path, count: usize) {
+    let build = Build::new();
+    let mut provider = build.provider();
+    let report = run_dir(&mut provider, dir, HOST_REVISION).expect("the case files load");
+    provider
+        .stop()
+        .expect("the last case's gateways close and the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
+    assert_eq!(report.cases.len(), count);
+    for case in &report.cases {
+        assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
+    }
+}
+
+/// The reach cases of the conformance crate, `tests/cases/reach`, which state rules of the contract that no file of
+/// the release set reaches.
+#[test]
+fn every_reach_case_passes_on_a_real_build() {
+    passes_on_a_real_build(&fixtures_dir().join("../tests/cases/reach"), 3);
+}
+
+/// The build's own matcher, which counts the terms of a query of forty and more in one pass over a text: it finds a
+/// term inside a longer word, outside ASCII and with an underscore, as it does for a shorter query. The contract
+/// leaves the terms of a query to the provider, so the case stands here and in no directory of the conformance crate.
+#[test]
+fn a_query_of_forty_six_terms_finds_what_the_query_of_thirty_nine_does_on_a_real_build() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/portable-build");
+    passes_on_a_real_build(&dir, 1);
 }

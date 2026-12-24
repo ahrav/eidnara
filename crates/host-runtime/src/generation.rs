@@ -243,6 +243,20 @@ pub struct GenerationManifest {
 }
 
 impl GenerationManifest {
+    /// The manifest that staging `sources` under `meta` would write, by the size and the hash that each source names;
+    /// `None` where one names none. No source is opened, so this says nothing of what the sources hold.
+    pub fn expected(meta: &StageMeta, sources: &[SourceSpec]) -> Option<Self> {
+        let files = sources.iter().map(|spec| {
+            Some(ManifestFile {
+                path: spec.rel_path.clone(),
+                mode: spec.staged_mode(),
+                size: spec.expected_size?,
+                sha256: spec.expected_sha256.clone()?,
+            })
+        });
+        Some(Self::from_files(meta, files.collect::<Option<_>>()?))
+    }
+
     pub fn from_files(meta: &StageMeta, mut files: Vec<ManifestFile>) -> Self {
         files.sort_by(|a, b| a.path.cmp(&b.path));
         Self {
@@ -312,6 +326,13 @@ pub struct SourceSpec {
     pub expected_size: Option<u64>,
     /// `expected_sha256` is an optional release-manifest SHA-256 for production package sources.
     pub expected_sha256: Option<String>,
+}
+
+impl SourceSpec {
+    /// The mode of the staged copy, which its manifest entry records.
+    fn staged_mode(&self) -> u32 {
+        if self.executable { 0o700 } else { 0o600 }
+    }
 }
 
 /// `StageMeta` stores non-file identity inputs committed by the staged manifest.
@@ -1183,7 +1204,7 @@ impl GenerationStore {
         Ok(digest)
     }
 
-    /// The caller uses `confirm_staged` to confirm `digest` after a staging attempt with an uncertain outcome, such as a failure after the rename or a crash, under its exclusive `transaction`. For a valid generation, `confirm_staged` syncs the generations directory, reports [`StageEvent::BeforeGenerationsSync`] and [`StageEvent::AfterGenerationsSync`] to `observer` around the sync, and returns `true`. Repeated confirmations validate and sync the existing generation. A missing generation or a validation failure returns `false` with no event, except that `UnsupportedStateSchema` propagates as an error.
+    /// The caller uses `confirm_staged` to confirm `digest` after a staging attempt with an uncertain outcome, such as a failure after the rename or a crash, under its exclusive `transaction`. For a valid generation, `confirm_staged` syncs the generations directory, reports [`StageEvent::BeforeGenerationsSync`] and [`StageEvent::AfterGenerationsSync`] to `observer` around the sync, and returns it. Repeated confirmations validate and sync the existing generation. A missing generation or a validation failure returns `None` with no event, except that `UnsupportedStateSchema` propagates as an error.
     ///
     /// The `fsync` makes the directory entry durable against an operating-system crash. After an earlier failed `fsync` on this store's descriptor, device durability remains uncertain.
     ///
@@ -1195,19 +1216,19 @@ impl GenerationStore {
         digest: &str,
         transaction: &LifecycleTransactionLock,
         observer: &mut StageObserver<'_>,
-    ) -> Result<bool, GenerationError> {
+    ) -> Result<Option<ValidatedGeneration>, GenerationError> {
         if !transaction.is_exclusive() {
             return Err(invalid(
                 "staging confirmation requires the exclusive lifecycle transaction",
             ));
         }
         self.ensure_mutable()?;
-        if !self.holds_valid(digest)? {
-            return Ok(false);
-        }
+        let Some(validated) = self.valid_occupant(digest)? else {
+            return Ok(None);
+        };
         self.sync_generations(observer)?;
         self.verify_named_identity()?;
-        Ok(true)
+        Ok(Some(validated))
     }
 
     /// A quarantined profile blocks mutation because its references are uncertain, and a replaced store holds only detached writes.
@@ -1218,14 +1239,14 @@ impl GenerationStore {
         self.verify_named_identity()
     }
 
-    /// Whether the store names a generation `digest` that validates. An occupant of an unknown manifest schema is an error, because only its quarantine preserves it.
-    fn holds_valid(&self, digest: &str) -> Result<bool, GenerationError> {
+    /// The generation that the store names `digest`, where it validates. An occupant of an unknown manifest schema is an error, because only its quarantine preserves it.
+    fn valid_occupant(&self, digest: &str) -> Result<Option<ValidatedGeneration>, GenerationError> {
         match self.validate(digest) {
-            Ok(_) => Ok(true),
+            Ok(validated) => Ok(Some(validated)),
             Err(GenerationError::UnsupportedStateSchema) => {
                 Err(GenerationError::UnsupportedStateSchema)
             }
-            Err(_) => Ok(false),
+            Err(_) => Ok(None),
         }
     }
 
@@ -1370,7 +1391,7 @@ impl GenerationStore {
         // have crashed between its rename and fsync, so the occupant's dirent is made durable
         // before the profile names it. An unsupported manifest schema is quarantined because
         // exchange would delete bytes that `prune` preserves.
-        if self.holds_valid(digest)? {
+        if self.valid_occupant(digest)?.is_some() {
             let _ = remove_tree(&self.generations_fd, temp_name);
             self.sync_generations(observer)?;
             return Ok(());
@@ -1478,25 +1499,41 @@ impl GenerationStore {
         Ok(canonical_digests(&entries))
     }
 
+    /// Re-reads the deployment selector and syncs the directory that names it. A start that uses the current generation as it
+    /// stands renames no selector, so this closes the cut that an earlier start left between its rename and its sync.
+    pub fn reconcile_current(
+        &self,
+        _transaction: &LifecycleTransactionLock,
+        observer: &mut dyn FnMut(ProfileEvent) -> Result<(), GenerationError>,
+    ) -> Result<CurrentProfile, GenerationError> {
+        self.reconcile_owner(CURRENT_PROFILE_NAME, observer)
+    }
+
     pub fn reconcile_search(
         &self,
         _transaction: &LifecycleTransactionLock,
     ) -> Result<CurrentProfile, GenerationError> {
-        self.reconcile_owner(SEARCH_PROFILE_NAME)
+        self.reconcile_owner(SEARCH_PROFILE_NAME, &mut |_| Ok(()))
     }
 
     pub fn reconcile_vector(
         &self,
         _transaction: &LifecycleTransactionLock,
     ) -> Result<CurrentProfile, GenerationError> {
-        self.reconcile_owner(VECTOR_PROFILE_NAME)
+        self.reconcile_owner(VECTOR_PROFILE_NAME, &mut |_| Ok(()))
     }
 
     /// Re-reads one owner selector and syncs the root, closing a cut between the selector's rename and its directory sync.
-    fn reconcile_owner(&self, name: &str) -> Result<CurrentProfile, GenerationError> {
+    fn reconcile_owner(
+        &self,
+        name: &str,
+        observer: &mut dyn FnMut(ProfileEvent) -> Result<(), GenerationError>,
+    ) -> Result<CurrentProfile, GenerationError> {
         self.verify_named_identity()?;
         let current = self.read_profile(name)?;
+        observer(ProfileEvent::BeforeDirectorySync)?;
         fsync_preserving_storage(&self.root_fd, "lifecycle root fsync failed")?;
+        observer(ProfileEvent::AfterDirectorySync)?;
         Ok(current)
     }
 
@@ -1650,9 +1687,9 @@ impl GenerationStore {
     }
 
     /// `prune` removes complete generations outside `protected` and owned incomplete staging temps.
-    /// `prune`'s caller holds `transaction.lock` and supplies every protected digest:
-    /// The protected digests include the current profile target and every coherent lock-held lifecycle digest.
-    /// The protected digests include the active candidate.
+    /// `prune` itself protects the current profile target, the owner selections and the members that they name.
+    /// `prune`'s caller holds `transaction.lock` and supplies the digests that the store cannot read: every coherent
+    /// lock-held lifecycle digest, the active candidate and the pins of other planes.
     /// `prune` preserves entries with unknown manifest schemas or foreign names.
     /// `prune` returns `UnsupportedStateSchema` when the current profile is quarantined.
     /// A quarantined owner profile may name any digest, so `prune` then counts it as quarantined
@@ -1878,7 +1915,7 @@ fn copy_source_into(
     }
     let (source_fd, before) = (&source_fd, &before);
     let (parent, basename) = ensure_parent_dirs(temp_fd, &spec.rel_path, dirs)?;
-    let mode: u32 = if spec.executable { 0o700 } else { 0o600 };
+    let mode = spec.staged_mode();
     let dest_fd = openat(
         &parent,
         basename.as_str(),
@@ -3713,6 +3750,7 @@ mod tests {
                 events.push(event);
                 Ok(())
             });
+            let result = result.map(|confirmed| confirmed.is_some());
             (result, events)
         };
         // The exclusive acquisition creates the coordination root the shared probe needs.
@@ -3776,6 +3814,7 @@ mod tests {
             events.push(event);
             Ok(())
         });
+        let result = result.map(|confirmed| confirmed.is_some());
         assert!(
             matches!(result, Err(GenerationError::UnsupportedStateSchema)),
             "a quarantined profile blocks confirmation: {result:?}"

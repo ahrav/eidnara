@@ -27,8 +27,8 @@ and `cache-stability`. The record contract is [`../METHOD.md`](../METHOD.md).
   Test names are stable across formatting; line ranges are re-derived when a
   cited file changes.
 - Observation constraint: `LeaseKey::identity`, `fnv1a`, and `fnv1a_hex` are
-  public; `FileLeaseStore::lease_path` is private, so exact path checks live
-  inside the `lease` crate. `LeaseKey` derives neither `Hash` nor `Ord`;
+  public, and so is `FileLeaseStore::lease_path`, so an exact path check may
+  live in any crate. `LeaseKey` derives neither `Hash` nor `Ord`;
   checks index logical keys by the field tuple `(module_id, backend,
   scope_key)`.
 - The parked lease-storage repack described in
@@ -59,7 +59,7 @@ Check: `always` - `always(exclusive_live_count[(physical_root_identity, module_i
 Fault/timing angle: Two acquirers race from separate processes; path aliasing, inode replacement, or degraded filesystem lock semantics can let both return `Ok`.
 Required faults and enabling state: Two processes must have the same lease file open concurrently and both must attempt exclusive locking. For faulted histories, also inject path aliasing, file replacement, or the deployed filesystem's lock-degradation mode.
 Confidence: high - [evidence](evidence/at-most-one-exclusive-holder-per-key.md). The contract is explicit at `crates/lease/src/lib.rs:2-6`; `FileLeaseStore::acquire` delegates exclusion to `File::try_lock`.
-Existing check: `acquire_then_second_holder_is_rejected`, same process and sequential, and `concurrent_exclusive_acquisitions_admit_exactly_one_holder`, same process, eight racers behind a barrier (added at U2); status **unaudited** for the record because the cross-process race is still not exercised.
+Existing check: `concurrent_exclusive_acquisitions_admit_exactly_one_holder`, same process, eight racers behind a barrier (added at U2); status **unaudited** for the record because the cross-process race is still not exercised.
 Impact: Two writers can mutate one logical store. This is the crate's primary prohibited state.
 Open questions:
 
@@ -76,7 +76,7 @@ Check: `always` - Safety: `always(exclusive_count <= 1 && (exclusive_count == 0 
 Fault/timing angle: The last-of-many shared-holder drop is the discriminating transition; per-process lock semantics can release another handle's lock early.
 Required faults and enabling state: At least two simultaneous shared holders, an exclusive attempt while both live, another attempt after one drops, and the reverse exclusive-then-shared history.
 Confidence: high - [evidence](evidence/shared-exclusive-exclusion-matrix.md). `FileLeaseStore::acquire` and `FileLeaseStore::acquire_shared` use exclusive and shared OS locks.
-Existing check: `shared_holders_coexist_but_block_exclusive`, `exclusive_holder_blocks_shared`, `concurrent_shared_first_acquisitions_coexist`, and `shared_lease_across_processes_blocks_exclusive`; status **unaudited**.
+Existing check: `shared_holders_coexist_but_block_exclusive`, `an_exclusive_holder_blocks_shared_and_shared_holders_never_advance_the_epoch`, `concurrent_shared_first_acquisitions_coexist`, and `shared_lease_across_processes_blocks_exclusive`; status **unaudited**.
 Impact: A GC can delete a resource under a live reader, or readers can enter while an exclusive mutator is active.
 Open questions:
 
@@ -87,13 +87,13 @@ Open questions:
 Type: liveness
 Reachability: default-production - every kernel and module-store open acquires an exclusive file lease through this crate.
 Status: active
-Exercised: not yet - The cross-process test lets its child exit cleanly.
+Exercised: partial - A child killed at its epoch write under the exclusive lock, and a daemon killed while it holds both stores, are each followed by an open that takes the lease. No test asserts a bound on the wait.
 Guarantee: After a holder process dies without running `Drop`, another process can acquire the same key within the recovery bound.
 Check: `always` - With a configured recovery bound `B`, after process death is confirmed and no unrelated holder exists, attempt acquisition until deadline `death_confirmed + B`; assert `always(acquired_by_deadline)`. The configured deadline makes the eventual claim exact.
 Fault/timing angle: `SIGKILL`, abort, OOM kill, or equivalent termination while the handle is live.
 Required faults and enabling state: A child must hold the real OS lock and be terminated without unwind; the harness must confirm process exit before starting the recovery deadline.
 Confidence: high - [evidence](evidence/dead-holder-lease-is-reclaimable.md). High that this is intended (`crates/lease/src/lib.rs:4`); medium that every deployed filesystem supplies the promised behavior.
-Existing check: `shared_lease_across_processes_blocks_exclusive` exits normally; status **unaudited**.
+Existing check: `an_open_killed_while_it_recovers_an_empty_lease_file_leaves_it_to_the_next` and `an_acknowledged_memory_is_served_behind_a_daemon_that_was_killed` kill the holder; `shared_lease_across_processes_blocks_exclusive` exits normally; status **unaudited**.
 Impact: A dead writer can permanently prevent module restart.
 Open questions:
 
@@ -104,13 +104,13 @@ Open questions:
 Type: safety
 Reachability: default-production - every kernel and module-store open acquires an exclusive file lease through this crate.
 Status: active
-Exercised: yes - for malformed input, exhaustion, deterministic ordered prefix-write failures through `persist_epoch`, and SQLite sidecar loss recovered from the database fence. Exact `File` failures, arbitrary restore, process interruption, and power loss remain absent.
-Guarantee: Every successful exclusive acquisition returns an epoch strictly greater than every epoch previously returned for the same physical root and key.
-Check: `always` - On each successful exclusive acquisition, `always(epoch > max_returned_epoch[(physical_root_identity, module_id, backend, scope_key)])`, then update the witness. `bump_epoch_above` performs checked increment above persisted state and an optional resource floor; `persist_epoch` performs canonical persistence.
-Fault/timing angle: Unsynced write loss, old-file restore, and machine power loss remain threats. Malformed input and a persisted `u64::MAX` fail closed in exercised local paths.
+Exercised: yes - for malformed input, exhaustion, deterministic ordered prefix-write failures through `persist_epoch`, and SQLite sidecar loss recovered from the database fence. Exact `File` failures, arbitrary restore, process interruption beyond the killed recovery of an empty file, and power loss remain absent.
+Guarantee: Every successful exclusive acquisition or raise returns an epoch strictly greater than every epoch returned for the same physical root and key since its lease file was made or last held no bytes, and a store claims an epoch strictly above the durable fence it read before any write is stamped.
+Check: `always` - On each successful exclusive acquisition, `always(epoch > max_returned_epoch[(physical_root_identity, module_id, backend, scope_key)])`, then update the witness, and do both for a successful `HeldFileLease::raise_above`. An acquisition that makes the file, or meets one of no bytes or what a short write left of its recovery, starts the witness anew and keeps the earlier maximum beside it; an older file that is restored does not. Across those starts, `always(claimed_epoch > durable_fence_read)` at each store's fence claim. `bump_epoch_above` performs checked increment above persisted state and an optional resource floor; `persist_epoch` performs canonical persistence.
+Fault/timing angle: Unsynced write loss, old-file restore, and machine power loss remain threats. Behind an empty file, a caller that passes a floor of 0 is issued epoch 1 again. The kernel stamps nothing with that epoch before it reads its durable fence, and raises it above the fence under the same lock where it does not exceed it; `delete_sqlite_family` opens no store under it. Malformed input and a persisted `u64::MAX` fail closed in exercised local paths.
 Required faults and enabling state: At least one prior successful acquisition, followed separately by each fault class. The maximum-value case requires the parser to observe `18446744073709551615` and repeated exclusive attempts to return `LeaseError::Io(InvalidData)` without changing bytes; counting to it is not required.
 Confidence: high - [evidence](evidence/writer-epoch-strictly-increases.md). High for bounded parsing, checked increment, and ordered-prefix behavior in the injected `Write + Seek` model; exact partial-`File` I/O and power-loss behavior remain unproved.
-Existing check: `exclusive_epoch_exceeds_resource_floor`, `database_epoch_survives_repeated_lease_sidecar_loss`, `invalid_epoch_states_fail_closed`, and `interrupted_persist_never_leaves_a_lower_parseable_epoch`, plus clean acquisition checks; status **unaudited**.
+Existing check: `exclusive_epoch_exceeds_resource_floor`, `database_epoch_survives_repeated_lease_sidecar_loss`, `invalid_epoch_states_fail_closed`, and `interrupted_persist_never_leaves_a_lower_parseable_epoch`, plus clean acquisition checks. Behind an empty file: `a_lease_file_left_empty_reopens_above_the_durable_fence`, `an_open_behind_an_empty_lease_file_never_lets_its_lock_go`, `database_epoch_survives_a_lease_sidecar_left_empty`, and `an_open_killed_while_it_recovers_an_empty_lease_file_leaves_it_to_the_next`; status **unaudited**.
 Impact: Reused or regressed epochs let a superseded writer pass an equal-or-older fence or can permanently reject legitimate writers.
 Open questions:
 
@@ -121,13 +121,13 @@ Open questions:
 Type: safety
 Reachability: default-production - every kernel and module-store open acquires an exclusive file lease through this crate.
 Status: active
-Exercised: not yet - store-instance recreation does not test device durability.
+Exercised: not yet - store-instance recreation does not test device durability; the sync order of a fresh file's creation is recorded, and no check covers a later epoch write.
 Guarantee: An epoch returned by `acquire` survives power loss and stays strictly below every later returned epoch for the same physical root and key.
 Check: `always` - Witness by `(physical_root_identity, module_id, backend, scope_key)`; after each acknowledged acquisition and crash-image recovery, assert `always(reacquired_epoch > acknowledged_epoch)`. This checks the durability promise at the acknowledgement boundary.
-Fault/timing angle: Power loss after file creation or epoch write but before file data and directory entry reach stable storage.
+Fault/timing angle: Power loss after an epoch write but before its data reaches stable storage. A fresh file is created with epoch zero synced before its name stands and, on Unix, its directory synced after, so a name that survives a loss has the synced bytes of epoch zero behind it and is no file of no bytes from its creation. A later epoch is written in place and not synced, so its bytes behind a loss are not known. The name itself can be lost until the creator's directory sync completes, also for another opener that has already returned, and on a target or for a directory that is not synced; the next open then makes a new file. The parent of a lease root that the acquisition created is not synced.
 Required faults and enabling state: A first-ever acquisition to exercise directory-entry durability, a later acquisition to exercise content durability, and volatile-cache loss rather than process death alone.
-Confidence: high - [evidence](evidence/returned-epoch-is-crash-durable.md). High that no `sync_data`, `sync_all`, or directory sync exists. `persist_epoch` calls `Write::flush`, which is not a durability barrier, so no power-loss atomicity or durability claim follows.
-Existing check: `epoch_persists_across_store_instances`; status **unaudited**.
+Confidence: high - [evidence](evidence/returned-epoch-is-crash-durable.md). High that no sync follows an acquisition's epoch write. `persist_epoch` calls `Write::flush`, which is not a durability barrier, and `open_lease_file` syncs only the epoch zero it publishes and the directory, so no power-loss durability claim follows for a returned epoch.
+Existing check: `epoch_persists_across_store_instances`; `a_fresh_lease_file_is_synced_before_its_rename_and_its_directory_after_it` for the creation's order; status **unaudited**.
 Impact: A post-reboot writer can reuse a superseded writer's token.
 Open questions:
 
@@ -138,15 +138,15 @@ Open questions:
 Type: safety
 Reachability: default-production - every kernel and module-store open acquires an exclusive file lease through this crate.
 Status: active
-Exercised: yes - existing empty content through ordinary acquisition; non-decimal UTF-8, trailing whitespace, invalid UTF-8, oversized input, 20-digit `u64` overflow, a leading `+` or `-`, surrounding spaces, hex, and a digit separator through ordinary and floor-based acquisition.
-Guarantee: Ordinary and shared acquisition reject empty content. Every acquisition mode rejects nonempty content that is not a valid `u64` without issuing an epoch.
-Check: `always` - For each invalid existing body, use `always(matches!(acquire(key), Err(LeaseError::Io(error))) && error.kind() == InvalidData && bytes_after == bytes_before)`. A corruption-specific public variant does not exist; `LeaseError` exposes only `Held` and `Io`.
+Exercised: yes - existing empty content through ordinary and shared acquisition; non-decimal UTF-8, trailing whitespace, invalid UTF-8, oversized input, 20-digit `u64` overflow, a leading `+` or `-`, surrounding spaces, hex, a digit separator, and twenty NUL bytes through ordinary, shared, and floor-based acquisition.
+Guarantee: Ordinary exclusive acquisition rejects empty content, and shared acquisition reads it as epoch zero without writing. Every acquisition mode rejects nonempty content that is not a valid `u64` without issuing an epoch.
+Check: `always` - For each nonempty invalid body, and for an empty body under ordinary exclusive acquisition, use `always(matches!(acquire(key), Err(LeaseError::Io(error))) && error.kind() == InvalidData && bytes_after == bytes_before)`, and for a nonempty body the same of `acquire_shared` and `acquire_above`. For an empty body, `acquire_shared` returns epoch zero with unchanged bytes and `acquire_above(floor)` returns `floor + 1` for a floor below `u64::MAX`, at which it is refused with unchanged bytes. A corruption-specific public variant does not exist; `LeaseError` exposes only `Held` and `Io`.
 Fault/timing angle: Valid-UTF-8 garbage, decimal overflow, foreign non-decimal writes, and future-format bytes. A torn body that remains valid decimal belongs to epoch monotonicity, not this parse-failure property.
 Required faults and enabling state: Place malformed content in the exact derived lease path while no holder is live; include invalid UTF-8 and content longer than 20 bytes.
 Confidence: high - [evidence](evidence/invalid-epoch-fails-closed.md). High for the exercised input classes. `read_epoch` accepts only 1-20 ASCII digits in `u64` range.
-Existing check: `invalid_epoch_states_fail_closed` asserts exact `LeaseError::Io(InvalidData)` classification and unchanged bytes for twelve malformed bodies; status **audited** at U2.
+Existing check: `invalid_epoch_states_fail_closed` asserts exact `LeaseError::Io(InvalidData)` classification and unchanged bytes for thirteen malformed bodies, and epoch zero with unchanged bytes for an empty body under shared acquisition; status **audited** at U2 before the shared case changed.
 Impact: Silent reset to epoch 1 reissues old fence tokens.
-Open questions: None. for the current format. Empty content is recoverable only through `acquire_above` with an authoritative floor.
+Open questions: None. for the current format. Empty content is recoverable only through `acquire_above`, with an authoritative floor or by a caller that stamps nothing with the returned epoch before it raises it above its fence or removes the resource.
 
 ### failed-acquire-preserves-prior-epoch
 
@@ -172,11 +172,11 @@ Reachability: default-production - every kernel and module-store open acquires a
 Status: active
 Exercised: partial - `separator_in_a_key_field_fails_closed_instead_of_aliasing` places `U+001F` in each field and asserts that `LeaseKey::identity` panics naming that field; `distinct_identity_axes_do_not_conflict` covers separator-free keys that differ in one axis; no check covers FNV-1a-64 collisions.
 Guarantee: Distinct `LeaseKey` values produce distinct identity strings, and a field that would make the encoding ambiguous is rejected. Distinct identities map to distinct lease files except under an FNV-1a-64 collision, which no check detects; the property is unproven for colliding identities.
-Check: `always` - Inside the crate, `always(k1 == k2 || lease_path(k1) != lease_path(k2))` for generated and adversarial pairs, where a key that carries the separator is rejected before it reaches a path. The file stores no identity, so collision detection by stored-key verification is a design follow-up, not an available check.
+Check: `always` - `always(k1 == k2 || lease_path(k1) != lease_path(k2))` for generated and adversarial pairs, where a key that carries the separator is rejected before it reaches a path. The file stores no identity, so collision detection by stored-key verification is a design follow-up, not an available check.
 Fault/timing angle: No timing fault is needed. A field containing `U+001F` would make the tuple encoding ambiguous; `LeaseKey::identity` refuses such a field with a panic. FNV-1a-64 has no collision handling.
 Required faults and enabling state: Construct keys containing the separator in different fields. A targeted FNV collision is a separate enabling state whose practical cost remains open.
-Confidence: high - [evidence](evidence/distinct-lease-keys-do-not-alias.md). High that the separator is rejected in every field (`LeaseKey::identity` (`crates/lease/src/lib.rs:617-643`)); high that collision handling is absent; low on practical targeted-FNV cost.
-Existing check: `distinct_identity_axes_do_not_conflict` covers distinct scope, module, and backend axes; `separator_in_a_key_field_fails_closed_instead_of_aliasing` (`crates/lease/src/lib.rs:2160-2179`) covers the separator in each field; status **unaudited**.
+Confidence: high - [evidence](evidence/distinct-lease-keys-do-not-alias.md). High that the separator is rejected in every field (`LeaseKey::identity` (`crates/lease/src/lib.rs:654-669`)); high that collision handling is absent; low on practical targeted-FNV cost.
+Existing check: `distinct_identity_axes_do_not_conflict` covers distinct scope, module, and backend axes; `separator_in_a_key_field_fails_closed_instead_of_aliasing` (`crates/lease/src/lib.rs:2378-2398`) covers the separator in each field; status **unaudited**.
 Impact: Unrelated stores falsely contend and share one epoch sequence.
 Open questions:
 
@@ -204,28 +204,28 @@ Open questions:
 Type: safety
 Reachability: default-production - every kernel and module-store open acquires an exclusive file lease through this crate.
 Status: active
-Exercised: partial - `shared_acquisition_does_not_bump_the_write_epoch` holds a nonzero writer epoch with sequential shared holders; `concurrent_shared_first_acquisitions_coexist` and `shared_holders_coexist_but_block_exclusive` hold simultaneous shared holders only at epoch zero; no history combines a nonzero writer epoch with simultaneous shared holders.
+Exercised: partial - `an_exclusive_holder_blocks_shared_and_shared_holders_never_advance_the_epoch` holds a nonzero writer epoch with sequential shared holders; `concurrent_shared_first_acquisitions_coexist` and `shared_holders_coexist_but_block_exclusive` hold simultaneous shared holders only at epoch zero; no history combines a nonzero writer epoch with simultaneous shared holders.
 Guarantee: Shared acquisition over an existing valid lease file does not change its persisted writer epoch. Shared-first creation initializes canonical epoch zero and does not issue a writer epoch.
 Check: `always` - For existing files, `always(epoch_bytes_after_shared_acquire == epoch_bytes_before_shared_acquire)`. For first creation, assert canonical zero and require the first exclusive acquisition to return one.
 Fault/timing angle: Concurrent shared holders matter because a future refactor that writes metadata into the file can create lost updates or consume fence values.
 Required faults and enabling state: A nonzero writer epoch and at least two simultaneous shared holders in the same history; no injected fault is required.
-Confidence: high - [evidence](evidence/shared-acquisition-is-epoch-neutral.md). High on local tests. `open_lease_file` initializes canonical zero before publication; every shared acquirer then uses only `File::try_lock_shared` and `read_epoch`.
-Existing check: `shared_first_initializes_canonical_zero`, `concurrent_shared_first_acquisitions_coexist`, and `shared_acquisition_does_not_bump_the_write_epoch`; status **unaudited**.
+Confidence: high - [evidence](evidence/shared-acquisition-is-epoch-neutral.md). High on local tests. `open_lease_file` initializes canonical zero before publication; every shared acquirer then uses only `File::try_lock_shared` and `read_epoch_or`, which reads an empty file as epoch zero.
+Existing check: `shared_first_initializes_canonical_zero`, `concurrent_shared_first_acquisitions_coexist`, and `an_exclusive_holder_blocks_shared_and_shared_holders_never_advance_the_epoch`; status **unaudited**.
 Impact: Readers consuming writer epochs can prematurely fence legitimate writers.
 Open questions: None. This record is explicitly limited to epoch bytes; metadata effects are covered by permission and failed-acquisition records.
 
 ### shared-epoch-never-authorizes-write
 
 Type: safety
-Reachability: default-production - no production caller in this workspace uses `acquire_shared`; the property binds any consumer that does.
+Reachability: default-production - `open_sqlite` holds a shared acquisition for its inspection; the property binds every consumer.
 Status: active
-Exercised: not yet - No in-repo production caller uses `acquire_shared`.
+Exercised: not yet - the one in-repo production caller, `open_sqlite`, drops the guard without reading its epoch.
 Guarantee: An epoch obtained from a shared handle is never used to authorize or stamp a durable write.
-Check: `always` - No runtime mode check exists because `HeldFileLease` exposes no mode. The available check is source-level: `always(no value returned by acquire_shared reaches a durable write fence or stamp)` across every consumer. If the interface later carries mode, add `always(guard.mode == Exclusive)` at every write-fence boundary.
+Check: `always` - `HeldFileLease` keeps its mode to itself: `raise_above` refuses a shared guard, and `epoch` answers for both. The available check is source-level: `always(no value returned by acquire_shared reaches a durable write fence or stamp)` across every consumer. If the interface later exposes mode, add `always(guard.mode == Exclusive)` at every write-fence boundary.
 Fault/timing angle: No fault is needed. Both acquisition methods return `HeldFileLease`, while shared guards report the incumbent writer epoch.
 Required faults and enabling state: A consumer that accepts both handle modes and routes `epoch()` to a durable write path.
-Confidence: high - [evidence](evidence/shared-epoch-never-authorizes-write.md). High that `HeldFileLease` cannot distinguish modes; low that a current unseen consumer misuses it.
-Existing check: `shared_acquisition_does_not_bump_the_write_epoch` pins equal epoch values but not their use; status **unaudited**.
+Confidence: high - [evidence](evidence/shared-epoch-never-authorizes-write.md). High that a caller cannot tell the mode of a `HeldFileLease` from its epoch; low that a current unseen consumer misuses it.
+Existing check: `an_exclusive_holder_blocks_shared_and_shared_holders_never_advance_the_epoch` pins equal epoch values but not their use; status **unaudited**.
 Impact: A reader can present the live writer's epoch as write authority.
 Open questions:
 
@@ -326,7 +326,7 @@ Guarantee: When a lease directory crosses the configured physical-size trigger, 
 Check: `always` - Convergence is the property: `always(owner_acknowledged_reopen_signal)` after crossing a configurable campaign threshold within a bounded signal window with no injected watcher fault. Coverage: `reachable(watcher_evaluated_and_reported_size)` once per monitoring interval. Production uses 1 GiB; campaigns use a smaller constructible threshold.
 Fault/timing angle: Long-running growth from ephemeral identities, watcher failure, ownership drift, and inode exhaustion before the byte threshold.
 Required faults and enabling state: Sustained unique-key creation through an actual configured-threshold crossing, with the watcher healthy for the bounded acknowledgement check. Injected watcher failure is evaluated separately by heartbeat coverage.
-Confidence: medium - [evidence](evidence/lease-file-growth-trigger-is-observed.md). The measurement and ownership assignment are documented at `lease-store-density.md:3-51`; watcher operation is outside this repository.
+Confidence: medium - [evidence](evidence/lease-file-growth-trigger-is-observed.md). The measurement and ownership assignment are documented at `lease-store-density.md:3-33` and `lease-store-density.md:38-51`; watcher operation is outside this repository.
 Existing check: none in the crate.
 Impact: Unbounded file and inode growth can exhaust the filesystem; an unsafe cleanup can then trigger the unlink-inode race.
 Open questions:
@@ -344,7 +344,7 @@ Check: `always` - Expand the checked-in vectors to representative keys, includin
 Fault/timing angle: Changing field order, separator, hash, suffix, or normalization while old and new processes overlap.
 Required faults and enabling state: Two versions running concurrently against one lease root, including rolling restart and rollback.
 Confidence: high - [evidence](evidence/lease-path-format-is-version-stable.md). High that `FileLeaseStore::lease_path` is a de facto persisted protocol. Crate version `0.3.0` changes only the source API; the path and 0.2 state format remain unchanged, and compatibility remains a manual convention rather than an automated gate.
-Existing check: `identity_hash_derivation_is_stable` pins one identity and filename hash; `lease_path_vectors_are_version_stable` pins six sample-key vectors, with digests computed by an independent FNV-1a implementation, and the created filename; status **audited** at U2. The PostgreSQL `advisory_key_derivation_is_stable` vector belongs to the PostgreSQL backend in the shared-crate source repository at `89abb40`.
+Existing check: `lease_path_vectors_are_version_stable` pins six sample-key vectors, with digests computed by an independent FNV-1a implementation, and the created filename; status **audited** at U2. The PostgreSQL `advisory_key_derivation_is_stable` vector belongs to the PostgreSQL backend in the shared-crate source repository at `89abb40`.
 Impact: Old and new binaries lock different files and can both write.
 Open questions:
 
@@ -506,13 +506,13 @@ Open questions: None.
 Type: reachability
 Reachability: test-only - campaign coverage witness for crash-recovery histories.
 Status: active
-Exercised: not yet
+Exercised: partial - an open is killed at the one write that recovers an empty lease file; no kill lands inside the padded rewrite of a nonempty one.
 Guarantee: Every crash-recovery campaign interrupts at least one acquisition after epoch-update work begins and before the canonical value is fully written.
 Check: `reachable` - `reachable("process-terminated-during-epoch-update")`. The event fires only after the harness confirms termination occurred inside `persist_epoch`.
 Fault/timing angle: Random process kills are unlikely to land inside the short update sequence.
 Required faults and enabling state: A deterministic process boundary during `persist_epoch`, followed by non-unwinding termination.
-Confidence: high - [evidence](evidence/epoch-update-interruption-window-is-reached.md). High that the point is reachable in code; the injected short-writer test does not inject process death.
-Existing check: `interrupted_persist_never_leaves_a_lower_parseable_epoch` covers ordered prefix-write outcomes only; status **unaudited**.
+Confidence: high - [evidence](evidence/epoch-update-interruption-window-is-reached.md). High that the point is reachable in code; the injected short-writer test does not inject process death, and the recovery's test does so for an empty file.
+Existing check: `interrupted_persist_never_leaves_a_lower_parseable_epoch` covers ordered prefix-write outcomes only; `an_open_killed_while_it_recovers_an_empty_lease_file_leaves_it_to_the_next` kills a process at the recovery's write; status **unaudited**.
 Impact: Without this witness, crash-recovery properties can pass vacuously. Returned-I/O-error preservation needs a separate injected error witness.
 Open questions: None.
 

@@ -3458,88 +3458,6 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    it("offers an OMP session's user entries as stored, with no record", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-"));
-        tempRoots.push(root);
-        writeFileSync(join(root, "package.json"), '{"name":"@oh-my-pi/pi-coding-agent"}');
-        const previousPackageDir = process.env.PI_PACKAGE_DIR;
-        process.env.PI_PACKAGE_DIR = root;
-        const { offered, call } = captureCalls();
-        try {
-            const branch: unknown[] = [];
-            const { registrations } = await typingExtension(branch);
-            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
-            await handlerOf(registrations, "input")(
-                { type: "input", text: "/release v2", source: "interactive" },
-                ctx,
-            );
-            branch.push(userEntry("expanded", "Cut the release branch from main on Tuesday."));
-            await handlerOf(registrations, "agent_end")({}, ctx);
-            await __test.settleMemoryCapture();
-            expect(offered.filter(({ role }) => role === "user")).toEqual([
-                {
-                    id: "expanded",
-                    role: "user",
-                    text: "Cut the release branch from main on Tuesday.",
-                },
-            ]);
-            expect(branch).toHaveLength(1);
-        } finally {
-            call.mockRestore();
-            if (previousPackageDir === undefined) delete process.env.PI_PACKAGE_DIR;
-            else process.env.PI_PACKAGE_DIR = previousPackageDir;
-        }
-    });
-
-    it("sends an OMP session's rows with no member, also beside a record on the branch", async () => {
-        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-"));
-        tempRoots.push(root);
-        writeFileSync(join(root, "package.json"), '{"name":"@oh-my-pi/pi-coding-agent"}');
-        const previousPackageDir = process.env.PI_PACKAGE_DIR;
-        process.env.PI_PACKAGE_DIR = root;
-        const { call } = captureCalls();
-        const rows: Array<Record<string, unknown>> = [];
-        call.mockImplementation(async (input) => {
-            const body = JSON.parse(JSON.stringify(input.body ?? {}));
-            if (input.method === "transform.boundary") return { anchors: [] };
-            if (input.method === "transform") {
-                rows.push(...body.native_messages);
-                throw new Error("no reply");
-            }
-            return { state: input.method === "memory.capture" ? "accepted" : "ready" };
-        });
-        try {
-            const expanded = userEntry("expanded", "Cut the release branch from main on Tuesday.");
-            // A record already on the branch, as a Pi process wrote it into the session file.
-            const branch: unknown[] = [
-                expanded,
-                {
-                    type: "custom",
-                    id: "recorded",
-                    timestamp: new Date().toISOString(),
-                    customType: "eidnara-typed",
-                    data: { entry: "expanded", text: "/release v2" },
-                },
-            ];
-            const { registrations } = await typingExtension(branch);
-            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
-            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
-            Object.assign(ctx, { getSystemPrompt: () => "" });
-            await handlerOf(registrations, "context")(
-                { type: "context", messages: [structuredClone(expanded.message)] },
-                ctx,
-            );
-            expect(rows.map(({ id, type }) => ({ id, type }))).toEqual([
-                { id: "expanded", type: "message" },
-            ]);
-            expect("userTyped" in (rows[0] ?? {})).toBe(false);
-        } finally {
-            call.mockRestore();
-            if (previousPackageDir === undefined) delete process.env.PI_PACKAGE_DIR;
-            else process.env.PI_PACKAGE_DIR = previousPackageDir;
-        }
-    });
-
     it("offers nothing for an entry whose event the bound dropped", async () => {
         const { offered, call } = captureCalls();
         try {
@@ -4617,7 +4535,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    it("writes a fork the records of the parent's file its branch lacks, once, in order, and none on OMP", async () => {
+    it("writes a fork the records of the parent's file its branch lacks, once, and in order", async () => {
         const dir = mkdtempSync(join(tmpdir(), "eidnara-fork-records-"));
         tempRoots.push(dir);
         const { call } = captureCalls();
@@ -4634,7 +4552,6 @@ describe("Pi daemon transport across runtime teardown", () => {
             return { state: input.method === "memory.capture" ? "accepted" : "ready" };
         });
         const logged = spyOn(loggerModule, "log");
-        const previousPackageDir = process.env.PI_PACKAGE_DIR;
         try {
             // The parent as Pi 1.10.0 stores it: each expanded entry with the adapter's record behind
             // it, a line that is no JSON ahead of the records, a second record of the first entry,
@@ -4689,11 +4606,11 @@ describe("Pi daemon transport across runtime teardown", () => {
                             : [],
                     );
             /**
-             * Forks the parent at `leaf` as Pi does on a freshly loaded extension, so the host is the
-             * one `PI_PACKAGE_DIR` names at the call, and starts the fork's session with `reason` and
-             * the parent file `previous`; reads the fork's records once its session has started,
-             * then the row of the first entry. The fork takes `appends` entries of the extension and
-             * refuses the next; `warned` holds the carry's warnings of this start, each with its cause.
+             * Forks the parent at `leaf` as Pi does on a freshly loaded extension, and starts the fork's
+             * session with `reason` and the parent file `previous`; reads the fork's records once its
+             * session has started, then the row of the first entry. The fork takes `appends` entries of
+             * the extension and refuses the next; `warned` holds the carry's warnings of this start, each
+             * with its cause.
              */
             async function forkAt(
                 leaf: string,
@@ -4799,17 +4716,10 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect((await forkAt(lateFork)).records).toEqual(throughLate);
             expect((await forkAt(next)).records).toEqual(throughLate);
 
-            const root = mkdtempSync(join(tmpdir(), "eidnara-omp-"));
-            tempRoots.push(root);
-            writeFileSync(join(root, "package.json"), '{"name":"@oh-my-pi/pi-coding-agent"}');
-            process.env.PI_PACKAGE_DIR = root;
-            expect((await forkAt(first)).records).toEqual([]);
             expect(readFileSync(parentFile, "utf8")).toBe(parentText);
         } finally {
             call.mockRestore();
             logged.mockRestore();
-            if (previousPackageDir === undefined) delete process.env.PI_PACKAGE_DIR;
-            else process.env.PI_PACKAGE_DIR = previousPackageDir;
         }
     });
 

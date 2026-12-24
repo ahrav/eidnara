@@ -15,6 +15,7 @@ mod cas;
 mod claim_causality;
 mod claim_facts;
 mod commit_read;
+pub mod commit_refusal;
 mod consumer_obligations;
 mod current_input;
 mod durable_fs;
@@ -225,9 +226,10 @@ impl CachedSql for rusqlite::Connection {
 }
 
 /// A constraint violation is permanent and a lock wait is retryable, so collapsing both into `Io` would make either untreatable.
-/// An error of the corrupt class answers `Io` as every other unnamed code does, and is noted by [`note_corrupt`].
+/// An error of the corrupt class answers `Io` as every other unnamed code does, and is noted by [`note_corrupt`], as [`commit_refusal`] notes a storage error.
 pub(crate) fn map_sqlite(error: rusqlite::Error) -> KernelError {
     note_corrupt(&error);
+    commit_refusal::note(&error);
     let rusqlite::Error::SqliteFailure(failure, _) = &error else {
         return KernelError::Io;
     };
@@ -242,7 +244,8 @@ pub(crate) fn map_sqlite(error: rusqlite::Error) -> KernelError {
 }
 
 /// Notes an engine error of the corrupt class, and no other, for the calling thread, so that the pooled connection it
-/// met is replaced before a later use. A site that answers an engine error in a type of its own calls this first.
+/// met is replaced before a later use. A site that answers an engine error in a type of its own calls this first, and
+/// [`commit_refusal::note`] too where an intent commit runs it.
 pub(crate) fn note_corrupt(error: &rusqlite::Error) {
     use rusqlite::ffi::ErrorCode;
     if let Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) = error.sqlite_error_code() {
@@ -250,11 +253,12 @@ pub(crate) fn note_corrupt(error: &rusqlite::Error) {
     }
 }
 
-/// The mapping of a site that answers `Io` for every engine error, a lock wait among them: it notes the corrupt class
-/// as [`map_sqlite`] does. A new statement takes [`map_sqlite`], unless the read it serves documents `Io` for that
+/// The mapping of a site that answers `Io` for every engine error, a lock wait among them: it notes what
+/// [`map_sqlite`] notes. A new statement takes [`map_sqlite`], unless the read it serves documents `Io` for that
 /// failure or has a mapping of its own.
 pub(crate) fn map_sqlite_to_io(error: rusqlite::Error) -> KernelError {
     note_corrupt(&error);
+    commit_refusal::note(&error);
     KernelError::Io
 }
 
