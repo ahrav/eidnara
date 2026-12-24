@@ -1,6 +1,7 @@
 //! The owner's isolation test set against the build as it stands: two users, two overlapping teams, two
 //! organizations, a shared project, a revoked membership, and two organizations with identical resource names,
-//! project paths and session identifiers. A prototype of the outside seat h95; it changes no product path.
+//! project paths and session identifiers. A prototype of the outside seat h95. The six cases and the price test
+//! need no change of a product path; the last test runs the branch's prototype of several bindings on one gateway.
 //!
 //! Each test builds one case as far as a host can express it today: through the members of Bind (`workspace`,
 //! `principal`, `host_session`, `directory` with `existing_project`) and through a data root of its own for a
@@ -831,7 +832,6 @@ async fn two_organizations() {
             one.state(&globex, &correct).await,
         ));
     }
-    println!("a retire and a correct of acme's note, then of an unwritten one: {answers:?}");
     let not_found = Err(SeedError::Rejected("invalid: not_found".to_owned()));
     assert!(
         (answers.iter()).all(|(retire, correct)| *retire == not_found && *correct == not_found),
@@ -1132,7 +1132,6 @@ async fn a_revoked_membership() {
     .into_iter()
     .map(|(what, needle)| (what, site.holding(needle)))
     .collect();
-    println!("left under the data root by a binding that wrote nothing: {left:?}");
     assert!(left.iter().all(|(_, files)| files.is_empty()), "{left:?}");
     table.row(
         "two members' bindings that wrote nothing have ended, one of them mapped to a directory: every file \
@@ -1197,7 +1196,6 @@ async fn a_revoked_membership() {
         hers.exchange(&read("r-1", &handle, &rota.object_id, rota.revision)),
     );
     let kept = site.rows_holding("staging password rotation");
-    println!("a retire of bob's note: {retired:?}; then {after:?}; its text stays in {kept:?}");
     assert_eq!(retired, Ok(rota.clone()));
     assert_eq!(after, (BTreeSet::new(), missing("r-1")));
     assert_eq!(kept, [("decisions".to_owned(), 1)]);
@@ -1263,7 +1261,6 @@ async fn two_organizations_with_identical_names_paths_and_sessions() {
         "globex's app keeps its heron keys offline",
     ))
     .await;
-    println!("a second project's commit under the object id of another project's memory: {taken}");
     assert_eq!(
         taken,
         json!({"state": {"kind": "invalid", "reason": "already_exists"}})
