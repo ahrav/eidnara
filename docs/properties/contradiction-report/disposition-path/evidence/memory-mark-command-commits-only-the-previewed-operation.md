@@ -21,8 +21,8 @@ today.
   [operation]` with the same `intent` object (`:326-335`, `:341`, `:397`).
 - Intent: `actor: input.actor`; `operationId: input.operationId`, which
   the callers derive with `memoryMarkOperationId(sessionId, args)` (PR A
-  moved the derivation to the callers, `command-handler.ts:478`,
-  `pi-plugin/src/commands/eidnara-memory-mark.ts:127`); `cause =
+  moved the derivation to the callers, in the current tree `command-handler.ts:534`,
+  `pi-plugin/src/commands/eidnara-memory-mark.ts:123`); `cause =
   commandLine(args)`, which appends the evidence flags
   (`memory-mark-command.ts:198-201`);
   `sourceKind` defaults to `"user"` (`:327` and `:332`).
@@ -39,8 +39,8 @@ today.
   verdict is `unavailable("outcome_unknown")` because a receipt exists
   (`:402-407`); `denied` from the commit is reported as `denied` (`:410`);
   otherwise `applied` with `commitSeq` and `replayed` (`:411-417`).
-- Actors: `user:opencode` (`hooks/context/command-handler.ts:452`),
-  `user:pi` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:27`).
+- Actors in the current tree: `user:opencode` (`hooks/context/command-handler.ts:508`),
+  `user:pi` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:23`).
 - Client: `targetIds` collects tokens for `supersede_decision` and
   `retire_decision` only (`client.ts:644-651`), so a disposition commit
   sends no tokens; `previewDispositions` sends `commitBody(.., true)`,

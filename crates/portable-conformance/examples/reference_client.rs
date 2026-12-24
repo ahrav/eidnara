@@ -5,7 +5,8 @@
 //! writes each answer as one JSON line when serialization succeeds and reports serialization errors on standard
 //! error. On `changed`, the client retries Read with the pair named in the reply, up to three times. The client
 //! exits with 0 when Bind succeeds, Find returns a result, Read returns content, and every attempted standard output
-//! write succeeds. It exits with 2 for a usage error and 1 otherwise.
+//! write succeeds. A Find that names no result is said in one line on standard error. The client exits with 2 for a
+//! usage error and 1 otherwise.
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -95,6 +96,10 @@ fn round_trip(client: &mut Client, workspace: &str, query: &str) -> bool {
         return false;
     };
     let Some(first) = results.into_iter().next() else {
+        let _ = writeln!(
+            std::io::stderr(),
+            "reference_client: the Find named no result"
+        );
         return false;
     };
     let mut read = ReadRequest {

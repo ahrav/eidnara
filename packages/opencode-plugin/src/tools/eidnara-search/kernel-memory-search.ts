@@ -27,7 +27,12 @@ import {
     parseAntiMemoryContent,
 } from "../../shared/kernel-client/anti-memory";
 import { isRecord } from "../../shared/record-type-guard";
-import { MAX_RENDER_FIELD_BYTES, splitQueryOperands } from "./bounds";
+import {
+    MAX_QUERY_ATOMS,
+    MAX_RENDER_FIELD_BYTES,
+    parseObjectIdQuery,
+    splitQueryOperands,
+} from "./bounds";
 
 /** The observation that contests a user's statement: the contesting memory's own result id and the quoted excerpt of its text. `excerpt` is absent when the observation's row could not be read. */
 export interface MemoryContest {
@@ -175,33 +180,17 @@ export async function readObjectRowsChunked(args: {
     return { ok: true, rows, knownAsOf: snapshot ?? 0, unresolvedObjectIds };
 }
 
-const OBJECT_ID = /^mem_[0-9a-f]{32}$/;
-const OBJECT_ID_AT_COMMIT = /^(mem_[0-9a-f]{32})@\d+$/;
-
-/** The bare object id of an id or `id@commit` token; `null` for ordinary text. */
-function objectIdFromToken(token: string): string | null {
-    if (OBJECT_ID.test(token)) return token;
-    return OBJECT_ID_AT_COMMIT.exec(token)?.[1] ?? null;
+export interface SnapshotWords {
+    readonly terms: readonly string[];
+    readonly total: number;
 }
 
-/** Object ids when the whole query is a list of ids or `id@commit` tokens; `null` for ordinary text. Results render bare ids; the `@commit` suffix is accepted because earlier releases rendered it, and it is ignored for the lookup, since the store serves one live row per id. */
-export function parseObjectIdQuery(query: string): string[] | null {
-    const tokens = query
-        .trim()
-        .split(/[\s,]+/)
-        .filter(Boolean);
-    if (tokens.length === 0) return null;
-    const ids: string[] = [];
-    for (const token of tokens) {
-        const id = objectIdFromToken(token);
-        if (id === null) return null;
-        ids.push(id);
-    }
-    return [...new Set(ids)];
-}
-
-function queryTerms(query: string): string[] {
-    return [...new Set(splitQueryOperands(query.toLowerCase()).filter((term) => term.length >= 2))];
+/** Prepare one word list for every page and the final rank; count distinct terms before the cap. */
+export function prepareSnapshotWords(query: string): SnapshotWords {
+    const all = [
+        ...new Set(splitQueryOperands(query.toLowerCase()).filter((term) => term.length >= 2)),
+    ];
+    return { terms: all.slice(0, MAX_QUERY_ATOMS), total: all.length };
 }
 
 function rowText(row: ReadRow): string {
@@ -457,7 +446,7 @@ export function memoryResultFromRow(
 
 export interface KernelMemorySearchArgs {
     rows: readonly ReadRow[];
-    query: string;
+    query: string | SnapshotWords;
     limit: number;
     /** Objects already rendered in the injected baseline; a hit on one spends budget on visible text. */
     excludeObjectIds?: ReadonlySet<string> | null;
@@ -477,7 +466,7 @@ export function searchKernelMemoryRows(
 ): KernelMemorySearchResult[] | null {
     const nowMs = args.nowMs ?? Date.now();
     const decisionRows = args.rows.filter((row) => isSearchableMemoryRow(row, nowMs));
-    const ids = parseObjectIdQuery(args.query);
+    const ids = typeof args.query === "string" ? parseObjectIdQuery(args.query) : null;
     if (ids) {
         const byId = new Map(decisionRows.map((row) => [row.object.object_id, row]));
         const hits = ids
@@ -490,7 +479,8 @@ export function searchKernelMemoryRows(
     const candidates = decisionRows.filter(
         (row) => !args.excludeObjectIds?.has(row.object.object_id),
     );
-    const scored = rankLexicalRows(candidates, queryTerms(args.query), args.limit).map((entry) =>
+    const words = typeof args.query === "string" ? prepareSnapshotWords(args.query) : args.query;
+    const scored = rankLexicalRows(candidates, words.terms, args.limit).map((entry) =>
         memoryResultFromRow(entry.row, entry.score, "lexical"),
     );
     return scored.length > 0 ? scored : null;
@@ -600,7 +590,7 @@ export async function scanSnapshotForLexicalSearch(args: {
     client: KernelClient;
     surface: Surface;
     gated: boolean;
-    query: string;
+    query: string | SnapshotWords;
     limit: number;
     /** The instant that decides which anti-memories have expired; the scan's start by default. */
     nowMs?: number;
@@ -609,7 +599,8 @@ export async function scanSnapshotForLexicalSearch(args: {
     deadline?: Deadline;
     maxPages?: number;
 }): Promise<SnapshotScan> {
-    const terms = queryTerms(args.query);
+    const { terms } =
+        typeof args.query === "string" ? prepareSnapshotWords(args.query) : args.query;
     const nowMs = args.nowMs ?? Date.now();
     const deadline = args.deadline ?? Deadline.start(SNAPSHOT_SCAN_DEADLINE_MS);
     const maxPages = args.maxPages ?? MAX_SNAPSHOT_SCAN_PAGES;

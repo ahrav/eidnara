@@ -1,9 +1,11 @@
 use context_core::canonical_json::is_lower_hex;
 use lease::{FileLeaseStore, HeldFileLease, LeaseError, LeaseKey, protect_file};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior};
+use rustix::fs::OFlags;
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Read};
+use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex, PoisonError, TryLockError};
@@ -31,6 +33,12 @@ const WRITER_ACQUIRE_POLL: std::time::Duration = std::time::Duration::from_milli
 const SQL_BUDGET_PROGRESS_STEPS: i32 = 1_000;
 const RESTORE_MARKER_SUFFIX: &str = ".restore";
 const SQLITE_HEADER: &[u8; 16] = b"SQLite format 3\0";
+/// The first bytes of a rollback journal, by SQLite's file format.
+const JOURNAL_MAGIC: &[u8] = &[0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7];
+/// The page size of every database this build's SQLite makes; a journal's header takes a sector of 512 bytes.
+const PAGE_BYTES: usize = 4_096;
+/// The change counter of a database behind its first transaction.
+const FIRST_CHANGE: [u8; 4] = [0, 0, 0, 1];
 
 /// Redacted failure classes returned by kernel-store operations.
 ///
@@ -248,11 +256,25 @@ impl KernelStore {
     /// Opens, validates, or bootstraps the kernel store below `root`.
     ///
     /// Opening acquires the exclusive writer lease, resumes interrupted restore
-    /// work, validates SQLite identity, activates WAL, stamps the writer fence,
-    /// and runs artifact recovery. Failures use redacted [`KernelError`]
-    /// classes. A structurally valid kernel family with a different build
-    /// identity is refused with [`KernelError::IdentityMismatch`]; foreign or
-    /// inconclusive content is left untouched.
+    /// work, rolls back the journal of an interrupted first open, validates
+    /// SQLite identity, activates WAL, stamps the writer fence, and runs
+    /// artifact recovery. Failures use redacted [`KernelError`] classes. A
+    /// structurally valid kernel family with a different build identity is
+    /// refused with [`KernelError::IdentityMismatch`]; foreign or inconclusive
+    /// content is left untouched.
+    ///
+    /// One family is emptied and made as a new store: an unused store of this
+    /// build, or the part of one that a cut let through, beside the journal a
+    /// first open writes for its schema, whose header says the database held no
+    /// page before its transaction. The part is known by its first page: pages
+    /// of 4,096 bytes, the change counter of a database's first transaction,
+    /// and this build's format epoch, count of pages and count of schema
+    /// changes, in a file shorter than that count of pages. That is the limit:
+    /// the part of another build's first open passes where its first page holds
+    /// all of these, and so does a `VACUUM INTO` copy that was cut short, where
+    /// the copy counts as many pages and its source's schema takes one change
+    /// fewer. A restore cut inside its own switch to WAL is resumed by its
+    /// marker ahead of any such rollback.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, KernelError> {
         let identity =
             probe_sqlite_engine_identity_off_path().map_err(|_| KernelError::EngineUnsupported)?;
@@ -350,6 +372,12 @@ impl KernelStore {
         // The database is opened by pathname below, so the root is checked once
         // more before the pathname is used for anything that could write.
         assert_root_unchanged(&root_directory, &root)?;
+        if let Some(first_open) = CutFirstOpen::find(&root_directory, &db_path) {
+            let hook = hook
+                .as_mut()
+                .map(|hook| &mut **hook as &mut dyn FnMut(OpenPhase));
+            first_open.roll_back(&root_directory, &root, &db_path, hook)?;
+        }
         let header = inspect_header(&db_path)?;
         if let Some(hook) = hook.as_mut() {
             hook(OpenPhase::BeforeDatabaseOpen);
@@ -955,10 +983,22 @@ fn inspect_header(path: &Path) -> Result<HeaderState, KernelError> {
     if metadata.len() < 100 {
         return Err(KernelError::Inconclusive);
     }
+    // An entry swapped in behind the check above is no link to follow and no FIFO to wait on.
+    classify_header(&read_header(path).map_err(|_| KernelError::Inconclusive)?)
+}
+
+/// The first 100 bytes of the file at `path`, SQLite's database header, read through no link and without waiting on a
+/// FIFO.
+fn read_header(path: &Path) -> std::io::Result<[u8; 100]> {
     let mut header = [0_u8; 100];
-    File::open(path)
-        .and_then(|mut file| file.read_exact(&mut header))
-        .map_err(|_| KernelError::Inconclusive)?;
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let file = rustix::fs::open(path, flags, rustix::fs::Mode::empty())?;
+    File::from(file).read_exact(&mut header)?;
+    Ok(header)
+}
+
+/// The state of a main file whose first 100 bytes, SQLite's database header, are the first of `header`.
+fn classify_header(header: &[u8]) -> Result<HeaderState, KernelError> {
     if &header[..16] != SQLITE_HEADER {
         return Err(KernelError::Foreign);
     }
@@ -970,9 +1010,167 @@ fn inspect_header(path: &Path) -> Result<HeaderState, KernelError> {
     Ok(HeaderState::Kernel)
 }
 
+/// A family with every mark of a first open that its process's end cut inside one of its two rollback-mode
+/// transactions, held by the descriptors that the main file's page 1 and the journal were read through.
+struct CutFirstOpen {
+    main: File,
+    journal: File,
+}
+
+impl CutFirstOpen {
+    /// The family below `root`, where it has these marks: no `-wal` and no `-shm`; a main file and a journal that are
+    /// their owner's alone, with one link, as the first open makes them; the kernel's header on pages of 4,096 bytes;
+    /// and a journal of the shape that one of the two transactions writes, which names no other file. Beside the
+    /// switch's journal the main file is this build's schema with no commit and an unstamped fence. Beside the
+    /// schema's it is that, or the part of it that the cut let through, known by the marks that [`KernelStore::open`]
+    /// names.
+    fn find(root: &File, path: &Path) -> Option<Self> {
+        let absent = |suffix| entry_exists(&suffix_path(path, suffix)).is_ok_and(|exists| !exists);
+        if !absent("-wal") || !absent("-shm") {
+            return None;
+        }
+        let open = |name| super::durable_fs::open_regular_nofollow(root, name).ok();
+        let (journal, main) = (open("kernel.sqlite-journal")?, open("kernel.sqlite")?);
+        let (mut page, mut bytes) = ([0_u8; PAGE_BYTES], Vec::new());
+        main.read_exact_at(&mut page, 0).ok()?;
+        // Every count below is in pages of `PAGE_BYTES`, so a file of another page size is no first open of this build's.
+        if page[16..18] != (PAGE_BYTES as u16).to_be_bytes() {
+            return None;
+        }
+        // The bound passes the longest journal that is taken, the switch's of 4,616 bytes, so that a longer journal
+        // is read as longer and is not cut to that shape.
+        (&journal).take(8_192).read_to_end(&mut bytes).ok()?;
+        // A journal that ends in the magic names another file, which SQLite follows and removes. A first open's names
+        // none; page 1's last bytes and the record's checksum could still spell one inside the switch's journal.
+        if !matches!(classify_header(&page), Ok(HeaderState::Kernel))
+            || bytes.ends_with(JOURNAL_MAGIC)
+        {
+            return None;
+        }
+        // A page cut short counts as a page, as SQLite counts it, so it makes the file longer than the journal says.
+        let length = main.metadata().ok()?.len();
+        let pages = u32::try_from(length.div_ceil(PAGE_BYTES as u64)).ok()?;
+        // A main file that cannot be told to be unused is left to the classification, which refuses it while its
+        // journal stands.
+        let unused = || is_unused_store(path).unwrap_or(false);
+        let marked = if bytes == first_open_journal(&bytes, 0, None) {
+            // SQLite writes a transaction's new pages in order, and page 1 names their final count, so a cut among
+            // the schema's leaves a file shorter than its own header says. Page 1 is this build's by what its header
+            // holds: the format epoch, and the counts of pages and of schema changes that this build's schema takes.
+            // A copy that SQLite writes of a whole database has the first change counter too, but not its source's
+            // count of schema changes: `VACUUM INTO` adds one to that, and a backup into a new file counts one.
+            let expected = expected_identity().ok()?;
+            let epoch = i32::try_from(KERNEL_FORMAT_EPOCH).ok()?;
+            let cut_short = page[24..28] == FIRST_CHANGE
+                && page[28..32] == expected.schema_pages.to_be_bytes()
+                && page[40..44] == expected.schema_changes.to_be_bytes()
+                && page[60..64] == epoch.to_be_bytes()
+                && pages < expected.schema_pages;
+            cut_short || unused()
+        } else {
+            bytes == first_open_journal(&bytes, pages, Some(page)) && unused()
+        };
+        marked.then_some(Self { main, journal })
+    }
+
+    /// Rolls the journal back through a writer's connection. The schema's leads back to an empty main file and the
+    /// switch's to the schema in rollback mode; the open takes either from there.
+    ///
+    /// The connection resolves the main file by name when it opens and the journal at its first read, which writes.
+    /// Between the two, the marks are read once more and both names are held to the files that carried them at the
+    /// first reading. A change that neither shows at that check is not seen.
+    fn roll_back(
+        &self,
+        root: &File,
+        root_path: &Path,
+        path: &Path,
+        hook: Option<&mut dyn FnMut(OpenPhase)>,
+    ) -> Result<(), KernelError> {
+        let conn = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(|_| KernelError::Io)?;
+        if let Some(hook) = hook {
+            hook(OpenPhase::BeforeFirstOpenRollback);
+        }
+        assert_root_unchanged(root, root_path)?;
+        Self::find(root, path).ok_or(KernelError::Io)?;
+        for (name, file) in [
+            ("kernel.sqlite", &self.main),
+            ("kernel.sqlite-journal", &self.journal),
+        ] {
+            super::backup::assert_entry_is_descriptor(root, name.as_ref(), file)
+                .map_err(|_| KernelError::Io)?;
+        }
+        conn.query_row("SELECT COUNT(*) FROM sqlite_schema", [], |_| Ok(()))
+            .map_err(|_| KernelError::Io)
+    }
+}
+
+/// The journal that a transaction of the first open writes, with the nonce of `journal`: SQLite's header in a sector
+/// of zeros, and for the switch to WAL, which finds a main file of `pages` pages, the record of page 1. `page` is the
+/// main file's page 1, which the record equals outside the fields that the switch writes; those it holds as the
+/// schema's transaction, the database's first, left them. One of them is taken from `journal` like the nonce and held
+/// to no value: the version of the SQLite that wrote page 1 last, since the schema's transaction may have run under
+/// another library than the switch, or than this open. The record's checksum is SQLite's: the nonce and every 200th
+/// byte of the page, from its end. The record of a journal equal to this writes back nothing but those fields. Such
+/// a journal names another file only where its last bytes, which are page 1's and the checksum's, spell the magic
+/// behind a name; [`CutFirstOpen::find`] refuses that one.
+fn first_open_journal(journal: &[u8], pages: u32, page: Option<[u8; PAGE_BYTES]>) -> Vec<u8> {
+    let nonce = journal.get(12..16).and_then(|nonce| nonce.try_into().ok());
+    let nonce = nonce.map_or(0, u32::from_be_bytes);
+    let records = u32::from(page.is_some());
+    let mut expected = JOURNAL_MAGIC.to_vec();
+    for field in [records, nonce, pages, 512, PAGE_BYTES as u32] {
+        expected.extend(field.to_be_bytes());
+    }
+    expected.resize(512, 0);
+    let Some(mut page) = page else {
+        return expected;
+    };
+    // The versions of the format, the change counter, and the counter and SQLite's version at the last write.
+    page[18..20].copy_from_slice(&[1, 1]);
+    page[24..28].copy_from_slice(&FIRST_CHANGE);
+    page[92..96].copy_from_slice(&FIRST_CHANGE);
+    if let Some(version) = journal.get(612..616) {
+        page[96..100].copy_from_slice(version);
+    }
+    let sum = |sum: u32, byte: &u8| sum.wrapping_add(u32::from(*byte));
+    let checksum = page.iter().rev().skip(199).step_by(200).fold(nonce, sum);
+    expected.extend(1_u32.to_be_bytes());
+    expected.extend(page);
+    expected.extend(checksum.to_be_bytes());
+    expected
+}
+
+/// Whether the main file alone is this build's schema with no commit and an unstamped writer fence. `immutable`
+/// ignores the journal and changes no byte. The two small reads come first and can only refuse: they tell a used store
+/// apart ahead of the classification, which reads every page.
+fn is_unused_store(path: &Path) -> Result<bool, KernelError> {
+    let mut conn =
+        open_for_classification(storage::immutable_uri(path), OpenFlags::SQLITE_OPEN_URI)?;
+    let unused: bool = conn
+        .query_row(
+            "SELECT writer_epoch=-1 AND NOT EXISTS(SELECT 1 FROM commit_log) FROM writer_fence WHERE id=0",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|_| KernelError::Inconclusive)?;
+    Ok(unused
+        && matches!(
+            classify_open_kernel(&mut conn, expected_identity()?)?,
+            OpenIdentity::Exact
+        ))
+}
+
 struct ExpectedIdentity {
     digest: String,
     inventory: Vec<(String, String)>,
+    /// SQLite's count of the schema's changes behind the transaction that installs it.
+    schema_changes: u32,
+    /// The pages of the database behind that transaction.
+    schema_pages: u32,
 }
 
 static EXPECTED_IDENTITY: LazyLock<Option<ExpectedIdentity>> = LazyLock::new(|| {
@@ -981,6 +1179,12 @@ static EXPECTED_IDENTITY: LazyLock<Option<ExpectedIdentity>> = LazyLock::new(|| 
     Some(ExpectedIdentity {
         digest: kernel_schema_digest(&conn).ok()?,
         inventory: kernel_schema_object_inventory(&conn).ok()?,
+        schema_changes: conn
+            .query_row("PRAGMA schema_version", [], |row| row.get(0))
+            .ok()?,
+        schema_pages: conn
+            .query_row("PRAGMA page_count", [], |row| row.get(0))
+            .ok()?,
     })
 });
 
@@ -1000,11 +1204,30 @@ pub fn kernel_baseline_digest() -> Result<&'static str, KernelError> {
 ///
 /// A read-only open may recreate a missing `-shm`; it contains no durable data.
 /// SQLite rebuilds the `-shm` from the `-wal` on demand.
+///
+/// A standing `-journal` that is no regular file is refused here: SQLite opens it by name, and would wait on a FIFO
+/// that has no writer.
+///
+/// One journal is rolled back ahead of this: the journal of a first open that its process's end cut ([`CutFirstOpen`]).
+/// A cut first open holds no commit, since a store takes its first commit behind the switch to WAL, the database's
+/// second transaction, which such a journal shows unfinished.
 fn classify_existing_family(path: &Path) -> Result<OpenIdentity, KernelError> {
-    let expected = expected_identity()?;
-    let mut conn = Connection::open_with_flags(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    let journal = fs::symlink_metadata(suffix_path(path, "-journal"));
+    if journal.is_ok_and(|journal| !journal.is_file()) {
+        return Err(KernelError::Inconclusive);
+    }
+    let mut conn = open_for_classification(path, OpenFlags::empty())?;
+    classify_open_kernel(&mut conn, expected_identity()?)
+}
+
+/// A read-only connection to a family whose identity is not yet known; `flags` adds to the read-only open's own.
+fn open_for_classification(
+    name: impl AsRef<Path>,
+    flags: OpenFlags,
+) -> Result<Connection, KernelError> {
+    let conn = Connection::open_with_flags(
+        name,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX | flags,
     )
     .map_err(|_| KernelError::Inconclusive)?;
     conn.pragma_update(None, "query_only", "ON")
@@ -1013,7 +1236,7 @@ fn classify_existing_family(path: &Path) -> Result<OpenIdentity, KernelError> {
         .map_err(|_| KernelError::Inconclusive)?;
     conn.pragma_update(None, "busy_timeout", BUSY_TIMEOUT_MS)
         .map_err(|_| KernelError::Inconclusive)?;
-    classify_open_kernel(&mut conn, expected)
+    Ok(conn)
 }
 
 enum OpenIdentity {
@@ -1405,8 +1628,11 @@ fn prepare_root(root: &Path) -> Result<(PathBuf, File), KernelError> {
 /// names it in every build; only the hook entry points are feature-gated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OpenPhase {
+    /// After a cut first open has been recognized and the connection that rolls
+    /// it back is open, before that connection's checks and its first read.
+    BeforeFirstOpenRollback,
     /// After the root has been checked and the database pathname inspected,
-    /// before it is opened or created.
+    /// before the store's own connection opens or creates it.
     BeforeDatabaseOpen,
     /// During a pristine bootstrap, after the database file exists below the
     /// held root and before SQLite opens it.
@@ -1490,6 +1716,26 @@ fn map_lease_error(error: LeaseError) -> KernelError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The header is read through no link and without a wait: a link or a FIFO put in the main file's place behind
+    /// the check of its kind is refused at once.
+    #[test]
+    fn the_header_is_read_through_no_link_and_without_waiting_on_a_fifo() {
+        let dir = tempfile::tempdir().unwrap();
+        let [file, link, fifo] = ["file", "link", "fifo"].map(|name| dir.path().join(name));
+        fs::write(&file, [7_u8; 100]).unwrap();
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        let owner = rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR;
+        rustix::fs::mkfifoat(rustix::fs::CWD, &fifo, owner).unwrap();
+
+        assert_eq!(read_header(&file).ok(), Some([7_u8; 100]));
+        assert!(read_header(&link).is_err());
+        // A read that waits on the FIFO never answers, so it runs on a thread of its own.
+        let (answer, answered) = std::sync::mpsc::channel();
+        std::thread::spawn(move || answer.send(read_header(&fifo).is_err()));
+        let waited = std::time::Duration::from_secs(30);
+        assert_eq!(answered.recv_timeout(waited), Ok(true));
+    }
 
     #[test]
     fn all_lists_every_variant() {

@@ -699,6 +699,22 @@ describe("KernelClient reads", () => {
         expect(c.tokens.knownAsOfFor(PROJECT)).toBeUndefined();
     });
 
+    test("a page whose snapshot diverged is not read again with its cursor, and the tokens drop", async () => {
+        for (const refusal of [new ConnectionIdentityChangedError(), DIVERGED]) {
+            const transport = new FakeTransport().queue(readReply(5, "o1"), refusal);
+            const c = client(transport);
+            await c.read({ surface: "explicit_search" });
+            const page = await c.read({
+                surface: "explicit_search",
+                asOf: 5,
+                before: { createdCommitSeq: 1, objectId: "o1" },
+            });
+            expect(page.state).toEqual({ kind: "unavailable", reason: "snapshot_diverged" });
+            expect(transport.calls).toHaveLength(2);
+            expect(c.tokens.get(PROJECT, "o1")).toBeUndefined();
+        }
+    });
+
     test("a filtered read carries object_ids on the wire", async () => {
         const transport = new FakeTransport().queue(readReply(5, "o1"));
         const result = await client(transport).read({
@@ -1001,6 +1017,29 @@ describe("KernelClient mutations", () => {
         expect(result.state).toEqual({ kind: "unavailable", reason: "snapshot_diverged" });
         expect(transport.calls).toHaveLength(4);
         expect(c.tokens.get(PROJECT, "o1")).toBeUndefined();
+    });
+
+    test("a target whose connection changed behind the refresh is read once more and not called retracted", async () => {
+        for (const changes of [1, 2]) {
+            const transport = new FakeTransport();
+            transport.identity = "daemon-0";
+            const reads = [3, 8].map((knownAsOf, index) => () => {
+                if (index < changes) transport.identity = `daemon-${index + 1}`;
+                return readReply(knownAsOf, "o1");
+            });
+            transport.queue(...reads, commitReply(9, false, "o1"));
+            const result = await client(transport).archive("o1", intent);
+            expect(transport.bodies("kernel.read")).toHaveLength(2);
+            expect(transport.bodies("kernel.commit").map((body) => body.tokens)).toEqual(
+                changes === 1 ? [[{ object_id: "o1", known_as_of: 8 }]] : [],
+            );
+            // The second change is told as it is. The commit is not tried a third time.
+            expect(result.state).toEqual(
+                changes === 1
+                    ? { kind: "available" }
+                    : { kind: "unavailable", reason: "snapshot_diverged" },
+            );
+        }
     });
 
     test("a target still absent after the refresh read is never committed", async () => {

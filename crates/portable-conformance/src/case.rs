@@ -321,6 +321,15 @@ pub struct FindExpect {
     /// request supplied.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub excludes: Vec<String>,
+    /// Two or more memories, all found as `includes` asks or all absent as `excludes` asks. So that a provider finds
+    /// all of them or none, whichever runs of the query it takes as terms, the Find states `complete` and `current` for
+    /// each source it asks, carries no candidates and no name, joins no other Find and has a limit above the memories
+    /// put, counted once for each source, under no scan bound below them; its query is one word or more in ASCII
+    /// letters and spaces (U+0020) alone; and each memory can stand in `includes`, stands in no `excludes`, states no
+    /// expiry and holds every run of the query, in any letter case, as a whole word of its summary or its rationale,
+    /// between spaces or an end of the field. The loader holds `count` to the memories of the other members alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub all_or_none: Vec<String>,
     /// Memories each found as `includes` asks, with this label: the caution stated of it, or `inferred` or `none`
     /// for a memory with no stated caution, which of the two the provider's.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -632,6 +641,8 @@ impl<'de> Visitor<'de> for UniqueVisitor {
 struct Declared {
     workspaces: HashMap<String, WorkspaceStatement>,
     memories: HashSet<String>,
+    /// The summary and the rationale each memory holds now.
+    texts: HashMap<String, Rc<[String; 2]>>,
     /// How many corrections each corrected memory has had.
     corrected: HashMap<String, usize>,
     retired: HashSet<String>,
@@ -746,6 +757,8 @@ impl Declared {
     }
 
     fn text(&mut self, memory: &str, summary: &str, rationale: &str) {
+        let texts = Rc::new([summary.to_owned(), rationale.to_owned()]);
+        self.texts.insert(memory.to_owned(), texts);
         let within = !self.oversized.contains(memory)
             && summary.len() <= MAX_TEXT_FIELD_BYTES
             && rationale.len() <= MAX_TEXT_FIELD_BYTES;
@@ -1093,7 +1106,7 @@ impl Declared {
             }
             if held.lo == 0 {
                 continue;
-            } else if member.call.query.is_empty() {
+            } else if member.call.wordless() {
                 return refuse("a Find of the empty query reads no record, so it finds nothing");
             }
             let open = |source: &str| {
@@ -1129,7 +1142,8 @@ impl Declared {
                 return refuse(CLASH);
             }
             // A memory a Find states is in its pool, at the revision it holds at the Find's step.
-            for memory in member.call.expect.memories() {
+            let expect = &member.call.expect;
+            for memory in expect.memories().chain(&expect.all_or_none) {
                 let latest = self.state(memory, member.step).map(|mark| mark.corrections);
                 match self.entry(member, MEMORY_SOURCE, memory) {
                     Some((corrections, _)) if Some(corrections) == latest => {}
@@ -1189,7 +1203,7 @@ impl Declared {
                         return refuse(LOSS);
                     }
                     let blank = |(class, m): (usize, &Member<FindCall>)| {
-                        m.call.query.is_empty() && !reads_none(class)
+                        m.call.wordless() && !reads_none(class)
                     };
                     if searching().any(blank) {
                         return refuse(EMPTY);
@@ -1366,7 +1380,7 @@ impl Declared {
             let open = |source: &String| {
                 member.allows(source, Operation::Find) && !closed.contains(source.as_str())
             };
-            !member.call.query.is_empty()
+            !member.call.wordless()
                 && (member.call.sources.iter().any(open) || member.call.candidates.is_some())
         };
         let pairs = equal
@@ -1775,6 +1789,12 @@ impl Case {
 }
 
 impl FindCall {
+    /// Whether the query is empty or spaces (U+0020) alone, in which no provider finds a term: the empty query of the
+    /// loader's rules and reasons. Of another query with no letter, which marks are terms is the provider's.
+    fn wordless(&self) -> bool {
+        self.query.bytes().all(|byte| byte == b' ')
+    }
+
     /// The call's request line with placeholder ids.
     fn placeholder(&self) -> Vec<u8> {
         let request = FindRequest {
@@ -1958,8 +1978,9 @@ impl FindExpect {
         if self.refused.is_some() && self.expects_results() {
             return Err("a refused Find holds no results and no sources".into());
         }
-        let found: Vec<&String> = self.memories().collect();
-        for memory in &found {
+        // The memories the answer holds, and those of a list, each of which an answer must be able to hold.
+        let asked: Vec<&String> = self.memories().chain(&self.all_or_none).collect();
+        for memory in &asked {
             declared.served(memory)?;
             if declared.lapsed.contains(*memory) {
                 return Err(format!("{memory:?} has expired, so Find leaves it out"));
@@ -1971,21 +1992,22 @@ impl FindExpect {
         for memory in &self.excludes {
             known(&declared.memories, memory)?;
         }
-        if let Some(excluded) = self.excludes.iter().find(|memory| found.contains(memory)) {
+        if let Some(excluded) = self.excludes.iter().find(|memory| asked.contains(memory)) {
             return Err(format!("{excluded:?} is both expected and excluded"));
         }
+        self.all_or_none(find, declared)?;
         if self.before.iter().any(|(first, second)| first == second) {
             return Err("a memory cannot rank ahead of itself".into());
         }
         if cyclic(&self.before) {
             return Err("the expected order holds a cycle".into());
         }
-        let distinct = found.iter().collect::<HashSet<_>>().len();
+        let distinct = self.found().len();
         let fewest = self.count.unwrap_or(distinct);
         if fewest < distinct || fewest > limit as usize {
             return Err("the expected results cannot fit the count and the limit".into());
         }
-        if find.query.is_empty() && fewest > 0 {
+        if find.wordless() && fewest > 0 {
             return Err("a Find of the empty query reads no record, so it finds nothing".into());
         }
         let read = |report: &SourceReport| match &report.coverage {
@@ -1993,7 +2015,7 @@ impl FindExpect {
             Coverage::Complete { freshness } => *freshness != Freshness::Current,
             _ => false,
         };
-        if find.query.is_empty() && self.sources.iter().flatten().any(read) {
+        if find.wordless() && self.sources.iter().flatten().any(read) {
             return Err(EMPTY.into());
         }
         let named = self.sources.iter().flatten().map(|report| &report.source);
@@ -2008,12 +2030,12 @@ impl FindExpect {
         let grant = declared.grant(&find.gateway, find.handle_of.as_ref());
         let allowed =
             |source: &str| grant.is_some_and(|grant| grant.allows(source, Operation::Find));
-        for memory in &found {
+        for memory in &asked {
             declared.reaches(grant, memory)?;
         }
         // A lost store gives the memory source no result; another source or a candidate may give one.
         let gives = gives_result(find, self, grant);
-        if declared.unavailable && (!found.is_empty() || (fewest > 0 && !gives)) {
+        if declared.unavailable && (!asked.is_empty() || (fewest > 0 && !gives)) {
             return Err("a Find of an unavailable store finds no memory".into());
         }
         let mut reports = self.sources.iter().flatten();
@@ -2036,10 +2058,76 @@ impl FindExpect {
         let memory_searched = allowed(MEMORY_SOURCE)
             && find.sources.iter().any(|source| source == MEMORY_SOURCE)
             && reports.all(|report| report.source != MEMORY_SOURCE || searches(report));
-        if !found.is_empty() && !memory_searched {
+        if !asked.is_empty() && !memory_searched {
             return Err("a Find that does not search the memory source finds no memory".into());
         }
         Ok(())
+    }
+
+    /// Refuses an `all_or_none` list of which a provider that keeps the contract may find some and not all, or which a
+    /// wrong answer meets; `check` holds each of its memories to what it asks of one in `includes`, but for the count.
+    /// The loader reads no clock, so a memory that states an expiry, which `includes` takes, is refused here.
+    fn all_or_none(&self, find: &FindCall, declared: &Declared) -> Result<(), String> {
+        let listed: BTreeSet<&String> = self.all_or_none.iter().collect();
+        if listed.is_empty() {
+            return Ok(());
+        }
+        let current = |report: &SourceReport| {
+            let freshness = Freshness::Current;
+            report.coverage == Coverage::Complete { freshness }
+        };
+        let reported = (self.sources.as_ref()).is_some_and(|reports| reports.iter().all(current));
+        let puts = declared.memories.len();
+        let plain = |c: char| c.is_ascii_alphabetic() || c == ' ';
+        let mut runs = find.query.split(' ').filter(|run| !run.is_empty());
+        let expires = |memory: &&String| {
+            declared.rejected.contains(*memory)
+                && expired(REJECTED_APPROACH, &declared.texts[*memory][0], u64::MAX)
+        };
+        let holds = |memory: &&String, run: &str| {
+            let texts = &declared.texts[*memory];
+            let mut words = texts.iter().flat_map(|text| text.split(' '));
+            words.any(|word| word.eq_ignore_ascii_case(run))
+        };
+        let rules = [
+            (listed.len() > 1, "names two distinct memories or more"),
+            (
+                reported,
+                "states complete and current for each source its Find asks",
+            ),
+            (
+                find.candidates.is_none(),
+                "stands in a Find with no candidates",
+            ),
+            (
+                find.limit as usize > puts * find.sources.len(),
+                "needs a limit above the memories put, counted once for each source its Find asks",
+            ),
+            (
+                declared.scan_bound.is_none_or(|bound| bound >= puts),
+                "needs a scan bound of the memories put or more",
+            ),
+            (
+                !find.wordless() && find.query.chars().all(plain),
+                "needs a query of one word or more in ASCII letters and spaces alone",
+            ),
+            (
+                find.name.is_none() && self.equal_to.is_none() && self.prefix_of.is_none(),
+                "stands in a Find with no name that joins no other",
+            ),
+            (
+                runs.all(|run| listed.iter().all(|memory| holds(memory, run))),
+                "names memories that each hold every run of the query as a word",
+            ),
+            (
+                !listed.iter().any(expires),
+                "names memories that state no expiry",
+            ),
+        ];
+        match rules.iter().find(|(kept, _)| !kept) {
+            Some((_, rule)) => Err(format!("all_or_none {rule}")),
+            None => Ok(()),
+        }
     }
 
     /// The expectation as a call of an earlier step meets it: a memory put since then is excluded already.
@@ -2523,7 +2611,7 @@ impl Declared {
     /// of a query count as terms is a provider's, and one that finds none reads no record and answers `current`. A
     /// caution changes no key or revision, and a write to a memory that neither state shows changes no record of them.
     fn word(&self, member: &Member<FindCall>, source: &str) -> Option<Word> {
-        if member.call.query.is_empty() {
+        if member.call.wordless() {
             return Some(Word::Fresh(Freshness::Current));
         }
         let view = self.view(source, member.step);

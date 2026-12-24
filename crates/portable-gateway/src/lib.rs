@@ -151,7 +151,9 @@ pub use route::HARNESS;
 pub use route::{
     BUSY_WINDOW, CallFailed, Cause, Daemon, Matching, NextPage, Route, Rows, Unreachable, Wire,
 };
-pub use seed::{SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed};
+pub use seed::{
+    NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed,
+};
 pub use serve::{Arrival, Ingress, Served, serve, serve_arrivals};
 
 use find::Clock;

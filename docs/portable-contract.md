@@ -441,10 +441,10 @@ source.
   no term matches across the end of the summary and the start of the rationale. A record of `memory` that matches no
   term of the query is no result.
 - **No term.** Which parts of a query count as terms is the provider's, except that no term begins or ends inside a
-  run of ASCII letters of the query. For a query in which the provider finds no
-  term, such as the empty query, the provider reads no record, and each searched source reports `complete` and
-  `current` with no results, unless the deadline rules apply or the provider sees its store lost, as the coverage
-  rule gives.
+  run of ASCII letters of the query. In a query that holds ASCII letters and spaces (U+0020) alone, each term is one
+  whole run of its letters. For a query in which the provider finds no term, such as the empty query, the provider
+  reads no record, and each searched source reports `complete` and `current` with no results, unless the deadline
+  rules apply or the provider sees its store lost, as the coverage rule gives.
 - **Coverage.** For a Find of one source, `complete` is answered only when the results for the source are those, the
   same source, key and revision in the same order, that the provider's own ranking of every record of the source that it serves and
   that is visible to the binding in that state would give at the request's limit, with the expiry rule applied before

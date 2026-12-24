@@ -13,6 +13,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { RING_FULL_MESSAGE } from "@eidnara/shm-native";
 import {
     DAEMON_ID,
     FakeDaemon,
@@ -27,6 +28,7 @@ import { HostClient, type HostClientOptions, type HostDiagnosticsEvent } from ".
 import { HostCallError, HostClientError } from "./errors";
 import { exactCount, exactI64, exactU64 } from "./exact-json";
 import { FrameType } from "./protocol";
+import type { RouteHandle } from "./route-handle";
 import { serializedJsonText, serializeJsonBody } from "./serialized-json-body";
 import { sourceClaims } from "./source-claim";
 import { AdmissionClass, type BindIdentity } from "./types";
@@ -630,6 +632,92 @@ describe("HostClient", () => {
         const terminal = await rejection(advised);
         expect(terminal.code).toBe("queue_full");
         expect(terminal.retry_after_ms).toBe(50);
+    });
+
+    /** A client with a request that is with the host, one that waits for a full ring, and one more route than control frames can wait. */
+    async function behindFullRing(overrides: Partial<HostClientOptions> = {}) {
+        const { client, daemon } = await connected(overrides);
+        const open = async (channel: number): Promise<RouteHandle> => {
+            const session = `session-${channel}`;
+            const opening = client.routeOpen(MANAGED_TARGET, { ...IDENTITY, session });
+            const request = await daemon.nextRequest();
+            daemon.respond(request.header, {
+                op: "route.open",
+                route_channel: channel,
+                route_epoch: ROUTE_EPOCH,
+            });
+            return await opening;
+        };
+        const [first, second] = [await open(1), await open(2)];
+        const leaving: RouteHandle[] = [];
+        for (let channel = 3; channel <= 35; channel += 1) leaving.push(await open(channel));
+        const sent = client.request(first, { method: "ping" });
+        const { header } = await daemon.nextRequest();
+
+        const { native } = daemon.link;
+        const produce = native.produce;
+        native.armCapacity = () => true;
+        /** Lets `frames` more frames into the ring, which is full behind them. */
+        const free = (frames = Number.POSITIVE_INFINITY): void => {
+            let left = frames;
+            native.produce = (...args: Parameters<typeof produce>) => {
+                if (left <= 0) throw new Error(RING_FULL_MESSAGE);
+                left -= 1;
+                produce(...args);
+            };
+        };
+        free(0);
+        const waiting = client.request(second, { method: "ping" });
+        return { client, daemon, leaving, sent, header, waiting, free };
+    }
+
+    /** The channels of the Goodbyes that the host has not read yet, of a queue that holds nothing else. */
+    function goodbyes(daemon: FakeDaemon): number[] {
+        const channels: number[] = [];
+        for (let frame = daemon.drain(); frame; frame = daemon.drain()) {
+            expect(frame.header.ty).toBe(FrameType.Goodbye);
+            channels.push(frame.header.channel);
+        }
+        return channels;
+    }
+
+    test("the closes of many routes go one behind the other, so a full ring does not cost the connection", async () => {
+        const { client, daemon, leaving, sent, header, waiting, free } = await behindFullRing();
+        const closes = leaving.map((route) => client.closeRoute(route));
+        await delay(5);
+        expect(client.authenticated).not.toBeNull();
+
+        // The ring takes the request that waits, and is full again as the closes see an empty queue.
+        free(1);
+        daemon.respond(header, { ok: true });
+        expect(await sent).toEqual({ ok: true });
+        const behind = await daemon.nextRequest();
+        await delay(5);
+        expect(client.authenticated).not.toBeNull();
+
+        free();
+        daemon.respond(behind.header, { ok: true });
+        expect(await waiting).toEqual({ ok: true });
+        await Promise.all(closes);
+        expect(goodbyes(daemon)).toEqual(leaving.map((route) => route.channel));
+    });
+
+    test("a close whose time ends before a full ring has room adds nothing to the ring, then or later", async () => {
+        const { client, daemon, leaving, sent, header, waiting, free } = await behindFullRing({
+            shutdownDeadlineMs: 20,
+        });
+        // Each has a time of its own, which is over before the next one asks.
+        for (const route of leaving) await client.closeRoute(route);
+        expect(client.authenticated).not.toBeNull();
+
+        free();
+        daemon.respond(header, { ok: true });
+        expect(await sent).toEqual({ ok: true });
+        const behind = await daemon.nextRequest();
+        daemon.respond(behind.header, { ok: true });
+        expect(await waiting).toEqual({ ok: true });
+        await delay(5);
+        expect(goodbyes(daemon)).toEqual([]);
     });
 
     test("closeAsync retires the generation even when connection Goodbye cannot be queued", async () => {
