@@ -539,9 +539,10 @@ async fn an_open_that_looks_twice_for_a_missing_file_has_one_bound() {
         bound(open(&daemon, 21, &held).await.unwrap());
         gate.reached().await;
         std::fs::remove_file(held.join(".eidnara/eidnara.jsonc")).unwrap();
-        let began = Instant::now();
         let opened = open(&daemon, 22, &held);
         gate.reached().await;
+        // Behind the open's arrival, so the first answer leaves less than the wait where it is meant to.
+        let began = Instant::now();
         while began.elapsed() < answers {
             standing_route_is_served(&daemon).await;
         }

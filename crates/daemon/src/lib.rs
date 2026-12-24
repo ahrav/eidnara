@@ -292,7 +292,7 @@ impl SessionBinding {
     }
 }
 
-/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation and grants nothing. It also withholds the project's memory where a configuration file could not be read whole ([`DaemonConfig::tier_unread`]).
+/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation and grants nothing. It also withholds the project's memory where a configuration file could not be read whole and no document of it was held (`DaemonConfig::tier_unread`).
 pub const OBSERVATIONAL_HARNESS: &str = "cli";
 
 #[derive(Default)]
