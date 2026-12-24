@@ -182,11 +182,12 @@ pub struct ScannedRow<'a> {
 }
 
 impl ScannedRow<'_> {
-    /// Whether a scan of the portable gateway counts the row toward its scan bound and ranks it: a row marked
+    /// Whether a scan of the portable gateway counts the row toward its scan bound: a row marked
     /// `visible` with its `labeled` flag unset or `labeled` with it set, whose class is `normal` or `sensitive`, and
     /// whose revision, source kind, lineage and texts are within the contract's bounds. The caller asks it of the
     /// decisions of the scanned domain alone. The object's id is not tested: the contract bounds the key, a chain's
-    /// first id, and a corrected record's head has another id.
+    /// first id, and a corrected record's head has another id. Nor is its expiry: the scan counts an expired rejected
+    /// approach ([`expired`](crate::expired)) and leaves it out of the rows it ranks.
     ///
     /// The daemon's matching page of `kernel.read` calls it. The gateway judges the rows it ranks by a test of its
     /// own, of the same clauses.

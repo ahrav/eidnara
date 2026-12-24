@@ -71,7 +71,10 @@ pub(crate) struct ReadRequest {
     max_rows: Option<u64>,
     /// The most rows a page read with `matching` holds of the rows it ranks, from 1 to [`MAX_READ_ROWS`]: the best
     /// of the rows a scan of the portable gateway counts among those its walk kept, whose count it answers. A page
-    /// that cannot rank them ahead of its reads by id ([`ranked_rows`]) is served as if the member were absent.
+    /// that cannot rank them ahead of its reads by id ([`ranked_rows`]) is served as if the member were absent. A row
+    /// held can be an expired rejected approach, which a scan counts and then leaves out of its results: an asker that
+    /// leaves out a row it was given asks the page again without the member, since a row behind the best `top` may
+    /// stand in its place.
     #[serde(default)]
     top: Option<u64>,
     /// A number of rows, from 0 to [`MAX_SAFE_INTEGER`], no greater than the asker can still count; it stands with `top`. A
@@ -340,8 +343,8 @@ struct Page {
     known_as_of: i64,
     tip: i64,
     rows: PageRows,
-    /// Whether the read left rows out before the byte budget of the encoding applied; on a page that answers a
-    /// count, whether its walk's bound ended it.
+    /// Whether the read left rows out before the byte budget of the encoding applied. The encoder reads it for a plain
+    /// page alone: a matching page is truncated where it answers a next position.
     truncated: bool,
 }
 
@@ -526,13 +529,15 @@ const MAX_WALK_BYTES: u64 = 64 * 1024 * 1024;
 /// candidates its surface does not serve in few reads; their text can make a read smaller.
 const MIN_CANDIDATE_BATCH: usize = 256;
 
-/// The most decisions a page that takes its count asks the serving view about in one statement, where their stored
-/// text, payloads among it, is within the page's byte budget.
+/// The most decisions a page that takes its count asks the serving view about in one statement, so a full walk
+/// of short texts is counted in eight. A statement also ends where the decisions' measured text ([`batch_len`]) passes the page's byte
+/// budget, since the rows it is answered hold the registry's part of that text; it names one decision at least.
 const COUNTED_PER_STATEMENT: usize = 1024;
 
-/// The fewest decisions a page that takes no count reads by id in its first read, where it has them, so it reads past
-/// some that a scan does not count; each later read takes at least [`MIN_CANDIDATE_BATCH`]. Either takes fewer where
-/// more would pass the byte budget.
+/// The fewest decisions a page that takes no count reads by id in its first read, where it has them: below a `top` of
+/// 16 it so reads past some that a scan does not count. Each later read takes four times as many at least, up to
+/// [`MIN_CANDIDATE_BATCH`], so a page short of a row reads few and one behind thousands of hidden decisions takes
+/// few reads. Either takes fewer where more would pass the byte budget.
 const MIN_BEST_BATCH: usize = 16;
 
 /// How many of `candidates` one read by id takes: at most `most`, and of as much text as `budget` holds, one at least.
@@ -633,15 +638,13 @@ fn candidate_of<'a>(
 }
 
 /// Whether a scan of the portable gateway counts the served row of `candidate`, of the page's domain, by
-/// [`portable_contract::ScannedRow`]; `None` where the stored sizes do not tell whether each text is within the
-/// contract's bound.
+/// [`portable_contract::ScannedRow`]; `None` for a row that every other clause admits where the stored sizes do not
+/// tell whether each text is within the contract's bound.
 fn scan_counts(row: &VisibleRow, candidate: &MatchingCandidate) -> Option<bool> {
     let object = &row.object;
     // The payload is no shorter than each of its two texts, and the other texts together than the kind among them.
     let longest_text = candidate.payload_bytes.max(candidate.text_bytes);
-    if longest_text > portable_contract::MAX_TEXT_FIELD_BYTES as u64 {
-        return None;
-    }
+    let bound = portable_contract::MAX_TEXT_FIELD_BYTES as u64;
     let scanned = portable_contract::ScannedRow {
         visibility: row.visibility.as_str(),
         labeled: row.labeled,
@@ -649,21 +652,32 @@ fn scan_counts(row: &VisibleRow, candidate: &MatchingCandidate) -> Option<bool> 
         source_revision: object.source_revision,
         source_kind: &object.source_kind,
         source_id: &object.source_id,
-        longest_text: longest_text as usize,
+        longest_text: longest_text.min(bound) as usize,
     };
-    Some(scanned.counts())
+    if !scanned.counts() {
+        return Some(false);
+    }
+    (longest_text <= bound).then_some(true)
 }
 
 /// `candidates` in the order of [`portable_contract::rank_counted`], best first, by the number of terms each holds in
-/// `matched`; `None` where one has none.
+/// `matched`; `None` where one has none, and where the registry names another commit for one than its decision does,
+/// since its place would then not be that of the row the surface serves.
 fn best_first<'a>(
     candidates: &'a [MatchingCandidate],
     matched: &HashMap<String, usize>,
 ) -> Option<Vec<&'a MatchingCandidate>> {
     let entries = candidates.iter().map(|candidate| {
+        let commit = candidate.created_commit_seq;
+        if candidate
+            .registry_commit_seq
+            .is_some_and(|named| named != commit)
+        {
+            return None;
+        }
         Some(portable_contract::Counted {
             matched: *matched.get(&candidate.object_id)?,
-            recency: u64::try_from(candidate.created_commit_seq).ok()?,
+            recency: u64::try_from(commit).ok()?,
             id: candidate.object_id.as_bytes(),
         })
     });
@@ -672,18 +686,51 @@ fn best_first<'a>(
     Some(order.into_iter().map(|at| &candidates[at]).collect())
 }
 
-/// What a row weighs against the byte budget ahead of its read: its stored payload, which the encoder does not
-/// lengthen; six times its other stored texts, since the encoder writes a byte as at most six; the ids the read holds
-/// for it and serves in no row; and 1 KiB for the names and numbers of its members. The encoder writes the object id
-/// twice, so the rows of long ids of control bytes can pass the budget all the same, which [`encode`] refuses.
+/// What a row weighs against the byte budget ahead of its read, which is no less than its encoding: its stored
+/// payload, which the encoder does not lengthen; six times its other stored texts and its object id once more, since
+/// the encoder writes the id twice and a byte as at most six; and 1 KiB, twice what the names and numbers of its
+/// members take. The ids the read holds for it and serves in no row are added, for what the page holds in memory.
 fn weight(candidate: &MatchingCandidate) -> u64 {
-    candidate.payload_bytes + 6 * candidate.text_bytes + candidate.unserved_bytes + 1024
+    let texts = candidate.text_bytes + candidate.object_id.len() as u64;
+    candidate.payload_bytes + 6 * texts + candidate.unserved_bytes + 1024
+}
+
+/// The object ids of the rows a scan counts among `candidates`, as the serving view answers for them, with no payload
+/// and no decision read; `None` where [`ranked_rows`] gives way on a row or on the text of a candidate.
+fn counted_ids<'a>(
+    candidates: &[MatchingCandidate],
+    listed: &HashMap<&str, &'a MatchingCandidate>,
+    visible: impl Fn(&[String]) -> Result<VisibleAsOf, KernelError>,
+) -> Result<Option<HashSet<&'a str>>, KernelError> {
+    let page_budget = MAX_READ_ROW_BYTES as u64;
+    let mut counted = HashSet::new();
+    let mut rest = candidates;
+    while let Some(first) = rest.first() {
+        if first.text_bytes + first.unserved_bytes > page_budget {
+            return Ok(None);
+        }
+        let taken = batch_len(rest, COUNTED_PER_STATEMENT, page_budget);
+        let (asked, later) = rest.split_at(taken);
+        rest = later;
+        for row in visible(&ids_of(asked))?.rows {
+            let candidate = candidate_of(listed, &row)?;
+            match scan_counts(&row, candidate) {
+                None => return Ok(None),
+                Some(true) => {
+                    counted.insert(candidate.object_id.as_str());
+                }
+                Some(false) => {}
+            }
+        }
+    }
+    Ok(Some(counted))
 }
 
 /// The rows of a matching page asked with `top`, in serving order, with its count: of the rows a scan of the
 /// portable gateway counts among `candidates` ([`scan_counts`]), the best `top` in the contract's reference order,
 /// ranked by the terms each holds in `matched` ahead of their reads by id. `visible` asks the serving view for the rows
-/// it serves of some ids, and `by_id` reads them whole, both at the page's snapshot and behind its position.
+/// it serves of some ids, and `by_id` reads them whole, both at the page's snapshot and behind its position. The cut at
+/// `top` asks no row's expiry, which is the asker's to judge.
 ///
 /// Where the candidates are no more than the asker's `room`, the page answers their number and reads them by id, best
 /// first, until it holds `top` rows a scan counts. Else it asks the serving view which of them a scan counts, which
@@ -693,73 +740,67 @@ fn weight(candidate: &MatchingCandidate) -> u64 {
 /// behind one another and a position its last row holds:
 /// - the walk kept no more than `top` candidates, so there is nothing to choose;
 /// - a candidate has no count of terms: its payload is too long to be tested or does not decode;
-/// - the stored sizes of a served row do not tell whether a scan counts it;
+/// - the registry names another commit for a candidate than its decision does;
+/// - the stored text of a candidate to count and its unserved ids pass the byte budget alone;
+/// - the stored sizes of a served row that every other clause admits do not tell whether a scan counts it;
 /// - the rows held and those the page still needs could pass the byte budget by their [`weight`];
 /// - a read by id, each in a transaction of its own, cut its rows or did not serve each row the serving view named.
 fn ranked_rows(
     matching: &Matching,
     candidates: &[MatchingCandidate],
     listed: &HashMap<&str, &MatchingCandidate>,
-    matched: &HashMap<String, usize>,
+    matched: HashMap<String, usize>,
     visible: impl Fn(&[String]) -> Result<VisibleAsOf, KernelError>,
     by_id: impl Fn(&[String], (usize, usize), bool) -> Result<ReadResponse, KernelError>,
 ) -> Result<Option<(PageRows, RankedCount)>, KernelError> {
     let Some(top) = matching.top.filter(|top| candidates.len() > *top) else {
         return Ok(None);
     };
-    let Some(mut order) = best_first(candidates, matched) else {
+    let Some(mut order) = best_first(candidates, &matched) else {
         return Ok(None);
     };
-    let page_budget = MAX_READ_ROW_BYTES as u64;
+    drop(matched);
     let count = if candidates.len() as u64 <= matching.room {
         RankedCount::AtMost(candidates.len())
     } else {
-        let mut counted: HashSet<String> = HashSet::new();
-        let mut rest = candidates;
-        while !rest.is_empty() {
-            let taken = batch_len(rest, COUNTED_PER_STATEMENT, page_budget);
-            let (asked, later) = rest.split_at(taken);
-            rest = later;
-            for row in visible(&ids_of(asked))?.rows {
-                match scan_counts(&row, candidate_of(listed, &row)?) {
-                    None => return Ok(None),
-                    Some(true) => {
-                        counted.insert(row.object.object_id);
-                    }
-                    Some(false) => {}
-                }
-            }
-        }
-        order.retain(|candidate| counted.contains(&candidate.object_id));
+        let Some(counted) = counted_ids(candidates, listed, visible)? else {
+            return Ok(None);
+        };
+        order.retain(|candidate| counted.contains(candidate.object_id.as_str()));
         order.truncate(top);
         RankedCount::Ranked(counted.len())
     };
+    // A page that took its count holds every row left in `order`, so it reads them at once or gives way.
+    let page_budget = MAX_READ_ROW_BYTES as u64;
     let mut rows: PageRows = Vec::new();
     let mut held: u64 = 0;
     let mut least = MIN_BEST_BATCH;
     let mut rest = &order[..];
     while rows.len() < top && !rest.is_empty() {
         let needed = (top - rows.len()).min(rest.len());
-        let mut weighs = held;
+        // One read holds at least this much, as in the page without `top`, so that rows held close to the budget do
+        // not have it read the candidates behind them one by one; what the page holds is asked at each row.
+        let budget = (page_budget - held).max(MIN_CHUNK_TEXT_BYTES);
+        let mut weighs = 0;
         let fits = rest.iter().take(needed.max(least)).take_while(|row| {
             weighs += weight(row);
-            weighs <= page_budget
+            weighs <= budget
         });
         let taken = fits.count();
         if taken < needed {
             return Ok(None);
         }
-        least = MIN_CANDIDATE_BATCH;
+        least = MIN_CANDIDATE_BATCH.min(4 * least);
         let (batch, later) = rest.split_at(taken);
         rest = later;
         let ids = ids_of(batch.iter().copied());
-        let response = by_id(&ids, (ids.len(), MAX_READ_ROW_BYTES), true)?;
+        let mut response = by_id(&ids, (ids.len(), MAX_READ_ROW_BYTES), true)?;
         if response.truncated {
             return Ok(None);
         }
-        let served = Page::from(response).rows.into_iter();
-        let mut served: HashMap<String, _> = served
-            .map(|row| (row.0.object.object_id.clone(), row))
+        let served = response.rows.into_iter();
+        let mut served: HashMap<String, VisibleRow> = served
+            .map(|row| (row.object.object_id.clone(), row))
             .collect();
         for candidate in batch {
             if rows.len() == top {
@@ -768,11 +809,15 @@ fn ranked_rows(
             let Some(row) = served.remove(&candidate.object_id) else {
                 continue;
             };
-            match scan_counts(&row.0, candidate_of(listed, &row.0)?) {
+            match scan_counts(&row, candidate_of(listed, &row)?) {
                 None => return Ok(None),
                 Some(true) => {
                     held += weight(candidate);
-                    rows.push(row);
+                    if held > page_budget {
+                        return Ok(None);
+                    }
+                    let decision = response.decisions.remove(&candidate.object_id);
+                    rows.push((row, decision.map(PageDecision::from_row)));
                 }
                 Some(false) => {}
             }
@@ -884,14 +929,7 @@ fn matching_page(
             Some(budget),
         )
     };
-    let ranked = ranked_rows(
-        matching,
-        &walk.candidates,
-        &listed,
-        &matched,
-        visible,
-        by_id,
-    )?;
+    let ranked = ranked_rows(matching, &walk.candidates, &listed, matched, visible, by_id)?;
     if let Some((rows, count)) = ranked {
         let page = Page {
             known_as_of: requested,
@@ -915,19 +953,22 @@ fn matching_page(
         if rest.is_empty() {
             break walk_end;
         }
-        // A page at its cap, or whose lone first row's payload passed the budget, reads on with no room, so it says
-        // rows follow where a served row does.
-        let room = if payload_bytes > page_budget {
+        // A page at its cap, or whose lone first row's payload passed the budget, reads on with a cap of no row, so it
+        // says rows follow where a served row does.
+        let rows_left = if payload_bytes > page_budget {
             0
         } else {
             matching.max_rows - rows.len()
         };
         let batch_budget = (page_budget.saturating_sub(text_bytes)).max(MIN_CHUNK_TEXT_BYTES);
-        let taken = batch_len(rest, room.max(MIN_CANDIDATE_BATCH), batch_budget);
+        let taken = batch_len(rest, rows_left.max(MIN_CANDIDATE_BATCH), batch_budget);
         let (batch, later) = rest.split_at(taken);
         rest = later;
         let budget_left = page_budget.saturating_sub(payload_bytes);
-        let caps = (room, usize::try_from(budget_left).unwrap_or(usize::MAX));
+        let caps = (
+            rows_left,
+            usize::try_from(budget_left).unwrap_or(usize::MAX),
+        );
         let response = by_id(&ids_of(batch), caps, rows.is_empty())?;
         let cut = response.truncated;
         for (row, decision) in Page::from(response).rows {
@@ -1308,9 +1349,9 @@ enum Pager<'a> {
 }
 
 /// The body of [`encode_page`], with the members `next`, where a matching page leaves rows out, and `ranked` or
-/// `ranked_at_most`, where it ranked them, behind `known_as_of`. A page that holds fewer rows than its count and that
-/// the byte budget cuts is an error: its rows are no run of consecutive rows, so no position names where a reader
-/// goes on.
+/// `ranked_at_most`, where it ranked them, behind `known_as_of`. A page the byte budget cuts carries no count: with
+/// fewer rows than its count it is an error, since its rows are no run of consecutive rows and no position names where
+/// a reader goes on, and with as many it ends at the cut as any other. [`weight`] keeps [`ranked_rows`] from both.
 fn encode(page: &Page, pager: Pager<'_>) -> Result<Vec<u8>, serde_json::Error> {
     // A typical memory row encodes to about 1 KiB; the envelope is under 200 bytes.
     let capacity = MAX_READ_ROW_BYTES.min(page.rows.len().saturating_mul(1024));
@@ -2246,6 +2287,7 @@ mod tests {
     fn a_read_by_id_takes_the_candidates_whose_texts_fit_its_budget() {
         let candidate = |payload_bytes, text_bytes, unserved_bytes| kernel::MatchingCandidate {
             created_commit_seq: 1,
+            registry_commit_seq: Some(1),
             object_id: String::new(),
             payload_bytes,
             text_bytes,
@@ -2261,58 +2303,235 @@ mod tests {
         }
     }
 
-    /// A ranked page asks about no more decisions at once than the byte budget holds the text of, of 40 that hold
-    /// 500,000 bytes each and that no surface serves. Counting, it names 16, 16 and 8 to the serving view, whose rows
-    /// hold their registry texts; one that sizes its statements by their number alone names all 40. Reading best first,
-    /// where a row weighs six times its text, it reads two at a time to the end; one that gives way where the rows it
-    /// reads ahead pass the budget, though the one it needs does not, answers no count.
-    #[test]
-    fn a_ranked_page_asks_about_its_byte_budget_of_text_at_once() {
-        let candidates: Vec<MatchingCandidate> = (0..40)
-            .map(|index| MatchingCandidate {
-                created_commit_seq: 1,
-                object_id: format!("memory-{index:02}"),
-                payload_bytes: 0,
-                text_bytes: 500_000,
-                unserved_bytes: 0,
-            })
+    /// `count` decisions of one commit, `{name}-0000` and on, that each hold `payload_bytes` of payload and
+    /// `text_bytes` of other text.
+    fn sized(
+        name: &str,
+        count: usize,
+        payload_bytes: u64,
+        text_bytes: u64,
+    ) -> Vec<MatchingCandidate> {
+        let candidate = |index| MatchingCandidate {
+            created_commit_seq: 1,
+            registry_commit_seq: Some(1),
+            object_id: format!("{name}-{index:04}"),
+            payload_bytes,
+            text_bytes,
+            unserved_bytes: 0,
+        };
+        (0..count).map(candidate).collect()
+    }
+
+    /// A read of a ranked page: which of its two reads it is, and the ids it names.
+    type Read = (&'static str, Vec<String>);
+
+    /// The ids a page of `candidates` holds, with its count, at `top` and `room`, and the reads it makes: a decision
+    /// whose id starts with `served` is served, one that starts with `served-best` holds two terms and any other one,
+    /// and `by_id` changes what a read by id answers.
+    fn ranked_ids(
+        candidates: &[MatchingCandidate],
+        (top, room): (usize, u64),
+        by_id: impl Fn(&mut ReadResponse),
+    ) -> (Option<(Vec<String>, RankedCount)>, Vec<Read>) {
+        let matching = Matching {
+            top: Some(top),
+            room,
+            ..Matching::new("needle", "", MAX_READ_ROWS)
+        };
+        let listed = (candidates.iter())
+            .map(|candidate| (candidate.object_id.as_str(), candidate))
             .collect();
+        let terms = |id: &str| 1 + usize::from(id.starts_with("served-best"));
         let matched = (candidates.iter())
-            .map(|candidate| (candidate.object_id.clone(), 1))
+            .map(|candidate| (candidate.object_id.clone(), terms(&candidate.object_id)))
             .collect();
-        for (room, count, sizes) in [
-            (0, RankedCount::Ranked(0), vec![16, 16, 8]),
-            (40, RankedCount::AtMost(40), vec![2; 20]),
+        let reads = std::cell::RefCell::new(Vec::new());
+        let serve = |read, ids: &[String]| -> Vec<VisibleRow> {
+            reads.borrow_mut().push((read, ids.to_vec()));
+            let served = ids.iter().filter(|id| id.starts_with("served"));
+            served
+                .map(|id| {
+                    let mut row = row("decision", "");
+                    row.object.object_id.clone_from(id);
+                    row
+                })
+                .collect()
+        };
+        let visible = |ids: &[String]| {
+            Ok(VisibleAsOf {
+                known_as_of: 1,
+                tip: 1,
+                rows: serve("visible", ids),
+            })
+        };
+        let read = |ids: &[String], _, _| {
+            let mut response = ReadResponse {
+                known_as_of: 1,
+                tip: 1,
+                rows: serve("by id", ids),
+                truncated: false,
+                decisions: ids.iter().map(|id| (id.clone(), decision(id))).collect(),
+            };
+            by_id(&mut response);
+            Ok(response)
+        };
+        let ranked = ranked_rows(&matching, candidates, &listed, matched, visible, read).unwrap();
+        let ranked = ranked.map(|(rows, count)| {
+            assert!(rows.iter().all(|(_, decision)| decision.is_some()));
+            let ids = rows.into_iter().map(|(row, _)| row.object.object_id);
+            (ids.collect(), count)
+        });
+        (ranked, reads.into_inner())
+    }
+
+    /// The reads of a ranked page end at their number of decisions or at the byte budget. Of 40 decisions of 500,000
+    /// bytes that no surface serves, a page that counts names 16, 16 and 8 to the serving view, whose rows hold their
+    /// registry texts, and one that reads best first, where a row weighs six times its text, two at a time; of 2,000
+    /// light ones the first names 1,024 and the rest, and the second 16, 64 and then 256. Sixteen rows of 500,000
+    /// bytes of payload that the page holds leave 0.4 MiB of the budget, and the decisions of 300,000 bytes behind
+    /// them are read three at a time, within 1 MiB, and not one by one.
+    #[test]
+    fn the_reads_of_a_ranked_page_end_at_their_number_or_at_the_byte_budget() {
+        let light = [vec![16, 64], vec![256; 7], vec![128]].concat();
+        let tail = [
+            sized("served-best", 16, 500_000, 0),
+            sized("hidden", 40, 300_000, 0),
+        ]
+        .concat();
+        for (candidates, top, room, read, sizes, count) in [
+            (
+                sized("hidden", 40, 0, 500_000),
+                1,
+                0,
+                "visible",
+                vec![16, 16, 8],
+                RankedCount::Ranked(0),
+            ),
+            (
+                sized("hidden", 40, 0, 500_000),
+                1,
+                40,
+                "by id",
+                vec![2; 20],
+                RankedCount::AtMost(40),
+            ),
+            (
+                sized("hidden", 2_000, 0, 100),
+                1,
+                0,
+                "visible",
+                vec![1_024, 976],
+                RankedCount::Ranked(0),
+            ),
+            (
+                sized("hidden", 2_000, 0, 100),
+                1,
+                2_000,
+                "by id",
+                light,
+                RankedCount::AtMost(2_000),
+            ),
+            (
+                tail,
+                17,
+                56,
+                "by id",
+                [vec![17], vec![3; 13]].concat(),
+                RankedCount::AtMost(56),
+            ),
         ] {
-            let matching = Matching {
-                top: Some(1),
-                room,
-                ..Matching::new("needle", "", MAX_READ_ROWS)
-            };
-            let asked = std::cell::RefCell::new(Vec::new());
-            let visible = |ids: &[String]| {
-                asked.borrow_mut().push(ids.len());
-                Ok(VisibleAsOf {
-                    known_as_of: 1,
-                    tip: 1,
-                    rows: Vec::new(),
-                })
-            };
-            let by_id = |ids: &[String], _, _| {
-                asked.borrow_mut().push(ids.len());
-                Ok(ReadResponse {
-                    known_as_of: 1,
-                    tip: 1,
-                    rows: Vec::new(),
-                    truncated: false,
-                    decisions: HashMap::new(),
-                })
-            };
-            let listed = HashMap::new();
-            let ranked = ranked_rows(&matching, &candidates, &listed, &matched, visible, by_id);
-            assert_eq!(ranked, Ok(Some((Vec::new(), count))));
-            assert_eq!(asked.into_inner(), sizes);
+            let (ranked, reads) = ranked_ids(&candidates, (top, room), |_| {});
+            assert_eq!(ranked.map(|(_, count)| count), Some(count));
+            assert!(reads.iter().all(|(named, _)| *named == read), "{read}");
+            let named: Vec<usize> = reads.iter().map(|(_, ids)| ids.len()).collect();
+            assert_eq!(named, sizes, "{count:?}");
         }
+    }
+
+    /// A page that counts names no decision whose text alone passes the byte budget to the serving view: it gives way.
+    #[test]
+    fn a_page_that_counts_gives_way_ahead_of_a_text_past_the_byte_budget() {
+        let budget = MAX_READ_ROW_BYTES as u64;
+        for (text_bytes, unserved_bytes, statements) in
+            [(budget, 0, 2), (budget, 1, 1), (0, budget + 1, 1)]
+        {
+            let mut later = sized("later", 1, 0, text_bytes);
+            later[0].unserved_bytes = unserved_bytes;
+            let candidates = [sized("hidden", 16, 0, 500_000), later].concat();
+            let (ranked, reads) = ranked_ids(&candidates, (1, 0), |_| {});
+            assert_eq!(
+                ranked.is_none(),
+                statements == 1,
+                "{text_bytes}, {unserved_bytes}"
+            );
+            assert_eq!(reads.len(), statements, "{text_bytes}, {unserved_bytes}");
+            assert_eq!(reads[0].1.len(), 16);
+        }
+    }
+
+    /// A page that counts asks the serving view about each candidate and reads by id the rows it holds alone; where that
+    /// read answers fewer of them than were counted, or says that it was cut, the page gives way.
+    #[test]
+    fn a_page_that_counts_reads_by_id_the_rows_it_holds_alone_and_holds_them_all() {
+        let candidates = [
+            sized("hidden", 1, 40, 100),
+            sized("served", 3, 40, 100),
+            sized("served-best", 1, 40, 100),
+        ]
+        .concat();
+        let held = ["served-0000", "served-best-0000"].map(str::to_owned);
+        let (ranked, reads) = ranked_ids(&candidates, (2, 0), |_| {});
+        assert_eq!(ranked, Some((held.to_vec(), RankedCount::Ranked(4))));
+        let best_first = ["served-best-0000", "served-0000"].map(str::to_owned);
+        let all = candidates.iter().map(|row| row.object_id.clone()).collect();
+        assert_eq!(reads, [("visible", all), ("by id", best_first.to_vec())]);
+        let (ranked, _) = ranked_ids(&candidates, (2, 0), |response| _ = response.rows.pop());
+        assert_eq!(ranked, None, "a row counted and not read");
+        let (ranked, _) = ranked_ids(&candidates, (2, 0), |response| response.truncated = true);
+        assert_eq!(ranked, None, "a read that was cut");
+    }
+
+    /// A page that ranked its rows and that the encoder cuts, which the rows' weights keep [`ranked_rows`] from: with
+    /// fewer rows than its count it is an error, and with as many it ends at the cut, names its last row and carries
+    /// neither count. The same rows within the budget carry their count.
+    #[test]
+    fn a_ranked_page_the_encoder_cuts_is_an_error_below_its_count_and_carries_no_count_at_it() {
+        let page = |bytes: usize| {
+            let rows = ["a", "b"].map(|id| {
+                let mut row = row("decision", "memory");
+                row.object.object_id = id.to_owned();
+                let mut decision = decision(id);
+                decision.payload.summary = "s".repeat(bytes);
+                (row, Some(PageDecision::from_row(decision)))
+            });
+            Page {
+                known_as_of: 1,
+                tip: 1,
+                rows: rows.into(),
+                truncated: false,
+            }
+        };
+        let body = |page: &Page, count| {
+            let count = Some(count);
+            let body = encode(page, Pager::Matching { next: None, count });
+            body.map(|body| serde_json::from_slice::<Value>(&body).unwrap())
+        };
+        let cut = page(MAX_READ_ROW_BYTES / 2);
+        for count in [RankedCount::Ranked(3), RankedCount::AtMost(3)] {
+            assert!(body(&cut, count).is_err(), "{count:?}");
+        }
+        let cut = body(&cut, RankedCount::Ranked(2)).unwrap();
+        assert_eq!(cut["rows"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            cut["next"],
+            json!({"created_commit_seq": 1, "object_id": "a"})
+        );
+        assert!(cut.get("ranked").is_none() && cut["truncated"] == true);
+        let whole = body(&page(10), RankedCount::Ranked(3)).unwrap();
+        assert_eq!(
+            (&whole["ranked"], &whole["truncated"]),
+            (&json!(3), &json!(false))
+        );
     }
 
     /// The rows a matching page holds ahead of its encoding stay within the byte budget, one batch and one row,

@@ -3952,7 +3952,9 @@ A page that holds fewer rows than its count and that the encoder would cut at
 its serialized bytes is answered as the error `encode_failed`, with no rows:
 its rows are no run of consecutive rows, so no position names where a reader
 goes on. One that holds as many rows as its count and is so cut answers neither
-count, and its `next` is the position of its last row. Any other failure is
+count, and its `next` is the position of its last row; it ranked its rows and is
+not a page with no count, so it holds fewer rows than `top`, whatever `max_rows`
+holds. Any other failure is
 answered as that failure's state alone, with no `rows` member.
 
 A peer written against the route as it stood before these members observes no

@@ -210,8 +210,8 @@ fn counted_entries_rank_alike_and_a_count_of_zero_is_no_result() {
 /// A scan counts a row at each bound of the contract, and none one step outside a clause, with every other clause held.
 #[test]
 fn a_scan_counts_a_row_within_every_clause_and_none_outside_one() {
-    let (kind, longer_kind) = ("k".repeat(4_096), "k".repeat(4_097));
-    let (lineage, longer_lineage) = ("l".repeat(4_096), "l".repeat(4_097));
+    let (kind, longer_kind) = ("é".repeat(2_048), format!("{}k", "é".repeat(2_048)));
+    let (lineage, longer_lineage) = ("é".repeat(2_048), format!("{}l", "é".repeat(2_048)));
     let row = ScannedRow {
         visibility: "visible",
         labeled: false,

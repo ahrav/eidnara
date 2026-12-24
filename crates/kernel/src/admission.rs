@@ -257,6 +257,9 @@ pub struct MatchingDecisions {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MatchingCandidate {
     pub created_commit_seq: i64,
+    /// The commit its registry row names, by which the served read orders it; `None` where the decision has no
+    /// registry row. A sound store holds the same commit in both.
+    pub registry_commit_seq: Option<i64>,
     pub object_id: String,
     /// The bytes of its stored payload, as a read's cut on payload sizes counts them.
     pub payload_bytes: u64,
@@ -3623,7 +3626,8 @@ impl KernelStore {
                     +octet_length(obj.source_id),0),
                 octet_length(dec.decision_id)+COALESCE(octet_length(dec.proposition_id),0)
                 +COALESCE(octet_length(dec.anchor_id),0)+COALESCE(octet_length(dec.evidence_id),0)
-                +octet_length(dec.object_id)+COALESCE(octet_length(dec.scope_id),0)
+                +octet_length(dec.object_id)+COALESCE(octet_length(dec.scope_id),0),
+                obj.created_commit_seq
              FROM decisions dec LEFT JOIN object_registry obj ON obj.object_id=dec.object_id
              WHERE dec.rowid=:rowid";
         let read = |tx: &Transaction<'_>, tip| {
@@ -3677,15 +3681,16 @@ impl KernelStore {
             let mut candidates = Vec::new();
             for row in listed {
                 if row.kept {
-                    let (text_bytes, unserved_bytes): (i64, i64) = tx
+                    let (text_bytes, unserved_bytes, registry_commit_seq): (i64, i64, _) = tx
                         .query_row_cached(
                             TEXT_SQL,
                             rusqlite::named_params! {":rowid": row.rowid},
-                            |stored| Ok((stored.get(0)?, stored.get(1)?)),
+                            |stored| Ok((stored.get(0)?, stored.get(1)?, stored.get(2)?)),
                         )
                         .map_err(map_sqlite)?;
                     candidates.push(MatchingCandidate {
                         created_commit_seq: row.created,
+                        registry_commit_seq,
                         object_id: row.object_id,
                         payload_bytes: row.payload_bytes,
                         text_bytes: text_bytes.max(0) as u64,

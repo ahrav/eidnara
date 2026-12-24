@@ -1495,13 +1495,16 @@ async fn a_page_past_its_payload_budget_reads_later_batches_with_no_room() {
 /// A served row whose registry commit is not its decision's commit fails the matching page, so no page names a
 /// position the walk did not reach: a newer row's decision commit is set to an older commit, where a page built
 /// on its registry commit would name a `next` behind which the walk lists that row again. A wrong page that trusts the
-/// served row's commit serves the row and names it as `next`. A page asked with `top` fails too, where it counts and
-/// where it reads best first.
+/// served row's commit serves the row and names it as `next`. A page asked with `top` fails too: it gives way to that
+/// page ahead of its reads, also where the row would stand behind its best rows by the older commit and ahead of them
+/// by the newer, and past its first read. A wrong page that asks the commits of the rows it reads alone answers
+/// `middle-00000` as its best.
 #[tokio::test]
 async fn a_row_served_at_another_commit_than_its_decisions_fails_the_matching_page() {
     let (daemon, _, scope_id) = project_store().await;
     commit_rows(&daemon, &scope_id, "older", 2);
     let older = daemon.tip();
+    commit_rows(&daemon, &scope_id, "middle", 40);
     commit_rows(&daemon, &scope_id, "newer", 2);
     let changed = core_connection(&daemon)
         .execute(
@@ -1513,13 +1516,13 @@ async fn a_row_served_at_another_commit_than_its_decisions_fails_the_matching_pa
     for members in [
         json!({"max_rows": 1}),
         json!({"top": 1}),
-        json!({"top": 1, "room": 2}),
+        json!({"top": 1, "room": 22}),
     ] {
-        let mut request = matching_request(&daemon.project, "needle", daemon.tip(), None, None);
-        for (key, value) in members.as_object().unwrap() {
-            request[key] = value.clone();
-        }
-        let page = daemon.call(daemon.route, request).await;
+        let page = daemon.call(
+            daemon.route,
+            asking(&daemon, "needle", daemon.tip(), &members),
+        );
+        let page = page.await;
         assert_state(&page, "unavailable", Some("store_unsupported"));
         assert!(page.get("rows").is_none(), "{page}");
     }
@@ -1590,12 +1593,18 @@ async fn a_matching_page_serves_the_rows_of_the_surface_it_is_asked_on() {
     daemon.handler.shutdown().await.unwrap();
 }
 
-/// The page of `query` at `as_of`, asked with `members` beside `matching` and `decisions_of`.
-async fn asked(daemon: &Daemon, query: &str, as_of: i64, members: &Value) -> Value {
+/// A matching read of `query` at `as_of` with `members` beside `matching` and `decisions_of`.
+fn asking(daemon: &Daemon, query: &str, as_of: i64, members: &Value) -> Value {
     let mut request = matching_request(&daemon.project, query, as_of, None, None);
     for (key, value) in members.as_object().unwrap() {
         request[key] = value.clone();
     }
+    request
+}
+
+/// The page that [`asking`]'s read answers.
+async fn asked(daemon: &Daemon, query: &str, as_of: i64, members: &Value) -> Value {
+    let request = asking(daemon, query, as_of, members);
     let page = daemon.call(daemon.route, request).await;
     assert_state(&page, "available", None);
     page
@@ -1606,7 +1615,9 @@ async fn asked(daemon: &Daemon, query: &str, as_of: i64, members: &Value) -> Val
 /// from the wire document's clauses: one commit holds a row at each bound a stored row can meet, and the newest ones
 /// a row of both terms outside each clause a stored row can stand outside of. The plain page serves four of those, so
 /// a page that counted what its surface serves would count and lead with them. A row of one term in each text counts
-/// two, a repeated term counts once, and of one commit's rows the lower id is the better. With a `room` of the
+/// two, a repeated term counts once, and of one commit's rows the lower id is the better. A row outside a clause is
+/// left out though its two long texts, together past a text's bound, do not tell whether each is within it. With a
+/// `room` of the
 /// decisions the walk kept, those the surface hides and one of another domain among them, the page holds the same
 /// rows and answers that number; with one less, or none, it answers the count. A page read behind a later commit
 /// counts and holds what its own snapshot serves.
@@ -1642,6 +1653,8 @@ async fn a_page_asked_with_top_holds_the_best_rows_a_scan_counts_and_their_count
         both("out-secret"),
     ];
     outside[0].source_revision = 9_007_199_254_740_992;
+    outside[0].payload.summary = format!("a needle {}", "z".repeat(300 * 1_024));
+    outside[0].payload.rationale = format!("a thread {}", "z".repeat(300 * 1_024));
     outside[1].source_kind = "k".repeat(4_097);
     outside[2].source_id = "l".repeat(4_097);
     outside[3].sensitivity = Sensitivity::Secret;
@@ -1885,6 +1898,7 @@ async fn a_page_that_cannot_rank_ahead_of_its_reads_is_the_page_asked_without_to
         for max_rows in [3, 8_192] {
             let mut members = json!({"max_rows": max_rows});
             let plain = asked(&daemon, "needle thread", tip, &members).await;
+            assert!(plain.get("ranked").is_none() && plain.get("ranked_at_most").is_none());
             if max_rows == 3 {
                 assert_eq!(served_order(&plain), ["light-4", "light-3", "light-2"]);
                 assert_eq!(plain["next"]["object_id"], "light-2", "{case}");
@@ -1906,12 +1920,13 @@ async fn a_page_that_cannot_rank_ahead_of_its_reads_is_the_page_asked_without_to
     }
 }
 
-/// A page that answers a count and that the encoder would cut at its serialized bytes: with fewer rows than its count
-/// it answers `encode_failed` and no rows, and with as many it answers its rows to the cut, the last one's position and
-/// neither count. The object ids are 512 bytes of a control byte and a number, which the body writes twice at six
-/// bytes to one, so 1,300 rows weigh within the byte budget ahead of their reads and pass it in the body.
+/// A page whose best rows' body would pass the byte budget by their object ids, which the body writes twice, is the
+/// page asked without `top`, to `max_rows`, both where the page would hold every row it counts and where it would hold
+/// fewer. The ids are 508 bytes of a control byte, each written as six, and a number, so 1,300 rows fit the budget by
+/// their stored text, six times over, and pass it in the body: a page that weighed an id once would be cut by the
+/// encoder, and answer an error or more rows than `max_rows`.
 #[tokio::test]
-async fn a_page_cut_below_its_count_at_its_bytes_is_answered_as_encode_failed() {
+async fn a_page_whose_ids_pass_the_byte_budget_in_the_body_is_the_page_asked_without_top() {
     let (daemon, value, scope_id) = project_store().await;
     let store = daemon.store();
     commit_range_scope(&store, &value);
@@ -1928,31 +1943,31 @@ async fn a_page_cut_below_its_count_at_its_bytes_is_answered_as_encode_failed() 
     };
     commit_admitted(&store, "rows", rows(0..1_300));
     commit_hidden(&daemon, &scope_id, "hidden", 1);
-    let top = json!({"top": 1_300});
-    let page = asked(&daemon, "needle", daemon.tip(), &top).await;
-    let held = page["rows"].as_array().unwrap();
-    assert!(held.len() < 1_300, "the encoder cut the page");
-    assert_eq!(served_order(&page), ids(0..held.len()).collect::<Vec<_>>());
-    assert_eq!(
-        page["next"]["object_id"],
-        held.last().unwrap()["object"]["object_id"]
-    );
-    assert_eq!(page["truncated"], true);
-    assert!(page.get("ranked").is_none() && page.get("ranked_at_most").is_none());
-
-    commit_admitted(&store, "one-more", rows(1_300..1_301));
-    for members in [json!({"top": 1_300}), json!({"top": 1_300, "room": 1_302})] {
-        let mut request = matching_request(&daemon.project, "needle", daemon.tip(), None, None);
-        for (key, value) in members.as_object().unwrap() {
-            request[key] = value.clone();
-        }
-        let answer = daemon
-            .handler
-            .dispatch_value_for_test(daemon.route, request);
-        match answer.await {
-            PreparedOutcome::Error { code, .. } => assert_eq!(code, "encode_failed", "{members}"),
-            _ => panic!("{members} answered no error"),
+    for (more, room) in [(1_300..1_300, 1_301), (1_300..1_301, 1_302)] {
+        commit_admitted(&store, &format!("more-{room}"), rows(more));
+        let tip = daemon.tip();
+        for max_rows in [1, 8_192] {
+            let mut members = json!({"max_rows": max_rows});
+            let plain = asked(&daemon, "needle", tip, &members).await;
+            assert_eq!(plain["truncated"], true, "{members}");
+            members["top"] = json!(1_300);
+            assert_eq!(
+                asked(&daemon, "needle", tip, &members).await,
+                plain,
+                "{members}"
+            );
+            members["room"] = json!(room);
+            assert_eq!(
+                asked(&daemon, "needle", tip, &members).await,
+                plain,
+                "{members}"
+            );
         }
     }
+    let few = asked(&daemon, "needle", daemon.tip(), &json!({"top": 100})).await;
+    assert_eq!(
+        (few["ranked"].as_u64(), served_order(&few).len()),
+        (Some(1_301), 100)
+    );
     daemon.handler.shutdown().await.unwrap();
 }
