@@ -26,13 +26,13 @@ use std::time::Instant;
 
 use portable_conformance::{
     BuildProvider, CAUTIONED_SOURCE, CaseResult, Caution, Launch, Memory, Needed, Provider,
-    ProviderError, Routes, ScriptedProvider, Sent, Statement, StoreState, ThroughClient,
+    ProviderError, Routes, ScriptedProvider, Sent, Statement, StoreState, Stored, ThroughClient,
     comparison, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, FindAnswer, FindBody,
-    FindRequest, Freshness, MemoryContent, Operation, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, SourceReport,
+    FindRequest, FindResult, Freshness, MemoryContent, Operation, ReadAnswer, ReadBody,
+    ReadOutcome, ReadRequest, Refusal, SourceReport,
 };
 use serde_json::Value;
 use sha2::Digest as _;
@@ -667,29 +667,29 @@ fn a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it() {
         resolves: true,
     };
     provider.seed(&workspace).expect("the workspace is stated");
-    let put = Statement::Put {
-        workspace: "ws".to_owned(),
-        memory: Memory {
-            content: MemoryContent {
-                category: "DECISION".to_owned(),
-                summary: "plain words".to_owned(),
-                rationale: String::new(),
+    let put = |provider: &mut BuildProvider, summary: &str| {
+        let put = Statement::Put {
+            workspace: "ws".to_owned(),
+            memory: Memory {
+                content: MemoryContent {
+                    category: "DECISION".to_owned(),
+                    summary: summary.to_owned(),
+                    rationale: String::new(),
+                },
+                writer: "assistant".to_owned(),
+                lineage: "kept".to_owned(),
             },
-            writer: "assistant".to_owned(),
-            lineage: "kept".to_owned(),
-        },
+        };
+        (provider.seed(&put).expect("the put is stored")).expect("a put returns its pair")
     };
-    let stored = (provider.seed(&put).expect("the put is stored")).expect("a put returns its pair");
+    let stored = put(&mut provider, "plain words");
     let BindBody::Bound { handle, .. } = provider.bind("g", &sent(bind_ws())).expect("a Bind").body
     else {
         panic!("the Bind is refused");
     };
-    for (query, keys) in [
-        (stored.key.as_str(), Vec::new()),
-        ("plain", vec![stored.key.clone()]),
-    ] {
+    let find = |provider: &mut BuildProvider, request_id: &str, query: &str| {
         let find = sent(FindRequest {
-            request_id: "f".to_owned(),
+            request_id: request_id.to_owned(),
             handle: handle.clone(),
             query: query.to_owned(),
             sources: vec!["memory".to_owned()],
@@ -697,17 +697,26 @@ fn a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it() {
             deadline_ms: 5000,
             candidates: None,
         });
-        let FindBody::Found { results, sources } = provider.find("g", &find).expect("a Find").body
-        else {
+        let answer = provider.find("g", &find).expect("a Find");
+        assert_eq!(answer.request_id.as_deref(), Some(request_id));
+        let FindBody::Found { results, sources } = answer.body else {
             panic!("the Find of {query:?} is refused");
         };
-        let found: Vec<String> = results.into_iter().map(|result| result.key).collect();
-        assert_eq!(found, keys, "{query:?}");
-        let complete = Coverage::Complete {
-            freshness: Freshness::Current,
+        let complete = SourceReport {
+            source: "memory".to_owned(),
+            coverage: Coverage::Complete {
+                freshness: Freshness::Current,
+            },
         };
-        assert_eq!(sources[0].coverage, complete, "{query:?}");
-    }
+        assert_eq!(sources, [complete], "{query:?}");
+        let pair = |found: FindResult| (found.source, found.key, found.revision);
+        results.into_iter().map(pair).collect::<Vec<_>>()
+    };
+    let hit = |stored: &Stored| ("memory".to_owned(), stored.key.clone(), stored.revision);
+    assert_eq!(find(&mut provider, "f-key", &stored.key), []);
+    assert_eq!(find(&mut provider, "f-word", "plain"), [hit(&stored)]);
+    let cites = put(&mut provider, &format!("cites {}", stored.key));
+    assert_eq!(find(&mut provider, "f-cited", &stored.key), [hit(&cites)]);
 }
 
 /// Each case gets a root of its own, so a directory name that two cases of one run map to a project names a
