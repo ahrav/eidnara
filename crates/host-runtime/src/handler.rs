@@ -143,9 +143,11 @@ impl std::fmt::Debug for RouteIdentity {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CredentialDifference {
-    /// The route and the host hold different credentials for the provider.
+    /// The route and the host hold different credentials for the provider, or the host holds none and another route of
+    /// the harness claimed another one first.
     Differs,
-    /// The route claims a credential for a provider that the host holds none for.
+    /// The route claims a credential for a provider that the host holds none for, the first one that an accepted route
+    /// of its harness claimed for it.
     AbsentOnHost,
     /// The host holds a credential for a provider that the route claims none for.
     AbsentOnRoute,
@@ -798,7 +800,9 @@ pub trait HostHandler: Send + Sync + 'static {
     }
 
     /// Compares the credentials that `identity` claims with the host's, for the answer to its `route.open`.
-    /// `None` means that the host compares no credentials for the route's harness. The bind does not depend on the result.
+    /// `None` means that the host compares no credentials for the route's harness. The host asks behind an accepted
+    /// bind alone: the first claim for a provider that the host holds no credential for is remembered, and a route that
+    /// was refused must not set it.
     fn credential_differences(&self, _identity: &RouteIdentity) -> Option<CredentialDifferences> {
         None
     }

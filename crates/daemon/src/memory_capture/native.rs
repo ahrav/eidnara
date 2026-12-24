@@ -1131,7 +1131,13 @@ impl CaptureWork {
         let project = self.project();
         let jobs = self
             .store
-            .pending_memory_captures(&project, &self.binding.harness, now_ms())
+            .pending_memory_captures_for(
+                &project,
+                &self.binding.harness,
+                now_ms(),
+                (self.binding.config.capture_keeps_to_session)
+                    .then_some(self.binding.session.as_str()),
+            )
             .map_err(|_| "store_failed")?;
         // Once the held readings are at a bound, the slots of this queue's
         // sources that left the queue with no completion are released.

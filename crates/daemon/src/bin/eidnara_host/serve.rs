@@ -352,11 +352,12 @@ impl LauncherEnvelope {
     /// Materializes supplied closures and merges them with the active selection.
     ///
     /// Running mode rejects stale selections, unavailable supplied descriptors,
-    /// forbidden selection changes, and loss of existing credential identities.
-    /// A start that joins with the running daemon's credentials brings a harness that the committed selection does not
-    /// hold where the daemon runs a generation of this launcher's inputs lock. One it cannot copy, or that the daemon
-    /// might not know, is left out, and so is another digest of a harness that the selection holds. The join stands
-    /// without it.
+    /// and forbidden selection changes. A start that joins keeps the running daemon's credentials and source.
+    /// It brings a harness that the committed selection does not hold where the daemon runs a generation of this
+    /// launcher's inputs lock and the session shows each API key and the AWS profile that the daemon was started with.
+    /// Static AWS keys are renewed and are not compared, here or at a restart. A harness it cannot copy, or that the
+    /// daemon might not know, is left out, and so is another digest of a harness that the selection holds. The
+    /// join stands without it.
     /// Closure validation is memoized by digest during this call.
     pub fn prepare(
         self,
@@ -430,10 +431,16 @@ impl LauncherEnvelope {
             admit_owner_source(&OwnerSource::from_selector(source))
                 .map_err(|_| "aws profile source is not admissible")?;
         }
-        let shows_the_same = credential_identities == previous.credential_identities
-            && self.aws_source == previous.aws_source;
+        // One key more is no hindrance: the session shows what the daemon has.
+        let shows_them_all = previous
+            .credential_identities
+            .iter()
+            .all(|(name, identity)| credential_identities.get(name) == Some(identity))
+            && (previous.aws_source.is_none() || self.aws_source == previous.aws_source);
         let mut aws_source = self.aws_source;
-        if joins && self.credentials.is_empty() && aws_source.is_none() {
+        // A start that joins a running daemon does not change that daemon's credentials. Each route claims the
+        // credentials of its session, and the daemon makes no model call for a session whose claim differs.
+        if joins {
             credential_identities = previous.credential_identities.clone();
             aws_source = previous.aws_source.clone();
         }
@@ -441,16 +448,16 @@ impl LauncherEnvelope {
         let offers_more = joining
             && (self.opencode.is_some() && previous.opencode.is_none()
                 || self.pi.is_some() && previous.pi.is_none());
-        let mut left_out = match (takes_harnesses, shows_the_same) {
+        let mut left_out = match (takes_harnesses, shows_them_all) {
             _ if !offers_more => None,
             (false, _) => Some(HARNESS_INPUTS_DIFFER),
             (_, false) => Some(HARNESS_CREDENTIALS_DIFFER),
             _ => None,
         };
-        // A session with other credentials than the daemon's is refused at the merge below, and one that shows none joins
-        // without its harness, so nothing is copied for either. What the session shows is compared, and not what was filled
-        // in for it above. Static AWS keys rotate and are not among what is compared.
-        let takes_harnesses = takes_harnesses && shows_the_same;
+        // A session that lacks one of the daemon's credentials joins without its harness, so nothing is copied for it. What
+        // the session shows is compared, and not what was filled in for it above. Static AWS keys rotate and are not among
+        // what is compared.
+        let takes_harnesses = takes_harnesses && shows_them_all;
         let (opencode_source, pi_source, candidate_digests) = join_candidates(
             self.opencode,
             self.pi,
@@ -561,10 +568,10 @@ impl LauncherEnvelope {
 /// holds with another qualified digest, as behind an upgrade of Pi, runs on from the copy that the daemon was started
 /// with, so the candidate is withheld here, before any copy. One that the selection lacks is taken where the join
 /// `brings` harnesses. The join of a daemon that runs a generation of another inputs lock stands without the harness, and
-/// one with other credentials than the daemon's, which is refused, copies nothing. A candidate without files is
-/// withheld from every other start on a daemon that runs, a restart too: it has nothing to put in the place of what is
-/// in use, and a copy that the store has would change the selection. The returned digests are those of every supplied
-/// candidate, withheld or not, so the prune keeps a retained copy of a withheld digest.
+/// so does one whose session lacks an API key or the AWS profile of the daemon. A candidate without files is withheld from
+/// every other start on a daemon that runs, a restart too: it has nothing to put in the place of what is in use, and a
+/// copy that the store has would change the selection. The returned digests are those of every supplied candidate,
+/// withheld or not, so the prune keeps a retained copy of a withheld digest.
 fn join_candidates(
     opencode: Option<HarnessCandidate>,
     pi: Option<HarnessCandidate>,
@@ -648,14 +655,6 @@ fn merge_selection(
         || aws_source != previous.aws_source;
     if require_previous_credentials && changed {
         return Err("restart cannot change the active harness selection");
-    }
-    let identity_lost = previous
-        .credential_identities
-        .iter()
-        .any(|(name, identity)| credential_identities.get(name) != Some(identity));
-    let source_replaced = previous.aws_source.is_some() && aws_source != previous.aws_source;
-    if changed && (identity_lost || source_replaced) {
-        return Err("new owner cannot preserve the active credential source");
     }
     selection.credential_identities = credential_identities;
     selection.aws_source = aws_source;
@@ -2234,7 +2233,7 @@ mod tests {
     }
 
     #[test]
-    fn harness_selection_requires_exact_prior_credentials() {
+    fn a_restart_requires_exact_prior_credentials() {
         let key = [9; 32];
         let previous_credentials =
             BTreeMap::from([("ANTHROPIC_API_KEY".to_owned(), "first-secret".to_owned())]);
@@ -2244,20 +2243,6 @@ mod tests {
             credential_identities: credential_identities(&previous_credentials, &key),
             aws_source: None,
         };
-        assert!(
-            merge_selection(
-                &previous,
-                None,
-                Some("b".repeat(64)),
-                credential_identities(
-                    &BTreeMap::from([("OPENAI_API_KEY".to_owned(), "other-secret".to_owned())]),
-                    &key,
-                ),
-                None,
-                false,
-            )
-            .is_err()
-        );
         assert!(
             merge_selection(
                 &previous,
@@ -2357,19 +2342,6 @@ mod tests {
         )
         .expect("dropping AWS credentials merges with the running daemon");
         assert!(!changed);
-        let rotated_api_key = BTreeMap::from([owned("ANTHROPIC_API_KEY", "other-secret")]);
-        assert!(
-            merge_selection(
-                &previous,
-                None,
-                None,
-                credential_identities(&rotated_api_key, &key),
-                None,
-                false,
-            )
-            .is_err(),
-            "a changed direct API key is still refused"
-        );
     }
 
     fn reviewer_host(
@@ -2799,7 +2771,7 @@ mod tests {
     }
 
     #[test]
-    fn a_running_selection_refuses_a_different_source() {
+    fn a_restart_refuses_a_different_source() {
         let a = profile("a", "/home/u/.aws/config");
         let b = profile("b", "/home/u/.aws/config");
         let profile_host = HarnessSelection {
@@ -2813,18 +2785,6 @@ mod tests {
             .expect("the same selector joins");
         assert!(!changed);
         assert_eq!(kept.aws_source, Some(a.clone()));
-        for (identities, source) in [
-            (BTreeMap::new(), Some(b.clone())),
-            (
-                BTreeMap::from([("OPENAI_API_KEY".to_owned(), "f".repeat(64))]),
-                None,
-            ),
-        ] {
-            assert_eq!(
-                merge(&profile_host, identities, source, false).err(),
-                Some("new owner cannot preserve the active credential source")
-            );
-        }
         assert_eq!(
             merge(&profile_host, BTreeMap::new(), Some(b), true).err(),
             Some("restart cannot change the active harness selection")
@@ -3704,7 +3664,7 @@ mod tests {
     }
 
     /// A join that brings a harness it cannot copy stands without it and keeps the committed selection, also for a
-    /// session that names a digest alone. It still refuses a changed credential set. A restart, and a join that finds no
+    /// session with other credentials and for one that names a digest alone. A restart, and a join that finds no
     /// committed selection, refuse the same candidates.
     #[test]
     fn a_join_stands_without_a_harness_it_cannot_copy() {
@@ -3781,18 +3741,32 @@ mod tests {
         );
         assert_eq!(joined.left_out, None, "the install is at fault");
 
-        // A session that shows none of the daemon's credentials joins and tries no copy, and neither does one of another
-        // build. A copy that is tried leaves its trace in the time of the store's directory.
+        // Each session joins, and the daemon keeps what it has. One that lacks a credential of the daemon tries no copy, and
+        // neither does one of another build. A copy that is tried leaves its trace in the time of the store's directory.
         let corp = Some(profile("corp", "/home/user/.aws/config"));
         let by_profile = HarnessSelection {
             aws_source: corp.clone(),
             ..HarnessSelection::default()
         };
+        let other_corp = Some(profile("other", "/home/user/.aws/config"));
         let none = BTreeMap::new();
+        let shown = |name: &str, key: &str| BTreeMap::from([(name.to_owned(), key.to_owned())]);
+        let another_key = shown("OPENAI_API_KEY", "other-secret");
+        let another_provider = shown("ANTHROPIC_API_KEY", "other-secret");
+        let one_key_more: BTreeMap<_, _> = credentials
+            .clone()
+            .into_iter()
+            .chain(another_provider.clone())
+            .collect();
         let differ = Some(HARNESS_CREDENTIALS_DIFFER);
         for (selection, shown, aws_source, takes_harnesses, left_out) in [
             (&running, &none, None, true, differ),
+            (&running, &another_key, None, true, differ),
+            (&running, &another_provider, None, true, differ),
+            (&running, &one_key_more, None, true, None),
+            (&running, &credentials, corp.clone(), true, None),
             (&by_profile, &none, None, true, differ),
+            (&by_profile, &none, other_corp, true, differ),
             (&by_profile, &none, corp.clone(), true, None),
             (&HarnessSelection::default(), &none, None, true, None),
             (&running, &credentials, None, true, None),
@@ -3832,13 +3806,6 @@ mod tests {
             assert_eq!(tried, left_out.is_none(), "{left_out:?}");
         }
         write_selection(&closure_root, &running).expect("running selection");
-        let other = BTreeMap::from([("OPENAI_API_KEY".to_owned(), "other-secret".to_owned())]);
-        assert!(
-            envelope(&other)
-                .prepare(data_dir.clone(), mode(false))
-                .is_err(),
-            "a join still refuses a changed credential set"
-        );
         // An install without the pinned files asks for a copy from before, and the store has none.
         let mut alone = envelope(&credentials);
         for candidate in [&mut alone.opencode, &mut alone.pi].into_iter().flatten() {

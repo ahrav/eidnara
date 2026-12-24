@@ -154,8 +154,8 @@ use crate::conditional_note_evaluation::{
 use async_trait::async_trait;
 use chrono::{Local, TimeZone};
 use host_runtime::{
-    BindOutcome, CompositeComponent, HealthReport, HealthStatus, HostInit, InitError,
-    ManifestSnapshot, PrimaryComponent, RequestCtx, RequestOutcome, ResourceDeclaration,
+    BindOutcome, CompositeComponent, CredentialDifferences, HealthReport, HealthStatus, HostInit,
+    InitError, ManifestSnapshot, PrimaryComponent, RequestCtx, RequestOutcome, ResourceDeclaration,
     RouteHandle, RouteIdentity, ShutdownError,
 };
 use lease::LeaseError;
@@ -309,6 +309,8 @@ pub(crate) struct RouteBindings {
 struct BoundRoute {
     seq: u64,
     binding: SessionBinding,
+    /// The session has other keys than the daemon, so no review runs under its claims.
+    other_keys: bool,
     first_pass_settled: bool,
     /// The lists of scopes the route's kernel reads work by. They stand here and not in the binding, whose copies outlive the route: a route's close drops them.
     scope_lists: Arc<kernel::ScopeListSlot>,
@@ -369,22 +371,43 @@ impl RouteBindings {
     /// Binds `channel`, returning the binding it replaced. A rebind counts as
     /// the newest bind on its root.
     fn insert(&mut self, channel: RouteHandle, binding: SessionBinding) -> Option<SessionBinding> {
-        let seq = self.next_bind_seq;
-        self.next_bind_seq += 1;
         if !binding.is_observational() {
             if binding.config.memory_reviewer.enabled {
+                let seq = self.next_bind_seq;
                 self.reviewed
                     .insert(binding.project_root.clone(), (seq, binding.clone()));
             } else {
                 self.reviewed.remove(&binding.project_root);
             }
         }
+        self.place(channel, binding, false)
+    }
+
+    /// [`Self::insert`] for a session with other keys than the daemon. The review switch is off for this session alone,
+    /// so the user's setting for the root stays in force.
+    fn insert_with_other_keys(
+        &mut self,
+        channel: RouteHandle,
+        binding: SessionBinding,
+    ) -> Option<SessionBinding> {
+        self.place(channel, binding, true)
+    }
+
+    fn place(
+        &mut self,
+        channel: RouteHandle,
+        binding: SessionBinding,
+        other_keys: bool,
+    ) -> Option<SessionBinding> {
+        let seq = self.next_bind_seq;
+        self.next_bind_seq += 1;
         self.by_route
             .insert(
                 channel,
                 BoundRoute {
                     seq,
                     binding,
+                    other_keys,
                     first_pass_settled: false,
                     scope_lists: Arc::default(),
                 },
@@ -442,7 +465,7 @@ impl RouteBindings {
         self.reviewed.clear();
     }
 
-    /// The bindings that take part in background work, with the sequence that orders them by insertion time. Observational bindings are excluded here, before any newest-per-root selection, so an observer never replaces an older participating binding, an observer-only root contributes nothing, and closing an observer reveals no binding that was not already selected. This is the only view background work reads: the MemoryReviewer worker's projects, the scheduler's roots and schedules, and the search maintenance roster.
+    /// The bindings that take part in background work, with the sequence that orders them by insertion time. Observational bindings are excluded here, before any newest-per-root selection, so an observer never replaces an older participating binding, an observer-only root contributes nothing, and closing an observer reveals no binding that was not already selected. Background work reads this view alone, or [`Self::model_callers`], which is a part of it: the search maintenance roster and the verifier's projects come from here, the scheduler's roots and schedules from the part, and the MemoryReviewer worker's projects from both.
     fn participating(&self) -> impl Iterator<Item = (u64, &SessionBinding)> {
         self.by_route
             .values()
@@ -450,9 +473,17 @@ impl RouteBindings {
             .map(|route| (route.seq, &route.binding))
     }
 
-    /// The newest participating binding on `route_root`.
+    /// The participating bindings whose session is not known to have other keys than the daemon's; a session that shows none counts as before. A model call for a root runs under its binding's claims, so the reviews and the scheduler's tasks take one of these, and a newer session with other keys does not stand in for it.
+    fn model_callers(&self) -> impl Iterator<Item = (u64, &SessionBinding)> {
+        self.by_route
+            .values()
+            .filter(|route| !route.binding.is_observational() && !route.other_keys)
+            .map(|route| (route.seq, &route.binding))
+    }
+
+    /// The newest binding on `route_root` that a model can be called under.
     fn latest_for_root(&self, route_root: &Path) -> Option<(u64, &SessionBinding)> {
-        self.participating()
+        self.model_callers()
             .filter(|(_, binding)| binding.project_root == route_root)
             .max_by_key(|(seq, _)| *seq)
     }
@@ -468,28 +499,39 @@ impl RouteBindings {
         projects.into_iter().collect()
     }
 
-    /// The roots the MemoryReviewer worker runs for: the newest participating binding on every bound root, and for a root under the review switch whose routes have closed, the binding that last set the switch.
+    /// The roots whose stored memories are reviewed, with the binding a review runs under: the newest that a model can be called under, and for a root under the review switch with no such route open, the binding that last set the switch.
     pub(crate) fn review_roots(&self) -> BTreeMap<&Path, (u64, &SessionBinding)> {
-        let mut roots = self.latest_per_root();
+        let mut roots = self.latest_callers();
         for (root, (seq, binding)) in &self.reviewed {
             roots.entry(root.as_path()).or_insert((*seq, binding));
         }
         roots
     }
 
+    /// The newest binding that a model can be called under, on every root that has one.
+    fn latest_callers(&self) -> BTreeMap<&Path, (u64, &SessionBinding)> {
+        newest_per_root(self.model_callers())
+    }
+
     /// The newest participating binding on every root that has one, with the sequence that orders bindings by insertion time.
     pub(crate) fn latest_per_root(&self) -> BTreeMap<&Path, (u64, &SessionBinding)> {
-        let mut latest: BTreeMap<&Path, (u64, &SessionBinding)> = BTreeMap::new();
-        for (seq, binding) in self.participating() {
-            let entry = latest
-                .entry(binding.project_root.as_path())
-                .or_insert((seq, binding));
-            if seq > entry.0 {
-                *entry = (seq, binding);
-            }
-        }
-        latest
+        newest_per_root(self.participating())
     }
+}
+
+fn newest_per_root<'a>(
+    bindings: impl Iterator<Item = (u64, &'a SessionBinding)>,
+) -> BTreeMap<&'a Path, (u64, &'a SessionBinding)> {
+    let mut latest: BTreeMap<&Path, (u64, &SessionBinding)> = BTreeMap::new();
+    for (seq, binding) in bindings {
+        let entry = latest
+            .entry(binding.project_root.as_path())
+            .or_insert((seq, binding));
+        if seq > entry.0 {
+            *entry = (seq, binding);
+        }
+    }
+    latest
 }
 
 fn apply_claude_code_config_controls(
@@ -4813,7 +4855,57 @@ impl Handler {
 impl HandlerCore {
     /// The daemon emits `route.gone` before reusing a channel.
     /// A reused channel can overwrite only a stale entry that survived after `route.gone`.
+    #[cfg(test)]
     fn bind_route(&self, channel: RouteHandle, binding: SessionBinding) {
+        self.bind_route_by(channel, binding, RouteBindings::insert);
+    }
+
+    /// Binds a session under `config`. A session with another key than the daemon, for a provider that `config` asks,
+    /// keeps its passes and its memory, and its text goes to no queue and no archive that a model call under another key
+    /// reads.
+    fn bind_session(
+        &self,
+        route: RouteHandle,
+        identity: RouteIdentity,
+        differences: Option<&CredentialDifferences>,
+        (config, kernel_project): OpenLoad,
+    ) {
+        let mut config = Arc::unwrap_or_clone(config);
+        let other_keys =
+            differences.is_some_and(|found| config.asks_under_other_keys(&identity.harness, found));
+        if other_keys {
+            config.keep_text_from_models();
+        }
+        config.capture_keeps_to_session = differences
+            .is_some_and(|found| config.shows_a_key_the_daemon_lacks(&identity.harness, found));
+        let context_capabilities = self.latch_capabilities(&identity.harness);
+        self.bind_route_by(
+            route,
+            SessionBinding {
+                kernel_project,
+                project_root: identity.project_root,
+                harness: identity.harness,
+                session: identity.session,
+                model_key: None,
+                config,
+                history_budget_tokens: memory_render::DEFAULT_HISTORY_BUDGET_TOKENS,
+                credential_fingerprints: identity.credential_fingerprints,
+                context_capabilities,
+            },
+            if other_keys {
+                RouteBindings::insert_with_other_keys
+            } else {
+                RouteBindings::insert
+            },
+        );
+    }
+
+    fn bind_route_by(
+        &self,
+        channel: RouteHandle,
+        binding: SessionBinding,
+        place: fn(&mut RouteBindings, RouteHandle, SessionBinding) -> Option<SessionBinding>,
+    ) {
         self.remove_note_evaluator_registrations_for_channel(channel);
         self.transform_route_channels
             .lock()
@@ -4821,7 +4913,7 @@ impl HandlerCore {
             .remove(&channel);
         let replacement = {
             let mut bindings = self.bindings.lock().expect("bindings mutex");
-            let previous = bindings.insert(channel, binding);
+            let previous = place(&mut bindings, channel, binding);
             previous.and_then(|previous| {
                 let still_bound = bindings
                     .values()
@@ -14423,29 +14515,23 @@ impl CompositeComponent for Handler {
     }
 
     async fn bind(&self, route: RouteHandle, identity: RouteIdentity) -> BindOutcome {
-        let Some((config, kernel_project)) = self.load_for_open(&identity.project_root).await
-        else {
+        self.bind_compared(route, identity, || None).await
+    }
+
+    async fn bind_compared(
+        &self,
+        route: RouteHandle,
+        identity: RouteIdentity,
+        compare: impl FnOnce() -> Option<CredentialDifferences> + Send,
+    ) -> BindOutcome {
+        let Some(loaded) = self.load_for_open(&identity.project_root).await else {
             // The host sends an empty code as its `bind_rejected`, on which no client opens again.
             return BindOutcome::Reject {
                 code: String::new(),
                 message: "the route's config and project root did not load in time".to_owned(),
             };
         };
-        let context_capabilities = self.latch_capabilities(&identity.harness);
-        self.bind_route(
-            route,
-            SessionBinding {
-                kernel_project,
-                project_root: identity.project_root,
-                harness: identity.harness,
-                session: identity.session,
-                model_key: None,
-                config: Arc::unwrap_or_clone(config),
-                history_budget_tokens: memory_render::DEFAULT_HISTORY_BUDGET_TOKENS,
-                credential_fingerprints: identity.credential_fingerprints,
-                context_capabilities,
-            },
-        );
+        self.bind_session(route, identity, compare().as_ref(), loaded);
         BindOutcome::Accept
     }
 
@@ -16502,9 +16588,9 @@ impl memory_classifier_scheduler::SchedulerHost for SchedulerBridge {
         })
     }
 
-    /// The newest root speaks for a project: roots collapse by project before
-    /// the winner's schedule is read, so a newest binding without a schedule
-    /// unschedules the project.
+    /// The newest root speaks for a project, among those with a session that has
+    /// the daemon's keys: roots collapse by project before the winner's schedule
+    /// is read, so a newest binding without a schedule unschedules the project.
     fn scheduled_projects(
         &self,
     ) -> Result<Vec<memory_classifier_scheduler::ScheduledProject>, String> {
@@ -16513,7 +16599,7 @@ impl memory_classifier_scheduler::SchedulerHost for SchedulerBridge {
             .bindings
             .lock()
             .expect("bindings mutex")
-            .latest_per_root()
+            .latest_callers()
             .into_iter()
             .map(|(root, (seq, binding))| {
                 (
@@ -30680,6 +30766,7 @@ mod tests {
             memory_auto_inject: true,
             memory_numbered_block: false,
             memory_auto_capture: false,
+            capture_keeps_to_session: false,
             memory_pasted_text: false,
             source_capture_enabled: false,
             contradiction_candidates_enabled: false,
@@ -41252,6 +41339,56 @@ mod tests {
             }
             assert_eq!(views(), dormant);
         }
+    }
+
+    /// Work that calls a model runs under the claims of a session with the daemon's keys. A newer session with other keys takes neither the reviews nor the schedule of a root from it, and alone it gives the root neither; the root stays listed under the owner's record, whose runs use no route's claims.
+    #[tokio::test(flavor = "current_thread")]
+    async fn no_background_model_call_runs_under_a_session_with_other_keys() {
+        use memory_classifier_scheduler::SchedulerHost;
+        let producer = Arc::new(ProducerState::default());
+        let harness = MemoryClassifierHarness::start(&producer).await;
+        harness.schedule(Some("*/15 * * * *"));
+        let bridge = harness.scheduler_bridge();
+        let root = PathBuf::from(&harness.route_root);
+        let mut config = default_test_config();
+        config.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
+        config.memory_reviewer.enabled = true;
+        config.memory_classifier_review_user_memories_schedule = Some("*/15 * * * *".to_string());
+        harness.handler.bind_session(
+            test_route(8),
+            kernel_route_fixtures::route_identity(&root, "opencode", "ses-other"),
+            Some(&BTreeMap::from([(
+                "anthropic",
+                host_runtime::CredentialDifference::Differs,
+            )])),
+            (
+                Arc::new(config.clone()),
+                kernel_routes::ProjectBinding::new(&root),
+            ),
+        );
+        let views = || {
+            let projects = memory_reviewer::worker::module_projects(
+                &harness.store,
+                &harness.handler.bindings,
+                Some(&config),
+            );
+            assert_eq!(projects.len(), 1);
+            (
+                projects[0].recorded,
+                projects[0]
+                    .review
+                    .as_ref()
+                    .map(|review| review.harness.clone()),
+                bridge.scheduled_projects().unwrap().len(),
+                bridge
+                    .binding_for_root(&root)
+                    .map(|binding| binding.harness),
+            )
+        };
+        let pi = Some("pi".to_string());
+        assert_eq!(views(), (true, pi.clone(), 1, pi));
+        harness.handler.unbind_route(test_route(7));
+        assert_eq!(views(), (true, None, 0, None));
     }
 
     /// A project whose authority its owner recorded stays under the owner's record while any of its

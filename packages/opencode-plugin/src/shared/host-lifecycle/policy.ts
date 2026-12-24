@@ -381,8 +381,8 @@ function normalizedEnvelope(envelope: NativeStartupEnvelope | undefined): {
 
 /**
  * Only demands with the same envelope identity may share a result. Native `start` checks the managed payload digest
- * before adding a runner: `native_payload_invalid` refuses a different running payload, and changed keys refuse with
- * `harness_unavailable`. An admitted join reports `already_running` even if it cannot add a missing runner.
+ * before adding a runner: `native_payload_invalid` refuses a different running payload. An admitted join reports
+ * `already_running` even if it cannot add a missing runner or has other credentials, since the daemon retains its own.
  * Keys are normalized so wire-identical envelopes coalesce however their callers built the object.
  */
 function envelopeIdentity(envelope: NativeStartupEnvelope | undefined): string {

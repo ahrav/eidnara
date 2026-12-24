@@ -17,6 +17,7 @@ use host_runtime::model_execution::subprocess::EnvSnapshot;
 use host_runtime::model_execution::{ModelExecutionComponent, config};
 use host_runtime::{BindOutcome, CompositeComponent, RouteHandle, RouteIdentity, RunnerQuestion};
 
+use support::local_embeddings::REFUSED_SESSION;
 use support::model_execution::{
     ScriptedBackend, call, drain_subscribe, open_model_execution_route, send_call, send_params,
     start_model_execution_host,
@@ -798,11 +799,39 @@ async fn credential_snapshot_must_match_before_backend_spawn() {
     let fingerprint = env
         .source_claim(&key, "opencode", "anthropic", None)
         .expect("fingerprint");
-    let mut fingerprints = serde_json::Map::new();
-    fingerprints.insert(
-        "anthropic".to_owned(),
-        serde_json::Value::String(fingerprint),
-    );
+    let route_with = |claim: String| {
+        serde_json::Map::from_iter([("anthropic".to_owned(), serde_json::Value::String(claim))])
+    };
+
+    let other_claim = EnvSnapshot::capture_from(vec![(
+        OsString::from("ANTHROPIC_API_KEY"),
+        OsString::from("another-secret"),
+    )])
+    .expect("credential snapshot")
+    .source_claim(&key, "opencode", "anthropic", None)
+    .expect("fingerprint");
+    let (other_ch, other_ep) = client
+        .route_open_target_with_fingerprints(
+            "management_surface",
+            "model_execution",
+            support::model_execution::ROOT,
+            "opencode",
+            "other",
+            route_with(other_claim),
+        )
+        .await
+        .expect("a route with another key opens");
+    let refused = call(
+        &mut client,
+        other_ch,
+        other_ep,
+        "session.send",
+        send_params("prompt", None, "anthropic/model"),
+    )
+    .await;
+    assert_eq!(refused.error_code(), "harness_unavailable");
+    assert_eq!(backend.starts(), 0, "another key must reach no backend");
+
     let (good_ch, good_ep) = client
         .route_open_target_with_fingerprints(
             "management_surface",
@@ -810,7 +839,7 @@ async fn credential_snapshot_must_match_before_backend_spawn() {
             support::model_execution::ROOT,
             "opencode",
             "good",
-            fingerprints,
+            route_with(fingerprint),
         )
         .await
         .expect("credential-bound route");
@@ -923,6 +952,100 @@ async fn a_route_answer_names_the_providers_whose_credentials_differ() {
         drop(client);
         host.shutdown().await.expect("host shutdown");
     }
+}
+
+/// A host without a credential for a provider goes by the first claim that a route of each harness makes for it. A route
+/// that claims the same is told that the host has none; any other claim differs, as from a host that has one. A route
+/// that claims none sets nothing.
+#[tokio::test]
+async fn a_host_without_a_credential_tells_two_claims_of_one_harness_apart() {
+    let held = EnvSnapshot::capture_from([(
+        OsString::from("OPENAI_API_KEY"),
+        OsString::from("frozen-secret"),
+    )])
+    .expect("credential snapshot");
+    let backend = || ScriptedBackend::completing("out") as Arc<dyn LlmExecutionBackend>;
+    let state_root = support::model_execution::state_root;
+    let (absent, differs) = (Some("absent_on_host"), Some("differs"));
+    for (host_has, component) in [
+        (
+            "nothing",
+            ModelExecutionComponent::new(backend(), state_root()),
+        ),
+        (
+            "a key for another provider",
+            ModelExecutionComponent::new_with_credentials(backend(), held, None, state_root()),
+        ),
+    ] {
+        let host = start_model_execution_host(component).await;
+        let mut client = host.client().await;
+        // What each route claims for the provider, in their order, and what it is told.
+        for (index, (harness, claimed, expected)) in [
+            ("pi", Some("1"), absent),
+            ("pi", Some("2"), differs),
+            ("pi", None, None),
+            ("pi", Some("1"), absent),
+            ("opencode", None, None),
+            ("opencode", Some("2"), absent),
+            ("opencode", Some("1"), differs),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let claims = claimed.map(|digit| ("anthropic".to_owned(), digit.repeat(64).into()));
+            let answer = client
+                .route_open_answer(
+                    "tool_provider",
+                    "context",
+                    support::model_execution::ROOT,
+                    harness,
+                    &format!("session-{index}"),
+                    claims.into_iter().collect(),
+                )
+                .await
+                .expect("the route binds whatever its credentials are");
+            assert_eq!(
+                answer["credential_differences"]["anthropic"].as_str(),
+                expected,
+                "the host has {host_has}, route {index}"
+            );
+        }
+        drop(client);
+        host.shutdown().await.expect("host shutdown");
+    }
+}
+
+/// A route that was refused leaves the place of the first claim to the next one.
+#[tokio::test]
+async fn a_refused_route_sets_no_first_claim() {
+    let backend = ScriptedBackend::completing("out") as Arc<dyn LlmExecutionBackend>;
+    let state_root = support::model_execution::state_root();
+    let host = start_model_execution_host(ModelExecutionComponent::new(backend, state_root)).await;
+    let mut client = host.client().await;
+    for (session, claimed, expected) in [
+        (REFUSED_SESSION, "1", Err("bind_rejected")),
+        ("second", "2", Ok(Some("absent_on_host"))),
+        ("third", "1", Ok(Some("differs"))),
+    ] {
+        let claim = ("anthropic".to_owned(), claimed.repeat(64).into());
+        let answer = client
+            .route_open_answer(
+                "tool_provider",
+                "context",
+                support::model_execution::ROOT,
+                "pi",
+                session,
+                [claim].into_iter().collect(),
+            )
+            .await;
+        let told = answer
+            .as_ref()
+            .map(|answer| answer["credential_differences"]["anthropic"].as_str())
+            .map_err(String::as_str);
+        assert_eq!(told, expected, "{session}");
+    }
+    drop(client);
+    host.shutdown().await.expect("host shutdown");
 }
 
 /// The answer to a `route.open` names the reason of a harness that the host has no runner for. One that is there and

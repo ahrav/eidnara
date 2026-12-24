@@ -7995,6 +7995,8 @@ pub struct MemoryStore {
     facade_mutation_lock: Mutex<()>,
     /// See [`RowMemo`].
     row_memo: Mutex<RowMemo>,
+    /// The highest rowid that the capture queue had when the store was opened: each source above it was queued since.
+    pub(crate) memory_capture_rowid_at_open: std::sync::atomic::AtomicI64,
     /// The caller's clock at the last capture prune; `None` until the first enqueue after open.
     pub(crate) memory_capture_last_prune_ms: Mutex<Option<i64>>,
     /// The highest rowid a capture job has had since the store opened. A deletion lowers the
@@ -8474,6 +8476,7 @@ impl MemoryStore {
             facade_authority_scope,
             facade_mutation_lock: Mutex::new(()),
             row_memo: Mutex::new(RowMemo::default()),
+            memory_capture_rowid_at_open: std::sync::atomic::AtomicI64::new(0),
             memory_capture_last_prune_ms: Mutex::new(None),
             memory_capture_highest_rowid: std::sync::atomic::AtomicI64::new(0),
             transform_root_prune: TransformRootPrune::Pruned(0),

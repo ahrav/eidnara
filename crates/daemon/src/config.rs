@@ -36,6 +36,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
+use host_runtime::model_execution::subprocess::canonical_provider;
+use host_runtime::{CredentialDifference, CredentialDifferences};
 use serde_json::Value;
 
 /// `DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE` must equal the TypeScript config schema's default, because the daemon reads config without the plugin.
@@ -250,6 +252,9 @@ pub struct DaemonConfig {
     pub memory_numbered_block: bool,
     /// Only the user can grant consent. Consent covers unattended extraction from completed conversation text, the pasted blocks `memory_pasted_text` stores, and a Pi session's named-file records. It also covers a primary Pi session's failed-command records when `memory_enabled`, `auto_promote`, and `source_capture_enabled` are all true, and the background model calls that judge stored lasting statements as standing or episode once a capture queue is drained (`block_order`).
     pub memory_auto_capture: bool,
+    /// Whether a route gets, of the messages that waited when the daemon was started, those of its own session alone. No
+    /// file sets this: a bind does ([`Self::shows_a_key_the_daemon_lacks`]).
+    pub capture_keeps_to_session: bool,
     /// User-only consent to store fenced blocks of a user message, each with the paragraph before it, as project memories for explicit search, at most four a message (`memory_capture::native::pasted_text`). The daemon selects and copies the redacted text itself, with no additional model call and no model's judgement of the copy when it is stored: the message still goes through the ordinary extraction call, and the memories that call returns do not decide this one, so a request in the message not to keep it does not apply to the copy. Capture does not read this field of a route's saved settings. It asks for the key as the user tier stands (`ConfigCache::pasted_text_enabled`) once for each submission of an extraction answer, before the submission's plans are frozen, and again each time a plan is published: the capture queue is shared by the sessions of a project and harness, so one value decides for every route, whichever session sent the message and whenever a route was bound. After the user turns the key off no route freezes or writes a pasted block; a message queued while the key was off stores its block when the key is on as its extraction answer is submitted. Turning the key off erases no stored memory. The blocks are found in the redacted text the queue holds, where a redaction placeholder at the start of a line outside a block is a line that makes the message store none. A memory review selects no such memory and names none as contesting a statement; during the review of another memory the review model can be shown an excerpt of one and can then read it whole. Session deletion leaves the memory in place as it leaves any captured memory, and it has no retention deadline. The key acts only where `memory_enabled`, `auto_promote`, and `memory_auto_capture` permit capture.
     pub memory_pasted_text: bool,
     /// User-only consent to retain the exact bytes of message text and tool results as
@@ -323,6 +328,7 @@ impl Default for DaemonConfig {
             memory_auto_inject: true,
             memory_numbered_block: NUMBERED_BLOCK,
             memory_auto_capture: true,
+            capture_keeps_to_session: false,
             memory_pasted_text: false,
             source_capture_enabled: false,
             contradiction_candidates_enabled: false,
@@ -363,7 +369,84 @@ pub struct ResolvedCacheTtl {
     pub provenance: CacheTtlProvenance,
 }
 
+/// Whether one of `models` is of a provider for which `differences` has this `difference`.
+fn any_differs<'a>(
+    mut models: impl Iterator<Item = &'a str>,
+    harness: &str,
+    differences: &CredentialDifferences,
+    difference: CredentialDifference,
+) -> bool {
+    models.any(|model| {
+        model
+            .split_once('/')
+            .and_then(|(provider, _)| canonical_provider(harness, provider).ok())
+            .is_some_and(|provider| differences.get(provider) == Some(&difference))
+    })
+}
+
 impl DaemonConfig {
+    /// Whether this configuration asks a model of a provider for which a session of `harness` has other credentials than
+    /// the daemon: the summarizer chain, and the models of the statement reading and of the reviewer where those are on.
+    /// A session that claims no credential for a provider does not count as having another one. Neither does one with the
+    /// first credential that a session of its harness showed where the daemon has none: the host tells every session with
+    /// another one that it differs. While the chain names no model, captured text waits for the one that the user names
+    /// later, whose provider nobody knows yet, so another credential for any provider counts.
+    pub fn asks_under_other_keys(
+        &self,
+        harness: &str,
+        differences: &CredentialDifferences,
+    ) -> bool {
+        if self.model_chain.is_empty() {
+            return differences
+                .values()
+                .any(|difference| *difference == CredentialDifference::Differs);
+        }
+        let reviewer = &self.memory_reviewer;
+        let reviews = [
+            reviewer.model.as_deref(),
+            reviewer.stage1_model.as_deref(),
+            reviewer.classifier.as_deref(),
+        ];
+        let models = self
+            .capture_models()
+            .chain(reviews.into_iter().flatten().filter(|_| reviewer.enabled));
+        any_differs(models, harness, differences, CredentialDifference::Differs)
+    }
+
+    /// Whether the text of a captured message goes to a model of a provider for which a session of `harness` shows a
+    /// credential and the daemon has none. The models of a review read no such text. No daemon can tell such a credential
+    /// from the one before its start, so what waited then goes to its own session alone, whose whole conversation the
+    /// harness sends under the credential that is there.
+    pub fn shows_a_key_the_daemon_lacks(
+        &self,
+        harness: &str,
+        differences: &CredentialDifferences,
+    ) -> bool {
+        any_differs(
+            self.capture_models(),
+            harness,
+            differences,
+            CredentialDifference::AbsentOnHost,
+        )
+    }
+
+    /// The models that read a captured message: the summarizer chain, and the one of the statement reading where that
+    /// is on.
+    fn capture_models(&self) -> impl Iterator<Item = &str> {
+        let reading = &self.statement_reading;
+        let chain = self.model_chain.iter().map(String::as_str);
+        chain.chain(reading.model.as_deref().filter(|_| reading.enabled))
+    }
+
+    /// Takes back each consent under which text of a session is kept for a model that another session can ask: capture
+    /// with its named files and failed commands, the sources that a review reads and that candidates are made of, and the
+    /// review. The list of candidates stays as the user has it, since it sends nothing to a model.
+    pub(crate) fn keep_text_from_models(&mut self) {
+        self.memory_auto_capture = false;
+        self.source_capture_enabled = false;
+        self.memory_reviewer.enabled = false;
+    }
+
     /// The `provider/model` a review request names while the switch is on: the reviewer's own model, or the first model of the History Summarizer's chain. `None` with the switch off or with no model configured, which leaves the worker with nothing to dispatch for the project.
     pub fn memory_reviewer_model(&self) -> Option<&str> {
         if !self.memory_reviewer.enabled || self.admission != ConfigAdmission::Admitted {
@@ -763,6 +846,7 @@ impl MergedConfig {
             memory_auto_inject: _,
             memory_numbered_block: _,
             memory_auto_capture: _,
+            capture_keeps_to_session: _,
             memory_pasted_text: _,
             source_capture_enabled: _,
             contradiction_candidates_enabled: _,
@@ -8403,5 +8487,90 @@ mod interleaved_loads {
             config.execute_threshold_percentage, 65.0,
             "the broken file recovered to the document that was removed"
         );
+    }
+
+    /// Each model that the configuration asks counts, by the provider that the harness means, and a model of a setting
+    /// that is off does not. Without a model that sorts messages each provider counts, whatever else is asked.
+    #[test]
+    fn other_keys_count_for_each_provider_that_a_configuration_asks() {
+        let with = |change: &dyn Fn(&mut DaemonConfig)| {
+            let mut config = DaemonConfig {
+                model_chain: vec!["anthropic/one".into(), "google-antigravity/two".into()],
+                ..DaemonConfig::default()
+            };
+            change(&mut config);
+            config
+        };
+        let reading = |config: &mut DaemonConfig| {
+            config.statement_reading.model = Some("openai/reads".into());
+        };
+        let reviewer = |config: &mut DaemonConfig| {
+            config.memory_reviewer.model = Some("anthropic/reviews".into());
+            config.memory_reviewer.stage1_model = Some("amazon-bedrock/small".into());
+            config.memory_reviewer.classifier = Some("typesafe/jev-latest".into());
+        };
+        // The last column says whether the text of a captured message goes to the provider as well.
+        let cases: [(DaemonConfig, &str, &str, bool, bool); 11] = [
+            (with(&|_| {}), "pi", "anthropic", true, true),
+            (with(&|_| {}), "pi", "google", true, true),
+            // OpenCode has no provider of this name, so the daemon compares no credential for the models of that provider.
+            (with(&|_| {}), "opencode", "google", false, false),
+            (with(&|_| {}), "pi", "openai", false, false),
+            (with(&reading), "pi", "openai", false, false),
+            (
+                with(&|config| {
+                    reading(config);
+                    config.statement_reading.enabled = true;
+                }),
+                "pi",
+                "openai",
+                true,
+                true,
+            ),
+            (with(&reviewer), "pi", "amazon-bedrock", false, false),
+            (
+                with(&|config| {
+                    reviewer(config);
+                    config.memory_reviewer.enabled = true;
+                }),
+                "pi",
+                "amazon-bedrock",
+                true,
+                false,
+            ),
+            (DaemonConfig::default(), "pi", "anthropic", true, false),
+            (DaemonConfig::default(), "opencode", "openai", true, false),
+            (
+                with(&|config| {
+                    config.model_chain.clear();
+                    reviewer(config);
+                    config.memory_reviewer.enabled = true;
+                }),
+                "pi",
+                "openai",
+                true,
+                false,
+            ),
+        ];
+        for (config, harness, provider, asked, reads_capture) in cases {
+            for (difference, other) in [
+                (CredentialDifference::Differs, true),
+                (CredentialDifference::AbsentOnHost, false),
+                (CredentialDifference::AbsentOnRoute, false),
+            ] {
+                let differences = CredentialDifferences::from([(provider, difference)]);
+                let case = format!("{harness}, {provider}, {difference:?}");
+                assert_eq!(
+                    config.asks_under_other_keys(harness, &differences),
+                    asked && other,
+                    "{case}"
+                );
+                assert_eq!(
+                    config.shows_a_key_the_daemon_lacks(harness, &differences),
+                    reads_capture && difference == CredentialDifference::AbsentOnHost,
+                    "{case}"
+                );
+            }
+        }
     }
 }
