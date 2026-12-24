@@ -945,7 +945,10 @@ fn each_member_at_fault_is_named_with_the_rule_it_broke() {
             } else {
                 decoded(&without);
             }
-            faults(&joined((*name, *good)), "repeated_member", Some(name));
+            // The second one stands at the end, behind the table's last member.
+            let mut twice = whole.clone();
+            twice.push((*name, *good));
+            faults(&line(&twice), "repeated_member", Some(name));
             for value in ["null", r#"{"a":[1]}"#, "1.5", "1e999", &past_every_type] {
                 faults(&with(value), "wrong_type", Some(name));
             }
@@ -980,6 +983,8 @@ fn a_line_of_another_outer_form_is_told_from_one_that_is_no_json() {
         format!(r#"{{{read},"find":{{"query":"q"}}}}"#),
         r#"{"find":1e999}"#.to_owned(),
         r#"{"read":["r-1","h","memory","k",4,500,6]}"#.to_owned(),
+        // A request written as a list is no operation's object, also where a value of it is out of its range.
+        r#"{"read":["r-1","h","memory","",4,500]}"#.to_owned(),
     ] {
         faults(&line, "no_operation", None);
     }
@@ -1048,4 +1053,80 @@ fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
     ] {
         faults(&candidates(entry), what, member);
     }
+}
+
+/// The place of a fault is counted in bytes of the line as it stands: a member behind text of several bytes a
+/// character, and one whose name is written with an escape, are named.
+#[test]
+fn a_member_at_fault_is_named_behind_multi_byte_text_and_an_escaped_name() {
+    faults(
+        &find_with("\"5\"", "500", &"é".repeat(40)),
+        "wrong_type",
+        Some("limit"),
+    );
+    let escaped = find_with("\"5\"", "500", "é").replace("limit", r"lim\u0069t");
+    faults(&escaped, "wrong_type", Some("limit"));
+}
+
+/// Each member of the request types is one a fault can name: a member added to a type and not to the list the fault
+/// takes its names from would be passed over, and the member behind it named.
+#[test]
+fn every_member_of_the_request_types_can_be_named() {
+    let text = || "k".to_owned();
+    let requests = [
+        Request::Bind(BindRequest {
+            request_id: text(),
+            versions: vec![1],
+            workspace: text(),
+            principal: text(),
+            host_session: text(),
+            sources: vec![text()],
+            operations: vec![text()],
+            directory: Some("/".to_owned()),
+            existing_project: true,
+        }),
+        Request::Find(FindRequest {
+            request_id: text(),
+            handle: text(),
+            query: text(),
+            sources: vec![text()],
+            limit: 1,
+            deadline_ms: 1,
+            candidates: Some(Vec::new()),
+        }),
+        Request::Read(ReadRequest {
+            request_id: text(),
+            handle: text(),
+            source: text(),
+            key: text(),
+            revision: 1,
+            deadline_ms: 1,
+        }),
+    ];
+    for request in requests {
+        let whole = serde_json::to_value(&request).unwrap();
+        let (operation, body) = whole.as_object().unwrap().iter().next().unwrap();
+        for member in body.as_object().unwrap().keys() {
+            let mut line = whole.clone();
+            line[operation][member] = Value::Null;
+            faults(&line.to_string(), "wrong_type", Some(member));
+        }
+    }
+}
+
+/// The fault of a line costs no more memory than its refusal: the decode's error quotes a value at up to six times
+/// its length, and a `request_fault` that copied the error's text would allocate those bytes again.
+#[test]
+fn a_fault_allocates_no_more_than_the_refusal_of_its_line() {
+    let quoted = "\u{7f}".repeat(1 << 20);
+    let line = find_with(&format!("\"{quoted}\""), "500", "q");
+    let (refusal, answer) = allocated(|| decode_request(line.as_bytes()));
+    assert!(answer.is_err());
+    let (fault, named) = allocated(|| request_fault(line.as_bytes()));
+    assert!(named.is_some());
+    assert!(refusal > 6 << 20, "the error quotes the value: {refusal}");
+    assert!(
+        fault <= refusal,
+        "the fault allocated {fault} bytes, the refusal {refusal}"
+    );
 }

@@ -203,30 +203,34 @@ fn checked(line: &[u8]) -> Result<Request, Refused> {
 /// Both are words of this crate, so a fault holds no value, no id and no unknown name of the line. Only this crate
 /// makes one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[non_exhaustive]
 pub struct Fault {
-    pub what: Rule,
-    /// A member of the request's table; `None` where the fault has none, as [`request_fault`] states.
+    what: Rule,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub member: Option<&'static str>,
+    member: Option<&'static str>,
 }
 
 /// The rule a refused line broke.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Rule {
     /// The line is over its bound, holds a line feed within it or is not UTF-8.
     Unread,
+    /// The line is no JSON text, or a string of it holds an escape that stands for no character.
     NotJson,
     /// The line is JSON of another outer form than one object with the one member `bind`, `find` or `read`, whose
     /// value is an object.
     NoOperation,
     /// An object holds a member its table does not list.
     UnknownMember,
+    /// An object lacks a member its table requires.
     MissingMember,
+    /// An object holds a member twice.
     RepeatedMember,
     /// A value is of another JSON type than its table gives; `null` and a number with a fraction or an exponent are.
     WrongType,
+    /// A value of the right type is outside its bounds. A list with an entry twice is, and so are a statement of
+    /// `existing_project` with no `directory` and a candidate of a source the Find does not ask.
     OutOfRange,
     /// The line carries what the build's capabilities do not list. The decoder holds no capabilities, so a provider
     /// finds this fault behind it.
@@ -242,6 +246,16 @@ impl Fault {
 
     const fn of(what: Rule, member: Option<&'static str>) -> Self {
         Self { what, member }
+    }
+
+    /// The rule the line broke.
+    pub const fn what(self) -> Rule {
+        self.what
+    }
+
+    /// The member of the request's table at fault; `None` where the fault has none, as [`request_fault`] states.
+    pub const fn member(self) -> Option<&'static str> {
+        self.member
     }
 }
 
@@ -275,18 +289,19 @@ const REREAD_BYTES: usize = 64 * 1024;
 /// A line with several faults names one. A fault inside a list's entry names the list or no member. An integer past
 /// 64 bits is `wrong_type`. A line over 64 KiB is not read for its member: it names one only for a value out of its
 /// range, and there an integer that its type cannot hold and an operation whose value is no object are `wrong_type`
-/// too, where a shorter line reads `out_of_range` and `no_operation`.
+/// too, where a shorter line reads `out_of_range` and `no_operation`. A bare operation word is such an operation.
 pub fn request_fault(line: &[u8]) -> Option<Fault> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
     let short = line.len() <= REREAD_BYTES;
     Some(match checked(line).err()? {
         Refused::Unread => Fault::UNREAD,
         Refused::Undecoded(error) => undecoded_fault(line, short, &error),
-        Refused::OutOfRange(member) => Fault::of(Rule::OutOfRange, Some(member)),
-        Refused::Listed if short && member_at(line, 0).is_none() => {
+        // The derived decode also reads a request written as a list of its values.
+        _ if short && matches!(stopped(line, 0), Stop::NoObject) => {
             Fault::of(Rule::NoOperation, None)
         }
-        // The request's own value is an object, so the list is a candidate.
+        Refused::OutOfRange(member) => Fault::of(Rule::OutOfRange, Some(member)),
+        // On a line read for its member the request is an object, so the list is a candidate.
         Refused::Listed => Fault::of(Rule::WrongType, short.then_some("candidates")),
     })
 }
@@ -333,13 +348,11 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
     if !short {
         return Fault::of(what, None);
     }
-    let Some(held) = member_at(line, error.column()) else {
-        return Fault::of(Rule::NoOperation, None);
-    };
-    let member = match what {
-        Rule::WrongType | Rule::OutOfRange => held,
+    let member = match (what, stopped(line, error.column())) {
+        (_, Stop::NoObject) => return Fault::of(Rule::NoOperation, None),
+        (Rule::WrongType | Rule::OutOfRange, Stop::In(member)) => Some(member),
         // The error quotes the member. One that a list's entry lacks or repeats is none of the request's.
-        Rule::MissingMember | Rule::RepeatedMember if held.is_none() => {
+        (Rule::MissingMember | Rule::RepeatedMember, Stop::Outside) => {
             let quoted = message.split('`').nth(1);
             MEMBERS.into_iter().find(|member| quoted == Some(*member))
         }
@@ -348,23 +361,37 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
     Fault::of(what, member)
 }
 
-/// The member whose value the typed decode was reading when it stopped behind `at` bytes of `line`, `Some(None)`
-/// where it stopped between or behind them, and `None` where the line's operation holds no object. The decode reads
-/// one operation, so what stands behind it is not looked at.
-fn member_at(line: &[u8], at: usize) -> Option<Option<&'static str>> {
-    let mut held = None;
-    Reader::new(text(line)?).object(&["bind", "find", "read"], |line, _| {
-        held = (line.peek()? == b'{').then_some(None);
-        line.object(&MEMBERS, |line, member| {
-            if line.raw().is_some() && line.at() < at {
-                return Some(());
+/// Where the typed decode of a line stopped.
+enum Stop {
+    /// The line holds no operation whose value is an object.
+    NoObject,
+    /// Between the request's members or behind them.
+    Outside,
+    /// In the value of this member.
+    In(&'static str),
+}
+
+/// Where in `line` the typed decode that stopped behind `at` bytes was. The decode reads one operation, so what stands
+/// behind it is not looked at.
+fn stopped(line: &[u8], at: usize) -> Stop {
+    let mut stop = Stop::NoObject;
+    if let Some(line) = text(line) {
+        Reader::new(line).object(&["bind", "find", "read"], |line, _| {
+            if line.peek()? != b'{' {
+                return None;
             }
-            held = Some(Some(MEMBERS[member]));
+            stop = Stop::Outside;
+            line.object(&MEMBERS, |line, member| {
+                if line.raw().is_some() && line.at() < at {
+                    return Some(());
+                }
+                stop = Stop::In(MEMBERS[member]);
+                None
+            });
             None
         });
-        None
-    });
-    held
+    }
+    stop
 }
 
 impl Request {
