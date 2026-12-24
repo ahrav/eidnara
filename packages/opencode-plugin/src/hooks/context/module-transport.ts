@@ -24,8 +24,8 @@ import {
     MODEL_EXECUTION_CREDENTIAL_NAMES,
     MODEL_EXECUTION_CREDENTIAL_VALUE_CAP_BYTES,
     Priority,
-    processAwsSource,
     type ProcessClientLease,
+    processAwsSource,
     type RouteHandle,
     type RouteTarget,
     SocketClosedError,
@@ -598,6 +598,11 @@ export function isModuleCallBodyValid(method: ModuleMethod, body: unknown): bool
     return body.method === method;
 }
 
+/** The transport's own use of a connection ended while an attempt ran: it was closed, or took another. Nothing was sent. */
+class ConnectionTurnoverError extends Error {
+    readonly code = "ECONNRESET";
+}
+
 export class HostModuleTransport {
     private readonly connectionFile: string;
     private readonly connectionOrigin: ConnectionOrigin;
@@ -662,12 +667,6 @@ export class HostModuleTransport {
 
     private laneTimeoutError(): Error & { code?: string } {
         return this.deadlineError("while queued");
-    }
-
-    private connectionChangedError(detail: string): Error & { code?: string } {
-        const error = new Error(detail) as Error & { code?: string };
-        error.code = "ECONNRESET";
-        return error;
     }
 
     private sessionClosedError(sessionId: string): Error & { code?: string } {
@@ -891,7 +890,7 @@ export class HostModuleTransport {
                 let requestInvoked = false;
                 // The connection generation at the start of this attempt, and the client the attempt connected with once it has one.
                 const attemptGeneration = this.connectionGeneration;
-                const connected: { client?: HostClient } = {};
+                const connected: { client?: HostClient; generation?: number } = {};
                 try {
                     if (args.signal?.aborted) {
                         throw args.signal.reason ?? new Error("module transport call aborted");
@@ -998,10 +997,17 @@ export class HostModuleTransport {
                         let teardown: Promise<void>;
                         if (ensuredRoute) this.dropRoute(ensuredRoute.routeKey, ensuredRoute.route);
                         const failed = ensuredRoute?.client ?? connected.client;
-                        if (failed && errorCodeOf(error) === DAEMON_GENERATION_CHANGED_CODE) {
-                            // Nothing failed but this transport's certificate: the client has another daemon behind it now, which its other holders may have asked for.
+                        const takenUnder = ensuredRoute?.generation ?? connected.generation;
+                        if (error instanceof ConnectionTurnoverError) {
+                            // This transport has let go of the connection since the attempt began. The connection itself did not fail.
+                            teardown = Promise.resolve();
+                        } else if (
+                            failed &&
+                            errorCodeOf(error) === DAEMON_GENERATION_CHANGED_CODE
+                        ) {
+                            // Nothing failed but this transport's certificate: the client has another daemon behind it now, which its other holders may have asked for. A certificate that this transport has taken since stands.
                             teardown =
-                                failed === this.client
+                                takenUnder === this.connectionGeneration
                                     ? this.releaseConnection()
                                     : Promise.resolve();
                         } else if (failed) {
@@ -1104,8 +1110,8 @@ export class HostModuleTransport {
         deadline: Deadline = Deadline.start(this.requestTimeoutMs),
         signal?: AbortSignal,
         sessionClosed: () => boolean = () => false,
-        /** Receives the client the route is opened on, so a caller whose opening fails knows which client failed. */
-        connected?: { client?: HostClient },
+        /** Receives the client the route is opened on and the generation it was taken under, so a caller whose opening fails knows which client failed. */
+        connected?: { client?: HostClient; generation?: number },
     ): Promise<EnsuredRoute> {
         // The transport canonicalizes resolvable roots because transform and tool lanes can report symlink and resolved spellings, while the module keys lineage by `(session, root)` in a different filesystem namespace.
         const projectRoot = this.canonicalRoot(rawProjectRoot);
@@ -1113,7 +1119,10 @@ export class HostModuleTransport {
         const routeKey = `${sessionId}\0${projectRoot}`;
         // The cache reads a route only after connection settlement, and its generation must match the current connection.
         const { client, expectedDaemonId } = await this.ensureConnected(deadline, signal);
-        if (connected) connected.client = client;
+        if (connected) {
+            connected.client = client;
+            connected.generation = this.connectionGeneration;
+        }
         // The cache key includes credentials so credential rotation invalidates routes, including routes to explicit credential-bearing daemons.
         const credentialSourceVersion = managedCredentialSourceVersion(process.env);
         // `closeSession` fences a registered opening through `state.closed`; a close that landed before registration is observed here, so no replacement route is opened for a closed session.
@@ -1203,7 +1212,7 @@ export class HostModuleTransport {
                         this.client !== client ||
                         generation !== this.connectionGeneration
                     ) {
-                        throw this.connectionChangedError(
+                        throw new ConnectionTurnoverError(
                             "daemon connection changed while opening module route",
                         );
                     }
@@ -1216,7 +1225,7 @@ export class HostModuleTransport {
             ) {
                 // `closeRoute` flushes under the facade's shutdown deadline; the error is returned without waiting on it.
                 void client.closeRoute(route).catch(() => undefined);
-                throw this.connectionChangedError(
+                throw new ConnectionTurnoverError(
                     "daemon connection changed while opening module route",
                 );
             }
@@ -1486,7 +1495,7 @@ export class HostModuleTransport {
                 !sameDaemonId(joined.client.authenticated?.daemonId, expectedDaemonId)
             ) {
                 if (this.client === joined.client) void this.releaseConnection();
-                throw this.connectionChangedError(
+                throw new ConnectionTurnoverError(
                     "daemon changed after lifecycle compatibility validation",
                 );
             }
@@ -1513,10 +1522,10 @@ export class HostModuleTransport {
                 }
                 brought = true;
                 if (generation !== this.connectionGeneration) {
-                    throw this.connectionChangedError("daemon connection attempt was superseded");
+                    throw new ConnectionTurnoverError("daemon connection attempt was superseded");
                 }
                 if (!isClientOf(candidate, lease, expectedDaemonId)) {
-                    throw this.connectionChangedError(
+                    throw new ConnectionTurnoverError(
                         "daemon changed after lifecycle compatibility validation",
                     );
                 }

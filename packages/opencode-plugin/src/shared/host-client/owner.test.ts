@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { HostClient, type HostClientOptions } from "./client";
 import { checkedProcessDaemon, closeProcessHostClients, leaseProcessHostClient } from "./owner";
 
@@ -128,7 +130,7 @@ describe("leaseProcessHostClient", () => {
     }
 
     test("a checked daemon is named to callers of the same options alone", async () => {
-        const connectionFile = `/tmp/eidnara-host-${crypto.randomUUID()}.json`;
+        const connectionFile = join(tmpdir(), `eidnara-host-${crypto.randomUUID()}.json`);
         const daemonId = Uint8Array.of(1, 2, 3, 4);
         const dialed = Promise.withResolvers<HostClient>();
         const connect = spyOn(HostClient, "connect").mockReturnValue(dialed.promise);

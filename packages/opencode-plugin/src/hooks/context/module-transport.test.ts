@@ -194,9 +194,9 @@ describe("the connection of one process", () => {
         while (transport.connectionPromise === null) await Bun.sleep(1);
     }
 
-    const status = (transport: TransportInternals): Promise<unknown> =>
+    const status = (transport: TransportInternals, sessionId = "s"): Promise<unknown> =>
         transport.call({
-            sessionId: "s",
+            sessionId,
             projectRoot: tmpdir(),
             method: "session.status",
             body: { method: "session.status" },
@@ -444,6 +444,77 @@ describe("the connection of one process", () => {
             expect([before.asked(), behind.asked()]).toEqual([1, 1]);
             expect(client.closeAsync).not.toHaveBeenCalled();
             expect([first.nextProbeMs, second.nextProbeMs]).toEqual([0, 0]);
+        });
+    });
+
+    test("stays open for the others where two sessions of one transport meet the new daemon at once", async () => {
+        await overOneFile(async ({ transport, dials, bring }) => {
+            const client = clientOf(daemonId);
+            const opening = Promise.withResolvers<void>();
+            const opened = Promise.withResolvers<void>();
+            let refusals = 0;
+            Object.assign(client, {
+                routeOpen: async (_target: unknown, _identity: unknown, options: object) => {
+                    client.authenticated ??= { daemonId: renewedId };
+                    const { expectedDaemonId } = options as { expectedDaemonId?: Uint8Array };
+                    if (!sameDaemonId(client.authenticated.daemonId, expectedDaemonId)) {
+                        refusals += 1;
+                        // The second session hears of the new daemon while the first one's route to it opens.
+                        if (refusals === 2) await opening.promise;
+                        const code = "daemon_generation_changed";
+                        throw new HostCallError("not_sent", "another daemon", code);
+                    }
+                    opening.resolve();
+                    await opened.promise;
+                    return new RouteHandle(7, 1);
+                },
+                request: async () => ({ ok: true }),
+            });
+            bring(asClient(client));
+            const first = transport(startCheck().demandStart);
+            await first.ensureConnected(soon());
+            client.authenticated = null;
+            await transport(startCheck(renewedId).demandStart).ensureConnected(soon());
+            const generation = first.connectionGeneration;
+
+            const calls = Promise.all([status(first, "a"), status(first, "b")]);
+            calls.catch(() => undefined);
+            await opening.promise;
+            await Bun.sleep(5);
+            opened.resolve();
+            await expect(calls).resolves.toEqual([{ ok: true }, { ok: true }]);
+            expect(refusals).toBe(2);
+            // The transport let go of the old certificate once, for both.
+            expect(first.connectionGeneration).toBe(generation + 1);
+            expect(client.closeAsync).not.toHaveBeenCalled();
+            expect(dials()).toHaveLength(1);
+        });
+    });
+
+    test("stays open for the others where a transport disconnects while its route opens", async () => {
+        await overOneFile(async ({ transport, dials, bring }) => {
+            const opening = Promise.withResolvers<void>();
+            const opened = Promise.withResolvers<void>();
+            const client = clientOf(daemonId, {
+                routeOpen: async () => {
+                    opening.resolve();
+                    await opened.promise;
+                    return new RouteHandle(7, 1);
+                },
+                request: async () => ({ ok: true }),
+            });
+            bring(asClient(client));
+            await transport().ensureConnected(soon());
+            const leaving = transport();
+            const call = status(leaving);
+            call.catch(() => undefined);
+            await opening.promise;
+            leaving.disconnect();
+            opened.resolve();
+            // The call goes once more, over the connection that the other transport kept open.
+            await expect(call).resolves.toEqual({ ok: true });
+            expect(client.closeAsync).not.toHaveBeenCalled();
+            expect(dials()).toHaveLength(1);
         });
     });
 
