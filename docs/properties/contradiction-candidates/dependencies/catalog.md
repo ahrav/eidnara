@@ -324,7 +324,7 @@ the rows and payload bytes its page has left, and a request with neither
 through `newest_page` (`read.rs:364`); `read_visible`
 (`read.rs:668`) and `read_visible_within` (`read.rs:720`) put the capture
 read of the `memory` domain and the classifier's named-id read
-(`crates/daemon/src/lib.rs:15569`) on `read_visible_page`.
+(`crates/daemon/src/lib.rs:15570`) on `read_visible_page`.
 Status: active
 Exercised: yes - on the `newest_page` path,
 `crates/daemon/tests/kernel_routes.rs:2131`, `:8166`, and `:8358` construct
@@ -333,7 +333,7 @@ over-cap row counts, and `:2285` and `:8115` over-budget payloads. On the
 constructs over-cap inputs for `NewestRows` alone,
 `crates/daemon/src/kernel_routes/read.rs:1512` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
-`crates/daemon/src/lib.rs:40614` puts over-budget payloads through
+`crates/daemon/src/lib.rs:40801` puts over-budget payloads through
 `read_visible`.
 Guarantee: after the Kernel read, the optional `before` cursor of
 `kernel.read`, and the daemon `ScopeFilter` (`read.rs:381`, `:761`),
@@ -527,13 +527,13 @@ returns `Deadline` at the first poll after the deadline (units: polls).
 `always` because every budgeted call must honor its budget.
 Fault/timing angle: a deadline that passes after acquisition but during a
 long statement; a parent cancellation of a `linked()` child budget
-(`checkout.rs:162-168`, `open.rs:1815-1824`).
+(`checkout.rs:162-168`, `open.rs:1830-1839`).
 Required faults and enabling state: a held reader pool
-(`hold_readers_for_test`, `open.rs:802`, `test-support`); a deadline placed
+(`hold_readers_for_test`, `open.rs:817`, `test-support`); a deadline placed
 inside the statement; a parent interrupt raised mid-read.
 Confidence: medium - [evidence](evidence/p5dep-budget-exhaustion-stops-a-budgeted-kernel-read.md).
-Read `slice/read.rs:134`, `:243`, `open.rs:749-778`, `:1883-1901`,
-`:1930-1957`, `claim_facts.rs:248`, `:313`, `:326`, `:568`, `:572`. The
+Read `slice/read.rs:134`, `:243`, `open.rs:764-793`, `:1898-1916`,
+`:1945-1972`, `claim_facts.rs:248`, `:313`, `:326`, `:568`, `:572`. The
 statement-interrupt path for claim facts is read in code but not observed by
 a test this pass found.
 Existing check: `an_eligibility_read_against_held_kernel_readers_ends_at_the_budget`,
@@ -766,7 +766,7 @@ Required faults and enabling state: a store created under the current
 baseline, then a binary with a changed `baseline.sql`; an activation record
 naming the old digest.
 Confidence: high - [evidence](evidence/p5dep-baseline-digest-change-closes-the-activation-gate.md).
-Read `memory-store/src/lib.rs:353-358`, `storage/src/lib.rs:2631`,
+Read `memory-store/src/lib.rs:369-374`, `storage/src/lib.rs:2631`,
 `activation.rs:174-240`, `worker.rs:175`.
 Existing check: the tests above and
 `docs/properties/shared-primitives/catalog.md:676`
