@@ -138,7 +138,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 
 use crate::conditional_note_evaluation::{
     CheckOutcome, CompileOutcome, CompiledCheckArtifact, ConditionalNoteCycleMode,
@@ -2824,6 +2824,27 @@ struct NativeStoreOutcome {
     evicted: usize,
 }
 
+/// How long a route's open waits for its load: under the 30 s the host gives a bind callback, whose expiry ends the daemon, and under the 5 s a plugin gives a whole transform at most, of which the open has what the wait for its turn, the connect and an earlier attempt left.
+const OPEN_LOAD_BOUND: Duration = Duration::from_secs(4);
+
+/// What a route's open reads from the file system: the effective config and the resolved root.
+type OpenLoad = (Arc<DaemonConfig>, kernel_routes::ProjectBinding);
+
+/// A load that runs: when an open asked for it, and where its answer arrives.
+#[derive(Clone)]
+struct RunningLoad {
+    began: Instant,
+    answer: watch::Receiver<Option<LoadAnswer>>,
+}
+
+/// What a load answers: when it began to read, when it was done, and what it read, which is `None` where it panicked.
+#[derive(Clone)]
+struct LoadAnswer {
+    reads_from: Instant,
+    done: Instant,
+    loaded: Option<OpenLoad>,
+}
+
 /// `Handler` is the Eidnara host primary. It owns one store lease and full-handle route state.
 /// Handler owns every module task admitted during its incarnation.
 /// Callback the host runs once with the incarnation bearer key; see [`Handler::with_connection_key_hook`].
@@ -2878,8 +2899,12 @@ pub struct HandlerCore {
     source_capture: Arc<source_capture::SourceCapture>,
     contradiction_candidates: Arc<contradiction_candidates::Candidates>,
     session_resolver: Arc<dyn SessionResolver>,
-    config: Mutex<ConfigCache>,
-    tier_reader: Box<config::TierReader>,
+    config: Arc<Mutex<ConfigCache>>,
+    tier_reader: Arc<config::TierReader>,
+    /// The running load of each root whose open waits or waited for one; see [`Self::load_for_open`]. The key holds the root's bytes: two paths that compare equal, such as `a/b` and `a/./b`, are two projects where they do not resolve.
+    open_loads: Arc<Mutex<HashMap<std::ffi::OsString, RunningLoad>>>,
+    /// [`OPEN_LOAD_BOUND`], unless a test shortens it.
+    open_load_bound: Duration,
     #[cfg(test)]
     fixed_config: Option<DaemonConfig>,
     /// The user's `memory.pasted_text.enabled`, read when capture freezes and publishes.
@@ -3764,10 +3789,19 @@ impl Handler {
     ) -> Self {
         Arc::get_mut(&mut self.core)
             .expect("the handler is not shared yet")
-            .tier_reader = Box::new(move |project_root, held| {
+            .tier_reader = Arc::new(move |project_root, held| {
             before_read(project_root);
             config::read_tier(project_root, held)
         });
+        self
+    }
+
+    /// Gives a route's open `bound` to wait for its load, in place of the daemon's own. Panics where another reference to the handler's core exists.
+    #[cfg(feature = "test-support")]
+    pub fn with_open_load_bound_for_test(mut self, bound: Duration) -> Self {
+        Arc::get_mut(&mut self.core)
+            .expect("the handler is not shared yet")
+            .open_load_bound = bound;
         self
     }
 }
@@ -4035,8 +4069,10 @@ impl Handler {
             named_files: Arc::default(),
             failure_memo: Arc::new(Mutex::new(memory_capture::FailureMemo::default())),
             session_resolver: Arc::new(MissingSessionResolver),
-            config: Mutex::new(ConfigCache::default()),
-            tier_reader: Box::new(config::read_tier),
+            config: Arc::default(),
+            tier_reader: Arc::new(config::read_tier),
+            open_loads: Arc::default(),
+            open_load_bound: OPEN_LOAD_BOUND,
             #[cfg(test)]
             fixed_config: None,
             pasted_text: memory_capture::PastedTextKey::of_user_tier(|| {
@@ -4637,8 +4673,10 @@ impl Handler {
             named_files: Arc::default(),
             failure_memo: Arc::new(Mutex::new(memory_capture::FailureMemo::default())),
             session_resolver,
-            config: Mutex::new(ConfigCache::default()),
-            tier_reader: Box::new(config::read_tier),
+            config: Arc::default(),
+            tier_reader: Arc::new(config::read_tier),
+            open_loads: Arc::default(),
+            open_load_bound: OPEN_LOAD_BOUND,
             pasted_text: memory_capture::PastedTextKey::of_switch(Arc::clone(&pasted_text_switch)),
             pasted_text_switch,
             fixed_config: Some(config),
@@ -5295,11 +5333,100 @@ impl HandlerCore {
     }
 
     fn effective_config(&self, project_root: &Path) -> Arc<DaemonConfig> {
+        self.config_loader()(project_root)
+    }
+
+    /// Loads the effective config of a project with no reference to the handler, so a load that a file system holds keeps no store open.
+    fn config_loader(&self) -> impl Fn(&Path) -> Arc<DaemonConfig> + Send + 'static {
         #[cfg(test)]
-        if let Some(config) = &self.fixed_config {
-            return Arc::new(config.clone());
+        let fixed = self.fixed_config.clone();
+        let (config, tier_reader) = (Arc::clone(&self.config), Arc::clone(&self.tier_reader));
+        move |project_root| {
+            #[cfg(test)]
+            if let Some(config) = &fixed {
+                return Arc::new(config.clone());
+            }
+            ConfigCache::effective_for_project(&config, &*tier_reader, project_root)
         }
-        ConfigCache::effective_for_project(&self.config, &*self.tier_reader, project_root)
+    }
+
+    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
+    async fn load_for_open(&self, project_root: &Path) -> Option<OpenLoad> {
+        let (arrived, bound) = (Instant::now(), self.open_load_bound);
+        let deadline = arrived + bound;
+        let began = loop {
+            let mut load = self.running_load(project_root);
+            if arrived.saturating_duration_since(load.began) >= bound {
+                break load.began;
+            }
+            let answer = load.answer.wait_for(Option::is_some);
+            let Ok(answer) = tokio::time::timeout_at(deadline.into(), answer).await else {
+                break load.began;
+            };
+            let answer = answer.expect("a load answers").clone().expect("an answer");
+            // The answer's own time decides, whenever the runtime polls the open.
+            if answer.done > deadline {
+                break load.began;
+            }
+            let loaded = answer.loaded.expect("an open's load does not panic");
+            if answer.reads_from >= arrived {
+                return Some(loaded);
+            }
+            if Instant::now() >= deadline {
+                break load.began;
+            }
+        };
+        // No directory: the log keeps a line past the binding, and the client sent the root.
+        reportln!(
+            "daemon: refused a route's open: the config and the root of its project did not load within {bound:?}; that load began {:?} ago",
+            began.elapsed()
+        );
+        None
+    }
+
+    /// The running load of `project_root`, or one started here on a thread of the blocking pool. A root, by the bytes its open names, has one load at a time, so files that do not answer hold one thread for each root. It runs outside `tasks`, whose drain at shutdown has no bound.
+    fn running_load(&self, project_root: &Path) -> RunningLoad {
+        let mut loads = self.open_loads.lock().expect("open loads mutex");
+        if let Some(running) = loads.get(project_root.as_os_str()) {
+            return running.clone();
+        }
+        let (sender, answer) = watch::channel(None);
+        let began = Instant::now();
+        let running = RunningLoad { began, answer };
+        loads.insert(project_root.into(), running.clone());
+        let (load_config, root) = (self.config_loader(), project_root.to_owned());
+        let open_loads = Arc::clone(&self.open_loads);
+        tokio::task::spawn_blocking(move || {
+            // The map holds one receiver, and each open that waits another. With none left, nobody asks for these reads.
+            let mut loads = open_loads.lock().expect("open loads mutex");
+            if sender.receiver_count() == 1 {
+                loads.remove(root.as_os_str());
+                return;
+            }
+            drop(loads);
+            let reads_from = Instant::now();
+            let load = || {
+                (
+                    load_config(&root),
+                    kernel_routes::ProjectBinding::new(&root),
+                )
+            };
+            let loaded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                host_runtime::redact_panics(load)
+            }));
+            // Out of the map first, so that no open joins a load that has ended.
+            open_loads
+                .lock()
+                .expect("open loads mutex")
+                .remove(root.as_os_str());
+            // A panic inside the bound of an open that waits ends the host, as one in the bind callback does.
+            let _ = sender.send(Some(LoadAnswer {
+                reads_from,
+                done: Instant::now(),
+                loaded: loaded.ok(),
+            }));
+        });
+        running
     }
 
     fn history_summarizer_active(
@@ -13964,12 +14091,19 @@ impl CompositeComponent for Handler {
     }
 
     async fn bind(&self, route: RouteHandle, identity: RouteIdentity) -> BindOutcome {
-        let config = self.effective_config(&identity.project_root);
+        let Some((config, kernel_project)) = self.load_for_open(&identity.project_root).await
+        else {
+            // The host sends an empty code as its `bind_rejected`, on which no client opens again.
+            return BindOutcome::Reject {
+                code: String::new(),
+                message: "the route's config and project root did not load in time".to_owned(),
+            };
+        };
         let context_capabilities = self.latch_capabilities(&identity.harness);
         self.bind_route(
             route,
             SessionBinding {
-                kernel_project: kernel_routes::ProjectBinding::new(&identity.project_root),
+                kernel_project,
                 project_root: identity.project_root,
                 harness: identity.harness,
                 session: identity.session,
@@ -48204,6 +48338,22 @@ mod tests {
                 run.sql
             );
         }
+    }
+
+    /// A plugin waits for a whole transform, the open of its route included, for its send timeout and no longer, so a refusal behind that reaches no plugin.
+    #[test]
+    fn the_bound_of_a_routes_open_stands_under_the_plugins_transform_deadline() {
+        let source =
+            include_str!("../../../packages/opencode-plugin/src/hooks/context/module-transport.ts");
+        let deadline_ms: u64 = source
+            .lines()
+            .find_map(|line| {
+                line.trim()
+                    .strip_prefix("export const TRANSFORM_SEND_TIMEOUT_MS = ")
+            })
+            .and_then(|value| value.trim_end_matches(';').replace('_', "").parse().ok())
+            .expect("module-transport.ts declares TRANSFORM_SEND_TIMEOUT_MS");
+        assert!(OPEN_LOAD_BOUND < Duration::from_millis(deadline_ms));
     }
 
     #[path = "history_open_items_tests.rs"]
