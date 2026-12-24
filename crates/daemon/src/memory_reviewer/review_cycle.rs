@@ -2012,10 +2012,14 @@ mod tests {
         for dropped in ["user", "stated", "always", "files", "name"] {
             assert!(!terms.contains(dropped), "{dropped} in {terms:?}");
         }
-        // The label of a relayed quotation is no subject either.
+        // The label of a relayed quotation is no subject either, and its words are one where the statement holds them.
         assert_eq!(
             subject_terms("Relayed text: Always name test files with the suffix _spec."),
             terms
+        );
+        assert!(
+            subject_terms("Relayed text: Never edit the relayed bytes.").contains("relay"),
+            "the label alone is dropped"
         );
         // Inflections of one word meet at one stem, so "ending variable names" and "end variable names" share three terms.
         for (a, b) in [

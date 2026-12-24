@@ -97,7 +97,7 @@ pub struct SourceUnit {
     pub text: String,
     /// The native role of the message the unit came from (`user`, `assistant`, `toolResult`); provenance, never identity or text.
     pub role: String,
-    /// The harness's record says nobody typed the message's text ([`opencode_units`], [`pi_units`]), so a `user` unit is admitted as untrusted repository text. Provenance read by the admission rule and by a batch's evidence sharing ([`publish_batch`]) alone: never identity, role, text, or the request digest, so a unit published before the record was read replays from its receipt.
+    /// The harness's record says that its adapter does not offer the message's text as the user's ([`opencode_units`], [`pi_units`]); a Pi row's record says so whether or not the user typed the text. A `user` unit that carries it is admitted as untrusted repository text. Provenance read by the admission rule and by a batch's evidence sharing ([`publish_batch`]) alone: never identity, role, text, or the request digest, so a unit published before the record was read replays from its receipt.
     pub not_typed: bool,
     /// How the tool call behind a `raw_tool_spans` unit settled ([`crate::tool_outcome`]); every other class carries `None`.
     pub outcome: Option<ToolOutcome>,
@@ -480,7 +480,7 @@ pub fn pi_units_within(
     if !matches!(role, "user" | "assistant" | "toolResult") {
         return Err(AdapterRefusal::UnsupportedShape("message.role"));
     }
-    // The adapter's record about a user entry, beside its message: `false` says the user did not type the text; absent, the adapter holds no record.
+    // The adapter's record about a user entry, beside its message: `false` says the plugin does not offer the text as the user's, whether or not the user typed it; absent, the adapter holds no record.
     let not_typed = match entry.get("userTyped") {
         None => false,
         Some(Value::Bool(false)) if role == "user" => true,
@@ -2257,7 +2257,7 @@ impl ProvenanceRule {
     }
 }
 
-/// Admission provenance follows the class and the native role: a canonical class inherits its decision's classes whatever role the unit carries, every tool string is an untrusted tool result, a commit message or repository document is untrusted repository text, user text is explicit unless the message's record says nobody typed it, when it is untrusted repository text too, and other text is model inference. Only a commit carries repository provenance, so working-tree document bytes store `Sensitive`. The caller has encoded the unit, so the class's identity field is present.
+/// Admission provenance follows the class and the native role: a canonical class inherits its decision's classes whatever role the unit carries, every tool string is an untrusted tool result, a commit message or repository document is untrusted repository text, user text is explicit unless the message's record says its adapter does not offer it as the user's, when it is untrusted repository text too, and other text is model inference. Only a commit carries repository provenance, so working-tree document bytes store `Sensitive`. The caller has encoded the unit, so the class's identity field is present.
 fn admission_rule(unit: &SourceUnit) -> ProvenanceRule {
     match (unit.class, unit.role.as_str()) {
         (OccurrenceClass::CanonicalClaims | OccurrenceClass::PromotedMemory, _) => {

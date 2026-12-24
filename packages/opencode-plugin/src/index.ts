@@ -19,7 +19,7 @@ import {
 } from "./hooks/context/live-session-state";
 import {
     disposeNativeCaptureProjects,
-    isNativeCaptureProject,
+    nativeCaptureHooks,
 } from "./hooks/context/memory-capture-native";
 import {
     configureManagedDemandStart,
@@ -134,7 +134,8 @@ function desktopServerUrl(ctx: Parameters<Plugin>[0]): string | undefined {
 }
 
 const server: Plugin = async (ctx) => {
-    if (isNativeCaptureProject(ctx.directory)) return {};
+    const captureHooks = nativeCaptureHooks(ctx.directory);
+    if (captureHooks) return captureHooks;
     // ModelExecution child processes must not initialize Eidnara.
     // Do not use the buffered logger: it arms a flush timer and appends to the Eidnara log file.
     if (process.env.EIDNARA_MODEL_EXECUTION_CHILD === "1") {
@@ -239,6 +240,7 @@ const server: Plugin = async (ctx) => {
         rustModeModuleClient: moduleClient,
         promptSurfaceRuntime,
         foldAuthority,
+        pluginUrl: import.meta.url,
     });
     const eidnara = hooks.eidnara;
 

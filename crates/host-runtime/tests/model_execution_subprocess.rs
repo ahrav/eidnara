@@ -1512,11 +1512,11 @@ fn opencode_argv_env_stdin_contract() {
         !private_dir.exists(),
         "the private dir must be cleaned up after the run"
     );
-    assert_eq!(
-        env.get("OPENCODE_DISABLE_PROJECT_CONFIG")
-            .map(String::as_str),
-        Some("1")
-    );
+    // No project config is read, and no config may publish the run's session.
+    for name in ["OPENCODE_DISABLE_PROJECT_CONFIG", "OPENCODE_DISABLE_SHARE"] {
+        let value = env.get(name).map(String::as_str);
+        assert_eq!(value, Some("1"), "{name}");
+    }
     assert_eq!(
         env.get(EIDNARA_MODEL_EXECUTION_CHILD_ENV)
             .map(String::as_str),
