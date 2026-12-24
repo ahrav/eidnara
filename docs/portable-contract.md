@@ -170,7 +170,17 @@ operations `find` and `read`.
   that the product's explicit memory tools use for a session started there under that same spelling of the
   directory, where the gateway and the daemon see one file system, as the paragraph on the host's duty gives.
   Memory that an integration captured under another root, as one integration's capture does for a
-  session in a subdirectory of a checkout, is not reached by it. A host that maps a session it
+  session in a subdirectory of a checkout, is not reached by it. Where the configuration that the daemon reads for
+  that project, the user's or the project's own, sets `memory.enabled` to `false` when the binding is made, the
+  binding reaches none of the project's memory: Bind binds the project as any other, a Find of `memory` reports
+  `complete` with no result and a Read answers `missing`, the answers of a project that holds no memory, unless a
+  check, the deadline rules or a lost daemon answers first. No answer tells whether the project holds memory; the
+  provider reads no record for such a binding, so the time of an answer depends on nothing that the project or the
+  store holds, and it may tell that memory is turned off. The configuration is read once, when the binding is made,
+  and holds for the binding's life: a binding made while memory was on reaches the project's memory until it ends,
+  also after memory is turned off, and a binding made while memory was off reaches none until it ends, also after
+  memory is turned on. No answer tells a host of the change, and a host that is to follow it ends the gateway and
+  binds a new one. A host that maps a session it
   already started passes the working directory that session reports, not the spelling it started it with: a
   change of directory to a spelling with a link followed by `..` lands in the parent of the link's target. At
   Bind, the provider folds each `.` and `..`
@@ -212,7 +222,10 @@ system at `/proc`, or nothing at `/proc/eidnara-workspace`, its memory is apart 
 every project. While anything stands at `/proc/eidnara-workspace` in the gateway's view of the file
 system, which is all the check covers, a directory, a file or a link, such a Bind is refused with
 `reserved_path_present`, because a directory there could take the identity of a workspace; where `/proc` is the
-kernel's process file system nothing can stand at that path, and the refusal does not occur.
+kernel's process file system nothing can stand at that path, and the refusal does not occur. The user's
+configuration that the daemon reads covers such a workspace as it covers a project: where it sets `memory.enabled`
+to `false` when the binding is made, the binding reaches none of the workspace's memory until it ends, and it
+answers as the bullet on `existing_project` states of a project whose memory is turned off.
 
 ### Bind's answer
 
@@ -799,7 +812,8 @@ far a store lags. `unavailable` carries no cause.
 Version 1 keeps workspaces apart, under the condition that Bind's paragraph on a workspace that no statement maps
 gives, and no more. The principal is required at Bind and returned in the binding's
 scope, and the gateway's session with the daemon differs for each principal, but every principal bound to one
-workspace reads that workspace's whole memory: one principal finds and reads what another's session wrote. A host
+workspace reads that workspace's whole memory, apart from a binding made while memory is turned off, as the
+section on Bind gives: one principal finds and reads what another's session wrote. A host
 that must keep two principals' memory apart binds them to different workspaces that no statement maps to one
 project. A later version that keeps principals apart does so under a new version number, with a scope word of its
 own.
@@ -952,6 +966,12 @@ Release 1 pins one build of this product. That build's gateway serves:
   file system, and a host that cannot ensure that maps no directory. An unmapped workspace is apart from every
   project and from every other workspace only where the daemon sees the kernel's process file system at `/proc`,
   or nothing at `/proc/eidnara-workspace`, as the section on Bind states; mapping no directory does not ensure that.
+  A binding to a project or to an unmapped workspace for which the configuration sets `memory.enabled` to `false`
+  reaches none of its memory, as the section on Bind states, with when the configuration is read and what a host
+  does to follow a change of it. A seeding run stands outside that switch: it is no operation of this contract, it
+  writes only under a data root whose managed directory holds the seeding marker, and there it writes also into a
+  project or a workspace whose memory is turned off, where only a binding made while memory is on finds or reads
+  what it wrote.
 - A pinned build runs under a data root of its own, never one whose integrations run the installed product.
   Memory under the installed product's data root is reached through the installed product's own gateway.
   A gateway binds only through the publication of its own data root: that publication must name the setup socket

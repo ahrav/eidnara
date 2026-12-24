@@ -207,6 +207,9 @@ starts one, holds none. A later session of a harness the daemon does not hold, w
 profile, joins it with the product on, and that harness's daemon-side model calls stay off until the daemon is
 stopped and a session of that harness starts it. A session with other API keys or another AWS profile is refused
 with `harness_unavailable` and runs with the product off until the daemon is stopped.
+A gateway reads `memory.enabled` when it binds, so one bound before the key was set to `false` serves the project's
+memory until it ends: when its host closes its input or, once the daemon is stopped, at its next Find or Read that
+calls the daemon.
 
 What a fresh install does:
 
