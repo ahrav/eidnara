@@ -69,15 +69,19 @@ What else OpenCode fetches when it starts is its own.
 
 `doctor` reports the harness installation, the plugin entry, the user and
 project configuration, configuration conflicts, the log file, history_summarizer
-dumps, and the `readiness.storage` check of the managed daemon for the CLI's
-data directory. That line appears only when the daemon answers its readiness
-probe. For a daemon that runs and gives no report in five seconds a warning
-stands in its place, `readiness.transport` with `host_status_unobserved`; with
+dumps, whether the messages of your sessions can give pasted blocks for search
+(`memory.pasted_text.enabled`) and what keeps them from it, both by the files
+that doctor reads and not by what a running daemon has read, and the
+`readiness.storage` check of the managed daemon for the CLI's data directory.
+That line appears only when the daemon answers its readiness probe. For a
+daemon that runs and gives no report in five seconds a warning stands in its
+place, `readiness.transport` with `host_status_unobserved`; with
 neither line, storage was not checked. A failing check makes
 doctor exit 1, and a harness configured with `host.connection_file` reports the
-check as not run. One `doctor` run observes the daemon once for every harness.
-It writes nothing. `doctor --force` repairs
-configuration only, and what it repairs depends on the harness:
+check as not run. A configuration that does not load is a failure of its own;
+doctor then sees no `host.connection_file` in it and checks the managed daemon.
+One `doctor` run observes the daemon once for every harness. It writes nothing.
+`doctor --force` repairs configuration only, and what it repairs depends on the harness:
 
 - OpenCode: applies the conflict fixes it reports (native compaction, DCP,
   OMO hooks). A missing plugin entry in `opencode.jsonc` or `tui.jsonc`, a
