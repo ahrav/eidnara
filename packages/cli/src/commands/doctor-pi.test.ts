@@ -291,6 +291,100 @@ describe("Pi doctor", () => {
         expect(run.code).toBe(0);
     });
 
+    it("says whether pasted blocks can be kept, by the user's file, the project's root and Pi's entry", async () => {
+        const root = makeTempRoot();
+        const repository = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, repository);
+        writeHealthyFiles(agentDir, repository);
+        mkdirSync(join(repository, ".git"));
+        // Pi reads the root's file alone, so this one says nothing.
+        const below = join(repository, "src");
+        mkdirSync(join(below, ".eidnara"), { recursive: true });
+        writeFileSync(join(below, ".eidnara", "eidnara.jsonc"), JSON.stringify({ enabled: false }));
+        const off = { history_summarizer: { model: "anthropic/claude-haiku-4-5" } };
+        const memory = { pasted_text: { enabled: true } };
+        const said = async (user: unknown, project: unknown, cwd: string) => {
+            const configHome = join(root, ".config", "eidnara");
+            writeFileSync(join(configHome, "eidnara.jsonc"), JSON.stringify(user));
+            writeFileSync(join(repository, ".eidnara", "eidnara.jsonc"), JSON.stringify(project));
+            const prompts = new MockPrompts();
+            await runDoctor(baseOptions(root, cwd, prompts));
+            return prompts.messages.filter((message) => message.includes("Pasted blocks"));
+        };
+        const kept =
+            "INFO Pasted blocks, by the files that doctor reads: memory.pasted_text.enabled is true, so fenced blocks of new messages can be kept for search.";
+        const none =
+            "INFO Pasted blocks, by the files that doctor reads: memory.pasted_text.enabled is true, but new messages give none: ";
+
+        for (const cwd of [repository, below]) {
+            expect((await said(off, { memory }, cwd)).join("\n")).toContain(
+                "INFO Pasted blocks, by the files that doctor reads: no new one is kept.",
+            );
+            expect((await said({ ...off, memory }, {}, cwd)).join("\n")).toContain(kept);
+            const optedOut = await said({ ...off, memory }, { memory: { enabled: false } }, cwd);
+            expect(optedOut.join("\n")).toContain(
+                `${none}memory.enabled, memory.auto_promote or memory.auto_capture is false.`,
+            );
+        }
+
+        const others = { packages: ["npm:other-pi-extension"] };
+        writeFileSync(join(agentDir, "settings.json"), JSON.stringify(others));
+        expect((await said({ ...off, memory }, {}, repository)).join("\n")).toContain(
+            `${none}doctor found no entry in Pi's user settings that loads Eidnara.`,
+        );
+    });
+
+    it("fails on a project configuration that does not load, and goes on, from the root and below it", async () => {
+        const root = makeTempRoot();
+        const repository = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, repository);
+        writeHealthyFiles(agentDir, repository);
+        const below = join(repository, "src");
+        mkdirSync(below);
+        mkdirSync(join(repository, ".git"));
+        const project = join(repository, ".eidnara", "eidnara.jsonc");
+        writeFileSync(project, JSON.stringify({ no_such_key: true }));
+        const run = async (cwd: string, force: boolean) => {
+            let reads = 0;
+            const prompts = new MockPrompts();
+            const ran = await runCapturing({
+                ...baseOptions(root, cwd, prompts),
+                prompts,
+                force,
+                daemonStorage: observeDaemonStorage(async () => {
+                    reads += 1;
+                    return storageResult("pass", "healthy", null);
+                }),
+            });
+            return { ...ran, reads };
+        };
+        const refused =
+            'FAIL Pi Eidnara config does not load: Unknown Eidnara configuration key "no_such_key" in ';
+
+        for (const cwd of [repository, below]) {
+            const { code, output, reads, summary } = await run(cwd, false);
+            expect({ code, reads }).toEqual({ code: 1, reads: 1 });
+            expect(output).toContain(refused);
+            expect(output).toContain(
+                "INFO Pasted blocks, by the files that doctor reads: cannot tell: the Eidnara config does not load.",
+            );
+            expect(output).toContain("PASS Daemon check readiness.storage: pass (healthy)");
+            expect(summary).toEndWith("FAIL 1");
+        }
+
+        // What --force repairs does not hang on the project's file.
+        rmSync(join(root, ".config", "eidnara", "eidnara.jsonc"));
+        writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [] }));
+        const repaired = await run(below, true);
+        expect(repaired.output).toContain("Repair attempted; 2 item(s) changed");
+        expect(repaired.output).toContain(
+            `PASS @eidnara/pi is registered at ${installedPiPackage()}`,
+        );
+        expect(repaired.output.split(refused)).toHaveLength(3);
+        expect(repaired.summary).toEndWith("FAIL 1");
+        expect(repaired.code).toBe(1);
+    });
+
     it("passes Phase 1 with a healthy mocked environment", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
