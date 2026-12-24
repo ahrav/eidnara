@@ -1,7 +1,8 @@
 //! The owner's isolation test set against the build as it stands: two users, two overlapping teams, two
 //! organizations, a shared project, a revoked membership, and two organizations with identical resource names,
 //! project paths and session identifiers. A prototype of the outside seat h95. The six cases and the price test
-//! need no change of a product path; the last test runs the branch's prototype of several bindings on one gateway.
+//! need no change of a product path; the bindings test runs the branch's prototype of several bindings on one
+//! gateway, and on a build without it says so and runs nothing.
 //!
 //! Each test builds one case as far as a host can express it today: through the members of Bind (`workspace`,
 //! `principal`, `host_session`, `directory` with `existing_project`) and through a data root of its own for a
@@ -1547,6 +1548,21 @@ async fn the_price_of_a_data_root_and_of_a_binding() {
     );
 }
 
+/// Whether this build's gateway takes `--bindings`, the argument of the branch's prototype. A build without it
+/// answers the argument with the usage status 2; one with it serves an empty input and exits 0.
+fn takes_bindings() -> bool {
+    use std::process::Stdio;
+    let status = std::process::Command::new(BIN)
+        .args(["gateway", "--bindings", "2"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .env_clear()
+        .status()
+        .expect("the launcher runs");
+    status.code() != Some(2)
+}
+
 /// The prototype of the outside seat h95: a gateway started with `--bindings <count>` holds that many bindings on
 /// its one connection to the daemon. The five bindings that case 2 needs, the last of which the daemon refuses
 /// today, are bound on one gateway beside the test's client; each serves its own workspace alone; and a Bind past
@@ -1556,6 +1572,12 @@ async fn the_price_of_a_data_root_and_of_a_binding() {
 /// gateway is started with stays far below that.
 #[tokio::test]
 async fn several_bindings_on_one_gateway_take_one_connection() {
+    if !takes_bindings() {
+        println!(
+            "\nSeveral bindings on one gateway: not run, since this build's gateway takes no --bindings"
+        );
+        return;
+    }
     let site = Site::start().await;
     let member = |team: &str, principal: &str| Who::new(team, principal);
     let x_note = (site.write(
