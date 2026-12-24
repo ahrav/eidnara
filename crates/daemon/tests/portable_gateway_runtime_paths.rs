@@ -20,10 +20,11 @@
 //! `Bind`; one that resolves a bound route's root again for each kernel request fails under `Find` and `Read`; one
 //! whose route-gone callback resolves a root fails under the gateway's end.
 //!
-//! Three things keep a pass from being read off nothing. The record must hold a `sendmsg` on a runtime worker,
+//! Four things keep a pass from being read off nothing. The record must hold a `sendmsg` on a runtime worker,
 //! the grant the host runtime sends each connection, so the reader can tell a runtime thread in this record. It
 //! must hold a call on the project with a stack through the runtime. And a call in a chosen tree whose stack
-//! `strace` did not write whole fails the test.
+//! `strace` did not write whole fails the test. So does a Find or a Read that did not answer the seeded memory, behind
+//! the sites the record names, and a gateway or a `strace` that did not end as it should.
 //!
 //! What the rule does not hold: a call on a blocking-pool thread or on a thread of its own, which parks that
 //! thread and no runtime thread; a lock held across a call; a `read`, a `write` or a `getdents64` on an open
@@ -233,13 +234,21 @@ impl Gateway {
         serde_json::from_str(&answer).expect("an answer line is JSON")
     }
 
-    /// Ends the gateway as a host does, by the end of its input, and waits for its exit.
+    /// Ends the gateway as a host does, by the end of its input, and waits for its exit, which has to be a success.
     fn end(mut self) {
         self.input = None;
         let deadline = Instant::now() + WAIT;
         while Instant::now() < deadline && matches!(self.child.try_wait(), Ok(None)) {
             std::thread::sleep(Duration::from_millis(10));
         }
+        let exit = self
+            .child
+            .try_wait()
+            .expect("the gateway is this test's child");
+        assert!(
+            exit.is_some_and(|exit| exit.success()),
+            "the gateway ended with {exit:?}"
+        );
     }
 }
 
@@ -272,9 +281,9 @@ impl Steps {
 
 /// One gateway's session on `workspace`: Bind, a Find of [`WORD`], a Read of the memory seeded under `head`, and
 /// the end, with the record settled behind it. The Read names the seeded memory by the head its seed printed, so
-/// it is sent whatever the Find answered under the tracer. An answer that refuses a line fails the test: such a
-/// line reached no route. Returns each of the two that did not answer the seeded memory: under the tracer it can have
-/// met its deadline ahead of its work, so the record may lack calls of it.
+/// it is sent whatever the Find answered under the tracer. Returns each of the two that did not
+/// answer the seeded memory: it was refused, or met its deadline ahead of its work under the tracer, so the record may
+/// lack calls of it.
 fn session(
     scene: &Scene,
     record: &Record,
@@ -310,18 +319,10 @@ fn session(
         &json!({"find": {"request_id": "find", "handle": handle, "query": WORD,
         "sources": ["memory"], "limit": 8, "deadline_ms": 5000}}),
     );
-    assert!(
-        found["refusal"].is_null() && found["sources"][0]["outcome"] != "denied",
-        "the Find of {workspace} answered {found}"
-    );
     steps.begin(format!("Read ({workspace})"));
     let read = gateway.ask(
         &json!({"read": {"request_id": "read", "handle": handle, "source": "memory",
         "key": head["object_id"], "revision": head["revision"], "deadline_ms": 5000}}),
-    );
-    assert!(
-        read["refusal"].is_null() && read["outcome"] != "denied",
-        "the Read of {workspace} answered {read}"
     );
     steps.begin(format!("the gateway's end ({workspace})"));
     gateway.end();
@@ -406,11 +407,14 @@ impl Record {
         }
     }
 
-    /// Ends `strace` with the signal it detaches on, where it still runs; `false` where it had to be killed.
+    /// Ends `strace` with the signal it detaches on; `false` where it had ended by itself, so that calls behind its end are missing, or had to be killed.
     fn detach(&mut self) -> bool {
         let Some(mut strace) = self.strace.take() else {
             return true;
         };
+        if !matches!(strace.try_wait(), Ok(None)) {
+            return false;
+        }
         let _ = Command::new("kill").arg(strace.id().to_string()).status();
         let deadline = Instant::now() + Duration::from_secs(30);
         while Instant::now() < deadline && matches!(strace.try_wait(), Ok(None)) {
@@ -426,7 +430,7 @@ impl Record {
     fn text(mut self) -> String {
         assert!(
             self.detach(),
-            "strace did not detach from the daemon in 30 s; its record may lack its last calls"
+            "strace ended ahead of its detach, or did not detach in 30 s; its record may lack calls"
         );
         std::fs::read_to_string(&self.file).expect("the record strace wrote")
     }
