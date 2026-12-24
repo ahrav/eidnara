@@ -57,13 +57,15 @@ sessions, and a long session keeps working inside its context window.
   When you change a convention that a document of the project states, change the document too: Eidnara does not compare
   the two, and a session can be given both.
 - **Search.** The agent searches stored memory through the `eidnara_search` tool, including the statements and
-  open work a block leaves out. A rule marked stale leaves the block and the tool's ranked results; while ranked
-  search is not available, the tool reads the stored rows and can still return it. The list of named files is not
-  searchable. On Pi the tool searches the session's project, the one its block and capture use. On OpenCode it
-  searches the project of the Git worktree root that holds the session's directory, or of that directory outside a
-  repository, while the block and capture use the directory itself, so a session started below a checkout's root
-  searches another project than its block and capture use. The search by words takes a run of letters with no space in
-  it as one word, so in Chinese or Japanese text it finds a whole clause and no word inside one.
+  open work a block leaves out. A rule marked stale leaves the block and the tool's ranked results; for a question of
+  more than 16 words, and while ranked search is not available, the tool reads the stored rows and can still return it.
+  The list of named files is not searchable. On Pi the tool searches the session's project, the one its block and
+  capture use. On OpenCode it searches the project of the Git worktree root that holds the session's directory, or of
+  that directory outside a repository, while the block and capture use the directory itself, so a session started below
+  a checkout's root searches another project than its block and capture use. A question of more than 16 words is
+  searched by its first 16 different words of two letters or more, and the answer says when it left some out. A
+  question may have at most 4,096 bytes and 512 tokens. The search by words takes a run of letters with no space in it
+  as one word, so in Chinese or Japanese text it finds a whole clause and no word inside one.
   The agent edits memory through `eidnara_memory`, which binds the same project as `eidnara_search`.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
   drops spent tool output with `eidnara_reduce`. Setting `compaction.enabled` to `false` stops Eidnara's folding and

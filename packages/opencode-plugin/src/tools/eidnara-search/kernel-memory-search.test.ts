@@ -6,6 +6,7 @@ import {
     renderAntiMemoryContent,
 } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
+import { parseObjectIdQuery } from "./bounds";
 import {
     CONTEST_EXCERPT_BYTES,
     CONTEST_EXCERPT_CHARS,
@@ -13,7 +14,6 @@ import {
     contestExcerpt,
     contestMemoryId,
     memoryResultFromRow,
-    parseObjectIdQuery,
     readObjectRowsChunked,
     resolveContests,
     scanSnapshotForLexicalSearch,
