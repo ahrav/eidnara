@@ -1659,10 +1659,10 @@ pub(crate) const MAX_DEFERRED_WORK: usize = 64;
 
 /// Stderr logging is best-effort: one long-lived writer thread drains a bounded queue, and a
 /// line that finds the queue full behind a stalled stderr is dropped. A line whose writer thread does
-/// not start is dropped too, and the next line starts one. The caller never blocks.
+/// not start is dropped too, and the next line starts one. The caller never waits for stderr.
 pub fn stderr_line(line: String) {
-    use std::sync::{OnceLock, mpsc};
-    static QUEUE: OnceLock<mpsc::SyncSender<String>> = OnceLock::new();
+    use std::sync::{Mutex, mpsc};
+    static QUEUE: Mutex<Option<mpsc::SyncSender<String>>> = Mutex::new(None);
     let queue = crate::keep_started(&QUEUE, || {
         let (tx, rx) = mpsc::sync_channel::<String>(64);
         std::thread::Builder::new()

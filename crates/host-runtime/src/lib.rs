@@ -97,21 +97,21 @@ pub fn redact_panics<T>(callback: impl FnOnce() -> T) -> T {
     panic_boundary::redact_sync(callback)
 }
 
-/// What `cell` holds, or what `start` started now. A refused start leaves the cell as it is, so the next call starts
-/// again: a thread that the system does not give in one moment is asked for again behind it. Two first calls can each
-/// start; the cell keeps one value, and the other is dropped, so a thread that serves a queue ends with its sender.
-/// Where one of the two is refused, it takes what the other has kept by then.
-pub fn keep_started<T>(
-    cell: &std::sync::OnceLock<T>,
+/// A handle to what `cell` keeps, or to what `start` started now. A refused start leaves the cell empty, so the next
+/// call starts again: a thread that the system does not give in one moment is asked for again behind it. The cell's
+/// lock is held through `start`, so callers that come at once share one start, and it is not held behind the call.
+pub fn keep_started<T: Clone>(
+    cell: &std::sync::Mutex<Option<T>>,
     start: impl FnOnce() -> std::io::Result<T>,
-) -> std::io::Result<&T> {
-    if let Some(started) = cell.get() {
-        return Ok(started);
+) -> std::io::Result<T> {
+    let mut cell = cell
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(started) = &*cell {
+        return Ok(started.clone());
     }
-    match start() {
-        Ok(started) => Ok(cell.get_or_init(|| started)),
-        Err(refused) => cell.get().ok_or(refused),
-    }
+    let started = start()?;
+    Ok(cell.insert(started).clone())
 }
 
 /// The version-2 body cap. Published so a consumer preparing an output can
@@ -153,18 +153,29 @@ macro_rules! reportln {
 
 #[cfg(test)]
 mod report_tests {
-    /// Between a caller's look at the empty cell and its refused start another caller fills the cell. The refused
-    /// caller has that value, where one that returns its refusal drops work that a running thread would take.
+    /// A refused start is not kept. Behind it eight callers come at once and share one start, which is held open while
+    /// they come. A helper that keeps the refusal fails them, and one that starts for each caller, or for a cell that
+    /// is filled, counts more starts.
     #[test]
-    fn a_refused_start_takes_what_another_caller_started_meanwhile() {
-        let cell = std::sync::OnceLock::new();
-        let refused = || Err(std::io::ErrorKind::WouldBlock.into());
-        assert!(super::keep_started(&cell, refused).is_err());
-        let overtaken = super::keep_started(&cell, || {
-            cell.set(7).unwrap();
-            refused()
+    fn callers_behind_a_refused_start_share_one_start() {
+        let cell = std::sync::Mutex::new(None);
+        let refused = super::keep_started(&cell, || Err(std::io::ErrorKind::WouldBlock.into()));
+        assert!(refused.is_err());
+        let starts = std::sync::atomic::AtomicUsize::new(0);
+        let start = || {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            Ok(starts.fetch_add(1, std::sync::atomic::Ordering::SeqCst))
+        };
+        let together = std::sync::Barrier::new(8);
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    together.wait();
+                    assert_eq!(super::keep_started(&cell, start).unwrap(), 0);
+                });
+            }
         });
-        assert_eq!(overtaken.unwrap(), &7);
+        assert_eq!(starts.into_inner(), 1);
     }
 
     /// A report of 64 KiB is queued as it is, and one of a byte more is cut to 64 KiB and the mark.

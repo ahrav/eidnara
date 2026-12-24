@@ -51,7 +51,7 @@ use std::io::Read as _;
 use std::os::fd::{BorrowedFd, OwnedFd};
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::time::{Duration, Instant};
 
@@ -310,6 +310,7 @@ struct Job {
 }
 
 /// The queue of the reader thread.
+#[derive(Clone)]
 pub(crate) struct History {
     jobs: SyncSender<Job>,
 }
@@ -330,8 +331,8 @@ impl History {
     /// The daemon's reader, started when it is first asked for. `None` where
     /// it does not start: that question goes unanswered, and the next one
     /// starts it.
-    pub(crate) fn shared() -> Option<&'static Self> {
-        static SHARED: OnceLock<History> = OnceLock::new();
+    pub(crate) fn shared() -> Option<Self> {
+        static SHARED: Mutex<Option<History>> = Mutex::new(None);
         host_runtime::keep_started(&SHARED, Self::start).ok()
     }
 
@@ -856,9 +857,10 @@ fn sample_with_open(
 /// [`LastChange::HistoryUnread`]; any other, a file the reader gave no
 /// answer for among them, shows the modification time its sample read. The
 /// reader is asked when a sample holds a blob, and waited for until what is
-/// left of the pass's `wait`; without a `history` no file has an answer.
+/// left of the pass's `wait`. `history` is called for that question alone,
+/// and where it gives no reader no file has an answer.
 pub(crate) fn last_changes(
-    history: Option<&History>,
+    history: impl FnOnce() -> Option<History>,
     root: &Path,
     root_fd: BorrowedFd<'_>,
     paths: &[&str],
@@ -871,9 +873,9 @@ pub(crate) fn last_changes(
         .enumerate()
         .filter_map(|(index, sample)| Some((index, (paths[index], sample.as_ref()?.blob?))))
         .collect();
-    if let Some(history) = history
-        && !hashed.is_empty()
+    if !hashed.is_empty()
         && let Ok(status) = rustix::fs::fstat(root_fd)
+        && let Some(history) = history()
     {
         let files: Vec<(&str, gix::ObjectId)> = hashed.iter().map(|(_, file)| *file).collect();
         let answers = history.ask(root, (status.st_dev, status.st_ino), &files, wait.until());
@@ -995,7 +997,13 @@ mod tests {
     /// The last change of each of `paths`, asked of `history`.
     fn changes_of(history: &History, root: &Path, paths: &[&str]) -> Vec<Option<LastChange>> {
         let fd = std::fs::File::open(root).unwrap();
-        last_changes(Some(history), root, fd.as_fd(), paths, &PassWait::default())
+        last_changes(
+            || Some(history.clone()),
+            root,
+            fd.as_fd(),
+            paths,
+            &PassWait::default(),
+        )
     }
 
     /// The last change of each of `paths`, asked of a reader of this call's
@@ -1610,7 +1618,7 @@ mod tests {
         let history = History::start().unwrap();
         let ask = |root: &Path, wait: &PassWait| {
             let fd = std::fs::File::open(root).unwrap();
-            last_changes(Some(&history), root, fd.as_fd(), &["a.md"], wait)
+            last_changes(|| Some(history.clone()), root, fd.as_fd(), &["a.md"], wait)
         };
         let pass = PassWait::default();
         let started = Instant::now();
@@ -2117,6 +2125,11 @@ mod tests {
         const END: &str = "end of the child's reports";
         const UNBOUND: &str = "the lowered limit refused no thread, so this run shows nothing";
         if std::env::var_os(CHILD).is_some() {
+            // The child's own bound, past its wait for the commit's time: a parent reads until the child ends.
+            std::thread::spawn(|| {
+                std::thread::sleep(Duration::from_secs(30));
+                std::process::exit(1);
+            });
             // The log's writer starts ahead of the moment, so it takes the reader's report.
             reportln!("start of the child's reports");
             let (dir, repo) = repository();
@@ -2126,7 +2139,7 @@ mod tests {
             let fd = std::fs::File::open(root).unwrap();
             let ask = || {
                 let wait = PassWait::default();
-                last_changes(History::shared(), root, fd.as_fd(), &["a.md"], &wait)
+                last_changes(History::shared, root, fd.as_fd(), &["a.md"], &wait)
             };
             let whole = getrlimit(Resource::Nproc);
             let short = Rlimit {
@@ -2135,10 +2148,15 @@ mod tests {
             };
             setrlimit(Resource::Nproc, short).unwrap();
             let refused = std::thread::Builder::new().spawn(|| {}).is_err();
+            // A pass with no file to ask about starts no reader and reports nothing.
+            let wait = PassWait::default();
+            let absent = last_changes(History::shared, root, fd.as_fd(), &["b.md"], &wait);
+            assert_eq!(absent, [None]);
             let inside = ask();
             setrlimit(Resource::Nproc, whole).unwrap();
             if refused {
                 assert_eq!(inside, [on_disk(root, "a.md")]);
+                assert!(History::shared().is_some(), "the next question starts it");
                 // A pass that a loaded host delays past its wait is asked again.
                 let deadline = Instant::now() + Duration::from_secs(10);
                 let mut behind = ask();
@@ -2186,6 +2204,7 @@ mod tests {
             "the child must run exactly this test:\n{stdout}"
         );
         if logged.iter().any(|line| line == UNBOUND) {
+            assert!(std::env::var_os("CI").is_none(), "{UNBOUND}");
             eprintln!("{UNBOUND}");
             return;
         }

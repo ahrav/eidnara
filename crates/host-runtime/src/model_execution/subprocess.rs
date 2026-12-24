@@ -518,14 +518,14 @@ pub async fn run(
         command.env(name, value);
     }
 
-    // The registrar starts before the spawn job because `spawn` blocks the spawner thread until the child execs.
+    // The registrar starts as soon as the spawn job is queued, with no await between, because `spawn` blocks the spawner thread until the child execs. A job that is refused drops the registrar unstarted, with both of its pipe ends.
     // `abort_registration` keeps a stalled record publication from wedging this task: once set, the registrar withholds the exec barrier, so the child aborts before executing harness code.
     // The pid is reported the moment the child writes it, so an aborting caller can tear down the group without waiting for the registry filesystem.
     let abort_registration = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let registrar_abort = Arc::clone(&abort_registration);
     let (pid_reported_send, mut pid_reported) = tokio::sync::oneshot::channel::<i32>();
     // The registrar takes a bounded blocking slot like every other filesystem job, so a run that gives up on a stalled publication cannot leave an unaccounted blocking task behind.
-    let registrar = tokio::spawn(off_runtime(move || {
+    let registrar = off_runtime(move || {
         let mut pid_bytes = [0u8; size_of::<libc::pid_t>()];
         let mut filled = 0;
         while filled < pid_bytes.len() {
@@ -551,9 +551,10 @@ pub async fn run(
         // The already-published record is returned even when this write fails; the caller owns its removal.
         let _ = rustix::io::write(&exec_barrier_write, &[1u8]);
         Some(record)
-    }));
+    });
 
     let mut spawn_reply = queue_spawn(command, pid_report_write, exec_barrier_read)?;
+    let registrar = tokio::spawn(registrar);
     // Dropping `env` releases its environment-sized allocation before concurrent runs continue.
     drop(env);
     // A stalled record publication blocks the spawner thread, not this task: cancellation and the run deadline stop waiting, and the abort flag makes the registrar withhold the exec barrier.
@@ -658,6 +659,8 @@ pub async fn run(
     let spawned = spawned
         .expect("the biased select returned either a spawn result or an abort")
         .map_err(|_| {
+            // The job's end of the pid report is closed. A registrar that still waits for a slot gives up its ends too.
+            registrar.abort();
             io::Error::other("the model_execution-spawner thread dropped a spawn reply")
         })?;
     let group_record = registrar.await.ok().and_then(Result::ok).flatten();
@@ -1173,7 +1176,7 @@ pub(crate) fn within<T: Send + 'static>(
 /// The spawn blocks its thread for the whole exec-barrier handshake, so forking on runtime workers would let concurrent runs occupy every worker and stall request handling, cancellation, and shutdown.
 /// The job owns the parent-side handshake pipe ends: the raw fd numbers captured by `pre_exec` must stay valid until the fork happens, even when the requesting task gives up first.
 ///
-/// A spawner thread that the system does not start is this run's error, which `spawn_failure` classifies transient by its kind, and the next run starts the thread.
+/// A spawner thread that the system does not start is this run's error, and the next run starts the thread. Whatever the system's reason, the error takes a kind that `spawn_failure` classifies transient, and keeps the reason as its source.
 fn queue_spawn(
     command: tokio::process::Command,
     pid_report_write: std::os::fd::OwnedFd,
@@ -1186,7 +1189,7 @@ fn queue_spawn(
         reply: tokio::sync::oneshot::Sender<io::Result<tokio::process::Child>>,
         handle: tokio::runtime::Handle,
     }
-    static SPAWNER: OnceLock<std::sync::mpsc::SyncSender<SpawnJob>> = OnceLock::new();
+    static SPAWNER: Mutex<Option<std::sync::mpsc::SyncSender<SpawnJob>>> = Mutex::new(None);
     let sender = crate::keep_started(&SPAWNER, || {
         // The queue is bounded at the backend-process cap so a stalled spawn causes later runs to fail fast instead of retaining unbounded jobs, pipe descriptors, and blocked registrars.
         let (sender, jobs) =
@@ -1204,7 +1207,8 @@ fn queue_spawn(
                 }
             })?;
         Ok(sender)
-    })?;
+    })
+    .map_err(|refused| io::Error::new(io::ErrorKind::WouldBlock, refused))?;
     let (reply, spawned) = tokio::sync::oneshot::channel();
     sender
         .try_send(SpawnJob {
@@ -1504,7 +1508,7 @@ impl Drop for PrivateDir {
 /// A removal that returns an error, a directory that cannot be queued, and one whose cleanup thread does not start are each counted as a removal error.
 fn defer_remove_dir(path: PathBuf) {
     use std::sync::atomic::Ordering;
-    static CLEANUP: OnceLock<std::sync::mpsc::SyncSender<PathBuf>> = OnceLock::new();
+    static CLEANUP: Mutex<Option<std::sync::mpsc::SyncSender<PathBuf>>> = Mutex::new(None);
     let sender = crate::keep_started(&CLEANUP, || {
         let (sender, paths) = std::sync::mpsc::sync_channel::<PathBuf>(BLOCKING_SLOTS);
         std::thread::Builder::new()
@@ -3091,6 +3095,73 @@ mod tests {
         let idle = super::filesystem_jobs_idle();
         super::DEFERRED_REMOVALS.fetch_sub(1, Ordering::Release);
         assert!(!idle);
+    }
+
+    /// A run whose spawner does not start, since the system gives the process no new thread, leaves none of its
+    /// handshake pipes open while every blocking slot is taken. The process's limit and its one spawner are the
+    /// subject, so the test runs itself again as a child. Where the registrar starts ahead of the refusal, it waits
+    /// for a slot with two pipe ends.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_run_refused_at_the_spawner_leaves_no_pipe_open() {
+        use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+        const CHILD: &str = "EIDNARA_REFUSED_SPAWNER_TEST_CHILD";
+        const UNBOUND: &str = "the lowered limit refused no thread, so this run shows nothing";
+        if std::env::var_os(CHILD).is_none() {
+            // libtest names tests without the crate segment that `module_path!` includes.
+            let (_, module) = module_path!().split_once("::").expect("a module path");
+            let test = stringify!(a_run_refused_at_the_spawner_leaves_no_pipe_open);
+            let child = std::process::Command::new(std::env::current_exe().expect("this binary"))
+                .args(["--exact", &format!("{module}::{test}"), "--nocapture"])
+                .env(CHILD, "1")
+                .output()
+                .expect("the child runs");
+            let said = String::from_utf8_lossy(&child.stdout);
+            let reported = String::from_utf8_lossy(&child.stderr);
+            assert!(child.status.success(), "{said}\n{reported}");
+            assert!(said.contains("1 passed"), "{said}");
+            if said.contains(UNBOUND) {
+                assert!(std::env::var_os("CI").is_none(), "{UNBOUND}");
+                eprintln!("{UNBOUND}");
+            }
+            return;
+        }
+        let data = tempfile::tempdir().expect("a data root");
+        let root = super::group_registry::StateRoot::resolve(Some(data.path())).expect("a root");
+        let spec = super::SubprocessSpec {
+            executable: "/bin/true".into(),
+            args: Vec::new(),
+            env: Vec::new(),
+            working_dir: data.path().to_owned(),
+            stdin: zeroize::Zeroizing::new(Vec::new()),
+            inherit_fds: Vec::new(),
+            state_root: root,
+            rlimits: Vec::new(),
+        };
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let _slots = super::blocking_slots()
+            .try_acquire_many(super::BLOCKING_SLOTS as u32)
+            .expect("every slot is free");
+        let open = || std::fs::read_dir("/proc/self/fd").expect("fds").count();
+        let before = open();
+        let whole = getrlimit(Resource::Nproc);
+        let short = Rlimit {
+            current: Some(1),
+            maximum: whole.maximum,
+        };
+        setrlimit(Resource::Nproc, short).expect("the soft limit lowers");
+        if std::thread::Builder::new().spawn(|| {}).is_ok() {
+            println!("{UNBOUND}");
+            return;
+        }
+        let (limits, cancel) = (super::SubprocessLimits::default(), Default::default());
+        let run = super::run(spec, &limits, &cancel, super::StdoutFilter::default());
+        let refused = runtime.block_on(run).err().expect("the spawner is refused");
+        assert_eq!(refused.kind(), std::io::ErrorKind::WouldBlock, "{refused}");
+        assert_eq!(open(), before);
     }
 
     /// A FIFO that takes a record's place after the directory was listed has no writer, and a blocking open of it never returns. The pinned read opens without blocking and refuses the FIFO as no regular file.

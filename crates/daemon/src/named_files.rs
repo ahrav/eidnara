@@ -986,7 +986,7 @@ pub(crate) fn delivered(
         .collect();
     let paths: Vec<&str> = listed.iter().map(|(path, _)| *path).collect();
     let changed = changes::last_changes(
-        changes::History::shared(),
+        changes::History::shared,
         project.root(),
         root.as_fd(),
         &paths,
