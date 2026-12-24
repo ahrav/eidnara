@@ -1,10 +1,10 @@
 import { type Context, type SimpleStreamOptions, streamSimple } from "@earendil-works/pi-ai/compat";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { resolveModelRefForPi } from "@eidnara/opencode/shared/harness-provider-map";
 import {
     NativeCaptureError,
     type NativeCaptureExecutor,
 } from "@eidnara/opencode/shared/memory-capture";
-import { resolveModelRefForHost } from "./subagent-runner";
 
 /** Provider status, auth, and transport failures say nothing about the model's output, so they
  * must not spend the daemon's model-failure allowance. This is a local text heuristic over the
@@ -71,7 +71,7 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
     return async (work, signal) => {
         // The daemon's configured chain names canonical refs (`openai/...`); this host registers
         // the same provider under its own name (`openai-codex`). The lease keeps the daemon's ref.
-        const native = resolveModelRefForHost(work.model);
+        const native = resolveModelRefForPi(work.model);
         const separator = native.indexOf("/");
         const provider = native.slice(0, separator);
         const id = native.slice(separator + 1);
