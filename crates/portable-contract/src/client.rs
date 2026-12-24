@@ -46,6 +46,7 @@ pub enum BindReply {
     /// The gateway bound a version the Bind did not offer. The client takes no such binding and treats the
     /// gateway, which holds it, as ended. The build does not keep the contract's rule for `version`, so the same
     /// Bind to a new gateway of the same build meets the same reply, and how often to try again is the caller's.
+    /// See the client rule on `version` in `docs/portable-contract.md` for the next Bind.
     UnofferedVersion,
     /// The gateway gave no answer within the caller's wait, the caller cancelled, or, while the Bind was pending,
     /// the gateway's output ended, a read or a write failed, or a thread of the client ended. The client treats the
@@ -114,6 +115,7 @@ impl Canceller {
 ///
 /// A host acts on [`Reply::Unavailable`] by asking [`Client::take_end`]: when it reports the end, the host starts
 /// a new gateway and binds again, and else it may resend later.
+/// The next Bind follows the rule at [`BindReply::UnofferedVersion`].
 ///
 /// The client works over any line reader and line writer. A reader thread and a writer thread move the lines,
 /// since the standard library reads and writes a pipe with no timeout, so the deadline and a cancel bound every
@@ -214,8 +216,8 @@ impl Client {
     /// alone, so `command` is the gateway itself or a launcher that executes it in its own place.
     ///
     /// Standard error stays as `command` sets it: inherited, null, a file, or the write end of a pipe the caller
-    /// reads. [`Stdio::piped`] leaves the read end where nothing reads it, and the gateway then blocks once its
-    /// log fills the pipe.
+    /// reads. With [`Stdio::piped`], a command that writes logs faster than the caller drains them can block once the
+    /// pipe is full.
     pub fn spawn(command: &mut Command) -> std::io::Result<Self> {
         let mut child = command
             .stdin(Stdio::piped())
