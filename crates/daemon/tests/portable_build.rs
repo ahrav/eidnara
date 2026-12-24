@@ -253,9 +253,14 @@ fn example(name: &str) -> PathBuf {
         .expect("cargo names the example's executable")
 }
 
-/// Runs the reference client against the gateway of `eidnara-host` under `data_root` and returns its exit code
-/// and the JSON lines it printed.
-fn run_client(client: &Path, data_root: &Path, workspace: &str, query: &str) -> (i32, Vec<Value>) {
+/// Runs the reference client against the gateway of `eidnara-host` under `data_root` and returns its exit code,
+/// the JSON lines it printed, and its own lines on standard error, where the gateway's log is JSON lines.
+fn run_client(
+    client: &Path,
+    data_root: &Path,
+    workspace: &str,
+    query: &str,
+) -> (i32, Vec<Value>, Vec<String>) {
     let output = Command::new(client)
         .args([workspace, query, BIN, "gateway"])
         .env_clear()
@@ -266,12 +271,18 @@ fn run_client(client: &Path, data_root: &Path, workspace: &str, query: &str) -> 
     let lines = (printed.lines())
         .map(|line| serde_json::from_str(line).expect("each line is JSON"))
         .collect();
-    (output.status.code().expect("an exit code"), lines)
+    let logged = String::from_utf8(output.stderr).expect("UTF-8 log");
+    let said = (logged.lines())
+        .filter(|line| !line.starts_with('{'))
+        .map(str::to_owned)
+        .collect();
+    (output.status.code().expect("an exit code"), lines, said)
 }
 
 /// RT1 and O1.4: the reference client, with no harness and no model, binds a workspace the provider seeded, finds
 /// its memory with complete coverage and reads the seeded text under the key and revision Find returned, and exits
-/// with 0; a Find with no result exits with 1 behind the two answers, and once the daemon is stopped, its Bind is
+/// with 0; a Find with no result exits with 1 behind the two answers and one line on standard error that says
+/// so, and once the daemon is stopped, its Bind is
 /// refused `daemon_unreachable` and it exits with 1. Against scripted gateways, a refused Find and a Read that
 /// answers with no content exit with 1, and a usage error with 2. An answer that holds a refusal, gap or scope word
 /// the client does not know is one it cannot encode: it prints no line for it and says so on standard error in one
@@ -309,7 +320,7 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
         memory,
     };
     let stored = (provider.seed(&put).expect("the memory is seeded")).expect("a put stores a pair");
-    let (code, lines) = run_client(&client, &build.data_root(), workspace, "lantern stair");
+    let (code, lines, _) = run_client(&client, &build.data_root(), workspace, "lantern stair");
     assert_eq!(code, 0, "{lines:?}");
     let [bound, found, read] = lines.as_slice() else {
         panic!("three answers: {lines:?}");
@@ -328,13 +339,14 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
         serde_json::to_value(&content).unwrap(),
         "{read}"
     );
-    let (code, lines) = run_client(&client, &build.data_root(), workspace, "zulu");
+    let (code, lines, said) = run_client(&client, &build.data_root(), workspace, "zulu");
     assert_eq!(code, 1, "a Find with no result: {lines:?}");
     assert_eq!(lines.len(), 2, "{lines:?}");
     assert_eq!(lines[1]["results"], serde_json::json!([]), "{lines:?}");
+    assert_eq!(said, ["reference_client: the Find named no result"]);
     provider.stop().expect("the daemon stops");
     assert_eq!(build.state(), "stopped");
-    let (code, lines) = run_client(&client, &build.data_root(), workspace, "lantern stair");
+    let (code, lines, _) = run_client(&client, &build.data_root(), workspace, "lantern stair");
     assert_eq!(code, 1, "{lines:?}");
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert_eq!(lines[0]["refusal"], "daemon_unreachable", "{lines:?}");
