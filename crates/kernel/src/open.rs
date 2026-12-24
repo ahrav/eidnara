@@ -751,7 +751,8 @@ impl KernelStore {
         }
     }
 
-    /// Polls `candidates` from `start` until one is free or `limit` says stop,
+    /// Looks at `candidates` from `start` until one is free or `limit` says stop, and parks between two looks until
+    /// a pooled connection is handed back, for one poll at the most,
     /// so every bounded acquisition shares one poison-check order and one
     /// backoff. Answers the index of the candidate it took with its guard.
     fn acquire_within<'pool>(
@@ -761,6 +762,7 @@ impl KernelStore {
         limit: &AcquireLimit,
     ) -> Result<(usize, std::sync::MutexGuard<'pool, Connection>), KernelError> {
         loop {
+            let handed_back = crate::pooled::hand_backs();
             if self.poisoned.load(Ordering::Acquire) {
                 return Err(KernelError::InvalidRestore);
             }
@@ -781,7 +783,7 @@ impl KernelStore {
             if limit.should_stop() {
                 return Err(KernelError::Deadline);
             }
-            std::thread::sleep(WRITER_ACQUIRE_POLL);
+            crate::pooled::await_hand_back(handed_back, WRITER_ACQUIRE_POLL);
         }
     }
 

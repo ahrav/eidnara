@@ -17,7 +17,7 @@
 //! clears the slots' marks; a slot keeps the time of its last replacement.
 
 use std::cell::Cell;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
@@ -60,6 +60,43 @@ impl SlotState {
     }
 }
 
+/// How many pooled connections have been handed back in this process, under [`HAND_BACK_GATE`]; [`HANDED_BACK`] is
+/// signalled behind each. The count is the process's, not a store's: a hand-back of another store wakes a waiter,
+/// which looks at its own pool again.
+static HAND_BACK_GATE: Mutex<u64> = Mutex::new(0);
+static HANDED_BACK: Condvar = Condvar::new();
+
+/// The count of hand-backs so far, which a caller reads ahead of its look at a pool and passes to
+/// [`await_hand_back`].
+pub(crate) fn hand_backs() -> u64 {
+    *HAND_BACK_GATE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Parks the thread until a pooled connection has been handed back since the count stood at `seen`, or `bound`
+/// passes, whichever comes first. A hand-back behind the caller's reading of `seen` returns at once, so no hand-back
+/// between the caller's look at the pool and this call is slept through.
+pub(crate) fn await_hand_back(seen: u64, bound: Duration) {
+    let count = HAND_BACK_GATE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    drop(HANDED_BACK.wait_timeout_while(count, bound, |count| *count == seen));
+}
+
+/// Counts a hand-back and wakes the threads that wait for a pooled connection. A [`PooledConnection`] holds it as
+/// its last field, so it runs behind the release of the connection's lock.
+struct HandBack;
+
+impl Drop for HandBack {
+    fn drop(&mut self) {
+        *HAND_BACK_GATE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) += 1;
+        HANDED_BACK.notify_all();
+    }
+}
+
 /// A pooled connection, handed out under its slot's lock. Returned, it marks its slot where an error of the
 /// corrupt class was noted on this thread while it was out, so it is returned on the thread that took it: the marker
 /// keeps it from crossing threads whatever the lock's guard allows. Its `Debug` shows the connection alone, so the
@@ -69,6 +106,7 @@ pub(crate) struct PooledConnection<'a> {
     slot: &'a Mutex<SlotState>,
     errors_at_take: u64,
     on_its_thread: std::marker::PhantomData<*const ()>,
+    _handed_back: HandBack,
 }
 
 impl std::fmt::Debug for PooledConnection<'_> {
@@ -107,6 +145,7 @@ impl<'a> PooledConnection<'a> {
             slot,
             errors_at_take: corrupt_class_errors(),
             on_its_thread: std::marker::PhantomData,
+            _handed_back: HandBack,
         })
     }
 }
@@ -289,6 +328,43 @@ mod tests {
             let kept = slot.into_inner().unwrap().replaced_at == last;
             assert_eq!(kept, !replaced, "the time of a slot replaced {ago} ms ago");
         }
+    }
+
+    /// A wait for a hand-back ends when a pooled connection is handed back, also where the hand-back came between
+    /// the waiter's reading of the count and its wait. Both waits carry a bound of 30 s and must end inside 10 s:
+    /// a wait that sleeps its bound out, as the pool's bounded hand-outs slept each millisecond's poll, fails the
+    /// first, and a wait that parks without the count fails the second.
+    #[test]
+    fn a_wait_for_a_hand_back_ends_at_the_hand_back() {
+        use super::{PooledConnection, SlotState, await_hand_back, hand_backs};
+        use std::time::{Duration, Instant};
+        let memory = || rusqlite::Connection::open_in_memory().map_err(|_| KernelError::Io);
+        let connection = std::sync::Mutex::new(memory().unwrap());
+        let slot = std::sync::Mutex::new(SlotState::default());
+        let out = PooledConnection::hand_out(connection.lock().unwrap(), &slot, memory).unwrap();
+        let seen = hand_backs();
+        let waited = std::thread::scope(|scope| {
+            let waiter = scope.spawn(|| {
+                let began = Instant::now();
+                await_hand_back(seen, Duration::from_secs(30));
+                began.elapsed()
+            });
+            std::thread::sleep(Duration::from_millis(20));
+            drop(out);
+            waiter.join().unwrap()
+        });
+        assert!(
+            waited < Duration::from_secs(10),
+            "the wait ended after {waited:?}"
+        );
+
+        let began = Instant::now();
+        await_hand_back(seen, Duration::from_secs(30));
+        let waited = began.elapsed();
+        assert!(
+            waited < Duration::from_secs(10),
+            "the wait behind the hand-back ended after {waited:?}"
+        );
     }
 
     fn engine_error(code: std::ffi::c_int) -> rusqlite::Error {
