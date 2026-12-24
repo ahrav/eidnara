@@ -2965,6 +2965,20 @@ impl<'a> Prose<'a> {
         &self.layout().code_spans
     }
 
+    /// The text the user wrote into the message as prose, as ascending,
+    /// disjoint, non-empty byte ranges: the text outside the blocks a program
+    /// or a paste fills (`ProseLayout::filled`), on lines the parser can read.
+    /// Capture grounds a quotation on it ([`quotes_user_written_text`]), and
+    /// the history fold a lift ([`crate::chunk_text::user_text_ranges`]).
+    pub(super) fn user_prose(&self) -> impl Iterator<Item = (usize, usize)> {
+        let layout = self.layout();
+        let starts = std::iter::once(0).chain(layout.filled.iter().map(|run| run.1));
+        let ends = layout.filled.iter().map(|run| run.0).chain([usize::MAX]);
+        starts
+            .zip(ends.map(|end| end.min(layout.readable_to)))
+            .filter(|(first, last)| first < last)
+    }
+
     /// For each paragraph, whether it is written without sentence capitals
     /// ([`writes_lowercase_sentences`]). Each paragraph is scanned once for
     /// the message, however many quotations are judged against it.
@@ -3108,8 +3122,7 @@ pub(super) fn states_whole_statements(
 
 /// Whether every occurrence of `quote` in the message is text the user
 /// wrote into it as prose: the quotation holds a letter or digit, and each
-/// occurrence lies outside the blocks a program or a paste fills (the runs
-/// `ProseLayout::filled` lists), on lines the parser can read. This is the
+/// occurrence lies inside one range of [`Prose::user_prose`]. This is the
 /// grounding of a statement a statement reading judged to stand alone
 /// (`CapturedMemory::stands_alone`): what the words mean, whose they are,
 /// and whether they need more of the message is the reading's judgement,
@@ -3120,20 +3133,16 @@ pub(super) fn quotes_user_written_text(prose: &Prose<'_>, quote: &str) -> bool {
     if !trimmed.contains(char::is_alphanumeric) {
         return false;
     }
-    let layout = prose.layout();
+    let mut ranges = prose.user_prose().peekable();
     let mut found = false;
     let mut written = true;
     each_occurrence(prose.text, trimmed, |at| {
         found = true;
         let end = at + trimmed.len();
-        // The first filled range that ends after the occurrence starts is
-        // the only one that can overlap it.
-        let next = layout.filled.partition_point(|&(_, last)| last <= at);
-        written = layout
-            .filled
-            .get(next)
-            .is_none_or(|&(first, _)| end <= first)
-            && end <= layout.readable_to;
+        // Occurrences ascend, so a range that ends ahead of one holds no later one.
+        while ranges.next_if(|&(_, last)| last <= at).is_some() {}
+        let range = ranges.peek();
+        written = range.is_some_and(|&(first, last)| first <= at && end <= last);
         written
     });
     found && written
@@ -3898,7 +3907,7 @@ fn adds_plain_words(before: Option<char>, added: &str, after: Option<char>) -> b
 #[cfg(test)]
 thread_local! {
     /// How many times this thread parsed a message into paragraphs.
-    static PROSE_PARSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(super) static PROSE_PARSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// How many bytes this thread examined for a paragraph's first colon.
     static COLON_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// How many bytes this thread read beside quotation occurrences to judge
