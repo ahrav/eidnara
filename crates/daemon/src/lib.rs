@@ -6626,7 +6626,7 @@ impl HandlerCore {
         diagnostics
     }
 
-    /// Delete
+    /// Records why a pass started no firing, on the session's row. Where the pass's load found no row (a delete removed it, or the pass committed none), nothing is written.
     fn record_no_fire(
         &self,
         store: &MemoryStore,
@@ -6634,6 +6634,9 @@ impl HandlerCore {
         loaded: &memory_store::LoadedState,
         reason: &str,
     ) {
+        if loaded.row_version.is_none() {
+            return;
+        }
         let reason = history_summarizer::bounded_detail(reason);
         let stored = memory_store::redacted_prefix_within_serialized_bytes(
             &reason,
@@ -19201,7 +19204,7 @@ fn scheduler_execute_threshold(parsed: &TransformRequest, bound: &DaemonConfig) 
     )
 }
 
-/// Records a pass that reached the proactive percentage while no run could start, with `reason`; the caller writes it only while none is pending, and the next pressure-path fire moves it into its timeline entry. Returns whether it wrote. A lost CAS race drops the write, as `record_no_fire` does.
+/// Records a pass that reached the proactive percentage while no run could start, with `reason`; the caller writes it only while none is pending, and the next pressure-path fire moves it into its timeline entry. Returns whether it wrote. A lost CAS race and an absent row drop the write, as `record_no_fire` does.
 fn record_blocked_eligibility(
     store: &MemoryStore,
     parsed: &TransformRequest,
@@ -19217,6 +19220,9 @@ fn record_blocked_eligibility(
             boundary::PrepareLead::configured(),
         )
     {
+        return false;
+    }
+    if loaded.row_version.is_none() {
         return false;
     }
     let mut meta = loaded.meta.clone();
@@ -45942,32 +45948,12 @@ mod tests {
             .unwrap()
     }
 
-    /// The call of a firing that waits while `session.delete` commits.
-    enum HeldCall {
-        Connect,
-        Output,
-    }
-
-    /// Ends a firing between the commit of its session's delete and the delete's request to stop, and asserts that the deleted session holds no row. `script` sets how the held call ends. The delete takes `capture_memo` behind its commit and ahead of that request, so holding the lock keeps it in between for as long as the firing runs.
-    async fn a_firing_that_ends_inside_a_session_delete_leaves_no_row(
-        held_call: HeldCall,
-        script: impl FnOnce(&ProducerState),
-    ) {
-        let producer = Arc::new(ProducerState::default());
-        script(&producer);
-        let (blocked, reached) = match held_call {
-            HeldCall::Connect => (&producer.block_connect, &producer.connects),
-            HeldCall::Output => (&producer.block_output, &producer.await_outputs),
-        };
-        blocked.store(true, Ordering::SeqCst);
-        let (handler, store, _dir, _project) =
-            handler_with_store(Arc::clone(&producer), default_test_config());
-        let transformed = call_transform(&handler, big_messages()).await;
-        assert_eq!(transformed["history_summarizer"]["fired"], json!(true));
-        wait_for_count(reached, 1).await;
-        let starts = producer.starts.load(Ordering::SeqCst);
-        assert!(session_rows(&store).contains(&("cache_state".to_string(), 1)));
-
+    /// Starts `session.delete` of `ses` and returns it once its commit has removed the session's row, still running: it takes `capture_memo` behind that commit, ahead of its request to stop and its purge, and waits there until the returned call.
+    async fn delete_held_behind_its_commit(
+        handler: &Handler,
+        store: &MemoryStore,
+    ) -> (tokio::task::JoinHandle<PreparedOutcome>, impl FnOnce()) {
+        assert!(session_rows(store).contains(&("cache_state".to_string(), 1)));
         let release = hold(&handler.capture_memo);
         let core = Arc::clone(&handler.core);
         let delete = tokio::spawn(async move {
@@ -45985,6 +45971,35 @@ mod tests {
             );
             tokio::time::sleep(TEST_WAIT_POLL).await;
         }
+        (delete, release)
+    }
+
+    /// The call of a firing that waits while `session.delete` commits.
+    enum HeldCall {
+        Connect,
+        Output,
+    }
+
+    /// Ends a firing between the commit of its session's delete and the delete's request to stop, and asserts that the deleted session holds no row. `script` sets how the held call ends.
+    async fn a_firing_that_ends_inside_a_session_delete_leaves_no_row(
+        held_call: HeldCall,
+        script: impl FnOnce(&ProducerState),
+    ) {
+        let producer = Arc::new(ProducerState::default());
+        script(&producer);
+        let (blocked, reached) = match held_call {
+            HeldCall::Connect => (&producer.block_connect, &producer.connects),
+            HeldCall::Output => (&producer.block_output, &producer.await_outputs),
+        };
+        blocked.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let transformed = call_transform(&handler, big_messages()).await;
+        assert_eq!(transformed["history_summarizer"]["fired"], json!(true));
+        wait_for_count(reached, 1).await;
+        let starts = producer.starts.load(Ordering::SeqCst);
+
+        let (delete, release) = delete_held_behind_its_commit(&handler, &store).await;
 
         blocked.store(false, Ordering::SeqCst);
         producer.notify.notify_waiters();
@@ -46071,6 +46086,85 @@ mod tests {
             );
         })
         .await;
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_wrapup_that_ends_inside_a_session_delete_writes_no_row_back() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
+        cache_wrapup_messages(&handler, wrapup_messages(5, 80));
+        let (delete, release) = delete_held_behind_its_commit(&handler, &store).await;
+        let response = tool_body(
+            handler
+                .dispatch_value(
+                    test_route(7),
+                    json!({
+                        "method": "session.wrapup",
+                        "session_id": "ses",
+                        "command_id": "inside-the-delete"
+                    }),
+                )
+                .await,
+        );
+        assert!(
+            !delete.is_finished(),
+            "the wrapup must have ended inside the delete"
+        );
+        release();
+        let deleted = tool_body(delete.await.unwrap());
+        assert_eq!(deleted["ok"], json!(true), "{deleted}");
+        assert_eq!(session_rows(&store), [], "{response}");
+        assert_eq!(response["reason"], json!("snapshot_stale"), "{response}");
+    }
+
+    /// Commits a delete of `ses` between the next pass's own commit and its summarizer preparation.
+    fn delete_ahead_of_the_preparation(
+        handler: &Handler,
+        store: &Arc<MemoryStore>,
+        project: PathBuf,
+    ) {
+        let store = Arc::clone(store);
+        *handler.between_transform_and_prepare.lock().unwrap() = Some(Box::new(move || {
+            assert!(session_rows(&store).contains(&("cache_state".to_string(), 1)));
+            store
+                .delete_session("ses", project.to_str().unwrap())
+                .unwrap();
+            assert_eq!(session_rows(&store), []);
+        }));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_that_records_no_firing_behind_a_session_delete_writes_no_row_back() {
+        let mut config = default_test_config();
+        config.model_chain.clear();
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), config);
+        delete_ahead_of_the_preparation(&handler, &store, project);
+        let response = call_transform(&handler, big_messages()).await;
+        assert_eq!(
+            response["history_summarizer"]["no_fire"],
+            json!("no_models")
+        );
+        assert_eq!(session_rows(&store), []);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_that_records_its_eligibility_behind_a_session_delete_writes_no_row_back() {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_output.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let first = call_transform(&handler, big_messages()).await;
+        assert_eq!(first["history_summarizer"]["fired"], json!(true));
+        wait_for_count(&producer.await_outputs, 1).await;
+        // 63% is the proactive percentage, from which a busy pass records its eligibility.
+        call_transform_with_usage(&handler, big_messages(), 126_000, 200_000).await;
+        let recorded = store.load("ses").unwrap().meta.history_summarizer;
+        assert!(recorded.pending_eligibility.is_some());
+        delete_ahead_of_the_preparation(&handler, &store, project);
+        let eligible = call_transform_with_usage(&handler, big_messages(), 126_000, 200_000).await;
+        assert_eq!(eligible["history_summarizer"]["no_fire"], json!("busy"));
+        assert_eq!(session_rows(&store), []);
     }
 
     #[tokio::test(flavor = "current_thread")]
