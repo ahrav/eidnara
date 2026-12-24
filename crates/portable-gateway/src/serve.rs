@@ -1233,10 +1233,11 @@ mod tests {
     }
 
     /// A line over 64 KiB is not read a second time for its member: a value out of its range names the member as on a
-    /// short line; a missing, a repeated or a wrongly typed member and a list past its bound name none, and an integer
-    /// past 32 bits and an operation whose value is no object are of another type. Whether a line of another outer form
-    /// is JSON is still read to its end, as the two lines that differ in their last byte alone show. The bound itself
-    /// is held by the line of 65,536 bytes and the one a byte longer.
+    /// short line, and so it does in a request written as a list of its values, where a short line reads
+    /// `no_operation`; a missing, a repeated or a wrongly typed member and a list past its bound name none, and an
+    /// integer past 32 bits, an operation whose value is no object and a bare operation word are of another type.
+    /// Whether a line of another outer form is JSON is still read to its end, as the two lines that differ in their
+    /// last byte alone show. The bound itself is held by the line of 65,536 bytes and the one a byte longer.
     #[test]
     fn the_log_names_the_fault_of_a_line_too_long_to_be_read_twice() {
         let long = "x".repeat(70_000);
@@ -1266,6 +1267,9 @@ mod tests {
             (padded("n10", r#""sources":["memory"],"limit":5,"deadline_ms":500,"candidates":[["memory","k",1,[]]]"#), Some("n10"), "wrong_type", None),
             (format!(r#"{{"find":"{long}"}}"#), None, "wrong_type", None),
             (format!(r#"{{"read":["r","h","memory","k",4,500]}}{}"#, " ".repeat(70_000)), None, "wrong_type", None),
+            // The same list with an empty key: the range is weighed ahead of the form.
+            (format!(r#"{{"read":["r","h","memory","",4,500]}}{}"#, " ".repeat(70_000)), None, "out_of_range", Some("key")),
+            (format!(r#""bind"{}"#, " ".repeat(70_000)), None, "wrong_type", None),
             (format!(r#"{{"write":{{"request_id":"n11","query":"{long}"}}}}"#), Some("n11"), "no_operation", None),
             (format!(r#"["{long}"]"#), None, "no_operation", None),
             (format!(r#"["{long}"}}"#), None, "not_json", None),

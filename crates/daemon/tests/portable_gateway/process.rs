@@ -900,6 +900,43 @@ fn a_bind_refused_for_another_reason_logs_no_cause_of_an_earlier_one() {
     assert_eq!(causes, [Some(json!("discovery_failed")), None], "{log}");
 }
 
+/// Two Binds of one gateway that find no daemon for two reasons each log their own: the first under an empty data
+/// root, where no publication stands, and the second, sent behind the first one's answer, beside a runtime directory
+/// made meanwhile with a mode that discovery refuses. A gateway that kept the cause of its first failed open for
+/// every later `daemon_unreachable` names `discovery_failed` twice.
+#[test]
+fn two_binds_of_one_gateway_that_find_no_daemon_each_log_their_own_cause() {
+    let root = private_dir();
+    let mut gateway = Process::start(root.path(), &[]);
+    let unreachable = |id: &str| json!({"request_id": id, "refusal": "daemon_unreachable"});
+    assert_eq!(
+        gateway.exchange(&bind("b-1", "ws-alone")),
+        unreachable("b-1")
+    );
+    // Each mode is set behind the creation, so the caller's umask decides neither.
+    let managed = root.path().join("eidnara");
+    for (directory, mode) in [(&managed, 0o700), (&managed.join("run"), 0o755)] {
+        std::fs::create_dir(directory).expect("a directory");
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(mode);
+        std::fs::set_permissions(directory, mode).expect("its mode");
+    }
+    assert_eq!(
+        gateway.exchange(&bind("b-2", "ws-alone")),
+        unreachable("b-2")
+    );
+    let (status, left, log) = gateway.finish();
+    assert_eq!((status, left.len()), (0, 0), "{log}");
+    let causes: Vec<[Value; 2]> = answered(&log)
+        .iter()
+        .map(|note| [note["request_id"].clone(), note["cause"].clone()])
+        .collect();
+    let own = [
+        [json!("b-1"), json!("discovery_failed")],
+        [json!("b-2"), json!("discovery_insecure")],
+    ];
+    assert_eq!(causes, own, "{log}");
+}
+
 /// I3: no word a caller sent but a request id reaches the log or an answer with the cause of a refusal. Eighteen
 /// refused lines hold one marked word in every other place a caller writes: a value, a member no table lists, the
 /// operation's name, a candidate, a line that is not UTF-8 and one too long to be read twice. The Bind behind them

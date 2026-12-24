@@ -1128,7 +1128,7 @@ fn every_member_of_the_request_types_can_be_named() {
 /// again. The test bounds no other line. For a syntax error the fault reads the line once more and holds a byte for
 /// each list or object open around its place, which for a line of opened lists alone is more than its refusal costs.
 #[test]
-fn a_fault_allocates_no_more_than_the_refusal_of_its_line() {
+fn the_fault_of_a_line_whose_error_quotes_a_value_allocates_no_more_than_its_refusal() {
     let quoted = "\u{7f}".repeat(1 << 20);
     let line = find_with(&format!("\"{quoted}\""), "500", "q");
     let (refusal, answer) = allocated(|| decode_request(line.as_bytes()));
