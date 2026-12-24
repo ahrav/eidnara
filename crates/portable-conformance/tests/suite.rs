@@ -2215,6 +2215,24 @@ fn a_prefix_may_vouch_for_its_cut_where_its_longer_find_reports_the_scan_bound()
         matches!(&result, CaseResult::Fail { step: Some(6), reason } if reason.contains("and the reports of")),
         "{result:?}"
     );
+    // The same cut at `stale`: a fourth memory, a copy of `memory` behind and a retirement of the oldest. A run or a
+    // loader that takes a vouched cut at `current` alone fails the first or refuses the second.
+    let stale = |prefix: &str| {
+        let partial = report(r#""partial", "gap": "scan_bound""#, "stale");
+        let steps = format!(
+            r#"{}, {BIND}, {{"store": {{"behind": {{"source": "memory"}}}}}}, {{"retire": {{"memory": "m1"}}}}"#,
+            put_as("m4", "q")
+        );
+        case_of(&format!(r#""count": 2, "sources": {partial}"#), prefix)
+            .replace(BIND, &steps)
+            .replace(
+                r#""scan_bound": 2"#,
+                r#""scan_bound": 2, "capability": {"source": "memory", "operation": "find"}"#,
+            )
+    };
+    assert_eq!(alone(&mut vouching(), &stale("")), CaseResult::Pass);
+    let complete = format!(r#", "sources": {}"#, report(r#""complete""#, "stale"));
+    assert_eq!(alone(&mut vouching(), &stale(&complete)), CaseResult::Pass);
 }
 
 #[test]
@@ -2475,6 +2493,19 @@ fn a_result_of_memory_at_a_revision_its_memory_never_held_or_held_past_a_bound_f
     assert!(
         matches!(&result, CaseResult::Fail { step: Some(5), reason } if reason.contains("no longer holds")),
         "{result:?}"
+    );
+    // The bound of the returned revision is a rule of `memory` alone: another source numbers its records itself, so the
+    // number of `memory`'s put past a summary's bound says nothing of its record once a correction is within the bound.
+    // A run that reads the returned revision's bound on every source fails the stub.
+    let steps = format!(
+        r#", {}, {}, {{"correct": {{"memory": "big", "summary": "q", "rationale": "r"}}}}{}"#,
+        put_as("big", &big),
+        bind_of("g", r#"["memory", "derived"]"#, r#"["find", "read"]"#),
+        find_of("g", r#"["derived"]"#, 5, r#""expect": {"count": 2}"#)
+    );
+    assert_eq!(
+        alone(&mut elsewhere, &with_memory(&steps)),
+        CaseResult::Pass
     );
     // A put past a summary's bound that a correction brings within it, behind a copy of `memory` taken at the put: the
     // stub that returns the put's revision, which the copy holds, serves the record past its bound; a run that reads
