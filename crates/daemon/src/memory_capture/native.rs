@@ -147,9 +147,13 @@ struct LeaseGuard {
 }
 
 impl Drop for LeaseGuard {
+    /// Runs also while a holder that met the poisoned leases unwinds, where a second panic would end the process.
     fn drop(&mut self) {
         if !self.retained {
-            let mut state = self.state.lock().expect("native capture leases mutex");
+            let mut state = self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             if state
                 .leases
                 .get(&self.key)
