@@ -1535,10 +1535,12 @@ pub(super) fn reap_orphan_restore_recovery(
         }
         // `open_secure_directory` compares the access bits alone, and ahead of the lock.
         let mode = candidate.metadata().map(|held| held.mode() & 0o7777);
-        if !matches!(mode, Ok(0o700)) || !holds_only(&candidate, &members) {
+        // Only what this read finds is removed, so an entry added since keeps the
+        // directory. A file that has taken the place of one it found is removed.
+        let (Ok(0o700), Some(found)) = (mode, family_alone(&candidate, &members)) else {
             continue;
-        }
-        for member in &members {
+        };
+        for member in &found {
             match rfs::unlinkat(&candidate, member.as_os_str(), AtFlags::empty()) {
                 Ok(()) | Err(rustix::io::Errno::NOENT) => {}
                 Err(_) => return Err(KernelError::Inconclusive),
@@ -1556,19 +1558,19 @@ pub(super) fn reap_orphan_restore_recovery(
     remove_restore_scratch(path, parent_dir)
 }
 
-/// Whether every entry of `directory` is a regular file named in `names`. A
-/// directory that cannot be read does not pass.
-fn holds_only(directory: &File, names: &[std::ffi::OsString]) -> bool {
-    rfs::Dir::read_from(directory).is_ok_and(|mut entries| {
-        entries.all(|entry| {
-            entry.is_ok_and(|entry| {
-                let name = std::ffi::OsStr::from_bytes(entry.file_name().to_bytes());
-                matches!(name.as_bytes(), b"." | b"..")
-                    || (names.iter().any(|known| known == name)
-                        && regular_file_present(directory, name))
-            })
-        })
-    })
+/// The entries of `directory`, where each is a regular file named in `names`.
+/// `None` where any other stands or the directory cannot be read.
+fn family_alone(directory: &File, names: &[std::ffi::OsString]) -> Option<Vec<std::ffi::OsString>> {
+    let mut found = Vec::new();
+    for entry in rfs::Dir::read_from(directory).ok()? {
+        let name = std::ffi::OsString::from_vec(entry.ok()?.file_name().to_bytes().to_vec());
+        if names.contains(&name) && regular_file_present(directory, &name) {
+            found.push(name);
+        } else if name != "." && name != ".." {
+            return None;
+        }
+    }
+    Some(found)
 }
 
 // Enumeration, the type check, and the unlink all run relative to the held root

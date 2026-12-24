@@ -375,6 +375,29 @@ fn open_stopped_behind(directory: &Path, call: &str, nth: usize, act: impl FnOnc
     assert!(opener.wait().unwrap().success());
 }
 
+/// The sweep stands behind the listing that ends its read of the directory, ahead of its first removal.
+#[cfg(target_os = "linux")]
+#[test]
+fn entries_added_behind_the_sweeps_read_are_kept() {
+    let root = closed_store();
+    let directory = plant_directory(root.path(), "312058032653179290", &[COPY]);
+
+    open_stopped_behind(&directory, "getdents64", 2, || {
+        for (name, bytes) in [LOG, NOTE] {
+            fs::write(directory.join(name), bytes).unwrap();
+        }
+    });
+
+    for _ in 0..2 {
+        assert_eq!(
+            contents(&directory),
+            Some(planted(&[LOG, NOTE])),
+            "the sweep removed an entry that it had not read"
+        );
+        open_again(root.path());
+    }
+}
+
 /// The sweep has opened the directory and stands behind its lock.
 #[cfg(target_os = "linux")]
 #[test]
