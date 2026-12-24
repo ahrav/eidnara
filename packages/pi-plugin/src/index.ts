@@ -943,9 +943,21 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     })),
             });
             const outcome = result.outcome;
-            if (outcome?.kind === "declined" && outcome.overLimit && ctx.hasUI) {
-                if (!overLimitNoticed.has(sessionId)) ctx.ui.notify(OVER_LIMIT_NOTICE, "warning");
-                overLimitNoticed.add(sessionId);
+            if (
+                outcome?.kind === "declined" &&
+                outcome.overLimit &&
+                !overLimitNoticed.has(sessionId)
+            ) {
+                // Pi throws on a context it has replaced. The notice waits for the next pass that
+                // is over the limit, and this one goes on.
+                try {
+                    if (ctx.hasUI) {
+                        ctx.ui.notify(OVER_LIMIT_NOTICE, "warning");
+                        overLimitNoticed.add(sessionId);
+                    }
+                } catch (error) {
+                    warn("notice not shown:", error);
+                }
             }
             if (!result.messages) return undefined;
             // These messages have no project memory; the notice shows at the turn's end.

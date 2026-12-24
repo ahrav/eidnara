@@ -250,12 +250,13 @@ interface Acknowledged {
  * own model when it compacts by itself; the block holds what the user said in other sessions. Where
  * the latest compaction is one that this wrote, a declined pass therefore sends no project memory.
  * The wire document gives the block its place: it ends the text. The daemon escapes its rows, so the
- * last opening tag is the block's own.
+ * last opening tag is the block's own. A text that is the block alone leaves nothing to write.
  */
 function withoutMemoryBlock(m0: string): string {
     if (!m0.endsWith("\n</project-memory>")) return m0;
     const opening = m0.lastIndexOf("\n\n<project-memory>\n");
-    return opening >= 0 ? m0.slice(0, opening) : m0;
+    if (opening >= 0) return m0.slice(0, opening);
+    return m0.startsWith("<project-memory>\n") ? "" : m0;
 }
 
 function sha256Hex(text: string): string {
@@ -361,6 +362,8 @@ export function createPiTransform(options: PiTransformOptions) {
             return window.reverse();
         };
         let replacement: Json[] | undefined;
+        // What an eviction would write of the first message.
+        let summary = "";
         const outcome = await client.run(inputs.sessionId, admitted.lease, {
             serializerProfile: "pi",
             invocationProfile: "pi-heuristic",
@@ -420,22 +423,23 @@ export function createPiTransform(options: PiTransformOptions) {
             publicationRejection: () => null,
             failOpen: false,
             publish(values) {
-                replacement = values.map((value) => (value as PiRow).message);
+                const messages = values.map((value) => (value as PiRow).message);
+                // Read here and not behind the publication: a first message that does not read
+                // fails the pass before anything of it is promoted, and Pi keeps its own array.
+                summary = withoutMemoryBlock(textOf(messages[0]) ?? "");
+                replacement = messages;
                 return undefined;
             },
+            applied({ boundary, grew }) {
+                // An applied pass at a rendered boundary leads with m0, which an eviction writes;
+                // one with no boundary, as after a store reset, leaves nothing to evict.
+                if (boundary && summary) acknowledged.set(inputs.sessionId, { boundary, summary });
+                else acknowledged.delete(inputs.sessionId);
+                // A declined pass returns nothing, so Pi keeps its own array. A pass let grow past
+                // the limit came with no fold either, so Pi's compaction stays the recovery too.
+                if (!grew) declined.delete(inputs.sessionId);
+            },
         });
-        // An applied pass at a rendered boundary leads with m0, which an eviction writes; an
-        // applied pass with no boundary, as after a store reset, leaves nothing to evict.
-        if (replacement && outcome.kind === "applied") {
-            const summary = withoutMemoryBlock(textOf(replacement[0]) ?? "");
-            if (outcome.boundary && summary)
-                acknowledged.set(inputs.sessionId, { boundary: outcome.boundary, summary });
-            else acknowledged.delete(inputs.sessionId);
-        }
-        // A declined pass returns nothing, so Pi keeps its own array. A pass let grow past the
-        // limit came with no fold either, so Pi's compaction stays that session's recovery too.
-        const grew = outcome.kind === "applied" && outcome.grew === true;
-        if (replacement && !grew) declined.delete(inputs.sessionId);
         return {
             ...(replacement ? { messages: replacement } : {}),
             outcome,
