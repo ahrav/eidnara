@@ -549,7 +549,9 @@ impl NamedFileRecord {
         let owner = NamedFiles::owner(&self.project, &self.session);
         let (mut written, mut failed) = (0, 0);
         {
-            let _gate = gate.lock().expect("capture publication mutex");
+            let _gate = gate
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             if files.memo().deletes != self.deletes {
                 return 0;
             }

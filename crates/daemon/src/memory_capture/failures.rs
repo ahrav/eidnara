@@ -1836,9 +1836,7 @@ impl FailureCheckpoint {
                 match commit_gate.try_lock() {
                     Ok(gate) => break gate,
                     Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(GATE_POLL),
-                    Err(std::sync::TryLockError::Poisoned(_)) => {
-                        panic!("capture publication mutex")
-                    }
+                    Err(std::sync::TryLockError::Poisoned(held)) => break held.into_inner(),
                 }
             };
             let judged = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

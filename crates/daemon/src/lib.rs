@@ -7319,7 +7319,7 @@ impl HandlerCore {
                 let capture_gate = core
                     .capture_commit_gate
                     .lock()
-                    .expect("capture publication mutex");
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
                 // A failure recorder task reads its memo entry under the same gate. The fence holds the gate, retires the session's entry before the delete changes either store, and on every way out of this block retires it again and then releases the gate, so a task handed off before the delete or while it holds the gate has nothing to write, also when the delete ends partway.
                 let mut fence = memory_capture::DeleteFence::raise(
                     capture_gate,
@@ -27302,6 +27302,101 @@ mod tests {
         }
         assert_eq!(jobs(&capture(8, "another", "staging").await), Some(1));
         assert_eq!(pending(), 1);
+    }
+
+    /// Leaves the capture commit gate as a holder that panics under it leaves it.
+    fn poison_capture_gate(handler: &Handler) {
+        let gate = Arc::clone(&handler.capture_commit_gate);
+        let holder = std::thread::spawn(move || {
+            let _held = gate.lock();
+            panic!("a holder of the gate panics in this test");
+        });
+        assert!(holder.join().is_err());
+        assert!(handler.capture_commit_gate.is_poisoned());
+    }
+
+    /// Behind a holder's panic a capture, a frozen plan's publication, a checkpoint and a deletion
+    /// do their work, each once, and the gate still knows the session deleted ahead of the panic.
+    /// Where one of them panics at the gate instead, its answer or the queue's count differs.
+    #[tokio::test]
+    async fn a_panic_under_the_capture_commit_gate_ends_no_later_holder() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        let pi = |session: &str| SessionBinding {
+            session: session.to_owned(),
+            ..capture_binding(&project, "pi")
+        };
+        handler.bind_route(test_route(7), pi("ses"));
+        handler.bind_route(test_route(8), pi("another"));
+        let capture = |route: u16, session: &str| {
+            let request = json!({"method":"memory.capture","session_id":session,"messages":[
+                {"id":"u1","role":"user","text":"Use port 4321 for staging."}]});
+            let handler = &handler;
+            async move {
+                tool_body(
+                    handler
+                        .handle_memory_capture(test_route(route), &request)
+                        .await,
+                )
+            }
+        };
+        let delete = |route: u16, session: &str| {
+            let request = json!({"method":"session.delete","session_id":session});
+            let core = Arc::clone(&handler.core);
+            async move {
+                tool_body(
+                    core.handle_session_delete_value(test_route(route), &request)
+                        .await,
+                )
+            }
+        };
+        let key = capture_key(&project);
+        let pending = || store.memory_capture_status(&key).unwrap().pending;
+
+        assert_eq!(delete(7, "ses").await["ok"], json!(true));
+        poison_capture_gate(&handler);
+
+        assert_eq!(
+            capture(7, "ses").await,
+            json!({"state":"accepted","jobs":[]})
+        );
+        assert_eq!(pending(), 0);
+        let taken = capture(8, "another").await;
+        assert_eq!(taken["state"], "accepted", "{taken}");
+        assert_eq!(pending(), 1);
+
+        let jobs = store.pending_memory_captures(&key, "pi", now_ms()).unwrap();
+        let plan = json!({"version":3,"model":"custom-native/model","existing":[],"memories":[]});
+        store
+            .prepare_memory_capture(jobs[0].row(), &plan.to_string())
+            .unwrap();
+        let next = json!({"method":"memory.capture.next","session_id":"another","model":"custom-native/model"});
+        let drained = handler
+            .handle_native_capture_next(test_route(8), &next)
+            .await;
+        assert_eq!(pending(), 0, "{drained:?}");
+
+        let messages = [capture_ingress(
+            "m1",
+            "assistant",
+            "Production listens on 8080.",
+            1,
+        )];
+        let checkpoint = handler
+            .capture_checkpoint(
+                Arc::clone(&store),
+                &pi("another"),
+                &capture_transform_request(&messages),
+                1,
+                &metered_decode::unbounded_reserve(),
+            )
+            .expect("an unseen fragment needs the store");
+        assert_eq!(checkpoint.run().await, 1);
+        assert_eq!(pending(), 1);
+
+        assert_eq!(delete(8, "another").await["ok"], json!(true));
+        assert_eq!(pending(), 0);
     }
 
     #[tokio::test]

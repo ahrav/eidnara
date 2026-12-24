@@ -1093,6 +1093,23 @@ async fn a_delete_after_the_handoff_publishes_nothing_for_the_queued_window() {
     assert_eq!(live(&store, OccurrenceClass::Messages).len(), 1);
 }
 
+/// The publication takes a gate that an earlier holder's panic poisoned, and the window's one source is live.
+/// Where it panics at that gate nothing is published.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_window_is_published_behind_a_panic_under_the_capture_commit_gate() {
+    let (handler, _dir, _) = capture_handler(capture_config(true), true).await;
+    poison_capture_gate(&handler);
+    let window = [opencode_user(
+        "msg_u1",
+        1_700_000_000_000,
+        "said behind the panic",
+    )];
+    pass(&handler, transform_with(&window, "base-1")).await;
+    settle(&handler).await;
+    let store = kernel_store(&handler);
+    assert_eq!(live(&store, OccurrenceClass::Messages).len(), 1);
+}
+
 /// C3: a budget spent before the kernel writer is acquired commits nothing; the response was already returned, and the slot and charges are released.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_spent_budget_before_the_writer_commits_nothing() {

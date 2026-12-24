@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use host_runtime::wire::{ByteBudget, ByteCharge};
@@ -998,7 +998,10 @@ impl CaptureJob {
             documents.identity = Some(self.repository_identity());
         }
         // A panic while the shared gate is held would poison it for session deletion; it is caught here and resumed once the guard is released.
-        let gate = self.commit_gate.lock().expect("capture publication mutex");
+        let gate = self
+            .commit_gate
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let published = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.publish_locked(
                 &store,

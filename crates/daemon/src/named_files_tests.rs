@@ -812,6 +812,20 @@ async fn a_pass_observed_before_a_deletion_writes_no_record() {
     assert_eq!(write(&handler, record), 1);
 }
 
+/// The record's write takes a gate that an earlier holder's panic poisoned, and is kept. Where it panics at
+/// that gate the turn records nothing.
+#[tokio::test]
+async fn a_file_is_recorded_behind_a_panic_under_the_capture_commit_gate() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    poison_capture_gate(&handler);
+    let said = format!("Read {NOTES} first.");
+    assert_eq!(
+        turn(&handler, &project, "s1", &said, read("a1", 2, NOTES)),
+        1
+    );
+    assert_eq!(stored_records(&handler, &project).len(), 1);
+}
+
 /// A `session.delete` that ends between its Kernel step and its memory-store step fences
 /// the record of a pass observed before it: the record's write stores nothing. A pass
 /// observed after that delete records.

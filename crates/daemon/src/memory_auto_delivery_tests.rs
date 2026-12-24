@@ -9092,6 +9092,16 @@ async fn a_panic_under_the_gate_leaves_the_gate_usable_and_the_call_unjudged() {
     );
 }
 
+/// The recorder takes a gate that an earlier holder's panic poisoned, and writes its row. Where it
+/// panics at that gate no row is written.
+#[tokio::test]
+async fn a_failure_is_recorded_behind_a_panic_under_the_capture_commit_gate() {
+    let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+    poison_capture_gate(&handler);
+    let runs = [failed_run("call-1", "cargo test -p api", 1_000)];
+    assert_eq!(record_failures(&handler, &project, "s1", &runs).await, 1);
+}
+
 /// A daemon that shuts down ends a recorder task that waits for the capture
 /// publication gate while another holder still has it, and a task first
 /// polled after the shutdown starts no work. Each leaves its call unjudged
