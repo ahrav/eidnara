@@ -122,7 +122,7 @@ startRefusals.listen((notice) => {
 const managedDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/pi",
-    onRefusal: (reason, remediation) => startRefusals.refused(reason, remediation),
+    onRefusal: startRefusals.refused,
     onStorageUnavailable: () => startRefusals.storageUnavailable(),
 });
 

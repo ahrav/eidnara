@@ -55,6 +55,7 @@ import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-st
 import { closeProcessHostClients } from "./shared/host-client/owner";
 import {
     createStartRefusalAnnouncer,
+    OTHER_INSTALL_REMEDY,
     START_NOTICE_REMEDY,
 } from "./shared/host-lifecycle/start-notice";
 import { setKeepSubagents } from "./shared/keep-subagents";
@@ -70,7 +71,7 @@ let managedStartsOk = 0;
 const lazyDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/opencode",
-    onRefusal: (reason, remediation) => startRefusals.refused(reason, remediation),
+    onRefusal: startRefusals.refused,
     onStorageUnavailable: () => startRefusals.storageUnavailable(),
 });
 const managedDemandStart: ManagedDemandStart = async (request) => {
@@ -91,12 +92,13 @@ const MAX_SHOWN_START_NOTICE_CHARS = 512;
 
 /** The remedy leads the message, so a clipped notice still shows it. */
 function startRefusalToast(notice: string): TuiToast {
-    const detail = notice.endsWith(START_NOTICE_REMEDY)
-        ? notice.slice(0, -START_NOTICE_REMEDY.length).trimEnd()
-        : notice;
+    const remedy = notice.includes(OTHER_INSTALL_REMEDY)
+        ? OTHER_INSTALL_REMEDY
+        : START_NOTICE_REMEDY;
+    const detail = notice.replace(` ${remedy}`, "");
     return {
         title: "⚠️ Eidnara is off",
-        message: `${START_NOTICE_REMEDY}\n${shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS)}`,
+        message: `${remedy}\n${shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS)}`,
         variant: "warning",
     };
 }

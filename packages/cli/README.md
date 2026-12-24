@@ -120,6 +120,10 @@ the daemon. `restart` is one serialized lifecycle transaction, not separate
 CLI stop and start calls. `stop` uses authenticated lifecycle control and does
 not signal a publication PID.
 
+A `start` that meets a daemon which is not confirmed as this install's, as
+behind an upgrade, names `eidnara daemon stop` in its text output. Run it with
+the `HOME` and `XDG_DATA_HOME` that the harness has.
+
 The gateway of the [portable contract](../../docs/portable-contract.md),
 `eidnara-host gateway`, connects to a daemon that runs and never starts one. On
 a machine where a harness runs the product, let the harness make the first
