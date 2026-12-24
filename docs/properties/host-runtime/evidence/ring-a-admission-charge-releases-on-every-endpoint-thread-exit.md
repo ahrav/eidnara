@@ -7,7 +7,7 @@ which the refactor deleted with no successor file. The lens task asks what now
 owns charge release and recovery, or whether nothing does. Reading
 `RingTransport::prepare_held` answers it: charge release moved onto the endpoint
 OS thread and the last lease, and the one recovery is the return of a quarantined
-charge when the backing registry is next read.
+charge by the backing registry.
 
 The evidence below was re-resolved for #1573. The first version of this file
 walked an endpoint that called `Admission::release` at one place; that call is
@@ -18,67 +18,68 @@ record that links here still describes the first version.
 
 **Who charges.** `RingTransport::prepare_held` calls
 `self.admission.admit(&self.profile, None)` at
-`crates/host-runtime/src/ring_transport.rs:529`. On failure it increments
+`crates/host-runtime/src/ring_transport.rs:533`. On failure it increments
 `exhaustions`, records the refused resource, and returns `RingUnavailable`. On
-success it splits the `Admission` at `ring_transport.rs:536` into a
+success it splits the `Admission` at `ring_transport.rs:540` into a
 `WorkerAdmission` and a `BackingAdmission`, and shares the second by `Arc`.
 
 **Who owns them.** Both move into the thread closure spawned at
-`ring_transport.rs:579`. `RingTransport` has no field for either. Once the
-rings exist, `rings.retain_charge` (`ring_transport.rs:599`) gives
+`ring_transport.rs:583`. `RingTransport` has no field for either. Once the
+rings exist, `rings.retain_charge` (`ring_transport.rs:603`) gives
 each direction's `Retained` a clone of the backing portion, so a lease that
-outlives the thread keeps it.
+outlives the thread keeps it. The registry's record of a quarantined connection
+is a third holder, from the quarantine until the charge returns, and without a
+lease of the host's its drop is the refund.
 
 **Who releases.** Two destructors. `WorkerAdmission`'s `Drop`
 (`crates/shm-transport/src/profile.rs:597`) refunds the worker charge when the
-thread ends. `BackingAdmission`'s `Drop` (`profile.rs:681`) refunds the
-rest when the last clone drops, if its state is still `Active`. Both call
-`AdmissionController::release` (`profile.rs:477`), which takes the
+thread ends. `BackingAdmission`'s `Drop` (`crates/shm-transport/src/profile.rs:685`) refunds the
+rest when the last clone drops, if its state is `Active` or `Returned`. Both call
+`AdmissionController::release` (`crates/shm-transport/src/profile.rs:477`), which takes the
 accounting lock and does a `checked_sub`. On lock poison it returns silently; on
 underflow it changes nothing.
 
 **The three exits before `run_endpoint`.** All rely on those destructors:
 
-1. `ring_transport.rs:593` - runtime build or `DuplexRing::create`
+1. `ring_transport.rs:597` - runtime build or `DuplexRing::create`
    failure. Sends `Err(RingUnavailable)` on the init channel and returns from
    the closure.
-2. `ring_transport.rs:616` - failure to duplicate the descriptors for the peer or
-   the host's ends of the data doorbells. Same shape; the rings drop with their
+2. `ring_transport.rs:618` - failure to duplicate the descriptors for the peer or
+   the host's ends of the data doorbells, and at the statement behind it failure
+   to register what the endpoint parks on. Same shape; the rings drop with their
    clones.
-3. `ring_transport.rs:620` - `prepare_held` already gave up on
+3. `ring_transport.rs:627` - `prepare_held` already gave up on
    the receive. Same shape.
 
-**A fourth exit outside the closure.** `ring_transport.rs:670`: if
+**A fourth exit outside the closure.** `ring_transport.rs:679`: if
 `std::thread::Builder::spawn` fails, the closure is dropped unrun with both
 portions inside it.
 
 **The panic path.** A panic inside `run_endpoint` unwinds into the
-`catch_unwind` at `ring_transport.rs:623`. The rings are borrowed
+`catch_unwind` at `ring_transport.rs:630`. The rings are borrowed
 there, not moved, so execution goes on to the same settlement as an orderly end.
 
-**The settlement.** `await_peer_release` (`ring_transport.rs:652`) waits
+**The settlement.** `await_peer_release` (`ring_transport.rs:660`) waits
 up to two seconds for end-of-file on both data doorbells. If it reads it, the
 drops above refund. If it does not, `BackingRegistry::quarantine`
-(`ring_transport.rs:287`) keeps the host's ends of the two doorbells beside
-the charge until it returns, and `BackingAdmission::quarantine` (`profile.rs:629`) moves
+(`ring_transport.rs:288`) keeps the host's ends of the two doorbells beside
+the charge until it returns, and `BackingAdmission::quarantine` (`crates/shm-transport/src/profile.rs:632`) moves
 the charge to the quarantined total. If that accounting fails, the charge stays
-active for the process lifetime (`ring_transport.rs:663`).
+active for the process lifetime (`ring_transport.rs:668`).
 
-**What owns recovery: the registry's next read.** `provider_recovery.rs` is
+**What owns recovery: the backing registry.** `provider_recovery.rs` is
 gone, and `AdmissionController` has no sweeper and no timer: its only mutators
 are `admit`, `release`, `quarantine`, and `return_quarantined` (`profile.rs`).
-The last has one caller. `BackingRegistry::prune` (`ring_transport.rs:255`)
+The last has one caller. `BackingRegistry::prune` (`ring_transport.rs:256`)
 reads each kept pair of doorbells, and where both read end-of-file it moves the
-charge back to the active total, where it refunds with the host's last lease. It
-runs ahead of admission at each connect and at each `host.status` read, among
-others.
+charge back to the active total, where it refunds with the host's last lease.
 
 ## Failure scenario
 
 A charge stranded on any path is permanent for the host incarnation. Because
 `process_limits(connections)` multiplies the per-connection charge by the
 connection count and refuses more than `MAX_RING_RESIDENT_BYTES` affords
-(`ring_transport.rs:135`), one stranded connection's worth of pool bytes
+(`ring_transport.rs:136`), one stranded connection's worth of pool bytes
 removes one of five connection slots. The failure surfaces later, on an
 unrelated connect, as `RingUnavailable`, while diagnostics still reports
 `state: "healthy"` and the leak is visible only in `accounting`.
@@ -98,7 +99,7 @@ Between `BackingRegistry::quarantine` and `BackingAdmission::quarantine` the
 registry holds a charge that is still active. A pass that reads end-of-file in
 that window gets a refused return and leaves the record for the next pass, which
 `a_release_read_before_the_charge_is_quarantined_returns_it_on_a_later_pass`
-(`ring_transport.rs:4388`) constructs.
+(`ring_transport.rs:4396`) constructs.
 
 Dependency: `ring-a-reclamation-count-does-not-witness-charge-release` shows
 that the `reclamation.completed` counter cannot be used as the oracle for this
@@ -106,21 +107,26 @@ property. The oracle has to be the accounting itself.
 
 ## What a test must construct
 
-Per-path, with a common oracle: snapshot `accounting().active` before `prepare`,
-force the path, join the endpoint thread, snapshot again, and assert equality.
+Per-path, with a common oracle: snapshot both totals of `accounting()` before
+`prepare`, force the path, poll within a bound until the active total is back,
+and assert both equal. `io` completes when the endpoint's loop ends, ahead of the
+settlement, so a snapshot right behind it can fail a correct host. The active
+total is also back once a charge is quarantined, so it alone proves no refund.
 
-- Normal exit: prepare, cancel `root`, await the `io` future, snapshot.
-- `DuplexRing::create` failure: exhaust the process fd limit so shared-memory
-  object creation fails.
+- Normal exit: prepare, cancel `root`, await the `io` future, poll.
+- `DuplexRing::create` failure, and a failure at any later descriptor: lower the
+  process fd limit step by step, as
+  `a_connection_is_given_only_with_every_descriptor_its_endpoint_needs`
+  (`ring_transport.rs:5464`) does in a child process.
 - Descriptor-transfer failure: `fail_next_descriptor_transfer`, which
   `a_failed_descriptor_transfer_refunds_only_unexposed_resources`
-  (`ring_transport.rs:5404`) uses.
+  (`ring_transport.rs:5487`) uses.
 - Thread-spawn failure: needs the thread limit, or injection.
 - Panic in `run_endpoint`: the publish hook is an injection point in the tree.
-- Quarantine and return: a peer that keeps its rings past the grace and then
-  drops them, which
+- Quarantine and return: a peer that keeps its rings past the grace, is observed
+  in the quarantined total, and then drops them ahead of a registry pass, which
   `a_quarantined_charge_returns_once_the_peer_has_dropped_its_rings`
-  (`ring_transport.rs:4333`) constructs.
+  (`ring_transport.rs:4334`) constructs.
 
 ## Investigation log
 
@@ -138,8 +144,8 @@ force the path, join the endpoint thread, snapshot again, and assert equality.
 ### Q: Is a double release meant to be silent?
 
 - Sources examined: `AdmissionController::release`, `quarantine`, and
-  `return_quarantined` (`profile.rs:477`, `profile.rs:504`,
-  `profile.rs:486`).
+  `return_quarantined` (`crates/shm-transport/src/profile.rs:477`, `crates/shm-transport/src/profile.rs:504`,
+  `crates/shm-transport/src/profile.rs:486`).
 - Findings: the mutators disagree. `quarantine` and `return_quarantined` report a
   `checked_sub` underflow as `AdmissionError::ChargeUnderflow`; `release`
   swallows it. Each admission's destructor checks its own state first, so a
