@@ -10,7 +10,9 @@
 //! Synthetic items are stripped before boundary detection.
 //! The `eidnara_*` ID namespace is reserved so synthetic blocks cannot masquerade as the real boundary.
 
-use crate::canonical_memory::{CanonicalMemory, CanonicalMemoryRead};
+use crate::canonical_memory::{
+    CanonicalMemory, CanonicalMemoryRead, InventoryCheck, InventoryReads, MemoryInventory,
+};
 use crate::config::{
     CacheTtlProvenance, DEFAULT_AUTO_SEARCH_MIN_PROMPT_CHARS, DEFAULT_AUTO_SEARCH_SCORE_THRESHOLD,
 };
@@ -88,6 +90,19 @@ const M0_ID: &str = "eidnara_m0";
 /// The reserved id prefix: a non-synthetic item bearing it is a contract violation.
 const RESERVED_ID_PREFIX: &str = "eidnara_";
 const SYNTH_REGION_KIND: &str = "synthesized-region";
+/// The key and kind of the unit an additive HARD freezes beside m0 and m1: what m0's block
+/// served, which no pass renders.
+const M0_INVENTORY_KEY: &str = "m0-inventory";
+/// The largest m0 inventory a HARD stores: half the store's bound on one durable text, so a
+/// redaction that grows the text stays inside it. A larger inventory is stored as its
+/// [`MemoryInventory::oversized`] form.
+const MAX_M0_INVENTORY_BYTES: usize = memory_store::MAX_DURABLE_TEXT_BYTES / 2;
+/// The largest serialized core a HARD stores with the whole m0 inventory. A lineage copy scans
+/// the whole core as one durable text and writes the anchor block id, a mid and its index
+/// escaped at up to six bytes a byte, as its boundary; a core past this bound stores the
+/// inventory's oversized form instead.
+const MAX_CORE_WITH_INVENTORY_BYTES: usize =
+    memory_store::MAX_DURABLE_TEXT_BYTES - 6 * (crate::wire::MAX_MID_BYTES + 21);
 /// A tail reduction uses this key prefix for reduced tool output or a superseded edit.
 /// `red:<target_id>` — the target is the real tail item whose bytes are replaced.
 const RED_KEY_PREFIX: &str = "red:";
@@ -584,6 +599,13 @@ pub struct ProducerContext<'a> {
     pub execute_threshold_percentage: f64,
     pub fold_authority: FoldAuthorityIntent,
     pub sibling_fence: &'a dyn fold_authority::SiblingFence,
+    /// The canonical digest of the project the pass composes for. An m0 inventory frozen for
+    /// another project takes the HARD.
+    pub memory_project: &'a str,
+    /// Checks every fact, quoted contest and file line of an m0 inventory against the kernel at
+    /// the given commits and history.
+    pub memory_inventory_served:
+        &'a (dyn Fn(&MemoryInventory, InventoryReads) -> InventoryCheck + Sync),
     /// Route binding freezes the smart-drop selector gate.
     pub smart_drops: bool,
     /// The host-side idle predicate uses this effective cache TTL.
@@ -668,6 +690,124 @@ fn follow_withheld_read(meta: &mut ModuleMeta, ctx: &ProducerContext<'_>) {
     ) && matches!(read, Some(ProjectMemoryComposition::Withheld { .. }))
     {
         meta.project_memory = read;
+    }
+}
+
+/// How an additive Pi or OpenCode pass treats a project-memory epoch while memory stays injected
+/// and m0's inventory belongs to the pass's project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EpochHold {
+    /// The pass's read is withheld and m0 holds no kernel memory: no change, and m0 and the
+    /// observed revision stay.
+    Withheld,
+    /// The block's revision moved, or a state-sync epoch arrived, or a read newer than m0's
+    /// freeze was checked, and every fact, quoted contest and file line of m0's inventory is
+    /// still served: m0 stays as rendered.
+    Held,
+}
+
+/// The hold an epoch or an inventory check takes on an additive Pi or OpenCode pass; `None`
+/// sends it to its HARD: no inventory, an inventory of another project or an oversized one,
+/// memory no longer injected, an available read after an m0 frozen from no canonical read, or a
+/// check that failed or found an item withdrawn.
+fn memory_epoch_hold(
+    meta: &ModuleMeta,
+    ctx: &ProducerContext<'_>,
+    inventory: Option<&MemoryInventory>,
+) -> Option<EpochHold> {
+    let inventory = inventory
+        .filter(|inventory| inventory.project == ctx.memory_project && !inventory.oversized)?;
+    let read = match ctx.injected_memory()? {
+        CanonicalMemoryRead::Withheld(_) => return Some(EpochHold::Withheld),
+        CanonicalMemoryRead::Available(read) => read,
+    };
+    if !matches!(
+        meta.project_memory,
+        Some(ProjectMemoryComposition::Canonical { .. })
+    ) {
+        return None;
+    }
+    let reads = InventoryReads {
+        read: read.known_as_of(),
+        history: read.history(),
+    };
+    ((ctx.memory_inventory_served)(inventory, reads) == InventoryCheck::Served)
+        .then_some(EpochHold::Held)
+}
+
+/// Whether turning memory off owes a HARD that rebuilds m0 without its memory blocks: on the
+/// first disabled pass, and on a later one while a composition, withheld at the freeze or kept
+/// by a SOFT that recorded the switch, is still frozen.
+fn memory_disable_due(meta: &ModuleMeta, ctx: &ProducerContext<'_>) -> bool {
+    meta.initialized
+        && !ctx.memory_enabled
+        && (!meta.memory_disabled || meta.project_memory.is_some())
+}
+
+/// The m0 inventory an additive HARD froze beside m0; `None` when the core holds none or it does
+/// not parse, as for a session stored before the inventory existed.
+fn m0_inventory(core: &CoreState) -> Option<MemoryInventory> {
+    let unit = core
+        .frozen_units
+        .iter()
+        .find(|unit| unit.key == M0_INVENTORY_KEY)?;
+    serde_json::from_str(&unit.frozen_payload).ok()
+}
+
+/// The m0 inventory unit an additive HARD freezes: the pass's project, its read's history, and
+/// what that read's block serves, or the oversized form past [`MAX_M0_INVENTORY_BYTES`].
+fn m0_inventory_unit(ctx: &ProducerContext<'_>) -> FrozenUnit {
+    let (mut inventory, history) = match ctx.injected_memory() {
+        Some(CanonicalMemoryRead::Available(read)) => (read.inventory().clone(), read.history()),
+        _ => (MemoryInventory::default(), 0),
+    };
+    inventory.project = ctx.memory_project.to_owned();
+    inventory.history = history;
+    inventory_unit(&inventory)
+}
+
+/// `inventory` as the frozen unit [`m0_inventory`] reads, or its oversized form past
+/// [`MAX_M0_INVENTORY_BYTES`].
+fn inventory_unit(inventory: &MemoryInventory) -> FrozenUnit {
+    let listed = serde_json::to_string(inventory)
+        .ok()
+        .filter(|payload| payload.len() <= MAX_M0_INVENTORY_BYTES);
+    let payload = listed.unwrap_or_else(|| {
+        let oversized = MemoryInventory::oversized(inventory.project.clone(), inventory.history);
+        serde_json::to_string(&oversized).unwrap_or_default()
+    });
+    FrozenUnit {
+        key: M0_INVENTORY_KEY.to_string(),
+        kind: M0_INVENTORY_KEY.to_string(),
+        frozen_payload: payload,
+        durability_class: cache_stability::DurabilityClass::Lineage,
+        reset_rule: String::new(),
+    }
+}
+
+/// Stores the oversized form of `core`'s m0 inventory when the serialized core with the whole
+/// inventory passes [`MAX_CORE_WITH_INVENTORY_BYTES`].
+fn bound_core_with_inventory(core: &mut CoreState) {
+    if serde_json::to_string(&*core).is_ok_and(|json| json.len() <= MAX_CORE_WITH_INVENTORY_BYTES) {
+        return;
+    }
+    let Some(unit) = core
+        .frozen_units
+        .iter_mut()
+        .find(|unit| unit.key == M0_INVENTORY_KEY)
+    else {
+        return;
+    };
+    // An inventory that lists nothing stays as it is: its oversized form would claim kernel memory.
+    let Ok(inventory) = serde_json::from_str::<MemoryInventory>(&unit.frozen_payload) else {
+        return;
+    };
+    if !inventory.holds_memory() {
+        return;
+    }
+    let oversized = MemoryInventory::oversized(inventory.project, inventory.history);
+    if let Ok(payload) = serde_json::to_string(&oversized) {
+        unit.frozen_payload = payload;
     }
 }
 
@@ -1528,6 +1668,10 @@ pub fn format_pass_timing_line(
     )
 }
 
+/// The `project_memory_epoch` diagnostic of a pass that kept m0 as rendered across a
+/// project-memory epoch.
+pub const HELD_PROJECT_MEMORY_EPOCH: &str = "held";
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TransformResponse {
     pub status: TransformStatus,
@@ -1560,6 +1704,10 @@ pub struct TransformResponse {
     /// the verdict of the latest pass. Absent until the first HARD and when memory is disabled.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub project_memory: Option<ProjectMemoryComposition>,
+    /// [`HELD_PROJECT_MEMORY_EPOCH`] on an additive Pi or OpenCode pass that kept m0 as rendered
+    /// across a moved project-memory revision or a pending state-sync epoch; absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub project_memory_epoch: Option<String>,
     /// The module omits `descent_edge_id` on ordinary, subagent, defer-only protocol-error, and pending-build-skew responses.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub lineage_switch_consumed_id: Option<u64>,
@@ -1631,6 +1779,7 @@ impl TransformResponse {
             committed: false,
             boundary: None,
             project_memory: None,
+            project_memory_epoch: None,
             lineage_switch_consumed_id: None,
             lineage_descent_disposition: None,
             cache_ttl: None,
@@ -2996,8 +3145,91 @@ fn apply_additive_only(
     let external_revision_changed = loaded.meta.initialized
         && loaded.meta.m1_external_revision != 0
         && m1_signal.external_revision != loaded.meta.m1_external_revision;
+    // A withheld read observes no memory, so a pending state-sync epoch waits for an available one.
+    let read_withheld = matches!(
+        ctx.injected_memory(),
+        Some(CanonicalMemoryRead::Withheld(_))
+    );
     let project_memory_epoch_hard_due =
-        loaded.meta.project_memory_epoch_pending && ctx.injects_memory();
+        loaded.meta.project_memory_epoch_pending && ctx.injects_memory() && !read_withheld;
+    let native = serializer_profile.is_some_and(SerializerProfile::serves_native);
+    let inventory = m0_inventory(&loaded.core);
+    let frozen_memory_revision = ctx
+        .memory_enabled
+        .then(|| {
+            loaded
+                .meta
+                .project_memory
+                .as_ref()
+                .and_then(ProjectMemoryComposition::revision)
+        })
+        .flatten();
+    // A profile that cannot hold, and an m0 whose inventory is oversized, compare the read with
+    // the revision m0 holds, which a hold can leave behind the observed one.
+    let unapplied_memory = loaded.meta.initialized
+        && (!native
+            || inventory
+                .as_ref()
+                .is_some_and(|inventory| inventory.oversized))
+        && frozen_memory_revision.is_some()
+        && ctx
+            .project_memory_revision()
+            .is_some_and(|revision| Some(revision) != frozen_memory_revision);
+    // m0 belongs to the project it was composed for.
+    let project_moved = loaded.meta.initialized
+        && inventory
+            .as_ref()
+            .is_some_and(|inventory| inventory.project != ctx.memory_project);
+    let memory_disable_due = memory_disable_due(&loaded.meta, ctx);
+    let frozen_as_of = match &loaded.meta.project_memory {
+        Some(ProjectMemoryComposition::Canonical { known_as_of, .. }) => Some(*known_as_of),
+        _ => None,
+    };
+    let available_read = match ctx.injected_memory() {
+        Some(CanonicalMemoryRead::Available(read)) => Some(read),
+        _ => None,
+    };
+    // A Pi or OpenCode m0 is held only on proof: an m0 with no readable inventory, one that holds
+    // kernel memory under a withheld read, and one read from another kernel history or past a
+    // rewound tip rebuild at this pass.
+    let unproven_m0 = native
+        && loaded.meta.initialized
+        && match &inventory {
+            None => true,
+            Some(inventory) => {
+                (read_withheld && inventory.holds_memory())
+                    || frozen_as_of
+                        .zip(available_read)
+                        .is_some_and(|(frozen, read)| {
+                            read.history() != inventory.history || read.known_as_of() < frozen
+                        })
+            }
+        };
+    let epoch_due = external_revision_changed || project_memory_epoch_hard_due;
+    // Every Pi or OpenCode pass whose read is newer than m0's freeze checks the inventory, so a
+    // fact m0 holds that a later block leaves out still takes its HARD when it is withdrawn.
+    let inventory_check_due = native
+        && inventory
+            .as_ref()
+            .is_some_and(|inventory| !inventory.oversized)
+        && frozen_as_of
+            .zip(available_read)
+            .is_some_and(|(frozen, read)| read.known_as_of() > frozen);
+    let epoch_hold = if native && (epoch_due || inventory_check_due) && !unproven_m0 {
+        memory_epoch_hold(&loaded.meta, ctx, inventory.as_ref())
+    } else {
+        None
+    };
+    let epoch_held = epoch_due && epoch_hold == Some(EpochHold::Held);
+    let external_revision_changed =
+        (external_revision_changed || unapplied_memory) && epoch_hold.is_none();
+    let project_memory_epoch_hard_due = project_moved
+        || memory_disable_due
+        || unproven_m0
+        || ((project_memory_epoch_hard_due || inventory_check_due) && epoch_hold.is_none());
+    // The additive m1 digest hashes the revision m0 was frozen with, so a held epoch latches no
+    // m1 refresh.
+    let m1_revision = m1_signal.in_session_revision(frozen_memory_revision);
 
     let effective_usage = effective_usage(req.usage.as_ref(), loaded.meta.last_usage.as_ref());
     let context_limit_tokens =
@@ -3084,7 +3316,7 @@ fn apply_additive_only(
         || render_config_changed
         || hard_fold_requested;
     let m1_revision_changed =
-        m1_signal.revision != loaded.meta.m1_revision || loaded.meta.soft_refresh_pending;
+        m1_revision != loaded.meta.m1_revision || loaded.meta.soft_refresh_pending;
     let plan = classify(&ClassifierInput {
         shape: persisted_shape(
             &loaded.core,
@@ -3109,7 +3341,7 @@ fn apply_additive_only(
             .core
             .frozen_units
             .iter()
-            .all(|unit| matches!(unit.key.as_str(), "m0" | "m1"));
+            .all(|unit| matches!(unit.key.as_str(), "m0" | "m1" | M0_INVENTORY_KEY));
     if !matches!(plan, PassPlan::Hard | PassPlan::MigrateHard) && !additive_shape_clean {
         return Err(TransformError::UnknownShape(
             "compaction-off frozen set contains historical mutation units",
@@ -3118,6 +3350,10 @@ fn apply_additive_only(
 
     let mut core = loaded.core.clone();
     let mut meta = loaded.meta.clone();
+    if epoch_held {
+        meta.m1_external_revision = m1_signal.external_revision;
+        meta.project_memory_epoch_pending = false;
+    }
     if !identity_observed && coordinator_identity {
         meta.last_provider_id = req.provider_id.clone().unwrap_or_default();
         meta.last_model_key = req.model_key.clone().unwrap_or_default();
@@ -3157,6 +3393,7 @@ fn apply_additive_only(
             };
             let mut rendered_units = vec![synth_region("m0", composition.m0_bytes)];
             rendered_units.push(m1_unit);
+            rendered_units.push(m0_inventory_unit(ctx));
             core.frozen_units.clear();
             core.pending_changes.clear();
             core.step(PassInput {
@@ -3167,6 +3404,7 @@ fn apply_additive_only(
                 queued: Vec::new(),
                 run_started: false,
             })?;
+            bound_core_with_inventory(&mut core);
 
             let applied_m1_signal = revision_signal_for_context(
                 store,
@@ -3196,7 +3434,10 @@ fn apply_additive_only(
             meta.m1_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
             meta.m1_user_profile_version = meta.user_profile_version;
             meta.m1_external_revision = applied_m1_signal.external_revision;
-            meta.project_memory_epoch_pending = false;
+            // A withheld read observed no memory, so a pending epoch waits for an available one.
+            if !read_withheld {
+                meta.project_memory_epoch_pending = false;
+            }
             meta.synthetic_todo = None;
             meta.m1_pending_since_ms = None;
             meta.soft_refresh_pending = false;
@@ -3235,6 +3476,7 @@ fn apply_additive_only(
                 queued: Vec::new(),
                 run_started: false,
             })?;
+            bound_core_with_inventory(&mut core);
             let applied_m1_signal = revision_signal_for_context(
                 store,
                 ctx.note_project_path,
@@ -3245,7 +3487,7 @@ fn apply_additive_only(
                 ctx,
             )?;
             meta.memory_disabled = !ctx.memory_enabled;
-            meta.m1_revision = applied_m1_signal.revision;
+            meta.m1_revision = applied_m1_signal.in_session_revision(frozen_memory_revision);
             meta.m1_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
             meta.coverage_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
             meta.folded_history_segment_seq = applied_m1_signal.max_history_segment_seq;
@@ -3257,7 +3499,7 @@ fn apply_additive_only(
             commit_history_segment_max_seq = Some(applied_m1_signal.max_history_segment_seq);
         }
         PassPlan::Defer => {
-            if m1_signal.revision != loaded.meta.m1_revision {
+            if m1_revision != loaded.meta.m1_revision {
                 log_pending_m1_delta(&req.session_id, ctx.now_ms, loaded.meta.m1_pending_since_ms);
             }
         }
@@ -3266,6 +3508,7 @@ fn apply_additive_only(
     timings.compose_m0m1 = elapsed_ms(compose_started_at);
 
     let build_started_at = Instant::now();
+    let composed = swap_in_stored_payloads(&mut core, &loaded.core);
     let m0 = core
         .frozen_units
         .iter()
@@ -3306,6 +3549,7 @@ fn apply_additive_only(
     timings.build_output = elapsed_ms(build_started_at);
     timings.tail_messages_emitted = req.messages.len();
     timings.frozen_units = core.frozen_units.len();
+    put_back_payloads(&mut core, composed);
 
     let action = action_str(&plan).to_string();
     let materialize_reason = match plan {
@@ -3417,7 +3661,14 @@ fn apply_additive_only(
             surface_state: SurfaceState::Inactive,
             committed: commit_required,
             boundary: None,
-            project_memory: meta.project_memory.clone(),
+            project_memory: if epoch_hold == Some(EpochHold::Withheld) {
+                ctx.project_memory_composition()
+            } else {
+                meta.project_memory.clone()
+            },
+            project_memory_epoch: (epoch_held
+                && !matches!(plan, PassPlan::Hard | PassPlan::MigrateHard))
+            .then(|| HELD_PROJECT_MEMORY_EPOCH.to_string()),
             lineage_switch_consumed_id: replayed_edge,
             lineage_descent_disposition: replayed_edge
                 .map(|_| LineageDescentDisposition::Replay.as_str().to_string()),
@@ -4011,8 +4262,8 @@ fn apply_once(
     let external_revision_changed = loaded.meta.initialized
         && loaded.meta.m1_external_revision != 0
         && m1_signal.external_revision != loaded.meta.m1_external_revision;
-    let project_memory_epoch_hard_due =
-        loaded.meta.project_memory_epoch_pending && ctx.injects_memory();
+    let project_memory_epoch_hard_due = memory_disable_due(&loaded.meta, ctx)
+        || (loaded.meta.project_memory_epoch_pending && ctx.injects_memory());
     let emergency_no_head_escape =
         req.emergency_recovery_armed && req.emergency_recovery_no_head_escape;
     if emergency_no_head_escape {
@@ -5211,6 +5462,9 @@ fn apply_once(
         TagOverlayState::default()
     };
 
+    // From here to the end of the answer the units hold what the commit will store: the hygiene walk
+    // measures what is served, and the next pass finds the same text.
+    let composed = swap_in_stored_payloads(&mut core, &loaded.core);
     let hygiene_tag_rows =
         tag_rows_for_hygiene(&projection, &tag_rows, &tag_overlay, !tagging_active);
     let tail_hygiene_started_at = Instant::now();
@@ -5297,13 +5551,24 @@ fn apply_once(
 
     timings.state_evolution = elapsed_ms(state_evolution_started_at);
     let build_output_started_at = Instant::now();
-    let mut no_trim_meta = None;
+    let mut served_meta = None;
     if lineage_anchor_failure {
         let mut output_meta = meta.clone();
         output_meta.coverage_ordinal = None;
-        no_trim_meta = Some(output_meta);
+        served_meta = Some(output_meta);
     }
-    let output_meta = no_trim_meta.as_ref().unwrap_or(&meta);
+    // The todo pair is served on the pass that freezes it as the commit will store it, too. The
+    // commit gets the composed one.
+    if meta.synthetic_todo != loaded.meta.synthetic_todo
+        && let Some(pair) = &meta.synthetic_todo
+        && let Some(stored) = memory_store::stored_synthetic_todo_pair(pair)
+        && stored != *pair
+    {
+        served_meta
+            .get_or_insert_with(|| meta.clone())
+            .synthetic_todo = Some(stored);
+    }
+    let output_meta = served_meta.as_ref().unwrap_or(&meta);
     let mut built_output = build_output_with_tags(
         &core,
         output_meta,
@@ -5369,6 +5634,7 @@ fn apply_once(
         messages: wire_messages,
         timings: build_timings,
     } = built_output;
+    put_back_payloads(&mut core, composed);
     #[cfg(test)]
     assert_no_orphaned_tool_arcs(&wire_messages);
     timings.build_output = elapsed_ms(build_output_started_at);
@@ -5583,6 +5849,7 @@ fn apply_once(
             committed: commit_required,
             boundary: None,
             project_memory: meta.project_memory.clone(),
+            project_memory_epoch: None,
             lineage_switch_consumed_id: lineage_state.acknowledge_edge,
             lineage_descent_disposition: lineage_state.disposition.map(str::to_string),
             cache_ttl: None,
@@ -6100,6 +6367,52 @@ fn scheduler_config(execute_threshold_percentage: f64) -> SchedulerConfig {
     }
 }
 
+/// Gives the units that this pass froze the payloads the commit will store, and returns what they
+/// held. The commit redacts each frozen payload in a copy of its own and every later pass serves
+/// the stored bytes, while the answer of this pass is built from `core` before that copy is made.
+/// [`put_back_payloads`] undoes the swap once the answer is built, so the commit redacts the text
+/// itself and records what it found.
+///
+/// A payload past the store's bound stays, for the commit refuses it. So does one whose scan fails:
+/// the store keeps a placeholder for all of it, and what stands beside the text that the scanner
+/// could not read, the history in m0 before all, is not to be lost on this pass as well.
+fn swap_in_stored_payloads(core: &mut CoreState, loaded: &CoreState) -> Vec<(String, String)> {
+    // A pass that froze text stepped the version.
+    if core.version == loaded.version {
+        return Vec::new();
+    }
+    let loaded = loaded
+        .frozen_units
+        .iter()
+        .map(|unit| (unit.key.as_str(), unit.frozen_payload.as_str()))
+        .collect::<HashMap<_, _>>();
+    let mut composed = Vec::new();
+    for unit in &mut core.frozen_units {
+        if loaded.get(unit.key.as_str()) == Some(&unit.frozen_payload.as_str())
+            || unit.frozen_payload.len() > memory_store::MAX_DURABLE_TEXT_BYTES
+        {
+            continue;
+        }
+        let Ok(stored) = context_core::redaction::try_redact_durable_text(&unit.frozen_payload)
+        else {
+            continue;
+        };
+        if stored.text != unit.frozen_payload {
+            let payload = std::mem::replace(&mut unit.frozen_payload, stored.text);
+            composed.push((unit.key.clone(), payload));
+        }
+    }
+    composed
+}
+
+fn put_back_payloads(core: &mut CoreState, composed: Vec<(String, String)>) {
+    for (key, payload) in composed {
+        if let Some(unit) = core.frozen_units.iter_mut().find(|unit| unit.key == key) {
+            unit.frozen_payload = payload;
+        }
+    }
+}
+
 fn producer_gate(pass: scheduler::PassDecision, hard_advisory: bool) -> bool {
     !matches!(pass, scheduler::PassDecision::Defer) || hard_advisory
 }
@@ -6251,6 +6564,7 @@ fn cached_m1_missing(core: &CoreState) -> bool {
     let m1 = core.frozen_units.iter().filter(|u| u.key == "m1").count();
     let rest_ok = core.frozen_units.iter().all(|u| {
         u.key == "m0"
+            || u.key == M0_INVENTORY_KEY
             || u.key.starts_with(RED_KEY_PREFIX)
             || u.key.starts_with("strip:")
             || u.key.starts_with(CAV_KEY_PREFIX)
@@ -6268,6 +6582,7 @@ fn valid_m0m1_shape(core: &CoreState) -> bool {
     let rest_ok = core.frozen_units.iter().all(|u| {
         u.key == "m0"
             || u.key == "m1"
+            || u.key == M0_INVENTORY_KEY
             || u.key.starts_with(RED_KEY_PREFIX)
             || u.key.starts_with("strip:")
             || u.key.starts_with(CAV_KEY_PREFIX)
@@ -12683,6 +12998,9 @@ mod surface_census;
 mod must_not_wait;
 
 #[cfg(test)]
+mod memory_epoch;
+
+#[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     use storage::{Isolation, StorageBackend, StorageDescriptor};
@@ -13985,6 +14303,17 @@ pub(crate) mod tests {
         }
     }
 
+    /// A kernel that still serves every fact of any m0 inventory.
+    pub(crate) fn inventory_served(
+        _inventory: &MemoryInventory,
+        _reads: InventoryReads,
+    ) -> InventoryCheck {
+        InventoryCheck::Served
+    }
+
+    /// The project digest of the producer context [`pctx`] builds.
+    pub(crate) const PROJECT_DIGEST: &str = "test-project-digest";
+
     /// The producer context uses a throwaway project directory with no documentation files, so its docs are empty.
     /// Each test fixes `now_ms` instead of reading the wall clock, so expiry uses a deterministic cutoff.
     /// is deterministic.
@@ -14006,6 +14335,8 @@ pub(crate) mod tests {
             execute_threshold_percentage: 65.0,
             fold_authority: FoldAuthorityIntent::default(),
             sibling_fence: &fold_authority::NoSiblings,
+            memory_project: PROJECT_DIGEST,
+            memory_inventory_served: &inventory_served,
             smart_drops: false,
             cache_ttl: "5m".to_string(),
             cache_ttl_provenance: CacheTtlProvenance::Default,
@@ -14030,24 +14361,27 @@ pub(crate) mod tests {
         known_as_of: i64,
         rows: &[(&str, &str, &str)],
     ) -> Option<CanonicalMemoryRead> {
+        let rows: Vec<CanonicalMemory> = rows
+            .iter()
+            .map(|(object_id, category, content)| CanonicalMemory {
+                object_id: object_id.to_string(),
+                category: category.to_string(),
+                content: content.to_string(),
+            })
+            .collect();
+        // The read renders each row as a fact served at source revision 1.
+        let inventory = MemoryInventory {
+            facts: rows.iter().map(|row| (row.object_id.clone(), 1)).collect(),
+            ..MemoryInventory::default()
+        };
         Some(CanonicalMemoryRead::Available(
-            crate::canonical_memory::CanonicalMemorySnapshot::new(
-                known_as_of,
-                false,
-                rows.iter()
-                    .map(|(object_id, category, content)| {
-                        crate::canonical_memory::CanonicalMemory {
-                            object_id: object_id.to_string(),
-                            category: category.to_string(),
-                            content: content.to_string(),
-                        }
-                    })
-                    .collect(),
-            ),
+            crate::canonical_memory::CanonicalMemorySnapshot::new(known_as_of, false, rows)
+                .with_inventory(inventory),
         ))
     }
 
-    fn served_bytes(response: &TransformResponse) -> String {
+    /// The messages `response` serves, as JSON.
+    pub(crate) fn served_bytes(response: &TransformResponse) -> String {
         serde_json::to_string(response.messages()).unwrap()
     }
 
@@ -28245,6 +28579,416 @@ pub(crate) mod tests {
             serde_json::to_vec(&defer_one.messages).unwrap(),
             "second defer is byte-identical to the first defer"
         );
+    }
+
+    /// The commit redacts each frozen payload in a copy of its own, and the answer of the pass that
+    /// freezes a unit is built before that. Every kind of unit that carries text a pass was sent
+    /// has to be served on that pass as it is served on every later one, or the prompt prefix
+    /// changes after it. The commit still redacts the text itself, so the store records what it
+    /// found.
+    #[test]
+    fn a_unit_is_served_on_the_pass_that_freezes_it_as_on_every_later_pass() {
+        struct Case {
+            name: &'static str,
+            messages: Vec<IngressMessage>,
+            covered_through: Option<(i64, &'static str)>,
+            eidnara_folds: bool,
+            opencode: bool,
+            reductions: Vec<ReductionDecision>,
+        }
+        // The redactor would rewrite this as well. No unit holds it, so it is served as written.
+        const LIVE: &str = "go on: api_key=second-value";
+        assert_ne!(
+            context_core::redaction::redact_durable_text(LIVE).text,
+            LIVE
+        );
+        // Reasoning behind a text is taken out of every assistant message but the newest.
+        let mut older = assistant_form("older", 1, &["before"]);
+        older
+            .ck
+            .content_mut()
+            .push(wire::WireBlock::bare(wire::BlockKind::Reasoning {
+                text: "a thought".to_string(),
+                signature: Some("sig-older".to_string()),
+            }));
+        let cases = |line: &str| {
+            let case = |name, messages| Case {
+                name,
+                messages,
+                covered_through: None,
+                eidnara_folds: true,
+                opencode: false,
+                reductions: Vec::new(),
+            };
+            let tail = || item("tail", 9, LIVE);
+            let arc = || {
+                vec![
+                    item("a", 1, "raw"),
+                    assistant_tool_call("call", 2, "call_old"),
+                    tool_result("result", 3, "call_old", "old output"),
+                    tail(),
+                ]
+            };
+            let input = json!({ "command": line }).to_string();
+            vec![
+                case("document in m0", vec![tail()]),
+                Case {
+                    eidnara_folds: false,
+                    ..case("document in the additive m0", vec![tail()])
+                },
+                // This profile takes the older reasoning out and decides on the reply's trailing
+                // blank, and builds the answer once more for each.
+                Case {
+                    opencode: true,
+                    ..case(
+                        "document in an m0 that is built again",
+                        vec![older.clone(), assistant_form("reply", 2, &["done"]), tail()],
+                    )
+                },
+                Case {
+                    covered_through: Some((2, "covered")),
+                    ..case(
+                        "covered system message in m0",
+                        vec![system_item("sys", 1, line), item("covered", 2, "x"), tail()],
+                    )
+                },
+                case(
+                    "user text less a system reminder",
+                    vec![
+                        item(
+                            "mixed",
+                            1,
+                            &format!("{line}\n\n<system-reminder>hidden</system-reminder>"),
+                        ),
+                        tail(),
+                    ],
+                ),
+                // A pass that has only a reduction to freeze needs a boundary, which a covered
+                // segment makes.
+                Case {
+                    covered_through: Some((1, "a")),
+                    reductions: vec![reduce("call", "skeleton", &input)],
+                    ..case("tool call kept as a skeleton", arc())
+                },
+                Case {
+                    covered_through: Some((1, "a")),
+                    reductions: vec![reduce("call", "edit_marker", &input)],
+                    ..case("tool call kept as an edit marker", arc())
+                },
+            ]
+        };
+
+        // The first line is no secret and shows that nothing else differs between the two passes.
+        for (line, stored) in [
+            ("passage=hunter-two", "passage=hunter-two"),
+            ("password=hunter-two", "password=<REDACTED:password>"),
+        ] {
+            let mut differing = Vec::new();
+            for case in cases(line) {
+                let dir = tempfile::tempdir().unwrap();
+                let store = store(dir.path());
+                let project = dir.path().join("project");
+                std::fs::create_dir(&project).unwrap();
+                if case.name.starts_with("document") {
+                    std::fs::write(
+                        project.join("ARCHITECTURE.md"),
+                        format!("# Setup\n\n{line}\n"),
+                    )
+                    .unwrap();
+                }
+                if let Some((end, mid)) = case.covered_through {
+                    store
+                        .replace_history_segments("ses", &[comp(1, 1, end, mid, "SUMMARY")])
+                        .unwrap();
+                }
+                let mut ctx = pctx("git:proj", project.to_str().unwrap(), 0);
+                ctx.fold_authority.eidnara_folds = case.eidnara_folds;
+                // The Claude Code profile is the one that takes a covered system message into m0.
+                let mut request = if case.messages[0].ck.role == "system" {
+                    cc_req("ses", "cfg0", case.messages)
+                } else if case.opencode {
+                    opencode_req("ses", "cfg0", case.messages)
+                } else {
+                    req("ses", "cfg0", case.messages)
+                };
+                if case.opencode {
+                    request.provider_id = Some("anthropic".to_string());
+                }
+                request.protected_tags = 0;
+                if !case.reductions.is_empty() {
+                    // The baseline is frozen first, so the reduction is all the next pass freezes.
+                    transform(&store, &request, &ctx).unwrap();
+                    ctx.injected_reductions = case.reductions;
+                }
+                let freezing = transform(&store, &request, &ctx).unwrap();
+                assert_ne!(freezing.action, "SOFT+", "{}", case.name);
+                let units = store.load("ses").unwrap().core.frozen_units;
+                for key in [
+                    "strip:merged_reasoning:older",
+                    "strip:trailing_blank_strip:reply",
+                ] {
+                    assert_eq!(
+                        units.iter().any(|unit| unit.key == key),
+                        case.opencode,
+                        "{}: {key}",
+                        case.name
+                    );
+                }
+                let found: i64 = store
+                    .with_conn_for_test(|conn| {
+                        conn.query_row(
+                            "SELECT COUNT(*) FROM scan_detections JOIN scan_owner_copies USING (scan_id)
+                              WHERE field_id = 'frozen_payload' AND action = 'substitute'",
+                            [],
+                            |row| row.get(0),
+                        )
+                    })
+                    .unwrap();
+                assert_eq!(found > 0, line != stored, "{}: {found}", case.name);
+                ctx.injected_reductions = Vec::new();
+                let replay = transform(&store, &request, &ctx).unwrap();
+                assert_eq!(replay.action, "SOFT+", "{}", case.name);
+                for response in [&freezing, &replay] {
+                    let live = &response.messages()[message_index(response, "tail")];
+                    assert_eq!(
+                        first_block_text(&live.content()[0]),
+                        Some(LIVE),
+                        "{}",
+                        case.name
+                    );
+                }
+                let later = served_bytes(&replay);
+                assert!(later.contains(stored), "{}: {later}", case.name);
+                if served_bytes(&freezing) != later {
+                    differing.push(case.name);
+                }
+            }
+            assert_eq!(differing, Vec::<&str>::new(), "{line}");
+        }
+    }
+
+    /// A later fold renders m0 anew under the key that the store has already.
+    #[test]
+    fn an_m0_that_is_rendered_again_is_served_as_the_store_keeps_it() {
+        for eidnara_folds in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let document = dir.path().join("ARCHITECTURE.md");
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 0);
+            ctx.fold_authority.eidnara_folds = eidnara_folds;
+            let request = |cfg: &str| req("ses", cfg, vec![item("tail", 1, "go on")]);
+            std::fs::write(&document, "# Setup\n\nplain\n").unwrap();
+            assert_eq!(
+                transform(&store, &request("cfg0"), &ctx).unwrap().action,
+                "HARD"
+            );
+
+            std::fs::write(&document, "# Setup\n\npassword=hunter-two\n").unwrap();
+            let again = transform(&store, &request("cfg1"), &ctx).unwrap();
+            assert_eq!((again.action.as_str(), again.committed), ("HARD", true));
+            let served = served_bytes(&again);
+            assert!(served.contains("password=<REDACTED:password>"), "{served}");
+            let replay = transform(&store, &request("cfg1"), &ctx).unwrap();
+            assert_eq!(replay.action, "SOFT+", "folds: {eidnara_folds}");
+            assert_eq!(served_bytes(&replay), served, "folds: {eidnara_folds}");
+        }
+    }
+
+    /// The scanner gives up on a match past its limit, and the store then keeps a placeholder for all
+    /// of m0. The pass that freezes it still serves the history that stands beside the match.
+    #[test]
+    fn an_m0_that_the_scanner_cannot_read_is_served_as_composed_on_the_pass_that_freezes_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let document = format!("key={}\n", "a".repeat(33 * 1024));
+        assert!(context_core::redaction::try_redact_durable_text(&document).is_err());
+        std::fs::write(dir.path().join("ARCHITECTURE.md"), &document).unwrap();
+        store
+            .replace_history_segments("ses", &[comp(1, 1, 1, "a", "SUMMARY")])
+            .unwrap();
+        let ctx = pctx("git:proj", dir.path().to_str().unwrap(), 0);
+        let request = req(
+            "ses",
+            "cfg0",
+            vec![item("a", 1, "raw"), item("tail", 2, "go on")],
+        );
+        let freezing = transform(&store, &request, &ctx).unwrap();
+        assert_eq!(
+            (freezing.action.as_str(), freezing.committed),
+            ("HARD", true)
+        );
+        let served = served_bytes(&freezing);
+        assert!(served.contains("SUMMARY") && served.contains(document.trim_end()));
+        let units = store.load("ses").unwrap().core.frozen_units;
+        let m0 = units.iter().find(|unit| unit.key == "m0").unwrap();
+        assert_eq!(m0.frozen_payload, "<REDACTED:secret>");
+    }
+
+    /// The todo pair is frozen in the metadata and in no unit, and the commit redacts it there.
+    #[test]
+    fn a_todo_pair_is_served_on_the_pass_that_freezes_it_as_the_store_keeps_it() {
+        for (task, stored) in [
+            ("passage=hunter-two", "passage=hunter-two"),
+            ("password=hunter-two", "password=<REDACTED:password>"),
+        ] {
+            // The pair stands behind the message that wrote the list, or, where the same fold covers
+            // that one, ahead of the tail.
+            for (covered, mid) in [(1, "a"), (2, "todo")] {
+                let dir = tempfile::tempdir().unwrap();
+                let store = store(dir.path());
+                store
+                    .replace_history_segments("ses", &[comp(1, 1, covered, mid, "SUMMARY")])
+                    .unwrap();
+                let todos = json!([{ "content": task, "status": "pending", "priority": "high" }]);
+                let request = req(
+                    "ses",
+                    "cfg0",
+                    vec![
+                        item("a", 1, "raw"),
+                        todowrite_call("todo", 2, todos),
+                        item("tail", 3, "go on"),
+                    ],
+                );
+                let freezing = run(&store, &request, &spine());
+                assert_eq!(freezing.action, "HARD", "{task}, {mid}");
+                let frozen = store.load("ses").unwrap().meta.synthetic_todo.unwrap();
+                assert_eq!(
+                    frozen.anchor_mid.as_deref(),
+                    (covered == 1).then_some("todo")
+                );
+                let replay = run(&store, &request, &spine());
+                assert_eq!(replay.action, "SOFT+", "{task}, {mid}");
+
+                let pair = synthetic_todo_pair_bytes(&freezing);
+                assert_eq!(pair, synthetic_todo_pair_bytes(&replay), "{task}, {mid}");
+                for message in [&pair.0, &pair.1] {
+                    let text = String::from_utf8_lossy(message);
+                    assert!(text.contains(stored), "{task}, {mid}: {text}");
+                    assert_eq!(text.contains("hunter-two"), task == stored, "{text}");
+                }
+            }
+        }
+    }
+
+    /// The scan rewrites an id that reads like a secret, and no message of the request has the id
+    /// that it writes. A newest reply that is not finished is the one whose id no other row refuses.
+    #[test]
+    fn a_todo_pair_stands_behind_a_message_whose_id_the_scan_rewrites() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        store
+            .replace_history_segments("ses", &[comp(1, 1, 1, "a", "SUMMARY")])
+            .unwrap();
+        let mid = "password=hunter-two";
+        let todos = json!([{ "content": mid, "status": "pending", "priority": "high" }]);
+        let mut request = req(
+            "ses",
+            "cfg0",
+            vec![
+                item("a", 1, "raw"),
+                todowrite_call("todo", 2, todos),
+                item("ask", 3, "go on"),
+                assistant_form(mid, 4, &["working"]),
+            ],
+        );
+        request.mid_turn = true;
+        let freezing = run(&store, &request, &spine());
+        assert_eq!(freezing.action, "HARD");
+        let pair = synthetic_todo_index(&freezing);
+        assert_eq!(pair, message_index(&freezing, mid) + 1);
+        let text = serde_json::to_string(&freezing.messages()[pair]).unwrap();
+        assert!(text.contains("password=<REDACTED:password>"), "{text}");
+    }
+
+    /// A text that is tagged and compressed on the pass that folds is raw until the commit. The
+    /// measurement of that pass is the one the next pass compares its own with, so it has to be of
+    /// the text that is served.
+    #[test]
+    fn the_hygiene_baseline_measures_a_compressed_text_as_it_is_served() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let session = "hygiene-served-text";
+        // The compression keeps a line that begins with `U: ` as it is.
+        let old = format!(
+            "U: password=hunter-two\n{}",
+            terse_text_compression_test_source("old")
+        );
+        let mut messages = vec![item("anchor", 1, "covered"), item("old", 2, &old)];
+        messages.extend((3..=11).map(|ordinal| {
+            let mid = format!("later-{ordinal}");
+            item(&mid, ordinal, &terse_text_compression_test_source(&mid))
+        }));
+        let mut request = req(session, "cfg0", messages);
+        request.terse_text_compression_enabled = true;
+        request.terse_text_compression_min_chars = 1;
+        request.protected_tags = 0;
+        store
+            .replace_history_segments(session, &[comp(1, 1, 1, "anchor", "covered")])
+            .unwrap();
+        let freezing = run(&store, &request, &spine());
+        assert_eq!(freezing.action, "HARD");
+
+        let units = stored_terse_text_compression_units(&store, session);
+        let unit = units
+            .iter()
+            .find(|unit| unit.key == "cav:old#0")
+            .expect("the fold compresses the text it has just tagged");
+        let served = &freezing.messages()[message_index(&freezing, "old")];
+        assert_eq!(
+            first_block_text(&served.content()[0]),
+            Some(unit.frozen_payload.as_str())
+        );
+        assert!(
+            unit.frozen_payload
+                .starts_with("U: password=<REDACTED:password>\n"),
+            "{}",
+            unit.frozen_payload
+        );
+        let loaded = store.load(session).unwrap();
+        let served = measure_tail_hygiene(
+            &project_messages(&request.messages).unwrap(),
+            &loaded.core,
+            loaded.meta.coverage_ordinal,
+            std::iter::empty::<&TagRow>(),
+            0,
+            &HashSet::new(),
+            &mut crate::tail_hygiene::TailHygieneMemo::default(),
+        );
+        let baseline = loaded.meta.tail_hygiene_baseline.expect("a fold measures");
+        assert_eq!(baseline.content_signature, served.content_signature);
+        assert_eq!(run(&store, &request, &spine()).action, "SOFT+");
+    }
+
+    #[test]
+    fn the_commit_gets_the_composed_payloads_and_one_past_its_bound_is_never_swapped() {
+        let line = "password=hunter-two ";
+        // The value is no shorter than its marker, so the longest text the store takes still fits.
+        let mut exact = format!("password={} ", ["hunter-two"; 2].join("-"));
+        exact.push_str(&"a ".repeat(memory_store::MAX_DURABLE_TEXT_BYTES / 2));
+        exact.truncate(memory_store::MAX_DURABLE_TEXT_BYTES);
+        let over = format!("{exact}a");
+        let frozen = CoreState {
+            version: 1,
+            frozen_units: vec![
+                red_unit("a#0", "skeleton", line),
+                red_unit("b#0", "skeleton", &over),
+                red_unit("c#0", "skeleton", &exact),
+            ],
+            ..CoreState::empty()
+        };
+
+        let mut core = frozen.clone();
+        let composed = swap_in_stored_payloads(&mut core, &CoreState::empty());
+        assert_eq!(
+            core.frozen_units[0].frozen_payload,
+            "password=<REDACTED:password> "
+        );
+        assert_eq!(core.frozen_units[1].frozen_payload, over);
+        let swapped = &core.frozen_units[2].frozen_payload;
+        assert!(swapped.starts_with("password=<REDACTED:password> a a "));
+        assert_eq!(swapped.len(), exact.len() - 2, "the filler stays");
+        put_back_payloads(&mut core, composed);
+        assert_eq!(core, frozen);
     }
 
     #[test]

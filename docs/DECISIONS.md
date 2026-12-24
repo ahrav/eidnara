@@ -352,8 +352,8 @@ repository, on the evaluation host.
   in the notification queue replays to every session scope that has not acknowledged it, so a retained startup
   toast would show again in later TUIs after the daemon recovered. The cost is that a host with no Eidnara TUI has
   no in-session copy of either notice.
-- Scope: these two OpenCode notices. D22 covers unknown-key refusals. Pi, command results, and the forced conflict
-  and fold authority warnings keep their session writes.
+- Scope: these two OpenCode notices. D22 covers unknown-key refusals. Pi, command results other than those of
+  `/eidnara-memory-mark` (D41), and the forced conflict and fold authority warnings keep their session writes.
 - Evidence: #1311, and the review round of 2026-12-19 on `fix/startup-notices-stay-out-of-the-session`, findings C1,
   C4, C5, and C9.
 
@@ -382,8 +382,8 @@ repository, on the evaluation host.
   Row 160 stays in the owner queue for a design note that records the statement's capture time with the memory
   at commit.
 - Choice: (a) The key is `statement_text`, the key the freeze-time copy link already uses: the stored text
-  without its `User stated: ` or `Assistant reported: ` label, edge whitespace, and closing `.` or `!` marks,
-  with case and inner whitespace kept. The lead rule (`is_same_statement`) and the delivery-class rule
+  without its `User stated: `, `Relayed text: ` or `Assistant reported: ` label, edge whitespace, and closing
+  `.` or `!` marks, with case and inner whitespace kept. The lead rule (`is_same_statement`) and the delivery-class rule
   (`native::matches_delivery_class`) of that link apply to every match. (b) A checked statement is a memory
   that names no `replaces` or `also_replaces` and holds no pasted block; one that names a `duplicate_of` row is
   checked once the duplicate rule writes it beside that row. Before the writer is taken, one read of the
@@ -471,3 +471,86 @@ repository, on the evaluation host.
   `a command that runs in a subagent` in
   `packages/opencode-plugin/src/hooks/context/hook.test.ts`. No development data holds such a command, so how often a
   user meets the case is not measured.
+
+### D40. Capture offers no stored message of an OpenCode session before OpenCode has named it
+
+- State: in force from the pull request that lands owner-queue row 229.
+- Choice: for memory capture an OpenCode session is a subagent's, the user's own, or not named yet. It is named by
+  OpenCode's record of it: the answer to the plugin's read, `session.created`, or `session.updated`, which OpenCode
+  sends behind every prompt and command it stores. A missing parent names the user's own session only in a whole record
+  of that session, and an answer or an event that carries another session's record names neither. The record that names
+  a parent first also decides, by its title, whether the session is one of the plugin's own workers; a title that is
+  changed later does not. No stored message of a session that is not named is offered. A prompt waits for the name with
+  its text in hand, ten seconds from its submit at most, and each offer of a session waits behind the one before it, or
+  a correction would reach the daemon ahead of what it corrects. Once the session is named as the user's own, what waits
+  goes out in the order it was typed; once a parent is named, it is dropped. A checkpoint, at the end of a turn or at a
+  compaction, waits for the name as long, and then for the offers of its session that still run; no offer waits for a
+  checkpoint. It reads the transcript up to the first message that is in hand, whose own offer follows with the whole
+  text, since the store can hold a message without all of its parts, or not yet. While one is in hand, the plugin keeps
+  its place in the transcript, so one that the daemon then refuses is read again. What has waited its time is let go:
+  the plugin keeps its place in the transcript, and the next checkpoint of the named session offers it from there. No
+  message older than the session itself is offered. The one exception is the typed line of a subtask command (D34),
+  which no transcript holds: it asks for no name and waits only for what was typed ahead of it, unless the session is
+  known to be a subagent's. A parent that OpenCode names in any of these records counts for the task list, the injected
+  memory, the source capture and the sidebar too. A log line says that a checkpoint found no name.
+- Reason: the plugin took a session for the user's own unless it had learned of a parent. After a restart it learns that
+  by a read, which it tries twice, so where both failed an agent's prompt, such as "Always return JSON", was stored as
+  the user's rule. A rule nobody stated does harm in every later session; a late one costs a turn. A fork of a
+  subagent's session has no parent and holds copies of the agent's prompts under the role `user`, with their old times
+  and no mark, so its own creation time is what tells them from what the user types there.
+- Rejected: to offer the prompt at the end of the turn and to trust that the event has come by then, since an event can
+  be late, missing or of another shape. To let a prompt go at once and to remember that the transcript has it: a
+  checkpoint then has to prove from the transcript that it offered every prompt that waits, and one that is stored late,
+  or ahead of its parts, is passed for good. To read a missing parent out of any record, since a partial one leaves it
+  out as well. To state the case as a limit in README. To bound the text in hand: a prompt beyond the bound has the
+  store alone, which can lack its parts when a checkpoint reads it. To let a checkpoint stand in the line: a subtask
+  command's line would wait for it.
+- Known limits: order is kept for what waits in hand, not for what was let go. A prompt that was let go is offered at
+  the next checkpoint, and one that is typed before that checkpoint has read the store overtakes it, and the turn's
+  answer as well; so does one behind a restart, since what waits in hand ends with the process and stays in OpenCode's
+  store alone. A prompt whose hook OpenCode calls in the same instant as it tells of the end of a turn can go ahead of
+  that turn's answer, and no text is lost by it. A prompt is let go where no record of the session came for ten seconds,
+  as behind two failed reads. What waits in hand has no bound of its own, neither for a name nor, once the session has
+  one, for the offers ahead of it. In a session without a name the end of a turn waits up to ten seconds before the
+  plugin's own notices show; no other session and no request to a model waits for it, since OpenCode does not await the
+  plugin's event handler. The messages of a session that OpenCode never names are not captured, and neither is one that
+  was let go and is more than 48 hours old when the checkpoint reads it. A fork of the user's own session does not offer
+  the copies either, so one that the first session never offered is not captured. A copy is told by its time alone: a
+  prompt that is stored in the milliseconds in which a fork is being made, or that a clock set back dates later than the
+  fork, is offered from the fork as well, and an agent's prompt then counts as the user's. Behind a clock that is set
+  back after the session was created, an answer, or a prompt that the daemon refused at its submit, is dated ahead of
+  the session and is not offered from the store. An agent that sends its prompt into an existing session without a
+  parent still speaks as the user. An event that comes behind a deletion which the plugin has forgotten, one ahead of
+  its last 1,000, can name the deleted session again. A read that a deletion overtakes installs nothing. Its caller, the
+  sidebar for one, gets the directory that a newer read has installed, else the one it answered, else, where it failed,
+  the plugin's fallback; a live tool call is refused while the deletion is remembered. Until the plugin learns of a
+  parent, the task list, the injected memory and the source capture take a subagent's session for the user's, and what
+  they sent by then stays. How often two reads fail is not known.
+- Evidence: OpenCode 1.19.6's `SessionPrompt.prompt`, `Session.touch`, `Session.patch` and `Session.fork`, read in its
+  source on 22 December 2026, the last by the reviewers of the change; a run of 1.19.6 on 23 December 2026, in which a
+  plugin held its handler of `session.idle` for ten seconds, and OpenCode answered a prompt of that session and one of
+  another session within 100 milliseconds of the handler's start; the tests under `a session that OpenCode has not named
+  yet` in `packages/opencode-plugin/src/hooks/context/hook.test.ts`.
+
+### D41. `/eidnara-memory-mark` in OpenCode answers in the response to its request, as a failed request
+
+- State: in force from 2026-12-22, for this command alone. OpenCode's part was read in its source at 1.19.6; no test
+  of this change fails when the host changes it. Owner-queue row 233 brings one that runs on that release: a command
+  answered while a turn is undone leaves the undo as it is.
+- Choice: the plugin ends the command by throwing a response that OpenCode sends as it is: status 400 with the answer
+  as plain text, for a list, an applied mark and a refusal alike, whichever client asked. It writes no row in the
+  session. A terminal with Eidnara's TUI plugin that shows the session opens the same text in a dialog. Where none
+  takes the text, OpenCode's own toast says that the command was answered, under its outcome, and quotes nothing. The
+  first command of a new session comes ahead of the moment, once a second, at which a terminal names the session it
+  shows, so the dialog is offered for a second and a half while a terminal of ours is connected, and the toast comes
+  only after that. No answer waits longer. A session that was deleted meanwhile gets an empty 204.
+- Reason: OpenCode gives a command hook no way to return a result. A row of the session goes through its prompt,
+  which makes an undo that still waits final and discards the undone messages. The request does not say which client
+  sent it, and a client other than the terminal shows the text of a failed command and nothing of an empty success, so
+  a terminal that shows the same session is no reason to leave the text out.
+- Cost: the status says nothing of the command. `opencode run` prints the answer behind `Error:` and exits with 1
+  also after an applied mark, so a script has to read the text. OpenCode's own terminal ignores the response. The text
+  stays out of the error's message and stack, which OpenCode puts into the traces it exports; an exporter that records
+  response bodies still holds it.
+- Evidence: the review rounds of owner-queue rows 138 part (4) and 148 part (3), findings C5, C7, and C34 of the last,
+  and the tests of `eidnara-memory-mark` in `packages/opencode-plugin/src/hooks/context/command-handler.test.ts`.

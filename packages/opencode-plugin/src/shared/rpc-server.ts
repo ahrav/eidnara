@@ -17,6 +17,7 @@ import {
     drainNotifications,
     isLegacySink,
     type NotificationSink,
+    offerWaitingAnswers,
     type RpcNotification,
     registerNotificationSink,
     scopeSeesSession,
@@ -374,9 +375,7 @@ export class EidnaraRpcServer {
             const sink: NotificationSink = {
                 sessionId: ws.data.sessionId,
                 protocol: ws.data.protocol,
-                send: (notification) => {
-                    this.sendFrame(ws, { type: "notification", notification });
-                },
+                send: (notification) => this.sendFrame(ws, { type: "notification", notification }),
             };
             ws.data.unregister = registerNotificationSink(sink);
             this.sockets.add(ws);
@@ -422,6 +421,11 @@ export class EidnaraRpcServer {
             }
             for (const notification of backlog) {
                 if (!this.sendFrame(ws, { type: "notification", notification })) return;
+            }
+            if (ws.data.sessionId !== undefined) {
+                offerWaitingAnswers(ws.data.sessionId, (notification) =>
+                    this.sendFrame(ws, { type: "notification", notification }),
+                );
             }
             this.helloHandoff?.((notification) =>
                 this.sendFrame(ws, { type: "notification", notification }),

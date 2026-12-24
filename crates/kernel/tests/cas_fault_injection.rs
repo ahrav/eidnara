@@ -7,18 +7,21 @@
 
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use kernel::{
     ArtifactDeletionFault, ArtifactDeletionHook, ArtifactDeletionIdentity, ArtifactDeletionKind,
     ArtifactDeletionRequest, ArtifactErrorKind, ArtifactGcFault, ArtifactIngestFault,
-    ArtifactIngestHook, ArtifactIngestRequest, CommitIntent, DomainSpec, KernelStore,
-    ProviderEgress, RepositoryProvenance, Sensitivity,
+    ArtifactIngestHook, ArtifactIngestRequest, ArtifactStorageStep, CommitIntent, DomainSpec,
+    KernelError, KernelStore, ProviderEgress, RepositoryProvenance, Sensitivity,
 };
 use rusqlite::{Connection, params};
+use rustix::io::Errno;
 use sha2::{Digest, Sha256};
 
 #[path = "support/canonical_state.rs"]
@@ -1272,4 +1275,557 @@ fn a_latch_set_with_no_mapped_failure_names_none_behind_a_later_failure() {
     );
     assert!(store.artifact_ingestion_fail_closed());
     assert_eq!(store.artifact_latch_cause(), None);
+}
+
+fn seeded_store() -> (tempfile::TempDir, KernelStore) {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    (root, store)
+}
+
+/// Has every later `step` of `store` refused with `errno`, or none of them.
+fn refuse(store: &KernelStore, step: ArtifactStorageStep, errno: Option<Errno>) {
+    store.on_storage_step_for_test(step, move || errno.map(Errno::raw_os_error));
+}
+
+/// Ingests `payloads` as one batch under `key`, each with a request of its own.
+fn ingest_batch(store: &KernelStore, key: &str, payloads: &[&[u8]]) -> Result<(), KernelError> {
+    let requests = (payloads.iter().enumerate())
+        .map(|(index, payload)| ingest_request(&format!("{key}-{index}"), payload))
+        .collect();
+    store
+        .ingest_exact_artifacts_with(intent(key), requests, None, |_, _| Ok("batched".into()))
+        .map(drop)
+}
+
+/// The latest time a commit of the store recorded, in milliseconds.
+fn last_commit_ms(root: &Path) -> i64 {
+    let connection = Connection::open(root.join("kernel.sqlite")).unwrap();
+    let latest = "SELECT MAX(recorded_at) FROM commit_log";
+    connection.query_row(latest, [], |row| row.get(0)).unwrap()
+}
+
+/// Both codes of a refused descriptor at the create of a temporary file, in a single ingest and in a batch behind
+/// the first file: the call is refused, nothing is left, and the next ingest is stored. `ENFILE`, a full table of
+/// the system, is here alone: the tests of `kernel_artifact_usage_descriptors` reach `EMFILE` by a real shortage.
+#[test]
+fn a_temporary_refused_for_lack_of_a_descriptor_latches_nothing() {
+    for errno in [Errno::MFILE, Errno::NFILE] {
+        for batched in [false, true] {
+            let case = format!("{errno:?}, batched {batched}");
+            let (root, store) = seeded_store();
+            let mut creates = 0;
+            store.on_storage_step_for_test(ArtifactStorageStep::TempCreate, move || {
+                creates += 1;
+                (creates == if batched { 2 } else { 1 }).then_some(errno.raw_os_error())
+            });
+            if batched {
+                let refused = ingest_batch(&store, "refused", &[b"first", b"second"]);
+                assert_eq!(refused.unwrap_err(), KernelError::Io, "{case}");
+            } else {
+                let refused = store.ingest_artifact(ingest_request("refused", b"first"));
+                let kind = refused.unwrap_err().kind();
+                assert_eq!(kind, ArtifactErrorKind::IngestionFailClosed, "{case}");
+            }
+            assert!(!store.artifact_ingestion_fail_closed(), "{case}");
+            assert_no_leaked_temps(root.path(), &case);
+            let state = SemanticState::read(root.path());
+            assert_eq!(state.canonical_refs, [], "{case}");
+            assert_eq!(state.reservations, [], "{case}");
+            assert_eq!(state.objects, [], "{case}");
+            store
+                .ingest_artifact(ingest_request("next", b"first"))
+                .unwrap_or_else(|error| panic!("{case}: {error}"));
+        }
+    }
+}
+
+/// The codes of a refused descriptor latch the store at a sync and at a rename, which need no descriptor: a store
+/// that exempts the codes wherever they come from takes the next ingest here.
+#[test]
+fn the_codes_of_a_refused_descriptor_latch_at_a_sync_and_at_a_rename() {
+    for step in [
+        ArtifactStorageStep::PublishSync,
+        ArtifactStorageStep::Rename,
+    ] {
+        for errno in [Errno::MFILE, Errno::NFILE] {
+            for batched in [false, true] {
+                let (_root, store) = seeded_store();
+                refuse(&store, step, Some(errno));
+                if batched {
+                    ingest_batch(&store, "refused", &[b"refused"]).unwrap_err();
+                } else {
+                    let request = ingest_request("refused", b"refused");
+                    store.ingest_artifact(request).unwrap_err();
+                }
+                refuse(&store, step, None);
+                let cause = store.artifact_latch_cause().unwrap_or("not latched");
+                let code = format!("(os error {})", errno.raw_os_error());
+                assert!(
+                    cause.ends_with(&code),
+                    "{step:?}, {errno:?}, batched {batched}: {cause}"
+                );
+                let next = store.ingest_artifact(ingest_request("next", b"next"));
+                let kind = next.unwrap_err().kind();
+                assert_eq!(kind, ArtifactErrorKind::IngestionFailClosed);
+            }
+        }
+    }
+}
+
+/// `MFILE` or `NFILE` at `Unlink` or `UnlinkSync` during garbage collection latches the store.
+#[test]
+fn the_codes_of_a_refused_descriptor_latch_at_the_collectors_removal() {
+    for step in [ArtifactStorageStep::Unlink, ArtifactStorageStep::UnlinkSync] {
+        for errno in [Errno::MFILE, Errno::NFILE] {
+            let (root, store) = seeded_store();
+            let handle = store
+                .ingest_artifact(ingest_request("reclaimed", b"reclaimed"))
+                .unwrap();
+            store
+                .delete_artifact(ArtifactDeletionRequest {
+                    kind: ArtifactDeletionKind::Delete,
+                    operator_id: None,
+                    target_locator: None,
+                    reason: None,
+                    ..purge_request("delete", &handle.digest)
+                })
+                .unwrap();
+            assert!(!store.artifact_ingestion_fail_closed());
+            refuse(&store, step, Some(errno));
+            let past_grace = last_commit_ms(root.path()) + 15 * DAY_MS;
+            let pass = store.run_staging_maintenance(past_grace).unwrap();
+            assert_eq!(pass.artifact_gc.failed_candidates, 1, "{step:?}, {errno:?}");
+            let object = object_path(root.path(), &handle.digest);
+            let kept = step == ArtifactStorageStep::Unlink;
+            assert_eq!(object.exists(), kept, "{step:?}, {errno:?}");
+            assert!(
+                store.artifact_ingestion_fail_closed(),
+                "{step:?}, {errno:?}"
+            );
+        }
+    }
+}
+
+/// `MFILE` or `NFILE` at `Unlink` or `UnlinkSync` during a purge latches the store: a purge that maps the failure of
+/// its removal with no latch leaves the store open here.
+#[test]
+fn the_codes_of_a_refused_descriptor_latch_at_a_purges_removal() {
+    for step in [ArtifactStorageStep::Unlink, ArtifactStorageStep::UnlinkSync] {
+        for errno in [Errno::MFILE, Errno::NFILE] {
+            let case = format!("{step:?}, {errno:?}");
+            let (root, store) = seeded_store();
+            let handle = store
+                .ingest_artifact(ingest_request("purged", b"purged"))
+                .unwrap();
+            refuse(&store, step, Some(errno));
+            let refused = store.delete_artifact(purge_request("purge", &handle.digest));
+            let kind = refused.unwrap_err().kind();
+            assert_eq!(kind, ArtifactErrorKind::PurgeUnlinkPending, "{case}");
+            let kept = step == ArtifactStorageStep::Unlink;
+            let object = object_path(root.path(), &handle.digest);
+            assert_eq!(object.exists(), kept, "{case}");
+            let cause = store.artifact_latch_cause().unwrap_or("not latched");
+            let code = format!("(os error {})", errno.raw_os_error());
+            assert!(cause.ends_with(&code), "{case}: {cause}");
+        }
+    }
+}
+
+const CLEANED: &[u8] = b"cleaned behind a refused sync";
+
+/// A store behind an ingest of [`CLEANED`] whose directories' sync a full device refused, and whose cleanup was
+/// refused at `step` with `errno`, with the removal of its reservation `rolled_back` or committed.
+fn behind_a_refused_cleanup(
+    step: ArtifactStorageStep,
+    errno: Errno,
+    rolled_back: bool,
+) -> (tempfile::TempDir, KernelStore) {
+    let (root, store) = seeded_store();
+    let steps = [
+        (ArtifactStorageStep::PublishSync, Some(Errno::NOSPC)),
+        (step, Some(errno)),
+        (
+            ArtifactStorageStep::CleanupCommit,
+            rolled_back.then_some(Errno::NOSPC),
+        ),
+    ];
+    for (step, errno) in steps {
+        refuse(&store, step, errno);
+    }
+    let refused = store.ingest_artifact(ingest_request("cleaned", CLEANED));
+    let kind = refused.unwrap_err().kind();
+    assert_eq!(kind, ArtifactErrorKind::StorageExhausted);
+    for (step, _) in steps {
+        refuse(&store, step, None);
+    }
+    let state = SemanticState::read(root.path());
+    assert_eq!(state.canonical_refs, []);
+    let kept = step == ArtifactStorageStep::Unlink;
+    assert_eq!(state.objects.len(), usize::from(kept), "{step:?}");
+    assert_eq!(state.reservations.len(), usize::from(rolled_back));
+    (root, store)
+}
+
+/// The cleanup of a failed reference on a full device: the object's entry kept, or removed with its shard's sync
+/// refused, and the removal of the reservation committed, or rolled back. None latches, and none does harm: a second
+/// ingest of the digest is stored and reads back equal, a collector pass behind the grace reclaims the file, and a
+/// store opened again recovers and ingests. A reservation whose removal rolled back leaves with the collector's
+/// reclaim of its file, and where no file stands, with the next open.
+#[test]
+fn a_cleanup_refused_for_lack_of_space_latches_nothing_and_leaves_nothing_in_the_way() {
+    for step in [ArtifactStorageStep::Unlink, ArtifactStorageStep::UnlinkSync] {
+        for errno in [Errno::NOSPC, Errno::DQUOT] {
+            for rolled_back in [false, true] {
+                let case = format!("{step:?}, {errno:?}, rolled back {rolled_back}");
+                let again = |root: &Path, store: &KernelStore| {
+                    let handle = store
+                        .ingest_artifact(ingest_request("again", CLEANED))
+                        .unwrap_or_else(|error| panic!("{case}: {error}"));
+                    assert_eq!(store.read_artifact(&handle).unwrap(), CLEANED, "{case}");
+                    let state = SemanticState::read(root);
+                    assert_eq!(state.canonical_refs.len(), 1, "{case}");
+                    let counted = store.artifact_budget_facts().unwrap().usage_bytes;
+                    assert_eq!(counted, state.usage_bytes, "{case}");
+                };
+
+                let (root, store) = behind_a_refused_cleanup(step, errno, rolled_back);
+                assert!(!store.artifact_ingestion_fail_closed(), "{case}");
+                again(root.path(), &store);
+                drop(store);
+                recover_twice(root.path());
+
+                let (root, store) = behind_a_refused_cleanup(step, errno, rolled_back);
+                let past_grace = last_commit_ms(root.path()) + DAY_MS;
+                let pass = store.run_staging_maintenance(past_grace).unwrap();
+                let kept = step == ArtifactStorageStep::Unlink;
+                assert_eq!(
+                    pass.artifact_gc.reclaimed_objects,
+                    usize::from(kept),
+                    "{case}"
+                );
+                let state = SemanticState::read(root.path());
+                assert_eq!(state.objects, [], "{case}");
+                let without_a_file = usize::from(rolled_back && !kept);
+                assert_eq!(state.reservations.len(), without_a_file, "{case}");
+                assert!(!store.artifact_ingestion_fail_closed(), "{case}");
+
+                let (root, store) = behind_a_refused_cleanup(step, errno, rolled_back);
+                drop(store);
+                let state = recover_twice(root.path());
+                assert_eq!(state.reservations, [], "{case}");
+                again(root.path(), &KernelStore::open(root.path()).unwrap());
+            }
+        }
+    }
+}
+
+/// After cleanup rolls back, the remaining `Live` reservation blocks purges of the same digest until its one-hour lease
+/// expires or the store reopens.
+#[test]
+fn a_reservation_left_by_a_rolled_back_cleanup_refuses_a_purge_until_the_store_reopens() {
+    let (root, store) = behind_a_refused_cleanup(ArtifactStorageStep::Unlink, Errno::NOSPC, true);
+    let handle = store
+        .ingest_artifact(ingest_request("again", CLEANED))
+        .unwrap();
+    let object = object_path(root.path(), &handle.digest);
+    let purge = || purge_request("purge", &handle.digest);
+    let refused = store.delete_artifact(purge()).unwrap_err();
+    assert_eq!(refused.kind(), ArtifactErrorKind::ReferenceCommit);
+    assert_eq!(SemanticState::read(root.path()).reservations.len(), 1);
+    assert!(object.exists());
+    drop(store);
+
+    let store = KernelStore::open(root.path()).unwrap();
+    store.delete_artifact(purge()).unwrap();
+    assert!(!object.exists());
+}
+
+/// Cleanup clears both reservations. An `Unlink` failure leaves the shared object in place; an `UnlinkSync` failure
+/// occurs after removal.
+#[test]
+fn a_batchs_cleanup_latches_only_for_a_failure_other_than_exhausted_storage() {
+    for step in [ArtifactStorageStep::Unlink, ArtifactStorageStep::UnlinkSync] {
+        for (errno, latches) in [
+            (Errno::NOSPC, false),
+            (Errno::DQUOT, false),
+            (Errno::IO, true),
+        ] {
+            let case = format!("{step:?}, {errno:?}");
+            let (root, store) = seeded_store();
+            refuse(&store, ArtifactStorageStep::PublishSync, Some(Errno::NOSPC));
+            refuse(&store, step, Some(errno));
+            let refused = ingest_batch(&store, "cleaned", &[CLEANED, CLEANED]);
+            assert_eq!(refused.unwrap_err(), KernelError::Io, "{case}");
+            refuse(&store, ArtifactStorageStep::PublishSync, None);
+            refuse(&store, step, None);
+            let state = SemanticState::read(root.path());
+            assert_eq!(state.canonical_refs, [], "{case}");
+            assert_eq!(state.reservations, [], "{case}");
+            let kept = step == ArtifactStorageStep::Unlink;
+            assert_eq!(state.objects.len(), usize::from(kept), "{case}");
+            assert_eq!(store.artifact_ingestion_fail_closed(), latches, "{case}");
+            let next = ingest_batch(&store, "next", &[CLEANED]);
+            assert_eq!(next.is_err(), latches, "{case}");
+        }
+    }
+}
+
+/// Every other failure of the cleanup's removal latches as before, the codes of a refused descriptor among them.
+#[test]
+fn a_cleanup_that_fails_for_another_reason_latches_the_store() {
+    for step in [ArtifactStorageStep::Unlink, ArtifactStorageStep::UnlinkSync] {
+        for (errno, rolled_back) in [
+            (Errno::IO, false),
+            (Errno::IO, true),
+            (Errno::MFILE, false),
+            (Errno::NFILE, false),
+        ] {
+            let (_root, store) = behind_a_refused_cleanup(step, errno, rolled_back);
+            assert!(
+                store.artifact_ingestion_fail_closed(),
+                "{step:?}, {errno:?}, rolled back {rolled_back}"
+            );
+            let next = store.ingest_artifact(ingest_request("next", b"next"));
+            let kind = next.unwrap_err().kind();
+            assert_eq!(kind, ArtifactErrorKind::IngestionFailClosed);
+        }
+    }
+}
+
+/// A full device refuses the rename of a batch's second new shard behind the first's, which latches nothing. Where the
+/// object tree's sync behind the first rename fails for another reason, that failure is the one reported, and it
+/// latches: a report of the full device in its place drops the failure of a sync that the next request relies on.
+/// When the shard rename and object-tree sync fail with `Errno::IO` and `Errno::NOSPC` in either order, the store records
+/// `Errno::IO` as the latch cause.
+#[test]
+fn a_full_device_at_a_new_shards_rename_hides_no_failed_sync_of_the_object_tree() {
+    for (rename_failure, sync_failure, latches) in [
+        (Errno::NOSPC, None, false),
+        (Errno::NOSPC, Some(Errno::IO), true),
+        (Errno::IO, Some(Errno::NOSPC), true),
+    ] {
+        let case = format!("rename {rename_failure:?}, sync {sync_failure:?}");
+        let (root, store) = seeded_store();
+        let mut renames = 0;
+        store.on_storage_step_for_test(ArtifactStorageStep::NewShardRename, move || {
+            renames += 1;
+            (renames == 2).then_some(rename_failure.raw_os_error())
+        });
+        let syncs = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::clone(&syncs);
+        store.on_storage_step_for_test(ArtifactStorageStep::ObjectTreeSync, move || {
+            seen.fetch_add(1, Ordering::SeqCst);
+            sync_failure.map(Errno::raw_os_error)
+        });
+        let refused = ingest_batch(&store, "refused", &[b"first", b"second"]);
+        assert_eq!(refused.unwrap_err(), KernelError::Io, "{case}");
+        assert_eq!(syncs.load(Ordering::SeqCst), 1, "{case}");
+        let shards = fs::read_dir(root.path().join("artifacts/objects")).unwrap();
+        assert_eq!(
+            shards.count(),
+            1,
+            "{case}: one rename landed and nothing else is left"
+        );
+        assert_eq!(store.artifact_ingestion_fail_closed(), latches, "{case}");
+        let cause = store.artifact_latch_cause().unwrap_or_default();
+        assert_eq!(cause.ends_with("(os error 5)"), latches, "{case}: {cause}");
+    }
+}
+
+/// Two payloads whose digests lie in one shard, and that shard's name.
+fn two_payloads_of_one_shard() -> (Vec<u8>, Vec<u8>, String) {
+    let mut seen = std::collections::BTreeMap::new();
+    for number in 0_u32.. {
+        let payload = format!("payload {number}").into_bytes();
+        let shard = format!("{:x}", Sha256::digest(&payload))[..2].to_string();
+        if let Some(earlier) = seen.insert(shard.clone(), payload.clone()) {
+            return (earlier, payload, shard);
+        }
+    }
+    unreachable!("256 shards hold no more than 256 payloads apart")
+}
+
+#[test]
+fn a_scan_of_a_shard_held_under_another_name_owes_no_sync_of_the_object_tree() {
+    let (root, store) = seeded_store();
+    let objects = root.path().join("artifacts/objects");
+    let (first, second, shard) = two_payloads_of_one_shard();
+    let moved = store
+        .ingest_artifact(ingest_request("moved", b"in another shard"))
+        .unwrap();
+    assert_ne!(moved.digest[..2], shard);
+    store
+        .ingest_artifact(ingest_request("first", &first))
+        .unwrap();
+    let free = (0..=u8::MAX)
+        .map(|number| format!("{number:02x}"))
+        .find(|name| !objects.join(name).exists())
+        .unwrap();
+    fs::rename(objects.join(&moved.digest[..2]), objects.join(free)).unwrap();
+
+    let syncs = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::clone(&syncs);
+    store.on_storage_step_for_test(ArtifactStorageStep::ObjectTreeSync, move || {
+        seen.fetch_add(1, Ordering::SeqCst);
+        None
+    });
+    store.run_staging_maintenance(0).unwrap();
+    store
+        .ingest_artifact(ingest_request("second", &second))
+        .unwrap();
+    assert_eq!(syncs.load(Ordering::SeqCst), 0);
+}
+
+/// How the request reaches a shard whose entry in the object tree no sync covers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    Single,
+    Batch,
+    /// A single ingest whose new shard another writer creates first, so that it opens that one.
+    Taken,
+    /// A single ingest through a shard that stands when the handle opens.
+    Standing,
+    /// A single ingest behind a read, which opened the shard first.
+    BehindARead,
+    /// A single ingest behind a collector's scan, which opened the shard first.
+    BehindAScan,
+}
+
+fn holds_open(directory: &Path) -> bool {
+    let directory = fs::canonicalize(directory).unwrap();
+    fs::read_dir("/proc/self/fd")
+        .unwrap()
+        .any(|entry| fs::read_link(entry.unwrap().path()).is_ok_and(|held| held == directory))
+}
+
+/// A new shard's rename lands, or a shard stands when the handle opens, and the object tree's sync behind it is
+/// refused, so a power loss may drop the entry.
+/// The same request sent again, with that sync still refused, is refused again, and stored once the sync lands:
+/// a store that takes the shard it finds as durable commits a reference inside the fault. One sync settles a shard
+/// for the handle's life. The device is full, which latches nothing, so each refusal is the sync's own.
+#[test]
+fn no_reference_commits_through_a_shard_whose_entry_no_sync_covers() {
+    for reach in [
+        Reach::Single,
+        Reach::Batch,
+        Reach::Taken,
+        Reach::Standing,
+        Reach::BehindARead,
+        Reach::BehindAScan,
+    ] {
+        let (root, store) = seeded_store();
+        let (lost_bytes, payload, shard) = two_payloads_of_one_shard();
+        let shard = root.path().join("artifacts/objects").join(shard);
+        // An earlier object of the shard, so that a read of it opens whatever shard stands there. Behind the reopen the
+        // shard is gone, as behind a power loss, but in the form in which it stands.
+        let lost = store
+            .ingest_artifact(ingest_request("lost", &lost_bytes))
+            .unwrap();
+        drop(store);
+        if reach != Reach::Standing {
+            fs::remove_dir_all(&shard).unwrap();
+        }
+        let store = KernelStore::open(root.path()).unwrap();
+        // The handle has synced the object tree once, as any handle that has stored something has: a sync ahead of
+        // the open of a shard covers nothing of it.
+        store
+            .ingest_artifact(ingest_request("settled", b"in another shard"))
+            .unwrap();
+
+        let syncs = Arc::new(AtomicUsize::new(0));
+        let refuse_tree_sync = |errno: Option<Errno>| {
+            let syncs = Arc::clone(&syncs);
+            store.on_storage_step_for_test(ArtifactStorageStep::ObjectTreeSync, move || {
+                syncs.fetch_add(1, Ordering::SeqCst);
+                errno.map(Errno::raw_os_error)
+            });
+        };
+        let send = || match reach {
+            Reach::Batch => ingest_batch(&store, "sent", &[&payload]).map_err(|error| {
+                assert_eq!(error, KernelError::Io);
+            }),
+            _ => store
+                .ingest_artifact(ingest_request("sent-0", &payload))
+                .map(drop)
+                .map_err(|error| assert_eq!(error.kind(), ArtifactErrorKind::StorageExhausted)),
+        };
+        let referenced = || {
+            let state = SemanticState::read(root.path());
+            (state.canonical_refs.iter())
+                .filter(|(evidence, ..)| evidence == "evidence-sent-0")
+                .count()
+        };
+
+        let taken = Arc::new(AtomicUsize::new(0));
+        if reach == Reach::Taken {
+            let (shard, taken) = (shard.clone(), Arc::clone(&taken));
+            store.on_storage_step_for_test(ArtifactStorageStep::NewShardOpen, move || {
+                fs::DirBuilder::new().mode(0o700).create(&shard).unwrap();
+                taken.fetch_add(1, Ordering::SeqCst);
+                None
+            });
+        }
+        refuse_tree_sync(Some(Errno::NOSPC));
+        let objects = root.path().join("artifacts/objects");
+        let synced_ahead = Arc::new(Mutex::new(None));
+        let at_rename = Arc::clone(&synced_ahead);
+        store.on_storage_step_for_test(ArtifactStorageStep::Rename, move || {
+            *at_rename.lock().unwrap() = kernel::last_synced_directory_for_test();
+            None
+        });
+        assert!(send().is_err(), "{reach:?}: the first request");
+        if reach == Reach::Taken {
+            assert_eq!(
+                taken.load(Ordering::SeqCst),
+                1,
+                "no other writer came first"
+            );
+        }
+        assert!(
+            shard.is_dir(),
+            "{reach:?}: the shard stands with its entry unsynced"
+        );
+        let opened_first = matches!(reach, Reach::BehindARead | Reach::BehindAScan);
+        if opened_first {
+            assert!(!holds_open(&shard), "{reach:?}");
+        }
+        match reach {
+            Reach::Single | Reach::Batch | Reach::Taken | Reach::Standing => {}
+            Reach::BehindARead => {
+                let read = store.read_artifact(&lost).unwrap_err();
+                assert_eq!(read.kind(), ArtifactErrorKind::MissingObject);
+            }
+            Reach::BehindAScan => {
+                store.run_staging_maintenance(0).unwrap();
+            }
+        }
+        if opened_first {
+            assert!(holds_open(&shard), "{reach:?}");
+        }
+        assert!(
+            send().is_err(),
+            "{reach:?}: the same request committed with the object tree's sync unmade"
+        );
+        assert_eq!(referenced(), 0, "{reach:?}");
+        assert!(!store.artifact_ingestion_fail_closed(), "{reach:?}");
+        assert_eq!(*synced_ahead.lock().unwrap(), None, "{reach:?}");
+
+        refuse_tree_sync(None);
+        let before = syncs.load(Ordering::SeqCst);
+        assert!(send().is_ok(), "{reach:?}: once the sync lands");
+        let tree = fs::metadata(&objects).unwrap();
+        assert_eq!(
+            *synced_ahead.lock().unwrap(),
+            Some((tree.dev(), tree.ino())),
+            "{reach:?}: the object was published behind the sync of another directory"
+        );
+        assert_eq!(referenced(), 1, "{reach:?}");
+        store
+            .ingest_artifact(ingest_request("lost-again", &lost_bytes))
+            .unwrap();
+        let made = syncs.load(Ordering::SeqCst) - before;
+        assert_eq!(made, 1, "{reach:?}: one sync settles the shard");
+    }
 }

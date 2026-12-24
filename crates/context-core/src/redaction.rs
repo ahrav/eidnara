@@ -463,6 +463,11 @@ pub fn redact_durable_text(input: &str) -> Redaction {
     redact_with(redactor(), input)
 }
 
+/// [`redact_durable_text`] for a caller that has to tell a failed scan from a replaced value.
+pub fn try_redact_durable_text(input: &str) -> Result<Redaction, RedactionError> {
+    redactor()?.redact(input)
+}
+
 fn redact_with(redactor: Result<&Redactor, RedactionError>, input: &str) -> Redaction {
     match redactor.and_then(|redactor| redactor.redact(input)) {
         Ok(redaction) => redaction,

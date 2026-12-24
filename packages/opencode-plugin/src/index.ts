@@ -19,7 +19,7 @@ import {
 } from "./hooks/context/live-session-state";
 import {
     disposeNativeCaptureProjects,
-    isNativeCaptureProject,
+    nativeCaptureHooks,
 } from "./hooks/context/memory-capture-native";
 import {
     configureManagedDemandStart,
@@ -134,7 +134,8 @@ function desktopServerUrl(ctx: Parameters<Plugin>[0]): string | undefined {
 }
 
 const server: Plugin = async (ctx) => {
-    if (isNativeCaptureProject(ctx.directory)) return {};
+    const captureHooks = nativeCaptureHooks(ctx.directory);
+    if (captureHooks) return captureHooks;
     // ModelExecution child processes must not initialize Eidnara.
     // Do not use the buffered logger: it arms a flush timer and appends to the Eidnara log file.
     if (process.env.EIDNARA_MODEL_EXECUTION_CHILD === "1") {
@@ -239,6 +240,7 @@ const server: Plugin = async (ctx) => {
         rustModeModuleClient: moduleClient,
         promptSurfaceRuntime,
         foldAuthority,
+        pluginUrl: import.meta.url,
     });
     const eidnara = hooks.eidnara;
 
@@ -427,6 +429,9 @@ const server: Plugin = async (ctx) => {
         "tool.execute.after": async (input, _output) => {
             await eidnara?.["tool.execute.after"]?.(input);
         },
+        "experimental.session.compacting": async (input) => {
+            await eidnara?.["experimental.session.compacting"]?.(input);
+        },
         "experimental.text.complete": async (input, output) => {
             await eidnara?.["experimental.text.complete"]?.(input, output);
         },
@@ -435,11 +440,18 @@ const server: Plugin = async (ctx) => {
                 if (pluginConfig.enabled !== true) {
                     return;
                 }
-                const commandConfig = {
+                const builtins = getEidnaraBuiltinCommands(isCompactionEnabled(pluginConfig));
+                const commandConfig: NonNullable<typeof config.command> = {
                     ...(config.command ?? {}),
-                    ...getEidnaraBuiltinCommands(isCompactionEnabled(pluginConfig)),
+                    ...builtins,
                     ...(pluginConfig.command ?? {}),
                 };
+                // The user may give one of our commands another description, model or agent. Its
+                // template stays ours: OpenCode runs the shell lines of a template and of the
+                // arguments it appends to one, before the hook that answers the command sees them.
+                for (const [name, { template }] of Object.entries(builtins)) {
+                    commandConfig[name] = { ...commandConfig[name], template };
+                }
 
                 config.command = commandConfig;
                 // A refused home has no hook. Registering the commands above is the whole of

@@ -276,6 +276,42 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         );
     });
 
+    it("asks OpenCode for its models without its plugins while its configuration names ours by package name", async () => {
+        const log = join(root, "calls.log");
+        writeFileSync(
+            join(root, "bin", "opencode"),
+            `#!/bin/sh\necho "$*" >> "${log}"\nif [ "$1" = "models" ]; then echo ${MODEL}; else echo ${QUALIFIED_OPENCODE_VERSION}; fi\n`,
+        );
+        const project = join(process.cwd(), "opencode.json");
+        const callsWith = async (path: string, plugin: unknown[], dryRun = true) => {
+            rmSync(log, { force: true });
+            writeFileSync(path, JSON.stringify({ plugin }));
+            const prompts = new ScriptedPrompts([false, false], ["remove"]);
+            expect(await runSetup(dryRun, { io: prompts })).toBe(0);
+            rmSync(path);
+            const said = prompts.transcript().includes("OpenCode was asked without its plugins");
+            return [...readFileSync(log, "utf-8").trim().split("\n"), said];
+        };
+        const pure = ["--version", "models --pure", true];
+
+        for (const entry of [
+            "@eidnara/opencode",
+            "@eidnara/opencode@0.1.0",
+            "npm:@eidnara/opencode",
+            ["@eidnara/opencode", { option: 1 }],
+        ]) {
+            expect(await callsWith(opencodeConfig, ["other-plugin", entry])).toEqual(pure);
+        }
+        expect(await callsWith(opencodeConfig, ["@eidnara/opencode"], false)).toEqual(pure);
+        expect(await callsWith(project, ["@eidnara/opencode"])).toEqual(pure);
+        // Another plugin can add models, so its presence alone changes nothing.
+        expect(await callsWith(opencodeConfig, ["other-plugin"])).toEqual([
+            "--version",
+            "models",
+            false,
+        ]);
+    });
+
     it("a dry run prints the same native proposal and writes nothing", async () => {
         const prompts = new ScriptedPrompts([false, false], ["remove"]);
         expect(await runSetup(true, { io: prompts })).toBe(0);

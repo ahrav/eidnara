@@ -246,7 +246,7 @@ export function createCommandExecuteBeforeHook(commandHandler: {
 }
 
 export function createToolExecuteAfterHook(args: {
-    /** Sessions created with a `parentID`; the hook skips task-list capture for them. */
+    /** Sessions that OpenCode named with a `parentID`; the hook skips task-list capture for them. */
     subagentSessions: ReadonlySet<string>;
     client?: PluginContext["client"];
     todoStateSet?: (input: {

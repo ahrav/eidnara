@@ -33,6 +33,7 @@ const EXPECTED_HOOKS = [
     "event",
     "experimental.chat.messages.transform",
     "experimental.chat.system.transform",
+    "experimental.session.compacting",
     "command.execute.before",
     "chat.message",
     "tool.execute.after",

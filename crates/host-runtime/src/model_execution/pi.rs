@@ -47,6 +47,18 @@ pub const PI_MODEL_EXECUTION_EXTENSION_BYTES: &[u8] =
 /// Pi materializes the hook in each run's private directory under this name.
 pub const PI_MODEL_EXECUTION_EXTENSION_FILE: &str = "pi-model_execution-extension.mjs";
 
+/// Runtime switches every Pi child receives after `HOME`. `NODE_DISABLE_COMPILE_CACHE=1` turns off the Node
+/// module compile cache that the closure's `dist/bundle/cli.js` enables, and `JITI_FS_CACHE=false` turns off the
+/// transpile cache `jiti` writes for each `--extension`. Both caches live under the system temporary directory,
+/// outside the closure digest and the run's cleanup. `WS_NO_BUFFER_UTIL=1` turns off the bundled `ws` lookup of the
+/// optional native `bufferutil`, which the closure omits, so `ws` masks frames in JavaScript. `ws` looks up
+/// `utf-8-validate` only on a runtime without `buffer.isUtf8`, which the pinned Node 24.24.0 has.
+pub const PI_CHILD_RUNTIME_ENV: [(&str, &str); 3] = [
+    ("JITI_FS_CACHE", "false"),
+    ("NODE_DISABLE_COMPILE_CACHE", "1"),
+    ("WS_NO_BUFFER_UTIL", "1"),
+];
+
 /// The daemon retains a trusted Pi runtime closure.
 /// Node names resolve only inside the content-addressed closure.
 #[derive(Clone, Debug)]
@@ -209,15 +221,21 @@ impl LlmExecutionBackend for PiBackend {
     }
 }
 
-/// Known auth-plugin aliases map to Pi provider prefixes.
-/// Known auth-plugin aliases map to Pi provider prefixes; unknown providers pass through unchanged.
+/// The Pi provider a request's first attempt runs under, and the provider its credential retry runs under.
+/// `openai` runs first as Pi's `openai-codex` subscription provider and retries as `openai`. Both Google
+/// spellings run as `google`, the one Google provider the pinned Pi registers. Other providers pass through
+/// unchanged.
+fn pi_providers(provider: &str) -> (&str, &str) {
+    match provider {
+        "openai" => ("openai-codex", "openai"),
+        "google" | "google-antigravity" => ("google", "google"),
+        other => (other, other),
+    }
+}
+
+/// The `--model` reference of a request's first attempt.
 pub fn pi_model_ref(provider: &str, model: &str) -> String {
-    let pi_provider = match provider {
-        "openai" => "openai-codex",
-        "google" => "google-antigravity",
-        other => other,
-    };
-    format!("{pi_provider}/{model}")
+    format!("{}/{model}", pi_providers(provider).0)
 }
 
 /// The backend-owned inputs one Pi child invocation needs, separate from the per-request values.
@@ -234,8 +252,8 @@ struct PiRun {
     deadline: Option<tokio::time::Instant>,
 }
 
-/// Pi tries the aliased provider first and retries the canonical provider once after a credential failure.
-/// Direct `openai` and `google` API-key users lack credentials under subscription-extension aliases.
+/// Pi tries the first provider [`pi_providers`] names and retries its second provider once after a credential
+/// failure; a direct `openai` API-key user has no `openai-codex` subscription credential.
 /// A provider that rejects the requested temperature gets the request once more with no temperature, so
 /// models that accept only their native decoding still run; the retry keeps the attempt's provider.
 /// The backend remembers up to [`MAX_TEMPERATURE_REFUSALS`] model refs whose providers refused the temperature;
@@ -250,8 +268,9 @@ async fn run_pi_with_provider_fallback(
     events: EventSink,
     cancel: CancellationToken,
 ) -> BackendTerminal {
-    let aliased = pi_model_ref(&request.provider, &request.model);
-    let canonical = format!("{}/{}", request.provider, request.model);
+    let (first, retry) = pi_providers(&request.provider);
+    let aliased = format!("{first}/{}", request.model);
+    let canonical = format!("{retry}/{}", request.model);
     let started = tokio::time::Instant::now();
     let budget_end = started + run.limits.run_timeout;
     let mut provider_retry = aliased != canonical;
@@ -537,6 +556,11 @@ async fn run_pi(
         ));
     }
     child_env.push((OsString::from("HOME"), dir.path().as_os_str().to_owned()));
+    child_env.extend(
+        PI_CHILD_RUNTIME_ENV
+            .iter()
+            .map(|(name, value)| (OsString::from(name), OsString::from(value))),
+    );
 
     let spec = SubprocessSpec {
         executable: interpreter.path().to_path_buf(),

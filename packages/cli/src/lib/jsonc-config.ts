@@ -60,6 +60,8 @@ type JsoncDocumentResult =
           plain: Record<string, unknown>;
           /** `true` when a number lost precision in parsing, so serializing `tree` would alter it. */
           rewriteHazard: string | null;
+          /** The text that `tree` was parsed from, a leading BOM included. */
+          content: string;
       }
     | { kind: "parse-error"; error: ConfigParseError };
 
@@ -156,6 +158,7 @@ function readJsoncDocument(path: string): JsoncDocumentResult {
             tree: document.tree,
             plain: document.plain,
             rewriteHazard: rewriteHazard(document.text, document.root),
+            content,
         };
     } catch (error) {
         return { kind: "parse-error", error: new ConfigParseError(path, content, error) };
@@ -215,8 +218,16 @@ export function readJsoncConfig(path: string): JsoncReadResult {
  * duplicate property of which only one value survives.
  */
 export function readJsoncConfigForUpdate(path: string): Record<string, unknown> {
+    return readJsoncTextForUpdate(path).value;
+}
+
+/** `readJsoncConfigForUpdate` with the text it parsed, `null` for a missing file, so that a caller can put it back. */
+export function readJsoncTextForUpdate(path: string): {
+    text: string | null;
+    value: Record<string, unknown>;
+} {
     const result = readJsoncDocument(path);
-    if (result.kind === "missing") return {};
+    if (result.kind === "missing") return { text: null, value: {} };
     if (result.kind === "parse-error") throw result.error;
     if (result.rewriteHazard !== null) {
         throw new ConfigParseError(
@@ -225,7 +236,7 @@ export function readJsoncConfigForUpdate(path: string): Record<string, unknown> 
             new Error(`${result.rewriteHazard} would not survive a rewrite`),
         );
     }
-    return result.tree;
+    return { text: result.content, value: result.tree };
 }
 
 /**

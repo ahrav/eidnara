@@ -243,14 +243,14 @@ Existing checks are `:23075-23090` (empty decision suppresses future queries),
 - Sources examined: `assets/eidnara.schema.json:853` and `:858`;
   `packages/docs/src/content/docs/reference/configuration.md:119-120` (source-catalog path, not present at HEAD);
   line 200 of the source repository's `README.md` at `e447c927` (this repository's root
-  README holds no such text); this repository's `README.md:257`;
+  README holds no such text); this repository's `README.md:279`;
   `transform.rs:8860-8978`; the comment that `0f86c5cf5` removed.
 - Findings: they do since owner-queue row 139, and did not before. The schema said
   "transform-time eidnara_search" over "memories, conversation, or commits"; the code runs
   a local IDF scan over history_segments only. That `README.md` line says it runs "a background
   `eidnara_search` each turn", and this repository's root README promised "a search hint
   beside a user message when a stored memory matches it". Both schema descriptions and
-  `README.md:257` now name the session's own folded history. The
+  `README.md:279` now name the session's own folded history. The
   comment "Native search returns only memory and history_segment results.",
   which `0f86c5cf5` removed, described a different search than the function performs.
 - Missing evidence: none.

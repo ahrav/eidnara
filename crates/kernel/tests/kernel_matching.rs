@@ -10,7 +10,7 @@ use kernel::applicability::EvalBudget;
 use kernel::{
     CommitIntent, DecisionPayload, DecisionSpec, Dimension, DomainSpec, KernelStore,
     MatchingDecisions, ProjectScope, ScopeSpec, ScopeTermFilter, ScopeTermSpec, Sensitivity,
-    ServingPosition,
+    ServingPosition, WalkBounds,
 };
 
 /// Commits of the store, each of [`COMMIT_ROWS`] decisions.
@@ -215,6 +215,28 @@ fn walk(
     own_scope: Option<&str>,
     most: usize,
 ) -> Result<(MatchingDecisions, Vec<String>), kernel::KernelError> {
+    let bounds = WalkBounds {
+        decisions: most,
+        ..UNBOUNDED
+    };
+    walk_within(store, as_of, after, own_scope, bounds)
+}
+
+/// The bounds of a walk that ends at the oldest decision alone and reads every payload.
+const UNBOUNDED: WalkBounds = WalkBounds {
+    decisions: usize::MAX,
+    payload_bytes: u64::MAX,
+    largest_payload: u64::MAX,
+};
+
+/// [`walk`] under each of a walk's bounds.
+fn walk_within(
+    store: &KernelStore,
+    as_of: i64,
+    after: Option<(i64, &str)>,
+    own_scope: Option<&str>,
+    bounds: WalkBounds,
+) -> Result<(MatchingDecisions, Vec<String>), kernel::KernelError> {
     let handed = RefCell::new(Vec::new());
     let mut keeps = |payload: &[u8]| {
         let text = String::from_utf8(payload.to_vec()).unwrap();
@@ -231,7 +253,7 @@ fn walk(
         ALPHA,
         &ProjectScope::new(ALPHA_DIGEST).unwrap(),
         own_scope,
-        most,
+        bounds,
         &mut keeps,
         &EvalBudget::unbounded(),
     )?;
@@ -376,6 +398,184 @@ fn walks_that_go_on_behind_each_cut_list_each_candidate_once() {
             }
         }
     }
+}
+
+/// A walk whose tested payloads have passed its bound in bytes ends before the next commit it would test, which it
+/// names, ahead of its bound of decisions; a first commit that alone passes the bound is tested whole, and payloads
+/// that meet the bound exactly do not end it. Walks that go on behind each cut list every candidate once. The commits
+/// each walk tests are worked from the texts the test wrote.
+#[test]
+fn a_walk_ends_before_the_next_commit_once_its_payloads_pass_the_byte_bound() {
+    for second in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (store, written) = store(root.path(), second);
+        let tip = store.tip().unwrap();
+        // The payload bytes of alpha's decisions in each commit that holds one, newest first.
+        let mut commits: Vec<(i64, u64)> = Vec::new();
+        for row in written.iter().rev().filter(|row| of_alpha(row.scope)) {
+            let summary = if row.needle {
+                "a line with the needle in it"
+            } else {
+                "a line without it"
+            };
+            let payload = DecisionPayload {
+                summary: summary.to_string(),
+                rationale: format!("under {}", row.scope.unwrap()),
+            };
+            let bytes = serde_json::to_vec(&payload).unwrap().len() as u64;
+            match commits.last_mut() {
+                Some((created, sum)) if *created == row.created => *sum += bytes,
+                _ => commits.push((row.created, bytes)),
+            }
+        }
+        let first_two = commits[0].1 + commits[1].1;
+        for most_bytes in [0, commits[0].1, first_two - 1, first_two, u64::MAX] {
+            let mut listed: Vec<(i64, String)> = Vec::new();
+            let mut left = &commits[..];
+            let mut after: Option<i64> = None;
+            while !left.is_empty() {
+                let mut tested = 0;
+                let mut bytes = 0;
+                while tested < left.len() && (tested == 0 || bytes <= most_bytes) {
+                    bytes += left[tested].1;
+                    tested += 1;
+                }
+                let position = after.map(|cut| (cut, ""));
+                let bounds = WalkBounds {
+                    payload_bytes: most_bytes,
+                    ..UNBOUNDED
+                };
+                let (found, handed) = walk_within(&store, tip, position, None, bounds).unwrap();
+                let cut = left.get(tested).map(|(created, _)| *created);
+                assert_eq!(found.cut, cut, "{most_bytes} bytes behind {after:?}");
+                let handed_bytes: usize = handed.iter().map(String::len).sum();
+                assert_eq!(
+                    handed_bytes as u64, bytes,
+                    "{most_bytes} bytes behind {after:?}"
+                );
+                listed.extend(ids(&found));
+                after = cut;
+                left = &left[tested..];
+            }
+            assert_eq!(listed, expected(&written, tip), "{most_bytes} bytes");
+        }
+    }
+}
+
+/// A payload longer than the walk's bound on one payload is not read: its decision is a candidate with the length of
+/// its payload, whatever the walk's test would say, and a payload at the bound is read and tested. The bound here is
+/// the longest payload without the needle, so each decision that holds it is a candidate no test was handed. An
+/// unread payload counts toward the walk's bound in bytes: under a bound one byte short of the newest commit's
+/// payloads, unread ones among them, the walk ends behind that commit.
+#[test]
+fn a_payload_past_the_longest_one_the_walk_reads_is_a_candidate_untested() {
+    for second in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (store, written) = store(root.path(), second);
+        let tip = store.tip().unwrap();
+        let bytes = |scope: &str, summary: &str| {
+            let (summary, rationale) = (summary.to_string(), format!("under {scope}"));
+            let payload = DecisionPayload { summary, rationale };
+            serde_json::to_vec(&payload).unwrap().len() as u64
+        };
+        let longest_scope = if second { "scope-a2" } else { "scope-a" };
+        let bounds = WalkBounds {
+            largest_payload: bytes(longest_scope, "a line without it"),
+            ..UNBOUNDED
+        };
+        let (found, handed) = walk_within(&store, tip, None, None, bounds).unwrap();
+        assert_eq!(ids(&found), expected(&written, tip));
+        for candidate in &found.candidates {
+            let row = (written.iter()).find(|row| row.object_id == candidate.object_id);
+            let scope = row.and_then(|row| row.scope).unwrap();
+            let stored = bytes(scope, "a line with the needle in it");
+            assert_eq!(candidate.payload_bytes, stored);
+        }
+        assert_eq!(
+            handed.len(),
+            tested_at(&written, tip) - found.candidates.len()
+        );
+        assert!(handed.iter().all(|payload| !payload.contains("needle")));
+
+        let mut commits: Vec<i64> = (written.iter())
+            .filter(|row| of_alpha(row.scope))
+            .map(|row| row.created)
+            .collect();
+        commits.dedup();
+        let [.., second_newest, newest] = commits[..] else {
+            panic!("two commits of alpha's decisions");
+        };
+        let of_newest: Vec<&Row> = (written.iter())
+            .filter(|row| row.created == newest && of_alpha(row.scope))
+            .collect();
+        assert!(of_newest.iter().any(|row| row.needle), "an unread payload");
+        let summary = |row: &Row| match row.needle {
+            true => "a line with the needle in it",
+            false => "a line without it",
+        };
+        let stored: u64 = (of_newest.iter())
+            .map(|row| bytes(row.scope.unwrap(), summary(row)))
+            .sum();
+        let bounds = WalkBounds {
+            payload_bytes: stored - 1,
+            ..bounds
+        };
+        let (found, _) = walk_within(&store, tip, None, None, bounds).unwrap();
+        assert_eq!(found.cut, Some(second_newest));
+    }
+}
+
+/// A candidate carries the bytes of the texts a page serves for its row (its kind, its scope, and its registry row's
+/// id, kind, domain, source kind and lineage) apart from those of the ids no row serves (its decision's,
+/// proposition's, anchor's and evidence's, and the decision's copies of the object's and scope's), each counted in
+/// bytes, where some hold more bytes than characters. Worked by hand: `ééé` 6, `scope-a` 7, `öbject` 7, `decision` 8, `domain` 6,
+/// `fixture` 7 and `línea` 6; `décision` 9, `pé` 3, `á` 2, `e` 1, and `öbject` 7 and `scope-a` 7 again.
+#[test]
+fn a_candidate_carries_the_bytes_of_its_served_texts_and_of_its_unserved_ids() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, _) = store(root.path(), false);
+    let spec = DecisionSpec {
+        decision_id: "décision".to_string(),
+        object_id: "öbject".to_string(),
+        domain_id: "domain".to_string(),
+        proposition_id: None,
+        scope_id: Some("scope-a".to_string()),
+        anchor_id: None,
+        evidence_id: None,
+        decision_kind: "ééé".to_string(),
+        payload: DecisionPayload {
+            summary: "a needle".to_string(),
+            rationale: String::new(),
+        },
+        source_kind: "fixture".to_string(),
+        source_id: "línea".to_string(),
+        source_revision: 1,
+        sensitivity: Sensitivity::Normal,
+    };
+    store
+        .commit(intent("texts"), |envelope| {
+            envelope.insert_decision(spec)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let connection = connection(root.path());
+    connection
+        .pragma_update(None, "foreign_keys", false)
+        .unwrap();
+    let ids = "UPDATE decisions SET proposition_id='pé',anchor_id='á',evidence_id='e'
+               WHERE object_id='öbject'";
+    assert_eq!(connection.execute(ids, []).unwrap(), 1);
+    let (found, _) = walk(&store, store.tip().unwrap(), None, None, 1).unwrap();
+    let texts: Vec<(&str, u64, u64)> = (found.candidates.iter())
+        .map(|found| {
+            (
+                found.object_id.as_str(),
+                found.text_bytes,
+                found.unserved_bytes,
+            )
+        })
+        .collect();
+    assert_eq!(texts, [("öbject", 47, 29)]);
 }
 
 /// A walk that starts inside a commit lists the candidates of that commit behind the position alone, and never the
@@ -609,6 +809,44 @@ fn a_walk_past_the_listed_scopes_judges_each_scope_it_meets() {
     assert_eq!(ids(&found), all);
     assert_eq!(handed.len(), 513);
     assert!(handed.iter().all(|payload| !payload.contains("scope-b")));
+}
+
+/// A walk asks its budget before each payload it reads. Over two decisions of `alpha`, a test that cancels the
+/// budget where it is handed the first payload is handed no second one, and the walk answers the deadline's error;
+/// under a budget that nothing cancels, the same walk hands its test both payloads.
+#[test]
+fn a_walk_whose_budget_is_cancelled_reads_no_further_payload() {
+    let root = tempfile::tempdir().unwrap();
+    let store = store_of_scopes(root.path(), 2);
+    let tip = store.tip().unwrap();
+    for cancels in [false, true] {
+        let budget = EvalBudget::unbounded();
+        let mut handed = 0;
+        let mut keeps = |_: &[u8]| {
+            handed += 1;
+            if cancels {
+                budget.cancel();
+            }
+            false
+        };
+        let found = store.matching_decisions_within_budget(
+            tip,
+            None,
+            ALPHA,
+            &ProjectScope::new(ALPHA_DIGEST).unwrap(),
+            None,
+            UNBOUNDED,
+            &mut keeps,
+            &budget,
+        );
+        if cancels {
+            assert_eq!(found.err(), Some(kernel::KernelError::Deadline));
+            assert_eq!(handed, 1);
+        } else {
+            assert_eq!(found.map(|found| found.candidates), Ok(Vec::new()));
+            assert_eq!(handed, 2);
+        }
+    }
 }
 
 /// A scope the scope terms' statement keeps for the term, but whose terms do not name the project, as a range on
