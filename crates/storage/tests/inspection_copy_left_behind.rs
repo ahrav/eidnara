@@ -308,7 +308,6 @@ fn an_open_beside_a_living_inspection_leaves_that_openers_copy() {
     assert!(left.is_empty(), "beside the store: {left:?}");
 }
 
-/// The members of the store's database family at `root`, each with its name and its bytes.
 fn family_of(root: &Path) -> Vec<(String, Vec<u8>)> {
     [
         "store.db",
