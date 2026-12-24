@@ -3405,9 +3405,7 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
 fn beside_the_context_store(data: &Path) -> Vec<(String, u64)> {
     let directory = data.join("eidnara").join("context");
     let mut found = Vec::new();
-    let Ok(entries) = std::fs::read_dir(&directory) else {
-        return found;
-    };
+    let entries = std::fs::read_dir(&directory).expect("the context store's directory");
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         if name.starts_with("store.db") || name.ends_with(".lease") || name == "kernel" {
@@ -3436,18 +3434,23 @@ fn recorded_daemon(data: &Path) -> Option<i32> {
         .join("eidnara/run")
         .join(host_runtime::LIFECYCLE_RECORD_NAME);
     let record: Value = serde_json::from_slice(&std::fs::read(record).ok()?).ok()?;
-    i32::try_from(record["pid"].as_u64()?).ok()
+    i32::try_from(record["pid"].as_u64()?)
+        .ok()
+        .filter(|pid| *pid > 1)
 }
 
-/// Ends the process `pid` by SIGKILL and waits until it is gone or a zombie.
+/// Ends the process `pid` by SIGKILL and waits until it is gone, or a zombie with no thread but its first. The first
+/// thread reads as a zombie while others still exit, and those hold the lifecycle locks that `status` reads.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn kill_and_wait(pid: i32) {
     // SAFETY: `kill` has no memory effects; `pid` names the daemon the test started under its own data root.
     unsafe { libc::kill(pid, libc::SIGKILL) };
     let process = format!("/proc/{pid}/stat");
+    let threads =
+        || std::fs::read_dir(format!("/proc/{pid}/task")).map_or(usize::MAX, Iterator::count);
     let deadline = Instant::now() + BUDGET;
     while let Ok(stat) = std::fs::read_to_string(&process)
-        && !stat.rsplit(") ").next().unwrap_or("").starts_with('Z')
+        && (!stat.rsplit(") ").next().unwrap_or("").starts_with('Z') || threads() > 1)
     {
         assert!(Instant::now() < deadline, "{process} still runs: {stat}");
         std::thread::sleep(Duration::from_millis(5));
@@ -3549,8 +3552,7 @@ async fn a_daemon_killed_inside_its_stores_inspection_leaves_no_copy_of_the_stor
                     if !beside_the_context_store(&data).is_empty()
                         && let Some(pid) = recorded_daemon(&data)
                     {
-                        // SAFETY: as in `kill_and_wait`.
-                        unsafe { libc::kill(pid, libc::SIGKILL) };
+                        kill_and_wait(pid);
                         return Some(pid);
                     }
                     std::thread::sleep(Duration::from_micros(100));
@@ -3558,7 +3560,7 @@ async fn a_daemon_killed_inside_its_stores_inspection_leaves_no_copy_of_the_stor
                 None
             })
         };
-        let started = run(&data, &["start"]);
+        run(&data, &["start"]);
         // The inspection starts behind the publication; a daemon that outlives two seconds has finished it.
         let deadline = Instant::now() + Duration::from_secs(2);
         while !watcher.is_finished() && Instant::now() < deadline {
@@ -3566,16 +3568,13 @@ async fn a_daemon_killed_inside_its_stores_inspection_leaves_no_copy_of_the_stor
         }
         seen.store(true, Ordering::Relaxed);
         let killed = watcher.join().expect("the watcher ends");
-        if let Some(pid) = killed.or_else(|| recorded_daemon(&data)) {
-            kill_and_wait(pid);
-        }
+        let killed = killed.or_else(|| recorded_daemon(&data).inspect(|pid| kill_and_wait(*pid)));
         if killed.is_some() && !beside_the_context_store(&data).is_empty() {
-            caught = Some((attempt, started.code));
+            caught = Some(attempt);
             break;
         }
     }
-    let (attempt, _) =
-        caught.expect("no daemon was ended inside its store's inspection in 40 starts");
+    let attempt = caught.expect("no daemon was ended inside its store's inspection in 40 starts");
     let copy = beside_the_context_store(&data);
     assert_eq!(
         copy.len(),

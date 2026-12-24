@@ -4,7 +4,7 @@
 //! A store whose last writer did not close it keeps its write-ahead log, and the next open inspects it on a private
 //! copy: `open_sqlite` copies the database and its sidecars into a directory beside them, opens the copy and removes
 //! the directory when the inspection ends. The test ends a child that opens such a store while that directory
-//! stands, as SIGKILL, the kernel's out-of-memory kill or a power cut ends a daemon, and then opens and closes the
+//! stands, as SIGKILL or the kernel's out-of-memory kill ends a daemon, and then opens and closes the
 //! store twice in this process. The store opens and holds every row, and the copy that the ended child made is gone:
 //! the open that follows removes it. Where no open did, each such end added one whole copy of the store to the
 //! directory. The second test is the control: an open that runs to its end leaves nothing.
@@ -56,7 +56,7 @@ fn ready_file(root: &Path) -> PathBuf {
 }
 
 /// The child role of the writer: it commits [`ROWS`] rows and then waits with the store open, so that the kill
-/// that ends it leaves the write-ahead log beside the database.
+/// that ends it leaves the write-ahead log beside the database. Where a failed test leaves it, it ends by itself.
 #[test]
 #[ignore = "child role; the parent test launches it"]
 fn a_process_writes_the_store_and_waits() {
@@ -76,9 +76,7 @@ fn a_process_writes_the_store_and_waits() {
         })
         .expect("the writer's commit");
     std::fs::write(ready_file(&root), b"").expect("the ready file");
-    loop {
-        std::thread::sleep(Duration::from_secs(1));
-    }
+    std::thread::sleep(2 * WAIT);
 }
 
 /// The file in which the opener says how its open ended.
@@ -217,7 +215,7 @@ fn an_open_ended_inside_its_inspection_leaves_a_copy_that_no_later_open_removes(
             .len();
         let mut opener = role(OPENER_ROLE, &root);
         let deadline = Instant::now() + WAIT;
-        // The opener is ended once the copy of the log beside the store is whole, while its inspection reads it.
+        // The opener is ended once its copy holds as many bytes as the log, while its inspection copies or reads it.
         while opener.try_wait().expect("the opener's status").is_none() {
             assert!(Instant::now() < deadline, "the opener never ended");
             let whole = beside_the_store(&root)

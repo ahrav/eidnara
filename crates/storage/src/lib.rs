@@ -151,26 +151,12 @@ mod sqlite_backend {
     }
 
     #[cfg(test)]
-    thread_local! {
-        pub(super) static ROOM_FOR_ONE_COPY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    }
+    type CopyObserver = Box<dyn Fn(&Path) -> std::io::Result<()>>;
 
     #[cfg(test)]
-    fn refuse_a_second_copy_for_test(copy: &Path) -> Result<(), StoreError> {
-        if !ROOM_FOR_ONE_COPY.get() {
-            return Ok(());
-        }
-        let copies = std::fs::read_dir(copy.parent().expect("a copy stands in a directory"))
-            .expect("list the copies")
-            .filter(|entry| {
-                let name = entry.as_ref().expect("an entry").file_name();
-                name.to_string_lossy().starts_with(".inspect-")
-            })
-            .count();
-        if copies > 1 {
-            return Err(StoreError::Io(std::io::ErrorKind::StorageFull.into()));
-        }
-        Ok(())
+    thread_local! {
+        pub(super) static AT_EACH_COPY: std::cell::RefCell<Option<CopyObserver>> =
+            const { std::cell::RefCell::new(None) };
     }
 
     /// `PRAGMA application_id` of every Eidnara-owned SQLite file (`EIDN` in ASCII).
@@ -2044,8 +2030,10 @@ mod sqlite_backend {
     /// store from writing.
     ///
     /// Inspection copies of this database that ended openers left are removed once the exclusive
-    /// lease is held; a copy that cannot be removed does not fail the open. Where the inspection's own
-    /// copy is refused, they are removed ahead of a second and last inspection.
+    /// lease is held; a copy that cannot be removed does not fail the open. Where the inspection fails
+    /// with an I/O error, as it does where its own copy is refused, they are removed ahead of a second and
+    /// last inspection, which runs only where one was removed. An opener under another lease key is not
+    /// excluded: its living copy can be removed, and its open is then refused.
     ///
     /// # Errors
     ///
@@ -2110,15 +2098,19 @@ mod sqlite_backend {
             let _guard = leases.acquire_shared(&key).map_err(StoreError::Lease)?;
             expected.inspect_existing(Path::new(&path))
         };
-        let sweep = || remove_stale_inspection_copies(&parent, db_file_name.as_ref());
+        let sweep = || {
+            let mut swept = false;
+            let _ = remove_stale_inspection_copies(&parent, db_file_name.as_ref(), &mut swept);
+            swept
+        };
         let (epoch_floor, inspected) = match inspect() {
             // The room this copy lacks can be what an ended opener's copy takes, and an open refused
             // here never reaches the sweep below. The copies are swept under the exclusive lease,
-            // which advances the epoch, and the file is inspected once more.
+            // which advances the epoch, and where one went the file is inspected once more.
             Err(StoreError::Io(refused)) => {
-                let exclusive = leases.acquire(&key).map_err(|_| StoreError::Io(refused))?;
-                let _ = sweep();
-                drop(exclusive);
+                if !leases.acquire(&key).is_ok_and(|_exclusive| sweep()) {
+                    return Err(StoreError::Io(refused));
+                }
                 inspect()?
             }
             inspected => inspected?,
@@ -2278,7 +2270,9 @@ mod sqlite_backend {
                 directory,
             };
             #[cfg(test)]
-            refuse_a_second_copy_for_test(&copy.directory)?;
+            AT_EACH_COPY
+                .with_borrow(|observer| observer.as_ref().map_or(Ok(()), |at| at(&copy.directory)))
+                .map_err(StoreError::Io)?;
             for suffix in SQLITE_FAMILY_SUFFIXES {
                 let source = PathBuf::from(format!("{}{suffix}", path.display()));
                 let target = PathBuf::from(format!("{}{suffix}", copy.database.display()));
@@ -2330,7 +2324,7 @@ mod sqlite_backend {
                 std::fs::symlink_metadata(format!("{}{suffix}", path.display())).ok()
             })
             .map(|meta| meta.len())
-            .sum();
+            .fold(0, u64::saturating_add);
         StoreError::Io(std::io::Error::new(
             error.kind(),
             format!(
@@ -2439,7 +2433,7 @@ mod sqlite_backend {
             }
         }
         if let Some(file_name) = path.file_name() {
-            remove_stale_inspection_copies(parent, file_name)?;
+            remove_stale_inspection_copies(parent, file_name, &mut false)?;
         }
         std::fs::File::open(parent)
             .and_then(|directory| directory.sync_all())
@@ -2451,10 +2445,12 @@ mod sqlite_backend {
     /// sync that follows, whose open needs the same permission and whose failure reports the removed
     /// family's durability as unknown.
     /// A scratch directory removed before its inspection completes is already gone. One that cannot be
-    /// removed keeps no other: the first such error is returned behind the whole listing.
+    /// removed keeps no other: the first such error is returned behind the whole listing. `swept` is set where
+    /// one was removed.
     fn remove_stale_inspection_copies(
         parent: &Path,
         db_file_name: &std::ffi::OsStr,
+        swept: &mut bool,
     ) -> Result<(), StoreError> {
         let entries = match std::fs::read_dir(parent) {
             Ok(entries) => entries,
@@ -2474,7 +2470,7 @@ mod sqlite_backend {
             }
             let scratch = entry.path();
             let removed = match holds_only_copies_of(&scratch, db_file_name) {
-                Ok(true) => std::fs::remove_dir_all(&scratch),
+                Ok(true) => std::fs::remove_dir_all(&scratch).inspect(|()| *swept = true),
                 Ok(false) => Ok(()),
                 Err(error) => Err(error),
             };
@@ -3463,7 +3459,7 @@ pub mod log_sync_fault; // Test-only: its inner `cfg` requires `sqlite`, `test-s
 #[cfg(all(test, feature = "sqlite"))]
 mod tests {
     use super::sqlite_backend::{
-        ClaimedConnection, ExpectedIdentity, FileState, InspectionCopy, ROOM_FOR_ONE_COPY,
+        AT_EACH_COPY, ClaimedConnection, ExpectedIdentity, FileState, InspectionCopy,
         before_next_busy_wait_for_test, claim_fence, claim_fence_strict,
         create_database_file_owner_only, immutable_uri, open_claimed,
     };
@@ -3660,11 +3656,79 @@ mod tests {
         (root, d, path, left)
     }
 
+    /// Refuses a copy beside another as a disk with room for one does; no test fills a disk.
+    fn room_for_one_copy(copy: &Path) -> std::io::Result<()> {
+        let copies = std::fs::read_dir(copy.parent().expect("a copy stands in a directory"))?
+            .filter(|entry| {
+                let name = entry.as_ref().expect("an entry").file_name();
+                name.to_string_lossy().starts_with(".inspect-")
+            })
+            .count();
+        if copies > 1 {
+            return Err(std::io::ErrorKind::StorageFull.into());
+        }
+        Ok(())
+    }
+
+    /// Rejects an inspection whose shared lease ends ahead of its copy, which another opener's sweep then takes.
+    #[test]
+    fn an_inspection_holds_the_shared_lease_while_its_copy_stands() {
+        let (root, d, path, _) = store_beside_left_copies(0);
+        std::fs::write(format!("{}-wal", path.display()), b"").expect("plant a log");
+        let key = lease_key(&d, "store.db").expect("key");
+        let leases = lease::FileLeaseStore::new(&root).expect("lease store");
+        let held = std::rc::Rc::new(std::cell::Cell::new(None));
+        let seen = std::rc::Rc::clone(&held);
+        AT_EACH_COPY.set(Some(Box::new(move |_| {
+            let sweeper = leases.acquire(&key);
+            seen.set(Some(matches!(sweeper, Err(LeaseError::Held { .. }))));
+            Ok(())
+        })));
+        let outcome = open_sqlite(&d, KV_BASELINE).map(drop);
+        AT_EACH_COPY.set(None);
+        outcome.expect("the store opens");
+        assert_eq!(held.get(), Some(true), "a sweep could take the living copy");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// An open refused because its copy had no room names the store's file and keeps the refusal's kind.
+    fn assert_refused_for_room(refused: &Result<(), StoreError>) {
+        assert!(
+            matches!(refused, Err(StoreError::Io(error)) if error.kind() == std::io::ErrorKind::StorageFull
+                && error.to_string().contains("store.db needs a copy of")),
+            "{refused:?}"
+        );
+    }
+
+    /// Rejects a second copy of the store behind a sweep that removed nothing, which would meet the same refusal.
+    #[test]
+    fn an_open_refused_with_no_copy_to_sweep_copies_the_store_once() {
+        let (root, d, path, _) = store_beside_left_copies(0);
+        std::fs::write(format!("{}-wal", path.display()), b"").expect("plant a log");
+        let copies = std::rc::Rc::new(std::cell::Cell::new(0));
+        let seen = std::rc::Rc::clone(&copies);
+        AT_EACH_COPY.set(Some(Box::new(move |_| {
+            seen.set(seen.get() + 1);
+            Err(std::io::ErrorKind::StorageFull.into())
+        })));
+        let refused = open_sqlite(&d, KV_BASELINE).map(drop);
+        AT_EACH_COPY.set(None);
+        assert_refused_for_room(&refused);
+        assert_eq!(copies.get(), 1);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// Rejects a sweep between the inspection and the exclusive lease, which takes the copy of an opener that
-    /// started its inspection meanwhile, and a sweep that waits for the store's close.
+    /// started its inspection meanwhile, a sweep that waits for the store's close, and one that takes another
+    /// database's copy.
     #[test]
     fn an_open_sweeps_no_copy_while_another_opener_holds_the_shared_lease() {
         let (root, d, _, left) = store_beside_left_copies(1);
+        let foreign = root.join(format!(
+            ".inspect-{}-2-2",
+            inspection_scratch_tag(std::ffi::OsStr::new("other.db"))
+        ));
+        std::fs::create_dir(&foreign).expect("plant another database's copy");
         let inspecting = lease::FileLeaseStore::new(&root)
             .expect("lease store")
             .acquire_shared(&lease_key(&d, "store.db").expect("key"))
@@ -3679,17 +3743,19 @@ mod tests {
         drop(inspecting);
         let store = open_sqlite(&d, KV_BASELINE).expect("open behind the other opener");
         assert!(!left[0].exists(), "the open store has no copy beside it");
+        assert!(foreign.is_dir(), "another database's copy stays");
         drop(store);
         let _ = std::fs::remove_dir_all(&root);
     }
 
     /// The copy listed first cannot be removed, so a sweep that stops there leaves the other. A family's removal
-    /// reports it, since its callers take the removal's answer for the copies too.
+    /// reports it, since its callers take the removal's answer for the copies too, and an open whose own copy is
+    /// refused beside it answers with that refusal.
     #[cfg(unix)]
     #[test]
     fn a_left_copy_that_cannot_be_removed_keeps_neither_the_store_shut_nor_the_others() {
         use std::os::unix::fs::PermissionsExt;
-        let (root, d, _, left) = store_beside_left_copies(2);
+        let (root, d, path, left) = store_beside_left_copies(2);
         let stuck = std::fs::read_dir(&root)
             .expect("list the store's directory")
             .map(|entry| entry.expect("an entry").path())
@@ -3702,10 +3768,15 @@ mod tests {
         mode(0o500);
         let opened = open_sqlite(&d, KV_BASELINE).map(drop);
         let standing: Vec<_> = left.iter().filter(|copy| copy.exists()).collect();
+        std::fs::write(format!("{}-wal", path.display()), b"").expect("plant a log");
+        AT_EACH_COPY.set(Some(Box::new(room_for_one_copy)));
+        let refused = open_sqlite(&d, KV_BASELINE).map(drop);
+        AT_EACH_COPY.set(None);
         let removal = delete_sqlite_family(&d);
         mode(0o700);
         opened.expect("the store opens beside a copy that cannot be removed");
         assert_eq!(standing, [&stuck]);
+        assert_refused_for_room(&refused);
         assert!(matches!(removal, Err(StoreError::Io(_))), "{removal:?}");
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -3722,16 +3793,13 @@ mod tests {
             .expect("lease store")
             .acquire_shared(&lease_key(&d, "store.db").expect("key"))
             .expect("the other opener's shared lease");
-        ROOM_FOR_ONE_COPY.set(true);
+        AT_EACH_COPY.set(Some(Box::new(room_for_one_copy)));
         let refused = open_sqlite(&d, KV_BASELINE).map(drop);
         let stands = left[0].exists();
         drop(inspecting);
         let outcome = open_sqlite(&d, KV_BASELINE);
-        ROOM_FOR_ONE_COPY.set(false);
-        assert!(
-            matches!(&refused, Err(StoreError::Io(error)) if error.to_string().contains("store.db needs a copy of")),
-            "{refused:?}"
-        );
+        AT_EACH_COPY.set(None);
+        assert_refused_for_room(&refused);
         assert!(stands, "the copy stands under the other opener's lease");
         let store = outcome.expect("the store opens in the room the left copy took");
         assert_eq!(
