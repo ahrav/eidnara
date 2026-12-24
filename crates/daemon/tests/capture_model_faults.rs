@@ -28,6 +28,7 @@
 
 mod support;
 
+use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle, RouteIdentity};
 use serde_json::{Value, json};
 use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
 
@@ -340,4 +341,174 @@ async fn a_session_delete_takes_a_waiting_statement_out_of_the_queue() {
     assert_eq!(next(&daemon).await["state"], "ready");
     assert_eq!(stored(&daemon).await, 0);
     daemon.shutdown().await;
+}
+
+/// A second session of the project, on a route of its own.
+const SECOND: &str = "second-session";
+const SECOND_STATEMENT: &str = "Never push to the release branch by hand.";
+
+async fn bind_second(daemon: &KernelDaemon) -> RouteHandle {
+    let route = RouteHandle {
+        channel: 8,
+        epoch: 1,
+    };
+    let identity = RouteIdentity {
+        project_root: daemon.project().to_path_buf(),
+        harness: "pi".to_owned(),
+        session: SECOND.to_owned(),
+        consumer_module_id: None,
+        consumer_launch_nonce: None,
+        consumer_capabilities: Vec::new(),
+        admission_facts: None,
+        credential_fingerprints: std::collections::BTreeMap::new(),
+    };
+    assert!(matches!(
+        daemon.handler().bind(route, identity).await,
+        BindOutcome::Accept
+    ));
+    route
+}
+
+/// The second session offers its statement on its own route.
+async fn offer_second(daemon: &KernelDaemon, route: RouteHandle) {
+    let offered = daemon
+        .call_on(
+            route,
+            json!({"method": "memory.capture", "session_id": SECOND, "messages": [
+                {"id": "typed-2", "role": "user", "text": SECOND_STATEMENT},
+            ]}),
+        )
+        .await;
+    assert_eq!(
+        offered["jobs"].as_array().map(Vec::len),
+        Some(1),
+        "{offered}"
+    );
+}
+
+/// The stored rows of the domain `memory` whose text holds `statement`.
+async fn stored_of(daemon: &KernelDaemon, statement: &str) -> usize {
+    let read = daemon.read("explicit_search", None, None).await;
+    read["rows"]
+        .as_array()
+        .unwrap_or_else(|| panic!("the read answers rows: {read}"))
+        .iter()
+        .filter(|row| row["object"]["domain_id"] == "memory" && row.to_string().contains(statement))
+        .count()
+}
+
+/// A whole answer for every message of `work`'s prompt, each memory quoting its own message.
+fn whole_answer(work: &Value) -> Value {
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let decisions: Vec<Value> = prompt["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|message| {
+            json!({"message_id": message["id"], "memories": [{
+                "category": "PROJECT_RULES",
+                "content": message["text"],
+                "quote": message["text"],
+                "speaker": "user",
+            }]})
+        })
+        .collect();
+    json!(json!({"version": 1, "decisions": decisions}).to_string())
+}
+
+/// The model answers slowly beside a second session: while the first session's call is out, the second session's
+/// call for work answers `pending`, its statement rides in the first session's batch, and the one whole answer
+/// stores each statement once.
+#[tokio::test]
+async fn a_second_sessions_statement_waits_behind_the_first_sessions_call_and_is_stored_once() {
+    if ran_in_a_child(
+        "a_second_sessions_statement_waits_behind_the_first_sessions_call_and_is_stored_once",
+    ) {
+        return;
+    }
+    let daemon = start(None).await;
+    let second = bind_second(&daemon).await;
+    daemon.call(offer()).await;
+    offer_second(&daemon, second).await;
+    let work = next(&daemon).await;
+    assert_eq!(work["state"], "work", "{work}");
+    let prompt = work["prompt"].as_str().unwrap();
+    assert!(
+        prompt.contains(STATEMENT) && prompt.contains(SECOND_STATEMENT),
+        "the first session's batch holds both statements"
+    );
+    let waiting = daemon
+        .call_on(
+            second,
+            json!({"method": "memory.capture.next", "session_id": SECOND, "model": MODEL}),
+        )
+        .await;
+    assert_eq!(waiting["state"], "pending", "{waiting}");
+    let settled = daemon
+        .call(
+            json!({"method": "memory.capture.submit", "session_id": SESSION,
+            "lease": work["lease"], "model": work["model"], "output": whole_answer(&work)}),
+        )
+        .await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+    assert_eq!(stored_of(&daemon, STATEMENT).await, 1);
+    assert_eq!(stored_of(&daemon, SECOND_STATEMENT).await, 1);
+    daemon.shutdown().await;
+}
+
+/// The second session makes no call of its own. Its statement rides in the first session's batch, the first cut
+/// answer of that batch is counted against it as against the first session's statement, and the first session's
+/// later cut answers, each for one source alone, erase it as they erase the first session's. A start of the
+/// daemon follows whenever every queued source is paused. Then the model answers whole, and the second session
+/// asks for work itself.
+#[tokio::test]
+async fn a_second_sessions_statement_outlives_the_first_sessions_cut_answers() {
+    if ran_in_a_child("a_second_sessions_statement_outlives_the_first_sessions_cut_answers") {
+        return;
+    }
+    let mut daemon = start(None).await;
+    let mut second = bind_second(&daemon).await;
+    daemon.call(offer()).await;
+    offer_second(&daemon, second).await;
+    let (work, _) = dispatch(&daemon, End::Reported("model_failed")).await;
+    assert_eq!(work["state"], "work", "{work}");
+    let mut trail = format!(
+        "status behind the first session's first cut answer: {}\n",
+        status(&daemon).await
+    );
+    let (mut dispatches, mut starts) = (1, 0);
+    while starts <= 12 {
+        kernel::test_clock::step(PAST_THE_BACKOFF_MS);
+        let (work, _) = dispatch(&daemon, End::Reported("model_failed")).await;
+        if work["state"] == "work" {
+            dispatches += 1;
+            continue;
+        }
+        if status(&daemon).await["pending"] == 0 {
+            break;
+        }
+        daemon = start(Some(daemon.shutdown_keeping_data().await)).await;
+        second = bind_second(&daemon).await;
+        starts += 1;
+    }
+    trail.push_str(&format!(
+        "the first session's cut answers: {dispatches}, starts of the daemon: {starts}\n"
+    ));
+    trail.push_str(&format!("status behind them: {}\n", status(&daemon).await));
+    let asked = daemon
+        .call_on(
+            second,
+            json!({"method": "memory.capture.next", "session_id": SECOND, "model": MODEL}),
+        )
+        .await;
+    trail.push_str(&format!(
+        "the second session asks for work once the model answers: {}\n",
+        asked["state"]
+    ));
+    let count = stored_of(&daemon, SECOND_STATEMENT).await;
+    daemon.shutdown().await;
+    assert_eq!(
+        count, 1,
+        "the second session's statement is stored once:\n{trail}"
+    );
 }
