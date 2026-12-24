@@ -839,9 +839,9 @@ Release 1 pins one build of this product. That build's gateway serves:
   hold one. It ranks at most as many of them as its scan bound and stops at the first one the bound leaves unranked;
   looking for that one, it may read further pages once it has ranked that many. A record it tested and did not read
   is not counted. For a memory whose stored rationale is a JSON object whose member `source` is the string
-  `memory_capture`, the form of the record that the product's capture writes, the text this scan tests is the summary
-  and that object as stored, which can hold words the answered rationale does not; such a memory is read and counted
-  where only those words hold a term, and it is no result.
+  `memory_capture`, the form of the record that the product's capture writes, the texts this scan tests are the
+  summary, the answered rationale and that object as stored, which can hold words the answered rationale does not;
+  such a memory is read and counted where only those words hold a term, and it is no result.
   It reads no further page once it holds `limit` records that each match every term of the query and the
   position its last page answers to read on from is of an older commit than each of them; where its scan bound stops
   it inside a page, the record it compares is the first one the bound leaves unranked. No record it has not ranked

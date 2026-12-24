@@ -40,14 +40,11 @@
 //! the message. Find counts a query's terms in the summary and that same text. A record that is no whole JSON object, as
 //! one that the store's redaction cut short, is answered and matched as stored, with the ids ahead of the cut.
 //!
-//! The daemon's matching page tests the stored record, which differs from the answered text in both directions. A row
+//! The daemon's matching page tests the stored record and, beside it, what was said in it, so it serves every row
+//! whose answered text holds a term. The stored record holds words the answered text does not: a row
 //! can be read and counted against the scan bound for a word of the record alone; it is then no result, and beside
 //! other words it counts without that one, so a Find of such a word can read further pages before it settles, up to
-//! its bound or its deadline. And a term of the answered text that the record holds only with a JSON escape for one of
-//! its letters is not in the text that page tests, so a Find for it alone leaves the row out and names no gap for it,
-//! unless the summary holds the term too. The capture escapes no letter, and of its records this meets only a term that
-//! begins with a capital sigma, behind an escape that ends in a letter and ahead of a character that is no letter with
-//! case, such as a digit or an underscore.
+//! its bound or its deadline.
 //!
 //! Three residuals stand:
 //!
@@ -162,7 +159,7 @@ use portable_contract::{
 };
 use subtle::ConstantTimeEq as _;
 
-pub use find::{DEFAULT_SCAN_BOUND, Received};
+pub use find::{DEFAULT_SCAN_BOUND, Received, said};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
@@ -431,8 +428,8 @@ impl<D: Daemon> Gateway<D> {
         }
     }
 
-    /// The same gateway with a scan bound of `rows` rows of the binding's memory whose stored text holds a term of a
-    /// Find's query: a scan counts at most `rows` of them,
+    /// The same gateway with a scan bound of `rows` rows of the binding's memory whose stored or answered text holds a
+    /// term of a Find's query: a scan counts at most `rows` of them,
     /// in serving order, and stops at the next one, with the gap `scan_bound` unless it holds `limit` rows that each
     /// hold every term of the query, in the summary and the answered rationale together, and that next row is of an
     /// older commit than each of them; rows of other kinds and
@@ -536,7 +533,8 @@ impl<D: Daemon> Gateway<D> {
     /// source; then each source the binding does not serve Find on answers `denied`, and the memory source is
     /// searched. Nothing is sent to the daemon before the search.
     ///
-    /// The search reads the memory decisions whose stored text holds a term of the query, of the explicit-search
+    /// The search reads the memory decisions whose stored or answered text holds a term of the query, of the
+    /// explicit-search
     /// surface of the binding's project, page by page at the first page's
     /// snapshot, keeps those within the contract's bounds that have not expired at
     /// `received` and whose summary or answered rationale (the section "What Read serves") holds a term, ranks them
