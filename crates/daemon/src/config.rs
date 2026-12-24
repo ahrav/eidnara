@@ -20,7 +20,8 @@
 //! take literal model ids: a blank value, or one holding a `{env:` or `{file:` reference, is
 //! excluded with a warning. An unresolved configuration keeps the last admitted tier documents,
 //! or a rejected tier's settings outside `history_summarizer` and `compaction` when none was
-//! admitted, and leaves folding to the host's native compaction.
+//! admitted, and leaves folding to the host's native compaction. A rejected tier that reads
+//! `memory.enabled` as off keeps memory off in either case.
 
 use std::fs;
 use std::io;
@@ -968,6 +969,20 @@ impl ConfigCache {
 
         let (mut effective, mut warnings) =
             merge_tiers_with_warnings(user.as_ref(), project.as_ref());
+        for (name, tier, rejections) in [
+            ("user", &self.user, &user_rejections),
+            ("project", &self.project, &project_rejections),
+        ] {
+            // Another document may stand in for a rejected tier, and it does not undo the tier's own opt-out.
+            let enabled = tier.value.as_ref().and_then(memory_enabled_at);
+            if !rejections.is_empty() && enabled == Some(false) {
+                effective.memory_enabled = false;
+                warnings.push(format!(
+                    "{} in the rejected {name} tier is not a literal true and still holds; memory is off",
+                    ConfigKey::MemoryEnabled.pointer()
+                ));
+            }
+        }
         effective.user_config_path = user_path.map(Path::to_path_buf);
         for tier in [&self.user, &self.project] {
             warnings.extend(tier.warning.iter().cloned());
@@ -1570,13 +1585,14 @@ pub(crate) fn merge_tiers_with_warnings(
 
     if let Some(user) = user {
         for key in ConfigKey::ALL {
-            apply_key(&mut cfg, user, *key, &mut warnings);
+            apply_key(&mut cfg, user, "user", *key, &mut warnings);
         }
     }
 
     if let Some(project) = project {
         for key in ConfigKey::ALL {
-            if project.pointer(key.pointer()).is_none() {
+            // `apply_key` reads a `memory` that is no object, where the pointer finds nothing.
+            if *key != ConfigKey::MemoryEnabled && project.pointer(key.pointer()).is_none() {
                 continue;
             }
             match key.tier_class() {
@@ -1584,10 +1600,12 @@ pub(crate) fn merge_tiers_with_warnings(
                     "ignoring {} from project tier; setting is user-tier only",
                     key.pointer()
                 )),
-                TierClass::ProjectAllowed => apply_key(&mut cfg, project, *key, &mut warnings),
+                TierClass::ProjectAllowed => {
+                    apply_key(&mut cfg, project, "project", *key, &mut warnings);
+                }
                 TierClass::ProjectRaiseOnly { tighter, refusal } => {
                     let mut candidate = cfg.clone();
-                    apply_key(&mut candidate, project, *key, &mut warnings);
+                    apply_key(&mut candidate, project, "project", *key, &mut warnings);
                     if tighter(&cfg, &candidate) {
                         cfg = candidate;
                     } else if candidate != cfg {
@@ -1613,9 +1631,25 @@ pub(crate) fn merge_tiers_with_warnings(
     (cfg, warnings)
 }
 
+/// What `tier` says of `memory.enabled`, or `None` where it leaves `memory` or its `enabled` out. A
+/// value that is no boolean and a `memory` that is no object read as `false`, so a misspelled
+/// opt-out does not leave memory on.
+fn memory_enabled_at(tier: &Value) -> Option<bool> {
+    match tier.pointer(ConfigKey::MemoryEnabled.pointer()) {
+        Some(enabled) => Some(enabled.as_bool().unwrap_or(false)),
+        None => (!tier.get("memory")?.is_object()).then_some(false),
+    }
+}
+
 /// Read one key from `tier` into `cfg`. Absent or malformed leaves leave `cfg`
-/// unchanged.
-fn apply_key(cfg: &mut DaemonConfig, tier: &Value, key: ConfigKey, warnings: &mut Vec<String>) {
+/// unchanged, but for `memory.enabled`, which [`memory_enabled_at`] reads.
+fn apply_key(
+    cfg: &mut DaemonConfig,
+    tier: &Value,
+    tier_name: &str,
+    key: ConfigKey,
+    warnings: &mut Vec<String>,
+) {
     let pointer = key.pointer();
     match key {
         ConfigKey::HistorySummarizerModuleModel => {
@@ -1645,8 +1679,13 @@ fn apply_key(cfg: &mut DaemonConfig, tier: &Value, key: ConfigKey, warnings: &mu
             }
         }
         ConfigKey::MemoryEnabled => {
-            if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
+            if let Some(enabled) = memory_enabled_at(tier) {
                 cfg.memory_enabled = enabled;
+                if !tier.pointer(pointer).is_some_and(Value::is_boolean) {
+                    warnings.push(format!(
+                        "{pointer} in the {tier_name} tier is not a literal boolean; memory is off"
+                    ));
+                }
             }
         }
         ConfigKey::MemoryAutoInjectEnabled => {
@@ -4120,7 +4159,7 @@ mod tests {
         cache.effective_with_warnings(Some(&user), &project);
         std::fs::write(
             &user,
-            r#"{ "history_summarizer": { "model": "rejected/model", "modle": "typo" } }"#,
+            r#"{ "history_summarizer": { "model": "rejected/model", "modle": "typo" }, "memory": { "enabled": false } }"#,
         )
         .unwrap();
         // A past mtime still differs from the cached one, and stays outside the margin.
@@ -4131,6 +4170,7 @@ mod tests {
         settle();
         let (rejected, rejected_warnings) = cache.effective_with_warnings(Some(&user), &project);
         assert_eq!(rejected.model_chain, vec!["admitted/model"]);
+        assert!(!rejected.memory_enabled);
         assert!(matches!(
             rejected.admission,
             ConfigAdmission::Unresolved { .. }
@@ -4879,13 +4919,19 @@ mod fold_authority_parity {
                 &serde_json::json!({ "eidnara.jsonc": project_text }),
             );
 
-            let (config, _) = load(home.path(), project.path());
+            let (config, warnings) = load(home.path(), project.path());
 
             assert!(
                 matches!(config.admission, ConfigAdmission::Unresolved { .. }),
                 "{user_text} {project_text}"
             );
             assert!(!config.memory_enabled, "{user_text} {project_text}");
+            assert!(
+                warnings
+                    .iter()
+                    .any(|warning| warning.starts_with("/memory/enabled in the rejected ")),
+                "{warnings:?}"
+            );
             assert_eq!(
                 config.execute_threshold_percentage, 80.0,
                 "{user_text} {project_text}"
@@ -4969,6 +5015,257 @@ mod fold_authority_parity {
         ));
         assert_eq!(broken_user.model_chain, vec!["model-a"]);
         assert!(!broken_user.memory_enabled);
+    }
+}
+
+#[cfg(test)]
+mod memory_switch {
+    use super::*;
+
+    /// One load: the user's and the project's file, each rewritten where a text is given and left as it is for `None`, and what the load reads.
+    struct Load {
+        user: Option<&'static str>,
+        project: Option<&'static str>,
+        memory_enabled: bool,
+        admitted: bool,
+        /// The whole of each warning that names `/memory/enabled`.
+        warned: &'static [&'static str],
+    }
+
+    fn write_tier(dir: PathBuf, text: Option<&str>, mtime: i64) {
+        let Some(text) = text else { return };
+        let file = dir.join("eidnara.jsonc");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&file, text).unwrap();
+        filetime::set_file_mtime(&file, filetime::FileTime::from_unix_time(mtime, 0)).unwrap();
+    }
+
+    /// Runs `loads` through one [`ConfigCache`] and returns a line for each that reads otherwise than it says.
+    fn misread(name: &str, loads: &[Load]) -> Vec<String> {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let mut cache = ConfigCache::default();
+        let mut misread = Vec::new();
+        for (number, load) in (1_i64..).zip(loads) {
+            let mtime = number * 1_000;
+            write_tier(home.path().join("eidnara"), load.user, mtime);
+            write_tier(project.path().join(".eidnara"), load.project, mtime);
+            let (config, warnings) =
+                cache.effective_for_env(home.path().to_str(), None, project.path());
+            let warned = warnings
+                .iter()
+                .filter(|warning| warning.contains("/memory/enabled"));
+            if config.memory_enabled != load.memory_enabled
+                || (config.admission == ConfigAdmission::Admitted) != load.admitted
+                || !warned.eq(load.warned)
+            {
+                misread.push(format!(
+                    "{name}, load {number}: memory_enabled={}, {:?}, {warnings:?}",
+                    config.memory_enabled, config.admission
+                ));
+            }
+        }
+        misread
+    }
+
+    const USER_NOT_BOOLEAN: &str =
+        "/memory/enabled in the user tier is not a literal boolean; memory is off";
+    const PROJECT_NOT_BOOLEAN: &str =
+        "/memory/enabled in the project tier is not a literal boolean; memory is off";
+    const USER_HOLDS: &str = "/memory/enabled in the rejected user tier is not a literal true and still holds; memory is off";
+    const PROJECT_HOLDS: &str = "/memory/enabled in the rejected project tier is not a literal true and still holds; memory is off";
+
+    const OFF: &str = r#"{ "memory": { "enabled": false } }"#;
+    const STRING: &str = r#"{ "memory": { "enabled": "false" } }"#;
+    const NUMBER: &str = r#"{ "memory": { "enabled": 0 } }"#;
+    const NULL: &str = r#"{ "memory": { "enabled": null } }"#;
+    const OFF_REJECTED: &str =
+        r#"{ "memory": { "enabled": false }, "compaction": { "modle": 1 } }"#;
+
+    #[test]
+    fn memory_reads_off_wherever_a_parsed_tier_does_not_leave_it_on() {
+        let load = |user, project, memory_enabled, admitted, warned| Load {
+            user,
+            project,
+            memory_enabled,
+            admitted,
+            warned,
+        };
+        let user = |text, on, admitted, warned| load(Some(text), None, on, admitted, warned);
+        let project = |text, on, admitted, warned| load(None, Some(text), on, admitted, warned);
+        let rows: [(&str, &[Load]); 18] = [
+            (
+                "a string in the user's tier",
+                &[user(STRING, false, true, &[USER_NOT_BOOLEAN])],
+            ),
+            (
+                "a number in the project's tier",
+                &[project(NUMBER, false, true, &[PROJECT_NOT_BOOLEAN])],
+            ),
+            (
+                "the user's false and the project's string",
+                &[load(
+                    Some(OFF),
+                    Some(STRING),
+                    false,
+                    true,
+                    &[PROJECT_NOT_BOOLEAN],
+                )],
+            ),
+            (
+                "the project's false and the user's string",
+                &[load(
+                    Some(STRING),
+                    Some(OFF),
+                    false,
+                    true,
+                    &[USER_NOT_BOOLEAN],
+                )],
+            ),
+            (
+                "the user's false, then a string",
+                &[
+                    user(OFF, false, true, &[]),
+                    user(STRING, false, true, &[USER_NOT_BOOLEAN]),
+                ],
+            ),
+            (
+                "the project's false, then a number",
+                &[
+                    project(OFF, false, true, &[]),
+                    project(NUMBER, false, true, &[PROJECT_NOT_BOOLEAN]),
+                ],
+            ),
+            (
+                "a plain user file, then a rejected one that says false, then one that holds a string",
+                &[
+                    user("{}", true, true, &[]),
+                    user(OFF_REJECTED, false, false, &[USER_HOLDS]),
+                    user(
+                        r#"{ "memory": { "enabled": "false" }, "compaction": { "modle": 1 } }"#,
+                        false,
+                        false,
+                        &[USER_HOLDS],
+                    ),
+                ],
+            ),
+            (
+                "a plain project file, then a rejected one that says false, then one whose memory is no object",
+                &[
+                    project("{}", true, true, &[]),
+                    project(OFF_REJECTED, false, false, &[PROJECT_HOLDS]),
+                    project(
+                        r#"{ "memory": true, "compaction": { "modle": 1 } }"#,
+                        false,
+                        false,
+                        &[PROJECT_HOLDS],
+                    ),
+                ],
+            ),
+            (
+                "a plain user file, then one that says false and is cut short",
+                &[
+                    user("{}", true, true, &[]),
+                    user(r#"{ "memory": { "enabled": false }"#, true, false, &[]),
+                ],
+            ),
+            (
+                "null in the user's tier",
+                &[user(NULL, false, true, &[USER_NOT_BOOLEAN])],
+            ),
+            (
+                "null in the project's tier",
+                &[project(NULL, false, true, &[PROJECT_NOT_BOOLEAN])],
+            ),
+            (
+                "a memory that is no object in the user's tier",
+                &[user(
+                    r#"{ "memory": false }"#,
+                    false,
+                    true,
+                    &[USER_NOT_BOOLEAN],
+                )],
+            ),
+            (
+                "a memory that is no object in the project's tier",
+                &[project(
+                    r#"{ "memory": null }"#,
+                    false,
+                    true,
+                    &[PROJECT_NOT_BOOLEAN],
+                )],
+            ),
+            (
+                "a plain user file, then false beside a compaction switch that is a string",
+                &[
+                    user("{}", true, true, &[]),
+                    user(
+                        r#"{ "memory": { "enabled": false }, "compaction": { "enabled": "true" } }"#,
+                        false,
+                        false,
+                        &[USER_HOLDS],
+                    ),
+                ],
+            ),
+            (
+                "no user file, then a rejected one that says false",
+                &[
+                    load(None, None, true, true, &[]),
+                    user(OFF_REJECTED, false, false, &[USER_HOLDS]),
+                ],
+            ),
+            (
+                "no project file, then a rejected one that says false",
+                &[
+                    load(None, None, true, true, &[]),
+                    project(OFF_REJECTED, false, false, &[PROJECT_HOLDS]),
+                ],
+            ),
+            (
+                "a literal true in the user's tier",
+                &[user(
+                    r#"{ "memory": { "enabled": true } }"#,
+                    true,
+                    true,
+                    &[],
+                )],
+            ),
+            (
+                "the user's false, then a rejected file that says true",
+                &[
+                    user(OFF, false, true, &[]),
+                    user(
+                        r#"{ "memory": { "enabled": true }, "compaction": { "modle": 1 } }"#,
+                        false,
+                        false,
+                        &[],
+                    ),
+                ],
+            ),
+        ];
+
+        let misread: Vec<_> = rows
+            .iter()
+            .flat_map(|(name, loads)| misread(name, loads))
+            .collect();
+
+        assert!(misread.is_empty(), "{}", misread.join("\n"));
+    }
+
+    #[test]
+    fn a_memory_switch_that_is_no_boolean_leaves_the_fold_with_eidnara() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let text =
+            r#"{ "history_summarizer": { "model": "a/b" }, "memory": { "enabled": "true" } }"#;
+        write_tier(home.path().join("eidnara"), Some(text), 1_000);
+
+        let (config, _) =
+            ConfigCache::default().effective_for_env(home.path().to_str(), None, project.path());
+
+        assert!(!config.memory_enabled);
+        assert_eq!(config.admission, ConfigAdmission::Admitted);
+        assert!(config.eidnara_folds());
     }
 }
 
