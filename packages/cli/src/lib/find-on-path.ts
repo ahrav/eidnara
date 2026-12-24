@@ -1,6 +1,5 @@
 import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { absoluteHomeDir } from "./paths";
 
 /**
  *
@@ -84,17 +83,4 @@ export function packageManagerBinCandidates(
               ]
             : []),
     ];
-}
-
-/** Bun's installer places the runtime itself in `~/.bun/bin`, which a GUI-launched process may not have on `PATH`. */
-export function findBunRuntime(): string | null {
-    const onPath = findOnPath("bun");
-    if (onPath) return onPath;
-    const candidates = packageManagerBinCandidates(
-        "bun",
-        process.platform,
-        absoluteHomeDir(),
-        process.env.APPDATA,
-    );
-    return candidates.find((candidate) => isExecutableFile(candidate)) ?? null;
 }

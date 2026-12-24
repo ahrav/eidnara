@@ -43,12 +43,14 @@ pub(super) enum PublishOutcome {
     AlreadyExists,
 }
 
+/// A file-size limit (`EFBIG`) counts as exhaustion: it refuses a write that grows a file, as a full device does, and is no fault of the store.
 pub(super) fn classify_io(source: io::Error) -> StorageError {
     let exhausted = matches!(
         source.raw_os_error(),
         Some(code)
             if code == rustix::io::Errno::NOSPC.raw_os_error()
                 || code == rustix::io::Errno::DQUOT.raw_os_error()
+                || code == rustix::io::Errno::FBIG.raw_os_error()
     );
     if exhausted {
         StorageError::Exhausted(source)
@@ -876,7 +878,11 @@ mod tests {
 
     #[test]
     fn storage_errors_separate_exhaustion_from_other_io() {
-        for errno in [rustix::io::Errno::NOSPC, rustix::io::Errno::DQUOT] {
+        for errno in [
+            rustix::io::Errno::NOSPC,
+            rustix::io::Errno::DQUOT,
+            rustix::io::Errno::FBIG,
+        ] {
             assert!(matches!(
                 classify_io(std::io::Error::from_raw_os_error(errno.raw_os_error())),
                 StorageError::Exhausted(_)
@@ -900,13 +906,19 @@ mod tests {
             ));
             assert!(matches!(classify_errno(errno), StorageError::Other(_)));
         }
-        for errno in [Errno::NOSPC, Errno::DQUOT] {
+        for errno in [Errno::NOSPC, Errno::DQUOT, Errno::FBIG] {
             let kind = classify_open(errno);
             assert!(matches!(kind, StorageError::Exhausted(_)), "{errno:?}");
         }
         assert!(matches!(classify_open(Errno::IO), StorageError::Other(_)));
         // No other code is the third kind: an open refused for lack of memory, or interrupted, is a failure like any other.
-        let named = [Errno::MFILE, Errno::NFILE, Errno::NOSPC, Errno::DQUOT];
+        let named = [
+            Errno::MFILE,
+            Errno::NFILE,
+            Errno::NOSPC,
+            Errno::DQUOT,
+            Errno::FBIG,
+        ];
         for errno in (1..4096).map(Errno::from_raw_os_error) {
             if !named.contains(&errno) {
                 let kind = classify_open(errno);

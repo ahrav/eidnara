@@ -5150,8 +5150,9 @@ impl HandlerCore {
     /// What the store's lineage rows say of a session with cache state that this process does not
     /// hold proven on `resolved_root`: `Some(true)` where a row is the root, `Some(false)` where
     /// they are lineage on another root, `None` with no cache state or no row. The store resolves
-    /// the root and each row anew, so it is asked on the blocking pool, where a root whose file
-    /// system does not answer holds no runtime thread. It answers for what the root names when it
+    /// the root and each row anew, with its connection released, and it is asked on the blocking
+    /// pool, so a root whose file system does not answer holds the one thread of that pool its
+    /// lookup runs on, and no other caller of the store. It answers for what the root names when it
     /// is asked: a row proves the session where the root names itself ahead of the question and
     /// behind it, and a row read while the root names another directory is refused as lineage on
     /// another root, since the store cannot say whose it is. The outer `None`: a `session.delete` ran
@@ -9178,9 +9179,9 @@ impl HandlerCore {
             Some(store) => Arc::clone(&store),
             None => return store_unavailable_error(),
         };
-        // The same sampled snapshot `health()` reports; a status request never
-        // walks the artifact tree itself.
-        let kernel = self.kernel.health_block().reported().0.to_json();
+        // The same block `health()` reports; a status request never walks the artifact tree itself.
+        let kernel = &self.kernel.health_block().reported().0;
+        let kernel = self.kernel.answer_json(kernel);
         let Some(session_id) = request.get("session_id").and_then(Value::as_str) else {
             return match store.load("__health__") {
                 Ok(state) => respond(json!({
@@ -14072,9 +14073,9 @@ impl CompositeComponent for Handler {
             "storage_state".to_owned(),
             serde_json::Value::String(storage_state.to_owned()),
         );
-        // One atomic load; only the sampler task reads the store for this block.
-        // A sampler that stopped publishing must not leave its last `Ready`
-        // block standing, so an old sample reads as unavailable.
+        // One atomic load; the sampler task alone reads the store's facts for this block, and `answer_json` adds a
+        // member from the store's memory. A sampler that stopped publishing must not leave its last `Ready` block
+        // standing, so an old sample reads as unavailable.
         let (kernel, stale) = self.kernel.health_block().reported();
         if storage_state == "ready" && self.kernel.health_degrades(&kernel) {
             report.status = HealthStatus::Degraded;
@@ -14089,7 +14090,7 @@ impl CompositeComponent for Handler {
                 None => reason.to_owned(),
             });
         }
-        metrics.insert("kernel".to_owned(), kernel.to_json());
+        metrics.insert("kernel".to_owned(), self.kernel.answer_json(&kernel));
         metrics.insert(
             "source_capture".to_owned(),
             self.source_capture
@@ -34756,26 +34757,73 @@ mod tests {
         assert_eq!(error_frame(back), refused, "once the root is back");
     }
 
+    /// A `strace` attached to this process, which takes one at a time. Its drop ends strace with the signal strace detaches and writes its record out on, also behind a failed assertion, and kills it where it has not ended in 5 s. A call that strace delays goes on once strace has detached.
+    #[cfg(target_os = "linux")]
+    struct Tracer {
+        strace: std::process::Child,
+        _attached: std::sync::MutexGuard<'static, ()>,
+    }
+
+    #[cfg(target_os = "linux")]
+    impl Tracer {
+        /// Starts strace on this process's link reads with `args` behind its own, and returns once it holds every thread.
+        fn attach(args: impl IntoIterator<Item = impl AsRef<std::ffi::OsStr>>) -> Self {
+            use std::io::BufRead as _;
+            use std::process::{Command, Stdio};
+            // A second attach waits until the first `Tracer` drops and ends its `strace` session. If an assertion unwinds through the `Tracer`, cleanup ends the session and poisons `ATTACHED`; the next attach recovers the guard.
+            static ATTACHED: Mutex<()> = Mutex::new(());
+            let attached = ATTACHED.lock().unwrap_or_else(|poison| poison.into_inner());
+            let mut strace = Command::new("strace");
+            strace.args(["-f", "-e", "trace=readlink,readlinkat", "-p"]);
+            strace.arg(std::process::id().to_string()).args(args);
+            let mut tracer = Tracer {
+                strace: (strace.stdin(Stdio::null()).stderr(Stdio::piped()))
+                    .spawn()
+                    .expect("this test needs strace on the PATH"),
+                _attached: attached,
+            };
+            let said = std::io::BufReader::new(tracer.strace.stderr.take().unwrap());
+            let (lines, heard) = std::sync::mpsc::channel();
+            // The thread reads to the stream's end, so that strace never waits on a reader of its notes.
+            std::thread::spawn(move || {
+                for line in said.lines().map_while(Result::ok) {
+                    let _ = lines.send(line);
+                }
+            });
+            // strace says so once it holds every thread, and ends where it may not attach.
+            let mut notes: Vec<String> = Vec::new();
+            while !notes.last().is_some_and(|line| line.contains("attached")) {
+                match heard.recv_timeout(Duration::from_secs(10)) {
+                    Ok(line) => notes.push(line),
+                    Err(_) => panic!(
+                        "strace did not attach; it needs leave to trace a process that is no child of it \
+                         (kernel.yama.ptrace_scope 0): {notes:?}"
+                    ),
+                }
+            }
+            tracer
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    impl Drop for Tracer {
+        fn drop(&mut self) {
+            let id = self.strace.id().to_string();
+            let _ = std::process::Command::new("kill").arg(id).status();
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while Instant::now() < deadline && matches!(self.strace.try_wait(), Ok(None)) {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let _ = self.strace.kill();
+            let _ = self.strace.wait();
+        }
+    }
+
     /// Behind its open, a route's capture and classifier bodies, its pass, its memory tool calls and its close read no link of the route's root on the thread that serves them: a read that does not return there stops every workspace. `strace` records each link read of the opened spelling and of the resolved root with its thread; a lookup that the test makes itself, and the bind's reads of both, on the same thread, show that the record sees one. A memory tool call is sent ahead of any pass of the process, behind a pass, and by a new route of the session once the close of its first has left its proof to the store: the store resolves the root on the blocking pool, where the record shows its read. A second route through the link stays open over the first close, which asks under the bindings' mutex whether another route holds the project, and closes last. A read on another thread is the store's, on the blocking pool, and is left. The record holds link reads alone, so a pass leaves another call on the root, a stat among them, unjudged.
     #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
     #[ignore = "needs strace and leave to attach to this process, which the CI does not set up: cargo test --locked -p daemon --all-features --lib -- --ignored behind_its_open_a_route_reads_no_link_of_its_root_on_the_serving_thread"]
     #[tokio::test(flavor = "current_thread")]
     async fn behind_its_open_a_route_reads_no_link_of_its_root_on_the_serving_thread() {
-        use std::io::BufRead as _;
-        use std::process::{Child, Command, Stdio};
-        /// Ends strace with the signal it detaches and writes its record out on, also behind a failed assertion, and kills it where it has not ended in 5 s.
-        struct Tracer(Child);
-        impl Drop for Tracer {
-            fn drop(&mut self) {
-                let _ = Command::new("kill").arg(self.0.id().to_string()).status();
-                let deadline = Instant::now() + Duration::from_secs(5);
-                while Instant::now() < deadline && matches!(self.0.try_wait(), Ok(None)) {
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                let _ = self.0.kill();
-                let _ = self.0.wait();
-            }
-        }
         const CLASSIFIER: &str = "typesafe/classifier";
         let (handler, _store, dir, project) = handler_with_store_and_resolver(
             Arc::new(ProducerState::default()),
@@ -34790,37 +34838,12 @@ mod tests {
         let thread = std::fs::read_link("/proc/thread-self").unwrap();
         let thread = thread.file_name().unwrap().to_str().unwrap().to_owned();
 
-        let mut strace = Command::new("strace");
-        strace.args(["-f", "-e", "trace=readlink,readlinkat", "-p"]);
-        strace.arg(std::process::id().to_string());
-        strace.arg("-o").arg(&record);
+        // `-xx` makes strace print every byte of a path as `\xNN`, quotes and non-ASCII bytes included.
+        let mut follow = vec![Path::new("-xx"), Path::new("-o"), &record];
         for path in [&link, &resolved, &mark] {
-            strace.arg("-P").arg(path);
+            follow.extend([Path::new("-P"), path]);
         }
-        let mut strace = Tracer(
-            (strace.stdin(Stdio::null()).stderr(Stdio::piped()))
-                .spawn()
-                .expect("this test needs strace on the PATH"),
-        );
-        let said = std::io::BufReader::new(strace.0.stderr.take().unwrap());
-        let (lines, heard) = std::sync::mpsc::channel();
-        // The thread reads to the stream's end, so that strace never waits on a reader of its notes.
-        std::thread::spawn(move || {
-            for line in said.lines().map_while(Result::ok) {
-                let _ = lines.send(line);
-            }
-        });
-        // strace says so once it holds every thread, and ends where it may not attach.
-        let mut notes: Vec<String> = Vec::new();
-        while !notes.last().is_some_and(|line| line.contains("attached")) {
-            match heard.recv_timeout(Duration::from_secs(10)) {
-                Ok(line) => notes.push(line),
-                Err(_) => panic!(
-                    "strace did not attach; it needs leave to trace a process that is no child of it \
-                     (kernel.yama.ptrace_scope 0): {notes:?}"
-                ),
-            }
-        }
+        let strace = Tracer::attach(follow);
         // A read of the mark, on this thread, ends a part of the record.
         let part_ends = || drop(std::fs::read_link(&mark));
 
@@ -34882,7 +34905,11 @@ mod tests {
             let (id, call) = line.split_once(' ')?;
             (call.trim_start().starts_with("readlink")).then_some((id == thread, call))
         });
-        let read_of = |call: &str, path: &Path| call.split('"').nth(1) == path.to_str();
+        let read_of = |call: &str, path: &Path| {
+            let bytes = path.as_os_str().as_encoded_bytes();
+            let printed: String = bytes.iter().map(|byte| format!("\\x{byte:02x}")).collect();
+            call.split('"').nth(1) == Some(&printed)
+        };
         // The serving thread's reads of each part, and beside them the reads of every other thread.
         let (mut parts, mut elsewhere) = (vec![Vec::new()], vec![Vec::new()]);
         for (own, read) in reads {
@@ -34921,6 +34948,166 @@ mod tests {
             parts[5], none,
             "the closes, the second of the project's last route"
         );
+    }
+
+    /// Beside a lookup for a session whose row names a project whose file system does not answer, the store serves every other caller: a note call for a session with no cache state, a note call for a session proven in this process and a transform's start each answer inside 8 s, and four note calls on a runtime of four threads, the daemon's count, leave it a thread for a task that asks no store. A note call for a session whose proof the store alone holds, which asks for its session's rows as the held call does, begins with the first three and answers inside 8 s as well; it is judged behind the other checks. The hold is 30 s on each link read of the second project's root, which `strace` delays at the call's entry and records there; the held session's own call stays held until the test ends strace, and is then refused as lineage on another root. The calls run on threads of the test's own, so that one held on its thread holds no other.
+    #[cfg(target_os = "linux")]
+    #[ignore = "needs strace and leave to attach to this process, which the CI does not set up: cargo test --locked -p daemon --all-features --lib -- --ignored a_lookup_held_on_a_second_project_keeps_the_store_from_no_other_caller --nocapture"]
+    #[test]
+    fn a_lookup_held_on_a_second_project_keeps_the_store_from_no_other_caller() {
+        use std::sync::mpsc;
+        const HOLD: Duration = Duration::from_secs(30);
+        const OWED: Duration = Duration::from_secs(8);
+        const TRANSFORM: &str = "a transform's start";
+        const BESIDE: [(&str, u16); 3] = [
+            ("a note call for a fresh session", 10),
+            ("a note call for a warm session", 9),
+            (TRANSFORM, 11),
+        ];
+        const ON_FOUR_THREADS: std::ops::Range<u16> = 12..16;
+        const STORED: u16 = ON_FOUR_THREADS.end;
+        const PROVEN_BY_THE_STORE: &str = "a note call for a session proven by the store alone";
+        fn on_this_thread<F: Future>(call: F) -> F::Output {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(call)
+        }
+        async fn pass(handler: &Handler, channel: u16) {
+            let mut pass = request(vec![ck("m0", 0, "a")]);
+            pass["session_id"] = json!(format!("ses-{channel}"));
+            let passed = call_transform_request_on_channel(handler, channel, pass).await;
+            assert_eq!(passed["committed"], json!(true), "{passed}");
+        }
+        async fn note(handler: &Handler, channel: u16) -> PreparedOutcome {
+            call_facade_on_channel(handler, channel, "eidnara_note", note_write()).await
+        }
+        let (handler, _store, dir, second) = on_this_thread(handler_with_a_stored_proof());
+        let second = canonical_root(second);
+        let project = dir.path().join("healthy-project");
+        std::fs::create_dir_all(&project).unwrap();
+        bind_ses(&handler, 8, &project);
+        let bind = |channel: u16| {
+            let session = format!("ses-{channel}");
+            let root = project.to_str().unwrap();
+            let binding = binding_with_harness(root, OPENCODE_HARNESS, &session);
+            handler.bind_route(test_route(channel), binding);
+        };
+        (9..=STORED).for_each(&bind);
+        on_this_thread(pass(&handler, 9));
+        // The close of this session's route leaves the proof of its pass to the store, as the held session's is.
+        let (stored_session, healthy) = (format!("ses-{STORED}"), canonical_root(&project));
+        on_this_thread(pass(&handler, STORED));
+        assert!(handler.module_knows_transform_session(&stored_session, &healthy));
+        handler.unbind_route(test_route(STORED));
+        assert!(!handler.module_knows_transform_session(&stored_session, &healthy));
+        bind(STORED);
+        let handler = Arc::new(handler);
+
+        let delay = HOLD.as_micros();
+        let hold = format!("inject=readlink,readlinkat:delay_enter={delay}");
+        let record = dir.path().join("record");
+        let (at, out) = (second.to_str().unwrap(), record.to_str().unwrap());
+        let strace = Tracer::attach(["-o", out, "-e", &hold, "-P", at]);
+        let asked = Instant::now();
+        let held = std::thread::spawn({
+            let handler = Arc::clone(&handler);
+            move || on_this_thread(note(&handler, 8))
+        });
+        // `-P` filters by `at`, so the loop can match the syscall name even when strace escapes the path.
+        while !std::fs::read_to_string(&record).is_ok_and(|calls| calls.contains("readlink")) {
+            assert!(!held.is_finished(), "the call ended with no lookup on {at}");
+            assert!(asked.elapsed() < OWED, "no lookup reached {at}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        let (answers, answered) = mpsc::channel();
+        let began = Instant::now();
+        for (name, channel) in BESIDE {
+            let (handler, answers) = (Arc::clone(&handler), answers.clone());
+            std::thread::spawn(move || {
+                let call = std::panic::AssertUnwindSafe(|| {
+                    if name == TRANSFORM {
+                        on_this_thread(pass(&handler, channel));
+                    } else {
+                        assert!(!tool_is_error(on_this_thread(note(&handler, channel))));
+                    }
+                });
+                let served = std::panic::catch_unwind(call).is_ok();
+                let _ = answers.send((name, served, began.elapsed()));
+            });
+        }
+        // This call asks the store for its session's rows, as the held call does. It begins with the others and is judged behind them.
+        let (proof, proven) = mpsc::channel();
+        let asking = Arc::clone(&handler);
+        std::thread::spawn(move || {
+            let served = on_this_thread(note(&asking, STORED));
+            proof.send((served, began.elapsed()))
+        });
+        let mut waiting = BESIDE.map(|(name, _)| name).to_vec();
+        while !waiting.is_empty()
+            && let Ok((name, served, took)) =
+                answered.recv_timeout(OWED.saturating_sub(began.elapsed()))
+        {
+            assert!(served, "{name} failed in {took:?}");
+            println!("{name} answered in {took:?}");
+            waiting.retain(|other| *other != name || took > OWED);
+        }
+
+        let four = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(ON_FOUR_THREADS.len())
+            .enable_all()
+            .build()
+            .unwrap();
+        // Each call has a thread of the runtime before one of them begins.
+        let each_has_a_thread = Arc::new(std::sync::Barrier::new(ON_FOUR_THREADS.len() + 1));
+        let calls = ON_FOUR_THREADS.map(|channel| {
+            let (handler, begin) = (Arc::clone(&handler), Arc::clone(&each_has_a_thread));
+            four.spawn(async move {
+                begin.wait();
+                note(&handler, channel).await
+            })
+        });
+        let calls: Vec<_> = calls.collect();
+        each_has_a_thread.wait();
+        let (ran, task) = mpsc::channel();
+        let queued = Instant::now();
+        four.spawn(async move { ran.send(queued.elapsed()) });
+        let ran = task.recv_timeout(OWED).ok();
+        println!("a task behind four note calls on four runtime threads ran: {ran:?}");
+        if !waiting.is_empty() || ran.is_none_or(|took| took > OWED) {
+            // The drop of a runtime waits for a call that holds one of its threads.
+            four.shutdown_background();
+            panic!(
+                "beside a lookup held on a second project: no answer in {OWED:?} from {waiting:?}; a task \
+                 behind four note calls on four runtime threads ran: {ran:?}"
+            );
+        }
+        for call in calls {
+            assert!(!tool_is_error(four.block_on(call).unwrap()));
+        }
+        let (served, took) = proven
+            .recv_timeout(OWED.saturating_sub(began.elapsed()))
+            .unwrap_or_else(|error| {
+                panic!(
+                    "beside a lookup held on a second project: no answer in {OWED:?} from \
+                     {PROVEN_BY_THE_STORE}: {error}"
+                )
+            });
+        println!("{PROVEN_BY_THE_STORE} answered in {took:?}");
+        assert!(took <= OWED, "{PROVEN_BY_THE_STORE} answered in {took:?}");
+        assert!(!tool_is_error(served));
+        // The store's answer alone gives this process the proof again.
+        assert!(handler.module_knows_transform_session(&stored_session, &healthy));
+        assert!(!held.is_finished(), "the lookup on {at} ended");
+        assert!(asked.elapsed() < HOLD, "its first link read may have ended");
+        drop(strace);
+        let refused = (
+            "session_unresolved".to_string(),
+            CROSS_ROOT_LINEAGE_MESSAGE.to_string(),
+        );
+        assert_eq!(error_frame(held.join().unwrap()), refused);
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -48043,11 +48230,11 @@ mod release_contract_tests {
     fn rust_embedding_decodes_to_the_canonical_contract_and_digest() {
         assert_eq!(
             release_contract::release_contract_sha256(),
-            "f5ac7a0600783fedd0196bd6495e4f4723c6b38348af9ba5600ec7a0efb56744"
+            "914e28de84236fe963a0ba58f72a272f7e89426d5a48b747e6f9d044f899dd85"
         );
         assert_eq!(
             production_inputs::production_inputs_lock_sha256(),
-            "aa9a0906da98c4c0e9f2b4c2aac122bd6cc4dd431671cb78f90ad1bb464abfb1"
+            "4825a53ed1be87a61af9b825ed864a35f1bd723b85678dfc1bb9d0ef56f0bbc3"
         );
         let contract = contract();
         assert_eq!(contract["schema"], json!("eidnara.host-release/v1"));

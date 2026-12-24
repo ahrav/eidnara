@@ -432,7 +432,7 @@ fn a_lease_entry_the_store_would_reject_changes_the_digest() {
     let bytes = std::fs::read(&lease).unwrap();
 
     // A directory wearing the lease's name still counts as one entry by suffix, but
-    // `FileLeaseStore::acquire` cannot open it as a file and fails before the
+    // the kernel's open cannot open it as a file and fails before the
     // database opens.
     std::fs::remove_file(&lease).unwrap();
     std::fs::create_dir(&lease).unwrap();
