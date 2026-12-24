@@ -752,7 +752,7 @@ fn committed(root: &Path) {
 }
 
 /// What stands under a name: a file with its bytes, a link with its target, or an entry of another kind.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(PartialEq)]
 enum Entry {
     File(Vec<u8>),
     Link(PathBuf),
@@ -906,7 +906,10 @@ fn a_store_beside_the_journal_of_a_cut_schema_keeps_its_bytes() {
     fn vacuumed(root: &Path) {
         let copy = root.with_file_name("copy");
         committed(root);
-        execute(root, &format!("VACUUM INTO '{}'", copy.display()));
+        let store = Connection::open(core_path(root)).unwrap();
+        let into = copy.to_str().unwrap();
+        store.execute("VACUUM INTO ?1", [into]).unwrap();
+        drop(store);
         fs::rename(copy, core_path(root)).unwrap();
     }
     fn halve(root: &Path) {
