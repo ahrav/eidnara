@@ -34,7 +34,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use daemon::kernel_route_fixtures::{commit_request, route_identity, sha256_hex};
+use daemon::kernel_route_fixtures::{commit_request, read_request, route_identity, sha256_hex};
 use host_runtime::{Client, RouteTarget, TargetKind};
 use portable_contract::BindRequest;
 use portable_gateway::{
@@ -292,6 +292,31 @@ impl Site {
         let answer = request_json(&self.client, route, request).await;
         self.client.close_route(route).await.expect("route closes");
         answer
+    }
+
+    /// The object ids a route at `root` with the harness `opencode` is served on the explicit-search surface, and
+    /// the scope id of the rows.
+    async fn plugin_read(&self, root: &Path) -> (BTreeSet<String>, BTreeSet<String>) {
+        let target = RouteTarget {
+            module_id: "context".to_owned(),
+            kind: TargetKind::ToolProvider,
+        };
+        let route = self
+            .client
+            .open_route(target, route_identity(root, "opencode", "reader"))
+            .await
+            .expect("route opens");
+        let request = read_request(root, "reader", "explicit_search", None);
+        let read = request_json(&self.client, route, request).await;
+        self.client.close_route(route).await.expect("route closes");
+        let rows = read["rows"].as_array().unwrap_or_else(|| panic!("{read}"));
+        let text = |value: &Value| value.as_str().expect("a string").to_owned();
+        (
+            (rows.iter())
+                .map(|row| text(&row["object"]["object_id"]))
+                .collect(),
+            rows.iter().map(|row| text(&row["scope_id"])).collect(),
+        )
     }
 
     /// The files under the data root that hold the bytes of `needle`, by their paths below the root.
@@ -1333,6 +1358,45 @@ async fn two_organizations_with_identical_names_paths_and_sessions() {
         "none of the three: the memory does not follow the checkout",
     );
     ended(acme);
+
+    // The daemon's half of two checkouts at one path in two mount namespaces: a route at a root that does not
+    // exist in the daemon's view of the file system, as a gateway whose namespace holds a checkout there would
+    // open one. The gateway's half needs a namespace, which the cell refuses.
+    let absent = Path::new("/workspace/h95-absent-checkout");
+    assert!(!absent.exists(), "the probe needs a path that is absent");
+    (one.plugin_put(
+        absent,
+        "mem-absent-rule",
+        "a rule of a checkout the daemon does not see",
+    ))
+    .await;
+    let (served, scopes) = one.plugin_read(absent).await;
+    let scope = {
+        use std::os::unix::ffi::OsStrExt as _;
+        format!("project:{}", sha256_hex(absent.as_os_str().as_bytes()))
+    };
+    assert_eq!(
+        (served, scopes),
+        (["mem-absent-rule".to_owned()].into(), [scope].into())
+    );
+    let mut here = one.gateway(1).await;
+    let unresolved = here.exchange(&Who::new("globex", "admin").mapped(absent).line("b-1"));
+    assert_eq!(
+        unresolved,
+        json!({"request_id": "b-1", "refusal": "directory_unresolved"})
+    );
+    ended(here);
+    table.row(
+        "the daemon's half of two checkouts at one path in two mount namespaces: a route at a root that is \
+         absent in the daemon's view, as a gateway whose namespace holds a checkout there would open one, a \
+         commit through it, and a read at the same root (a gateway in the daemon's own view answers \
+         `directory_unresolved`; the cell refuses a namespace, so the gateway's half is not built)",
+        "the route opens, and the commit is stored and served under the scope `project:` and the SHA-256 of \
+         the path's bytes: the daemon takes the bytes for the identity whether or not it sees a directory there",
+        "a refusal, or an identity that two file systems do not share",
+        Verdict::Differs,
+        "disclosure, between two namespaces' checkouts at one path",
+    );
 
     let (mut globex, handle) = other.bound(1, &admin).await;
     assert_eq!(found(&mut globex, &handle, "release"), set(&[&theirs]));
