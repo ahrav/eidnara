@@ -3583,3 +3583,52 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
     assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
     janitor.active = false;
 }
+
+/// `serve` ends at a temporary directory of SQLite's that it cannot secure. Its envelope names a harness that `serve`
+/// refuses further on, so a `serve` that passed over the directory would end with that refusal's words.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn serve_ends_at_a_temporary_directory_of_sqlites_that_it_cannot_secure() {
+    use host_runtime::generation::{CurrentProfile, GenerationStore};
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let start = [
+        "start",
+        "--payload-dir",
+        payload.to_str().expect("payload path"),
+    ]
+    .map(str::to_owned);
+    start_and_stop(&mut janitor, &start);
+    let store = GenerationStore::open_probe(Some(&data)).expect("store");
+    let Ok(CurrentProfile::Current(digest)) = store.expect("a staged generation").read_current()
+    else {
+        panic!("the start selected no generation");
+    };
+    let directory = data.join("eidnara").join("sqlite-tmp");
+    std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o777))
+        .expect("a directory others can write");
+    let envelope = serde_json::json!({
+        "schema": 3,
+        "data_dir": data,
+        "payload_manifest_digest": digest,
+        "pi": {"state": "ready", "manifest_sha256": "a".repeat(64)},
+    });
+    let served = run_with_envelope(&data, &["serve"], Some(&envelope));
+    assert_eq!(served.code, 1, "{}", served.stderr);
+    assert_eq!(
+        served.stderr,
+        "eidnara-host serve: SQLite temporary directory could not be secured\n"
+    );
+    let mode = std::fs::symlink_metadata(&directory)
+        .expect("the directory stands")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o7777, 0o777);
+}

@@ -13,8 +13,8 @@ use memory_store::{MemoryStore, StoredHistorySegment};
 use serde_json::{Value, json};
 use support::applied::applied_messages;
 use support::direct_host::{
-    BUDGET, FixtureProcess, REDACTION_SENTINEL, mode, request_json, send_body, wait_for_store,
-    workspace_root,
+    BUDGET, FixtureProcess, REDACTION_SENTINEL, fixture_binary, mode, request_json, send_body,
+    wait_for_store, workspace_root,
 };
 
 fn base64(bytes: &[u8]) -> String {
@@ -790,4 +790,34 @@ async fn a_kernel_store_that_cannot_open_reads_unavailable_while_standard_error_
     );
     client.close().await.expect("managed client closes");
     fixture.shutdown();
+}
+
+/// The fixture daemon ends at a temporary directory of SQLite's that it cannot secure. Its cassette destination is
+/// taken, which the fixture refuses further on, so a fixture that passed over the directory would end with those words.
+#[test]
+fn the_fixture_daemon_ends_at_a_temporary_directory_of_sqlites_that_it_cannot_secure() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().expect("state root");
+    let directory = root.path().join("eidnara").join("sqlite-tmp");
+    fs::create_dir_all(&directory).expect("a standing directory");
+    fs::set_permissions(&directory, fs::Permissions::from_mode(0o777))
+        .expect("a directory others can write");
+    let occupied = root.path().join("occupied.cassette.json");
+    fs::write(&occupied, b"trusted").expect("a cassette at the destination");
+    let output = Command::new(fixture_binary())
+        .arg("--state-root")
+        .arg(root.path())
+        .arg("--cassette-record")
+        .arg(&occupied)
+        .args(["--cassette-namespace", "eval-run:refused-start:1"])
+        .output()
+        .expect("the fixture runs");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("SQLite temporary directory could not be secured")
+            && !stderr.contains("cassette destination exists"),
+        "{stderr}"
+    );
+    assert_eq!(mode(&directory), 0o777);
 }
