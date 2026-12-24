@@ -351,17 +351,18 @@ const server: Plugin = async (ctx) => {
             await (eidnara?.closeMemoryCapture() ?? Promise.resolve()).catch((error) => {
                 log(`[eidnara] native capture drain stop failed: ${error}`);
             });
+            // Behind the capture, or its drain would take the connection again. The connection stays open
+            // for the instances of other directories, and closes with its last holder.
+            moduleClient.disconnect();
             liveInstances -= 1;
-            // Another directory's instance can have a request open on the shared connection and a
-            // capture running in a shared private project.
+            // Another directory's instance can have a capture running in a shared private project.
             if (liveInstances === 0) {
-                log("[eidnara] last instance disposed: disconnecting the daemon transport");
+                log("[eidnara] last instance disposed: closing the daemon connections");
                 try {
-                    // The last instance may hold no connection where an earlier one dialed it. Left
+                    // The memory tools have a transport of their own, which no instance ends. Left
                     // open, its socket, channel poller, route handles, and ring mappings would stay
                     // for the process lifetime.
-                    moduleClient.disconnect();
-                    closeProcessHostClients();
+                    void closeProcessHostClients();
                     // A reloaded instance prepares fresh private projects on demand.
                     await disposeNativeCaptureProjects(ctx.client);
                 } catch (error) {

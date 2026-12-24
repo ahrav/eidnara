@@ -186,7 +186,7 @@ Claims whose only enforcement is a comment telling a caller what to do.
    `:960-961` adds "Bump this in the same commit as any change to those inputs
    and notify consumers." `:970-982` and `:985-997` repeat the rule for the
    emergency and non-emergency budgets. The TypeScript side duplicates the
-   number by hand: `module-transport.ts:74-75` declares
+   number by hand: `module-transport.ts:76-77` declares
    `MAX_WRAPUP_REQUEST_BUDGET_MS = 3_800_000` under the comment "Consumer
    deadline for the module's exported history_summarizer::MAX_WRAPUP_REQUEST_BUDGET",
    against the Rust `Duration::from_secs(3_800)` at `history_summarizer.rs:962`. Nothing
@@ -479,7 +479,7 @@ Ranked by the gap between what is claimed and what could detect a violation.
    status block, not that anything consumes it.
 7. **The three consumer deadline budgets are cross-language constants with one
    hand-written mirror and no cross-check.** `MAX_WRAPUP_REQUEST_BUDGET` is
-   duplicated by hand in `module-transport.ts:75`;
+   duplicated by hand in `module-transport.ts:77`;
    `MAX_EMERGENCY_REQUEST_BUDGET` appears to have no mirror at all. The Rust
    comments explain in detail what breaks if a consumer gets these wrong
    (`history_summarizer.rs:974-982`: a raw array forwarded "at the exact pressure where

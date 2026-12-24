@@ -1851,7 +1851,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // `session_shutdown` ends this runtime: the next runtime builds its own client from its own configuration, so the transport this one dialed is torn down here or its socket, poller, and ring mappings stay cached for the process lifetime.
         moduleClient.disconnect();
         // The memory tools have a transport of their own on the same connection, which would hold it open.
-        closeProcessHostClients();
+        // The next runtime can need the place that this one has at the daemon, so it begins behind the close,
+        // which has bounds of its own and does not fail.
+        await closeProcessHostClients();
         // `session_shutdown` with reason `reload` fires before `/reload` re-imports the extension.
         clearPiEidnaraActive();
     });

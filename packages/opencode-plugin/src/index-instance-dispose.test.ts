@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { ConnectionTurnoverHarness } from "./hooks/context/__tests__/connection-turnover-harness";
 import * as nativeCapture from "./hooks/context/memory-capture-native";
 import { HostModuleTransport } from "./hooks/context/module-transport";
+import { FrameType } from "./shared/host-client/protocol";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
 import { disposeInstance, freshPluginServer } from "./testing/plugin-server";
@@ -219,14 +220,43 @@ describe("daemon transport teardown on instance disposal", () => {
             expect(projectsSpy).toHaveBeenCalledTimes(1);
         });
 
-        test("the last one closes the connection that only an earlier one dialed", async () => {
+        test("one that ends closes the routes that it opened, and the connection where nobody else holds it", async () => {
+            const { ending, staying } = await twoInstances();
+            await ending.offer();
+            await accept(await offered());
+            await staying.offer();
+            await accept(await offered());
+            const goodbyes = () => {
+                const channels: number[] = [];
+                for (let frame = harness.daemon.drain(); frame; frame = harness.daemon.drain()) {
+                    if (frame.header.ty === FrameType.Goodbye) channels.push(frame.header.channel);
+                }
+                return channels;
+            };
+            goodbyes();
+
+            await ending.dispose();
+            await Bun.sleep(10);
+            // The first route of the harness is the one of the instance that ends.
+            expect(goodbyes()).toEqual([7]);
+            expect(closed()).toEqual([false]);
+
+            await staying.dispose();
+            await Bun.sleep(10);
+            // The end of the connection ends its routes.
+            expect(goodbyes()).toEqual([0]);
+            expect(closed()).toEqual([true]);
+        });
+
+        test("one that ends leaves no connection behind that it alone dialed", async () => {
             const { ending, staying } = await twoInstances();
             await ending.offer();
             await accept(await offered());
 
             await ending.dispose();
             await Bun.sleep(10);
-            expect(closed()).toEqual([false]);
+            expect(closed()).toEqual([true]);
+            expect(projectsSpy).not.toHaveBeenCalled();
 
             await staying.dispose();
             await Bun.sleep(10);

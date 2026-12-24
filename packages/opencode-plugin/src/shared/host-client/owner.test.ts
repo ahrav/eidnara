@@ -203,22 +203,76 @@ describe("leaseProcessHostClient", () => {
         connect.mockRestore();
     });
 
-    test("a disowned client is given to nobody, and stays open until its last holder or the process ends", async () => {
-        for (const ends of ["its last holder", "the process"]) {
-            const { first, second, closes, lease } = counted();
-            const connect = spyOn(HostClient, "connect")
-                .mockResolvedValueOnce(first)
-                .mockResolvedValueOnce(second);
-            const [one, holder] = [lease(), lease()];
-            await one.client;
+    test("a disowned client stays for the others where a start check named its daemon, and closes for all otherwise", async () => {
+        const [named, behind] = [Uint8Array.of(1, 2), Uint8Array.of(3, 4)];
+        for (const checked of [true, false]) {
+            const connectionFile = join(tmpdir(), `eidnara-host-${crypto.randomUUID()}.json`);
+            const closeAsync = mock(async () => {});
+            const client = { isClosed: false, authenticated: { daemonId: behind }, closeAsync };
+            const connect = spyOn(HostClient, "connect").mockResolvedValue(
+                client as unknown as HostClient,
+            );
+            const lease = (daemonId: Uint8Array) =>
+                leaseProcessHostClient({ connectionFile }, daemonId);
+            const holder = lease(checked ? behind : named);
+            const late = lease(named);
+            await holder.client;
 
-            await one.disown();
-            expect(await lease().client).toBe(second);
-            expect(closes[0]).not.toHaveBeenCalled();
-            if (ends === "the process") closeProcessHostClients();
-            else await holder.release();
-            expect(closes[0]).toHaveBeenCalledTimes(1);
+            await late.disown();
+            const found = checkedProcessDaemon(connectionFile, () => ({ connectionFile }));
+            if (checked) expect(found).toEqual(behind);
+            else expect(found).toBeUndefined();
+            expect(closeAsync).toHaveBeenCalledTimes(checked ? 0 : 1);
+            await holder.release();
+            expect(closeAsync).toHaveBeenCalledTimes(1);
             connect.mockRestore();
         }
+    });
+
+    test("a checked daemon is kept by its own bytes, whatever its holder writes into the buffer", async () => {
+        const connectionFile = join(tmpdir(), `eidnara-host-${crypto.randomUUID()}.json`);
+        const daemonId = Buffer.from([1, 2, 3, 4]);
+        const dialed = Promise.withResolvers<HostClient>();
+        const connect = spyOn(HostClient, "connect").mockReturnValue(dialed.promise);
+        const found = () => checkedProcessDaemon(connectionFile, () => ({ connectionFile }));
+        leaseProcessHostClient({ connectionFile }, daemonId);
+        daemonId.fill(9);
+        found()?.fill(8);
+        expect(found()).toEqual(Uint8Array.of(1, 2, 3, 4));
+        connect.mockRestore();
+        dialed.resolve({ isClosed: false, closeAsync: async () => {} } as unknown as HostClient);
+    });
+
+    test("the end of the process's connections waits for each close, also for one of a dial under way", async () => {
+        const { first, second, lease } = counted();
+        const closing = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+        const closes = [first, second].map((client, index) => {
+            const close = mock(() => closing[index]?.promise ?? Promise.resolve());
+            return Object.assign(client, { closeAsync: close }).closeAsync;
+        });
+        const dialed = Promise.withResolvers<HostClient>();
+        const connect = spyOn(HostClient, "connect")
+            .mockResolvedValueOnce(first)
+            .mockReturnValueOnce(dialed.promise);
+        await lease().client;
+        const other = leaseProcessHostClient({
+            connectionFile: join(tmpdir(), `eidnara-host-${crypto.randomUUID()}.json`),
+        });
+        let ended = false;
+        const end = closeProcessHostClients().then(() => {
+            ended = true;
+        });
+        expect(closes[0]).toHaveBeenCalledTimes(1);
+        dialed.resolve(second);
+        await other.client;
+        closing[0]?.resolve();
+        await Bun.sleep(1);
+        expect(closes[1]).toHaveBeenCalledTimes(1);
+        expect(ended).toBe(false);
+        // A close that fails is an end as well.
+        closing[1]?.reject(new Error("the daemon went first"));
+        await end;
+        expect(ended).toBe(true);
+        connect.mockRestore();
     });
 });

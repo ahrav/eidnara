@@ -4559,6 +4559,37 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("begins no next runtime before the connections of the ending one have closed", async () => {
+        const closing = Promise.withResolvers<void>();
+        const closeAsync = mock(() => closing.promise);
+        const connect = spyOn(HostClient, "connect").mockResolvedValue({
+            isClosed: false,
+            closeAsync,
+        } as unknown as HostClient);
+        try {
+            const { shutdown } = await registeredHandlers();
+            // The transport of the memory tools holds a connection; the one of the runtime has none.
+            await leaseProcessHostClient({
+                connectionFile: join(tmpdir(), `eidnara-host-${crypto.randomUUID()}.json`),
+            }).client;
+            const reload = async (): Promise<number> => {
+                const next = createCountingPi();
+                await eidnaraPiExtension(next.pi);
+                return next.handlers.size;
+            };
+            const ending = shutdown({ reason: "reload" }, contextFor("ses-reload"));
+            while (closeAsync.mock.calls.length === 0) await Bun.sleep(1);
+            await Bun.sleep(5);
+            expect(await reload()).toBe(0);
+            // A close that fails ends the wait as well.
+            closing.reject(new Error("the daemon went first"));
+            await ending;
+            expect(await reload()).toBeGreaterThan(0);
+        } finally {
+            connect.mockRestore();
+        }
+    });
+
     it("stops an in-flight capture drain on session_shutdown so nothing dials the disconnected transport", async () => {
         const next = Promise.withResolvers<unknown>();
         const calls: Array<{ method: string; afterDisconnect: boolean; error?: unknown }> = [];
