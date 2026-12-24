@@ -10,6 +10,8 @@
 
 mod support;
 
+#[path = "portable_gateway/config_faults.rs"]
+mod config_faults;
 #[path = "portable_gateway/conformance.rs"]
 mod conformance;
 #[path = "portable_gateway/find.rs"]
@@ -739,7 +741,7 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
         [
             format!("daemon: config warning: {refused}"),
             format!(
-                "daemon: config warning: configuration unresolved ({refused}); the last admitted tier documents stay in effect and the host's native compaction owns folding"
+                "daemon: config warning: configuration unresolved ({refused}); no admitted document of the project tier is held, so its settings stand at their defaults and a portable binding made under this configuration reaches no memory until it ends; the host's native compaction owns folding"
             ),
         ]
     })

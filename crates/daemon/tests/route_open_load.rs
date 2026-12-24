@@ -9,6 +9,8 @@
 
 #![cfg(unix)]
 
+#[path = "route_open_load/save_gap.rs"]
+mod save_gap;
 mod support;
 
 use std::io::{BufRead as _, BufReader, Read as _};
@@ -518,6 +520,33 @@ async fn an_open_that_waits_on_two_loads_has_one_bound() {
     bound(first.await.unwrap());
     gate.reached().await;
     let took = refused(second.await.unwrap());
+    assert!(
+        (BOUND..BOUND * 5 / 4).contains(&took),
+        "refused after {took:?}"
+    );
+    gate.release();
+    daemon.handler().shutdown().await.unwrap();
+}
+
+/// The open's first load answers at half the bound and found no file under a held document that turns memory off, so a second one is due, and its read is held. The open is refused at the one bound from its arrival; a bound for each load would refuse it at half the bound, the wait and a whole bound more.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_open_that_looks_twice_for_a_missing_file_has_one_bound() {
+    let (daemon, mut gate) = Gate::close(is_held_project, Some(BOUND)).await;
+    let held = project(&daemon, "held");
+    turn_memory_off(&held.join(".eidnara"));
+    gate.let_pass(1);
+    bound(open(&daemon, 21, &held).await.unwrap());
+    gate.reached().await;
+    std::fs::remove_file(held.join(".eidnara/eidnara.jsonc")).unwrap();
+    let began = Instant::now();
+    let opened = open(&daemon, 22, &held);
+    gate.reached().await;
+    while began.elapsed() < BOUND / 2 {
+        standing_route_is_served(&daemon).await;
+    }
+    gate.let_pass(1);
+    gate.reached().await;
+    let took = refused(opened.await.unwrap());
     assert!(
         (BOUND..BOUND * 5 / 4).contains(&took),
         "refused after {took:?}"

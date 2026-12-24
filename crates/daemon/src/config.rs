@@ -21,13 +21,14 @@
 //! excluded with a warning. An unresolved configuration keeps the last admitted tier documents,
 //! or a rejected tier's settings outside `history_summarizer` and `compaction` when none was
 //! admitted, and leaves folding to the host's native compaction. A rejected tier that reads
-//! `memory.enabled` as off keeps memory off in either case.
+//! `memory.enabled` as off keeps memory off in either case. A route's load does not take a file that
+//! turned memory off for removed until it has been gone for [`REMOVAL_WAIT`].
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::Value;
 
@@ -227,6 +228,10 @@ pub struct DaemonConfig {
     /// Compaction resolution determines the component that controls request context-window compaction.
     pub compaction_enabled: bool,
     pub memory_enabled: bool,
+    /// A route's load alone sets this: a tier's file could not be read whole, or holds no object, and no document of it is held, so `memory_enabled` may miss a `false`. A gateway's route reaches no memory then.
+    pub tier_unread: bool,
+    /// A route's load alone sets this: it found no file where a held document that turns memory off was read, whether that document stood in for the file or the absence was admitted. The route's open then loads once more.
+    pub opt_out_missing: bool,
     /// User-only switch for the automatic `<project-memory>` and user-profile
     /// blocks.
     pub memory_auto_inject: bool,
@@ -310,6 +315,8 @@ impl Default for DaemonConfig {
             execute_threshold_percentage: DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE,
             compaction_enabled: true,
             memory_enabled: true,
+            tier_unread: false,
+            opt_out_missing: false,
             memory_auto_inject: true,
             memory_numbered_block: NUMBERED_BLOCK,
             memory_auto_capture: true,
@@ -468,6 +475,8 @@ pub struct TierConfig {
     value: Option<Value>,
     /// Records an unreadable file or malformed JSONC. A missing file records nothing.
     warning: Option<String>,
+    /// When a route's load first found the file of this held document gone; see [`Admitted::stands_in`].
+    missed: Option<Instant>,
 }
 
 /// One tier as a load read it, with the file's identity from before the read.
@@ -500,12 +509,47 @@ struct Admitted {
 }
 
 impl Admitted {
-    /// Whether `tier`, as `load` read it, replaces this one. It does where the load began behind this admission. Between loads in flight together, the file with the later change time wins, which is the later edit where the file system keeps a change time, its clock was not set back, and no directory above the file was renamed; a file wins over a missing one, as its first writing; and the load that began last wins a tie.
+    /// Whether `tier`, as `load` read it, replaces this one. A document that stands in for its own missing file does not. Another does where the load began behind this admission. Between loads in flight together, the file with the later change time wins, which is the later edit where the file system keeps a change time, its clock was not set back, and no directory above the file was renamed; a file wins over a missing one, as its first writing; and the load that began last wins a tie.
     fn gives_way_to(&self, load: u64, tier: &TierConfig) -> bool {
         let changed = |tier: &TierConfig| tier.stamp.as_ref().map(|stamp| stamp.ctime);
-        load > self.at || (changed(tier), load) >= (changed(&self.tier), self.load)
+        tier.missed.is_none()
+            && (load > self.at || (changed(tier), load) >= (changed(&self.tier), self.load))
+    }
+
+    /// Whether a load that began its lookup at `looked` found no file where this document was read, and the document turns memory off. It then stands in for what the load read, until a lookup finds the file still gone [`REMOVAL_WAIT`] behind the first that did. A load that finds the file forgets the earlier miss.
+    fn stands_in(&mut self, (_, read): &mut TierRead, looked: Instant) -> bool {
+        if self.tier.value.as_ref().and_then(memory_enabled_at) != Some(false) {
+            return false;
+        }
+        let path = &self.tier.path;
+        let absent = read.value.is_none() && read.warning.is_none();
+        // Discovery takes the `.json` only where it finds no `.jsonc`.
+        let fell_through = read.path != *path && read.path == path.with_extension("json");
+        if !absent && !fell_through {
+            if self.tier.missed.is_some() {
+                Arc::make_mut(&mut self.tier).missed = None;
+            }
+            return false;
+        }
+        match self.tier.missed {
+            Some(missed) if looked.saturating_duration_since(missed) >= REMOVAL_WAIT => {
+                return true;
+            }
+            Some(_) => {}
+            None => {
+                let held = Arc::make_mut(&mut self.tier);
+                held.missed = Some(Instant::now());
+                // The next load reads the file again, also one that is back under its old stamp.
+                held.settled = false;
+            }
+        }
+        *read = Arc::clone(&self.tier);
+        true
     }
 }
+
+/// How long the file of a held document that turns memory off is gone, from one lookup to another, before a route's load takes it for removed. A save that moves the file aside or removes it ahead of writing leaves none for an instant.
+pub const REMOVAL_WAIT: Duration = Duration::from_millis(250);
 
 /// The admitted projects a cache holds, with and without a document. Past it, the oldest entry of a root without a config file gives way first, also the one just loaded and however few documents are held, and then the root whose load merged longest ago. An entry without a document moves no fence, since any file a load beside it read replaces it.
 const ADMITTED_PROJECT_CAPACITY: usize = 8;
@@ -659,6 +703,8 @@ impl MergedConfig {
             execute_threshold_percentage: _,
             compaction_enabled: _,
             memory_enabled: _,
+            tier_unread: _,
+            opt_out_missing: _,
             memory_auto_inject: _,
             memory_numbered_block: _,
             memory_auto_capture: _,
@@ -730,20 +776,35 @@ impl MergedConfig {
 
 impl ConfigCache {
     /// Loads user config from the platform path and project config below `project_root`.
-    /// Warnings go to stderr. `read` runs with `cache` unlocked, and the user document is admitted ahead of the project read, so a project file that does not answer hides it from no other root; the merge reads the user's guidance override under the lock.
+    /// Warnings go to stderr. `read` runs with `cache` unlocked, and the user document is admitted ahead of the project read, so a project file that does not answer hides it from no other root; the merge reads the user's guidance override under the lock. Only these loads let a held document stand in for its missing file ([`Admitted::stands_in`]).
     pub fn effective_for_project(
         cache: &Mutex<Self>,
         read: &TierReader,
         project_root: &Path,
     ) -> Arc<DaemonConfig> {
         let (load, user, project) = cache.lock().expect("config mutex").begin_load();
-        let user = read(None, &user);
+        let looked = Instant::now();
+        let mut user = read(None, &user);
         let mut admitting = cache.lock().expect("config mutex");
+        let mut missing = match (&mut admitting.admitted_user, &mut user) {
+            (Some(held), Some(user)) => held.stands_in(user, looked),
+            _ => false,
+        };
         admitting.admit_user(load, user.as_ref());
         drop(admitting);
-        let project = read(Some(project_root), &project).expect("a project has a tier");
+        let looked = Instant::now();
+        let mut project = read(Some(project_root), &project).expect("a project has a tier");
         let mut cache = cache.lock().expect("config mutex");
-        let (effective, warnings) = cache.merge_load(load, user, project, project_root);
+        let mut admitted = cache.admitted_projects.iter_mut();
+        if let Some((_, held)) = admitted.find(|(root, _)| root == project_root) {
+            missing |= held.stands_in(&mut project, looked);
+        }
+        let (mut effective, warnings, unread) = cache.merge_load(load, user, project, project_root);
+        if missing || unread {
+            let effective = Arc::make_mut(&mut effective);
+            effective.opt_out_missing = missing;
+            effective.tier_unread = unread;
+        }
         emit_warnings(warnings);
         effective
     }
@@ -858,7 +919,8 @@ impl ConfigCache {
         let user = user_identity.map(|identity| read_source(None, identity, &user));
         self.admit_user(load, user.as_ref());
         let project = read_tier(Some(project_root), &project).expect("a project has a tier");
-        self.merge_load(load, user, project, project_root)
+        let (effective, warnings, _) = self.merge_load(load, user, project, project_root);
+        (effective, warnings)
     }
 
     /// The load's number, and the user and project tiers it starts from.
@@ -890,13 +952,14 @@ impl ConfigCache {
     /// returns the last merge and its warnings;
     /// a merge with a source that could not be read, or that changed within
     /// [`RECENT_CHANGE_MARGIN`], is never memoized, so it is read again.
+    /// The last value answered says what [`DaemonConfig::tier_unread`] does, and no such merge is memoized.
     fn merge_load(
         &mut self,
         load: u64,
         user: Option<TierRead>,
         (project_identity, project_tier): TierRead,
         project_root: &Path,
-    ) -> (Arc<DaemonConfig>, Vec<String>) {
+    ) -> (Arc<DaemonConfig>, Vec<String>, bool) {
         let (user_identity, user_tier) = user.unzip();
         let settled_before = std::time::SystemTime::now()
             .checked_sub(RECENT_CHANGE_MARGIN)
@@ -910,7 +973,11 @@ impl ConfigCache {
             && Arc::ptr_eq(&project_tier, &self.project)
             && merged.serves(user_identity.as_ref(), &project_identity)
         {
-            return (Arc::clone(&merged.effective), merged.warnings.clone());
+            return (
+                Arc::clone(&merged.effective),
+                merged.warnings.clone(),
+                false,
+            );
         }
         self.merged = None;
         self.user = user_tier.unwrap_or(Arc::clone(&self.user));
@@ -942,6 +1009,10 @@ impl ConfigCache {
             .position(|(root, _)| root == project_root)
             .and_then(|index| self.admitted_projects.remove(index))
             .map(|(_, project)| project);
+        // For each tier, whether an admission is held, and whether it holds a document or an absence.
+        let holds = |held: &Admitted| held.tier.value.is_some();
+        let user_held = self.admitted_user.as_ref().map(holds);
+        let project_held = retained.as_ref().map(holds);
         let mut admits = true;
         let (project, admitted_project) = if project_rejections.is_empty() {
             let (at, tier) = (self.loads, Arc::clone(&self.project));
@@ -969,13 +1040,27 @@ impl ConfigCache {
 
         let (mut effective, mut warnings) =
             merge_tiers_with_warnings(user.as_ref(), project.as_ref());
-        for (name, tier, rejections) in [
-            ("user", &self.user, &user_rejections),
-            ("project", &self.project, &project_rejections),
+        let mut clauses = Vec::new();
+        let mut unread = false;
+        for (name, tier, rejections, held) in [
+            ("user", &self.user, &user_rejections, user_held),
+            ("project", &self.project, &project_rejections, project_held),
         ] {
+            if rejections.is_empty() {
+                continue;
+            }
+            let whole = tier.value.as_ref().is_some_and(Value::is_object);
+            clauses.push(match (whole, held) {
+                (false, None | Some(false)) => {
+                    unread = true;
+                    format!("no admitted document of the {name} tier is held, so its settings stand at their defaults and a portable binding made under this configuration reaches no memory until it ends")
+                }
+                (true, None) => format!("no admitted document of the {name} tier is held, so the file applies without its history_summarizer and compaction blocks"),
+                _ => format!("the last admitted document of the {name} tier stays in effect"),
+            });
             // Another document may stand in for a rejected tier, and it does not undo the tier's own opt-out.
             let enabled = tier.value.as_ref().and_then(memory_enabled_at);
-            if !rejections.is_empty() && enabled == Some(false) {
+            if enabled == Some(false) {
                 effective.memory_enabled = false;
                 warnings.push(format!(
                     "{} in the rejected {name} tier is not a literal true and still holds; memory is off",
@@ -999,7 +1084,8 @@ impl ConfigCache {
         if !rejections.is_empty() {
             let reason = rejections.join("; ");
             warnings.push(format!(
-                "configuration unresolved ({reason}); the last admitted tier documents stay in effect and the host's native compaction owns folding"
+                "configuration unresolved ({reason}); {}; the host's native compaction owns folding",
+                clauses.join("; ")
             ));
             effective.admission = ConfigAdmission::Unresolved { reason };
         }
@@ -1013,6 +1099,7 @@ impl ConfigCache {
                 .as_ref()
                 .is_none_or(|identity| identity.stamp.is_some() && identity.stamp == guidance_read);
         let settled = admits
+            && !unread
             && (user_identity.is_none() || self.user.settled)
             && self.project.settled
             && (guidance.iter()).all(|identity| identity.changed_before(settled_before));
@@ -1029,7 +1116,7 @@ impl ConfigCache {
                 self.merged = Some(merged);
             }
         }
-        (effective, warnings)
+        (effective, warnings, unread)
     }
 }
 
@@ -4511,7 +4598,7 @@ mod tests {
                     "config file .eidnara/{name} of the bound project {fault}; ignoring it"
                 );
                 let unresolved = format!(
-                    "configuration unresolved ({refusal}); the last admitted tier documents stay in effect and the host's native compaction owns folding"
+                    "configuration unresolved ({refusal}); no admitted document of the project tier is held, so its settings stand at their defaults and a portable binding made under this configuration reaches no memory until it ends; the host's native compaction owns folding"
                 );
                 let (_, warnings) = cache.effective_with_warnings(None, project.path());
                 assert_eq!(warnings, [refusal, unresolved]);
@@ -5266,6 +5353,113 @@ mod memory_switch {
         assert!(!config.memory_enabled);
         assert_eq!(config.admission, ConfigAdmission::Admitted);
         assert!(config.eidnara_folds());
+    }
+
+    const USER_HELD: &str = "the last admitted document of the user tier stays in effect";
+    const PROJECT_HELD: &str = "the last admitted document of the project tier stays in effect";
+    const USER_UNREAD: &str = "no admitted document of the user tier is held, so its settings stand at their defaults and a portable binding made under this configuration reaches no memory until it ends";
+    const PROJECT_UNREAD: &str = "no admitted document of the project tier is held, so its settings stand at their defaults and a portable binding made under this configuration reaches no memory until it ends";
+    const USER_IN_PART: &str = "no admitted document of the user tier is held, so the file applies without its history_summarizer and compaction blocks";
+    const PROJECT_IN_PART: &str = "no admitted document of the project tier is held, so the file applies without its history_summarizer and compaction blocks";
+
+    /// Each row loads two files ahead, where it gives them, and then the user's and the project's file of its fault, and holds the clause of each failed tier and the load's flag. A tier may hold a document, an absence or nothing ahead of its fault.
+    #[test]
+    fn the_unresolved_line_says_what_stands_for_each_failed_tier() {
+        const PLAIN: &str = "{}";
+        const EMPTY: &str = "";
+        const NO_OBJECT: &str = "[]";
+        const REJECTED: &str = r#"{ "compaction": { "modle": 1 } }"#;
+        type Files = (Option<&'static str>, Option<&'static str>);
+        let rows: [(Option<Files>, Files, &str, bool); 12] = [
+            (None, (Some(EMPTY), None), USER_UNREAD, true),
+            (None, (None, Some(EMPTY)), PROJECT_UNREAD, true),
+            (None, (Some(NO_OBJECT), None), USER_UNREAD, true),
+            (None, (None, Some(NO_OBJECT)), PROJECT_UNREAD, true),
+            (None, (Some(REJECTED), None), USER_IN_PART, false),
+            (None, (None, Some(REJECTED)), PROJECT_IN_PART, false),
+            (Some((None, None)), (Some(EMPTY), None), USER_UNREAD, true),
+            (
+                Some((None, None)),
+                (None, Some(EMPTY)),
+                PROJECT_UNREAD,
+                true,
+            ),
+            (Some((None, None)), (Some(REJECTED), None), USER_HELD, false),
+            (
+                Some((None, None)),
+                (None, Some(REJECTED)),
+                PROJECT_HELD,
+                false,
+            ),
+            (
+                Some((Some(PLAIN), Some(PLAIN))),
+                (Some(EMPTY), Some(NO_OBJECT)),
+                &format!("{USER_HELD}; {PROJECT_HELD}"),
+                false,
+            ),
+            (
+                Some((Some(PLAIN), None)),
+                (Some(EMPTY), Some(EMPTY)),
+                &format!("{USER_HELD}; {PROJECT_UNREAD}"),
+                true,
+            ),
+        ];
+        for (number, (ahead, fault, clauses, unread)) in rows.into_iter().enumerate() {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let mut cache = ConfigCache::default();
+            let routes = Mutex::new(ConfigCache::default());
+            let reader = reader_of(home.path().join("eidnara/eidnara"));
+            let mut load = |(user, own): Files, mtime| {
+                write_tier(home.path().join("eidnara"), user, mtime);
+                write_tier(project.path().join(".eidnara"), own, mtime);
+                let of_route = ConfigCache::effective_for_project(&routes, &reader, project.path());
+                let (config, warnings) =
+                    cache.effective_for_env(home.path().to_str(), None, project.path());
+                (of_route.tier_unread, config, warnings)
+            };
+            if let Some(ahead) = ahead {
+                assert!(!load(ahead, 1_000).0, "row {number}");
+            }
+            let (flagged, config, warnings) = load(fault, 2_000);
+            let ConfigAdmission::Unresolved { reason } = &config.admission else {
+                panic!("row {number} is admitted");
+            };
+            assert_eq!(
+                warnings.last().unwrap(),
+                &format!(
+                    "configuration unresolved ({reason}); {clauses}; the host's native compaction owns folding"
+                ),
+                "row {number}"
+            );
+            assert_eq!(flagged, unread, "row {number}");
+            assert!(config.memory_enabled, "row {number}");
+        }
+    }
+
+    /// The daemon's reader, with the user's tier at `user`.
+    fn reader_of(
+        user: PathBuf,
+    ) -> impl Fn(Option<&Path>, &Arc<TierConfig>) -> Option<TierRead> + Send + Sync {
+        move |project_root, held| match project_root {
+            Some(_) => read_tier(project_root, held),
+            None => Some(read_source(None, discover_tier(user.clone()), held)),
+        }
+    }
+
+    /// A settled file that parses is one whose merge the cache keeps, and the next load is answered from it.
+    #[test]
+    fn a_file_that_is_no_object_stays_flagged_once_it_has_settled() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        write_tier(home.path().join("eidnara"), Some("[]"), 1_000);
+        std::thread::sleep(RECENT_CHANGE_MARGIN + Duration::from_millis(100));
+        let cache = Mutex::default();
+        let reader = reader_of(home.path().join("eidnara/eidnara"));
+        for load in 1..=2 {
+            let config = ConfigCache::effective_for_project(&cache, &reader, project.path());
+            assert!(config.tier_unread, "load {load}");
+        }
     }
 }
 

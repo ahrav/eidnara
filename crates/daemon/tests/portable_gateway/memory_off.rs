@@ -14,17 +14,17 @@ use super::{ALPHA_ROOT, Daemon, bind_request, decoded, handle_of, mapped, start}
 use crate::support::direct_host::request_json;
 
 /// The id of the memory a plugin wrote while memory was on.
-const KEPT: &str = "kept-before-the-switch";
+pub(super) const KEPT: &str = "kept-before-the-switch";
 
 /// The query of every Find, a word of the kept memories.
 const QUERY: &str = "plugin";
 
 /// The memory tool's answers on a route whose memory is on and on one whose memory is off.
-const TOOL_ON: &str = "memory reads are served";
+pub(super) const TOOL_ON: &str = "memory reads are served";
 const TOOL_OFF: &str = "memory is disabled for this project";
 
 /// The daemon's memory tool, as a plugin's session started at `root` reaches it behind a new route.
-async fn memory_tool(daemon: &Daemon, root: &Path) -> String {
+pub(super) async fn memory_tool(daemon: &Daemon, root: &Path) -> String {
     let route = daemon.route(root, "opencode", "tool-session").await;
     let call = json!({"name": "eidnara_memory", "arguments": {"action": "get"}});
     let answer = request_json(&daemon.client, route, call).await.to_string();
@@ -38,7 +38,7 @@ async fn memory_tool(daemon: &Daemon, root: &Path) -> String {
 
 /// The bytes a gateway bound as `handle` answers to a Find for a word of the kept memories and to a Read of `key`,
 /// both received at [`start`], where the gateway's clock stands.
-async fn answers(gateway: &Gateway, handle: &str, key: &str) -> [String; 2] {
+pub(super) async fn answers(gateway: &Gateway, handle: &str, key: &str) -> [String; 2] {
     let find = FindRequest {
         request_id: "f".to_owned(),
         handle: handle.to_owned(),
@@ -63,7 +63,7 @@ async fn answers(gateway: &Gateway, handle: &str, key: &str) -> [String; 2] {
 }
 
 /// What a gateway newly bound with `request` answers; its binding ends behind the answers.
-async fn served(daemon: &Daemon, request: &BindRequest, key: &str) -> [String; 2] {
+pub(super) async fn served(daemon: &Daemon, request: &BindRequest, key: &str) -> [String; 2] {
     let mut gateway = daemon.gateway().with_clock(start);
     let handle = handle_of(&gateway.bind(request).await);
     let answers = answers(&gateway, &handle, key).await;
@@ -72,21 +72,21 @@ async fn served(daemon: &Daemon, request: &BindRequest, key: &str) -> [String; 2
 }
 
 /// Ends the binding of `gateway` and waits until the daemon has released its connection.
-async fn end(daemon: &Daemon, gateway: Gateway) {
+pub(super) async fn end(daemon: &Daemon, gateway: Gateway) {
     let ended = daemon.ended_connections().await;
     gateway.close().await;
     daemon.await_ended_connections(ended + 1).await;
 }
 
 /// Checks that the answers hold the kept memory of `key`.
-fn assert_served([found, content]: &[String; 2], key: &str) {
+pub(super) fn assert_served([found, content]: &[String; 2], key: &str) {
     let (found, content) = (decoded(found.as_bytes()), decoded(content.as_bytes()));
     assert_eq!(found["results"][0]["key"], key, "{found}");
     assert_eq!(content["outcome"], "content", "{content}");
 }
 
 /// Checks that the answers are those of a project that holds no memory.
-fn assert_none([found, content]: &[String; 2]) {
+pub(super) fn assert_none([found, content]: &[String; 2]) {
     let (found, content) = (decoded(found.as_bytes()), decoded(content.as_bytes()));
     assert_eq!(
         (&found["results"], &found["sources"][0]["outcome"]),
@@ -100,7 +100,7 @@ fn assert_none([found, content]: &[String; 2]) {
 }
 
 /// A checkout `name` in the daemon's scratch directory.
-fn checkout(daemon: &Daemon, name: &str) -> PathBuf {
+pub(super) fn checkout(daemon: &Daemon, name: &str) -> PathBuf {
     let checkout = std::fs::canonicalize(daemon.scratch.path())
         .unwrap()
         .join(name);
@@ -109,19 +109,19 @@ fn checkout(daemon: &Daemon, name: &str) -> PathBuf {
 }
 
 /// The project's own tier under its root, which may turn memory off for the project.
-fn project_tier(_: &Daemon, checkout: &Path) -> PathBuf {
+pub(super) fn project_tier(_: &Daemon, checkout: &Path) -> PathBuf {
     checkout.join(".eidnara/eidnara.jsonc")
 }
 
 /// The user's tier under the configuration home, which may turn memory off for every project.
-fn user_tier(daemon: &Daemon, _: &Path) -> PathBuf {
+pub(super) fn user_tier(daemon: &Daemon, _: &Path) -> PathBuf {
     let config_home = daemon.scratch.path().join("config-home");
     config_home.join("eidnara/eidnara.jsonc")
 }
 
 /// Writes `memory.enabled` into the tier at `file`, and checks that the daemon reads it for a new route at
 /// `checkout`: the memory tool answers there by the configuration the route was opened with.
-async fn switch_memory(daemon: &Daemon, checkout: &Path, file: &Path, enabled: bool) {
+pub(super) async fn switch_memory(daemon: &Daemon, checkout: &Path, file: &Path, enabled: bool) {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(file, json!({"memory": {"enabled": enabled}}).to_string()).unwrap();
     let tool = memory_tool(daemon, checkout).await;

@@ -505,7 +505,8 @@ impl HandlerCore {
     }
 
     /// [`Self::kernel_request`] for `kernel.read` and `kernel.chain`, the two `kernel.*` methods the memory switch
-    /// gates. The scope is `None` where the configuration the route was opened with sets `memory.enabled` to `false`:
+    /// gates. The scope is `None` where the configuration the route was opened with sets `memory.enabled` to `false`,
+    /// and on a gateway's route also where a configuration file could not be read whole and no document of it was held:
     /// the route then answers as a project with no memory. The handler's work for that answer reads neither the store
     /// nor its state; the waits it shares with other requests, for the bindings and for the host's output, stand
     /// outside it.
@@ -516,7 +517,9 @@ impl HandlerCore {
         operation: &str,
     ) -> Result<(Option<RouteScope>, T), PreparedOutcome> {
         let binding = self.checked_binding(channel, &request, operation)?;
-        let memory_on = binding.config.memory_enabled;
+        let config = &binding.config;
+        let memory_on =
+            config.memory_enabled && !(config.tier_unread && binding.is_observational());
         let scope = memory_on.then(|| self.scope_of(binding)).transpose()?;
         let parsed = parse_request_body(request, operation)?;
         Ok((scope, parsed))
