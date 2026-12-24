@@ -3642,7 +3642,12 @@ fn serve_ends_at_a_temporary_directory_of_sqlites_that_it_cannot_secure() {
     assert_eq!(served.code, 1, "{}", served.stderr);
     assert_eq!(
         served.stderr,
-        "eidnara-host serve: SQLite temporary directory could not be secured\n"
+        format!(
+            "eidnara-host serve: SQLite temporary directory could not be secured: refusing insecure \
+             runtime directory was writable by other principals at {}: wrong type, owner, mode, or link count\n\
+             eidnara-host serve: SQLite temporary directory is unavailable\n",
+            directory.display()
+        )
     );
     let mode = std::fs::symlink_metadata(&directory)
         .expect("the directory stands")

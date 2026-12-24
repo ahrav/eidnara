@@ -24,6 +24,14 @@ fn names(directory: &Path) -> Vec<OsString> {
         .collect()
 }
 
+fn refusal(what: &str, path: &Path) -> String {
+    format!(
+        "SQLite temporary directory could not be secured: refusing insecure {what} at {}: \
+         wrong type, owner, mode, or link count",
+        path.display()
+    )
+}
+
 fn mode(path: &Path) -> u32 {
     std::fs::metadata(path).unwrap().permissions().mode() & 0o7777
 }
@@ -170,19 +178,20 @@ fn open_temporary_files() -> Vec<PathBuf> {
 #[test]
 fn a_link_on_the_way_to_the_directory_is_refused() {
     for linked in ["eidnara", "eidnara/sqlite-tmp"] {
-        let root = tempfile::tempdir().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().canonicalize().unwrap();
         let elsewhere = tempfile::tempdir().unwrap();
         let within = elsewhere.path().join("sqlite-tmp");
         std::fs::create_dir(&within).unwrap();
         for directory in [elsewhere.path(), &within] {
             std::fs::set_permissions(directory, Permissions::from_mode(0o755)).unwrap();
         }
-        let link = root.path().join(linked);
+        let link = root.join(linked);
         std::fs::create_dir_all(link.parent().unwrap()).unwrap();
         std::os::unix::fs::symlink(elsewhere.path(), &link).unwrap();
         assert_eq!(
-            daemon::name_sqlite_temporary_directory(root.path()),
-            Err("SQLite temporary directory could not be secured"),
+            daemon::name_sqlite_temporary_directory(&root),
+            Err(refusal("runtime directory component", &link)),
             "{linked}"
         );
         assert_eq!(mode(elsewhere.path()), 0o755, "{linked}");
@@ -194,18 +203,24 @@ fn a_link_on_the_way_to_the_directory_is_refused() {
 /// Others could have put a file into such a directory, and closing it now would not take that back.
 #[test]
 fn a_standing_directory_that_its_group_or_others_can_write_is_refused() {
-    for standing_mode in [0o720, 0o702] {
+    let own = "runtime directory was writable by other principals";
+    for (open, standing_mode, what) in [
+        ("above", 0o702, "runtime directory ancestor"),
+        ("above/root/eidnara/sqlite-tmp", 0o720, own),
+        ("above/root/eidnara/sqlite-tmp", 0o702, own),
+    ] {
         let scratch = tempfile::tempdir().unwrap();
         // As the roots of the first test: a link above the root would be refused in the directory's place.
-        let root = scratch.path().canonicalize().unwrap();
-        let directory = temporary_directory(&root);
-        std::fs::create_dir_all(&directory).unwrap();
+        let scratch = scratch.path().canonicalize().unwrap();
+        let root = scratch.join("above/root");
+        let directory = scratch.join(open);
+        std::fs::create_dir_all(temporary_directory(&root)).unwrap();
         std::fs::set_permissions(&directory, Permissions::from_mode(standing_mode)).unwrap();
         assert_eq!(
             daemon::name_sqlite_temporary_directory(&root),
-            Err("SQLite temporary directory could not be secured"),
-            "{standing_mode:o}"
+            Err(refusal(what, &directory)),
+            "{open} {standing_mode:o}"
         );
-        assert_eq!(mode(&directory), standing_mode, "{standing_mode:o}");
+        assert_eq!(mode(&directory), standing_mode, "{open} {standing_mode:o}");
     }
 }
