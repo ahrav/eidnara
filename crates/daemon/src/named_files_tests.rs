@@ -812,18 +812,76 @@ async fn a_pass_observed_before_a_deletion_writes_no_record() {
     assert_eq!(write(&handler, record), 1);
 }
 
-/// The record's write takes a gate that an earlier holder's panic poisoned, and is kept. Where it panics at
-/// that gate the turn records nothing.
+/// The record's write takes a gate that an earlier holder's panic poisoned, holds it while its commit waits for
+/// the Kernel's writer, and is kept. Where it panics at that gate or gives it up nobody holds the gate.
 #[tokio::test]
 async fn a_file_is_recorded_behind_a_panic_under_the_capture_commit_gate() {
     let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
-    poison_capture_gate(&handler);
-    let said = format!("Read {NOTES} first.");
-    assert_eq!(
-        turn(&handler, &project, "s1", &said, read("a1", 2, NOTES)),
-        1
-    );
+    poison(&handler.capture_commit_gate);
+    let (binding, observed) = observed_use(&handler, &project, "s1");
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let (release, holder) = memory_auto_delivery_tests::hold_writer(&kernel);
+    handler.keep_named_files(&binding, &observed, now_ms());
+    until_the_gate_is_held(&handler).await;
+    drop(release);
+    holder.join().unwrap();
+    settle(&handler).await;
     assert_eq!(stored_records(&handler, &project).len(), 1);
+}
+
+/// The binding of `session`, and what the daemon observes of a pass of it that used [`NOTES`].
+fn observed_use(
+    handler: &Handler,
+    project: &Path,
+    session: &str,
+) -> (SessionBinding, named_files::Observed) {
+    let binding = session_binding(project, session);
+    let said = format!("Read {NOTES} first.");
+    let mut messages = vec![ck(&format!("{session}-u1"), 1, &said)];
+    messages.extend(read("a1", 2, NOTES));
+    let observed = handler
+        .observe_named_files(&binding, &window(session, &messages))
+        .expect("the window shows a use");
+    (binding, observed)
+}
+
+/// A deletion that panics behind its store commit, here at a poisoned memo, fences the record of a pass observed
+/// while the deletion ran. Where the deletion takes the memo first, the record is written for the deleted session.
+#[tokio::test]
+async fn a_delete_that_panics_behind_its_store_commit_fences_a_pass_it_ran_beside() {
+    let (handler, dir, project) = project_with(&[(NOTES, BODY)]).await;
+    handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+    poison(&handler.native_capture);
+    let writer = hold_store_writer(dir.path());
+    let core = Arc::clone(&handler.core);
+    let deletion = tokio::spawn(async move {
+        core.handle_session_delete_value(
+            test_route(WRITER),
+            &json!({"method": "session.delete", "session_id": "writer"}),
+        )
+        .await
+    });
+    until_the_gate_is_held(&handler).await;
+    // The deletion passes its first advance and waits at the store.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let (binding, observed) = observed_use(&handler, &project, "writer");
+    let record = handler
+        .named_files
+        .keep(
+            &binding.kernel_project,
+            &binding.session,
+            &observed,
+            now_ms(),
+        )
+        .expect("the file exists");
+    writer.execute_batch("ROLLBACK").unwrap();
+    let deleted = deletion.await.unwrap();
+    assert!(
+        matches!(&deleted, PreparedOutcome::Error { code, .. } if code == "store_unavailable"),
+        "{deleted:?}"
+    );
+    assert_eq!(write(&handler, record), 0);
+    assert!(stored_records(&handler, &project).is_empty());
 }
 
 /// A `session.delete` that ends between its Kernel step and its memory-store step fences

@@ -11,12 +11,15 @@
 //! the shortage and Find and Read behind it; a Bind inside the shortage is refused with `daemon_busy`, a word that
 //! says to bind again later, and binds behind it; `status` reads `running`; the daemon does not exit.
 //!
-//! What the test holds last: behind the shortage, the route whose `session.delete` fell inside it deletes its
+//! What the test holds next: behind the shortage, the route whose `session.delete` fell inside it deletes its
 //! session, and another session's route, under another project, takes a capture. At the commit that
 //! added this file they did not: the delete's work started a listing thread with `Scope::spawn`, which panics
 //! where the start fails, while it held the capture commit gate, and every later holder of that gate panics at
 //! the poisoned lock. See the finding of the outside seat `outside-attack-faults` (h78) of the portable memory
 //! interface campaign.
+//!
+//! What the test holds last: a refused delete kept its session whole. The delete of the session that holds a
+//! capture fell inside the shortage too; behind it both of the session's captures wait, and the retry takes them.
 //!
 //! A second test holds the daemon's log: a configuration warning owed behind the shortage reaches it. At the
 //! commit the finding was made on it did not. `host_runtime::stderr_line` started its writer thread at the first

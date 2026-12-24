@@ -3573,7 +3573,7 @@ fn statement_plan(quote: &str) -> String {
 
 /// Holds the Kernel writer on its own thread until the returned sender is
 /// sent to or dropped.
-fn hold_writer(
+pub(super) fn hold_writer(
     kernel: &Arc<kernel::KernelStore>,
 ) -> (std::sync::mpsc::Sender<()>, std::thread::JoinHandle<()>) {
     let (release, released) = std::sync::mpsc::channel::<()>();
@@ -9098,7 +9098,7 @@ async fn a_panic_under_the_gate_leaves_the_gate_usable_and_the_call_unjudged() {
 #[tokio::test]
 async fn a_failure_is_recorded_behind_a_panic_under_the_capture_commit_gate() {
     let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
-    poison_capture_gate(&handler);
+    poison(&handler.capture_commit_gate);
     let gate = Arc::clone(&handler.capture_commit_gate);
     let held = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::clone(&held);

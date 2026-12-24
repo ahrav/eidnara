@@ -1099,7 +1099,7 @@ async fn a_delete_after_the_handoff_publishes_nothing_for_the_queued_window() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_window_is_published_behind_a_panic_under_the_capture_commit_gate() {
     let (handler, _dir, _) = capture_handler(capture_config(true), true).await;
-    poison_capture_gate(&handler);
+    poison(&handler.capture_commit_gate);
     let gate = Arc::clone(&handler.capture_commit_gate);
     let held = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::clone(&held);
@@ -1137,12 +1137,7 @@ async fn a_delete_that_panics_behind_its_store_commit_leaves_nothing_to_a_queued
     )];
     pass(&handler, transform_with(&window, "base-1")).await;
     wait_parked(entered).await;
-    let leases = Arc::clone(&handler.native_capture);
-    let holder = std::thread::spawn(move || {
-        let _held = leases.lock();
-        panic!("a holder of the memo panics in this test");
-    });
-    assert!(holder.join().is_err());
+    poison(&handler.native_capture);
     let deleted = handler
         .core
         .handle_session_delete_value(

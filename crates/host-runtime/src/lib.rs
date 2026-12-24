@@ -100,7 +100,7 @@ pub fn redact_panics<T>(callback: impl FnOnce() -> T) -> T {
 /// What `cell` holds, or what `start` started now. A refused start leaves the cell as it is, so the next call starts
 /// again: a thread that the system does not give in one moment is asked for again behind it. Two first calls can each
 /// start; the cell keeps one value, and the other is dropped, so a thread that serves a queue ends with its sender.
-/// Where one of the two is refused, it takes what the other started.
+/// Where one of the two is refused, it takes what the other has kept by then.
 pub fn keep_started<T>(
     cell: &std::sync::OnceLock<T>,
     start: impl FnOnce() -> std::io::Result<T>,
