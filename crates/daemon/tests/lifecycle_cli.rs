@@ -2693,7 +2693,12 @@ fn a_start_stages_a_damaged_payload_anew() {
         assert_eq!(out.code, 1, "{} {}", out.stdout, out.stderr);
         let value = out.json();
         assert_result(&value, command, false, state, "native_payload_invalid");
-        assert_eq!(effects(&value), (false, false));
+        // The answer of a start has no effects to tell.
+        if command == "restart" {
+            assert_eq!(effects(&value), (false, false));
+        } else {
+            assert_eq!(value["effects"], Value::Null);
+        }
         assert_eq!(std::fs::read(&notices).expect("staged notices"), damaged);
     };
 
