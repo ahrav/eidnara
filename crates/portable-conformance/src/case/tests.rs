@@ -491,7 +491,7 @@ fn report_rows() -> Vec<Row> {
         call["find"]["sources"] = json!([DERIVED_SOURCE]);
         call
     };
-    let termless_behind = |word: &str| {
+    let termless_behind = |query: &str, word: &str| {
         let sources = json!([{"source": DERIVED_SOURCE, "outcome": "complete", "freshness": word}]);
         let mut steps = steps(&[
             json!({"store": {"behind": {"source": DERIVED_SOURCE}}}),
@@ -499,7 +499,7 @@ fn report_rows() -> Vec<Row> {
             derived(json!({"expect": {"count": 0, "sources": sources}})),
         ]);
         steps[2]["bind"]["sources"] = json!(["memory", DERIVED_SOURCE]);
-        steps[5]["find"]["query"] = " ? ! ".into();
+        steps[5]["find"]["query"] = query.into();
         let mut case = case(steps);
         case["capability"]["source"] = DERIVED_SOURCE.into();
         case
@@ -576,13 +576,18 @@ fn report_rows() -> Vec<Row> {
         // row behind it holds the other direction: a provider that finds no term there reads nothing.
         (
             "rule 3: a query with no term of the contract crate's, stated stale behind a stale copy",
-            termless_behind("stale"),
+            termless_behind(" ? ! ", "stale"),
             Verdict::Loaded,
         ),
         (
             "rule 3: the same query, stated current behind a stale copy",
-            termless_behind("current"),
+            termless_behind(" ? ! ", "current"),
             Loads,
+        ),
+        (
+            "rule 3: a query of spaces alone, stated stale behind a stale copy",
+            termless_behind("  ", "stale"),
+            Refused(EMPTY),
         ),
         // Rejects a pool of `memory` alone counted against a Find that also searches a source put behind.
         (
