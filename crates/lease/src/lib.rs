@@ -571,12 +571,19 @@ fn open_lease_file(path: &std::path::Path) -> std::io::Result<File> {
         temp.as_file().sync_all()?;
         match temp.persist_noclobber(path) {
             // The handle `persist` returns was opened by `tempfile` under its own sharing
-            // and flags, so the published file is reopened through `lease_open_options`
-            // at once; a file removed in between is retried like a lost race.
+            // and flags, so the published file is reopened through `lease_open_options`;
+            // a file removed in between is retried like a lost race.
             Ok(created) => {
                 drop(created);
+                // The sync makes the name last. Without it a cut can take the name, and the
+                // next open makes a new file. So a directory this user may not open is left
+                // unsynced; a sync that fails fails this acquisition, and the file stands for
+                // the next. Other systems than Unix open no directory as a file.
                 #[cfg(unix)]
-                File::open(parent)?.sync_all()?;
+                match File::open(parent) {
+                    Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {}
+                    directory => directory?.sync_all()?,
+                }
                 match lease_open_options().open(path) {
                     Ok(file) => {
                         protect_open_file(&file, path)?;
@@ -1250,6 +1257,23 @@ mod tests {
             std::fs::read(store.lease_path(&k)).expect("read epoch"),
             b"00000000000000000042"
         );
+    }
+
+    /// A directory that can be written and not listed held a lease file before its creation was synced. Its sync is
+    /// skipped, since it cannot be opened, and the first acquisition succeeds as each later one does.
+    #[cfg(unix)]
+    #[test]
+    fn a_lease_directory_that_cannot_be_opened_takes_a_fresh_lease_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let (store, dir) = tmp_store();
+        let mode = |mode| {
+            std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(mode))
+                .expect("the directory's mode")
+        };
+        mode(0o300);
+        let first = store.acquire(&key("unlistable")).map(|lease| lease.epoch());
+        mode(0o700);
+        assert_eq!(first.expect("the first acquisition"), 1);
     }
 
     /// A guard proves that a creation has lost its race only where its own file is the one that stands. A guard of
