@@ -47826,6 +47826,56 @@ mod tests {
         );
     }
 
+    /// An account that is out of credit is refused with status 400 whatever chunk the request holds: Anthropic
+    /// answers it "Your credit balance is too low to access the Anthropic API", and OpenCode 1.19.6 records that as
+    /// an `APIError` of status 400 that is not retryable, which the host reports as a permanent provider error
+    /// with its status. The refusal says nothing of the chunk, and it recurs on every chunk until the account is
+    /// paid. Two rounds of the ladder run here: eight refused firings and the firing that follows them, twice.
+    /// Found by the outside seat `outside-attack-faults` (h96) of the portable memory interface campaign.
+    #[tokio::test(flavor = "current_thread")]
+    async fn handler_account_that_refuses_every_request_publishes_no_placeholder_over_history() {
+        let producer = Arc::new(ProducerState::default());
+        let refusal = || {
+            Err(HistorySummarizerProducerError::RunFailed {
+                run_id: "run-refused".to_string(),
+                detail: "opencode provider reported an error (status 400)".to_string(),
+                classification: Some(history_summarizer_producer::ErrorClassification {
+                    class: history_summarizer_producer::ErrorClass::Permanent,
+                    retry_after_secs: None,
+                    scope: host_runtime::model_execution::protocol::ErrorScope::Model,
+                }),
+                class_field_present: true,
+            })
+        };
+        producer
+            .start_errors
+            .lock()
+            .unwrap()
+            .extend((0..64).map(|_| refusal()));
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let messages = big_messages();
+
+        let firings = 2 * (history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES as usize + 1);
+        for _ in 0..firings {
+            fire_and_settle(&handler, &store, &messages).await;
+        }
+
+        let placeholders: Vec<String> = store
+            .load_history_segments("ses")
+            .unwrap()
+            .iter()
+            .filter(|segment| segment.title.starts_with("Unsummarized messages"))
+            .map(|segment| format!("{}: {}", segment.title, segment.content))
+            .collect();
+        assert!(
+            placeholders.is_empty(),
+            "{} placeholders stand over the history behind {firings} firings, {} of which called the model: {placeholders:#?}",
+            placeholders.len(),
+            producer.starts.load(Ordering::SeqCst)
+        );
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn no_fire_reason_is_durable_change_gated_and_cleared_by_fire() {
         // Skip branch durably writes the discriminant because supervised rigs read state rather than responses.

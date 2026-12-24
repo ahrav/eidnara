@@ -640,4 +640,28 @@ mod tests {
             );
         }
     }
+
+    /// The record OpenCode 1.19.6 gives for Anthropic's answer to an account with no credit, read by the outside
+    /// seat `outside-attack-faults` (h96) from `opencode serve` against a local peer. The account is refused with
+    /// status 400 whatever the request holds, so the status names no refusal of the request's content: a caller
+    /// that counts it against the content publishes a placeholder over real history, chunk after chunk, until
+    /// the account is paid.
+    #[test]
+    fn an_account_with_no_credit_is_no_refusal_of_the_requests_content() {
+        let terminal = error_terminal(&serde_json::json!({"error": {"name": "APIError", "data": {
+            "message": "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.",
+            "statusCode": 400,
+            "isRetryable": false,
+        }}}));
+        let BackendTerminal::Failed(error) = terminal else {
+            panic!("expected a failed terminal");
+        };
+        assert!(
+            !(error.class == ErrorClass::Permanent
+                && crate::model_execution::backend::is_provider_reported_failure(&error.message)),
+            "class {:?}, message {:?}",
+            error.class,
+            error.message
+        );
+    }
 }
