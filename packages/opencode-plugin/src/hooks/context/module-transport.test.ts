@@ -963,7 +963,7 @@ describe("the connection of one process", () => {
                 const patient = status(shared, "a");
                 while (shared.routes.size === 0) await Bun.sleep(1);
                 const { connectionGeneration } = shared;
-                const hurried = await status(shared, "b", 20).catch((error: unknown) => error);
+                const hurried = await status(shared, "b", 100).catch((error: unknown) => error);
                 expect(hurried).toMatchObject({ code: "ETIMEDOUT" });
                 expect(shared.connectionGeneration).toBe(connectionGeneration);
                 expect(closed).toEqual([]);
@@ -987,7 +987,7 @@ describe("the connection of one process", () => {
             });
             bring(asClient(client));
             const shared = transport();
-            const hurried = await status(shared, "s", 20).catch((error: unknown) => error);
+            const hurried = await status(shared, "s", 100).catch((error: unknown) => error);
             expect(hurried).toMatchObject({ code: "ETIMEDOUT" });
             expect(shared.client).toBe(asClient(client));
             expect(shared.connectionGeneration).toBe(0);
