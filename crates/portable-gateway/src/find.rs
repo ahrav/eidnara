@@ -1,6 +1,6 @@
 //! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, which asks for the
-//! memory rows that hold a term of the query and stops once the
-//! rows it holds are settled, the expiry rule, the reference ranking, the cut at the limit, a chain lookup that maps
+//! memory rows that hold a term of the query, behind a page that leaves it its limit of rows for those that can still
+//! change them, and stops once the rows it holds are settled, the expiry rule, the reference ranking, the cut at the limit, a chain lookup that maps
 //! each result to its key and its label, with further lookups for the ids one left `unresolved` behind its first id,
 //! at most one lookup for each result in all, and a read of the results' heads at the tip that leaves out a record
 //! hidden since the scan read it. Read shares the decoded answers, the rule of the rows the contract serves and the
@@ -351,6 +351,22 @@ fn settled(kept: &[Memory], limit: usize, terms: usize, unranked_from: u64) -> b
             .is_some_and(|last| last.matched == terms && last.recency > unranked_from)
 }
 
+/// The fewest terms a row of the commit `unranked_from` or of an older one holds where it can change `kept`, the
+/// best `limit` in rank order of the rows ranked so far: one where `kept` holds fewer than `limit`, since any row of
+/// a term then enters it. Where it holds `limit`, a row that holds fewer terms than its last memory ranks behind
+/// each of them on the first key; one that holds as many, and is of an older commit than the last, ranks behind
+/// each on the second, so it must hold one more; and one that holds as many and is of the last's own commit is
+/// asked for, as [`settled`] leaves the order inside one commit out. The answer passes the count of the query's
+/// terms exactly where [`settled`] holds.
+fn fewest_terms(kept: &[Memory], limit: usize, unranked_from: u64) -> usize {
+    match kept.last() {
+        Some(last) if kept.len() == limit => {
+            last.matched + usize::from(last.recency > unranked_from)
+        }
+        _ => 1,
+    }
+}
+
 /// The time a Find or a Read has left at the clock's present instant, and the gateway's mark of a lost daemon.
 pub(crate) struct Budget<'a> {
     deadline: Instant,
@@ -397,7 +413,8 @@ impl<'a> Budget<'a> {
 }
 
 /// Searches the workspace's memory on `route` for `request`, and answers the results and the memory source's
-/// coverage. The scan asks each page for the memory rows that hold a term of the query, and reads on from the position
+/// coverage. The scan asks each page for the memory rows that hold a term of the query, and behind a page that leaves it
+/// `limit` rows for those that hold as many terms as a row must to change them ([`fewest_terms`]), and reads on from the position
 /// a truncated page answers, also behind a page with no row. It stops at the first page that is not truncated, at the
 /// first row of the binding's memory past `scan_bound` such rows it was served, or behind the first page that answers a
 /// position which leaves the rows it holds [`settled`]: it then reads no further page. A truncated page that answers no
@@ -449,11 +466,13 @@ pub(crate) async fn search<D: Daemon>(
     let mut read_ids: HashSet<String> = HashSet::new();
     let mut snapshot = None;
     let mut max_rows = FIRST_PAGE_ROWS;
+    let mut min_terms = 1;
     let gap = loop {
         let asked = Some(Matching {
             decisions_of: MEMORY_DOMAIN,
             matching: &request.query,
             max_rows,
+            min_terms,
         });
         max_rows = PAGE_ROWS.min(2 * max_rows);
         let rows = (cursor.as_ref()).map_or(Rows::Tip(asked), |next| Rows::Next(next, asked));
@@ -507,6 +526,10 @@ pub(crate) async fn search<D: Daemon>(
         }
         if !page.truncated {
             break None;
+        }
+        // The rows behind `next` are of its commit or of an older one, and the scan is not settled against it.
+        if let Some(next) = &next {
+            min_terms = fewest_terms(&kept, limit, next.created_commit_seq);
         }
         cursor = next;
     };

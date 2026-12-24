@@ -262,7 +262,7 @@ function checkQueryRequest(body: Record<string, unknown>): void {
 const GIT_OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 /** The members of a matching `kernel.read` page (`docs/host-wire-protocol.md`, Section 7.13). */
-const MATCHING_READ_FIELDS = ["matching", "decisions_of", "max_rows"] as const;
+const MATCHING_READ_FIELDS = ["matching", "decisions_of", "max_rows", "min_terms"] as const;
 const PERCENT_ESCAPE = /%[0-9A-Fa-f]{2}/;
 /** `confined_path::MAX_COMPONENTS` in the daemon. */
 const MAX_PATH_COMPONENTS = 16;

@@ -3811,7 +3811,7 @@ alone, with no `chains` member.
 `kernel.read` is the Context route's read of one surface. Its body and answer
 are defined in `crates/daemon/src/kernel_routes/read.rs`, beside the kernel
 routes' shared envelope, as Section 7.12 says of that envelope. This section is
-normative for the three request members and the one answer member a matching
+normative for the four request members and the one answer member a matching
 page adds, and for what fails a matching page; it does not restate the route.
 
 The request members stand together:
@@ -3821,25 +3821,35 @@ The request members stand together:
 | `matching` | A query: a string of 1 to 4,096 bytes that holds a term. Its terms are those that `query_terms` in `crates/portable-contract/src/rank.rs` gives, and a text holds a term where that crate's `TermMatcher` counts one in it. |
 | `decisions_of` | A string: the domain whose decisions the page serves. |
 | `max_rows` | An integer from 1 to 8,192, the most rows the page serves; absent, 8,192. |
+| `min_terms` | An integer from 1 to the count of the query's terms: the fewest of them that the text of a row the page serves holds, each term counted once; absent, 1. |
 
 Behind the route's state, which is answered first as for every kernel route
 (Section 7.12), a body is refused with `invalid_params`, before any row is
-read, where it holds `matching` without `decisions_of`; `decisions_of` or
-`max_rows` without `matching`; any of the three beside `object_ids` or
-`gated: true`; a member out of its bound or of another type; or a query with
-no term. A member that is `null` reads as absent, as `as_of`, `object_ids` and
-`before` do. A body without the members is served byte for byte as it was
-before them.
+read, where it holds `matching` without `decisions_of`; `decisions_of`,
+`max_rows` or `min_terms` without `matching`; any of the four beside
+`object_ids` or `gated: true`; a member out of its bound or of another type; or
+a query with no term. A member that is `null` reads as absent, as `as_of`,
+`object_ids` and `before` do. A body without the members is served byte for
+byte as it was before them.
 
 Read at one snapshot (`as_of`) from the first page to the one that says
 `truncated: false`, each page sending the `next` of the page before it as
 `before`, the matching pages hold exactly the rows that the plain pages of that
 snapshot hold, that are decision objects of the domain `decisions_of`, and
 whose summary, a line feed and rationale, as the page serves them, hold a term
-of the query: the same JSON values in the same order, with equal `known_as_of`,
+of the query, or with `min_terms` that many of its terms: the same JSON values
+in the same order, with equal `known_as_of`,
 and with equal `tip` where no commit lands between the reads. The equality is
 stated for a store whose decision rows its one writer wrote, which stand in
 commit order. A matching page answers `gated: false`.
+
+A pager that ranks a row by the count of the query's terms its text holds, then
+by its commit, newest first, may ask a later page of the same read for more
+terms than the pages before it: once it holds as many rows as it will keep, a
+row behind the page's `next` that holds no more terms than the last of them
+ranks behind each of them. The walk then keeps, and the page reads by id, only
+the decisions that hold `min_terms` terms. A decision whose stored payload does
+not decode is kept at every `min_terms`.
 
 A page's walk tests at most 8,192 of the decisions that the snapshot holds
 behind `before` under the project's scopes, of every domain and every

@@ -159,13 +159,14 @@ impl NextPage {
     }
 }
 
-/// What a page of a scan asks for: of the decisions of the domain `decisions_of`, those whose text holds a term of the
-/// query `matching`, at most `max_rows` of them.
+/// What a page of a scan asks for: of the decisions of the domain `decisions_of`, those whose text holds `min_terms` of the terms of the
+/// query `matching`, one at least, at most `max_rows` of them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Matching<'a> {
     pub decisions_of: &'a str,
     pub matching: &'a str,
     pub max_rows: usize,
+    pub min_terms: usize,
 }
 
 /// The rows a call of `kernel.read` on the explicit-search surface asks for. A page of a scan holds the rows its
@@ -262,6 +263,10 @@ impl Daemon for Wire {
             body["decisions_of"] = json!(asked.decisions_of);
             body["matching"] = json!(asked.matching);
             body["max_rows"] = json!(asked.max_rows);
+            // A page that asks for every row of a term is sent as it was before the member.
+            if asked.min_terms > 1 {
+                body["min_terms"] = json!(asked.min_terms);
+            }
         }
         match rows {
             Rows::Tip(_) => {}

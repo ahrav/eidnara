@@ -39,6 +39,8 @@ struct Arm {
     wire: Wire,
     every_row: bool,
     pages: Arc<Mutex<Read>>,
+    /// The rows of the pages of a scan that sends what it asks for.
+    rows: Arc<Mutex<usize>>,
     kept: Mutex<Pages>,
 }
 
@@ -70,6 +72,7 @@ impl Seam for Arm {
             let mut pages = self.pages.lock().unwrap();
             pages.0 += 1;
             pages.1 += usize::from(rowless);
+            *self.rows.lock().unwrap() += page["rows"].as_array().map_or(0, Vec::len);
             return Ok(body);
         }
         if let Some(page) = self.kept.lock().unwrap().get(&at) {
@@ -100,15 +103,18 @@ struct Asker {
     gateway: Gateway<Arm>,
     handle: String,
     pages: Arc<Mutex<Read>>,
+    rows: Arc<Mutex<usize>>,
 }
 
 impl Asker {
     async fn bound(daemon: &Daemon, every_row: bool, scan_bound: usize) -> Self {
         let pages = Arc::<Mutex<Read>>::default();
+        let rows = Arc::<Mutex<usize>>::default();
         let seam = Arm {
             wire: Wire::at(&daemon.fixture.connection_file()),
             every_row,
             pages: Arc::clone(&pages),
+            rows: Arc::clone(&rows),
             kept: Mutex::default(),
         };
         let mut gateway = Gateway::with_daemon(daemon.config(), seam)
@@ -120,12 +126,14 @@ impl Asker {
             gateway,
             handle,
             pages,
+            rows,
         }
     }
 
     /// The answer of a Find for `query` at `limit`, and the pages its scan read.
     async fn find(&self, query: &str, limit: u32) -> (Value, Read) {
         *self.pages.lock().unwrap() = (0, 0);
+        *self.rows.lock().unwrap() = 0;
         let request = FindRequest {
             request_id: "f-1".to_owned(),
             handle: self.handle.clone(),
@@ -286,7 +294,10 @@ async fn a_find_through_matching_pages_answers_as_a_scan_of_every_row() {
         ("noneterm", 10, vec![], (2, 1)),
         ("everyterm", 3, vec![8_982, 8_983, 8_984], (1, 0)),
         ("everyterm", 32, (8_982..=9_013).collect(), (1, 0)),
-        (three, 3, vec![8_982, 8_984, 8_985], (5, 0)),
+        // The first page leaves the scan three memories of one term, of newer commits than the page ends in, so the
+        // scan asks behind it for the memories of two terms, which no memory holds: the second page ends at its
+        // walk's bound with no row, and the third at the end of the rows.
+        (three, 3, vec![8_982, 8_984, 8_985], (3, 1)),
     ] {
         let (found, read) = asking.find(query, limit).await;
         assert_eq!(
@@ -384,4 +395,61 @@ async fn a_scan_holds_no_stop_inside_the_commit_of_a_row_it_holds() {
         );
         assert_eq!(read, pages, "{query:?} at limit {limit}");
     }
+}
+
+/// A scan that holds its limit asks the pages behind it for the rows that can still change its results, and answers
+/// as a scan of every row. Of 1,200 memories of `oneterm` in commits of 256, each with index 7 past a hundred holds
+/// `twoterm` too, and the memories 3 and 603 hold all three terms. The first page ends at the memory 591, inside the
+/// commit of the memories 512 to 767, and holds four memories of two terms, of newer commits than that one. At limit 1
+/// and at limit 3 its last kept row holds two terms, so the second page is asked for the rows of three and serves the
+/// memories 603 and 3; from limit 5 up its last kept row holds one, so the second page is asked for the rows of two
+/// and serves those two and the eight memories of two terms behind the first page. The answers are worked by hand
+/// from the texts: a memory of more terms leads, then the newer commit, then the lower index. A scan that asks for
+/// one term more than its first kept row holds misses the memories of two terms at limit 14; one that asks for the
+/// terms its last kept row holds, and no more, is served 522 rows at limit 1.
+#[tokio::test]
+async fn a_scan_that_holds_its_limit_asks_for_the_rows_that_can_change_it() {
+    let text = |index: usize| {
+        let more = match index {
+            3 | 603 => " twoterm threeterm",
+            _ if index % 100 == 7 => " twoterm",
+            _ => "",
+        };
+        format!("note {index:05} oneterm{more}")
+    };
+    let daemon = Daemon::start().await;
+    memories(&daemon, 0..1_200, COMMIT_ROWS, text).await;
+    let asking = Asker::bound(&daemon, false, usize::MAX).await;
+    let every_row = Asker::bound(&daemon, true, usize::MAX).await;
+    let three = "oneterm twoterm threeterm";
+    for query in [three, "twoterm threeterm", "threeterm oneterm", "twoterm"] {
+        for limit in [1, 2, 3, 5, 14, 15, 32] {
+            let (found, _) = asking.find(query, limit).await;
+            let (expected, _) = every_row.find(query, limit).await;
+            assert_eq!(found, expected, "{query:?} at limit {limit}");
+        }
+    }
+
+    let two = [1_107, 807, 907, 1_007, 607, 707, 307, 407, 507, 7, 107, 207];
+    let all = |ones: std::ops::Range<usize>| [603, 3].into_iter().chain(two).chain(ones).collect();
+    for (limit, keys, rows) in [
+        (1, vec![603], 512 + 2),
+        (2, vec![603, 3], 512 + 2),
+        (3, vec![603, 3, 1_107], 512 + 2),
+        (5, vec![603, 3, 1_107, 807, 907], 512 + 10),
+        (14, all(0..0), 512 + 10),
+        (15, all(1_024..1_025), 512 + 10),
+        (32, all(1_024..1_042), 512 + 10),
+    ] {
+        let (found, read) = asking.find(three, limit).await;
+        assert_eq!(found, answer(keys, complete()), "at limit {limit}");
+        assert_eq!(read, (2, 0), "at limit {limit}");
+        assert_eq!(*asking.rows.lock().unwrap(), rows, "at limit {limit}");
+    }
+    // Fewer rows hold the term than the limit, so every page is asked for each row of it.
+    let (found, _) = asking.find("twoterm", 32).await;
+    let held = [
+        1_107, 807, 907, 1_007, 603, 607, 707, 307, 407, 507, 3, 7, 107, 207,
+    ];
+    assert_eq!(found, answer(held, complete()));
 }

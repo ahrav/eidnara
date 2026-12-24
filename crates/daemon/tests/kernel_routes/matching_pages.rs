@@ -1,6 +1,6 @@
-//! `kernel.read`'s matching pages: the members `matching`, `decisions_of` and `max_rows`, which stand together,
+//! `kernel.read`'s matching pages: the members `matching`, `decisions_of`, `max_rows` and `min_terms`, which stand together,
 //! and the pages they ask for. A matching page holds, of one domain's decisions, those whose summary, a line feed
-//! and rationale hold a term of the query, as the contract crate's term functions count them.
+//! and rationale hold a term of the query, or `min_terms` of them, as the contract crate's term functions count them.
 
 use super::*;
 
@@ -120,6 +120,31 @@ async fn a_read_that_misuses_the_matching_members_is_refused_with_invalid_params
             "decisions_of beside a null matching",
             json!({"matching": null, "decisions_of": DOMAIN}),
         ),
+        ("min_terms alone", json!({"min_terms": 1})),
+        (
+            "decisions_of and min_terms",
+            json!({"decisions_of": DOMAIN, "min_terms": 1}),
+        ),
+        (
+            "min_terms 0",
+            json!({"matching": query, "decisions_of": DOMAIN, "min_terms": 0}),
+        ),
+        (
+            "min_terms above the one term of the query",
+            json!({"matching": query, "decisions_of": DOMAIN, "min_terms": 2}),
+        ),
+        (
+            "min_terms above the two terms of a query that states one of them twice",
+            json!({"matching": "needle thread needle", "decisions_of": DOMAIN, "min_terms": 3}),
+        ),
+        (
+            "a negative min_terms",
+            json!({"matching": query, "decisions_of": DOMAIN, "min_terms": -1}),
+        ),
+        (
+            "min_terms as text",
+            json!({"matching": query, "decisions_of": DOMAIN, "min_terms": "1"}),
+        ),
     ] {
         assert_eq!(
             refused(&daemon, members).await.as_deref(),
@@ -162,13 +187,16 @@ async fn a_read_with_the_matching_members_at_their_bounds_is_served() {
             "decisions_of": DOMAIN,
             "before": {"created_commit_seq": 1, "object_id": ""},
         }),
+        json!({"matching": "needle", "decisions_of": DOMAIN, "min_terms": 1}),
+        json!({"matching": "needle thread needle", "decisions_of": DOMAIN, "min_terms": 2}),
     ] {
         let page = daemon
             .call(daemon.route, with_members(&daemon, &members))
             .await;
         assert_state(&page, "available", None);
     }
-    let absent = json!({"matching": null, "decisions_of": null, "max_rows": null});
+    let absent =
+        json!({"matching": null, "decisions_of": null, "max_rows": null, "min_terms": null});
     let page = daemon
         .call(daemon.route, with_members(&daemon, &absent))
         .await;
@@ -296,11 +324,26 @@ async fn matching_pages(
     tip: i64,
     asking: Asking,
 ) -> Vec<Value> {
+    matching_pages_of(daemon, query, as_of, tip, asking, None).await
+}
+
+/// [`matching_pages`] whose every page asks for the rows that hold `min_terms` terms of the query, where it is set.
+async fn matching_pages_of(
+    daemon: &Daemon,
+    query: &str,
+    as_of: i64,
+    tip: i64,
+    asking: Asking,
+    min_terms: Option<usize>,
+) -> Vec<Value> {
     let mut pages: Vec<Value> = Vec::new();
     let mut most = asking.first;
     loop {
         let before = pages.last().map(|page: &Value| page["next"].clone());
-        let request = matching_request(&daemon.project, query, as_of, before.as_ref(), most);
+        let mut request = matching_request(&daemon.project, query, as_of, before.as_ref(), most);
+        if let Some(min_terms) = min_terms {
+            request["min_terms"] = json!(min_terms);
+        }
         let page = daemon.call(daemon.route, request).await;
         assert_state(&page, "available", None);
         assert_eq!(
@@ -642,6 +685,54 @@ async fn matching_pages_asked_three_ways_equal_the_plain_pages_rows_that_hold_a_
             );
         }
     }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// The matching pages that ask for `min_terms` terms of a query, asked three ways, equal the plain pages' rows of
+/// the domain whose summary, a line feed and rationale hold as many, as the contract crate's reference function
+/// counts the terms of that text: the same values in the same order, for each count from one to the query's own.
+/// The store holds a row that a count of its summary alone leaves out, and a row that the sum of its two texts'
+/// counts holds one count higher than its joined text does, so a page that counts either way differs here.
+#[tokio::test]
+async fn matching_pages_that_ask_for_more_terms_equal_the_plain_pages_rows_that_hold_as_many() {
+    let daemon = generated(1482, 3_000).await;
+    let as_of = daemon.tip();
+    let (plain, tip) = plain_rows(&daemon, as_of).await;
+    let (mut by_the_summary_alone, mut by_the_sum) = (false, false);
+    for query in [QUERIES[1], QUERIES[3], QUERIES[5]] {
+        let terms = portable_contract::query_terms(query);
+        let count = |text: &str| portable_contract::matched_terms(&terms, text);
+        let mut fewer = usize::MAX;
+        for min_terms in 1..=terms.len() {
+            let expected: Vec<Value> = holding_a_term(&plain, query)
+                .into_iter()
+                .filter(|row| count(&served_text(row)) >= min_terms)
+                .collect();
+            assert!(
+                expected.len() < fewer,
+                "{query} at {min_terms} holds fewer rows"
+            );
+            fewer = expected.len();
+            for asking in ASKINGS {
+                let pages =
+                    matching_pages_of(&daemon, query, as_of, tip, asking, Some(min_terms)).await;
+                assert_eq!(
+                    rows_of(&pages),
+                    expected,
+                    "{query} at {min_terms} {asking:?}"
+                );
+            }
+        }
+        for row in holding_a_term(&plain, query) {
+            let payload = &row["decision"]["payload"];
+            let summary = count(payload["summary"].as_str().unwrap());
+            let rationale = count(payload["rationale"].as_str().unwrap());
+            let joined = count(&served_text(&row));
+            by_the_summary_alone |= summary < joined;
+            by_the_sum |= summary + rationale > joined && joined < terms.len();
+        }
+    }
+    assert!(by_the_summary_alone && by_the_sum);
     daemon.handler.shutdown().await.unwrap();
 }
 

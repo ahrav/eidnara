@@ -836,7 +836,9 @@ Release 1 pins one build of this product. That build's gateway serves:
   is split into terms as any other query is, and finds the record only where the record's text holds one of them;
   the way from a key to its record is Read;
 - a scan that tests the visible records newest first for the query's terms and reads, page by page, the records that
-  hold one. It ranks at most as many of them as its scan bound and stops at the first one the bound leaves unranked;
+  hold one; behind a page that leaves it `limit` records, it reads only those that hold as many of the terms as a
+  record behind that page must to change them: as many as the last of them holds, and one more where that one is
+  of a newer commit than the position the page answers to read on from. It ranks at most as many of them as its scan bound and stops at the first one the bound leaves unranked;
   looking for that one, it may read further pages once it has ranked that many. A record it tested and did not read
   is not counted. It reads no further page once it holds `limit` records that each match every term of the query and the
   position its last page answers to read on from is of an older commit than each of them; where its scan bound stops

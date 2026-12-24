@@ -67,6 +67,11 @@ pub(crate) struct ReadRequest {
     /// member.
     #[serde(default)]
     max_rows: Option<u64>,
+    /// The fewest terms of the query that the text of a row of a page read with `matching` holds, from 1 to the
+    /// count of the query's terms; without the member, 1. A pager that ranks by the count of terms a text holds
+    /// asks for the rows that can still enter its results, so the page reads none of the others by id.
+    #[serde(default)]
+    min_terms: Option<u64>,
     /// Clock the lag age is measured against, so a test can place a read on
     /// either side of the age threshold; production reads take the wall clock.
     #[cfg(feature = "test-support")]
@@ -75,14 +80,14 @@ pub(crate) struct ReadRequest {
 }
 
 impl ReadRequest {
-    /// The matching page the read asks for, or why its members are refused: `matching`, `decisions_of` and
-    /// `max_rows` stand together, beside no `object_ids` and no `gated: true`, each within its bound, and the query
-    /// holds a term. The refusals name the bounds the wire document states.
+    /// The matching page the read asks for, or why its members are refused: `matching`, `decisions_of`, `max_rows`
+    /// and `min_terms` stand together, beside no `object_ids` and no `gated: true`, each within its bound, and the
+    /// query holds a term. The refusals name the bounds the wire document states.
     fn matching(&self) -> Result<Option<Matching>, &'static str> {
         const _: () = assert!(MAX_MATCHING_BYTES == 4_096 && MAX_READ_ROWS == 8_192);
         let Some(query) = &self.matching else {
-            if self.decisions_of.is_some() || self.max_rows.is_some() {
-                return Err("decisions_of and max_rows stand with matching");
+            if self.decisions_of.is_some() || self.max_rows.is_some() || self.min_terms.is_some() {
+                return Err("decisions_of, max_rows and min_terms stand with matching");
             }
             return Ok(None);
         };
@@ -106,10 +111,18 @@ impl ReadRequest {
         if terms.is_empty() {
             return Err("matching holds no term");
         }
+        let min_terms = match self.min_terms {
+            None => 1,
+            Some(count) => usize::try_from(count)
+                .ok()
+                .filter(|count| (1..=terms.len()).contains(count))
+                .ok_or("min_terms is from 1 to the count of the query's terms")?,
+        };
         Ok(Some(Matching {
             terms,
             domain_id: domain_id.clone(),
             max_rows,
+            min_terms,
         }))
     }
 
@@ -519,11 +532,12 @@ fn batch_len(candidates: &[kernel::MatchingCandidate], most: usize, budget: u64)
     fits.count().max(1)
 }
 
-/// A read's `matching` query, with its domain and its most rows.
+/// A read's `matching` query, with its domain, its most rows and the fewest terms a row's text holds.
 pub(crate) struct Matching {
     terms: portable_contract::TermMatcher,
     domain_id: String,
     max_rows: usize,
+    min_terms: usize,
 }
 
 /// The two texts of a stored decision payload, borrowed from the payload's bytes where a text holds no escape.
@@ -538,18 +552,26 @@ struct PayloadTexts<'a> {
 }
 
 impl Matching {
-    /// Whether a stored decision payload's summary, a line feed and its rationale hold a term of the query: the
-    /// text a page serves for the decision, decoded as the kernel decodes it. A payload that does not decode is
-    /// held, so the read by id fails the page that serves it among its rows, as a plain page's read fails.
+    /// Whether a stored decision payload's summary, a line feed and its rationale hold `min_terms` terms of the
+    /// query: the text a page serves for the decision, decoded as the kernel decodes it. A payload that does not
+    /// decode is held, so the read by id fails the page that serves it among its rows, as a plain page's read fails.
     ///
-    /// The two texts are tested one after the other and the joined text is never built: a term holds no line
-    /// feed, and lowering a text reads no character across one, so the joined text holds a term exactly where
-    /// one of the two does.
+    /// For one term the two texts are tested one after the other and the joined text is never built: a term holds
+    /// no line feed, and lowering a text reads no character across one, so the joined text holds a term exactly
+    /// where one of the two does. For more the joined text is built and its terms counted, as the page's reader
+    /// counts them of the row it is served: a term that both texts hold counts once.
     fn holds(&self, payload: &[u8]) -> bool {
         let Ok(PayloadTexts { summary, rationale }) = serde_json::from_slice(payload) else {
             return true;
         };
-        self.terms.matches(&summary) || self.terms.matches(&rationale)
+        if self.min_terms <= 1 {
+            return self.terms.matches(&summary) || self.terms.matches(&rationale);
+        }
+        let mut text = String::with_capacity(summary.len() + 1 + rationale.len());
+        text.push_str(&summary);
+        text.push('\n');
+        text.push_str(&rationale);
+        self.terms.matched(&text) >= self.min_terms
     }
 }
 
@@ -1387,6 +1409,7 @@ mod tests {
             terms: portable_contract::TermMatcher::new(query),
             domain_id: String::new(),
             max_rows: MAX_READ_ROWS,
+            min_terms: 1,
         }
     }
 
@@ -1435,6 +1458,54 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A page that asks for more terms than one holds a payload by the count of the terms of its joined text: terms
+    /// that stand apart in the two texts count together, a term that both texts hold counts once, a term the line
+    /// feed splits counts for nothing, and a payload the kernel's type does not decode is held at every count. Each
+    /// answer is worked by hand and held to the contract crate's reference count of the joined text. A test that
+    /// adds the two texts' counts holds `ab ab` beside `AB` at two; one that counts the summary alone misses the
+    /// rationale's terms; one that joins the texts with no line feed counts the split term.
+    #[test]
+    fn a_page_that_asks_for_more_terms_counts_the_terms_of_the_joined_text() {
+        for (query, min_terms, summary, rationale, held) in [
+            ("ab cd", 2, "ab", "cd", true),
+            ("ab cd", 2, "ab ab", "AB", false),
+            ("ab cd", 2, "", "xCDx ab", true),
+            ("ab cd ef", 2, "ab", "", false),
+            ("ab cd ef", 3, "ab cd", "xEFx", true),
+            ("ab cd ef", 3, "ab cd", "ab cd", false),
+            ("abcd ef", 2, "ab", "cd ef", false),
+            ("ab cd", 1, "zz", "cd", true),
+            ("ab cd", 1, "zz", "yy", false),
+        ] {
+            let terms = portable_contract::query_terms(query);
+            let joined = format!("{summary}\n{rationale}");
+            assert_eq!(
+                portable_contract::matched_terms(&terms, &joined) >= min_terms,
+                held,
+                "{min_terms} of {query:?} in {summary:?} and {rationale:?}, by the reference"
+            );
+            let payload = serde_json::to_vec(&DecisionPayload {
+                summary: summary.to_owned(),
+                rationale: rationale.to_owned(),
+            })
+            .unwrap();
+            let asked = Matching {
+                min_terms,
+                ..matching(query)
+            };
+            assert_eq!(
+                asked.holds(&payload),
+                held,
+                "{min_terms} of {query:?} in {summary:?} and {rationale:?}"
+            );
+        }
+        let asked = Matching {
+            min_terms: 2,
+            ..matching("ab cd")
+        };
+        assert!(asked.holds(b"{\"summary\":\"ab\"}") && asked.holds(b"not json"));
     }
 
     /// A payload the kernel's type refuses is held whatever the query, and one it decodes is held by its decoded
@@ -1984,6 +2055,7 @@ mod tests {
                 terms: portable_contract::TermMatcher::new("needle"),
                 domain_id: domain.to_owned(),
                 max_rows: MAX_READ_ROWS,
+                min_terms: 1,
             };
             let oldest =
                 rusqlite::Connection::open(directory.path().join("kernel.sqlite")).unwrap();
@@ -2102,6 +2174,7 @@ mod tests {
                 terms: portable_contract::TermMatcher::new("needle"),
                 domain_id: MEMORY_DOMAIN.to_owned(),
                 max_rows: MAX_READ_ROWS,
+                min_terms: 1,
             };
             let (page, next) = matching_page(
                 &store,
@@ -2400,6 +2473,7 @@ mod tests {
                 terms: portable_contract::TermMatcher::new("needle"),
                 domain_id: MEMORY_DOMAIN.to_owned(),
                 max_rows: MAX_READ_ROWS,
+                min_terms: 1,
             };
             let surface = Surface::ExplicitSearch;
             let budget = EvalBudget::unbounded();
