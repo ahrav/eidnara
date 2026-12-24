@@ -12,7 +12,9 @@ sessions, and a long session keeps working inside its context window.
   that a user message named and the agent then opened with `read` or named in a `bash` command: paths of at most
   256 bytes of ASCII letters, digits and `._-/+@`, up to eight from one model request and 64 a session. Once this is
   saved in the background, a later session of the same project may start with those statements, word for word, and a
-  list of those files, in a `<project-memory>` block of at most 4,000 tokens by default. When the block is over its
+  list of those files, in a `<project-memory>` block of at most 4,000 tokens by default. An open session keeps its
+  block while every line in it still stands: what another session adds comes in when the block is next built, and
+  `eidnara_search` finds it before that. When the block is over its
   budget it tries the file and document lines first, then the lasting statements, newest first and with those that a
   model has sorted as remarks about one piece of work last among them, and then the open work, newest first, in the
   room that is left, up to a quarter of the budget. When it leaves out a standing rule or open work and room remains
@@ -49,21 +51,29 @@ sessions, and a long session keeps working inside its context window.
   store it as a new rule. After `explicit_reject` no read shows the memory. If it is a rule of yours that capture had
   approved for the block, the same words stated again are normally kept out as well; a memory stored for search alone
   is only hidden. To take a rejection back, run the command that the reply to it names, then state the rule again: it
-  is normally stored as a new memory with its own id. That command is refused if the memory has no valid approval. In
-  OpenCode's terminal the answers open through Eidnara's terminal plugin, and without it a notice names the outcome
-  alone. Every other client of OpenCode gets the answer as the text of a failed request, also when the list or the
-  mark succeeded: the web app shows it as its error message, and `opencode run` prints it behind `Error:` and exits
-  with 1. The text says what was done, and the exit status does not.
+  is normally stored as a new memory with its own id. That command is refused if the memory has no valid approval.
+  In OpenCode the answers of Eidnara's commands are no part of the conversation. In its terminal they open through
+  Eidnara's terminal plugin. An answer that comes while the terminal shows another session or an open dialog waits
+  until that is over, and of one command in one session the newest waits alone. Where no terminal has shown it at
+  once, or none has the plugin, a notice names the outcome alone, and of `/eidnara-status` and the list of memories
+  only whether they could be read. Every other client of OpenCode gets the answer as the text of a failed request,
+  also when the command succeeded: the web app shows it as its error message, under a title that says that sending
+  failed, and puts the command back into the input if nothing was typed there since, and `opencode run` prints it
+  behind `Error:`, or in the `error` field of one JSON line with `--format json`, and exits with 1. The text says what
+  was done, and neither the title nor the exit status does. `/eidnara-aug` alone returns no text when it succeeds: it
+  sends your prompt, and the agent's turn follows. For scripts, `eidnara doctor` exits with 1 on a failure.
   When you change a convention that a document of the project states, change the document too: Eidnara does not compare
   the two, and a session can be given both.
 - **Search.** The agent searches stored memory through the `eidnara_search` tool, including the statements and
-  open work a block leaves out. A rule marked stale leaves the block and the tool's ranked results; while ranked
-  search is not available, the tool reads the stored rows and can still return it. The list of named files is not
-  searchable. On Pi the tool searches the session's project, the one its block and capture use. On OpenCode it
-  searches the project of the Git worktree root that holds the session's directory, or of that directory outside a
-  repository, while the block and capture use the directory itself, so a session started below a checkout's root
-  searches another project than its block and capture use. The search by words takes a run of letters with no space in
-  it as one word, so in Chinese or Japanese text it finds a whole clause and no word inside one.
+  open work a block leaves out. A rule marked stale leaves the block and the tool's ranked results; for a question of
+  more than 16 words, and while ranked search is not available, the tool reads the stored rows and can still return it.
+  The list of named files is not searchable. On Pi the tool searches the session's project, the one its block and
+  capture use. On OpenCode it searches the project of the Git worktree root that holds the session's directory, or of
+  that directory outside a repository, while the block and capture use the directory itself, so a session started below
+  a checkout's root searches another project than its block and capture use. A question of more than 16 words is
+  searched by its first 16 different words of two letters or more, and the answer says when it left some out. A
+  question may have at most 4,096 bytes and 512 tokens. The search by words takes a run of letters with no space in it
+  as one word, so in Chinese or Japanese text it finds a whole clause and no word inside one.
   The agent edits memory through `eidnara_memory`, which binds the same project as `eidnara_search`.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
   drops spent tool output with `eidnara_reduce`. Setting `compaction.enabled` to `false` stops Eidnara's folding and
@@ -189,10 +199,10 @@ configuration, and asks for the summarizer model. Setup keeps an existing local 
 config that lists it (such as `opencode.json(c)`, `tui.json(c)`, project configs, the `OPENCODE_CONFIG` and
 `OPENCODE_TUI_CONFIG` files, and `OPENCODE_CONFIG_CONTENT`) first. To upgrade a running install: stop every harness
 process that uses the daemon, including an OpenCode server that `opencode attach` clients use, install the new
-tarballs and OpenCode, rerun setup, run `eidnara daemon stop`, and let the upgraded OpenCode make the first
-demand. `eidnara daemon restart` reuses the running daemon's harness selection and reports `harness_unavailable` when
-the new release does not qualify it. [`packages/cli/README.md`](packages/cli/README.md) describes every command, what
-setup writes for each harness, and the daemon lifecycle.
+tarballs and OpenCode, rerun setup, run `eidnara daemon stop` with the harness's `HOME` and `XDG_DATA_HOME`, and let
+the upgraded OpenCode make the first demand. `eidnara daemon restart` reuses the running daemon's harness selection
+and reports `harness_unavailable` when the new release does not qualify it. [The CLI's README](packages/cli/README.md)
+describes every command, what setup writes for each harness, and the daemon lifecycle.
 
 The plugin starts the daemon when a session first needs it, and `eidnara daemon status` shows its state. The daemon
 stays up after the last session has ended, with the embedding model in memory once that is loaded;

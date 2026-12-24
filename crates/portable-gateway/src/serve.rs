@@ -11,12 +11,12 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindBody, CLIENT_GRACE_MS, FindBody, MAX_LINE_BYTES, Malformed, ReadBody, ReadOutcome, Refusal,
-    Request, decode_request,
+    BindBody, CLIENT_GRACE_MS, Fault, FindBody, MAX_LINE_BYTES, Malformed, ReadBody, ReadOutcome,
+    Refusal, Request, decode_request_or_fault,
 };
 use serde::Serialize;
 
-use crate::{Daemon, Gateway, MEMORY_SOURCE, Received, word};
+use crate::{Cause, Daemon, Gateway, MEMORY_SOURCE, Received, word};
 
 /// How [`serve`] ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,13 +47,24 @@ pub enum Served {
 /// refusal word, or the coverage word of the report for the source `memory`, for a Find, `denied` where the Find
 /// names no `memory`; and the refusal word, `content` or the outcome word for a Read. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
-/// `duration_us`, `wait_us`, and `request_id` when available. A failed write or flush of `log` is ignored; a failed
-/// read of `input`, or a failed write or flush of `output`, ends `serve` with its error, with no `answered` line
-/// for that answer and no final event.
+/// `duration_us`, `wait_us`, `request_id` when available, and the cause of two refusals, which holds no value of the
+/// request:
+/// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
+///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find with `candidates`, which
+///   this build does not take, `not_served` and that member.
+/// - `cause` for a Bind's `daemon_unreachable`: the word of the [`Cause`]: `discovery_failed`, `discovery_replaced`,
+///   `discovery_insecure`, `dial_failed`, `handshake_timeout`, `authentication_failed`, `connection_retired`,
+///   `connect_failed` or `route_not_opened`.
+///
+/// A failed write or flush of `log` is ignored; a failed read of `input`, or a failed write or flush of `output`,
+/// ends `serve` with its error, with no `answered` line for that answer and no final event.
 ///
 /// Run `serve` on a dedicated thread because its input reads block. On a single-threaded runtime, a blocking read
 /// prevents the client's connection tasks from processing daemon frames until the read returns. `serve` uses the
 /// gateway's clock to timestamp receipt and measure elapsed time.
+///
+/// [`decode_request`]: portable_contract::decode_request
+/// [`request_fault`]: portable_contract::request_fault
 pub async fn serve<D: Daemon>(
     gateway: &mut Gateway<D>,
     mut input: impl BufRead,
@@ -129,7 +140,7 @@ async fn respond<D: Daemon>(
     let waited = received.at.saturating_duration_since(arrived);
     let mut answered = match line {
         Some(line) => answer(gateway, line, arrived, waited, received).await?,
-        None => refused(None)?,
+        None => refused(None, Fault::UNREAD)?,
     };
     answered.line.push(b'\n');
     output.write_all(&answered.line)?;
@@ -141,6 +152,8 @@ async fn respond<D: Daemon>(
             event: "answered",
             request_id: answered.request_id.as_deref(),
             outcome: Some(&answered.outcome),
+            fault: answered.fault,
+            cause: answered.cause,
             duration_us: Some(micros(took)),
             wait_us: Some(micros(waited)),
         },
@@ -361,6 +374,8 @@ struct Answered {
     line: Vec<u8>,
     request_id: Option<String>,
     outcome: String,
+    fault: Option<Fault>,
+    cause: Option<Cause>,
 }
 
 impl Answered {
@@ -373,6 +388,8 @@ impl Answered {
             line: serde_json::to_vec(answer)?,
             request_id,
             outcome,
+            fault: None,
+            cause: None,
         })
     }
 }
@@ -385,12 +402,16 @@ struct MalformedAnswer {
     refusal: Refusal,
 }
 
-fn refused(request_id: Option<String>) -> io::Result<Answered> {
+fn refused(request_id: Option<String>, fault: Fault) -> io::Result<Answered> {
     let answer = MalformedAnswer {
         request_id: request_id.clone(),
         refusal: Refusal::MalformedRequest,
     };
-    Answered::of(&answer, request_id, word(&Refusal::MalformedRequest))
+    let answered = Answered::of(&answer, request_id, word(&Refusal::MalformedRequest))?;
+    Ok(Answered {
+        fault: Some(fault),
+        ..answered
+    })
 }
 
 /// The answer to one line within the bound that arrived at `arrived` and is taken up at `received`, `waited` later.
@@ -416,26 +437,33 @@ async fn answer<D: Daemon>(
             received
         }
     };
-    match decode_request(line) {
-        Err(Malformed { request_id }) => refused(request_id),
+    match decode_request_or_fault(line) {
+        Err((Malformed { request_id }, fault)) => refused(request_id, fault),
         Ok(Request::Bind(request)) => {
-            let answer = gateway.bind(&request).await;
+            let mut cause = None;
+            let answer = gateway.bind_with_cause(&request, &mut cause).await;
             let outcome = match &answer.body {
                 BindBody::Bound { .. } => "bound".to_owned(),
                 BindBody::Refused { refusal, .. } => word(refusal),
             };
-            Answered::of(&answer, answer.request_id.clone(), outcome)
+            let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
+            Ok(Answered { cause, ..answered })
         }
         Ok(Request::Find(request)) => {
             let answer = gateway.find(&request, start(request.deadline_ms)).await;
-            let outcome = match &answer.body {
-                FindBody::Refused { refusal } => word(refusal),
-                FindBody::Found { sources, .. } => sources
-                    .iter()
-                    .find(|report| report.source == MEMORY_SOURCE)
-                    .map_or_else(|| "denied".to_owned(), |report| word(&report.coverage)),
+            let (outcome, fault) = match &answer.body {
+                // A decoded Find is refused for its `candidates` alone.
+                FindBody::Refused { refusal } => {
+                    (word(refusal), Some(Fault::CANDIDATES_NOT_SERVED))
+                }
+                FindBody::Found { sources, .. } => {
+                    let report = sources.iter().find(|report| report.source == MEMORY_SOURCE);
+                    let coverage = report.map(|report| word(&report.coverage));
+                    (coverage.unwrap_or_else(|| "denied".to_owned()), None)
+                }
             };
-            Answered::of(&answer, answer.request_id.clone(), outcome)
+            let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
+            Ok(Answered { fault, ..answered })
         }
         Ok(Request::Read(request)) => {
             let answer = gateway.read(&request, start(request.deadline_ms).at).await;
@@ -458,6 +486,10 @@ struct Note<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     outcome: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    fault: Option<Fault>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cause: Option<Cause>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     duration_us: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     wait_us: Option<u64>,
@@ -469,6 +501,8 @@ impl<'a> Note<'a> {
             event,
             request_id: None,
             outcome: None,
+            fault: None,
+            cause: None,
             duration_us: None,
             wait_us: None,
         }
@@ -893,10 +927,10 @@ mod tests {
         assert_eq!(
             notes(&log),
             [
-                answered(None, "malformed_request"),
-                answered(None, "malformed_request"),
-                answered(None, "malformed_request"),
-                answered(Some("f-1"), "malformed_request"),
+                faulted(None, "unread", None),
+                faulted(None, "not_json", None),
+                faulted(None, "not_json", None),
+                faulted(Some("f-1"), "unknown_member", None),
                 answered(Some("f-1"), "denied"),
                 answered(Some(escaped), "denied"),
                 json!({"event": "input_ended"}),
@@ -1080,7 +1114,7 @@ mod tests {
             notes(&log),
             [
                 answered(Some("b-1"), "unsupported_version"),
-                answered(Some("f-1"), "malformed_request"),
+                faulted(Some("f-1"), "not_served", Some("candidates")),
                 answered(Some("f-2"), "denied"),
                 json!({"event": "input_ended"}),
             ]
@@ -1108,10 +1142,140 @@ mod tests {
         assert_eq!(
             notes(&log),
             [
-                answered(None, "malformed_request"),
+                faulted(None, "unread", None),
                 answered(Some("r-1"), "denied"),
                 json!({"event": "input_ended"}),
             ]
         );
+    }
+
+    /// The log's `answered` line of a line refused with `malformed_request`.
+    fn faulted(request_id: Option<&str>, what: &str, member: Option<&str>) -> Value {
+        let mut note = answered(request_id, "malformed_request");
+        note["fault"] = json!({"what": what});
+        if let Some(member) = member {
+            note["fault"]["member"] = json!(member);
+        }
+        note
+    }
+
+    /// Serves `lines` on an unbound gateway and holds each to its row: the log's line names the row's fault, and the
+    /// answer is, byte for byte, the refusal alone with the row's request id.
+    fn assert_faults(rows: &[(String, Option<&str>, &str, Option<&str>)]) {
+        let input: String = rows.iter().map(|(line, ..)| format!("{line}\n")).collect();
+        let (mut gateway, mut output, mut log) = (unbound(), Vec::new(), Vec::new());
+        let served = ready(serve(&mut gateway, input.as_bytes(), &mut output, &mut log));
+        assert_eq!(served.unwrap(), Served::Ended);
+        let notes = notes(&log);
+        assert_eq!(notes.len(), rows.len() + 1, "one line for each answer");
+        for ((line, request_id, what, member), note) in rows.iter().zip(&notes) {
+            let shown: String = line.chars().take(200).collect();
+            assert_eq!(*note, faulted(*request_id, what, *member), "{shown}");
+        }
+        let answers: String = rows
+            .iter()
+            .map(|(_, request_id, ..)| match request_id {
+                Some(id) => {
+                    format!("{{\"request_id\":\"{id}\",\"refusal\":\"malformed_request\"}}\n")
+                }
+                None => "{\"refusal\":\"malformed_request\"}\n".to_owned(),
+            })
+            .collect();
+        assert_eq!(String::from_utf8(output).unwrap(), answers);
+    }
+
+    /// Sixteen lines a host's author can write in a first hour, each with one fault put into it by hand: the log
+    /// names the rule the line broke and, where the contract's table holds the member at fault, the member. A
+    /// gateway that computed the fault and left it off its log fails at the first row, and so does one that wrote
+    /// it on the answer.
+    #[test]
+    #[rustfmt::skip]
+    fn the_log_names_the_fault_of_each_of_sixteen_refused_lines() {
+        let bind = |id: &str, body: &str| format!(r#"{{"bind":{{"request_id":"{id}",{body}}}}}"#);
+        let find = |id: &str, body: &str| format!(r#"{{"find":{{"request_id":"{id}","handle":"h",{body}}}}}"#);
+        let read = |id: &str, body: &str| {
+            format!(r#"{{"read":{{"request_id":"{id}","handle":"h","source":"memory","key":"k",{body}}}}}"#)
+        };
+        let rest = r#""workspace":"ws","principal":"p","host_session":"s","sources":["memory"],"operations":["find","read"]"#;
+        let rows = [
+            (bind("m01", &format!(r#""versions":1,{rest}"#)), Some("m01"), "wrong_type", Some("versions")),
+            (bind("m02", r#""versions":[1],"workspace":"ws","principal":"p","sources":["memory"],"operations":["find"]"#),
+                Some("m02"), "missing_member", Some("host_session")),
+            (bind("m03", &format!(r#""versions":[1],{rest},"existing_project":true"#)),
+                Some("m03"), "out_of_range", Some("existing_project")),
+            (bind("m04", &format!(r#""versions":[1],{rest},"directory":"src/app""#)),
+                Some("m04"), "out_of_range", Some("directory")),
+            (bind("m05", r#""versions":[1],"workspace":"ws","principal":"p","host_session":"s","sources":["Memory"],"operations":["find"]"#),
+                Some("m05"), "out_of_range", Some("sources")),
+            (find("m06", r#""query":"tabs","sources":["memory"],"limit":5"#),
+                Some("m06"), "missing_member", Some("deadline_ms")),
+            (find("m07", r#""query":"tabs","sources":["memory"],"limit":50,"deadline_ms":500"#),
+                Some("m07"), "out_of_range", Some("limit")),
+            (find("m08", r#""query":"tabs","sources":"memory","limit":5,"deadline_ms":500"#),
+                Some("m08"), "wrong_type", Some("sources")),
+            (find("m09", r#""query":"tabs","sources":["memory"],"limit":5,"deadline_ms":500,"workspace":"ws""#),
+                Some("m09"), "unknown_member", None),
+            (find("m10", r#""query":"tabs","sources":["memory"],"limit":5,"deadline_ms":10000"#),
+                Some("m10"), "out_of_range", Some("deadline_ms")),
+            (find("m11", r#""query":"tabs","sources":["memory"],"limit":5.0,"deadline_ms":500"#),
+                Some("m11"), "wrong_type", Some("limit")),
+            (read("m12", r#""deadline_ms":500"#), Some("m12"), "missing_member", Some("revision")),
+            (read("m13", r#""revision":null,"deadline_ms":500"#), Some("m13"), "wrong_type", Some("revision")),
+            // No outer member names an operation, so the line yields no request id either.
+            (r#"{"request_id":"m14","handle":"h","query":"tabs","sources":["memory"],"limit":5,"deadline_ms":500}"#.to_owned(),
+                None, "no_operation", None),
+            // The comma ahead of the closing brace is no JSON.
+            (find("m15", r#""query":"tabs","sources":["memory"],"limit":5,"deadline_ms":500,"#), None, "not_json", None),
+            (find("m16", r#""query":"tabs","sources":["memory"],"limit":4294967296,"deadline_ms":500"#),
+                Some("m16"), "out_of_range", Some("limit")),
+        ];
+        assert_faults(&rows);
+    }
+
+    /// A line over 64 KiB is not read a second time for its member: a value out of its range names the member as on a
+    /// short line, and so it does in a request written as a list of its values, where a short line reads
+    /// `no_operation`; a missing, a repeated or a wrongly typed member and a list past its bound name none, and an
+    /// integer past 32 bits, an operation whose value is no object and a bare operation word are of another type.
+    /// Whether a line of another outer form is JSON is still read to its end, as the two lines that differ in their
+    /// last byte alone show. The bound itself is held by the line of 65,536 bytes and the one a byte longer.
+    #[test]
+    fn the_log_names_the_fault_of_a_line_too_long_to_be_read_twice() {
+        let long = "x".repeat(70_000);
+        let find = |id: &str, query: &str, body: &str| {
+            format!(r#"{{"find":{{"request_id":"{id}","handle":"h","query":"{query}",{body}}}}}"#)
+        };
+        let sources = vec![r#""memory""#; 17].join(",");
+        let unended = find("n", "", r#""sources":["memory"],"limit":5"#);
+        let missing_at = |length: usize| {
+            let query = "x".repeat(length - unended.len());
+            find("n", &query, r#""sources":["memory"],"limit":5"#)
+        };
+        assert_eq!(missing_at(65_536).len(), 65_536);
+        let long_find = |id: &str, body: &str| find(id, &long, body);
+        let padded = |id: &str, body: &str| find(id, "", body) + &" ".repeat(70_000);
+        #[rustfmt::skip]
+        let rows = [
+            (long_find("n01", r#""sources":["memory"],"limit":5,"deadline_ms":500"#), Some("n01"), "out_of_range", Some("query")),
+            (long_find("n02", r#""sources":["memory"],"limit":5"#), Some("n02"), "missing_member", None),
+            (long_find("n03", r#""sources":["memory"],"limit":5,"limit":5,"deadline_ms":500"#), Some("n03"), "repeated_member", None),
+            (long_find("n04", r#""sources":["memory"],"limit":"5","deadline_ms":500"#), Some("n04"), "wrong_type", None),
+            (long_find("n05", r#""sources":["memory"],"limit":4294967296,"deadline_ms":500"#), Some("n05"), "wrong_type", None),
+            (long_find("n06", &format!(r#""sources":[{sources}],"limit":5,"deadline_ms":500"#)), Some("n06"), "out_of_range", None),
+            (long_find("n07", r#""workspace":"ws""#), Some("n07"), "unknown_member", None),
+            (long_find("n08", r#""sources":["memory"],"limit":1e999,"deadline_ms":500"#), Some("n08"), "wrong_type", None),
+            (long_find("n09", r#""sources":["memory"],"limit":5,"deadline_ms":500,"candidates":[["memory","k",1,[],5]]"#), Some("n09"), "wrong_type", None),
+            (padded("n10", r#""sources":["memory"],"limit":5,"deadline_ms":500,"candidates":[["memory","k",1,[]]]"#), Some("n10"), "wrong_type", None),
+            (format!(r#"{{"find":"{long}"}}"#), None, "wrong_type", None),
+            (format!(r#"{{"read":["r","h","memory","k",4,500]}}{}"#, " ".repeat(70_000)), None, "wrong_type", None),
+            // The same list with an empty key: the range is weighed ahead of the form.
+            (format!(r#"{{"read":["r","h","memory","",4,500]}}{}"#, " ".repeat(70_000)), None, "out_of_range", Some("key")),
+            (format!(r#""bind"{}"#, " ".repeat(70_000)), None, "wrong_type", None),
+            (format!(r#"{{"write":{{"request_id":"n11","query":"{long}"}}}}"#), Some("n11"), "no_operation", None),
+            (format!(r#"["{long}"]"#), None, "no_operation", None),
+            (format!(r#"["{long}"}}"#), None, "not_json", None),
+            (missing_at(65_536), Some("n"), "missing_member", Some("deadline_ms")),
+            (missing_at(65_537), Some("n"), "missing_member", None),
+        ];
+        assert_faults(&rows);
     }
 }

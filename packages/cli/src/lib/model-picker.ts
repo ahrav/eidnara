@@ -1,3 +1,5 @@
+import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
+import { MODEL_EXECUTION_PROVIDERS } from "@eidnara/opencode/shared/host-client/credential-fingerprint";
 import type { PromptIO, SelectOption } from "./prompts";
 
 export type ModelRole = "history_summarizer" | "context-researcher";
@@ -88,4 +90,28 @@ export async function pickModel(
     return prompts.selectAutocomplete(copy.pickMessage, options, {
         placeholder: copy.placeholder,
     });
+}
+
+function supportedSummarizerModel(model: string): string | undefined {
+    const canonical = piModelRefToCanonical(model);
+    const supported = MODEL_EXECUTION_PROVIDERS.some((id) => canonical.startsWith(`${id}/`));
+    return supported && validateModelId(canonical) === undefined ? canonical : undefined;
+}
+
+export async function pickSummarizerModel(
+    prompts: PromptIO,
+    models: readonly string[],
+): Promise<string | undefined> {
+    const model = await pickModel(
+        prompts,
+        models.filter((entry) => supportedSummarizerModel(entry) !== undefined),
+        "history_summarizer",
+    );
+    const accepted = supportedSummarizerModel(model);
+    if (accepted === undefined) {
+        prompts.log.error(
+            `Choose a provider/model from the daemon's supported summarizer providers (${MODEL_EXECUTION_PROVIDERS.join(", ")}); credentials are still required.`,
+        );
+    }
+    return accepted;
 }

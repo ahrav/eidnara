@@ -632,6 +632,18 @@ describe("collectDiagnostics Pi path resolution", () => {
         },
     );
 
+    it("reports a configuration that does not load among its warnings", async () => {
+        const { cwd, configHome } = isolateEnv();
+        const userConfig = join(configHome, "eidnara", "eidnara.jsonc");
+        writeFileSync(userConfig, JSON.stringify({ no_such_key: true }));
+
+        const report = await collectDiagnostics(cwd);
+
+        expect(report.loadedConfigPaths).toEqual([]);
+        expect(report.loadWarnings.join("\n")).toContain("Unknown Eidnara configuration key");
+        expect(report.userConfig?.exists).toBe(true);
+    });
+
     it("counts an npm source of the Eidnara package neither as registered nor among the other extensions", async () => {
         const { cwd, agentDir } = isolateEnv();
         writeFileSync(

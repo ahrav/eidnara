@@ -528,6 +528,70 @@ describe("doctor OpenCode conflict repair", () => {
 });
 
 describe("doctor OpenCode read-only checks", () => {
+    it("says whether pasted blocks can be kept, from the user's own file, and what OpenCode puts in the way", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const userConfig = join(configDir, "..", "eidnara", "eidnara.jsonc");
+        const off = { history_summarizer: { model: "anthropic/claude-haiku-4-5" } };
+        const memory = { pasted_text: { enabled: true } };
+        const on = { ...off, memory };
+        mkdirSync(join(cwd, ".eidnara"), { recursive: true });
+        writeJsonc(join(cwd, ".eidnara", "eidnara.jsonc"), { memory });
+        const { restore } = captureDoctorLog();
+        const infos: string[] = [];
+        const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
+            infos.push(message);
+        });
+        const said = async (config: unknown, force = false) => {
+            infos.length = 0;
+            writeJsonc(userConfig, config);
+            const code = await runDoctor({ cwd, force });
+            const lines = infos.filter((message) => message.startsWith("Pasted blocks"));
+            return { code, line: lines.join("\n") };
+        };
+        const kept =
+            "Pasted blocks, by the files that doctor reads: memory.pasted_text.enabled is true, so fenced blocks of new messages can be kept for search.";
+        const none =
+            "Pasted blocks, by the files that doctor reads: memory.pasted_text.enabled is true, but new messages give none: ";
+
+        try {
+            const without = await said(off);
+            expect(without.line).toStartWith(
+                "Pasted blocks, by the files that doctor reads: no new one is kept.",
+            );
+            // The line never decides the exit code.
+            expect(await said(on)).toEqual({ code: without.code, line: kept });
+
+            process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
+            expect((await said(on)).line).toBe(
+                `${none}OPENCODE_DISABLE_PROJECT_CONFIG is set, and OpenCode's sessions save nothing under it.`,
+            );
+            delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+
+            writeJsonc(opencodeConfigPath, { ...REGISTERED_PLUGIN, plugin: [] });
+            expect((await said(on)).line).toBe(
+                `${none}doctor found no entry in OpenCode's configuration that loads Eidnara.`,
+            );
+            process.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ plugin: [PLUGIN_ENTRY] });
+            expect((await said(on)).line).toBe(kept);
+            delete process.env.OPENCODE_CONFIG_CONTENT;
+
+            writeJsonc(opencodeConfigPath, CONFLICTING_PLUGIN);
+            const conflicting = await said(off);
+            expect(await said(on)).toEqual({
+                code: conflicting.code,
+                line: `${none}a conflict named above turns Eidnara off.`,
+            });
+            // A conflict that this run repairs stands in nobody's way.
+            expect((await said(on, true)).line).toBe(kept);
+        } finally {
+            infoSpy.mockRestore();
+            restore();
+        }
+    });
+
     it("prints a running daemon's storage check and exits 1 when it fails", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);

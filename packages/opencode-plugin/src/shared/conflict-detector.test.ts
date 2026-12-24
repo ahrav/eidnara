@@ -680,7 +680,7 @@ describe("detectConflicts", () => {
         });
     });
 
-    // The plugin boot consumes the host's resolved config instead of re-deriving compaction from files.
+    // The terminal hands over the host's resolved config, which the files need not tell.
     describe("resolved-config arm (issue #309)", () => {
         function withoutAutoCompactEnv<T>(fn: () => T): T {
             const prev = process.env.OPENCODE_DISABLE_AUTOCOMPACT;

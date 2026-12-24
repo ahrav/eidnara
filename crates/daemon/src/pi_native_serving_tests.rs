@@ -1478,12 +1478,9 @@ async fn a_fact_withdrawn_from_its_row_and_still_quoted_rebuilds_native_pi_m0_on
     assert!(!m0.contains(&format!("mem-report: {REPORT}")), "{m0}");
     assert!(m0.contains(&format!("by mem-report: \"{REPORT}\"")), "{m0}");
     let inventory: Value = serde_json::from_str(&s.inventory_payload()).unwrap();
-    assert_eq!(inventory["contests"], json!(["mem-report"]), "{inventory}");
-    assert_eq!(
-        inventory["facts"],
-        json!([["mem-stated", 1]]),
-        "{inventory}"
-    );
+    // The statement's line, which quotes the report, is the one line of the block.
+    let lines = inventory["lines"].as_array().map(Vec::len);
+    assert_eq!(lines, Some(1), "{inventory}");
     let steady = s.pass().await;
     assert_eq!(
         (steady["action"].clone(), steady["committed"].clone()),
@@ -1595,4 +1592,538 @@ async fn a_session_that_moves_to_a_project_with_the_same_memory_rebuilds_native_
     );
     let revision = |pass: &Value| pass["project_memory"]["revision"].clone();
     assert_eq!(revision(&moved), revision(&first), "{moved}");
+}
+
+/// A daemon restart reopens the kernel. The pass after it proves m0 from its own read, which
+/// shows every fact m0 holds, so m0 and every row are served as before with no HARD.
+#[tokio::test(flavor = "current_thread")]
+async fn a_daemon_restart_keeps_native_pi_m0_while_the_reopened_kernel_shows_its_facts() {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    s.write("mem-native", "Serve the window additively.");
+    let (first, m0) = s.m0().await;
+    assert!(
+        m0.contains("mem-native: Serve the window additively."),
+        "{first}"
+    );
+    let NativeMemory {
+        handler,
+        store,
+        _dir: dir,
+        bound,
+        kernel,
+        rows,
+    } = s;
+    drop(kernel);
+    handler
+        .kernel
+        .mark_unavailable(kernel_routes::UnavailableKind::Store);
+    let restarted = Handler::with_producer_factory_config_resolver(
+        Arc::new(TestProducerFactory {
+            state: Arc::new(ProducerState::default()),
+        }),
+        default_test_config(),
+        Arc::new(MissingSessionResolver),
+    );
+    restarted.install_store_for_test(Arc::clone(&store));
+    restarted.kernel.set_expected(true);
+    let root = dir.path().join("kernel");
+    let cancel = restarted.cancel.clone();
+    restarted
+        .kernel
+        .open(root, StoreOpenPolicy::default(), cancel)
+        .await;
+    assert_eq!(restarted.kernel.state(), kernel_routes::KernelState::Ready);
+    restarted.bind_route(test_route(7), bound);
+    let after = serve(&restarted, &rows, 1_000, 200_000).await;
+    assert_eq!(after["action"], "SOFT+", "{after}");
+    assert_eq!(
+        after["native_messages"], first["native_messages"],
+        "{after}"
+    );
+}
+
+/// A published backup of `store` and the private directory that holds it.
+fn backup_of(store: &kernel::KernelStore) -> (tempfile::TempDir, std::path::PathBuf) {
+    let backups = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(
+        backups.path(),
+        <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o700),
+    )
+    .unwrap();
+    let backup = store
+        .backup(kernel::BackupRequest {
+            destination_directory: backups.path().to_path_buf(),
+            deadline: std::time::Instant::now() + std::time::Duration::from_secs(30),
+            capture_pin_expires_at: None,
+        })
+        .unwrap();
+    (backups, backup.destination_path)
+}
+
+impl NativeMemory {
+    /// Writes project file `path` and records `session`'s use of it at `used_ms`.
+    fn use_file(&self, session: &str, path: &str, used_ms: i64) {
+        let file = self.bound.kernel_project.root().join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, path).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let project = &self.bound.kernel_project;
+        crate::named_files::record(&self.kernel, project, session, path, used_ms, deadline)
+            .unwrap();
+    }
+
+    /// The rows the memory read of a pass of this session renders.
+    fn read(&self) -> Vec<canonical_memory::CanonicalMemory> {
+        let (project, budget) = (
+            &self.bound.kernel_project,
+            self.bound.config.memory_budget_tokens,
+        );
+        match canonical_memory::read_project_memory(&self.handler.kernel, project, "ses", budget) {
+            canonical_memory::CanonicalMemoryRead::Available(read) => read.rows().to_vec(),
+            withheld => panic!("{withheld:?}"),
+        }
+    }
+}
+
+/// A file line is known by its path. Another session's use of a file m0 lists on the next UTC
+/// day moves the line's record, count and last-use day and keeps native Pi m0, which serves the
+/// line as composed, with no HARD; the file leaving the project rebuilds m0 without its line.
+#[tokio::test(flavor = "current_thread")]
+async fn a_newer_use_of_a_listed_file_keeps_native_pi_m0_and_its_removal_rebuilds_it() {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    let path = "docs/release-notes.md";
+    s.use_file("writer-a", path, 1_000);
+    let (first, m0) = s.m0().await;
+    let line = format!("{path} (the agent used it in 1 earlier session, last on 1970-01-01");
+    assert!(m0.contains(&line), "{first}");
+    s.use_file("writer-b", path, 86_400_000 + 2_000);
+    let newer = format!("{path} (the agent used it in 2 earlier sessions, last on 1970-01-02");
+    let fresh = s.read();
+    assert!(
+        fresh.iter().any(|row| row.content.starts_with(&newer)),
+        "{fresh:?}"
+    );
+    let held = s.pass().await;
+    assert_eq!(held["project_memory_epoch"], "held", "{held}");
+    assert_eq!(held["native_messages"], first["native_messages"], "{held}");
+    std::fs::remove_file(s.bound.kernel_project.root().join(path)).unwrap();
+    let (rebuilt, m0) = s.m0().await;
+    assert_eq!(
+        rebuilt["materialize_reason"], "project_memory_epoch",
+        "{rebuilt}"
+    );
+    assert!(!m0.contains(path), "{m0}");
+}
+
+/// A restore that completes between two component reads of a read withholds the read, the memory
+/// read and the facts-only read alike, through the incarnation check: after the facts, and after
+/// the block-order marks, the read's last kernel query. The restored history's tip is at or above
+/// the pinned commit and its rows serve every later read; the same read uninterrupted is served.
+#[tokio::test(flavor = "current_thread")]
+async fn a_restore_between_the_component_reads_of_a_memory_read_withholds_it() {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    s.write("mem-native", "Serve the window additively.");
+    let other = tempfile::tempdir().unwrap();
+    let restored = kernel::KernelStore::open(other.path()).unwrap();
+    ensure_project_scope(&restored, &s.bound, "restored-scope");
+    let scope = s.bound.kernel_project.scope_id();
+    for n in 0.. {
+        if restored.tip().unwrap() >= s.kernel.tip().unwrap() {
+            break;
+        }
+        let id = format!("mem-restored-{n}");
+        let (key, rule) = (format!("restored-{n}"), format!("Restored rule {n}."));
+        kernel_route_fixtures::commit_verified_memory(
+            &restored,
+            &key,
+            &id,
+            &scope,
+            "PROJECT_RULES",
+            &rule,
+        );
+    }
+    let (_backups, backup) = backup_of(&restored);
+    let (project, budget) = (&s.bound.kernel_project, s.bound.config.memory_budget_tokens);
+    let handle = memory_render::RowHandle::ObjectId;
+    let memory =
+        || canonical_memory::read_project_memory(&s.handler.kernel, project, "ses", budget);
+    let facts =
+        || canonical_memory::read_project_facts(&s.handler.kernel, project, "ses", budget, handle);
+    let reads: [&dyn Fn() -> canonical_memory::CanonicalMemoryRead; 2] = [&memory, &facts];
+    for (read, point) in reads
+        .into_iter()
+        .flat_map(|read| [(read, "facts"), (read, "marks")])
+    {
+        let served = read();
+        assert!(
+            matches!(served, canonical_memory::CanonicalMemoryRead::Available(_)),
+            "{served:?}"
+        );
+        let (kernel, backup) = (Arc::clone(&s.kernel), backup.clone());
+        canonical_memory::cut_read_for_test(point, move || {
+            kernel.restore(&backup).unwrap();
+        });
+        // The incarnation check refuses the read as invalid input.
+        let cut = read();
+        let refused = matches!(&cut, canonical_memory::CanonicalMemoryRead::Withheld(outcome)
+            if outcome.state_key() == "invalid:invalid_input");
+        assert!(refused, "{point:?} {cut:?}");
+    }
+}
+
+/// The inventory holds digests alone, so redaction in the Memory Store keeps it as written: two
+/// listed paths whose JSON array the redactor rewrites, while it keeps each path alone, go through
+/// the store, and the next pass keeps native Pi m0 and commits nothing.
+#[tokio::test(flavor = "current_thread")]
+async fn adjacent_paths_the_redactor_rewrites_go_through_the_store_and_keep_native_pi_m0() {
+    let paths = ["src/auth.rs", "docker-compose.v2.yml"];
+    let listed = |paths: &[&str]| json!({ "paths": paths }).to_string();
+    let redact = |text: &str| context_core::redaction::redact_durable_text(text).text;
+    assert_ne!(redact(&listed(&paths)), listed(&paths));
+    for path in paths {
+        assert_eq!(redact(&listed(&[path])), listed(&[path]), "{path}");
+    }
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    for (path, used_ms) in paths.into_iter().zip([2_000, 1_000]) {
+        s.use_file("writer", path, used_ms);
+    }
+    let (first, m0) = s.m0().await;
+    assert!(paths.iter().all(|path| m0.contains(path)), "{first}");
+    let payload = s.inventory_payload();
+    let stored: canonical_memory::MemoryInventory = serde_json::from_str(&payload).unwrap();
+    assert_eq!(stored.lines.len(), 2, "{payload}");
+    let steady = s.pass().await;
+    assert_eq!(
+        (steady["action"].clone(), steady["committed"].clone()),
+        (json!("SOFT+"), json!(false)),
+        "{steady}"
+    );
+}
+
+/// A listed file stays shown while its records are eligible and it ranks among the 32 paths the
+/// read checks. A ninth file that another session uses last ranks above the eighth listed one, and
+/// native Pi m0 holds with its rows as composed; the displaced file's removal rebuilds m0 although
+/// the eight lines the read delivers stay the same.
+#[tokio::test(flavor = "current_thread")]
+async fn a_ninth_file_keeps_native_pi_m0_and_the_displaced_files_removal_rebuilds_it() {
+    let config = DaemonConfig {
+        memory_budget_tokens: 16_000.0,
+        ..native_config_with_a_live_chain()
+    };
+    let s = NativeMemory::new(config).await;
+    let path = |n: i64| format!("src/file-{n}.rs");
+    for n in 1..=8 {
+        s.use_file("writer", &path(n), n * 1_000);
+    }
+    let (first, m0) = s.m0().await;
+    assert!(
+        (1..=8).all(|n| m0.contains(&format!("{} (", path(n)))),
+        "{first}"
+    );
+    s.use_file("writer", &path(9), 9_000);
+    let listed = s.read();
+    assert!(
+        !listed.iter().any(|row| row.content.starts_with(&path(1))),
+        "{listed:?}"
+    );
+    let held = s.pass().await;
+    assert_eq!(held["project_memory_epoch"], "held", "{held}");
+    assert_eq!(held["native_messages"], first["native_messages"], "{held}");
+    std::fs::remove_file(s.bound.kernel_project.root().join(path(1))).unwrap();
+    assert_eq!(s.read(), listed);
+    let rebuilt = s.pass().await;
+    assert_eq!(
+        rebuilt["materialize_reason"], "project_memory_epoch",
+        "{rebuilt}"
+    );
+}
+
+/// Commits to `kernel`, in the project of `scope`, the capture statement `mem-stated` of `text`
+/// whose rationale records `lead`, at the lineage `(source_kind, source_id)`.
+fn write_led_statement(
+    kernel: &kernel::KernelStore,
+    scope: &str,
+    (text, lead): (&str, &str),
+    lineage: (&str, &str),
+) {
+    let commit = kernel.commit(kernel_route_fixtures::intent("led-statement"), |envelope| {
+        kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
+        let mut spec = statement(scope, "mem-stated", 1);
+        spec.payload.summary = format!("User stated: {text}");
+        spec.payload.rationale = json!({ "lead": lead }).to_string();
+        (spec.source_kind, spec.source_id) = (lineage.0.to_owned(), lineage.1.to_owned());
+        envelope.insert_decision(spec)?;
+        verify_on(envelope, "mem-stated", (lineage.0, lineage.1, 1)).map(|()| String::new())
+    });
+    commit.unwrap();
+}
+
+/// A restore to a history that keeps a statement's id, source revision and kind and changes its
+/// text, its lead, or its lineage, which takes the lead mark off, takes a project-memory HARD on
+/// native Pi, and the old line is absent from the whole response. The control restores the same
+/// statement and keeps m0.
+#[tokio::test(flavor = "current_thread")]
+async fn a_restore_that_changes_a_statements_text_or_lead_mark_alone_rebuilds_native_pi_m0() {
+    let capture = ("assistant", crate::memory_capture::CAPTURE_SOURCE_ID);
+    let held = ("The limit is 300.", "Asked about the upload limit");
+    let line = format!(
+        "User stated: {}{}{}",
+        held.1,
+        crate::memory_capture::SPAN_BREAK,
+        held.0
+    );
+    for (restored_statement, lineage, kept) in [
+        (held, capture, true),
+        (("The limit is 400.", held.1), capture, false),
+        ((held.0, "Asked about the download limit"), capture, false),
+        (held, ("repo", "mem-stated-lineage"), false),
+    ] {
+        let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+        let scope = s.bound.kernel_project.scope_id();
+        write_led_statement(&s.kernel, &scope, held, capture);
+        let (first, m0) = s.m0().await;
+        assert!(m0.contains(&line), "{first}");
+        let other = tempfile::tempdir().unwrap();
+        let restored = kernel::KernelStore::open(other.path()).unwrap();
+        ensure_project_scope(&restored, &s.bound, "restored-scope");
+        write_led_statement(&restored, &scope, restored_statement, lineage);
+        let (_backups, backup) = backup_of(&restored);
+        s.kernel.restore(&backup).unwrap();
+        let after = s.pass().await;
+        if kept {
+            assert_eq!(after["action"], "SOFT+", "{after}");
+            assert_eq!(
+                after["native_messages"], first["native_messages"],
+                "{after}"
+            );
+            continue;
+        }
+        assert_eq!(
+            after["materialize_reason"], "project_memory_epoch",
+            "{after}"
+        );
+        let whole = after.to_string();
+        assert!(!whole.contains(&line), "{whole}");
+    }
+}
+
+/// Another session's first use of a project file makes the read list a file and date the user's
+/// statement m0 holds. A statement's recorded minute is outside the proof, so native Pi m0 stays;
+/// the file's removal empties the list and takes the minute off again, and m0 stays.
+#[tokio::test(flavor = "current_thread")]
+async fn another_sessions_first_file_use_dates_a_held_statement_and_keeps_native_pi_m0() {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    write_statement_and_report(&s, false);
+    let (first, m0) = s.m0().await;
+    let statement = "User stated: The limit is 300.";
+    assert!(m0.contains(statement), "{first}");
+    assert!(!m0.contains(&format!("{statement} [")), "{first}");
+    let path = "docs/release-notes.md";
+    s.use_file("writer", path, 1_000);
+    let dated = s.read();
+    let minute = |row: &canonical_memory::CanonicalMemory| {
+        row.content.starts_with(&format!("{statement} ["))
+    };
+    assert!(dated.iter().any(minute), "{dated:?}");
+    let held = s.pass().await;
+    assert_eq!(held["project_memory_epoch"], "held", "{held}");
+    assert_eq!(held["native_messages"], first["native_messages"], "{held}");
+    std::fs::remove_file(s.bound.kernel_project.root().join(path)).unwrap();
+    let undated = s.read();
+    assert!(!undated.iter().any(minute), "{undated:?}");
+    let kept = s.pass().await;
+    assert_eq!(kept["action"], "SOFT+", "{kept}");
+    assert_eq!(kept["native_messages"], first["native_messages"], "{kept}");
+}
+
+/// A statement whose own text ends in a bracketed minute keeps native Pi m0 when another session's
+/// first file use dates it, and when the file's removal takes the read's minute off again: the
+/// proof leaves out each trailing minute of a statement.
+#[tokio::test(flavor = "current_thread")]
+async fn a_statement_that_ends_in_a_minute_of_its_own_keeps_native_pi_m0_dated_and_undated() {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    let scope = s.bound.kernel_project.scope_id();
+    let stored = "User stated: Deploy after [2026-01-03T09:30Z]";
+    s.change("bracketed-statement", |envelope| {
+        kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
+        let mut spec = statement(&scope, "mem-stated", 1);
+        spec.payload.summary = stored.to_owned();
+        envelope.insert_decision(spec)?;
+        verify_on(envelope, "mem-stated", ("assistant", "memory_capture", 1))
+    });
+    let (first, m0) = s.m0().await;
+    assert!(m0.contains(&format!("mem-stated: {stored}")), "{first}");
+    assert!(!m0.contains(&format!("{stored} [")), "{first}");
+    let dated = |rows: Vec<canonical_memory::CanonicalMemory>| {
+        let marked = format!("{stored} [");
+        rows.iter().any(|row| row.content.starts_with(&marked))
+    };
+    let path = "docs/release-notes.md";
+    s.use_file("writer", path, 1_000);
+    assert!(dated(s.read()));
+    let held = s.pass().await;
+    assert_eq!(held["project_memory_epoch"], "held", "{held}");
+    assert_eq!(held["native_messages"], first["native_messages"], "{held}");
+    std::fs::remove_file(s.bound.kernel_project.root().join(path)).unwrap();
+    assert!(!dated(s.read()));
+    let kept = s.pass().await;
+    assert_eq!(kept["action"], "SOFT+", "{kept}");
+    assert_eq!(kept["native_messages"], first["native_messages"], "{kept}");
+}
+
+/// Commits to `kernel`, in the project of `scope`, the labeled report `mem-report` of `report`
+/// and the capture statement `mem-stated` that it contests.
+fn write_quoted_report(kernel: &kernel::KernelStore, scope: &str, report: &str) {
+    let commit = kernel.commit(kernel_route_fixtures::intent("quoted-report"), |envelope| {
+        kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
+        let spec = kernel_route_fixtures::memory_decision_spec(
+            "mem-report",
+            scope,
+            "PROJECT_RULES",
+            report,
+        );
+        envelope.insert_decision(spec)?;
+        kernel_route_fixtures::verify_decision(envelope, "mem-report")?;
+        let classes = (
+            kernel::SourceClass::TrustedLocalCode,
+            kernel::TaintClass::CurrentCode,
+        );
+        let stale = kernel::EventKind::MarkStale;
+        let stale = kernel_route_fixtures::admission("mem-report", stale, None, classes);
+        envelope.record_admission(stale)?;
+        let mut spec = statement(scope, "mem-stated", 1);
+        spec.payload.rationale =
+            json!({ "contested_by": { "memory": "mem-report", "stated_seq": 1 } }).to_string();
+        envelope.insert_decision(spec)?;
+        verify_on(envelope, "mem-stated", ("assistant", "memory_capture", 1))
+            .map(|()| String::new())
+    });
+    commit.unwrap();
+}
+
+/// A restore to a history that keeps a contested statement's id, revision and stored text and
+/// changes only the text of the labeled report it quotes: a fresh read's line differs from m0's
+/// in the quoted excerpt alone, and native Pi m0 takes one project-memory HARD that serves the new
+/// quote and not the old, then a steady pass. The control restores the same report and keeps m0.
+#[tokio::test(flavor = "current_thread")]
+async fn a_restore_that_changes_only_a_quoted_reports_text_rebuilds_native_pi_m0_once() {
+    let quote = |report: &str| format!("by mem-report: \"{report}\")");
+    let line = |rows: Vec<canonical_memory::CanonicalMemory>| {
+        let stated = rows.into_iter().find(|row| row.object_id == "mem-stated");
+        stated.map(|row| row.content)
+    };
+    for (restored_report, kept) in [
+        (REPORT, true),
+        ("Assistant reported: the limit is 400.", false),
+    ] {
+        let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+        let scope = s.bound.kernel_project.scope_id();
+        write_quoted_report(&s.kernel, &scope, REPORT);
+        let (first, m0) = s.m0().await;
+        assert!(m0.contains(&quote(REPORT)), "{first}");
+        let held = line(s.read()).unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let restored = kernel::KernelStore::open(other.path()).unwrap();
+        ensure_project_scope(&restored, &s.bound, "restored-scope");
+        write_quoted_report(&restored, &scope, restored_report);
+        let (_backups, backup) = backup_of(&restored);
+        s.kernel.restore(&backup).unwrap();
+        let fresh = held.replace(&quote(REPORT), &quote(restored_report));
+        assert_eq!(line(s.read()), Some(fresh));
+        let after = s.pass().await;
+        if kept {
+            assert_eq!(after["action"], "SOFT+", "{after}");
+            assert_eq!(
+                after["native_messages"], first["native_messages"],
+                "{after}"
+            );
+            continue;
+        }
+        assert_eq!(
+            after["materialize_reason"], "project_memory_epoch",
+            "{after}"
+        );
+        let m0 = &synthetic_texts(&after["native_messages"])[0];
+        assert!(
+            m0.contains(&quote(restored_report)) && !m0.contains(REPORT),
+            "{m0}"
+        );
+        let steady = s.pass().await;
+        assert_eq!(
+            (steady["action"].clone(), steady["committed"].clone()),
+            (json!("SOFT+"), json!(false)),
+            "{steady}"
+        );
+    }
+}
+
+/// A read whose row cap is one keeps the newer of two facts and leaves out the older one, which
+/// native Pi m0 holds and which stays live and unchanged. A read under the read's own caps at the
+/// same tip shows m0's line, and m0 holds; the capped read, which reports itself truncated, takes
+/// one project-memory HARD whose m0 serves the newer fact alone, and the same capped read next is
+/// steady.
+#[tokio::test(flavor = "current_thread")]
+async fn a_read_whose_row_cap_leaves_out_a_held_fact_rebuilds_native_pi_m0_once() {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    s.write("mem-older", "Older rule.");
+    let (first, m0) = s.m0().await;
+    assert!(m0.contains("mem-older: Older rule."), "{first}");
+    s.write("mem-newer", "Newer rule.");
+    let held = s.pass().await;
+    assert_eq!(held["project_memory_epoch"], "held", "{held}");
+    assert_eq!(held["native_messages"], first["native_messages"], "{held}");
+    canonical_memory::cap_reads_for_test(&s.bound.kernel_project, (1, 1 << 20));
+    let (project, budget) = (&s.bound.kernel_project, s.bound.config.memory_budget_tokens);
+    match canonical_memory::read_project_memory(&s.handler.kernel, project, "ses", budget) {
+        canonical_memory::CanonicalMemoryRead::Available(read) => {
+            let ids: Vec<&str> = read
+                .rows()
+                .iter()
+                .map(|row| row.object_id.as_str())
+                .collect();
+            assert!(read.truncated() && ids == ["mem-newer"], "{read:?}");
+        }
+        withheld => panic!("{withheld:?}"),
+    }
+    let (rebuilt, m0) = s.m0().await;
+    assert_eq!(
+        rebuilt["materialize_reason"], "project_memory_epoch",
+        "{rebuilt}"
+    );
+    assert!(
+        m0.contains("mem-newer: Newer rule.") && !m0.contains("Older rule."),
+        "{m0}"
+    );
+    let steady = s.pass().await;
+    assert_eq!(
+        (steady["action"].clone(), steady["committed"].clone()),
+        (json!("SOFT+"), json!(false)),
+        "{steady}"
+    );
+}
+
+/// A file m0 lists stays shown while it ranks among the 32 paths the read checks. Another
+/// session's uses of 31 other files rank them above it, and at rank 32 native Pi m0 holds with its
+/// rows as composed; one more such file puts it at rank 33, past the paths the read checks, and m0
+/// is rebuilt while the file and its record stay as they were.
+#[tokio::test(flavor = "current_thread")]
+async fn a_listed_file_keeps_native_pi_m0_at_rank_32_and_rebuilds_it_at_rank_33() {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    let listed = "src/listed.rs";
+    s.use_file("writer", listed, 1_000);
+    let (first, m0) = s.m0().await;
+    assert!(m0.contains(&format!("{listed} (")), "{first}");
+    let other = |n: i64| format!("src/other-{n:02}.rs");
+    for n in 1..=31 {
+        s.use_file("writer", &other(n), 1_000 + n * 1_000);
+    }
+    let held = s.pass().await;
+    assert_eq!(held["project_memory_epoch"], "held", "{held}");
+    assert_eq!(held["native_messages"], first["native_messages"], "{held}");
+    s.use_file("writer", &other(32), 33_000);
+    let rebuilt = s.pass().await;
+    assert_eq!(
+        rebuilt["materialize_reason"], "project_memory_epoch",
+        "{rebuilt}"
+    );
 }

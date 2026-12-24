@@ -343,19 +343,21 @@ pub struct AccountingSnapshot {
     /// Charges of live admissions.
     pub active: ResourceCharges,
     /// Charges retained by quarantined admissions. `workers` and `pinned_workers` are zero.
-    /// This total only grows; alarm on it, because once it approaches `HostLimits` every
-    /// `admit` fails and only a process restart recovers the capacity.
+    /// It falls only when `BackingAdmission::return_quarantined` returns a charge; alarm on it,
+    /// because once it approaches `HostLimits` every `admit` fails until charges refund or the
+    /// process restarts.
     pub quarantined: ResourceCharges,
 }
 
 /// Admits connections against `HostLimits`. One instance per process; `admit` charges,
 /// `Admission` refunds on drop or moves the charge to quarantine.
 ///
-/// Quarantine is a one-way ratchet: a quarantined pool's memory may still be mapped by its
-/// peer, so nothing here can prove it unmapped and reclaim the charge. A peer that keeps
-/// triggering quarantine therefore consumes host capacity permanently. Callers wiring this
-/// into an accept path must export `snapshot().quarantined`, alarm on it, and treat process
-/// restart as the recovery.
+/// A quarantined pool's memory may still be mapped by its peer, and nothing here can prove it
+/// unmapped. A caller that holds the proof returns the charge with
+/// `BackingAdmission::return_quarantined`; without it the charge stays for the process
+/// lifetime, so peers that never drop their rings consume host capacity permanently. Callers
+/// wiring this into an accept path must export `snapshot().quarantined`, alarm on it, and
+/// treat process restart as the recovery from such peers.
 pub struct AdmissionController {
     limits: HostLimits,
     accounting: Mutex<Accounting>,
@@ -481,6 +483,24 @@ impl AdmissionController {
         }
     }
 
+    fn return_quarantined(&self, charges: ResourceCharges) -> Result<(), AdmissionError> {
+        let mut accounting = self
+            .accounting
+            .lock()
+            .map_err(|_| AdmissionError::AccountingUnavailable)?;
+        let quarantined = accounting
+            .quarantined
+            .checked_sub(charges)
+            .ok_or(AdmissionError::ChargeUnderflow)?;
+        let active = accounting
+            .active
+            .checked_add(charges)
+            .ok_or(AdmissionError::ChargeOverflow)?;
+        accounting.quarantined = quarantined;
+        accounting.active = active;
+        Ok(())
+    }
+
     fn quarantine(&self, charges: ResourceCharges) -> Result<(), AdmissionError> {
         let mut accounting = self
             .accounting
@@ -590,6 +610,8 @@ enum BackingState {
     /// An accounting operation failed; the charge stays counted as active forever rather than
     /// being refunded for storage nobody proved released.
     RetainedUncertain,
+    /// Back from quarantine: counted as active and refunded on drop, and never moved again.
+    Returned,
 }
 
 /// The backing portion of an admission: mapping, ledgers, descriptors, leases, handles, and
@@ -604,8 +626,9 @@ pub struct BackingAdmission {
 }
 
 impl BackingAdmission {
-    /// Moves the charge to the quarantined bucket. A failure leaves the charge counted as
-    /// active permanently: nothing may refund storage whose release is unproved.
+    /// Moves the charge to the quarantined bucket. A failure of the accounting leaves the charge
+    /// counted as active permanently: nothing may refund storage whose release is unproved. A
+    /// charge that is not active is refused and stays as it was.
     pub fn quarantine(&self) -> Result<QuarantineRecord, AdmissionError> {
         let mut state = self
             .state
@@ -622,6 +645,23 @@ impl BackingAdmission {
         Ok(QuarantineRecord { _private: () })
     }
 
+    /// Moves a quarantined charge back to the active total, where it refunds when the last
+    /// holder of this admission drops. The caller must have proof that the peer dropped its
+    /// rings and every lease. A charge returns once and is not quarantined again. A failure leaves
+    /// the charge where it was.
+    pub fn return_quarantined(&self) -> Result<(), AdmissionError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| AdmissionError::AccountingUnavailable)?;
+        if *state != BackingState::Quarantined {
+            return Err(AdmissionError::ChargeUnderflow);
+        }
+        self.controller.return_quarantined(self.charges)?;
+        *state = BackingState::Returned;
+        Ok(())
+    }
+
     /// Keeps the charge counted as active for the process lifetime. Used when ownership of the
     /// backing is uncertain and quarantine accounting itself is unavailable.
     pub fn retain_uncertain(&self) {
@@ -636,7 +676,7 @@ impl BackingAdmission {
     pub fn is_active(&self) -> bool {
         self.state
             .lock()
-            .is_ok_and(|state| *state == BackingState::Active)
+            .is_ok_and(|state| matches!(*state, BackingState::Active | BackingState::Returned))
     }
 }
 
@@ -647,15 +687,16 @@ impl Drop for BackingAdmission {
         let refund = self
             .state
             .lock()
-            .is_ok_and(|state| *state == BackingState::Active);
+            .is_ok_and(|state| matches!(*state, BackingState::Active | BackingState::Returned));
         if refund {
             self.controller.release(self.charges);
         }
     }
 }
 
-/// Proof that an admission was quarantined rather than released. Has no operations; its
-/// existence in a caller's state means the charges are still counted against `HostLimits`.
+/// Proof that an admission was quarantined rather than released. Has no operations. The
+/// charges count against `HostLimits` until `BackingAdmission::return_quarantined` returns
+/// them and the last holder drops, or for the process lifetime; the record does not say which.
 pub struct QuarantineRecord {
     _private: (),
 }
@@ -730,9 +771,9 @@ pub enum AdmissionError {
     /// Adding the requested charges to the active or quarantined totals overflowed `u64`.
     #[error("host admission arithmetic overflow")]
     ChargeOverflow,
-    /// Moving an admission's charges out of the active total would take a field below zero.
-    /// Every admission is charged once and released once, so this means the accounting is
-    /// corrupt, not that the caller did anything wrong.
+    /// The charge is not in the state the move starts from, or moving it would take a field of
+    /// the total it leaves below zero. Every admission is charged once and released once, so the
+    /// second means the accounting is corrupt.
     #[error("host admission accounting underflow")]
     ChargeUnderflow,
     /// The accounting mutex is poisoned; a thread panicked while holding it.

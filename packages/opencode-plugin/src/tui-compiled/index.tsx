@@ -24,9 +24,9 @@ import { formatWindowDerivationLine } from "../shared/window-geometry";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../shared/with-timeout";
 import { compactionOffSidebarRows, nativeCompactionContextLabel } from "./compaction-off";
 import { startNotificationSocket, stopNotificationSocket } from "./data/notification-socket";
-import { closeRpc, getRpcGeneration, hasLiveEndpoint, initRpcClient, loadStatusDetail, loadToastDurationMs } from "./data/session-rpc";
+import { closeRpc, hasLiveEndpoint, initRpcClient, loadStatusDetail, loadToastDurationMs } from "./data/session-rpc";
 import { ResultDialog } from "./result-dialog";
-import { createSidebarContentSlot, kickRecompProgressRefresh, refreshSidebarSnapshot } from "./slots/sidebar-content";
+import { createSidebarContentSlot } from "./slots/sidebar-content";
 const DEFAULT_TOAST_DURATION_MS = 5000;
 let unifiedToastDurationMs = DEFAULT_TOAST_DURATION_MS;
 async function refreshToastDurationMs() {
@@ -74,17 +74,20 @@ function showConfigWarningsOnMount(api, warnings, toastDurationMs) {
     }
   });
 }
+
+/** Answers `false` for a toast that is muted. */
 function showToast(api, input) {
   const duration = typeof input.durationOverrideMs === "number" && Number.isFinite(input.durationOverrideMs) ? input.durationOverrideMs : getToastDurationMs();
   // A positive per-call override still shows a toast when toast_duration_ms is 0.
   if (!(duration > 0)) {
-    return;
+    return false;
   }
   api.ui.toast({
     message: input.message,
     variant: input.variant,
     duration
   });
+  return true;
 }
 function showConflictDialog(api, directory, result, redetect) {
   const disabled = result.disposition === "disable";
@@ -1140,7 +1143,19 @@ function getModelKeyFromMessages(api, sessionId) {
   }
   return undefined;
 }
-async function showStatusDialog(api, targetSessionId = getSessionId(api)) {
+
+/** What stands in for the status dialog where no answer has a text of its own. */
+const STATUS_UNREAD = {
+  title: "Eidnara Status: Unavailable",
+  message: "The status could not be read. To check Eidnara's setup, run:\neidnara doctor"
+};
+
+/**
+ * Opens the status dialog. Where the read of what it shows fails, a dialog with a text opens instead: that
+ * of the `answer`, which is the status as the command read it. An answer leaves an open dialog as it is,
+ * since nobody waits at it.
+ */
+async function showStatusDialog(api, targetSessionId = getSessionId(api), answer) {
   const sessionId = targetSessionId;
   if (!sessionId) {
     showToast(api, {
@@ -1153,23 +1168,27 @@ async function showStatusDialog(api, targetSessionId = getSessionId(api)) {
   const modelKey = getModelKeyFromMessages(api, sessionId);
   const detail = await loadStatusDetail(sessionId, directory, modelKey);
   if (getSessionId(api) !== sessionId) return false;
-
-  // Resolve only after the dialog closes so callers queue subsequent dialogs afterward.
-  return new Promise(resolve => {
+  if (answer && api.ui.dialog.open) return false;
+  if (detail) {
     api.ui.dialog.replace(() => _$createComponent(StatusDialog, {
       api: api,
       s: detail
-    }), () => resolve(true));
-  });
+    }));
+  } else {
+    const {
+      title,
+      message
+    } = answer ?? STATUS_UNREAD;
+    showResultDialog(api, title, message);
+  }
+  return true;
 }
 function showResultDialog(api, title, message) {
-  return new Promise(resolve => {
-    api.ui.dialog.replace(() => _$createComponent(ResultDialog, {
-      api: api,
-      title: title,
-      message: message
-    }), () => resolve(true));
-  });
+  api.ui.dialog.replace(() => _$createComponent(ResultDialog, {
+    api: api,
+    title: title,
+    message: message
+  }));
 }
 function probeErrorMessage(error) {
   const message = error instanceof Error ? error.message : String(error);
@@ -1452,7 +1471,6 @@ const tui = async (api, _options, _meta) => {
   // The notification handler rechecks the active session because it can change between queueing and delivery.
   const handleNotification = async n => {
     const requestedSessionId = getSessionId(api);
-    const generation = getRpcGeneration();
     // The notification handler returns `false` for another session so the notification remains unacknowledged.
     // gets it.
     if (n.sessionId !== undefined && n.sessionId !== requestedSessionId) {
@@ -1460,45 +1478,37 @@ const tui = async (api, _options, _meta) => {
     }
     if (n.type === "toast") {
       const p = n.payload;
-      showToast(api, {
-        message: String(p.message ?? ""),
+      const message = String(p.message ?? "");
+      const shown = showToast(api, {
+        message,
         variant: p.variant ?? "info",
         durationOverrideMs: typeof p.duration === "number" && Number.isFinite(p.duration) ? p.duration : undefined
       });
+      // Muted progress is over by the time anybody could look. An answer that nobody sees would
+      // count as shown, so it opens as a dialog, whose title is the heading of its text.
+      if (!shown && p.answer === true) {
+        showResultDialog(api, String(p.title), message.replace(/^## .*\n+/, ""));
+      }
       return true;
     }
     if (n.type !== "action") return false;
     const action = n.payload?.action;
-    const stillActive = () => getRpcGeneration() === generation && getSessionId(api) === requestedSessionId;
+    if (action !== "show-status-dialog" && action !== "show-result-dialog") return false;
+    const title = String(n.payload.title ?? "Eidnara");
+    const message = String(n.payload.message ?? "");
     if (action === "show-status-dialog") {
-      return stillActive() && (await showStatusDialog(api, requestedSessionId));
+      return showStatusDialog(api, requestedSessionId, {
+        title,
+        message
+      });
     }
-    if (action === "refresh-sidebar") {
-      if (!stillActive()) return false;
-      refreshSidebarSnapshot();
-      return true;
-    }
-    if (action === "wrapup-progress-kick") {
-      // The wrapup handler starts the fast progress poll after `/eidnara-wrapup` because it emits no message events for the sidebar poll to observe.
-      // The start toast arrives through the ignored-message notification path.
-      if (!stillActive()) return false;
-      kickRecompProgressRefresh();
-      return true;
-    }
-    if (action === "show-flush-dialog") {
-      const flushMsg = String(n.payload?.message ?? "Flushed.");
-      return stillActive() && (await showResultDialog(api, "Flush", flushMsg));
-    }
-    if (action === "show-result-dialog") {
-      const title = String(n.payload?.title ?? "Eidnara");
-      const body = String(n.payload?.message ?? "");
-      return stillActive() && (await showResultDialog(api, title, body));
-    }
-    return false;
+    showResultDialog(api, title, message);
+    return true;
   };
   startNotificationSocket({
     getSessionId: () => getSessionId(api),
     onNotification: handleNotification,
+    isDialogOpen: () => api.ui.dialog.open,
     // The socket opens only once the server is reachable, so the configured duration loads then and
     // again after each reconnect; the socket holds that connection's backlog until the load settles.
     onConnected: refreshToastDurationMs

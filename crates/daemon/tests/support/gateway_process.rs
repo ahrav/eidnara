@@ -7,6 +7,7 @@ use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Value, json};
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -61,6 +62,16 @@ impl GatewayProcess {
             answers,
             stderr,
         }
+    }
+
+    /// Sends the process `signal`. It panics unless the process is seen to run, since the id of one that ended may by
+    /// now name another.
+    pub fn signal(&mut self, signal: Signal) {
+        assert!(
+            matches!(self.child.try_wait(), Ok(None)),
+            "the process ended ahead of the signal"
+        );
+        kill_process(Pid::from_child(&self.child), signal).expect("the process takes the signal");
     }
 
     pub fn send(&mut self, line: &[u8]) {

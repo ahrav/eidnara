@@ -109,6 +109,8 @@ and shutdown waits on the existing host tracker. Dropping the observer during
 secondary-runtime shutdown cannot release the physical closure's tokens.
 Host-wide tokens are not abort handles, so forced shutdown cannot remove them;
 the existing deferred reaper retains the handler and instance lock until drain.
+A reaper that the runtime's drop cancels, or whose shutdown callback did not
+return, leaves the instance lock held until the process exits.
 
 The cancel arm aborts and joins the handler task as before and then
 [closes and waits on the request ledger][cancel-join] before it settles the
@@ -157,7 +159,8 @@ kernel interrupt. Each of the work's waits for a pooled reader polls that
 interrupt, and so do the statements of the reads on the kernel's limited reader:
 the tip, a page's chunks, a read by ids, scope terms, the decision payload sizes
 and the decisions, the gate's outbox lag and the lookup. The daemon's
-[`kernel_routes::blocking`][daemon-blocking] is a bare `spawn_blocking` whose
+[`kernel_routes::blocking`][daemon-blocking] spawns on the process tracker
+`STORE_JOBS`, which the daemon's shutdown waits for, and its
 `JoinError` maps to an unavailable store; it enters neither ledger and raises
 no redaction guard, and on the tree of pull request #1376 its 24 call sites in 11 files
 (`commit.rs`, `egress.rs`, `eligibility.rs` and `ingest.rs` of the kernel
@@ -218,16 +221,16 @@ exclusion.
 [cancel-join]: ../../../../crates/host-runtime/src/dispatch.rs#L1194
 [close-gate-live]: ../../../../crates/host-runtime/src/dispatch.rs#L1466-L1649
 [close-fallback]: ../../../../crates/host-runtime/src/dispatch.rs#L1524-L1592
-[daemon-blocking]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L514-L520
-[read-unit]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L537-L562
+[daemon-blocking]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L539-L550
+[read-unit]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L567-L592
 [ingest-detached]: ../../../../crates/daemon/src/kernel_routes/ingest.rs#L809-L812
-[t-hold]: ../../../../crates/host-runtime/tests/support/mod.rs#L653-L701
+[t-hold]: ../../../../crates/host-runtime/tests/support/mod.rs#L679-L743
 [t-cancel]: ../../../../crates/host-runtime/tests/dispatch.rs#L748-L800
 [t-close]: ../../../../crates/host-runtime/tests/dispatch.rs#L804-L836
 [t-detached]: ../../../../crates/host-runtime/tests/dispatch.rs#L840-L868
-[t-fatal]: ../../../../crates/host-runtime/src/runtime/close_tests.rs#L223-L279
-[t-deferred-budget]: ../../../../crates/host-runtime/src/runtime/close_tests.rs#L825-L858
-[t-late]: ../../../../crates/host-runtime/src/runtime/close_tests.rs#L193-L221
+[t-fatal]: ../../../../crates/host-runtime/src/runtime/close_tests.rs#L224-L280
+[t-deferred-budget]: ../../../../crates/host-runtime/src/runtime/close_tests.rs#L826-L859
+[t-late]: ../../../../crates/host-runtime/src/runtime/close_tests.rs#L194-L222
 [t-panic]: ../../../../crates/host-runtime/tests/dispatch.rs#L873-L908
 [t-stderr]: ../../../../crates/host-runtime/tests/dispatch.rs#L633-L636
 
@@ -293,7 +296,7 @@ commit. [The focused receipt][receipt] records execution with adequacy unaudited
   acceptance remains unresolved; #438 does not establish a global E1 guarantee.
 
 [unit-runner]: ../../../../crates/daemon/src/transform_unit.rs#L25-L51
-[unit-lifecycle]: ../../../../crates/daemon/src/lib.rs#L9748-L9895
+[unit-lifecycle]: ../../../../crates/daemon/src/lib.rs#L9878-L10025
 [host-unit-tests]: ../../../../crates/daemon/src/transform_unit/host_tests.rs#L302-L429
 [unit-panic]: ../../../../crates/daemon/src/transform_unit/host_tests.rs#L464-L529
 [receipt]: ../existing-checks.md#transform-unit-execution-receipt-2026-09-13
