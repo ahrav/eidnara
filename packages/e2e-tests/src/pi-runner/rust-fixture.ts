@@ -176,16 +176,24 @@ export async function startFixture(
     return { root, stack };
 }
 
-/** The fixture opens its store after it reports ready; a pass sent before then declines. */
+/**
+ * The fixture opens its context store and then its kernel store after it reports ready. A pass sent
+ * before the first is open declines. A session's first pass sent before the second is open renders m0
+ * without project memory, and the pass that finds the kernel store open rebuilds m0 from every
+ * published row.
+ */
 export async function awaitStore(stack: HermeticHostStack, root: string): Promise<void> {
     const deadline = Date.now() + 60_000;
     for (;;) {
         try {
             await stack.primaryStatus("store-probe", root, "session.status");
+            await stack.liveSourceDescriptors();
             return;
         } catch (error) {
-            const code = (error as { code?: unknown }).code;
-            if (code !== "store_unavailable" || Date.now() > deadline) throw error;
+            const opening =
+                (error as { code?: unknown }).code === "store_unavailable" ||
+                String(error).endsWith("rejected: kernel_unavailable");
+            if (!opening || Date.now() > deadline) throw error;
             await Bun.sleep(100);
         }
     }
