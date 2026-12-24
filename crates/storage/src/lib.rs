@@ -2026,7 +2026,8 @@ mod sqlite_backend {
     /// # Errors
     ///
     /// Returns [`StoreError::UnsupportedBackend`] for non-SQLite descriptors.
-    /// Returns [`StoreError::Io`] when the parent directory or file cannot be created.
+    /// Returns [`StoreError::Io`] when the parent directory or file cannot be created, or when the copy
+    /// an existing file is inspected on is refused; that error names the file and the bytes the copy needed.
     /// Returns [`StoreError::Lease`] when lease acquisition fails.
     /// Returns [`StoreError::Baseline`] when the file is neither pristine nor identical to the baseline identity.
     /// Returns [`StoreError::Fenced`] if the database advances during open.
@@ -2276,6 +2277,28 @@ mod sqlite_backend {
         let mut to = options.open(target).map_err(StoreError::Io)?;
         std::io::copy(&mut from, &mut to).map_err(StoreError::Io)?;
         Ok(())
+    }
+
+    /// Names the store's file and the bytes its copy needed in the I/O error that refused the copy.
+    /// The shared lease holds the family's sizes still between the copy and this read.
+    fn name_refused_copy(path: &Path, error: StoreError) -> StoreError {
+        let StoreError::Io(error) = error else {
+            return error;
+        };
+        let needed: u64 = SQLITE_FAMILY_SUFFIXES
+            .iter()
+            .filter_map(|suffix| {
+                std::fs::symlink_metadata(format!("{}{suffix}", path.display())).ok()
+            })
+            .map(|meta| meta.len())
+            .sum();
+        StoreError::Io(std::io::Error::new(
+            error.kind(),
+            format!(
+                "{} needs a copy of {needed} bytes beside it to be inspected: {error}",
+                path.display()
+            ),
+        ))
     }
 
     impl Drop for InspectionCopy {
@@ -2791,7 +2814,8 @@ mod sqlite_backend {
                 .into_iter()
                 .any(|exists| exists);
             let floor = if has_sidecar {
-                let scratch = InspectionCopy::of(path)?;
+                let scratch =
+                    InspectionCopy::of(path).map_err(|error| name_refused_copy(path, error))?;
                 let conn = Connection::open_with_flags(
                     &scratch.database,
                     OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,

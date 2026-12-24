@@ -307,3 +307,61 @@ fn an_open_beside_a_living_inspection_leaves_that_openers_copy() {
     let left = beside_the_store(&root);
     assert!(left.is_empty(), "beside the store: {left:?}");
 }
+
+/// The members of the store's database family at `root`, each with its name and its bytes.
+fn family_of(root: &Path) -> Vec<(String, Vec<u8>)> {
+    [
+        "store.db",
+        "store.db-wal",
+        "store.db-shm",
+        "store.db-journal",
+    ]
+    .into_iter()
+    .filter_map(|name| Some((name.to_owned(), std::fs::read(root.join(name)).ok()?)))
+    .collect()
+}
+
+/// An open whose copy the system refuses says which store's file it could not copy and how many bytes the copy needed,
+/// and leaves the store as it was. A file-size limit far below the family's bytes, set by the shell that becomes the
+/// opener, stands for a disk with no room: with SIGXFSZ ignored the write past it fails as a full disk's does.
+#[test]
+fn an_open_whose_copy_is_refused_names_the_stores_file_and_the_bytes_it_needed() {
+    let root = fresh_root("refused");
+    a_writer_is_killed(&root);
+    let family = family_of(&root);
+    let needed: usize = family.iter().map(|(_, bytes)| bytes.len()).sum();
+
+    let status = Command::new("sh")
+        .args([
+            "-c",
+            r#"trap '' XFSZ && ulimit -f 1024 && exec "$0" --ignored --exact "$1""#,
+        ])
+        .arg(std::env::current_exe().expect("this binary"))
+        .arg(OPENER_ROLE)
+        .env(ROOT_ENV, &*root)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .expect("the limited opener runs");
+    assert!(status.success(), "the limited opener: {status:?}");
+    let outcome = std::fs::read_to_string(outcome_file(&root)).expect("the opener's outcome");
+    let database = root.join("store.db").display().to_string();
+    assert!(
+        outcome.contains(&database) && outcome.contains(&format!(" {needed} bytes")),
+        "the refused open names neither the store's file {database} nor the {needed} bytes its copy needed: \
+         {outcome:?}"
+    );
+    assert!(
+        outcome.starts_with("refused: storage io: ")
+            && outcome.contains("File too large (os error 27)"),
+        "the refusal keeps its class and the system's words: {outcome:?}"
+    );
+
+    let left = beside_the_store(&root);
+    assert!(left.is_empty(), "beside the store: {left:?}");
+    assert!(
+        family_of(&root) == family,
+        "the refused open changed the store's bytes"
+    );
+    assert_eq!(rows_of_an_open_and_a_close(&root), ROWS as i64);
+}
