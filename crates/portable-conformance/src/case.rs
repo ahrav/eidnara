@@ -1689,8 +1689,8 @@ impl Case {
                     })
                 };
                 // A write of the memory a Read's key names, which the binding reaches, changes its answer: a caution
-                // only where the answer is content, at its latest pair. Behind the loss the Read answers `unavailable`,
-                // and the rule of the loss judges the class.
+                // only where the answer may be content, at its latest pair. Behind the loss the Read answers
+                // `unavailable`, and the rule of the loss judges the class.
                 let grant = declared.grant(&read.gateway, read.handle_of.as_ref());
                 let allowed = grant
                     .is_some_and(|grant| grant.allows(MEMORY_SOURCE, Operation::Read))
@@ -1698,6 +1698,7 @@ impl Case {
                 let keyed =
                     (read.keyed()).filter(|m| allowed && declared.reaches(grant, m).is_ok());
                 let labelled = match &read.key {
+                    _ if !content && class.expect.outcome.is_some() => false,
                     KeyRef::First(memory) => declared.corrections(memory) == 0,
                     key => matches!(key, KeyRef::Latest(_)),
                 };
