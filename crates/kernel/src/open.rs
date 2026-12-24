@@ -995,6 +995,7 @@ pub fn kernel_baseline_digest() -> Result<&'static str, KernelError> {
 /// SQLite rebuilds the `-shm` from the `-wal` on demand.
 fn classify_existing_family(path: &Path) -> Result<OpenIdentity, KernelError> {
     let expected = expected_identity()?;
+    read_through(path);
     let mut conn = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -1007,6 +1008,19 @@ fn classify_existing_family(path: &Path) -> Result<OpenIdentity, KernelError> {
     conn.pragma_update(None, "busy_timeout", BUSY_TIMEOUT_MS)
         .map_err(|_| KernelError::Inconclusive)?;
     classify_open_kernel(&mut conn, expected)
+}
+
+/// Reads the database file once from its start to its end and drops the bytes, so the check that follows finds
+/// its pages in the page cache. `quick_check` reads every page of the file in the order of its trees, one page to a
+/// read at scattered offsets: with the file out of the cache each read waits for the device, where a read from
+/// start to end takes the device's readahead. A read that fails ends the pass, and the check, which reads the same
+/// file, answers for it.
+fn read_through(path: &Path) {
+    let Ok(mut file) = File::open(path) else {
+        return;
+    };
+    let mut chunk = vec![0_u8; 1 << 20];
+    while matches!(file.read(&mut chunk), Ok(read) if read > 0) {}
 }
 
 enum OpenIdentity {
