@@ -274,3 +274,39 @@ describe.skipIf(!NATIVE)("a transform over a real ring whose daemon answers wron
         expect(daemon.reap()).toBe(1);
     }, 30_000);
 });
+
+describe.skipIf(!NATIVE)(
+    "two sessions over one real ring whose daemon answers out of order",
+    () => {
+        test("each caller gets the answer to its own request", async () => {
+            const held: RingRequest[] = [];
+            daemon.script = (request) => {
+                if (!isRouted(request)) return undefined;
+                held.push(request);
+                return "handled";
+            };
+            const ask = (sessionId: string) =>
+                transport.call({
+                    method: "transform",
+                    sessionId,
+                    projectRoot: daemon.root,
+                    body: {
+                        method: "transform",
+                        session_id: sessionId,
+                        base_revision: `rev-of-${sessionId}`,
+                        native_messages: [{ id: "m-1" }],
+                    },
+                    timeoutMs: 2_000,
+                });
+            const first = ask("session-out-of-order-a");
+            const second = ask("session-out-of-order-b");
+            await daemon.until(() => held.length === 2);
+            // The later request is answered first.
+            for (const request of [...held].reverse())
+                request.link.respond(request.header, keepWindow(request.json));
+            expect(await first).toMatchObject({ base_revision: "rev-of-session-out-of-order-a" });
+            expect(await second).toMatchObject({ base_revision: "rev-of-session-out-of-order-b" });
+            expect(daemon.links).toHaveLength(1);
+        });
+    },
+);

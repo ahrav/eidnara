@@ -8,7 +8,7 @@ import {
     type RingRequest,
     ScriptedRingDaemon,
 } from "@eidnara/opencode/hooks/context/__tests__/scripted-ring-daemon";
-import { FrameType } from "@eidnara/opencode/shared/host-client/protocol";
+import { FrameType, MAX_FRAME_BODY_LEN } from "@eidnara/opencode/shared/host-client/protocol";
 import { probeCapabilities } from "@eidnara/shm-native";
 
 import { createTestAgentSession, type TestAgentSession } from "../__tests__/agent-session";
@@ -233,6 +233,31 @@ describe.skipIf(!NATIVE)("a Pi session on the ring whose daemon answers one call
             await twoTurns();
         });
     }
+
+    it("goes on with both turns: the first transform answered with a frame at the size bound", async () => {
+        let faulted = false;
+        daemon.script = (request) => {
+            if (methodOf(request) !== "transform" || faulted) return undefined;
+            faulted = true;
+            // A healthy answer with one more member, so that the body is 64 MiB to the byte.
+            const answer = JSON.stringify({ ...keepWindow(request.json), pad: "" });
+            const pad = "a".repeat(MAX_FRAME_BODY_LEN - Buffer.byteLength(answer));
+            const body = Buffer.from(JSON.stringify({ ...keepWindow(request.json), pad }));
+            expect(body.byteLength).toBe(MAX_FRAME_BODY_LEN);
+            request.link.send(
+                {
+                    ty: FrameType.Response,
+                    channel: request.header.channel,
+                    epoch: request.header.epoch,
+                    corr: request.header.corr,
+                },
+                new Uint8Array(body),
+            );
+            return "handled";
+        };
+        await twoTurns();
+        expect(daemon.links).toHaveLength(1);
+    }, 30_000);
 
     it("goes on with both turns, the first after the transform's five seconds: a transform answered late", async () => {
         let faulted = false;
