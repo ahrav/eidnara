@@ -81,12 +81,139 @@ fn a_directory_with_no_case_another_entry_or_two_cases_of_one_name_is_refused() 
             .reason
             .contains("`.json` files alone")
     );
+    let nested = scratch("cases-nested");
+    std::fs::write(nested.join("a.json"), &valid).unwrap();
+    std::fs::create_dir(nested.join("b.json")).unwrap();
+    let error = load_cases(&nested).unwrap_err();
+    assert!(
+        error.file.ends_with("b.json") && error.reason.contains("`.json` files alone"),
+        "{error}"
+    );
     let twice = scratch("cases-twice");
     std::fs::write(twice.join("a.json"), &valid).unwrap();
     std::fs::write(twice.join("b.json"), &valid).unwrap();
     let error = load_cases(&twice).unwrap_err();
     assert!(
         error.file.ends_with("b.json") && error.reason.contains("a second case"),
+        "{error}"
+    );
+}
+
+/// How many cases the directory loads as.
+fn count(dir: &Path) -> Result<usize, CaseError> {
+    load_cases(dir).map(|loaded| loaded.len())
+}
+
+/// Rejects a loader that loads every entry of a directory, one that drops the entries past the bound and loads
+/// the rest, and one that loads the files in the order the directory lists them: they are written in the order of
+/// their numbers, and `10.json` stands ahead of `2.json` by name.
+#[test]
+fn a_directory_of_1024_case_files_loads_and_one_entry_more_refuses_the_directory() {
+    let dir = scratch("cases-many");
+    let valid = std::fs::read(cases("unknown-field").join("a-valid.json")).unwrap();
+    let mut case: Value = serde_json::from_slice(&valid).unwrap();
+    let mut add = |at: usize| {
+        case["name"] = format!("case {at}").into();
+        std::fs::write(dir.join(format!("{at}.json")), case.to_string()).unwrap();
+    };
+    (0..1024).for_each(&mut add);
+    let loaded = load_cases(&dir).expect("1,024 case files");
+    let names: Vec<&str> = loaded.iter().map(|case| case.name.as_str()).collect();
+    let mut by_name: Vec<usize> = (0..1024).collect();
+    by_name.sort_by_key(|at| format!("{at}.json"));
+    let expected: Vec<String> = by_name.iter().map(|at| format!("case {at}")).collect();
+    assert_eq!(names.len(), 1024);
+    assert!(
+        names == expected,
+        "the order of the files' names: {:?}",
+        &names[..4]
+    );
+    add(1024);
+    let error = count(&dir).expect_err("1,025 entries");
+    assert_eq!(error.file, dir);
+    assert!(error.reason.contains("1024"), "{error}");
+}
+
+/// The files end in spaces, which JSON allows behind its value, so that a loader which cuts a file at the bound and
+/// reads what is left loads the longer one.
+#[test]
+fn a_case_file_of_1048576_bytes_loads_and_one_byte_more_is_refused() {
+    let dir = scratch("cases-long");
+    let file = dir.join("a.json");
+    let mut text = std::fs::read(cases("unknown-field").join("a-valid.json")).unwrap();
+    text.resize(1_048_576, b' ');
+    std::fs::write(&file, &text).unwrap();
+    assert_eq!(count(&dir), Ok(1));
+    text.push(b' ');
+    std::fs::write(&file, &text).unwrap();
+    let error = count(&dir).expect_err("a file past the bound");
+    assert_eq!(error.file, file);
+    assert!(error.reason.contains("1048576"), "{error}");
+}
+
+/// What `work` read and wrote through the system, with its result: the kernel's counts of bytes for this thread, so
+/// the read holds the text of the counts themselves, under 1,024 bytes.
+#[cfg(target_os = "linux")]
+fn metered<T>(work: impl FnOnce() -> T) -> (T, u64, u64) {
+    let counts = || {
+        let text = std::fs::read_to_string("/proc/thread-self/io").expect("the thread's counts");
+        ["rchar: ", "wchar: "].map(|name| {
+            let count = text.lines().find_map(|line| line.strip_prefix(name));
+            count.expect(name).parse::<u64>().expect(name)
+        })
+    };
+    let [read, written] = counts();
+    let result = work();
+    let [read_then, written_then] = counts();
+    (result, read_then - read, written_then - written)
+}
+
+/// Rejects a loader that reads a file whole and then refuses it for its length, and a loader that writes. The file
+/// past the bound is sixteen times the bound, as a hole. The test's own write shows that a write is counted, and
+/// the load of the file at the bound that a read is.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_load_reads_one_byte_past_the_bound_of_a_file_at_most_and_writes_nothing() {
+    const BOUND: u64 = 1_048_576;
+    let dir = scratch("cases-metered");
+    let file = dir.join("a.json");
+    let mut text = std::fs::read(cases("unknown-field").join("a-valid.json")).unwrap();
+    text.resize(1_048_576, b' ');
+    let ((), _, written) = metered(|| std::fs::write(&file, &text).unwrap());
+    assert!(written >= BOUND, "{written} bytes written by the test");
+    let (loaded, read, written) = metered(|| count(&dir));
+    assert_eq!(loaded, Ok(1));
+    assert!(
+        (BOUND..BOUND + 1024).contains(&read),
+        "{read} bytes read of a file at the bound"
+    );
+    assert_eq!(written, 0, "bytes written by a load");
+    let longer = std::fs::OpenOptions::new().write(true).open(&file).unwrap();
+    longer.set_len(16 * BOUND).unwrap();
+    let (loaded, read, written) = metered(|| count(&dir));
+    let error = loaded.expect_err("a file past the bound");
+    assert!(error.reason.contains("1048576"), "{error}");
+    assert!(
+        (BOUND + 1..BOUND + 1024).contains(&read),
+        "{read} bytes read of a file past the bound"
+    );
+    assert_eq!(written, 0, "bytes written by a refused load");
+}
+
+/// The link's target loads in its own directory, so the loader refuses the file for the link alone.
+#[cfg(unix)]
+#[test]
+fn a_case_file_that_is_a_link_is_refused_though_its_target_loads() {
+    let (linked, outside) = (scratch("cases-linked"), scratch("cases-link-target"));
+    let target = outside.join("a.json");
+    std::fs::copy(cases("unknown-field").join("a-valid.json"), &target).unwrap();
+    assert_eq!(count(&outside), Ok(1));
+    let link = linked.join("a.json");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    let error = count(&linked).expect_err("a linked case file");
+    assert_eq!(error.file, link);
+    assert!(
+        error.reason.contains("`.json` files alone, and no link"),
         "{error}"
     );
 }

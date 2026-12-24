@@ -1842,6 +1842,118 @@ fn open_rows() -> Vec<Row> {
     ]
 }
 
+/// The forms the review of the rule left over (issue #1515).
+fn remainder_rows() -> Vec<Row> {
+    use Verdict::{Loaded, Loads, Refused};
+    let stale = json!([{"source": "memory", "outcome": "complete", "freshness": "stale"}]);
+    let both = |members: Value| {
+        let mut call = find(5, members);
+        call["find"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+        call
+    };
+    let mut shared = steps(&[
+        put("other", 2),
+        json!({"store": {"behind": {"source": DERIVED_SOURCE}}}),
+        correct("kept", 3),
+        both(json!({"name": "x", "expect": {"count": 2}})),
+        both(json!({"expect": {"equal_to": "x"}})),
+    ]);
+    shared[2]["bind"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+    let mut shared = bounded(case(shared), 1);
+    shared["capability"]["source"] = DERIVED_SOURCE.into();
+    let latest = json!({"latest": "kept"});
+    let partial = json!([{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}]);
+    let none = |members: Value| find_of("yankee", 5, members);
+    let on_unbound = |members: Value| {
+        let mut call = find(5, members);
+        call["find"]["gateway"] = "unbound".into();
+        call
+    };
+    vec![
+        // Rejects a loader that holds only a stated `complete` to the loss.
+        (
+            "C53: behind the loss a lone Find of a query with a term states partial",
+            bounded(
+                case(steps(&[
+                    json!({"store": "unavailable"}),
+                    none(json!({"expect": {"count": 0, "sources": partial}})),
+                ])),
+                1,
+            ),
+            Refused(LOSS),
+        ),
+        // Rejects a loader that judges a termless Find behind the loss only where it states `current`.
+        (
+            "C22: behind the loss a Find of a query with no term states complete and stale",
+            case(steps(&[
+                json!({"store": "unavailable"}),
+                find_of(
+                    " ? ! ",
+                    5,
+                    json!({"expect": {"count": 0, "sources": stale}}),
+                ),
+            ])),
+            Refused(LOSS),
+        ),
+        // Rejects a loader that caps the sum over a Find's sources by the scan bound, and not each source: the two
+        // answers hold one result of `memory` and one of the copy.
+        (
+            "C16: equal Finds under a scan bound of one that share a result on each of two sources",
+            shared,
+            Loads,
+        ),
+        // Rejects a loader that holds a prefix link to rule 5 whether or not a Find of it reads a row.
+        (
+            "C1: a prefix of a smaller limit across a caution, where neither Find reads a row",
+            case(steps(&[
+                find_of("", 5, json!({"name": "x", "expect": {}})),
+                caution("kept", "outdated"),
+                find_of("", 1, json!({"expect": {"prefix_of": "x"}})),
+            ])),
+            Loads,
+        ),
+        // Rejects a loader that takes a Find with no binding for one that reads every source it asks.
+        (
+            "C1: Finds on a gateway that holds no binding, joined across a caution",
+            case(steps(&[
+                on_unbound(json!({"name": "x", "expect": {}})),
+                caution("kept", "outdated"),
+                on_unbound(json!({"expect": {"equal_to": "x"}})),
+            ])),
+            Loads,
+        ),
+        // Rejects a loader that takes a count of 0, which names every memory found, for a count that names none.
+        (
+            "C1: under a scan bound, Finds that count 0 joined across a caution",
+            bounded(
+                case(steps(&[
+                    none(json!({"name": "x", "expect": {"count": 0}})),
+                    caution("kept", "outdated"),
+                    none(json!({"expect": {"equal_to": "x"}})),
+                ])),
+                1,
+            ),
+            Loads,
+        ),
+        // Rejects a loader that takes a caution for a write of every answer to the key: `unavailable` carries no
+        // label. A provider whose bound on corrections is 0 gives it to both Reads.
+        (
+            "Reads of a corrected memory that expect unavailable, joined across a caution that changes its word",
+            case(steps(&[
+                correct("kept", 3),
+                caution("kept", "outdated"),
+                read(latest.clone(), json!({"name": "x", "expect": {}})),
+                caution("kept", "disputed"),
+                read(
+                    latest,
+                    json!({"expect": {"equal_to": "x", "outcome": "unavailable"}}),
+                ),
+            ])),
+            Loaded,
+        ),
+    ]
+}
+
 #[test]
 fn each_row_has_the_verdict_of_the_rule_on_the_loader_and_on_the_reference_provider() {
     let rows: Vec<Row> = [
@@ -1852,6 +1964,7 @@ fn each_row_has_the_verdict_of_the_rule_on_the_loader_and_on_the_reference_provi
         open_rows(),
         ranked_rows(),
         seat_rows(),
+        remainder_rows(),
     ]
     .into_iter()
     .flatten()
@@ -1915,6 +2028,58 @@ fn the_scripted_provider_refuses_a_caution_or_a_hide_at_a_pair_its_memory_no_lon
     assert!(provider.seed(&hide(revision)).is_err());
     assert!(provider.seed(&caution(latest)).is_ok());
     assert!(provider.seed(&hide(latest)).is_ok());
+}
+
+/// Rule 5 holds a hide, a retirement and a correction of a memory both Finds exclude: each changes the records
+/// ranked, and the contract promises equal order for equal records ranked alone, so a right provider may order `kept`
+/// and `third`, which both match the query, another way behind it. The reference provider answers both Finds alike.
+/// Rejects a loader that reads one of the three as it reads a caution, which changes no record ranked and loads.
+#[test]
+fn equal_finds_join_across_no_write_of_a_memory_they_exclude_but_a_caution() {
+    let across = |write: Value| {
+        case(steps(&[
+            put("other", 0),
+            put("third", 2),
+            find(
+                5,
+                json!({"name": "x", "expect": {"includes": ["kept"], "excludes": ["other"]}}),
+            ),
+            write,
+            find(5, json!({"expect": {"equal_to": "x"}})),
+        ]))
+    };
+    for write in [hide("other"), retire("other"), correct("other", 0)] {
+        let (loaded, run) = judged(&across(write.clone()));
+        let refused = loaded.expect_err("a write that changes the records ranked");
+        assert!(refused.contains(UNNAMED), "{write}: {refused}");
+        assert_eq!(run, CaseResult::Pass, "{write}");
+    }
+    assert_eq!(
+        judged(&across(caution("other", "disputed"))),
+        (Ok(()), CaseResult::Pass)
+    );
+}
+
+/// The `DirEntry` identifies the file in the directory that was listed, so `read_case` refuses a file of the same name
+/// in the directory that replaced it.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn an_entry_is_refused_once_its_directory_s_path_names_another_directory() {
+    let base = std::env::temp_dir().join(format!("case-rebound-{}", std::process::id()));
+    std::fs::create_dir(&base).expect("no other run holds this directory");
+    for name in ["listed", "other"] {
+        std::fs::create_dir(base.join(name)).unwrap();
+        std::fs::write(base.join(name).join("a.json"), name).unwrap();
+    }
+    let dir = base.join("cases");
+    std::os::unix::fs::symlink(base.join("listed"), &dir).unwrap();
+    let entry = std::fs::read_dir(&dir).unwrap().next().unwrap().unwrap();
+    assert_eq!(super::read_case(&entry), Ok(b"listed".to_vec()));
+    std::fs::remove_file(&dir).unwrap();
+    std::os::unix::fs::symlink(base.join("other"), &dir).unwrap();
+    let refused = super::read_case(&entry).expect_err("a file of another directory");
+    assert!(refused.contains("took the entry's place"), "{refused}");
+    std::fs::remove_dir_all(&base).unwrap();
 }
 
 /// SplitMix64, so that one seed gives every case of the run.
