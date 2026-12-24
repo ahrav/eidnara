@@ -8,6 +8,7 @@
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use host_runtime::{
@@ -196,6 +197,19 @@ pub trait Daemon: Sync {
         session: &str,
     ) -> impl Future<Output = Result<Self::Route, Unreachable>> + Send;
 
+    /// Opens a further route at `root` with `session` beside `first`, a route of this daemon that stands. An
+    /// implementation that reaches its daemon over a connection opens it on the connection of `first`, so the
+    /// further route takes no connection of its own; the default opens a route as [`Daemon::open`] does.
+    fn open_beside(
+        &self,
+        first: &Self::Route,
+        root: &Path,
+        session: &str,
+    ) -> impl Future<Output = Result<Self::Route, Unreachable>> + Send {
+        let _ = first;
+        self.open(root, session)
+    }
+
     /// The ungated `kernel.read` of the explicit-search surface for `rows`. A Find's scan reads on from a truncated
     /// page only at the `next` the page answers, which the daemon gives a page with a [`Matching`] alone, so an
     /// implementation that drops the ask gives its truncated pages one.
@@ -247,6 +261,17 @@ impl Daemon for Wire {
             .await
             .map_err(|error| connect_failed(error.code()))?;
         Route::opened(client, root, session).await
+    }
+
+    async fn open_beside(
+        &self,
+        first: &Route,
+        root: &Path,
+        session: &str,
+    ) -> Result<Route, Unreachable> {
+        Route::on(&first.client, root, session)
+            .await
+            .ok_or(Unreachable::Down)
     }
 
     async fn read(
@@ -305,7 +330,8 @@ pub(crate) enum Failure {
 /// One route of [`Wire`], bound to a workspace's root and session. The client inside holds the daemon's key, and
 /// nothing here hands the client out.
 pub struct Route {
-    client: Client,
+    /// The connection, which every route of one gateway shares.
+    client: Arc<Client>,
     route: ClientRoute,
     project_root: PathBuf,
     session: String,
@@ -327,10 +353,16 @@ pub(crate) async fn open<D: Daemon>(
     daemon: &D,
     config: &GatewayConfig,
     identity: &Identity<'_>,
+    beside: Option<&D::Route>,
 ) -> Result<(D::Route, PathBuf), Refusal> {
-    open_with(config, identity, async |root: &Path, session: &str| {
-        daemon.open(root, session).await
-    })
+    open_with(
+        config,
+        identity,
+        async |root: &Path, session: &str| match beside {
+            Some(first) => daemon.open_beside(first, root, session).await,
+            None => daemon.open(root, session).await,
+        },
+    )
     .await
 }
 
@@ -378,6 +410,19 @@ impl Route {
         root: &Path,
         session: &str,
     ) -> Result<Self, Unreachable> {
+        let client = Arc::new(client);
+        match Self::on(&client, root, session).await {
+            Some(route) => Ok(route),
+            None => {
+                let _ = client.close().await;
+                Err(Unreachable::Down)
+            }
+        }
+    }
+
+    /// A route on the connection `client` at `root` with `session`, or `None` where it does not open; the
+    /// connection stays as it is.
+    async fn on(client: &Arc<Client>, root: &Path, session: &str) -> Option<Self> {
         let target = RouteTarget {
             module_id: MODULE.to_owned(),
             kind: TargetKind::ToolProvider,
@@ -392,18 +437,13 @@ impl Route {
             admission_facts: None,
             credential_fingerprints: Default::default(),
         };
-        match client.open_route(target, route_identity).await {
-            Ok(route) => Ok(Self {
-                client,
-                route,
-                project_root: root.to_path_buf(),
-                session: session.to_owned(),
-            }),
-            Err(_) => {
-                let _ = client.close().await;
-                Err(Unreachable::Down)
-            }
-        }
+        let opened = client.open_route(target, route_identity).await.ok()?;
+        Some(Self {
+            client: Arc::clone(client),
+            route: opened,
+            project_root: root.to_path_buf(),
+            session: session.to_owned(),
+        })
     }
 
     /// The root the route was opened with.
@@ -643,7 +683,7 @@ mod tests {
             };
             let identity = Identity::of(&request).ok().unwrap();
             let config = GatewayConfig::new("/no/connection/file");
-            let opened = open(self, &config, &identity).await.map(|_| ());
+            let opened = open(self, &config, &identity, None).await.map(|_| ());
             (opened, self.starts.lock().unwrap().len())
         }
 

@@ -85,19 +85,21 @@ impl Site {
         root
     }
 
+    /// The connections the daemon holds: those it activated less those that ended, as `host.status` reports them.
+    async fn live(&self) -> u64 {
+        let status = self.client.host_status().await.expect("host.status");
+        let count = |member: &str| {
+            status.shared_memory[member]["completed"]
+                .as_u64()
+                .expect("host.status counts connections")
+        };
+        count("activation") - count("reclamation")
+    }
+
     /// Waits until the daemon holds at most `held` connections: the test's own client and the gateways that run.
     async fn settled(&self, held: u64) {
         let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            let status = self.client.host_status().await.expect("host.status");
-            let count = |member: &str| {
-                status.shared_memory[member]["completed"]
-                    .as_u64()
-                    .expect("host.status counts connections")
-            };
-            if count("activation") - count("reclamation") <= held {
-                return;
-            }
+        while self.live().await > held {
             assert!(Instant::now() < deadline, "a connection was never released");
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -1210,7 +1212,8 @@ fn gateway_pids() -> Vec<u32> {
         let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
         let parent = (stat.rsplit_once(')')).and_then(|(_, rest)| rest.split_whitespace().nth(1));
         let command = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
-        if parent == Some(own.as_str()) && command.ends_with(b"\0gateway\0") {
+        let gateway = command.windows(9).any(|window| window == b"\0gateway\0");
+        if parent == Some(own.as_str()) && gateway {
             pids.push(pid);
         }
     }
@@ -1259,10 +1262,121 @@ async fn the_price_of_a_data_root_and_of_a_binding() {
          of it shared memory) with one client connected, and its files take {} kB on disk;\n\
          - four bindings beside that client: the daemon holds {held} kB resident ({held_shared} kB shared);\n\
          - a binding: its gateway answers Bind {waits:?} ms after its start, and the four processes hold \
-         {gateways:?} kB resident (whole, shared).\n",
+         {gateways:?} kB resident (whole, shared);",
         on_disk(site.fixture.root()),
     );
     for (process, _) in bound {
         ended(process);
     }
+    let first = Who::new("team-0", "member");
+    (site.write(&first, "first", "the first note of this data root")).await;
+    let (written, _) = resident(site.fixture.pid());
+    println!(
+        "- behind the data root's first write its daemon holds {written} kB resident, and its files take {} kB \
+         on disk.\n",
+        on_disk(site.fixture.root()),
+    );
+}
+
+/// The prototype of the outside seat h95: a gateway started with `--bindings <count>` holds that many bindings on
+/// its one connection to the daemon. The five bindings that case 2 needs, the last of which the daemon refuses
+/// today, are bound on one gateway beside the test's client; each serves its own workspace alone; and a Bind past
+/// the count answers `already_bound`. A second gateway then binds 256 workspaces, and the test prints what a
+/// binding costs there. It asserts no figure of time or memory. One connection took 1,023 routes on the host
+/// that wrote this test, and the open of the next one failed after the internal client's 30 s, so the count a
+/// gateway is started with stays far below that.
+#[tokio::test]
+async fn several_bindings_on_one_gateway_take_one_connection() {
+    let site = Site::start().await;
+    let member = |team: &str, principal: &str| Who::new(team, principal);
+    let x_note = (site.write(
+        &member("team-x", "alice"),
+        "plan",
+        "team x ships the lantern build on fridays",
+    ))
+    .await;
+    let y_note = (site.write(
+        &member("team-y", "carol"),
+        "plan",
+        "team y ships the lantern build on mondays",
+    ))
+    .await;
+    site.settled(1).await;
+    let mut gateway = Process::start(site.fixture.root(), &["--bindings", "5"]);
+    let people = [
+        ("team-x", "alice"),
+        ("team-y", "carol"),
+        ("team-x", "bob"),
+        ("team-y", "bob"),
+        ("team-x", "dave"),
+    ];
+    let mut handles = Vec::new();
+    let mut waits = Vec::new();
+    for (index, (team, principal)) in people.iter().enumerate() {
+        let (began, id) = (Instant::now(), format!("b-{index}"));
+        let answer = gateway.exchange(&member(team, principal).line(&id));
+        waits.push(began.elapsed().as_micros());
+        handles.push(handle_of(&answer, &id));
+    }
+    let distinct: BTreeSet<&String> = handles.iter().collect();
+    assert_eq!(distinct.len(), 5, "each binding has a handle of its own");
+    assert_eq!(
+        site.live().await,
+        2,
+        "the test's client and the gateway's one connection"
+    );
+    for ((team, _), handle) in people.iter().zip(&handles) {
+        let (own, other) = match *team {
+            "team-x" => (&x_note, &y_note),
+            _ => (&y_note, &x_note),
+        };
+        assert_eq!(found(&mut gateway, handle, "lantern"), set(&[own]));
+        let content = gateway.exchange(&read("r-1", handle, &own.object_id, own.revision));
+        assert_eq!(content["outcome"], "content", "{content}");
+        let answer = gateway.exchange(&read("r-1", handle, &other.object_id, other.revision));
+        assert_eq!(answer, missing("r-1"));
+    }
+    let sixth = gateway.exchange(&member("team-y", "erin").line("b-6"));
+    assert_eq!(
+        sixth,
+        json!({"request_id": "b-6", "refusal": "already_bound"})
+    );
+    let held = gateway_pids().into_iter().map(resident).collect::<Vec<_>>();
+    println!(
+        "\n### Several bindings on one gateway\n\n\
+         - five bindings on one gateway beside one client: the daemon holds 2 connections; the Binds were \
+         answered after {waits:?} microseconds, the first with the process's start and its connect; the gateway \
+         process holds {held:?} kB resident (whole, shared)."
+    );
+    ended(gateway);
+
+    site.settled(1).await;
+    let (before, _) = resident(site.fixture.pid());
+    let mut gateway = Process::start(site.fixture.root(), &["--bindings", "256"]);
+    let mut waits = Vec::new();
+    let (refusal, refused_after) = loop {
+        let (began, id) = (Instant::now(), format!("b-{}", waits.len()));
+        let who = Who::new(&format!("workspace-{}", waits.len()), "member");
+        let answer = gateway.exchange(&who.line(&id));
+        if answer.get("refusal").is_some() {
+            break (answer["refusal"].clone(), began.elapsed().as_millis());
+        }
+        waits.push(began.elapsed().as_micros());
+    };
+    waits.sort_unstable();
+    let (after, _) = resident(site.fixture.pid());
+    let held = gateway_pids().into_iter().map(resident).collect::<Vec<_>>();
+    let live = site.live().await;
+    let closing = Instant::now();
+    ended(gateway);
+    println!(
+        "- one gateway bound {} workspaces before a Bind answered {refusal}, {refused_after} ms after it was \
+         sent; a Bind took {} microseconds at the median and {} at the most; the gateway process then holds \
+         {held:?} kB resident, and the daemon {after} kB, against {before} kB before; the daemon still holds \
+         {live} connections; the gateway ended {} ms after its input closed.\n",
+        waits.len(),
+        waits[waits.len() / 2],
+        waits[waits.len() - 1],
+        closing.elapsed().as_millis(),
+    );
 }

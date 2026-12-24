@@ -343,13 +343,18 @@ pub fn capabilities() -> Vec<Capability> {
     }]
 }
 
-/// A gateway: one daemon, reached through the seam `D`, and at most one binding.
+/// A gateway: one daemon, reached through the seam `D`, and at most [`Gateway::with_bindings`] bindings, one where
+/// that is not called.
 pub struct Gateway<D: Daemon = Wire> {
     config: GatewayConfig,
     daemon: D,
     clock: Clock,
     scan_bound: usize,
-    binding: Option<Binding<D>>,
+    /// The most bindings the gateway holds at once.
+    most_bindings: usize,
+    /// The bindings in the order of their Binds. With [`Wire`] the first one's route holds the connection, and
+    /// each later route is opened beside it, on that connection.
+    bindings: Vec<Binding<D>>,
     /// Set where a Find or a Read finds the daemon lost, as [`Gateway::lost`] states.
     lost: AtomicBool,
 }
@@ -357,7 +362,7 @@ pub struct Gateway<D: Daemon = Wire> {
 impl<D: Daemon> fmt::Debug for Gateway<D> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Gateway")
-            .field("binding", &self.binding)
+            .field("bindings", &self.bindings)
             .finish_non_exhaustive()
     }
 }
@@ -376,7 +381,8 @@ impl Gateway {
     ///
     /// Panics where a binding's client is closed outside a Tokio runtime with its I/O and time drivers.
     pub async fn close(self) {
-        if let Some(binding) = self.binding {
+        // Every route of the gateway shares the first one's connection, so the first close ends them all.
+        for binding in self.bindings {
             binding.route.close().await;
         }
     }
@@ -389,7 +395,8 @@ impl<D: Daemon> Gateway<D> {
             daemon,
             clock: Arc::new(std::time::Instant::now),
             scan_bound: DEFAULT_SCAN_BOUND,
-            binding: None,
+            most_bindings: 1,
+            bindings: Vec::new(),
             lost: AtomicBool::new(false),
         }
     }
@@ -425,6 +432,16 @@ impl<D: Daemon> Gateway<D> {
         }
     }
 
+    /// The same gateway holding at most `most` bindings at once, at least one. A Bind past that count answers
+    /// `already_bound`. Each binding has a handle and a route of its own, and a Find or a Read is served by the
+    /// binding its handle names and by no other.
+    pub fn with_bindings(self, most: usize) -> Self {
+        Self {
+            most_bindings: most.max(1),
+            ..self
+        }
+    }
+
     /// Answers a Bind request with a binding or with one refusal, checked in the contract's order:
     /// `malformed_request` for a request the contract's decoder would refuse, `already_bound`, `unsupported_version`,
     /// `directory_unresolved` or `reserved_path_present`, `daemon_unreachable` or `daemon_busy`.
@@ -455,13 +472,15 @@ impl<D: Daemon> Gateway<D> {
                 };
             }
         };
-        if self.binding.is_some() {
+        if self.bindings.len() >= self.most_bindings {
             return refused(Refusal::AlreadyBound, None);
         }
         let Some(version) = choose_version(&request.versions, SERVED_VERSIONS) else {
             return refused(Refusal::UnsupportedVersion, Some(SERVED_VERSIONS.to_vec()));
         };
-        let (route, project_root) = match route::open(&self.daemon, &self.config, &identity).await {
+        let beside = self.bindings.first().map(|first| &first.route);
+        let opened = route::open(&self.daemon, &self.config, &identity, beside).await;
+        let (route, project_root) = match opened {
             Ok(opened) => opened,
             Err(refusal) => return refused(refusal, None),
         };
@@ -478,7 +497,7 @@ impl<D: Daemon> Gateway<D> {
             workspace: request.workspace.clone(),
             principal: request.principal.clone(),
         };
-        self.binding = Some(Binding {
+        self.bindings.push(Binding {
             handle: handle.clone(),
             version,
             scope: scope.clone(),
@@ -500,10 +519,14 @@ impl<D: Daemon> Gateway<D> {
     /// The binding `handle` names. An unknown handle, and any handle before a Bind, answers [`Denied`]. The lookup
     /// is a synchronous read of the gateway's own state, so it never reaches the daemon.
     pub fn binding(&self, handle: &str) -> Result<&Binding<D>, Denied> {
-        self.binding
-            .as_ref()
-            .filter(|binding| bool::from(binding.handle.as_bytes().ct_eq(handle.as_bytes())))
-            .ok_or(Denied)
+        // Every binding is compared, so the time tells nothing of which one the handle names.
+        let mut named = None;
+        for binding in &self.bindings {
+            if bool::from(binding.handle.as_bytes().ct_eq(handle.as_bytes())) {
+                named = Some(binding);
+            }
+        }
+        named.ok_or(Denied)
     }
 
     /// A Find or Read marks the daemon lost when it detects a closed connection.

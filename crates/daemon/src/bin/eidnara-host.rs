@@ -362,8 +362,8 @@ enum Command {
 
 /// The two modes of `gateway`.
 enum GatewayMode {
-    /// Serves requests until the input ends, with a Find's scan bound in rows.
-    Serve { scan_bound: usize },
+    /// Serves requests until the input ends, with a Find's scan bound in rows and the most bindings it holds.
+    Serve { scan_bound: usize, bindings: usize },
     /// Writes the one statement of the process arguments; never reads standard input.
     Seed(portable_gateway::SeedLine),
 }
@@ -532,7 +532,7 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
 /// sheds a line whose client gave it up, as `portable_gateway::serve_arrivals` states. It reaches the daemon whose
 /// connection file the default data root names, and never starts one; with no data root or a refused one, Bind answers
 /// `daemon_unreachable`, and the log says so as its first line.
-fn gateway_serve(scan_bound: usize) -> i32 {
+fn gateway_serve(scan_bound: usize, bindings: usize) -> i32 {
     let up = Runtime::for_gateway().and_then(|runtime| Ok((runtime.inner, QueuedLog::start()?)));
     let (runtime, mut log) = match up {
         Ok(up) => up,
@@ -569,7 +569,9 @@ fn gateway_serve(scan_bound: usize) -> i32 {
         let _ = log.write_all(notice.as_bytes());
     }
     let config = portable_gateway::GatewayConfig::new(connection_file);
-    let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
+    let mut gateway = portable_gateway::Gateway::new(config)
+        .with_scan_bound(scan_bound)
+        .with_bindings(bindings);
     let served = runtime.block_on(async {
         let output = std::io::stdout().lock();
         let served =
@@ -715,10 +717,22 @@ fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
     match args {
         [] => Ok(GatewayMode::Serve {
             scan_bound: portable_gateway::DEFAULT_SCAN_BOUND,
+            bindings: 1,
         }),
         ["--scan-bound", rows] => match rows.parse::<usize>() {
-            Ok(rows) if rows > 0 => Ok(GatewayMode::Serve { scan_bound: rows }),
+            Ok(rows) if rows > 0 => Ok(GatewayMode::Serve {
+                scan_bound: rows,
+                bindings: 1,
+            }),
             _ => Err("--scan-bound requires a positive number of rows".to_owned()),
+        },
+        // A prototype: the most bindings the gateway holds at once, on its one connection to the daemon.
+        ["--bindings", count] => match count.parse::<usize>() {
+            Ok(count) if count > 0 => Ok(GatewayMode::Serve {
+                scan_bound: portable_gateway::DEFAULT_SCAN_BOUND,
+                bindings: count,
+            }),
+            _ => Err("--bindings requires a positive number of bindings".to_owned()),
         },
         ["--seed", ..]
             if args.len().is_multiple_of(2) && args.chunks(2).all(|pair| pair[0] == "--seed") =>
@@ -2612,7 +2626,10 @@ fn real_main() -> i32 {
             install_search_admission(&manifest, &campaign)
         }
         Command::Search(operation) => search_lifecycle(&operation),
-        Command::Gateway(GatewayMode::Serve { scan_bound }) => gateway_serve(scan_bound),
+        Command::Gateway(GatewayMode::Serve {
+            scan_bound,
+            bindings,
+        }) => gateway_serve(scan_bound, bindings),
         Command::Gateway(GatewayMode::Seed(statement)) => gateway_seed(&statement),
         Command::BuildProfile => {
             println!(
