@@ -1284,6 +1284,7 @@ pub fn run() -> Result<(), &'static str> {
         .map_err(|_| "runtime directory resolution failed")?
         .join(host_runtime::CONNECTION_FILE_NAME);
     let init = storage_init(&root)?;
+    daemon::name_sqlite_temporary_directory(&root)?;
 
     let env = EnvSnapshot::capture_from(
         envelope

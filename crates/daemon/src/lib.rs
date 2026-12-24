@@ -19230,6 +19230,47 @@ pub fn managed_store_descriptor(data_dir: &Path) -> Result<StorageDescriptor, &'
     Ok(dev_descriptor_at(data_dir))
 }
 
+/// Makes `<data_dir>/eidnara/sqlite-tmp` and names it to SQLite as this process's directory for temporary files.
+///
+/// SQLite writes a statement journal past 64 KiB, and a sort past the page cache, to such a file. With no directory
+/// named it takes `SQLITE_TMPDIR`, `TMPDIR` or `/var/tmp`, so pages of a store would leave the data root. A process
+/// that serves the stores calls this before its first store connection opens, because SQLite asks that the setting
+/// change only while no other thread uses SQLite.
+///
+/// # Errors
+///
+/// Returns a stable message when the directory cannot be made or closed to other users, or when SQLite does not take it.
+pub fn name_sqlite_temporary_directory(data_dir: &Path) -> Result<(), &'static str> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+
+    let path = host_runtime::managed_dir_path(Some(data_dir))
+        .map_err(|_| "managed directory path failed")?
+        .join("sqlite-tmp");
+    let name = path.to_str().ok_or("data directory is not valid UTF-8")?;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&path)
+        .map_err(|_| "SQLite temporary directory creation failed")?;
+    // The open refuses a link, and for a process that is not root's the mode change refuses another user's directory.
+    // SQLite's pragma accepts a directory without its owner's search bit and later passes over it, so the bit is set.
+    projection_lifecycle::open_directory(&path)
+        .and_then(|directory| {
+            let mut permissions = directory.metadata()?.permissions();
+            permissions.set_mode(permissions.mode() & 0o700 | 0o100);
+            directory.set_permissions(permissions)
+        })
+        .map_err(|_| "SQLite temporary directory could not be closed to other users")?;
+    let named = rusqlite::Connection::open_in_memory().and_then(|connection| {
+        connection.pragma_update(None, "temp_store_directory", name)?;
+        connection.pragma_query_value(None, "temp_store_directory", |row| row.get::<_, String>(0))
+    });
+    if named.as_deref() != Ok(name) {
+        return Err("SQLite refused its temporary directory");
+    }
+    Ok(())
+}
+
 pub const STORE_FILE_NAME: &str = "memory.sqlite";
 
 /// Benches and tests that own a scratch directory place the store directly in `dir`; the daemon uses [`managed_store_descriptor`].
