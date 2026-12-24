@@ -30,8 +30,8 @@ Seventeen have a Rust producer. `internal_error`, `no_data_dir`,
 `incompatible_daemon` at `eidnara-host.rs:1164`, `:1377` and `:2145`;
 `not_running` at `eidnara-host.rs:1168`; `authentication_failed` at
 `crates/daemon/src/bin/eidnara-host.rs:2139`, `:2165`, `:2251`, `:2440`, `:2455` and in
-`crates/host-runtime/src/client.rs:3939`; `shutdown_timeout` in
-`client.rs:847-891` and `eidnara-host.rs:2292`; `harness_unavailable` in
+`crates/host-runtime/src/client.rs:4002`; `shutdown_timeout` in
+`client.rs:874-918` and `eidnara-host.rs:2292`; `harness_unavailable` in
 `crates/host-runtime/src/model_execution/mod.rs:262` and `:274`; `starting` and `stopping` are
 phase strings from `crates/host-runtime/src/lifecycle.rs:299` and `:307`.
 
