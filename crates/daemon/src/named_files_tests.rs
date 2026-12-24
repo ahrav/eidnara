@@ -754,16 +754,7 @@ async fn a_record_needs_a_primary_pi_session_with_capture_and_a_typed_message() 
 async fn a_pass_observed_before_a_deletion_writes_no_record() {
     let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
     handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
-    let said = format!("Read {NOTES} first.");
-    let observe = |session: &str| {
-        let binding = session_binding(&project, session);
-        let mut messages = vec![ck(&format!("{session}-u1"), 1, &said)];
-        messages.extend(read("a1", 2, NOTES));
-        let observed = handler
-            .observe_named_files(&binding, &window(session, &messages))
-            .expect("the window shows a use");
-        (binding, observed)
-    };
+    let observe = |session: &str| observed_use(&handler, &project, session);
     let keep = |binding: &SessionBinding, observed: &named_files::Observed| {
         handler.named_files.keep(
             &binding.kernel_project,
@@ -851,7 +842,16 @@ fn observed_use(
 async fn a_delete_that_panics_behind_its_store_commit_fences_a_pass_it_ran_beside() {
     let (handler, dir, project) = project_with(&[(NOTES, BODY)]).await;
     handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
-    poison(&handler.native_capture);
+    poison(&handler.capture_memo);
+    let (binding, before) = observed_use(&handler, &project, "writer");
+    let keep = |observed: &named_files::Observed| {
+        handler.named_files.keep(
+            &binding.kernel_project,
+            &binding.session,
+            observed,
+            now_ms(),
+        )
+    };
     let writer = hold_store_writer(dir.path());
     let core = Arc::clone(&handler.core);
     let deletion = tokio::spawn(async move {
@@ -861,19 +861,17 @@ async fn a_delete_that_panics_behind_its_store_commit_fences_a_pass_it_ran_besid
         )
         .await
     });
-    until_the_gate_is_held(&handler).await;
-    // The deletion passes its first advance and waits at the store.
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    let (binding, observed) = observed_use(&handler, &project, "writer");
-    let record = handler
-        .named_files
-        .keep(
-            &binding.kernel_project,
-            &binding.session,
-            &observed,
-            now_ms(),
-        )
-        .expect("the file exists");
+    // The deletion's first advance refuses the pass observed ahead of it. Then the deletion waits at the store.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    while keep(&before).is_some() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the deletion starts"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let (_, beside) = observed_use(&handler, &project, "writer");
+    let record = keep(&beside).expect("the file exists");
     writer.execute_batch("ROLLBACK").unwrap();
     let deleted = deletion.await.unwrap();
     assert!(

@@ -27461,14 +27461,7 @@ mod tests {
             )
             .await
         });
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
-        while handler.capture_commit_gate.try_lock().is_ok() {
-            assert!(
-                tokio::time::Instant::now() < deadline,
-                "the deletion takes the gate"
-            );
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
+        until_the_gate_is_held(&handler).await;
         let core = Arc::clone(&handler.core);
         let request = tokio::spawn(async move {
             core.handle_memory_capture(
@@ -27503,12 +27496,7 @@ mod tests {
             handler_with_store(Arc::clone(&state), default_test_config());
         handler.bind_route(test_route(7), capture_binding(&project, "opencode"));
         // Another writer of the store's file holds the request at its first write.
-        let writer = rusqlite::Connection::open(sqlite_store_path(
-            dir.path().join("data").to_str().unwrap(),
-            DEFAULT_MODULE_ID,
-        ))
-        .unwrap();
-        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let writer = hold_store_writer(dir.path());
         let core = Arc::clone(&handler.core);
         let request = tokio::spawn(async move {
             core.handle_memory_capture(
@@ -27519,18 +27507,10 @@ mod tests {
             )
             .await
         });
-        let held = || handler.capture_commit_gate.try_lock().is_err();
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
-        while !held() {
-            assert!(
-                tokio::time::Instant::now() < deadline,
-                "the request takes the gate"
-            );
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
+        until_the_gate_is_held(&handler).await;
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert!(
-            held() && !request.is_finished(),
+            gate_is_held(&handler) && !request.is_finished(),
             "the request keeps the gate while its write waits"
         );
         let core = Arc::clone(&handler.core);
