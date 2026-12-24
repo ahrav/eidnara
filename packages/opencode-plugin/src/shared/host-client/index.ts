@@ -65,6 +65,7 @@ export {
     type CatalogSnapshot,
     type ConnectOptions,
     type ConsumerIdentity,
+    type CredentialDifferences,
     type HostStatusSnapshot,
     type ManagedCallOptions,
     type ManagedRouteKind,

@@ -133,6 +133,21 @@ impl std::fmt::Debug for RouteIdentity {
     }
 }
 
+/// How the credential that a route claims for a provider differs from the host's credential.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CredentialDifference {
+    /// The route and the host hold different credentials for the provider.
+    Differs,
+    /// The route claims a credential for a provider that the host holds none for.
+    AbsentOnHost,
+    /// The host holds a credential for a provider that the route claims none for.
+    AbsentOnRoute,
+}
+
+/// The providers for which a route and the host do not hold the same credential. An empty map means that no provider differs.
+pub type CredentialDifferences = BTreeMap<&'static str, CredentialDifference>;
+
 #[derive(Clone, PartialEq, Eq)]
 pub enum BindOutcome {
     Accept,
@@ -773,6 +788,12 @@ pub trait HostHandler: Send + Sync + 'static {
     /// `activate` runs after transport publication and before request acceptance without gating readiness. For expected artifact faults, `activate` degrades the affected lane and returns `Ok(())`; `Err`, panic, and task loss are host-fatal. Because `shutdown` abandons unfinished activation, long-running work must use component-owned trackers drained by `shutdown`.
     fn activate(&self) -> impl Future<Output = Result<(), InitError>> + Send {
         async { Ok(()) }
+    }
+
+    /// Compares the credentials that `identity` claims with the host's, for the answer to its `route.open`.
+    /// `None` means that the host compares no credentials for the route's harness. The bind does not depend on the result.
+    fn credential_differences(&self, _identity: &RouteIdentity) -> Option<CredentialDifferences> {
+        None
     }
 
     fn bind(

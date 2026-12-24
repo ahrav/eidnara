@@ -459,6 +459,34 @@ impl RawClient {
         session: &str,
         credential_fingerprints: serde_json::Map<String, serde_json::Value>,
     ) -> Result<(u16, u32), String> {
+        let json = self
+            .route_open_answer(
+                kind,
+                module_id,
+                project_root,
+                harness,
+                session,
+                credential_fingerprints,
+            )
+            .await?;
+        Ok((
+            u16::try_from(json["route_channel"].as_u64().ok_or("no channel")?)
+                .map_err(|_| "channel out of range")?,
+            u32::try_from(json["route_epoch"].as_u64().ok_or("no epoch")?)
+                .map_err(|_| "epoch out of range")?,
+        ))
+    }
+
+    /// The whole answer to a `route.open` that the host accepts.
+    pub async fn route_open_answer(
+        &mut self,
+        kind: &str,
+        module_id: &str,
+        project_root: &str,
+        harness: &str,
+        session: &str,
+        credential_fingerprints: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<serde_json::Value, String> {
         let corr = self
             .control(&serde_json::json!({
                 "op": "route.open",
@@ -500,12 +528,7 @@ impl RawClient {
         if json["op"] != "route.open" {
             return Err(format!("response lost its tag: {json}"));
         }
-        Ok((
-            u16::try_from(json["route_channel"].as_u64().ok_or("no channel")?)
-                .map_err(|_| "channel out of range")?,
-            u32::try_from(json["route_epoch"].as_u64().ok_or("no epoch")?)
-                .map_err(|_| "epoch out of range")?,
-        ))
+        Ok(json)
     }
 
     pub async fn expect_frame(&mut self) -> std::io::Result<RawFrame> {

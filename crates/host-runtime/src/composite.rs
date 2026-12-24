@@ -17,8 +17,9 @@ use std::sync::Mutex;
 
 use crate::config::HostInit;
 use crate::handler::{
-    BindOutcome, HealthReport, HealthStatus, HostHandler, InitError, ManifestSnapshot, RequestCtx,
-    RequestOutcome, ResourceDeclaration, RouteHandle, RouteIdentity, RouteTarget,
+    BindOutcome, CredentialDifferences, HealthReport, HealthStatus, HostHandler, InitError,
+    ManifestSnapshot, RequestCtx, RequestOutcome, ResourceDeclaration, RouteHandle, RouteIdentity,
+    RouteTarget,
 };
 
 /// The composite reports a `ShutdownError` message's byte length, not its contents.
@@ -47,6 +48,11 @@ pub trait CompositeComponent: Send + Sync + 'static {
     /// No resource reservation preserves general single-pool admission for existing components.
     fn resources(&self) -> ResourceDeclaration {
         ResourceDeclaration::default()
+    }
+
+    /// [`crate::handler::HostHandler::credential_differences`] by the component that holds the credentials.
+    fn credential_differences(&self, _identity: &RouteIdentity) -> Option<CredentialDifferences> {
+        None
     }
 
     fn bind(
@@ -263,6 +269,13 @@ impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHand
             self.tertiary.activate()
         )?;
         Ok(())
+    }
+
+    fn credential_differences(&self, identity: &RouteIdentity) -> Option<CredentialDifferences> {
+        self.primary
+            .credential_differences(identity)
+            .or_else(|| self.secondary.credential_differences(identity))
+            .or_else(|| self.tertiary.credential_differences(identity))
     }
 
     async fn bind(

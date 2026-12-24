@@ -408,7 +408,7 @@ Open questions: None.
 Type: safety
 Reachability: default-production - the OpenCode and Pi transforms share the
 session client, which calls `validateInvocation` before it publishes at
-`packages/opencode-plugin/src/hooks/context/transform-session-client.ts:1889-1913`.
+`packages/opencode-plugin/src/hooks/context/transform-session-client.ts:1923-1947`.
 On Pi the check covers the message array alone, not the system prompt or the
 tool schemas.
 Status: active

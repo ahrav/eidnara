@@ -10,6 +10,7 @@ import {
     type AwsSourceSelection,
     armExpiryTimer,
     type BindIdentity,
+    type CredentialDifferences,
     captureAwsSource,
     checkedProcessDaemon,
     closingProcessClients,
@@ -99,7 +100,17 @@ export interface HostModuleTransportOptions {
     moduleId?: string;
     requestTimeoutMs?: number;
     demandStart?: ManagedDemandStart;
+    onCredentialDifferences?: CredentialDifferencesListener;
 }
+
+/**
+ * Receives what the host answered about the credentials of each route that opens, `undefined` where it
+ * compared none.
+ */
+export type CredentialDifferencesListener = (
+    differences: CredentialDifferences | undefined,
+    daemonId: Uint8Array | undefined,
+) => void;
 
 export interface LazyManagedDemandStartOptions {
     declaringModuleUrl: string;
@@ -733,6 +744,7 @@ export class HostModuleTransport {
     private readonly demandStart: ManagedDemandStart | undefined;
     private readonly moduleId: string;
     private readonly requestTimeoutMs: number;
+    private readonly onCredentialDifferences: CredentialDifferencesListener | undefined;
     private client: HostClient | null = null;
     /** This transport's part in `client`, which other transports of the process can hold as well. */
     private lease: ProcessClientLease | null = null;
@@ -791,6 +803,19 @@ export class HostModuleTransport {
         this.moduleId = options.moduleId ?? DEFAULT_MODULE_ID;
         this.requestTimeoutMs = options.requestTimeoutMs ?? MODULE_SEND_TIMEOUT_MS;
         this.demandStart = options.demandStart ?? configuredManagedDemandStart;
+        this.onCredentialDifferences = options.onCredentialDifferences;
+    }
+
+    /** If the listener throws, the user gets no notice, and the route is used all the same. */
+    private reportCredentials(client: HostClient, route: RouteHandle): void {
+        try {
+            this.onCredentialDifferences?.(
+                route.credentialDifferences,
+                client.authenticated?.daemonId,
+            );
+        } catch (error) {
+            log("[eidnara] credential notice failed:", error);
+        }
     }
 
     private deadlineError(detail: string): Error & { code?: string } {
@@ -1419,6 +1444,7 @@ export class HostModuleTransport {
             }
             this.metDaemonId ??= client.authenticated?.daemonId;
             this.routes.set(routeKey, { route, generation, credentialSourceVersion: bindVersion });
+            this.reportCredentials(client, route);
             return { ...connection, route, routeKey, projectRoot };
         })();
         this.routeOpenings.set(routeKey, routeOpening);
@@ -2009,8 +2035,14 @@ export const __moduleTransportTest = {
  * The daemon client every harness hands to the transform, tool backends, and session commands.
  * `connectionFile` undefined selects the default connection file for the current harness.
  */
-export function createHostModuleClient(connectionFile: string | undefined): HostModuleClient {
-    const transport = new HostModuleTransport(connectionFile);
+export function createHostModuleClient(
+    connectionFile: string | undefined,
+    onCredentialDifferences?: CredentialDifferencesListener,
+): HostModuleClient {
+    const transport = new HostModuleTransport({
+        ...(connectionFile === undefined ? {} : { connectionFile }),
+        ...(onCredentialDifferences ? { onCredentialDifferences } : {}),
+    });
     return {
         call: (args) => transport.call(args),
         deleteSession: (sessionId, projectRoot) => transport.deleteSession(sessionId, projectRoot),

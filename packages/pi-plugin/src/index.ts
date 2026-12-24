@@ -52,6 +52,7 @@ import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-c
 import { OVER_LIMIT_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
+import { createCredentialNotices } from "@eidnara/opencode/shared/credential-notice";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
@@ -127,6 +128,7 @@ const PREFIX = "[eidnara][pi]";
  */
 export const PI_TRANSFORM_AVAILABLE: boolean = true;
 const startRefusals = createStartRefusalAnnouncer(() => process.env);
+const credentialNotices = createCredentialNotices();
 const pendingStartNotices: string[] = [];
 startRefusals.listen((notice, logged) => {
     log(`[eidnara] ${logged}`);
@@ -139,14 +141,18 @@ const managedDemandStart = createLazyManagedDemandStart({
     onStorageUnavailable: () => startRefusals.storageUnavailable(),
 });
 
-/** Daemon start refusals stay queued through hooks without a UI and show at the first hook that has one. */
+/** Notices about the daemon stay queued through hooks without a UI and show at the first hook that has one. */
 export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasUI">): void {
-    if (!ctx.hasUI || pendingStartNotices.length === 0) return;
+    if (!ctx.hasUI) return;
     try {
         while (pendingStartNotices.length > 0) {
             ctx.ui.notify(pendingStartNotices[0] as string, "warning");
             pendingStartNotices.shift();
         }
+        credentialNotices.deliver((notice) => {
+            ctx.ui.notify(notice, "warning");
+            return true;
+        });
     } catch (error) {
         // Pi throws on a context it has replaced. The notice waits for the next one, and the hook goes on.
         // Its message can hold the notice, and the notice a path.
@@ -569,7 +575,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
 
     // The connection file is user-tier configuration, so one daemon client serves every project in this process.
-    const moduleClient: HostModuleClient = createHostModuleClient(config.host?.connection_file);
+    const moduleClient: HostModuleClient = createHostModuleClient(
+        config.host?.connection_file,
+        (differences, daemonId) => {
+            const notice = credentialNotices.answered(config, differences, daemonId);
+            if (notice !== undefined) log(`[eidnara] ${notice}`);
+        },
+    );
     const rustToolBackends = createPiRustToolBackends(moduleClient);
     // Each command routes on its own `ctx.cwd`, so the deps carry no project root.
     const daemonSessionDeps: DaemonSessionDeps = {

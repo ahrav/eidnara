@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -116,6 +116,43 @@ describe("Pi start notice delivery order", () => {
         expect(notify).toHaveBeenCalledTimes(1);
         expect(notify.mock.calls[0]?.[0]).toContain("unsupported_install_layout");
         expect(notify.mock.calls[0]?.[1]).toBe("warning");
+    });
+
+    it("shows once that the daemon was started with another key", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-credential-notice-"));
+        tempRoots.push(root);
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        process.env.XDG_DATA_HOME = join(root, "data");
+        delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+        mkdirSync(join(root, "config", "eidnara"), { recursive: true });
+        writeFileSync(
+            join(root, "config", "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ history_summarizer: { model: "anthropic/claude-test" } }),
+        );
+        const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
+        try {
+            const module = (await import("./index.ts?credential-notice")) as {
+                default: typeof IndexExtension;
+                __test: typeof IndexTest;
+                showPendingStartNotices: (ctx: { hasUI: boolean; ui: unknown }) => void;
+            };
+            activeTest = module.__test;
+            module.__test.clearPiEidnaraActive();
+            await module.default(orderedPi().pi);
+            const answered = clientSpy.mock.calls.at(-1)?.[1];
+            if (answered === undefined) throw new Error("the extension listens to no route answer");
+            const notify = mock((_text: string, _level: string) => undefined);
+            const daemon = Uint8Array.of(1);
+            answered({}, daemon);
+            answered({ anthropic: "differs", openai: "differs" }, daemon);
+            answered({ anthropic: "differs" }, daemon);
+            module.showPendingStartNotices({ hasUI: true, ui: { notify } });
+            expect(notify.mock.calls).toEqual([
+                [expect.stringContaining("another ANTHROPIC_API_KEY than this session"), "warning"],
+            ]);
+        } finally {
+            clientSpy.mockRestore();
+        }
     });
 
     it("shows a root refused before demand once without preparing a start", async () => {

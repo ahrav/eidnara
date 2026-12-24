@@ -22,8 +22,9 @@ use std::time::Duration;
 
 use crate::composite::{CompositeComponent, SecondaryComponent, ShutdownError};
 use crate::handler::{
-    BindOutcome, HealthReport, HealthStatus, InitError, ManifestSnapshot, RequestCtx,
-    RequestOutcome, ResourceDeclaration, RouteClass, RouteHandle, RouteIdentity,
+    BindOutcome, CredentialDifference, CredentialDifferences, HealthReport, HealthStatus,
+    InitError, ManifestSnapshot, RequestCtx, RequestOutcome, ResourceDeclaration, RouteClass,
+    RouteHandle, RouteIdentity,
 };
 
 use aws_refresh::SourceOwner;
@@ -99,6 +100,35 @@ impl CredentialVerifier {
                 pi: derive(Harness::Pi),
             }
         });
+    }
+
+    /// `None` before the connection key is installed, and so before any route binds.
+    fn differences(
+        &self,
+        harness: Harness,
+        presented: &BTreeMap<String, String>,
+    ) -> Option<CredentialDifferences> {
+        let held = self.claims.get()?.row(harness);
+        let difference = |(provider, held): (&'static str, &Result<String, &'static str>)| {
+            let difference = match (held, presented.contains_key(provider)) {
+                (Ok(_), false) => CredentialDifference::AbsentOnRoute,
+                (Err(_), true) => CredentialDifference::AbsentOnHost,
+                (Ok(held), true)
+                    if !source_claim::presented_claim_matches(held, presented, provider) =>
+                {
+                    CredentialDifference::Differs
+                }
+                _ => return None,
+            };
+            Some((provider, difference))
+        };
+        Some(
+            EnvSnapshot::SUPPORTED_PROVIDERS
+                .into_iter()
+                .zip(held)
+                .filter_map(difference)
+                .collect(),
+        )
     }
 
     fn verify(
@@ -253,6 +283,23 @@ impl CompositeComponent for ModelExecutionComponent {
             retained_resident_bytes: config::DECLARED_RETAINED_RESIDENT_BYTES,
             general_task_hold_bound: 0,
             route_class: RouteClass::Reserved,
+        }
+    }
+
+    /// A component without a verifier was started without credentials, so the host lacks every credential that the
+    /// route claims.
+    fn credential_differences(&self, identity: &RouteIdentity) -> Option<CredentialDifferences> {
+        let harness = Harness::parse(&identity.harness)?;
+        let presented = &identity.credential_fingerprints;
+        match &self.credential_verifier {
+            Some(verifier) => verifier.differences(harness, presented),
+            None => Some(
+                EnvSnapshot::SUPPORTED_PROVIDERS
+                    .into_iter()
+                    .filter(|provider| presented.contains_key(*provider))
+                    .map(|provider| (provider, CredentialDifference::AbsentOnHost))
+                    .collect(),
+            ),
         }
     }
 

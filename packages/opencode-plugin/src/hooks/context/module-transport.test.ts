@@ -2679,6 +2679,40 @@ describe("transient route-open rejections retry inside the deadline", () => {
     });
 });
 
+describe("what the host answers about a route's credentials", () => {
+    test("reaches the listener once for each route, and a listener that throws costs no route", async () => {
+        const heard: unknown[] = [];
+        const daemonId = Uint8Array.of(7);
+        const transport = internals(
+            new HostModuleTransport({
+                connectionFile: join(tmpdir(), "unused-eidnara-host.json"),
+                onCredentialDifferences: (...answer) => {
+                    heard.push(answer);
+                    throw new Error("a broken listener");
+                },
+            }),
+        );
+        const answers = [{ anthropic: "differs" as const }, {}, undefined];
+        let channel = 0;
+        const client = {
+            authenticated: { daemonVer: "test", daemonId },
+            routeOpen: async () => new RouteHandle(++channel, 1, answers[channel - 1]),
+        } as unknown as HostClient;
+        transport.client = client;
+        transport.ensureConnected = async () => over(transport, client);
+
+        for (const session of ["a", "a", "b", "c"]) {
+            await transport.ensureRoute(session, "/tmp", Deadline.start(5_000));
+        }
+        expect(channel).toBe(3);
+        expect(heard).toEqual([
+            [{ anthropic: "differs" }, daemonId],
+            [{}, daemonId],
+            [undefined, daemonId],
+        ]);
+    });
+});
+
 describe("a local close wins over recovery", () => {
     test("a body is not replayed after closeSession fenced the in-flight opening", async () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));

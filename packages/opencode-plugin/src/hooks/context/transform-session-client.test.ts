@@ -1596,6 +1596,7 @@ const CLIENT_MODULES = [
     "shared/host-client/client.ts",
     "shared/host-client/connection-file.ts",
     "shared/host-client/connection.ts",
+    "shared/host-client/credential-differences.ts",
     "shared/host-client/credential-fingerprint.ts",
     "shared/host-client/deadline.ts",
     "shared/host-client/errors.ts",

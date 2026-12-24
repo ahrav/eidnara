@@ -332,11 +332,14 @@ What a fresh install does:
 - Context management starts once a summarizer model is configured (`history_summarizer.model`, which
   `eidnara setup` asks for). Until then the harness keeps its own compaction.
 - The daemon takes model credentials from the environment of the harness that starts it and keeps them until it stops.
-  After you change a key, close every harness, run `eidnara daemon stop`, and start the harness with the new key.
-  Until then the daemon's model calls are refused: history is not folded and statements are not sorted. A login of the
-  harness does not serve for these calls, so a model for them is written `openai/...` and not `openai-codex/...`. With
-  `AWS_PROFILE` set, the daemon renews the credentials by itself, and the profile must resolve from the same `HOME`.
-  When it does not, the daemon stays off and `eidnara daemon start` reports `harness_unavailable`.
+  After you change a key, close every harness, run `eidnara daemon stop`, and start the harness with the new key. A
+  daemon that `host.connection_file` names is restarted where it was started. Until then the daemon refuses the calls
+  of the models that need the key: they fold no history and sort no statements. A session that joins such a daemon says
+  so once, with the steps, where the key is one that your summarizer models need: the OpenCode TUI and Pi show it, and a
+  headless run writes it to the plugin log alone. A login of the harness does not serve for these calls, so a model for
+  them is written `openai/...` and not `openai-codex/...`. With `AWS_PROFILE` set, the daemon renews the credentials by
+  itself, and the profile must resolve from the same `HOME`. When it does not, the daemon stays off and
+  `eidnara daemon start` reports `harness_unavailable`.
 - When the last try to summarize a session failed, because of a key, the name of the model, or anything else,
   `/eidnara-status` names each model, the reason and what to do; Pi's status dialog does so for the first model and
   names the others with the reason, and the OpenCode sidebar names the first model and the reason. The line goes when a

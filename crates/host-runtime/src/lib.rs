@@ -72,9 +72,10 @@ pub use control::MAX_FAILED_MODELS;
 pub use control::host_status_response_json;
 pub use frame_channel::DirectWrite;
 pub use handler::{
-    BindOutcome, BlockingWorkFailed, CancelSignal, HealthReport, HealthStatus, HostHandler,
-    InitError, ManifestSnapshot, OutputBuffer, RequestCtx, RequestOutcome, ResourceDeclaration,
-    RouteClass, RouteHandle, RouteIdentity, RouteTarget, StreamClosed, TargetKind,
+    BindOutcome, BlockingWorkFailed, CancelSignal, CredentialDifference, CredentialDifferences,
+    HealthReport, HealthStatus, HostHandler, InitError, ManifestSnapshot, OutputBuffer, RequestCtx,
+    RequestOutcome, ResourceDeclaration, RouteClass, RouteHandle, RouteIdentity, RouteTarget,
+    StreamClosed, TargetKind,
 };
 pub use instance::{
     CONNECTION_FILE_NAME, InstanceError, MANAGED_DIR_NAME, RUNTIME_DIR_NAME, data_dir_path,

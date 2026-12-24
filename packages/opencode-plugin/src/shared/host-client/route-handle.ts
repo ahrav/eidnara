@@ -1,4 +1,4 @@
-/* */
+import type { CredentialDifferences } from "./types";
 
 const connectionToken = new WeakMap<RouteHandle, object>();
 
@@ -8,8 +8,10 @@ const connectionToken = new WeakMap<RouteHandle, object>();
 export class RouteHandle {
     readonly channel: number;
     readonly epoch: number;
+    /** The host's comparison of the route's credentials with its own; absent if the host compared none. */
+    readonly credentialDifferences?: CredentialDifferences;
 
-    constructor(channel: number, epoch: number) {
+    constructor(channel: number, epoch: number, credentialDifferences?: CredentialDifferences) {
         if (!Number.isInteger(channel) || channel <= 0 || channel > 0xffff) {
             throw new RangeError(`route channel must be an integer in 1..65535, got ${channel}`);
         }
@@ -18,12 +20,18 @@ export class RouteHandle {
         }
         this.channel = channel;
         this.epoch = epoch;
+        if (credentialDifferences) this.credentialDifferences = credentialDifferences;
         Object.freeze(this);
     }
 }
 
-export function createRouteHandle(channel: number, epoch: number, token: object): RouteHandle {
-    const handle = new RouteHandle(channel, epoch);
+export function createRouteHandle(
+    channel: number,
+    epoch: number,
+    token: object,
+    credentialDifferences?: CredentialDifferences,
+): RouteHandle {
+    const handle = new RouteHandle(channel, epoch, credentialDifferences);
     connectionToken.set(handle, token);
     return handle;
 }

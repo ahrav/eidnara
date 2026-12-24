@@ -440,6 +440,77 @@ describe("automatic startup notices", () => {
         }
     });
 
+    test("a credential difference is one toast with its steps, held for the first TUI through a later start", async () => {
+        writeFileSync(
+            join(configHome, "eidnara", "eidnara.jsonc"),
+            JSON.stringify({
+                history_summarizer: { model: "anthropic/claude-test" },
+                compaction: { enabled: false },
+            }),
+        );
+        realRpcServer = true;
+        const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        try {
+            const answered = clientSpy.mock.calls.at(-1)?.[1];
+            if (answered === undefined) throw new Error("the plugin listens to no route answer");
+            const daemon = Uint8Array.of(1);
+            answered({ openai: "differs" }, daemon);
+            answered({ anthropic: "differs" }, daemon);
+            managedStartOk = true;
+            const demandStart = configuredDemandStart();
+            await demandStart({ origin: "plugin" as never, capability: "context" });
+
+            // The hello alone brings the notice: no route has answered since this TUI connected.
+            const first = await tui(directory, "ses_A");
+            expect(toasts(first.notifications)).toMatchObject([
+                {
+                    title: "⚠️ Eidnara's daemon has other credentials",
+                    variant: "warning",
+                    message: expect.stringMatching(
+                        /another ANTHROPIC_API_KEY .* run `eidnara daemon stop`, and start again\.$/,
+                    ),
+                },
+            ]);
+
+            answered({ anthropic: "differs" }, daemon);
+            const second = await tui(directory, "ses_B");
+            await receivedEverySentFrame(first);
+            expect(toasts(first.notifications)).toHaveLength(1);
+            expect(toasts(second.notifications)).toEqual([]);
+            expect(logLines(logWarnSpy, "another ANTHROPIC_API_KEY")).toHaveLength(1);
+        } finally {
+            clientSpy.mockRestore();
+            await disposeInstance(hooks, directory);
+        }
+    });
+
+    test("a notice about a daemon that was replaced before a TUI came is not shown", async () => {
+        writeFileSync(
+            join(configHome, "eidnara", "eidnara.jsonc"),
+            JSON.stringify({
+                history_summarizer: { model: "anthropic/claude-test" },
+                compaction: { enabled: false },
+            }),
+        );
+        realRpcServer = true;
+        const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        try {
+            const answered = clientSpy.mock.calls.at(-1)?.[1];
+            answered?.({ anthropic: "differs" }, Uint8Array.of(1));
+            answered?.({}, Uint8Array.of(2));
+            const first = await tui(directory, "ses_A");
+            expect(toasts(first.notifications)).toEqual([]);
+            expect(logLines(logWarnSpy, "another ANTHROPIC_API_KEY")).toHaveLength(1);
+        } finally {
+            clientSpy.mockRestore();
+            await disposeInstance(hooks, directory);
+        }
+    });
+
     test("disposing the instance drops its held refusal", async () => {
         const handoffSpy = spyOn(rpcServer.EidnaraRpcServer.prototype, "setHelloHandoff");
         try {

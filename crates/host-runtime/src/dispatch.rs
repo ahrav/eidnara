@@ -1331,15 +1331,17 @@ pub async fn open_route<H: HostHandler>(
     let bind_deadline = shared.timing.lifecycle_callback_deadline;
     let bind_watchdog = Arc::clone(&shared);
     let bind_task = shared.spawn_lifecycle(async move {
-        let callback =
-            crate::panic_boundary::redact_sync(|| handler.bind(handle, target, identity));
+        let (credential_differences, callback) = crate::panic_boundary::redact_sync(|| {
+            let differences = handler.credential_differences(&identity);
+            (differences, handler.bind(handle, target, identity))
+        });
         match crate::lifecycle_deadline::within(
             bind_deadline,
             crate::panic_boundary::redact(callback),
         )
         .await
         {
-            Ok(outcome) => Some(outcome),
+            Ok(outcome) => Some((outcome, credential_differences)),
             Err(crate::lifecycle_deadline::Expired) => {
                 bind_watchdog.fatal.trip(
                     &bind_watchdog.shutdown,
@@ -1349,8 +1351,8 @@ pub async fn open_route<H: HostHandler>(
             }
         }
     });
-    let outcome = match shared.lifecycle_join("bind", bind_task).await {
-        Ok(Some(outcome)) => outcome,
+    let (outcome, credential_differences) = match shared.lifecycle_join("bind", bind_task).await {
+        Ok(Some(answer)) => answer,
         Ok(None) | Err(crate::runtime::LifecycleFailure { running: None }) => {
             close_unpublished_bind(&shared, handle).await;
             return;
@@ -1369,7 +1371,11 @@ pub async fn open_route<H: HostHandler>(
     match outcome {
         crate::handler::BindOutcome::Accept => match shared.registry.install_bound(handle) {
             BindInstall::Installed => {
-                let body = crate::control::route_open_response_json(handle.channel, handle.epoch);
+                let body = crate::control::route_open_response_json(
+                    handle.channel,
+                    handle.epoch,
+                    credential_differences,
+                );
                 if emit_frame(
                     &shared.egress_budget,
                     &generation,

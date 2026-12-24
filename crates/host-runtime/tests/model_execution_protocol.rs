@@ -792,6 +792,99 @@ async fn credential_snapshot_must_match_before_backend_spawn() {
     host.shutdown().await.expect("host shutdown");
 }
 
+/// The answer to a route names each provider whose credentials are not the same on both sides, on the route that a
+/// harness opens first and with no model call. An empty object says that they were compared and are the same; no
+/// member says that nothing was compared.
+#[tokio::test]
+async fn a_route_answer_names_the_providers_whose_credentials_differ() {
+    let keys = |names: &[&str]| {
+        EnvSnapshot::capture_from(
+            names
+                .iter()
+                .map(|name| (OsString::from(name), OsString::from("frozen-secret"))),
+        )
+        .expect("credential snapshot")
+    };
+    let held = keys(&["ANTHROPIC_API_KEY", "OPENAI_API_KEY"]);
+    let component = |env: Option<EnvSnapshot>| {
+        let backend = ScriptedBackend::completing("out") as Arc<_>;
+        let state_root = support::model_execution::state_root();
+        match env {
+            Some(env) => {
+                ModelExecutionComponent::new_with_credentials(backend, env, None, state_root)
+            }
+            None => ModelExecutionComponent::new(backend, state_root),
+        }
+    };
+    // The harness, whether the daemon has credentials, what the route claims, and what the answer says.
+    let (own, other) = (Some(true), Some(false));
+    let cases = [
+        ("pi", true, [own, None, own], Some(serde_json::json!({}))),
+        (
+            "opencode",
+            true,
+            [other, own, None],
+            Some(serde_json::json!({
+                "anthropic": "differs", "google": "absent_on_host", "openai": "absent_on_route",
+            })),
+        ),
+        (
+            "opencode",
+            true,
+            [None; 3],
+            Some(serde_json::json!({
+                "anthropic": "absent_on_route", "openai": "absent_on_route",
+            })),
+        ),
+        (
+            "pi",
+            false,
+            [own, None, None],
+            Some(serde_json::json!({"anthropic": "absent_on_host"})),
+        ),
+        ("pi", false, [None; 3], Some(serde_json::json!({}))),
+        ("cli", true, [None; 3], None),
+    ];
+    for (index, (harness, credentialed, claimed, expected)) in cases.into_iter().enumerate() {
+        let host = start_model_execution_host(component(credentialed.then(|| held.clone()))).await;
+        let mut client = host.client().await;
+        let key: [u8; 32] = host.info.key.clone().try_into().expect("32-byte key");
+        let presenter = keys(&["ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"]);
+        let claims = ["anthropic", "google", "openai"]
+            .into_iter()
+            .zip(claimed)
+            .filter_map(|(provider, own)| {
+                let claim = if own? {
+                    presenter
+                        .source_claim(&key, harness, provider, None)
+                        .expect("fingerprint")
+                } else {
+                    "0".repeat(64)
+                };
+                Some((provider.to_owned(), serde_json::Value::String(claim)))
+            })
+            .collect();
+        let answer = client
+            .route_open_answer(
+                "tool_provider",
+                "context",
+                support::model_execution::ROOT,
+                harness,
+                "first",
+                claims,
+            )
+            .await
+            .expect("the route binds whatever its credentials are");
+        assert_eq!(
+            answer.get("credential_differences"),
+            expected.as_ref(),
+            "case {index}"
+        );
+        drop(client);
+        host.shutdown().await.expect("host shutdown");
+    }
+}
+
 #[tokio::test]
 async fn a_profile_only_host_admits_only_the_current_bearers_source_claim() {
     let env = EnvSnapshot::capture_from(Vec::new()).expect("empty snapshot");

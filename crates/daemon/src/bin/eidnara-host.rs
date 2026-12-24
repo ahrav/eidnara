@@ -2755,8 +2755,7 @@ fn harness_remediation(subreason: &str) -> Option<&'static str> {
         | "closure_incomplete"
         | "argument_variant_invalid"
         | "credential_missing"
-        | "credential_value_too_large"
-        | "credential_snapshot_mismatch" => Some("restart_with_supported_harness"),
+        | "credential_value_too_large" => Some("restart_with_supported_harness"),
         _ => None,
     }
 }

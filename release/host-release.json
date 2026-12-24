@@ -345,7 +345,7 @@
       },
       {
         "id": "credential_snapshot_mismatch",
-        "remediation": "restart_with_supported_harness"
+        "remediation": null
       }
     ],
     "value_cap_bytes": 16384
