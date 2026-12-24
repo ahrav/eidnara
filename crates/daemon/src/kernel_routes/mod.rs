@@ -21,7 +21,7 @@ pub(crate) mod state;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use host_runtime::RouteHandle;
 use kernel::{KernelError, KernelStore};
@@ -364,8 +364,19 @@ impl KernelOpenCoordinator {
                     attempt = attempt.saturating_add(1);
                 }
                 Err(error) => {
-                    reportln!("{}", open_failure_line(&root, started.elapsed(), error));
+                    let elapsed = started.elapsed();
+                    // Ahead of the question below, which reads the whole store once more.
                     self.mark_unavailable(open_failure_kind(error));
+                    // A refusal by the record answers this class alone. Behind another error, as a held lease, another
+                    // process may be running the store, and the question would mean nothing.
+                    let refused = if error == KernelError::Inconclusive {
+                        let root = root.clone();
+                        let refusal = move || kernel::store_refused_by_its_record(&root);
+                        tokio::task::spawn_blocking(refusal).await.ok().flatten()
+                    } else {
+                        None
+                    };
+                    reportln!("{}", open_failure_line(&root, elapsed, error, refused));
                     return;
                 }
             }
@@ -392,8 +403,15 @@ fn open_failure_kind(error: KernelError) -> UnavailableKind {
 
 /// The log's line for the kernel store under `root` whose open failed for good `elapsed` after it began: the error, the
 /// store's file with its path escaped, and what the operator can do where this build cannot use the store and an empty
-/// one would open.
-fn open_failure_line(root: &Path, elapsed: std::time::Duration, error: KernelError) -> String {
+/// one would open. For a store that its record of acknowledged commits refuses,
+/// `by` holds the paths of the store's file and of the record, and the line names both and both ways on, escaped
+/// alike and in that remedy's place.
+fn open_failure_line(
+    root: &Path,
+    elapsed: Duration,
+    error: KernelError,
+    by: Option<[PathBuf; 2]>,
+) -> String {
     let seconds = elapsed.as_secs_f64();
     let store = root.join("kernel.sqlite");
     let remedy = match error {
@@ -406,7 +424,15 @@ fn open_failure_line(root: &Path, elapsed: std::time::Duration, error: KernelErr
         }
         _ => "",
     };
-    format!("daemon: kernel store open failed after {seconds:.2}s: {error}: {store:?}{remedy}")
+    let line = format!("daemon: kernel store open failed after {seconds:.2}s: {error}");
+    match by {
+        Some([store, record]) => format!(
+            "{line}: {store:?} does not hold every commit that {record:?} records as acknowledged, or that record is \
+             damaged; restore the kernel directory from a backup, or remove {record:?} to accept the store as it \
+             stands, which gives up the commits behind it"
+        ),
+        None => format!("{line}: {store:?}{remedy}"),
+    }
 }
 
 /// A worker panic is reported as a failed open rather than re-raised: the
@@ -626,9 +652,33 @@ pub(crate) async fn read_unit(
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use super::*;
+
+    /// The line for a store its record refuses names both files and both ways on; every other failed open keeps the
+    /// line it had.
+    #[test]
+    fn the_line_for_a_store_refused_by_its_record_names_both_files_and_both_ways_on() {
+        let line = |refused| {
+            open_failure_line(
+                Path::new("/k"),
+                Duration::from_millis(1_250),
+                KernelError::Inconclusive,
+                refused,
+            )
+        };
+        let error = "daemon: kernel store open failed after 1.25s: \
+                     kernel store identity could not be established safely";
+        let unrefused = format!("{error}: \"/k/kernel.sqlite\"; to run without it, ");
+        assert!(line(None).starts_with(&unrefused), "{}", line(None));
+        assert_eq!(
+            line(Some(["/k/kernel.sqlite", "/k/record"].map(PathBuf::from))),
+            format!(
+                "{error}: \"/k/kernel.sqlite\" does not hold every commit that \"/k/record\" records as \
+                 acknowledged, or that record is damaged; restore the kernel directory from a backup, or remove \
+                 \"/k/record\" to accept the store as it stands, which gives up the commits behind it"
+            )
+        );
+    }
 
     fn policy(wait_window: Duration) -> StoreOpenPolicy {
         StoreOpenPolicy {
@@ -644,7 +694,7 @@ mod tests {
     #[test]
     fn the_line_of_a_failed_open_names_the_store_and_a_remedy_where_one_is_known() {
         let line = |root: &str, error| {
-            open_failure_line(Path::new(root), Duration::from_millis(1_250), error)
+            open_failure_line(Path::new(root), Duration::from_millis(1_250), error, None)
         };
         let remedy = "; to run without it, close every harness, stop the daemon, move the kernel directory aside, \
                       then open a harness again, or start the daemon where no harness does; the store then starts \
@@ -809,6 +859,80 @@ mod tests {
         assert!(coordinator.kernel_store().is_ok());
         // The store opened on the retry after the first 250ms backoff, not on the initial attempt.
         assert_eq!(started.elapsed(), Duration::from_millis(250));
+    }
+
+    /// Runs `open` on `root` and says whether it asked the record's refusal behind its mark of an unavailable store.
+    /// The runtime has one thread for blocking work, and the test orders that thread's queue: a gate, the store's
+    /// open, a hold, and behind them the question, if the open asks it. The hold stands until the test has looked,
+    /// so an open that asks stands at that await with the store marked, and one that asks nothing ends in the poll
+    /// that marks it.
+    fn asks_the_record_behind_its_mark(root: &Path) -> bool {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .max_blocking_threads(1)
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let coordinator = Arc::new(KernelOpenCoordinator::new());
+            let (opener, root) = (Arc::clone(&coordinator), root.to_path_buf());
+            let (window, cancel) = (policy(Duration::ZERO), CancellationToken::new());
+            let (open_gate, gate) = std::sync::mpsc::channel::<()>();
+            let gated = tokio::task::spawn_blocking(move || gate.recv());
+            let (polled, first_poll) = tokio::sync::oneshot::channel();
+            let task = tokio::spawn(async move {
+                // Sent in the poll that puts the store's open on the blocking thread's queue.
+                let _ = polled.send(());
+                opener.open(root, window, cancel).await
+            });
+            first_poll.await.unwrap();
+            let (release, held) = std::sync::mpsc::channel::<()>();
+            let hold = tokio::task::spawn_blocking(move || held.recv());
+            drop(open_gate);
+            let unavailable = || coordinator.state() == KernelState::Unavailable;
+            // An open that marked the store behind its question would stand here until the hold ends.
+            let gives_up = Instant::now() + Duration::from_secs(10);
+            while !(task.is_finished() || unavailable() || Instant::now() > gives_up) {
+                tokio::task::yield_now().await;
+            }
+            let (ended, marked) = (task.is_finished(), unavailable());
+            drop(release);
+            task.await.unwrap();
+            let _ = (gated.await, hold.await);
+            assert!(
+                ended || marked,
+                "the open neither ended nor marked the store"
+            );
+            assert!(unavailable());
+            marked && !ended
+        })
+    }
+
+    /// The arm for an open that failed. A store that its record refuses reads unavailable ahead of the question that
+    /// gives the line its two paths, so a route that asks during that read is answered `unavailable` and not
+    /// `store_starting`. An open that failed in another class asks nothing: behind a held lease another process may
+    /// be running the store, and here its record would name it; nor does a store file that is no store's ask. A mark
+    /// behind the question, and a question behind a failure of another class, each fail here.
+    #[test]
+    fn a_refused_store_reads_unavailable_ahead_of_the_question_only_inconclusive_asks() {
+        let damage = |root: &Path| {
+            std::fs::write(root.join("acknowledged-commits"), [7; 32]).unwrap();
+            assert!(kernel::store_refused_by_its_record(root).is_some());
+        };
+        let refused = tempfile::tempdir().unwrap();
+        drop(KernelStore::open(refused.path()).unwrap());
+        damage(refused.path());
+        let opened = KernelStore::open(refused.path()).map(drop);
+        assert_eq!(opened, Err(KernelError::Inconclusive));
+        assert!(asks_the_record_behind_its_mark(refused.path()));
+
+        let (held, _holder) = held_root();
+        damage(held.path());
+        assert!(!asks_the_record_behind_its_mark(held.path()));
+
+        let foreign = tempfile::tempdir().unwrap();
+        std::fs::write(foreign.path().join("kernel.sqlite"), [0x5a; 8192]).unwrap();
+        let opened = KernelStore::open(foreign.path()).map(drop);
+        assert_eq!(opened, Err(KernelError::Foreign));
+        assert!(!asks_the_record_behind_its_mark(foreign.path()));
     }
 
     #[test]

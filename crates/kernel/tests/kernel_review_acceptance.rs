@@ -704,6 +704,58 @@ fn retain_settles_once_without_a_canonical_change_and_replays_across_keys_and_af
     assert_eq!(fixture.store.tip().unwrap(), tip);
 }
 
+/// A settlement that is durable and whose commit record's write failed is acknowledged by no answer: not by the
+/// acceptance, by a replay under the same key or under another, which reads the settlement in a transaction of its
+/// own, or by the settlement's read. Each answers once the write passes, and the proposal is settled once. The read of
+/// a proposal that was not settled proves no commit: it answers throughout and writes no record.
+#[test]
+fn a_settlement_whose_commit_record_was_not_written_is_acknowledged_by_no_answer_until_it_is() {
+    let fixture = Fixture::open();
+    let descriptor = fixture.decision("decision-a");
+    let retain = ProposalAction::Retain;
+    let staged = fixture.propose_over("job-1", retain, "decision-a", &descriptor, None);
+    let tip = fixture.store.tip().unwrap();
+    let settlement = || {
+        let store = &fixture.store;
+        store.review_settlement(&staged.run, &staged.reference)
+    };
+    fixture.store.fail_commit_record_writes_for_test(true);
+    let failed = AcceptanceError::Store(kernel::KernelError::Io);
+    for key in ["caller-1", "caller-1", "caller-2"] {
+        assert_eq!(fixture.accept(key, &staged), Err(failed), "{key}");
+        assert_eq!(fixture.store.tip().unwrap(), tip + 1, "{key}: one commit");
+    }
+    assert_eq!(settlement(), Err(failed));
+    // The read of a proposal that no acceptance settled proves no commit: it answers while the record takes no write.
+    let reference = ReviewStagedReference {
+        payload_digest: "0".repeat(64),
+        ..staged.reference.clone()
+    };
+    let unsettled = || fixture.store.review_settlement(&staged.run, &reference);
+    assert_eq!(unsettled(), Ok(None));
+    // A refusal that rests on the settlement waits for its record too.
+    let other = ProposalTarget::StagedCandidate {
+        candidate_id: "another".to_string(),
+    };
+    let changed = || fixture.accept_as("caller-3", &staged, staged.run.clone(), other.clone());
+    assert_eq!(changed(), Err(failed));
+
+    fixture.store.fail_commit_record_writes_for_test(false);
+    // Nor does that read raise the record once it takes writes: it stands at the commit ahead of the settlement's.
+    assert_eq!(unsettled(), Ok(None));
+    let record = std::fs::read(fixture._directory.path().join("acknowledged-commits")).unwrap();
+    let slot = |at: usize| i64::from_le_bytes(record[at..at + 8].try_into().unwrap());
+    assert_eq!(slot(0).max(slot(16)), tip);
+    let refused = AcceptanceError::Refused(AcceptanceRefusal::Changed);
+    assert_eq!(changed(), Err(refused));
+    let read = settlement().unwrap().expect("the settlement");
+    assert_eq!(read.commit_seq, tip + 1);
+    let replayed = fixture.accept("caller-2", &staged).unwrap();
+    assert!(replayed.replayed);
+    assert_eq!(settlement().unwrap(), Some(replayed.settlement));
+    assert_eq!(fixture.store.tip().unwrap(), tip + 1);
+}
+
 #[test]
 fn create_inserts_one_decision_admitted_as_model_inference_with_durable_support() {
     let fixture = Fixture::open();

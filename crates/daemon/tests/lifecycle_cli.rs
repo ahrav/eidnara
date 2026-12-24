@@ -3546,20 +3546,12 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
     assert_eq!(file_snapshot(&selection), selection_before);
     observer.close().await.expect("the observer closes");
 
-    let published = host_runtime::read_connection_file(&publication).expect("connection file");
-    let process = format!("/proc/{}/stat", published.pid);
-    let out = run(&data, &["stop"]);
-    assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
-    assert_result(&out.json(), "stop", true, "stopped", "stopped");
-    // `stop` can answer while the daemon's process still appends to its log, so the snapshot waits until the
-    // published process is gone or is a zombie, the state behind the last `) ` of its stat line.
-    let deadline = Instant::now() + BUDGET;
-    while let Ok(stat) = std::fs::read_to_string(&process)
-        && !stat.rsplit(") ").next().unwrap_or("").starts_with('Z')
-    {
-        assert!(Instant::now() < deadline, "{process} still runs: {stat}");
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    // `stop` can answer while the daemon's process still appends to its log, so the snapshot waits for its end.
+    end_and_wait(&data, |_| {
+        let out = run(&data, &["stop"]);
+        assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
+        assert_result(&out.json(), "stop", true, "stopped", "stopped");
+    });
 
     // The janitor stays on: a gateway that started the staged payload would leave a daemon running.
     let tree_before = tree_snapshot(&data);
@@ -3805,4 +3797,151 @@ async fn a_daemon_killed_inside_its_stores_inspection_leaves_no_copy_of_the_stor
         "behind a clean start and stop the context store's directory still holds the killed daemon's copy of the \
          store, as (name, bytes)"
     );
+}
+
+/// Ends the daemon under `data` by `end`, which is given its process id, and waits until that process is gone or is a
+/// zombie, the state behind the last `) ` of its stat line, so that no write of it follows the return.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn end_and_wait(data: &Path, end: impl FnOnce(&str)) {
+    let publication = host_runtime::runtime_dir_path(Some(data))
+        .expect("runtime dir")
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let published = host_runtime::read_connection_file(&publication).expect("connection file");
+    let process = format!("/proc/{}/stat", published.pid);
+    end(&published.pid.to_string());
+    let deadline = Instant::now() + BUDGET;
+    while let Ok(stat) = std::fs::read_to_string(&process)
+        && !stat.rsplit(") ").next().unwrap_or("").starts_with('Z')
+    {
+        assert!(Instant::now() < deadline, "{process} still runs: {stat}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// A daemon answers over the commits its kernel store acknowledged, or `unavailable`. Behind `stop` every one stands
+/// in `kernel.sqlite` and no log is left to lose, so the next start answers each record as before. Behind a kill they
+/// stand in the log, and with the log removed a Find and a Read answer `unavailable`, where SQLite reads the older
+/// store with no error; the daemon's log names the store's file and the record that refused it, and no text of a
+/// memory or a workspace. With that record removed the next start serves the store as it stands, which is the way back
+/// that the line names. The fault was found by the outside seat `outside-attack-hardening` (h81) of the portable memory
+/// interface campaign.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behind_stop_as_before() {
+    use support::gateway_process::{GatewayProcess, bind, find, handle_of, put, read, text};
+
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let start = |args: &[&str]| {
+        let out = run(&data, &[&["start"], args].concat());
+        assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+        assert_result(&out.json(), "start", true, "running", "started");
+    };
+    let stop = |_: &str| {
+        let out = run(&data, &["stop"]);
+        assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
+        assert_result(&out.json(), "stop", true, "stopped", "stopped");
+    };
+    start(&["--payload-dir", payload.to_str().expect("path")]);
+    janitor.active = true;
+    wait_for_storage(&data, root.path()).await;
+
+    let kernel = data.join("eidnara/context/kernel");
+    let (store, log) = (
+        kernel.join("kernel.sqlite"),
+        kernel.join("kernel.sqlite-wal"),
+    );
+    let record = kernel.join("acknowledged-commits");
+    let workspace = "ws-lost-log";
+    std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
+        .expect("the seeding marker is written");
+    let seed = |write: &str| {
+        let seeded = run(&data, &["gateway", "--seed", write]);
+        assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
+        seeded.json()
+    };
+    let correct = |predecessor: &Value, summary: &str| {
+        let write =
+            serde_json::json!({"correct": {"predecessor": predecessor, "memory": text(summary)}});
+        seed(&serde_json::json!({"workspace": workspace, "write": write}).to_string())
+    };
+    let first = seed(&put(
+        workspace,
+        "ledger",
+        "the ledger sits under the north window",
+    ));
+    let key = first["object_id"].as_str().expect("an id").to_owned();
+    let second = correct(&first, "the ledger sits under the south window");
+    // One session's answers to a Find and to a Read of the second revision.
+    let answers = || {
+        let mut session = GatewayProcess::start(&data, &[]);
+        let handle = handle_of(&session.exchange(&bind("b-1", workspace)), "b-1");
+        let found = session.exchange(&find("f-1", &handle, "ledger window"));
+        let content = session.exchange(&read("r-1", &handle, &key, 2));
+        let (status, left, stderr) = session.finish();
+        assert_eq!((status, left), (0, Vec::<String>::new()), "{stderr}");
+        (found, content)
+    };
+    let before = answers();
+    assert_eq!(before.0["results"][0]["revision"], 2, "{before:?}");
+    assert_eq!(before.1["outcome"], "content", "{before:?}");
+
+    end_and_wait(&data, stop);
+    assert!(!log.exists(), "stop left a log beside the store");
+    start(&[]);
+    wait_for_storage(&data, root.path()).await;
+    assert_eq!(answers(), before, "behind stop");
+
+    correct(&second, "the ledger sits under the west window");
+    end_and_wait(&data, |pid| {
+        let killed = Command::new("kill").args(["-KILL", pid]).status();
+        assert!(killed.expect("kill runs").success());
+    });
+    std::fs::remove_file(&log).expect("the killed daemon's log is removed");
+    start(&[]);
+    let logged = coordination_dir(&data).join("eidnara.log");
+    let deadline = Instant::now() + BUDGET;
+    let line = loop {
+        let text = std::fs::read_to_string(&logged).expect("the daemon's log");
+        let mut lines = text.lines();
+        if let Some(line) = lines.find(|line| line.contains("kernel store open failed after ")) {
+            break line.to_owned();
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no failed open is logged: {text}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    for path in [&store, &record] {
+        assert!(line.contains(path.to_str().expect("path")), "{line}");
+    }
+    for text in [workspace, key.as_str(), "window"] {
+        assert!(!line.contains(text), "{line}");
+    }
+    let (found, content) = answers();
+    let unavailable = serde_json::json!([{"source": "memory", "outcome": "unavailable"}]);
+    assert_eq!(
+        (&found["results"], &found["sources"]),
+        (&serde_json::json!([]), &unavailable)
+    );
+    assert_eq!(
+        content,
+        serde_json::json!({"request_id": "r-1", "outcome": "unavailable"})
+    );
+
+    end_and_wait(&data, stop);
+    std::fs::remove_file(&record).expect("the record is removed");
+    start(&[]);
+    wait_for_storage(&data, root.path()).await;
+    assert_eq!(answers(), before, "the store as the stop left it");
+    end_and_wait(&data, stop);
+    janitor.active = false;
 }

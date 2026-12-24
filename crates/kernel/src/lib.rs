@@ -15,6 +15,7 @@ mod cas;
 mod claim_causality;
 mod claim_facts;
 mod commit_read;
+mod commit_record;
 pub mod commit_refusal;
 mod consumer_obligations;
 mod current_input;
@@ -137,7 +138,7 @@ pub use memory_reviewer_hold::{
 };
 #[cfg(feature = "test-support")]
 pub use open::{ClassificationChange, OpenPhase};
-pub use open::{KernelError, KernelStore, kernel_baseline_digest};
+pub use open::{KernelError, KernelStore, kernel_baseline_digest, store_refused_by_its_record};
 pub use outbox::{ConsumerAbandonment, ConsumerTipSnapshot, OutboxEntry, OutboxPruneResult};
 pub use retention::{
     STAGING_DELETE_BATCH_RUNS, STAGING_RETENTION_MS, StagingMaintenanceResult, StagingTerminalState,
