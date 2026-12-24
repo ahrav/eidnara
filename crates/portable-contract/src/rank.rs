@@ -1,7 +1,8 @@
 //! The reference ranking function, which the shared fixture holds a provider to; scoring stays each provider's
 //! own. In this tree the crate's own tests, the conformance crate's scripted provider and a test of the gateway's
-//! scan call [`rank`]; the gateway counts terms with a [`TermMatcher`] and orders with [`rank_counted`], and the
-//! conformance crate's test stub and the TypeScript plugins rank with their own code. [`rank`] states its place.
+//! scan call [`rank`]; the gateway counts terms with a [`TermMatcher`] and orders with [`rank_counted`], the daemon's
+//! page read picks rows with a [`TermMatcher`], and the conformance crate's test stub and the TypeScript plugins rank
+//! with their own code. [`rank`] states its place.
 
 use std::cmp::Reverse;
 

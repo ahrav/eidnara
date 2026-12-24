@@ -519,21 +519,28 @@ fn bind_offering(
 #[test]
 fn a_binding_of_a_version_the_bind_did_not_offer_is_not_taken_and_ends_the_gateway() {
     // Version 2 lies between the two offered ones, so a check against the lowest and the highest offered version
-    // would take it.
-    let (reply, mut client, counted, peer) = bind_offering(&[1, 3], 2);
-    assert_eq!(reply, BindReply::UnofferedVersion);
-    // The Bind's own end of the gateway closes the peer's input, ahead of any report of the end that could close
-    // it instead, while the peer's output stays open.
-    assert_eq!(
-        counted.recv_timeout(Duration::from_secs(5)),
-        Ok(0),
-        "the peer's input ended with no request behind the Bind"
-    );
-    assert!(client.take_end());
-    assert!(!client.take_end());
-    assert_eq!(client.read(read_request(5000)), Reply::Unavailable);
-    drop(client);
-    drop(peer.join().unwrap());
+    // would take it. The second offer leaves version 1 out, so a client that takes version 1 whatever it offered
+    // would take it there.
+    for (offer, version) in [([1, 3], 2), ([2, 3], 1)] {
+        let (reply, mut client, counted, peer) = bind_offering(&offer, version);
+        assert_eq!(
+            reply,
+            BindReply::UnofferedVersion,
+            "{offer:?} answered by {version}"
+        );
+        // The Bind's own end of the gateway closes the peer's input, ahead of any report of the end that could close
+        // it instead, while the peer's output stays open.
+        assert_eq!(
+            counted.recv_timeout(Duration::from_secs(5)),
+            Ok(0),
+            "the peer's input ended with no request behind the Bind"
+        );
+        assert!(client.take_end());
+        assert!(!client.take_end());
+        assert_eq!(client.read(read_request(5000)), Reply::Unavailable);
+        drop(client);
+        drop(peer.join().unwrap());
+    }
 }
 
 #[test]
