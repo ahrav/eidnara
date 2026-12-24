@@ -16,8 +16,8 @@ use crate::connection_file::{ConnectionInfo, KEY_LEN};
 use crate::instance::{
     CONNECTION_FILE_NAME, InstanceError, InstanceGuard, S_IFMT, S_IFREG, data_dir_path,
     flock_bounded, flock_exclusive_bounded, flock_exclusive_until, hex, io_err, is_owner_only_dir,
-    is_safe_ancestor, is_secure_regular, mode_bits, normal_components, open_secure_dir_existing,
-    read_all_fd, repair_owner_access, runtime_dir_path, secure_runtime_dir, stat_identity,
+    is_safe_ancestor, is_secure_regular, mode_bits, open_secure_dir_existing, read_all_fd,
+    repair_owner_access, runtime_dir_path, secure_runtime_dir, stat_identity,
 };
 
 /// `LIFECYCLE_RECORD_NAME` identifies the lifecycle record in the runtime directory.
@@ -593,21 +593,21 @@ fn open_validated_dir(
     Ok(Some(fd))
 }
 
-/// Refuses a data root by the rule of owner, mode and link that [`NamespaceAnchor::capture`] applies to it and to each
-/// directory on the way to it. It reads nothing below the root, so a managed directory that does not answer cannot
-/// hold it. An absent root passes, and so does the file system's root or a path with `..`, which only the walk of a
-/// managed directory judges.
+/// The data root and its ancestors must satisfy the owner, mode, and link requirements of [`NamespaceAnchor::capture`].
+/// Validation stops at the data root, where `check_data_root` applies the managed directory ancestor policy.
 pub fn check_data_root(data_dir_override: Option<&Path>) -> Result<(), InstanceError> {
     let root = data_dir_path(data_dir_override)?;
-    if normal_components(&root).is_none_or(|names| names.is_empty()) {
-        return Ok(());
-    }
-    open_validated_dir(
+    match open_validated_dir(
         &root,
         "managed directory ancestor",
         LeafPolicy::SafeAncestor,
-    )?;
-    Ok(())
+    ) {
+        Err(InstanceError::Insecure {
+            what: "managed directory path",
+            ..
+        }) => Ok(()),
+        judged => judged.map(drop),
+    }
 }
 
 /// `LifecycleState::Wedged` records an observation; this crate neither kills processes nor breaks locks.
