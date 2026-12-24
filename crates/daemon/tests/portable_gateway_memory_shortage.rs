@@ -322,6 +322,9 @@ fn a_connect_with_no_room_for_its_threads_signal_stack_is_answered_busy_and_the_
     host.commit("harbor crane").expect("a commit at rest");
     let (mut reader, handle) = host.bound().expect("a Bind at rest");
 
+    // The threads of the daemon's start and of the commit's publication end within ten seconds, and each gives back
+    // the 12 KiB of its signal stack: a limit read ahead of that would leave the connection's thread room.
+    std::thread::sleep(SETTLED);
     let held = held_kib(daemon);
     let shortage = Shortage::of(daemon, held, 0);
     let inside = host.bound().err();
