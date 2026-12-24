@@ -393,7 +393,10 @@ describe("eval-ab-report", () => {
         try {
             const arm = join(root, "results/pi-on");
             mkdirSync(arm, { recursive: true });
-            writeFileSync(join(root, "options.json"), JSON.stringify({ arms: ["pi-on"] }));
+            writeFileSync(
+                join(root, "options.json"),
+                JSON.stringify({ arms: ["pi-on"], model: "made/model-a" }),
+            );
             writeFileSync(
                 join(root, "world.json"),
                 JSON.stringify({ sessions: [{ turns: [{}] }] }),
@@ -406,12 +409,19 @@ describe("eval-ab-report", () => {
                 join(arm, "sessions.jsonl"),
                 `${JSON.stringify({ arm: "pi-on", session: 0, disk: { harness: 1e6, eidnara: 2e6, closures: 300e6 } })}\n`,
             );
+            writeFileSync(
+                join(arm, "calls.jsonl"),
+                `${JSON.stringify({ role: "main", caller: "main", status: 200, ms: 1, inputTokens: 25_000, outputTokens: 2_000, cacheReadTokens: 100_000, cacheWriteTokens: 10_000 })}\n`,
+            );
             writeFileSync(join(arm, "done.json"), "{}");
             const result = spawnSync(process.execPath, [REPORT, root], {
                 encoding: "utf8",
                 timeout: 60_000,
             });
             expect(result.status).toBe(0);
+            expect(result.stdout).toContain("Model: made/model-a.");
+            expect(result.stdout).toContain("every cache write at the five-minute rate");
+            expect(result.stdout).toMatch(/\| pi-on \| main\/main \| 1 \|.*\| 10000 \| 0\.21 \|/);
             const resources = result.stdout.slice(result.stdout.indexOf("## Resources"));
             expect(resources).toContain("closures disk MB");
             expect(resources).toMatch(/\| pi-on \|.*\| 1 \| 2 \| 300 \|/);
@@ -441,6 +451,7 @@ describe("eval-ab-report", () => {
             });
             expect(result.status).toBe(0);
             expect(result.stdout).toContain("- pi-onraw decision:1");
+            expect(result.stdout).toContain("Model: unrecorded.");
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
