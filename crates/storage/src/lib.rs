@@ -2020,6 +2020,9 @@ mod sqlite_backend {
     /// separate leases; the fence row, not the lease, is what stops the superseded
     /// store from writing.
     ///
+    /// Inspection copies of this database that ended openers left are removed once the lease is
+    /// held; a copy that cannot be removed does not fail the open.
+    ///
     /// # Errors
     ///
     /// Returns [`StoreError::UnsupportedBackend`] for non-SQLite descriptors.
@@ -2092,6 +2095,12 @@ mod sqlite_backend {
             .acquire_above(&key, epoch_floor)
             .map_err(StoreError::Lease)?;
         let epoch = lease.epoch();
+        // An opener that ended inside its inspection left its copy of the store beside it, and
+        // rows deleted since stay readable there. No inspection under this lease key runs now,
+        // so a copy that stands is such a one. The store opens also where one cannot be removed.
+        if let Some(file_name) = Path::new(&path).file_name() {
+            let _ = remove_stale_inspection_copies(&parent, file_name);
+        }
 
         let claimed = open_claimed(&path, &expected, inspected, epoch)?;
         Ok(SqliteStore::over(claimed, epoch, Some(lease)))
@@ -2376,8 +2385,9 @@ mod sqlite_backend {
     }
 
     /// Callers hold the exclusive lease, which excludes the shared lease `inspect_existing` runs under.
-    /// A directory that cannot be listed is left to the directory sync that follows, whose open needs
-    /// the same permission and whose failure reports the removed family's durability as unknown.
+    /// A directory that cannot be listed is no error here: a family's removal leaves it to the directory
+    /// sync that follows, whose open needs the same permission and whose failure reports the removed
+    /// family's durability as unknown.
     /// A scratch directory removed before its inspection completes is already gone.
     fn remove_stale_inspection_copies(
         parent: &Path,
