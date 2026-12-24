@@ -2076,7 +2076,7 @@ mod sqlite_backend {
         // inspection runs under a shared lease: a live store holds the exclusive lease, so
         // its owner is reported as `Held` rather than read while it checkpoints, and no
         // cooperating writer can start while the inspection copy is taken. The shared
-        // lease leaves the persisted epoch alone.
+        // lease leaves the persisted epoch alone, and its epoch, 0 for an empty sidecar, is unused.
         let inspection_guard = leases.acquire_shared(&key).map_err(StoreError::Lease)?;
         let (epoch_floor, inspected) = expected.inspect_existing(Path::new(&path))?;
         drop(inspection_guard);
@@ -2317,13 +2317,13 @@ mod sqlite_backend {
     /// The database file and the journals SQLite keeps beside it. The lease sidecar is not a member: it outlives the database as the floor for the next writer epoch.
     const SQLITE_FAMILY_SUFFIXES: [&str; 4] = ["", "-wal", "-shm", "-journal"];
 
-    /// Removes the descriptor's database and journals under the store's exclusive lease. A WAL-mode connection left open across the removal would keep committing into the unlinked inodes and, on close, unlink by path whatever replacement had been opened since; holding the exclusive lease excludes every live store, opener, and inspection of this descriptor for the duration.
+    /// Removes the descriptor's database and journals under the store's exclusive lease. A WAL-mode connection left open across the removal would keep committing into the unlinked inodes and, on close, unlink by path whatever replacement had been opened since; holding the exclusive lease excludes every live store, opener, and inspection of this descriptor for the duration. A store open on the same path under another module or namespace holds another lease and is not excluded, so a caller names the database by the descriptor it is opened under.
     ///
-    /// The parent directory is synced after the removal. Stale inspection copies of this database are removed with it. The lease sidecar stays and its epoch is advanced by the acquisition. A missing parent directory removes nothing.
+    /// The parent directory is synced after the removal. Stale inspection copies of this database and the files [`FileLeaseStore::remove_interrupted_creations`] takes are removed with it. The lease sidecar stays and its epoch is advanced by the acquisition, which takes an empty sidecar from a floor of 0: no store opens under that epoch, and the next open takes its floor from any fence row a failed removal left. A missing parent directory removes nothing.
     ///
     /// # Errors
     ///
-    /// Returns [`StoreError::UnsupportedBackend`] for non-SQLite descriptors, [`StoreError::Lease`] when a live holder has the lease or the lease sidecar cannot be used, [`StoreError::Io`] for a relative path, an unreadable parent, or a removal that failed for a reason other than the file being absent, and [`StoreError::DurabilityUnknown`] when the files were removed and the directory sync after them failed.
+    /// Returns [`StoreError::UnsupportedBackend`] for non-SQLite descriptors, [`StoreError::Lease`] when a live holder has the lease or the lease sidecar cannot be used, [`StoreError::Io`] for a relative path, an unreadable parent, or a look at a file or its removal that failed for a reason other than the file being absent, and [`StoreError::DurabilityUnknown`] when the files were removed and the directory sync after them failed.
     pub fn delete_sqlite_family(descriptor: &StorageDescriptor) -> Result<(), StoreError> {
         let path = match &descriptor.backend {
             StorageBackend::Sqlite { path } => Path::new(path),
@@ -2354,11 +2354,12 @@ mod sqlite_backend {
             .map(|f| f.to_string_lossy().into_owned())
             .unwrap_or_else(|| path.display().to_string());
         let leases = FileLeaseStore::new(parent).map_err(StoreError::Io)?;
-        let _lease = leases
-            .acquire(&lease_key(descriptor, &db_file_name)?)
+        let lease = leases
+            .acquire_above(&lease_key(descriptor, &db_file_name)?, 0)
             .map_err(StoreError::Lease)?;
-        // An unfit member refuses the whole family before any member is removed, so a failure never leaves a partial removal behind.
+        // An unfit member refuses the whole family before any member is removed, so a failure never leaves a partial removal behind. The cleanup comes first for the same reason; a parent that cannot be listed keeps its files, and the sync at the end fails on it.
         refuse_unfit_store_files(path)?;
+        (leases.remove_interrupted_creations(&lease)).map_err(StoreError::Io)?;
         for suffix in SQLITE_FAMILY_SUFFIXES {
             let member = PathBuf::from(format!("{}{suffix}", path.display()));
             match std::fs::remove_file(&member) {
@@ -2370,8 +2371,7 @@ mod sqlite_backend {
         if let Some(file_name) = path.file_name() {
             remove_stale_inspection_copies(parent, file_name)?;
         }
-        std::fs::File::open(parent)
-            .and_then(|directory| directory.sync_all())
+        (std::fs::File::open(parent).and_then(|directory| directory.sync_all()))
             .map_err(StoreError::DurabilityUnknown)
     }
 
@@ -7528,6 +7528,71 @@ mod tests {
             .expect_err("epochs above SQLite INTEGER range must fail");
         assert!(
             matches!(error, StoreError::Backend(message) if message.contains("exceeds SQLite INTEGER maximum"))
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A power cut can leave a sidecar that an earlier build made a name with no bytes: that build never synced it,
+    /// and the syncs of the database beside it make the name durable. The fence row is the floor from which
+    /// `acquire_above` recovers an empty sidecar. An open that reads the sidecar's epoch before it has that
+    /// floor, as the inspection's shared lease did, refuses this store at every open from then on.
+    #[test]
+    fn database_epoch_survives_a_lease_sidecar_left_empty() {
+        let (root, d) = tmp();
+        let first = open_sqlite(&d, KV_BASELINE).expect("first open");
+        let first_epoch = first.epoch();
+        first
+            .with_conn_fenced(|tx| {
+                tx.execute("INSERT INTO kv (k, v) VALUES ('a', 'kept')", [])?;
+                Ok(())
+            })
+            .expect("a committed row");
+        drop(first);
+
+        let lease = std::fs::read_dir(&root)
+            .expect("read store directory")
+            .map(|entry| entry.expect("directory entry").path())
+            .find(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension == "lease")
+            })
+            .expect("lease sidecar");
+        std::fs::write(lease, b"").expect("empty the lease sidecar");
+        let second = open_sqlite(&d, KV_BASELINE).expect("open behind an empty sidecar");
+        assert!(second.epoch() > first_epoch);
+        let row: String = second
+            .with_conn(|conn| {
+                conn.query_row("SELECT v FROM kv WHERE k = 'a'", [], |row| row.get(0))
+            })
+            .expect("the committed row");
+        assert_eq!(row, "kept");
+        let db_epoch: i64 = second
+            .with_conn(|conn| {
+                conn.query_row("SELECT epoch FROM fence WHERE id = 0", [], |row| row.get(0))
+            })
+            .expect("database fence");
+        assert_eq!(db_epoch as u64, second.epoch());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A removal that reads the sidecar's epoch with no floor refuses a sidecar of no bytes and leaves the family.
+    #[test]
+    fn a_family_is_removed_behind_a_lease_sidecar_left_empty() {
+        let (root, d) = tmp();
+        let StorageBackend::Sqlite { path } = &d.backend else {
+            panic!("sqlite descriptor");
+        };
+        drop(open_sqlite(&d, KV_BASELINE).expect("create the database"));
+        let lease = lease::FileLeaseStore::new(&root)
+            .expect("lease store")
+            .lease_path(&lease_key(&d, "store.db").expect("key"));
+        std::fs::write(&lease, b"").expect("empty the lease sidecar");
+
+        delete_sqlite_family(&d).expect("removal behind an empty sidecar");
+        assert!(!Path::new(path).exists(), "the database is gone");
+        assert_eq!(
+            std::fs::read_to_string(&lease).expect("read the sidecar"),
+            "00000000000000000001"
         );
         let _ = std::fs::remove_dir_all(&root);
     }

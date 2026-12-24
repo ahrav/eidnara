@@ -103,7 +103,7 @@ References consulted and why:
 
 Every record is labelled individually. The shared evidence for
 `default-production` on the route is one fact: the method match at
-`crates/daemon/src/lib.rs:15043` dispatches `"kernel.commit"` to
+`crates/daemon/src/lib.rs:15044` dispatches `"kernel.commit"` to
 `handle_kernel_commit` with no `#[cfg]` attribute, in a default build with
 no configuration. The TypeScript command is registered in both harnesses:
 `packages/pi-plugin/src/index.ts:776` and
@@ -394,7 +394,7 @@ route refuses both rows before the write (`not_found`,
 construct this record's enabling state.
 Confidence: high - [evidence](evidence/admission-evidence-citation-is-existence-checked-only.md).
 Read `write_admission`, the FK in `schema.rs:164`, `foreign_keys=ON`
-(`schema.rs:250`, `open.rs:1227`), and `map_sqlite`.
+(`schema.rs:250`, `open.rs:1242`), and `map_sqlite`.
 Existing check: none for liveness. `kernel_admission.rs:4211`
 (`a_trigger_whose_evidence_is_gone_cannot_admit`) covers the trigger
 query (`validate_trigger`, `admission.rs:2899`), a different path. Status
@@ -913,7 +913,7 @@ whatever `B.harness` is; the dispute reason's `reporter_taint` is a
 function of `(source_kind, asserted_taint_class)` alone
 (`commit.rs:1323-1337`); the request's `session_id` equals the channel's
 bound session or the request is refused `session_mismatch` before parsing
-(`management_binding`, `crates/daemon/src/lib.rs:6917-6952`). Holds on
+(`management_binding`, `crates/daemon/src/lib.rs:6918-6953`). Holds on
 every request, so `always`.
 Fault/timing angle: none in time; the fault is a client that claims
 another surface.

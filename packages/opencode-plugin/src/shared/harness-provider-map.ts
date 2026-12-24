@@ -1,15 +1,13 @@
 /**
  *
  *
- *   canonical              Pi                     OMP
- *   --------------------   --------------------   --------------------------
- *   openai/<model>         openai-codex/<model>   openai-codex/<model>
- *   google/<model>         google/<model>         google-antigravity/<model>
+ *   canonical              Pi
+ *   --------------------   --------------------
+ *   openai/<model>         openai-codex/<model>
+ *   google/<model>         google/<model>
  *
  * A Pi `google-antigravity/<model>` ref stays as written when Pi is asked for a model, since that provider exists in
  * Pi only where an extension registers it, and reads as `google/<model>` in the canonical form.
- * Pi and OMP retain separate transforms so a rename in one cannot alter the other.
- *
  *
  * `remapProviderPrefix` translates only the prefix before the first slash.
  * `remapProviderPrefix` preserves suffixes containing additional slashes byte-for-byte.
@@ -22,16 +20,6 @@ const CANONICAL_TO_PI_PROVIDER: Readonly<Record<string, string>> = {
 };
 
 const PI_TO_CANONICAL_PROVIDER: Readonly<Record<string, string>> = {
-    "openai-codex": "openai",
-    "google-antigravity": "google",
-};
-
-const CANONICAL_TO_OMP_PROVIDER: Readonly<Record<string, string>> = {
-    openai: "openai-codex",
-    google: "google-antigravity",
-};
-
-const OMP_TO_CANONICAL_PROVIDER: Readonly<Record<string, string>> = {
     "openai-codex": "openai",
     "google-antigravity": "google",
 };
@@ -63,27 +51,16 @@ export function resolveModelRefForPi(ref: string): string {
 }
 
 /**
- * `modelRefLookupOrder` places the raw input after the canonical candidate when they differ.
- * `modelRefLookupOrder` returns one candidate for unknown provider prefixes.
+ * `modelRefLookupOrder` places the raw input after the canonical candidate when they differ, then every other
+ * spelling that Pi has of the provider, since a config can name a model by any of them.
+ * `modelRefLookupOrder` returns one candidate for unknown provider prefixes and for a name without one.
  */
 export function modelRefLookupOrder(ref: string): string[] {
-    const canonical = piModelRefToCanonical(ompModelRefToCanonical(ref));
-    return [
-        ...new Set([
-            canonical,
-            ref,
-            resolveModelRefForPi(canonical),
-            resolveModelRefForOmp(canonical),
-        ]),
-    ];
-}
-
-/* */
-export function ompModelRefToCanonical(ref: string): string {
-    return remapProviderPrefix(ref, OMP_TO_CANONICAL_PROVIDER);
-}
-
-/* */
-export function resolveModelRefForOmp(ref: string): string {
-    return remapProviderPrefix(ompModelRefToCanonical(ref), CANONICAL_TO_OMP_PROVIDER);
+    const canonical = piModelRefToCanonical(ref);
+    const slash = canonical.indexOf("/");
+    if (slash <= 0) return [ref];
+    const spellings = Object.entries(PI_TO_CANONICAL_PROVIDER)
+        .filter(([, provider]) => provider === canonical.slice(0, slash))
+        .map(([spelling]) => `${spelling}${canonical.slice(slash)}`);
+    return [...new Set([canonical, ref, ...spellings])];
 }

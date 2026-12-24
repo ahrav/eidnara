@@ -2195,3 +2195,35 @@ exec "$LAUNCHED_HOST" "$@"
     assert_eq!(counted, (270, 20, 3), "the filter's lines");
     assert_eq!(words.lines().count(), 293, "one word for each line sent");
 }
+
+/// Runs the case files of `dir` on a real build, which serves and passes each of the `count` and leaves no daemon
+/// behind the run.
+fn passes_on_a_real_build(dir: &Path, count: usize) {
+    let build = Build::new();
+    let mut provider = build.provider();
+    let report = run_dir(&mut provider, dir, HOST_REVISION).expect("the case files load");
+    provider
+        .stop()
+        .expect("the last case's gateways close and the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
+    assert_eq!(report.cases.len(), count);
+    for case in &report.cases {
+        assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
+    }
+}
+
+/// The reach cases of the conformance crate, `tests/cases/reach`, which state rules of the contract that no file of
+/// the release set reaches.
+#[test]
+fn every_reach_case_passes_on_a_real_build() {
+    passes_on_a_real_build(&fixtures_dir().join("../tests/cases/reach"), 3);
+}
+
+/// The build's own matcher, which counts the terms of a query of forty and more in one pass over a text: it finds a
+/// term inside a longer word, outside ASCII and with an underscore, as it does for a shorter query. The contract
+/// leaves the terms of a query to the provider, so the case stands here and in no directory of the conformance crate.
+#[test]
+fn a_query_of_forty_six_terms_finds_what_the_query_of_thirty_nine_does_on_a_real_build() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/portable-build");
+    passes_on_a_real_build(&dir, 1);
+}

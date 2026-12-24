@@ -73,6 +73,11 @@ const CANDIDATE_SLOT_BYTES = 8;
 /** Discovery walks from the pass start within the transform deadline less a reserve for the transform itself. */
 const DISCOVERY_BUDGET_MS = TRANSFORM_SEND_TIMEOUT_MS - 4_000;
 if (DISCOVERY_BUDGET_MS <= 0) throw new Error("the transform deadline leaves no discovery budget");
+/**
+ * What the first pass of a session has in this process. That pass has no earlier window to serve, and
+ * it can be the one that waits for this process to check its start of the daemon.
+ */
+const FIRST_DISCOVERY_BUDGET_MS = DISCOVERY_BUDGET_MS + 2_000;
 /** Charged on top of the heuristic estimate because the estimator undercounts relative to the provider's tokenizer. */
 const INVOCATION_HEADROOM_PERMILLE = 250;
 const HOST_BYTES_BEFORE_CHUNK = 32;
@@ -809,6 +814,12 @@ export interface TransformPassSource {
         window: readonly unknown[],
         boundaryIndex: number,
     ): { detail: string } | undefined;
+    /**
+     * Called with the outcome at the publication, while the pass holds its lease. `run` returns
+     * behind the delivery of the pass's notes, and a later pass can have published by then. It must
+     * not throw.
+     */
+    applied?(outcome: Extract<TransformPassOutcome, { kind: "applied" }>): void;
 }
 
 export interface TransformSessionClientOptions {
@@ -1430,7 +1441,9 @@ export function createTransformSessionClient(
         const discover = async (
             projectRoot: string,
         ): Promise<{ boundary: TransformBoundary | null; index: number }> => {
-            const deadline = passStartedAt + DISCOVERY_BUDGET_MS;
+            const budgetMs =
+                state.passCount === 1 ? FIRST_DISCOVERY_BUDGET_MS : DISCOVERY_BUDGET_MS;
+            const deadline = passStartedAt + budgetMs;
             let filter: Uint32Array | undefined;
             let before: number | undefined;
             for (;;) {
@@ -1945,12 +1958,14 @@ export function createTransformSessionClient(
                 state.initialized = true;
                 state.consecutiveFailures = 0;
                 deliveries.applied = appliedDeliveryPassIds;
-                deliveries.outcome = {
-                    kind: "applied",
+                const outcome = {
+                    kind: "applied" as const,
                     boundary: nextBoundary,
                     ...(reportsKernelStoreRefused(response) ? { kernelStoreRefused: true } : {}),
                     ...(invocation.reason === "small_growth" ? { grew: true as const } : {}),
                 };
+                deliveries.outcome = outcome;
+                source.applied?.(outcome);
                 applyLap();
             } catch (error) {
                 applyLap("failed=true");

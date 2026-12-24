@@ -1294,15 +1294,16 @@ export class HostModuleTransport {
         return resolved;
     }
 
-    private clientOptions(deadline?: Deadline): HostClientOptions {
-        // Derive the handshake stage from the operation deadline without ever
-        // extending the preserved 2-second handshake budget (plan KTD5).
-        const handshakeTimeoutMs = deadline
-            ? Math.max(1, deadline.stageBudgetMs(HANDSHAKE_TIMEOUT_MS))
-            : HANDSHAKE_TIMEOUT_MS;
+    /**
+     * The process shares one client among the transports whose options are equal, so no option comes
+     * from the time that one call has left: each such value would open a connection of its own, and a
+     * daemon takes few. A call that has less time stops waiting by its own deadline, and the dial goes
+     * on for the next one.
+     */
+    private clientOptions(): HostClientOptions {
         return {
             connectionFile: this.connectionFile,
-            handshakeTimeoutMs,
+            handshakeTimeoutMs: HANDSHAKE_TIMEOUT_MS,
             credentialSource: process.env,
             awsSource: managedAwsSource(process.env),
         };
@@ -1463,7 +1464,7 @@ export class HostModuleTransport {
         const connecting = (async (): Promise<CertifiedConnection> => {
             let candidate: HostClient | null = null;
             try {
-                const options = this.clientOptions(deadline);
+                const options = this.clientOptions();
                 candidate = await processHostClient(options);
                 if (
                     expectedDaemonId !== undefined &&
@@ -1491,9 +1492,9 @@ export class HostModuleTransport {
                 return { client: candidate, ...certification };
             } catch (error) {
                 if (generation === this.connectionGeneration) void this.invalidateConnection();
-                // One expired snapshot deadline is the caller's budget running out, often across
-                // an event-loop stall in the host, and leaves the next caller free to dial. A
-                // second in a row points at a stalled filesystem, which backoff paces.
+                // One expired snapshot deadline is most often an event-loop stall in the host, which
+                // leaves the next caller free to dial. A second in a row points at a stalled
+                // filesystem, which backoff paces.
                 const expiry = isSnapshotDeadlineExpiry(error);
                 this.snapshotExpiries = expiry ? this.snapshotExpiries + 1 : 0;
                 if (!expiry || this.snapshotExpiries > 1) {
@@ -1534,7 +1535,7 @@ export class HostModuleTransport {
         this.clientCacheOptions = null;
         this.routes.clear();
         this.routeOpenings.clear();
-        // A retained entry holds a resolved client whose channel owns a polling interval and two ring mappings, and `handshakeTimeoutMs` is deadline-derived, so reconnects do not reuse one entry.
+        // A retained entry holds a resolved client whose channel owns a polling interval and two ring mappings, and the next dial of this process would be given that client.
         if (superseded && supersededOptions) {
             const teardown = evictProcessHostClient(supersededOptions, superseded).then(
                 () => superseded.closeAsync().catch(() => undefined),

@@ -379,7 +379,7 @@ impl KernelStore {
         };
         let receipt = commit_with_writer(
             &mut writer,
-            self.lease_epoch(),
+            self,
             intent,
             |envelope| {
                 for object_id in &object_ids {
@@ -577,7 +577,7 @@ impl KernelStore {
             .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
         let receipt = commit_with_writer(
             writer,
-            self.lease_epoch(),
+            self,
             intent.clone(),
             |_| Ok(result.clone()),
             || Ok(()),
