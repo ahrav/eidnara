@@ -113,9 +113,9 @@ impl Canceller {
 /// caller keeps the other client rules: at most three follows of `changed` for one Read of its own, whatever keys
 /// the answers name, and no field of a later build that Bind did not list.
 ///
-/// It keeps the contract's rule on held content too: it sends every Read and answers none from content it holds.
-/// What a Read answered it holds, up to a bound, until the next Bind or the gateway's end, and [`Client::held`]
-/// gives it beside a later Find's result that names the same source, key and revision.
+/// It keeps the contract's rule on held content too: a Read of what it holds is sent as any other, and none is
+/// answered from content it holds. What a Read answered it holds, up to a bound, as [`Client::held`] states,
+/// which gives it beside a later Find's result that names the same source, key and revision.
 ///
 /// A host acts on [`Reply::Unavailable`] by asking [`Client::take_end`]: when it reports the end, the host starts
 /// a new gateway and binds again, and else it may resend later.
@@ -155,7 +155,8 @@ pub struct Client {
     child: Option<Child>,
     end_reported: bool,
     /// What the Reads sent since the latest Bind answered. [`Client::held`] gives none of it once `closed` is set; the
-    /// client empties it when it ends the gateway, to free the text.
+    /// client empties it when it ends the gateway, to free the text: at its next request or
+    /// [`Client::take_end`], where the end comes between two.
     held: Held,
 }
 
@@ -281,7 +282,8 @@ impl Client {
     }
 
     /// Sends a Find under a request id of the client's own and waits for its answer until its deadline and the
-    /// grace, both counted from when the client hands the line to its writer.
+    /// grace, both counted from when the client hands the line to its writer. Every call decides anew what
+    /// [`Client::held`] gives, also one that is refused, cancelled or never written.
     pub fn find(&mut self, mut request: FindRequest) -> Reply<FindAnswer> {
         next_request(&mut request.request_id);
         let wait = self.with_grace(request.deadline_ms);
@@ -292,32 +294,30 @@ impl Client {
 
     /// Sends a Read under a request id of the client's own and waits for its answer until its deadline and the
     /// grace, both counted from when the client hands the line to its writer. A Read of a pair the client holds is
-    /// sent as any other; a `content` answer is kept for [`Client::held`].
+    /// sent as any other; a `content` answer is kept for [`Client::held`], within the bound it states.
     pub fn read(&mut self, mut request: ReadRequest) -> Reply<ReadAnswer> {
         next_request(&mut request.request_id);
         let wait = self.with_grace(request.deadline_ms);
-        let pair = (
-            request.source.clone(),
-            request.key.clone(),
-            request.revision,
-        );
-        let reply = reply(self.exchange(&Request::Read(request), wait));
-        self.held.keep(pair, &reply);
+        let request = Request::Read(request);
+        let reply = reply(self.exchange(&request, wait));
+        if let Request::Read(request) = &request {
+            self.held.keep(request, &reply);
+        }
         reply
     }
 
     /// The content, source kind and lineage that a Read of this binding answered for the source, key and revision of
     /// `result`, with the label of `result`; it sends nothing. `None`, on which the caller reads, unless the client's
-    /// latest Find came behind that Read, named the three and reported the source `complete` or `partial` with
-    /// `current`, and the gateway has not ended.
-    ///
-    /// Pass a result of the latest Find: an earlier one's can carry a label that no longer stands.
+    /// latest Find came behind that Read, named the three with that label and reported the source `current`, whether
+    /// `complete` or `partial`, and the gateway has not ended. A result kept from an earlier Find gets nothing where
+    /// the latest one gave its pair another label; a label that a later Read answers changes nothing here.
     ///
     /// Held content says what the pair names and not that the pair is still current, so it confirms nothing where
     /// the caller's action for a word asks for a Read, and a later Read that answers `changed` or `missing` does not
     /// withdraw it: it stands until the next Find, which decides anew. A pair the latest Find does not name stays held
     /// for a later one. The client holds at most 8 MiB of text: a record that would pass the bound is not held, and
-    /// what is held stays until the next Bind or the gateway's end.
+    /// what is held stays until the next Bind or the gateway's end, or until a Read answers a held pair with another
+    /// content, source kind or lineage, which drops all of it and holds nothing more before the next Bind.
     #[must_use]
     pub fn held(&self, result: &FindResult) -> Option<HeldContent> {
         if self.closed.load(Ordering::SeqCst) {
