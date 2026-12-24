@@ -13,6 +13,13 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import {
+    SEARCH_ADMISSION_RECORDS,
+    cargoBuildExampleArgs,
+    invalidOverrideMessage,
+    prebuiltOverride,
+    workspaceExampleBinary,
+} from "../packages/e2e-tests/src/rust-runner/daemon-examples";
 import { canonicalJson } from "./build-host-payload";
 import { isRecord, lockedInputs } from "./host-inputs";
 
@@ -27,6 +34,7 @@ const PACKAGE_DIRS: Record<string, string> = {
     [PAYLOAD_PACKAGE]: "packages/host-linux-x64-gnu",
 };
 const ORT_LIBRARY = "payload/ort/libonnxruntime.so";
+const BUNDLE_MANIFEST = "payload/model/gte-modernbert-base-f32/manifest.json";
 const LOCKED_INPUTS = lockedInputs(rootDir);
 const PAYLOAD_FILES = [
     "payload-manifest.json",
@@ -41,10 +49,16 @@ const LOCKED_THIRD_PARTY = new Map(
         input.sha256,
     ]),
 );
-/** The locked hard budget for embedding certification after publication; the lane reports `starting` until it settles. */
+/** The locked hard budget for embedding certification, which begins when the daemon first needs the model. */
 const CERTIFICATION_BUDGET_MS = certificationBudgetMs();
+/**
+ * What status may lag behind the records at most: the daemon looks for them every 5 seconds, and
+ * `host.status` answers from a health poll that is 30 seconds apart while nothing starts.
+ */
+const LANE_OBSERVATION_LAG_MS = 35_000;
+const LANE_BUDGET_MS = CERTIFICATION_BUDGET_MS + LANE_OBSERVATION_LAG_MS;
 /** Polling outlasts the budget so a miss reports its elapsed time instead of a bare timeout. */
-const LANE_SETTLE_TIMEOUT_MS = 2 * CERTIFICATION_BUDGET_MS;
+const LANE_SETTLE_TIMEOUT_MS = 2 * LANE_BUDGET_MS;
 /** Packages an operator installs directly. */
 const PARENT_PACKAGES = ["@eidnara/opencode", "@eidnara/pi", "@eidnara/cli"];
 /** The `@eidnara/*` edges each packed manifest must declare, all pinned to VERSION. */
@@ -190,6 +204,7 @@ const IMPORT_PROBE = [
 ].join("\n");
 const START_TIMEOUT_MS = 180_000;
 const DEFAULT_TIMEOUT_MS = 60_000;
+const CARGO_TIMEOUT_MS = 1_200_000;
 
 class SmokeFailure extends Error {}
 
@@ -498,7 +513,7 @@ interface LaneObservation {
     state: unknown;
     reason: unknown;
     check: Record<string, unknown> | undefined;
-    /** Milliseconds from the first status read, which follows publication, to the settled one. */
+    /** Milliseconds from the first status read to this one. */
     elapsedMs: number;
 }
 
@@ -506,14 +521,14 @@ function record(value: unknown): Record<string, unknown> | undefined {
     return isRecord(value) ? value : undefined;
 }
 
-/** Polls `daemon status` until the embedding lane leaves `starting`, then reads `daemon doctor` once. */
-function settledLane(cli: string, project: string): LaneObservation {
+/** Polls `daemon status` while the embedding lane reads one of `transient`, then reads `daemon doctor` once. */
+function observedLane(cli: string, project: string, transient: readonly unknown[]): LaneObservation {
     const started = Date.now();
     for (;;) {
         const status = daemon(cli, project, "status");
         const lane = record(record(status.parsed.readiness)?.local_embeddings);
         const elapsedMs = Date.now() - started;
-        if (lane?.state !== "starting" || elapsedMs > LANE_SETTLE_TIMEOUT_MS) {
+        if (!transient.includes(lane?.state) || elapsedMs > LANE_SETTLE_TIMEOUT_MS) {
             const doctor = daemon(cli, project, "doctor").parsed;
             const checks = Array.isArray(doctor.checks) ? doctor.checks : [];
             const check = checks
@@ -525,11 +540,49 @@ function settledLane(cli: string, project: string): LaneObservation {
     }
 }
 
-function assertSettledWithinBudget(lane: LaneObservation): void {
+/** The lane behind installed search admission records, which make the daemon load its model. */
+function settledLane(cli: string, project: string): LaneObservation {
+    const lane = observedLane(cli, project, ["idle", "starting"]);
     assert(
-        lane.elapsedMs <= CERTIFICATION_BUDGET_MS,
-        `the embedding lane settles within the locked ${CERTIFICATION_BUDGET_MS} ms certification budget`,
+        lane.elapsedMs <= LANE_BUDGET_MS,
+        `the embedding lane settles within the locked ${CERTIFICATION_BUDGET_MS} ms certification budget and ${LANE_OBSERVATION_LAG_MS} ms of status lag`,
         `${lane.elapsedMs} ms`,
+    );
+    return lane;
+}
+
+/** The generator of test-only search admission records; no release file holds such records. */
+function admissionRecordGenerator(): string {
+    const example = SEARCH_ADMISSION_RECORDS;
+    const override = prebuiltOverride(process.env, example);
+    if (override.kind === "invalid")
+        throw new SmokeFailure(invalidOverrideMessage(example, override.path));
+    if (override.kind === "file") return override.path;
+    const build = run(["cargo", ...cargoBuildExampleArgs(example)], {
+        env: developerEnv(),
+        timeoutMs: CARGO_TIMEOUT_MS,
+    });
+    assert(build.code === 0, `cargo builds ${example.example}`, describe(build));
+    const binary = workspaceExampleBinary(rootDir, example);
+    assert(existsSync(binary), `${relative(rootDir, binary)} exists`);
+    return binary;
+}
+
+/** Admits the search index in the scratch data home, as an operator would, with the installed launcher. */
+function installSearchAdmission(generator: string, installedPayload: string): void {
+    const out = join(tmpRoot, "admission");
+    const written = run([generator, join(installedPayload, BUNDLE_MANIFEST), out]);
+    assert(written.code === 0, "the search admission records are written", describe(written));
+    const installed = run([
+        join(installedPayload, "payload/bin/eidnara-host"),
+        "install-search-admission",
+        join(out, "runtime-manifest.json"),
+        join(out, "campaign-evidence.json"),
+    ]);
+    assert(
+        installed.code === 0 && installed.stdout.trim() === "installed",
+        "the installed launcher admits the search records",
+        describe(installed),
     );
 }
 
@@ -584,6 +637,7 @@ function main(): void {
             timeoutMs: 600_000,
         });
         assert(build.code === 0, "bun run build", describe(build));
+        const generator = admissionRecordGenerator();
 
         const tarballs: Record<string, string> = {};
         for (const [name, dir] of Object.entries(PACKAGE_DIRS)) {
@@ -794,9 +848,17 @@ function main(): void {
             existsSync(connection),
             `${relative(tmpRoot, connection)} exists`,
         );
-        // Certification runs after publication, so status reports the lane `starting`, and fails, until it settles.
+        const idle = observedLane(cli, project, []);
+        assert(
+            idle.state === "idle" &&
+                idle.reason === "healthy" &&
+                idle.check?.status === "pass",
+            "a stock installation leaves the embedding model unloaded, and daemon doctor passes it",
+            JSON.stringify({ status: idle.status.parsed.readiness, check: idle.check }),
+        );
+        // The records make the daemon need the model, so its load proves that the shipped runtime works on this machine.
+        installSearchAdmission(generator, installedPayload);
         const ready = settledLane(cli, project);
-        assertSettledWithinBudget(ready);
         assertDaemon("status", ready.status, 0, {
             ok: true,
             state: "running",
@@ -872,7 +934,6 @@ function main(): void {
             state: "running",
         });
         const degraded = settledLane(cli, project);
-        assertSettledWithinBudget(degraded);
         assert(
             degraded.state === "degraded" &&
                 degraded.reason === "local_embeddings_degraded" &&

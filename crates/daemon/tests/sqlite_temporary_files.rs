@@ -210,7 +210,7 @@ fn a_standing_directory_that_its_group_or_others_can_write_is_refused() {
         ("above/root/eidnara/sqlite-tmp", 0o702, own),
     ] {
         let scratch = tempfile::tempdir().unwrap();
-        // As the roots of the first test: a link above the root would be refused in the directory's place.
+        // As the roots of the first test: behind a link above the root, the message would name another path.
         let scratch = scratch.path().canonicalize().unwrap();
         let root = scratch.join("above/root");
         let directory = scratch.join(open);

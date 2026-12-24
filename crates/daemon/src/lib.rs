@@ -19371,10 +19371,10 @@ pub fn managed_store_descriptor(data_dir: &Path) -> Result<StorageDescriptor, &'
 ///
 /// # Errors
 ///
-/// Returns a message when `data_dir` is relative, too long for a data root or not UTF-8, when the directory cannot be
-/// made, is another user's, can be written by others or lies behind a link or an unsafe ancestor, or when SQLite does
-/// not take it. The message of a directory that is not secured names the refused entry and the reason. A directory of
-/// this user's that others can only read is closed to them.
+/// Returns a message when `data_dir` is relative, not UTF-8 or, with its links followed, too long for a data root, when
+/// the directory cannot be made, is another user's, can be written by others or lies behind an unsafe ancestor or a link
+/// that [`host_runtime::data_dir_path`] does not follow, or when SQLite does not take it. The message of a directory not
+/// secured names the refused entry and the reason. One of this user's that others can only read is closed to them.
 pub fn name_sqlite_temporary_directory(data_dir: &Path) -> Result<(), String> {
     let path = host_runtime::managed_dir_path(Some(data_dir))
         .map_err(|_| "managed directory path failed")?
@@ -48741,11 +48741,11 @@ mod release_contract_tests {
     fn rust_embedding_decodes_to_the_canonical_contract_and_digest() {
         assert_eq!(
             release_contract::release_contract_sha256(),
-            "914e28de84236fe963a0ba58f72a272f7e89426d5a48b747e6f9d044f899dd85"
+            "e9c029ebd205f7ab923cac1a088cee1c7bed58ce7cb2581b572ad4a3de846761"
         );
         assert_eq!(
             production_inputs::production_inputs_lock_sha256(),
-            "4825a53ed1be87a61af9b825ed864a35f1bd723b85678dfc1bb9d0ef56f0bbc3"
+            "af6caac3739d95345094ed7a5a8929c7dfe09401878c23680aa301a2b2436ab0"
         );
         let contract = contract();
         assert_eq!(contract["schema"], json!("eidnara.host-release/v1"));
