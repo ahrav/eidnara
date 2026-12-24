@@ -618,3 +618,100 @@ async fn a_correction_outlives_the_late_extraction_of_the_statement_it_corrects(
          is served {first} times, and the correction was offered to its extraction as {offered}"
     );
 }
+
+/// The same replacement with no fault at all, where a project is worked from two harnesses: each harness has a
+/// queue of its own. The first statement is typed in Pi and waits there, since Pi's queue is drained by Pi alone.
+/// The correction is typed in an OpenCode session of the project and extracted there. Pi's drain follows, and the
+/// first statement's extraction is offered the correction as a stored statement it may replace.
+#[tokio::test]
+async fn a_correction_typed_in_another_harness_outlives_the_late_extraction_of_the_statement_it_corrects()
+ {
+    if ran_in_a_child(
+        "a_correction_typed_in_another_harness_outlives_the_late_extraction_of_the_statement_it_corrects",
+    ) {
+        return;
+    }
+    const FIRST: &str = "Use port 4321 for the staging server.";
+    const CORRECTION: &str = "Use port 5000 for the staging server, not 4321.";
+    let daemon = start(None).await;
+    daemon
+        .call(
+            json!({"method": "memory.capture", "session_id": SESSION, "messages": [
+                {"id": "typed-1", "role": "user", "text": FIRST},
+            ]}),
+        )
+        .await;
+
+    let opencode = RouteHandle {
+        channel: 9,
+        epoch: 1,
+    };
+    let identity = RouteIdentity {
+        project_root: daemon.project().to_path_buf(),
+        harness: "opencode".to_owned(),
+        session: SECOND.to_owned(),
+        consumer_module_id: None,
+        consumer_launch_nonce: None,
+        consumer_capabilities: Vec::new(),
+        admission_facts: None,
+        credential_fingerprints: std::collections::BTreeMap::new(),
+    };
+    assert!(matches!(
+        daemon.handler().bind(opencode, identity).await,
+        BindOutcome::Accept
+    ));
+    daemon
+        .call_on(
+            opencode,
+            json!({"method": "memory.capture", "session_id": SECOND, "messages": [
+                {"id": "typed-2", "role": "user", "text": CORRECTION},
+            ]}),
+        )
+        .await;
+    let work = daemon
+        .call_on(
+            opencode,
+            json!({"method": "memory.capture.next", "session_id": SECOND, "model": MODEL}),
+        )
+        .await;
+    assert_eq!(work["state"], "work", "{work}");
+    let settled = daemon
+        .call_on(
+            opencode,
+            json!({"method": "memory.capture.submit", "session_id": SECOND,
+                "lease": work["lease"], "model": work["model"], "output": whole_answer(&work)}),
+        )
+        .await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+    assert_eq!(stored_of(&daemon, CORRECTION).await, 1);
+
+    let work = next(&daemon).await;
+    assert_eq!(work["state"], "work", "{work}");
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    assert_eq!(prompt["messages"][0]["text"], FIRST, "{prompt}");
+    let offered = &prompt["existing_memories"][0];
+    let answer = json!({"version": 1, "decisions": [{"message_id": prompt["messages"][0]["id"], "memories": [{
+        "category": "PROJECT_RULES",
+        "content": FIRST,
+        "quote": FIRST,
+        "speaker": "user",
+        "replaces": offered["id"],
+    }]}]});
+    let settled = daemon
+        .call(
+            json!({"method": "memory.capture.submit", "session_id": SESSION,
+            "lease": work["lease"], "model": work["model"], "output": answer.to_string()}),
+        )
+        .await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+    let (first, correction) = (
+        stored_of(&daemon, FIRST).await,
+        stored_of(&daemon, CORRECTION).await,
+    );
+    daemon.shutdown().await;
+    assert_eq!(
+        correction, 1,
+        "the correction is served behind the late extraction of the statement it corrects; the first statement \
+         is served {first} times, and the correction was offered to its extraction as {offered}"
+    );
+}
