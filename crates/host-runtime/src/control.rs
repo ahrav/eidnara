@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use crate::handler::{
     CredentialDifferences, ManifestSnapshot, RouteClass, RouteIdentity, RouteTarget, TargetKind,
 };
-use crate::model_execution::source_health;
+use crate::model_execution::{bedrock, source_health};
 
 pub const CODE_INVALID_CONTROL_REQUEST: &str = "invalid_control_request";
 pub const CODE_UNSUPPORTED_OPERATION: &str = "unsupported_operation";
@@ -1064,6 +1064,13 @@ pub fn host_status_response_json(
                 aws_credentials,
             );
         }
+        if module == MODEL_EXECUTION_COMPONENT
+            && let Some(shown) = metrics
+                .and_then(|metrics| metrics.get(bedrock::BEDROCK_ENDPOINT_KEY))
+                .and_then(bedrock::sanitize)
+        {
+            sanitized_metrics.insert(bedrock::BEDROCK_ENDPOINT_KEY.to_owned(), shown);
+        }
         components.insert(
             module.to_owned(),
             serde_json::json!({
@@ -1655,6 +1662,36 @@ mod tests {
             serde_json::from_str(include_str!("../../daemon/assets/summarizer-causes.json"))
                 .unwrap();
         assert_eq!(causes, SUMMARIZER_FAILURE_CAUSES);
+    }
+
+    #[test]
+    fn host_status_shows_no_more_of_a_bedrock_address_than_its_host() {
+        let status = |address: &str| {
+            let report = crate::handler::HealthReport {
+                status: crate::handler::HealthStatus::Ok,
+                detail: None,
+                metrics: Some(serde_json::json!({
+                    "components": {"model_execution": {"status": "ok", "metrics": {
+                        "model_execution_state": "ready",
+                        "bedrock_endpoint": address,
+                    }}}
+                })),
+            };
+            let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
+                &report,
+                serde_json::json!({"state": "healthy"}),
+            ))
+            .expect("status JSON");
+            response["metrics"]["components"]["model_execution"]["metrics"].clone()
+        };
+        assert_eq!(
+            status("https://gw.corp:8443")["bedrock_endpoint"],
+            "https://gw.corp:8443"
+        );
+        assert_eq!(
+            status("https://user:canary@gw.corp"),
+            serde_json::json!({"model_execution_state": "ready"})
+        );
     }
 
     #[test]

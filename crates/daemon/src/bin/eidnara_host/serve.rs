@@ -39,6 +39,7 @@ use host_runtime::model_execution::backend::{
     BackendError, BackendFuture, BackendRequest, BackendTerminal, ContextCapabilities, ErrorClass,
     EventSink, Harness, HarnessDispatchBackend, LlmExecutionBackend,
 };
+use host_runtime::model_execution::bedrock::BedrockSettings;
 use host_runtime::model_execution::config::AVAILABILITY_PROBE_BUDGET;
 use host_runtime::model_execution::opencode::{OpenCodeBackend, OpenCodeRuntime};
 use host_runtime::model_execution::pi::{PiBackend, PiRuntimeDescriptor};
@@ -96,6 +97,8 @@ pub struct StartupEnvelope {
         skip_serializing_if = "Option::is_none"
     )]
     pub aws_source: Option<AwsProfileSource>,
+    #[serde(default, skip_serializing_if = "BedrockSettings::is_empty")]
+    pub bedrock: BedrockSettings,
 }
 
 /// The launcher receives parent input.
@@ -117,6 +120,10 @@ pub struct LauncherEnvelope {
         skip_serializing_if = "Option::is_none"
     )]
     pub aws_source: Option<AwsProfileSource>,
+    /// How the user's Pi reaches Bedrock. A start that joins a running daemon does not change the
+    /// daemon's.
+    #[serde(default, skip_serializing_if = "BedrockSettings::is_empty")]
+    pub bedrock: BedrockSettings,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -235,6 +242,7 @@ pub struct PreparedLauncherEnvelope {
     opencode: Option<HarnessSnapshot>,
     pi: Option<HarnessSnapshot>,
     credentials: BTreeMap<String, String>,
+    bedrock: BedrockSettings,
     pub changed: bool,
     /// What the running daemon has got from joins with this one, where this one brings a harness and changes nothing else.
     joined: Option<JoinedHarnesses>,
@@ -267,6 +275,7 @@ impl PreparedLauncherEnvelope {
             pi: self.pi.clone(),
             credentials: self.credentials.clone(),
             aws_source: self.selection.aws_source.clone(),
+            bedrock: self.bedrock.clone(),
         }
     }
 
@@ -557,6 +566,7 @@ impl LauncherEnvelope {
             opencode,
             pi,
             credentials: self.credentials,
+            bedrock: self.bedrock,
             changed: changed && !adds_harness,
             joined: brought,
             left_out,
@@ -1449,14 +1459,23 @@ fn harness_backend(
     let closure_root = closure_root(&envelope.data_dir);
     let backend = |harness: Harness, snapshot: Option<&HarnessSnapshot>| {
         let build = {
-            let (root, env, aws, state_root) = (
+            let (root, env, aws, bedrock, state_root) = (
                 closure_root.clone(),
                 env.clone(),
                 aws.cloned(),
+                envelope.bedrock.clone(),
                 state_root.clone(),
             );
             move |snapshot: Option<&HarnessSnapshot>| {
-                open_backend(harness, snapshot, &root, &env, aws.as_ref(), &state_root)
+                open_backend(
+                    harness,
+                    snapshot,
+                    &root,
+                    &env,
+                    aws.as_ref(),
+                    &bedrock,
+                    &state_root,
+                )
             }
         };
         match build(snapshot) {
@@ -1501,6 +1520,7 @@ fn open_backend(
     closure_root: &Path,
     env: &EnvSnapshot,
     aws: Option<&AwsDispatch>,
+    bedrock: &BedrockSettings,
     state_root: &StateRoot,
 ) -> Result<Arc<dyn LlmExecutionBackend>, &'static str> {
     let store = HarnessClosureStore::open(closure_root).ok();
@@ -1539,7 +1559,8 @@ fn open_backend(
                     env.clone(),
                     state_root.clone(),
                 )
-                .with_aws_source(aws.cloned()),
+                .with_aws_source(aws.cloned())
+                .with_bedrock(bedrock.clone()),
             )
         }
     };
@@ -1829,7 +1850,8 @@ pub fn run() -> Result<(), &'static str> {
     ));
     let model_execution =
         model_execution_component(&envelope, backend, env.clone(), model_execution_state)
-            .with_source_owner(aws.as_ref().map(|aws| aws.owner().clone()));
+            .with_source_owner(aws.as_ref().map(|aws| aws.owner().clone()))
+            .with_bedrock_endpoint(envelope.bedrock.endpoint.as_ref());
     // The daemon commits its own harness selection when the host hands it the bearer key, before publication, so a launcher killed after publication cannot leave a daemon serving harnesses that no selection on disk records. The launcher's later commit rewrites the same content.
     let selection_root = closure_root(&root);
     let selection = HarnessSelection {
@@ -2672,6 +2694,7 @@ mod tests {
             pi: None,
             credentials: BTreeMap::new(),
             aws_source: None,
+            bedrock: BedrockSettings::default(),
         };
         assert_eq!(
             envelope.prepare(data_dir, SelectionMode::Fresh).err(),
@@ -2712,6 +2735,7 @@ mod tests {
             pi: None,
             credentials,
             aws_source: Some(source.clone()),
+            bedrock: BedrockSettings::default(),
         };
         assert_eq!(
             launcher(LAUNCHER_ENVELOPE_SCHEMA, conflicting.clone())
@@ -2736,6 +2760,7 @@ mod tests {
             pi: None,
             credentials,
             aws_source,
+            bedrock: BedrockSettings::default(),
         };
         assert_eq!(
             startup(STARTUP_ENVELOPE_SCHEMA, conflicting, Some(source.clone()))
@@ -2768,6 +2793,37 @@ mod tests {
             "payload_manifest_digest": "cd".repeat(32), "aws_source": null,
         });
         assert!(serde_json::from_value::<StartupEnvelope>(startup_null).is_err());
+    }
+
+    /// What a launcher takes about Bedrock, a daemon takes from it in the same words.
+    #[test]
+    fn both_native_hops_carry_the_closed_bedrock_member() {
+        let hops = |bedrock: serde_json::Value| {
+            let launcher = serde_json::from_value::<LauncherEnvelope>(
+                serde_json::json!({"schema": 2, "bedrock": bedrock}),
+            );
+            let startup = serde_json::from_value::<StartupEnvelope>(serde_json::json!({
+                "schema": STARTUP_ENVELOPE_SCHEMA, "data_dir": "/data",
+                "payload_manifest_digest": "cd".repeat(32), "bedrock": bedrock,
+            }));
+            (launcher.ok(), startup.ok())
+        };
+        let given = serde_json::json!({"endpoint": "https://gw.corp/v1", "force_http1": true});
+        let (Some(launcher), Some(startup)) = hops(given.clone()) else {
+            panic!("a hop refused {given}");
+        };
+        assert_eq!(serde_json::to_value(&launcher).unwrap()["bedrock"], given);
+        assert_eq!(serde_json::to_value(&startup).unwrap()["bedrock"], given);
+        for refused in [
+            serde_json::Value::Null,
+            serde_json::json!({"endpoint": ""}),
+            serde_json::json!({"force_http1": "1"}),
+            serde_json::json!({"skip_auth": true}),
+        ] {
+            assert!(matches!(hops(refused.clone()), (None, None)), "{refused}");
+        }
+        let bare = serde_json::to_value(LauncherEnvelope::empty()).unwrap();
+        assert!(bare.get("bedrock").is_none());
     }
 
     #[test]
@@ -2809,6 +2865,7 @@ mod tests {
             pi: None,
             credentials: BTreeMap::new(),
             aws_source: Some(profile("corp", missing.to_str().expect("utf-8"))),
+            bedrock: BedrockSettings::default(),
         };
         assert_eq!(
             envelope
@@ -2843,6 +2900,7 @@ mod tests {
             pi: None,
             credentials: BTreeMap::new(),
             aws_source: Some(profile("corp", missing.to_str().expect("utf-8"))),
+            bedrock: BedrockSettings::default(),
         };
         assert_eq!(
             envelope()
@@ -2889,6 +2947,7 @@ mod tests {
             pi: None,
             credentials: BTreeMap::new(),
             aws_source: Some(source.clone()),
+            bedrock: BedrockSettings::default(),
         };
         let mode = |require_previous_credentials| SelectionMode::Running {
             daemon: OWN_DAEMON,
@@ -3152,6 +3211,7 @@ mod tests {
             }),
             credentials: BTreeMap::new(),
             aws_source: None,
+            bedrock: BedrockSettings::default(),
         };
         let env = EnvSnapshot::capture_from(Vec::new()).expect("empty snapshot");
         let written = Arc::new(OnceLock::new());
@@ -3274,6 +3334,7 @@ mod tests {
             opencode: None,
             pi: None,
             credentials: BTreeMap::new(),
+            bedrock: BedrockSettings::default(),
             changed: false,
             joined: None,
             left_out: None,
@@ -3450,6 +3511,7 @@ mod tests {
                     opencode: None,
                     pi: None,
                     credentials: credentials.clone(),
+                    bedrock: BedrockSettings::default(),
                     aws_source: None,
                 },
                 Arc::new(TakenIn::default()),
@@ -3544,6 +3606,7 @@ mod tests {
                 opencode: None,
                 pi: None,
                 credentials: BTreeMap::new(),
+                bedrock: BedrockSettings::default(),
                 changed: false,
                 joined,
                 left_out: Some(HARNESS_INPUTS_DIFFER),
@@ -3707,6 +3770,7 @@ mod tests {
             pi: Some(candidate("pi")),
             credentials: credentials.clone(),
             aws_source: None,
+            bedrock: BedrockSettings::default(),
         };
         let mode = |require_previous_credentials| SelectionMode::Running {
             daemon: OWN_DAEMON,
@@ -3906,6 +3970,7 @@ mod tests {
             pi: None,
             credentials: BTreeMap::new(),
             aws_source: None,
+            bedrock: BedrockSettings::default(),
         };
         let prepared = envelope()
             .prepare(data_dir.clone(), SelectionMode::Fresh)
@@ -3944,6 +4009,7 @@ mod tests {
             pi: None,
             credentials: BTreeMap::new(),
             aws_source: None,
+            bedrock: BedrockSettings::default(),
         };
         for mode in [
             SelectionMode::Fresh,
@@ -4178,6 +4244,7 @@ mod tests {
                 pi: None,
                 credentials: BTreeMap::new(),
                 aws_source: None,
+                bedrock: BedrockSettings::default(),
             };
             let mode = SelectionMode::Running {
                 daemon: OWN_DAEMON,
@@ -4496,6 +4563,7 @@ mod tests {
             pi: None,
             credentials: BTreeMap::new(),
             aws_source: None,
+            bedrock: BedrockSettings::default(),
         };
         envelope
             .prepare(root.path().to_path_buf(), SelectionMode::Fresh)

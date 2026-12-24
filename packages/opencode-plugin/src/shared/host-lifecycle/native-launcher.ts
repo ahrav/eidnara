@@ -18,6 +18,7 @@
 
 import { type ChildProcess, spawn } from "node:child_process";
 import * as path from "node:path";
+import type { BedrockSettings } from "../bedrock";
 import type { AwsProfileSource } from "../host-client/aws-source";
 import {
     ContractViolation,
@@ -120,6 +121,7 @@ export interface NativeStartupEnvelope {
     pi?: NativeHarnessCandidate;
     credentials?: Record<string, string>;
     aws_source?: AwsProfileSource;
+    bedrock?: BedrockSettings;
 }
 
 const MAX_STDOUT_BYTES = 256 * 1024;

@@ -6,6 +6,7 @@ import {
     HostLifecyclePolicy,
     type LifecycleCommand,
 } from "@eidnara/opencode/shared/host-lifecycle";
+import * as hostContract from "@eidnara/opencode/shared/host-lifecycle/contract";
 import hostRelease from "../../../../release/host-release.json";
 import {
     type DaemonCommandDependencies,
@@ -96,7 +97,8 @@ describe("daemon command contract", () => {
         const exit = await runDaemonCommand([command, "--json"], h.dependencies);
 
         expect(exit).toBe(0);
-        expect(h.calls).toEqual([command]);
+        // A restart looks first where the running daemon's Bedrock calls go.
+        expect(h.calls).toEqual(command === "restart" ? ["status", "restart"] : [command]);
         expect(h.stderr).toEqual([]);
         expect(h.stdout).toHaveLength(1);
         expect(JSON.parse(h.stdout[0] ?? "")).toEqual(result(command));
@@ -582,6 +584,88 @@ describe("daemon command contract", () => {
             message:
                 "The daemon runs but gave no report. Daemon check readiness.transport: warn (host_status_unobserved) remediation=inspect_daemon_process",
         });
+    });
+
+    test("doctor names where the daemon's Bedrock calls go, and warns where this terminal names another host", async () => {
+        const storage = {
+            id: "readiness.storage",
+            status: "pass",
+            reason: "healthy",
+            remediation: null,
+        } as const;
+        const h = harness((command) =>
+            result(command, { bedrock_endpoint: "https://gw.corp", checks: [storage] }),
+        );
+        const line = "Bedrock calls that the daemon makes through Pi go to https://gw.corp.";
+        h.dependencies.env = { AWS_ENDPOINT_URL: "https://u:hunter-two@gw.corp/v1" };
+        expect(await runDaemonCommand(["doctor"], h.dependencies)).toBe(0);
+        expect(h.stdout.pop()).toEndWith(`\n${line}`);
+        await runDaemonCommand(["doctor", "--json"], h.dependencies);
+        expect(JSON.parse(h.stdout.pop() ?? "").bedrock_endpoint).toBe("https://gw.corp");
+        await runDaemonCommand(["status"], h.dependencies);
+        expect(h.stdout.pop()).not.toContain("Bedrock");
+
+        // `eidnara doctor` has one line for the daemon.
+        const doctor = async () => h.dependencies.createPolicy({}, "doctor").doctor();
+        expect(await daemonStorageCheck(doctor, h.dependencies.env)).toEqual({
+            status: "pass",
+            reason: "healthy",
+            message: `Daemon check readiness.storage: pass (healthy). ${line}`,
+        });
+        const other = await daemonStorageCheck(doctor, {});
+        expect(other?.status).toBe("warn");
+        expect(other?.message).toContain(
+            `${line} The environment of this terminal names the public address of the region.`,
+        );
+    });
+
+    test("a restart that would lose the address of the daemon's Bedrock calls is not made", async () => {
+        const told = (address: string | null | undefined) =>
+            harness((command) =>
+                result(command, {
+                    ...(command === "status" && address !== undefined
+                        ? { bedrock_endpoint: address }
+                        : {}),
+                    versions: { ...result(command).versions, proof: null },
+                }),
+            );
+        const gateway = { AWS_ENDPOINT_URL: "https://gw.corp" };
+        for (const env of [{}, { AWS_ENDPOINT_URL: "https://other.corp" }]) {
+            const h = told("https://gw.corp");
+            h.dependencies.env = env;
+            expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(1);
+            const text = h.stdout.pop() ?? "";
+            expect(text).toStartWith("Daemon restart: running (harness_unavailable)\n");
+            expect(text).toContain("Effects: stop_committed=false start_committed=false\n");
+            expect(text).toContain(
+                "Run it in a terminal that has that address.\n" +
+                    "Bedrock calls that the daemon makes through Pi go to https://gw.corp. ",
+            );
+            await runDaemonCommand(["restart", "--json"], h.dependencies);
+            const json = h.stdout.pop() ?? "";
+            expect(hostContract.parseDaemonResult(json)).toMatchObject({
+                command: "restart",
+                ok: false,
+                bedrock_endpoint: "https://gw.corp",
+            });
+            expect(h.calls).toEqual(["status", "status"]);
+        }
+        // An address that the daemon cannot show can be the terminal's or another.
+        const hidden = told("not_shown");
+        hidden.dependencies.env = gateway;
+        expect(await runDaemonCommand(["restart"], hidden.dependencies)).toBe(1);
+        expect(hidden.calls).toEqual(["status"]);
+        const said = hidden.stdout.pop() ?? "";
+        expect(said).toContain("Bedrock could be lost. Run `eidnara daemon stop`, and start again");
+        expect(said).not.toContain("Run it in a terminal");
+        // The same host, a daemon that has no address to lose, and one that does not tell.
+        for (const daemon of ["https://gw.corp", null, undefined]) {
+            const h = told(daemon);
+            h.dependencies.env = gateway;
+            expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(0);
+            expect(h.calls).toEqual(["status", "restart"]);
+            expect(h.stdout.pop()).not.toContain("Bedrock");
+        }
     });
 
     test("the production storage reader runs one observational doctor for the CLI", async () => {

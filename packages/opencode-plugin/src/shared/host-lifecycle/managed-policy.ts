@@ -2,6 +2,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import hostRelease from "../../../../../release/host-release.json";
+import { bedrockSettings, parseShownEndpoint, type ShownEndpoint } from "../bedrock";
 import {
     type AuthenticatedPeer,
     AwsSourceError,
@@ -41,6 +42,7 @@ import {
     ReadinessProbeControlError,
     STORAGE_HARD_BUDGET_MS,
 } from "./policy";
+import { startingEnvironment } from "./starting-environment";
 
 const MAX_PARENT_WALK = 8;
 const READINESS_POLL_MS = 50;
@@ -80,11 +82,22 @@ export function buildManagedCredentialEnvelope(
     return { schema: 2, ...sourceBinding(captureAwsSource(env), credentials) };
 }
 
+/** `envelope` with what `started`, the environment of this process's start, sets for Pi's Bedrock calls. */
+export function withBedrockSettings(
+    envelope: NativeStartupEnvelope,
+    started: Readonly<Record<string, string | undefined>> = startingEnvironment(),
+): NativeStartupEnvelope {
+    const bedrock = bedrockSettings(started);
+    return bedrock === undefined ? envelope : { ...envelope, bedrock };
+}
+
 export function managedStartupDefaults(
     env: Record<string, string | undefined>,
+    started?: Readonly<Record<string, string | undefined>>,
 ): { defaultStartupEnvelope: NativeStartupEnvelope } | { startupRefusal: "harness_unavailable" } {
     try {
-        return { defaultStartupEnvelope: buildManagedCredentialEnvelope(env) };
+        const envelope = buildManagedCredentialEnvelope(env);
+        return { defaultStartupEnvelope: withBedrockSettings(envelope, started) };
     } catch (error) {
         if (!(error instanceof AwsSourceError)) throw error;
         return { startupRefusal: "harness_unavailable" };
@@ -173,6 +186,15 @@ export function openFilesObservation(
     sharedMemory: Record<string, unknown> | undefined,
 ): OpenFilesShortage | undefined {
     return parseOpenFiles(sharedMemory?.open_files) ?? undefined;
+}
+
+/** What the daemon tells of the address of its Bedrock calls through Pi, or `undefined` where it tells nothing. */
+export function bedrockEndpointObservation(
+    metrics: Record<string, unknown>,
+): ShownEndpoint | undefined {
+    const model = componentMetrics(metrics, "model_execution");
+    if (model === null) return undefined;
+    return model.bedrock_endpoint === undefined ? null : parseShownEndpoint(model.bedrock_endpoint);
 }
 
 export function kernelReadiness(metrics: Record<string, unknown>): KernelReadiness {
@@ -443,9 +465,11 @@ async function probeManagedReadiness(root: string, budgetMs: number): Promise<Ob
     const aws_credentials = awsCredentialsObservation(status.metrics);
     const summarizer_failures = summarizerFailuresObservation(status.metrics);
     const open_files = openFilesObservation(status.sharedMemory);
+    const bedrock_endpoint = bedrockEndpointObservation(status.metrics);
     return {
         ...compatibility,
         ...(aws_credentials === undefined ? {} : { aws_credentials }),
+        ...(bedrock_endpoint === undefined ? {} : { bedrock_endpoint }),
         ...(summarizer_failures === undefined ? {} : { summarizer_failures }),
         ...(open_files === undefined ? {} : { open_files }),
         readiness: {

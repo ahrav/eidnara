@@ -17,6 +17,7 @@
 
 import { relative } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
+import type { ShownEndpoint } from "../bedrock";
 import type { AuthenticatedPeer, CatalogEntry } from "../host-client";
 import type { OpenFilesShortage } from "../open-files";
 import { hasParentPathComponent } from "../path-spelling";
@@ -106,6 +107,7 @@ export interface CompatibilitySnapshot {
 export interface ObservationalHealth extends CompatibilitySnapshot {
     readiness: DaemonReadiness;
     aws_credentials?: AwsCredentialsHealth;
+    bedrock_endpoint?: ShownEndpoint;
     summarizer_failures?: FailedRuns;
     open_files?: OpenFilesShortage;
 }
@@ -1231,6 +1233,9 @@ export class HostLifecyclePolicy {
                 ...(observed.aws_credentials === undefined
                     ? {}
                     : { aws_credentials: observed.aws_credentials }),
+                ...(observed.bedrock_endpoint === undefined
+                    ? {}
+                    : { bedrock_endpoint: observed.bedrock_endpoint }),
                 ...(observed.summarizer_failures === undefined
                     ? {}
                     : { summarizer_failures: observed.summarizer_failures }),

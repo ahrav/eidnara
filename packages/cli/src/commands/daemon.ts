@@ -1,5 +1,6 @@
 import { parse } from "node:path";
 import { shownPlainText } from "@eidnara/opencode/config/schema/eidnara";
+import { bedrockEndpointReport, NOT_SHOWN } from "@eidnara/opencode/shared/bedrock";
 import {
     createManagedLifecyclePolicy,
     type DaemonReason,
@@ -88,6 +89,32 @@ async function invoke(policy: DaemonPolicy, action: LifecycleCommand): Promise<D
         case "doctor":
             return policy.doctor();
     }
+}
+
+/**
+ * The answer of a restart that would lose the address of the daemon's Bedrock calls, and is not made: it takes the
+ * environment of this terminal, which can lack the user's gateway. The native restart refuses other credentials with
+ * the same reason. A daemon without an address of its own, or one that does not tell, is restarted.
+ */
+async function lostBedrock(
+    policy: DaemonPolicy,
+    env: Record<string, string | undefined>,
+): Promise<DaemonResultV1 | undefined> {
+    const running = await policy.status().catch(() => undefined);
+    if (!running?.bedrock_endpoint) return undefined;
+    // One that the daemon does not show cannot be compared, so the terminal may lack it.
+    const canBeLost =
+        running.bedrock_endpoint === NOT_SHOWN ||
+        bedrockEndpointReport(running.bedrock_endpoint, env)?.differs;
+    if (!canBeLost) return undefined;
+    return {
+        ...running,
+        command: "restart",
+        ok: false,
+        reason: "harness_unavailable",
+        remediation: null,
+        effects: { stop_committed: false, start_committed: false },
+    };
 }
 
 function redactResult(
@@ -207,6 +234,7 @@ function unreportedDaemon(result: DoctorReport): DaemonStorageCheck {
  */
 export async function daemonStorageCheck(
     doctor: () => Promise<DoctorReport> = runDaemonDoctor,
+    env: Record<string, string | undefined> = process.env,
 ): Promise<DaemonStorageCheck | undefined> {
     let result: DoctorReport;
     try {
@@ -219,10 +247,17 @@ export async function daemonStorageCheck(
         result.checks.find(isMissingReport);
     if (check === undefined) return result.ok ? undefined : unreportedDaemon(result);
     const lead = isMissingReport(check) ? "The daemon runs but gave no report. " : "";
+    const message = `${lead}Daemon check ${renderDaemonCheck(check)}`;
+    const endpoint = bedrockEndpointReport(result.bedrock_endpoint, env);
     return {
-        status: check.status === "skip" ? "info" : check.status,
+        status:
+            check.status === "skip"
+                ? "info"
+                : check.status === "pass" && endpoint?.differs
+                  ? "warn"
+                  : check.status,
         reason: check.reason,
-        message: `${lead}Daemon check ${renderDaemonCheck(check)}`,
+        message: endpoint === undefined ? message : `${message}. ${endpoint.text}`,
         ...(result.summarizer_failures === undefined
             ? {}
             : { summarizerFailures: result.summarizer_failures }),
@@ -345,9 +380,12 @@ export async function runDaemonCommand(
 
     let result: DaemonResultV1;
     let obstacle: string | undefined;
+    let kept: DaemonResultV1 | undefined;
     try {
         const policy = dependencies.createPolicy(dependencies.env, parsed.action);
-        result = await invoke(policy, parsed.action);
+        kept =
+            parsed.action === "restart" ? await lostBedrock(policy, dependencies.env) : undefined;
+        result = kept ?? (await invoke(policy, parsed.action));
         if (!parsed.json) obstacle = obstacleOf(policy, result);
     } catch {
         dependencies.stderr(
@@ -360,7 +398,21 @@ export async function runDaemonCommand(
     let ok: boolean;
     try {
         const redacted = redactResult(result, dependencies.env);
-        rendered = parsed.json ? JSON.stringify(redacted) : renderDaemonHuman(redacted, obstacle);
+        const endpoint =
+            parsed.action === "doctor" || kept
+                ? bedrockEndpointReport(redacted.bedrock_endpoint, dependencies.env)
+                : undefined;
+        const lines = [renderDaemonHuman(redacted, obstacle)];
+        if (kept) {
+            lines.push(
+                "The daemon was not restarted: a restart takes this terminal's environment, and the daemon's address for " +
+                    (kept.bedrock_endpoint === NOT_SHOWN
+                        ? "Bedrock could be lost. Run `eidnara daemon stop`, and start again where that address is set."
+                        : "Bedrock would be lost. Run it in a terminal that has that address."),
+            );
+        }
+        if (endpoint) lines.push(endpoint.text);
+        rendered = parsed.json ? JSON.stringify(redacted) : lines.join("\n");
         ok = redacted.ok;
     } catch {
         dependencies.stderr(

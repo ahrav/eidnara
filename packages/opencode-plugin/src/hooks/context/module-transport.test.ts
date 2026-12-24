@@ -38,7 +38,7 @@ import {
     type ProcessClientLease,
 } from "../../shared/host-client/owner";
 import * as hostLifecycle from "../../shared/host-lifecycle";
-import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
+import { HostLifecyclePolicy, WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/memory-capture";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
 import { answerOf } from "../../testing/command-answer";
@@ -4550,6 +4550,29 @@ describe("managed startup envelope harness closures", () => {
             }
             _resetProcessAwsSourceForTesting();
             rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    test("a managed start carries the Bedrock settings of its environment", async () => {
+        const answer = {
+            result: { ok: true, reason: "healthy", checks: [] },
+            storage: "ready",
+        };
+        const demand = spyOn(HostLifecyclePolicy.prototype, "demandStart").mockImplementation(
+            async () => answer as never,
+        );
+        try {
+            const start = createLazyManagedDemandStart({
+                declaringModuleUrl: import.meta.url,
+                parentPackageName: "@eidnara/opencode",
+                startedEnvironment: () => ({ AWS_ENDPOINT_URL: "https://gw.corp", OTHER: "a" }),
+            });
+            await start({ origin: "plugin" as never, capability: "context" });
+            expect(demand.mock.calls[0]?.[0].startupEnvelope?.bedrock).toEqual({
+                endpoint: "https://gw.corp",
+            });
+        } finally {
+            demand.mockRestore();
         }
     });
 

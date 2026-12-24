@@ -1303,6 +1303,87 @@ fn a_join_stands_without_a_harness_it_cannot_copy() {
     janitor.active = false;
 }
 
+/// A start hands the daemon the address of the user's Bedrock gateway, and a join changes nothing of it. The status
+/// shows its host, and nothing that the commands print or the daemon logs holds the password in it.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_start_takes_the_users_bedrock_address_and_a_join_keeps_it() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let key = "owner-secret";
+    let envelope = |address: &str| {
+        serde_json::json!({
+            "schema": 2,
+            "credentials": {"OPENAI_API_KEY": key},
+            "bedrock": {"endpoint": address, "force_http1": true},
+        })
+    };
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let refused = run_with_envelope(
+        &data,
+        &["start", "--payload-dir", payload_arg],
+        Some(&envelope("https://user:hunter-two@gw\u{0}.corp")),
+    );
+    assert_eq!(refused.code, 1);
+    assert_eq!(refused.json()["reason"], "internal_error");
+    let started = run_with_envelope(
+        &data,
+        &["start", "--payload-dir", payload_arg],
+        Some(&envelope("https://user:hunter-two@gw.corp:8443/v1")),
+    );
+    janitor.active = true;
+    assert_eq!(
+        started.code, 0,
+        "start failed: {} {}",
+        started.stdout, started.stderr
+    );
+    let joined = run_with_envelope(
+        &data,
+        &["start"],
+        Some(&envelope("https://user:hunter-three@other.corp")),
+    );
+    assert_result(&joined.json(), "start", true, "running", "already_running");
+
+    let publication = host_runtime::runtime_dir_path(Some(&data))
+        .expect("runtime dir")
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let client = host_runtime::Client::connect(&publication)
+        .await
+        .expect("published daemon authenticates");
+    let deadline = tokio::time::Instant::now() + BUDGET;
+    let metrics = loop {
+        let status = client.host_status().await.expect("host status");
+        let model = &status.metrics["components"]["model_execution"]["metrics"];
+        if !model.is_null() {
+            assert_eq!(model["bedrock_endpoint"], "https://gw.corp:8443");
+            break status.metrics.to_string();
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the host never reported its model execution"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    drop(client);
+    let stopped = run(&data, &["stop"]);
+    assert_eq!(stopped.code, 0);
+    janitor.active = false;
+    let log = std::fs::read_to_string(coordination_dir(&data).join("eidnara.log")).expect("log");
+    let told = [&refused, &started, &joined, &stopped]
+        .map(|out| format!("{}{}", out.stdout, out.stderr))
+        .concat();
+    for text in [metrics, log, told] {
+        assert!(!text.contains("hunter"), "{text}");
+    }
+}
+
 /// A closure root that the release qualification names in the environment.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn named_closure_root(name: &str) -> PathBuf {

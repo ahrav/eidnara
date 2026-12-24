@@ -7,6 +7,7 @@
 import { lstatSync } from "node:fs";
 import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
+import { parseShownEndpoint, type ShownEndpoint } from "../bedrock";
 import { type OpenFilesShortage, parseOpenFiles } from "../open-files";
 import { isHeldStrictly } from "../safe-ancestor";
 import { type AwsCredentialsHealth, parseAwsCredentialsBlock } from "../source-health";
@@ -206,6 +207,8 @@ export interface DaemonResultV1 {
     readiness: DaemonReadiness | null;
     /** An advisory cached observation; it never authorizes dispatch. */
     aws_credentials?: AwsCredentialsHealth;
+    /** Where the daemon's Bedrock calls through Pi go, without what could hold a key. Absent where the daemon did not tell. */
+    bedrock_endpoint?: ShownEndpoint;
     /** The models that gave the summarizer nothing, as `host.status` names them; absent where the daemon knows of none. */
     summarizer_failures?: FailedRuns;
     /** Where the daemon may open fewer files than it needs, as `host.status` says it. */
@@ -377,7 +380,13 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
     if ("aws_credentials" in record) resultKeys.push("aws_credentials");
     if ("summarizer_failures" in record) resultKeys.push("summarizer_failures");
     if ("open_files" in record) resultKeys.push("open_files");
+    if ("bedrock_endpoint" in record) resultKeys.push("bedrock_endpoint");
     requireExactKeys(record, resultKeys, "result");
+    const told = record.bedrock_endpoint;
+    const bedrockEndpoint =
+        told === undefined || told === null
+            ? told
+            : (parseShownEndpoint(told) ?? fail("bedrock_endpoint is outside its closed form"));
     const awsCredentials =
         record.aws_credentials === undefined
             ? undefined
@@ -587,6 +596,7 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
         effects,
         readiness,
         ...(awsCredentials === undefined ? {} : { aws_credentials: awsCredentials }),
+        ...(bedrockEndpoint === undefined ? {} : { bedrock_endpoint: bedrockEndpoint }),
         ...(summarizerFailures === undefined ? {} : { summarizer_failures: summarizerFailures }),
         ...(openFiles === undefined ? {} : { open_files: openFiles }),
         checks,

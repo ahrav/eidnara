@@ -50,6 +50,7 @@ import {
     isPersistentStartRefusal,
     remediationForReason,
 } from "../../shared/host-lifecycle/contract";
+import { withBedrockSettings } from "../../shared/host-lifecycle/managed-policy";
 import {
     type ConnectionFileSelector,
     defaultConnectionFileSelector,
@@ -126,6 +127,8 @@ export interface LazyManagedDemandStartOptions {
     ) => void;
     /** The caller invokes `onStorageUnavailable` only when the daemon reports storage as `unavailable`. */
     onStorageUnavailable?: () => void;
+    /** The environment that decides how the daemon's Pi reaches Bedrock; by default the one this process was started with. */
+    startedEnvironment?: () => Readonly<Record<string, string | undefined>>;
 }
 
 let configuredManagedDemandStart: ManagedDemandStart | undefined;
@@ -465,7 +468,11 @@ export function createLazyManagedDemandStart(
         let startupEnvelope: NativeStartupEnvelope;
         try {
             startupEnvelope =
-                request.startupEnvelope ?? buildManagedStartupEnvelope(options.parentPackageName);
+                request.startupEnvelope ??
+                withBedrockSettings(
+                    buildManagedStartupEnvelope(options.parentPackageName),
+                    options.startedEnvironment?.(),
+                );
         } catch (error) {
             const code = (error as { code?: unknown } | null)?.code;
             if (typeof code === "string") options.onRefusal?.(code, null);

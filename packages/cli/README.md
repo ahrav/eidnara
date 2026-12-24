@@ -269,6 +269,16 @@ Exit code `0` means the v1 result has `ok: true`. Exit code `1` means an
 operational lifecycle failure. Exit code `2` means invalid CLI arguments and
 does not invoke lifecycle policy.
 
+Where the daemon or this terminal has an address of its own for Bedrock
+(`AWS_ENDPOINT_URL_BEDROCK_RUNTIME` or `AWS_ENDPOINT_URL`), `doctor` names the
+host that the daemon's Bedrock calls through Pi go to, and what the terminal
+names beside it when the two differ. `eidnara doctor` warns of a difference.
+`restart` takes the terminal's environment, so where the daemon has an address
+that the terminal does not name, or one that cannot be shown, it changes nothing
+and answers `harness_unavailable`. A daemon that gives no report is restarted.
+With `--json` the host stands in `bedrock_endpoint`, of `status` too, and `null`
+is the public address.
+
 While the daemon runs, `status` and `doctor` ask it for its own report. When none
 comes in five seconds they print `running (no report)` and the warning
 `host_status_unobserved`, and the exit code stays `0`: the daemon holds its

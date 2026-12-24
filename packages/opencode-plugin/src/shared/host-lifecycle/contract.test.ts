@@ -128,6 +128,18 @@ describe("parseDaemonResult", () => {
             expect(() => parsed(bad)).toThrow(ContractViolation);
     });
 
+    test("accepts the shown form of the Bedrock address and refuses one that can hold a key", () => {
+        const parse = (value: unknown) =>
+            parseDaemonResult(JSON.stringify(validResult({ bedrock_endpoint: value })));
+        for (const told of ["https://gw.corp:8443", null]) {
+            expect(parse(told).bedrock_endpoint).toBe(told);
+        }
+        expect("bedrock_endpoint" in parseDaemonResult(JSON.stringify(validResult()))).toBe(false);
+        for (const bad of ["https://user:canary@gw.corp", { address: "https://gw.corp" }]) {
+            expect(() => parse(bad)).toThrow(ContractViolation);
+        }
+    });
+
     test("normalizes the native shared-memory readiness name", () => {
         const parsed = parseDaemonResult(
             JSON.stringify(

@@ -955,6 +955,38 @@ repository, on the evaluation host.
   `a_stored_plan_keeps_the_links_of_plain_paragraphs_alone`. The cost is two ignored tests of
   `crates/daemon/src/memory_auto_delivery_tests.rs` that say what should hold.
 
+### D67. The daemon's Pi reaches Bedrock by the address and the HTTP version that the user's harness was started with
+
+- State: in force from the pull request that lands owner-queue row 326.
+- Choice: the plugin settles one address by the order of the AWS SDK in Pi: `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, then
+  `AWS_ENDPOINT_URL`, and none where `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` is `true`. It reads them from the environment
+  its process was started with, `/proc/self/environ`, and `AWS_BEDROCK_FORCE_HTTP1` beside them. Both go to the daemon
+  with the credentials, on standard input, and from it to a Pi child that calls Bedrock. The status and the doctors show
+  scheme, host and port of the address.
+- Reason: a Pi child starts with an empty environment, so for a user with a gateway the harness called the gateway and
+  the daemon sent their history to the public address. Pi speaks HTTP/2 to Bedrock unless `AWS_BEDROCK_FORCE_HTTP1` is
+  `1`, so without that one a gateway of HTTP/1.1 alone would still fail for the daemon.
+- Why the environment of the start and not `process.env`: the daemon serves every project, and what a project or
+  another plugin sets later must not decide where every project's text goes. Why an address that Pi cannot use is handed
+  on: the call then fails as their own does, while leaving it out would send their text to the public address unasked. Why
+  no more than the host is shown: a user part, a path and a query can each hold a key. Why `eidnara daemon restart`
+  changes nothing where the daemon has an address that its terminal does not name: it takes that terminal's
+  environment, and would send their text to the public address with a success for an answer. An address that
+  the status cannot show can be another than the terminal's, so it stays too. A daemon without an address has none to
+  lose and is restarted.
+- Not for OpenCode: its Bedrock client asks none of these variables. That was read in the program of OpenCode
+  1.19.0, not in a run.
+- Known limits: `endpoint_url` and `services` in the AWS config file, which the SDK in Pi asks last, are not read. With
+  keys in the environment such a user has to set a variable; with `AWS_PROFILE` the admission of the profile refuses
+  both options and the daemon does not start. No notice tells a session that the daemon has another address than its
+  own; the doctors do. The status does not tell the HTTP version or the path, so a doctor and a restart do not see
+  that these differ.
+- Evidence: Pi 1.10.0's `dist/bundle/chunks/bedrock-converse-stream.js`, whose digest the closure manifest pins;
+  `the_users_bedrock_settings_reach_a_pi_child_that_calls_bedrock_alone` in
+  `crates/host-runtime/tests/model_execution_subprocess.rs`,
+  `a_start_takes_the_users_bedrock_address_and_a_join_keeps_it` in `crates/daemon/tests/lifecycle_cli.rs`, and the
+  tests of `packages/opencode-plugin/src/shared/bedrock.ts`.
+
 ### D70. Pi reads what the last session left when a session opens, and no request waits for it
 
 - State: in force from 2026-12-25.

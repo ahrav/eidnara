@@ -9,6 +9,7 @@ import { type AuthenticatedPeer, type CatalogEntry, HostClient } from "../host-c
 import { evaluateCompatibility } from "./compatibility";
 import {
     awsCredentialsObservation,
+    bedrockEndpointObservation,
     type CompatibilityProbeResult,
     createManagedLifecyclePolicy,
     kernelReadiness,
@@ -1054,5 +1055,19 @@ describe("managed AWS credential observation", () => {
             expect(awsCredentialsObservation(metrics(value))).toBeUndefined();
         }
         expect(awsCredentialsObservation({})).toBeUndefined();
+    });
+});
+
+describe("the daemon's Bedrock address", () => {
+    test("is the public one only where the daemon reports its model calls without another", () => {
+        const observed = (metrics: Record<string, unknown> | undefined) =>
+            bedrockEndpointObservation({
+                components: { model_execution: { status: "ok", metrics } },
+            });
+        expect(observed({ bedrock_endpoint: "https://gw.corp" })).toBe("https://gw.corp");
+        expect(observed({})).toBeNull();
+        expect(observed({ bedrock_endpoint: "https://u:canary@gw.corp" })).toBeUndefined();
+        expect(observed(undefined)).toBeUndefined();
+        expect(bedrockEndpointObservation({})).toBeUndefined();
     });
 });

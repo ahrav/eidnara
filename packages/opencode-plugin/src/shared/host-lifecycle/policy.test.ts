@@ -877,6 +877,7 @@ describe("native invocation mapping", () => {
                     readinessProbe: async () => ({
                         ...compatibleObservation(),
                         aws_credentials: aws_credentials as never,
+                        bedrock_endpoint: "https://gw.corp",
                         readiness: {
                             transport: { state: "ready", reason: "healthy" },
                             storage: { state: "ready", reason: "healthy" },
@@ -888,6 +889,7 @@ describe("native invocation mapping", () => {
                     expect(result.ok).toBe(true);
                     expect(result.reason).toBe("healthy");
                     expect(result.aws_credentials).toEqual(aws_credentials as never);
+                    expect(result.bedrock_endpoint).toBe("https://gw.corp");
                     expect(parseDaemonResult(JSON.stringify(result)).aws_credentials).toEqual(
                         aws_credentials as never,
                     );
