@@ -23,28 +23,32 @@ const WORKSPACE: &str = "ws-ended";
 /// How long the daemon has to give an ended peer's connection back.
 const RELEASE: Duration = Duration::from_secs(10);
 
-/// The connections the daemon holds, as `host.status` counts them: those it activated less those that ended.
-async fn live_connections(client: &Client) -> u64 {
+/// The member `name` of the charges `host.status` reads in `bucket`.
+async fn charged(client: &Client, bucket: &str, name: &str) -> u64 {
     let status = client.host_status().await.expect("host.status");
-    let count = |member: &str| {
-        status.shared_memory[member]["completed"]
-            .as_u64()
-            .expect("host.status counts connections")
-    };
-    count("activation") - count("reclamation")
+    status.shared_memory["accounting"][bucket][name]
+        .as_u64()
+        .expect("host.status counts charges")
 }
 
-/// Waits until the daemon holds the test's own connection alone, and fails with `end` past `bound`.
+/// The connections whose charge the daemon holds quarantined.
+async fn quarantined(client: &Client) -> u64 {
+    charged(client, "quarantined", "client_instances").await
+}
+
+/// Waits until the test's own connection alone is charged as active, and fails with `end` past `bound`. A connection's
+/// worker charge refunds last, behind its peer's release or the grace's end.
 async fn await_release(client: &Client, bound: Duration, end: &str) {
     let deadline = Instant::now() + bound;
     loop {
-        let live = live_connections(client).await;
-        if live <= 1 {
+        let instances = charged(client, "active", "client_instances").await;
+        let workers = charged(client, "active", "workers").await;
+        if (instances, workers) == (1, 1) {
             return;
         }
         assert!(
             Instant::now() < deadline,
-            "the daemon holds {live} connections {bound:?} behind {end}"
+            "the daemon holds {instances} connections and {workers} workers {bound:?} behind {end}"
         );
         tokio::time::sleep(Duration::from_millis(2)).await;
     }
@@ -57,7 +61,7 @@ async fn bind_four(fixture: &FixtureProcess, client: &Client) -> usize {
     for _ in 0..4 {
         let mut process = GatewayProcess::start(fixture.root(), &[]);
         let answer = process.exchange(&bind("b", WORKSPACE));
-        bound += usize::from(answer.get("handle").is_some());
+        bound += usize::from(answer["handle"].is_string() && answer["refusal"].is_null());
         gateways.push(process);
     }
     for process in gateways {
@@ -65,14 +69,6 @@ async fn bind_four(fixture: &FixtureProcess, client: &Client) -> usize {
     }
     await_release(client, RELEASE, "four clean ends").await;
     bound
-}
-
-/// The connections whose charge the daemon holds quarantined.
-async fn quarantined(client: &Client) -> u64 {
-    let status = client.host_status().await.expect("host.status");
-    status.shared_memory["accounting"]["quarantined"]["client_instances"]
-        .as_u64()
-        .expect("host.status counts quarantined connections")
 }
 
 /// Fails unless all four gateways bind behind `peers`, with what `host.status` then reads.
@@ -105,8 +101,8 @@ async fn ready_daemon() -> (FixtureProcess, Client) {
 /// the longest of ten timed Binds, so that some stand between the daemon's grant of their rings and their activation.
 /// They end by a kill, or, where `resumed`, they are resumed, read their Bind's answer, bound or refused, and end at
 /// the end of their input. A wrong daemon this rejects: one that keeps a quarantined connection's charge once its
-/// peer has ended, so that every Bind answers `daemon_busy` behind the fourth such peer. A run in which no stop meets
-/// the window rejects nothing, and its log then reads that none is quarantined.
+/// peer has ended, so that every Bind answers `daemon_busy` behind the fourth such peer. The stops are made
+/// again, each time earlier, where none met that window, until one gateway at least is quarantined.
 async fn stalled_gateways_cost_no_connection(resumed: bool) {
     let (fixture, client) = ready_daemon().await;
     let mut bind_took = Duration::ZERO;
@@ -121,21 +117,24 @@ async fn stalled_gateways_cost_no_connection(resumed: bool) {
     assert_four_bind(&fixture, &client, "ten clean ends").await;
 
     let mut stalled = Vec::new();
-    for step in 0..12u32 {
-        let mut process = GatewayProcess::start(fixture.root(), &[]);
-        process.send(bind("b", WORKSPACE).to_string().as_bytes());
-        std::thread::sleep(bind_took * (180 + 9 * step) / 400);
-        process.signal(Signal::STOP);
-        stalled.push(process);
+    for sweep in 0..5u32 {
+        stalled.clear();
+        for step in 0..12u32 {
+            let mut process = GatewayProcess::start(fixture.root(), &[]);
+            process.send(bind("b", WORKSPACE).to_string().as_bytes());
+            std::thread::sleep(bind_took * (180 + 9 * step) / (400 + 60 * sweep));
+            process.signal(Signal::STOP);
+            stalled.push(process);
+        }
+        // Longer than the handshake's two seconds and the two of the release grace.
+        tokio::time::sleep(Duration::from_secs(6)).await;
+        if quarantined(&client).await > 0 {
+            break;
+        }
+        assert!(sweep < 4, "no stop of five sweeps met the window");
     }
-    // Longer than the handshake's two seconds and the two of the release grace.
-    tokio::time::sleep(Duration::from_secs(6)).await;
-    eprintln!(
-        "{} of twelve stalled gateways are quarantined",
-        quarantined(&client).await
-    );
     let ended = if resumed {
-        for process in &stalled {
+        for process in &mut stalled {
             process.signal(Signal::CONT);
         }
         for process in stalled {

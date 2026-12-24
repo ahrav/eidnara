@@ -598,6 +598,15 @@ fn the_drivers_drop_signals_only_a_child_that_may_still_run() {
     assert!(signals_child(&unread(libc::EINTR)));
 }
 
+/// A signal sent by the id of a process whose status was taken can reach another process of that id.
+#[test]
+#[should_panic(expected = "the process ended ahead of the signal")]
+fn the_driver_sends_no_signal_to_a_process_that_has_ended() {
+    let mut process = Process::spawn(Command::new("true"));
+    process.wait_for_exit("`true` never exited");
+    process.signal(rustix::process::Signal::CONT);
+}
+
 /// CF3 and K12: a statement that names an existing project is written under the scope of a Bind mapped to that
 /// project, with each of its five values as the statement gave it: that Bind reads the memory, and a Bind of the
 /// same workspace id with no mapping answers `missing`. A correct's values, another category among them, are stored
