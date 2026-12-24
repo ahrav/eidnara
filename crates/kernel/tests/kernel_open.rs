@@ -850,6 +850,8 @@ fn a_family_that_no_cut_first_open_left_keeps_its_bytes_and_its_journal() {
         let page = altered(before_the_switch(main), 18, 9);
         hot_journal(pages(main), Some((1, &page)))
     };
+    // Page 1 as the switch finds it, recorded under the number of another page.
+    let second_page: Journal = |main| hot_journal(pages(main), Some((2, &before_the_switch(main))));
     let schema: Lay = first_open_schema;
     let part_of_a_page: Lay = |root| {
         first_open_schema(root);
@@ -878,6 +880,7 @@ fn a_family_that_no_cut_first_open_left_keeps_its_bytes_and_its_journal() {
         ("a wrong checksum", schema, wrong_checksum),
         ("another version", schema, other_version),
         ("another format", schema, other_format),
+        ("a record of page 2", schema, second_page),
         // The part that a cut lets through is taken beside the schema's journal alone.
         ("half the schema, a record", half_a_schema, first_page),
         ("half the schema, no magic", half_a_schema, no_magic),
@@ -1061,6 +1064,13 @@ fn a_cut_first_open_beside_another_entry_keeps_its_bytes_and_its_journal() {
     };
     let second_link: Lay =
         |root| fs::hard_link(core_path(root), root.with_file_name("other")).unwrap();
+    let readable_journal: Lay = |root| {
+        let journal = family_path(root, "-journal");
+        fs::set_permissions(journal, fs::Permissions::from_mode(0o644)).unwrap();
+    };
+    let second_journal_link: Lay = |root| {
+        fs::hard_link(family_path(root, "-journal"), root.with_file_name("other")).unwrap();
+    };
     let cases = [
         ("a file named as the log", log),
         ("a file named as the index", index),
@@ -1069,6 +1079,8 @@ fn a_cut_first_open_beside_another_entry_keeps_its_bytes_and_its_journal() {
         ("a FIFO as journal", fifo),
         ("a main file others read", readable),
         ("a main file of two names", second_link),
+        ("a journal others read", readable_journal),
+        ("a journal of two names", second_journal_link),
     ];
     let mut changed = Vec::new();
     for (name, change) in cases {
