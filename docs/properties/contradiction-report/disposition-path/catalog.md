@@ -106,8 +106,8 @@ Every record is labelled individually. The shared evidence for
 `crates/daemon/src/lib.rs:15043` dispatches `"kernel.commit"` to
 `handle_kernel_commit` with no `#[cfg]` attribute, in a default build with
 no configuration. The TypeScript command is registered in both harnesses:
-`packages/pi-plugin/src/index.ts:550` and
-`packages/opencode-plugin/src/hooks/context/command-handler.ts:413,471`.
+`packages/pi-plugin/src/index.ts:776` and
+`packages/opencode-plugin/src/hooks/context/command-handler.ts:566,631`.
 Records on Kernel internals name the production writer that reaches them.
 
 ## Index
@@ -555,7 +555,7 @@ Open questions:
 Type: safety
 Reachability: default-production - `preview: true` is a request field
 (`commit.rs:127`); the TypeScript command always previews first
-(`memory-mark-command.ts:265`).
+(`memory-mark-command.ts:341`).
 Status: active
 Exercised: partial - route tests cover write-nothing, per-surface
 visibility, in-request ordering, denials and refusals, and the changed-
@@ -591,17 +591,22 @@ Type: safety
 Reachability: default-production - every `kernel.commit` carries an intent
 (`project.rs:138-146`); the command derives `operationId = sessionId SEP
 event SEP objectId`, followed at the PR A tip by the evidence flags
-(`memoryMarkOperationId`, `memory-mark-command.ts:210-215`), and both
-command callers pass it in (`command-handler.ts:415`,
-`pi-plugin/src/commands/eidnara-memory-mark.ts:61`).
+(`memoryMarkOperationId`, `memory-mark-command.ts:252-263`), and both
+command callers pass it in (`command-handler.ts:478`,
+`pi-plugin/src/commands/eidnara-memory-mark.ts:127`). A user's command given again
+under a recorded identity is judged anew under a fresh one
+(`memory-mark-command.ts:342-353`), so replay serves the client's reissue, the
+model's tool, and a user's line whose first commit has an unknown outcome.
 Status: active
 Exercised: partial - `kernel_routes.rs:5031` covers replay, reused key,
-and token abort; TypeScript tests cover replay through the command
-(`memory-mark-command.test.ts:424`, `:435`). PR A adds a route test of
+and token abort; TypeScript tests cover replay through the runner without
+`repeats`, as the model's tool runs it (`memory-mark-command.test.ts:596`, `:607`).
+A user's repeat is `memory-mark-command.test.ts:630` and `:687`, and a line whose
+outcome was unknown `:740`. PR A adds a route test of
 two dispute identities, replay, and reuse
 (`dispute_identities_land_replay_and_refuse_reuse_like_every_envelope`,
 `kernel_routes.rs:6138`) and a command test of two evidence keys in one
-session (`memory-mark-command.test.ts:212`). No test replays after the
+session (`memory-mark-command.test.ts:226`). No test replays after the
 subject moved and asserts the replayed `dispositions` still equal the
 original while the stored disposition differs.
 Guarantee: For one `(producer, operation_key)`: an equal `request_digest`
@@ -626,15 +631,16 @@ response.
 Confidence: high - [evidence](evidence/disposition-envelope-identity-replays-without-a-second-write.md).
 Existing check: `kernel_routes.rs:5031`
 (`disposition_operations_share_the_envelope_replay_and_token_rules`),
-`kernel_routes.rs:938`, `:6138`, `memory-mark-command.test.ts:424`,
-`:435`, `:212`. Status unaudited.
+`kernel_routes.rs:938`, `:6138`, `memory-mark-command.test.ts:596`,
+`:607`, `:226`. Status unaudited.
 Impact: a second write under one identity would double-record a dispute
 and break the one-row-per-report assumption P3's join by `commit_seq`
 relies on.
 Open questions:
-- A repeated command after the object moved reports `applied` with the
+- Answered for the user's command, which is judged anew. The runner without
+  `repeats` still reports `applied` after the object moved, with the
   original verdict while the stored disposition differs
-  (`memory-mark-command.test.ts:427`; `commit.rs:1410-1426`). Safe for the
+  (`memory-mark-command.test.ts:599`; `commit.rs:1410-1426`). Safe for the
   store; is the replayed verdict the right thing to show the user? (needs
   human input; portfolio refinement R5)
 
@@ -642,12 +648,12 @@ Open questions:
 
 Type: safety
 Reachability: default-production - command registered in both plugins
-(`pi-plugin/src/index.ts:550`; `command-handler.ts:413`).
+(`pi-plugin/src/index.ts:776`; `command-handler.ts:631`).
 Status: active
-Exercised: partial - `memory-mark-command.test.ts:343-598` covers
+Exercised: partial - `memory-mark-command.test.ts:357-1007` covers
 confirmation, decline, denial, replay, cancellation, separator refusal,
 refused preview, and mismatched verdicts. PR A's
-`memory-mark-command.test.ts:185` asserts that both calls (preview and
+`memory-mark-command.test.ts:199` asserts that both calls (preview and
 commit) carry the same disposition operation with its evidence fields,
 `source_kind: "user"`, and the same `cause`; it matches each body against
 one expected object rather than comparing the two bodies, and it does not
@@ -662,14 +668,14 @@ cancellation; and reports `outcome_unknown` when the commit's verdict list
 does not answer the sent operation.
 Check: `always` - for one invocation: `previewBody.operations ==
 commitBody.operations == [{op:"disposition", object_id, event,
-evidence_id?, evidence_ref?}]` (`memory-mark-command.ts:247-254`),
+evidence_id?, evidence_ref?}]` (`memory-mark-command.ts:318-325`),
 `previewBody.intent == commitBody.intent`, `source_kind` equal to the
 caller's (`"user"` for the command);
 `confirm` called at most once; `commit` not called when the preview
 verdict is `denied`, when `confirm` returns false, or when `isCancelled()`
 is true; `verdictFor` returns null whenever `results.length != 1 ||
 object_id != operation.object_id || event != operation.event`
-(`memory-mark-command.ts:218-226`), and a null verdict maps to
+(`memory-mark-command.ts:266-274`), and a null verdict maps to
 `refused(preview, invalid("internal"))` on the preview branch
 (`:271-273`) and to `refused(commit, unavailable("outcome_unknown"))` on
 the commit branch (`:298-300`) (portfolio refinement R6). Every
@@ -684,8 +690,8 @@ Required faults and enabling state: a `FakeKernel` or stub returning
 mismatched, empty, or multiple verdicts; a recorded identity; a
 `visibility_changes: true` preview.
 Confidence: high - [evidence](evidence/memory-mark-command-commits-only-the-previewed-operation.md).
-Existing check: `memory-mark-command.test.ts:344`, `:367`, `:388`, `:407`,
-`:424`, `:435`, `:448`, `:466`, `:497`, `:513`, `:527`, and PR A's `:185`,
+Existing check: `memory-mark-command.test.ts:358`, `:381`, `:403`, `:579`,
+`:596`, `:607`, `:857`, `:875`, `:906`, `:922`, `:936`, and PR A's `:199`,
 `:212`, `:325`. Status unaudited.
 Impact: committing an operation the user did not preview, or treating a
 foreign verdict as the answer, would apply a disposition the confirmation
@@ -770,7 +776,7 @@ Open questions:
   `commit_seq`, so a user confirming a dispute on an approval is not shown
   the cascade. Resolved per OQ4-10 by documenting the limit: the route
   header (`commit.rs:60-63`) and the command usage
-  (`memory-mark-command.ts:54`, asserted by `memory-mark-command.test.ts:167`)
+  (`memory-mark-command.ts:56`, asserted by `memory-mark-command.test.ts:181`)
   state that the preview reports the named memory's visibility only. The
   preview still does not report the cascade.
 - How does a deferred dependent (past `MAX_AUTHORITY_DEMOTIONS`) get its
@@ -806,7 +812,7 @@ Required faults and enabling state: a disposition commit from the command
 (`actor = user:opencode | user:pi`; `cause` is the command line
 `commandLine(args)`, `/eidnara-memory-mark <event> <object_id>` followed
 at the PR A tip by `--evidence <id>` and `--path <path>@<oid>` when
-present, `memory-mark-command.ts:165-167`, `:260`); a `cause` carrying
+present, `memory-mark-command.ts:198-201`, `:331`); a `cause` carrying
 a secret-like token.
 Confidence: high - [evidence](evidence/disposition-commit-log-row-carries-actor-and-cause-only.md).
 Read the schema and the INSERT.

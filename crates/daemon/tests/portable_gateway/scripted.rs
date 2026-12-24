@@ -19,12 +19,12 @@ use portable_contract::{
     Request,
 };
 use portable_gateway::{
-    Arrival, CallFailed, Daemon, Gateway, GatewayConfig, Received, Rows, Served, Unreachable,
-    serve, serve_arrivals,
+    Arrival, CallFailed, Daemon, Gateway, GatewayConfig, Matching, Received, Rows, Served,
+    Unreachable, serve, serve_arrivals,
 };
 use serde_json::{Value, json};
 
-use super::{bind_request, handle_of};
+use super::{after_last, bind_request, handle_of};
 
 /// The wall time every Find of these tests is received at.
 const NOW_MS: u64 = 1_000_000;
@@ -57,11 +57,19 @@ impl Clock {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Call {
     Open,
-    /// A page's snapshot and cursor, `None` for the first page, and the call's time limit.
-    Read(Option<(u64, u64, String)>, Duration),
+    /// A page's snapshot and cursor, `None` for the first page, what it asks for, and the call's time limit.
+    Read(Option<(u64, u64, String)>, Ask, Duration),
     Chain(Vec<String>, Duration),
     /// The read by id of the results' rows, at the tip or at a snapshot.
     Heads(Vec<String>, Option<u64>, Duration),
+}
+
+/// What a page of a scan asks for: the domain, the query and the most rows.
+type Ask = (String, String, usize);
+
+/// The ask of a page of a Find's scan for `query`, of at most `max_rows` rows.
+fn asks(query: &str, max_rows: usize) -> Ask {
+    ("memory".to_owned(), query.to_owned(), max_rows)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -244,7 +252,7 @@ impl Scripted {
         if let (Some(asks), Call::Chain(ids, _) | Call::Heads(ids, _, _)) = (&step.asks, &call) {
             assert_eq!(asks, ids, "the script answers other ids: {call:?}");
         }
-        if call == Call::Read(None, limit) {
+        if matches!(call, Call::Read(None, ..)) {
             script.scanned.clear();
         }
         let rows = step
@@ -304,11 +312,17 @@ impl Daemon for Scripted {
         rows: Rows<'_>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
+        let page = |next, asked: Option<Matching<'_>>| {
+            let asked = asked.expect("a page of a scan asks for matching rows");
+            let domain = asked.decisions_of.to_owned();
+            let ask = (domain, asked.matching.to_owned(), asked.max_rows);
+            self.answer(Call::Read(next, ask, limit), Kind::Read, limit)
+        };
         match rows {
-            Rows::Tip => self.answer(Call::Read(None, limit), Kind::Read, limit),
-            Rows::Next(next) => {
+            Rows::Tip(asked) => page(None, asked),
+            Rows::Next(next, asked) => {
                 let next = (next.as_of, next.created_commit_seq, next.object_id.clone());
-                self.answer(Call::Read(Some(next), limit), Kind::Read, limit)
+                page(Some(next), asked)
             }
             Rows::Objects { ids, as_of } => {
                 let ids = ids.iter().map(|id| (*id).to_owned()).collect();
@@ -460,15 +474,27 @@ fn unlabeled(mut row: Value) -> Value {
     row
 }
 
+/// A page of `rows`; a truncated one that holds a row answers its last row's position as `next`.
 fn page(rows: Vec<Value>, truncated: bool) -> Option<Value> {
-    Some(json!({
+    let mut body = json!({
         "gated": false,
         "known_as_of": 90,
         "rows": rows,
         "state": {"kind": "available"},
         "tip": 95,
         "truncated": truncated,
-    }))
+    });
+    if truncated && !rows.is_empty() {
+        body["next"] = after_last(&rows);
+    }
+    Some(body)
+}
+
+/// A truncated page of `rows` that answers the position of the commit `seq` and the object `id` as `next`.
+fn page_to(rows: Vec<Value>, seq: i64, id: &str) -> Option<Value> {
+    let mut body = page(rows, true);
+    body.as_mut().unwrap()["next"] = json!({"created_commit_seq": seq, "object_id": id});
+    body
 }
 
 fn edited<T>(rows: Vec<Value>, edit: impl FnOnce(&mut Value) -> T) -> Option<Value> {
@@ -652,8 +678,12 @@ async fn a_find_reads_pages_at_one_snapshot_and_keys_the_results_it_ranks() {
         fixture.calls(),
         [
             Call::Open,
-            Call::Read(None, limit_ms(1000)),
-            Call::Read(Some((90, 76, "m-76".to_owned())), limit_ms(900)),
+            Call::Read(None, asks("alpha beta", 512), limit_ms(1000)),
+            Call::Read(
+                Some((90, 76, "m-76".to_owned())),
+                asks("alpha beta", 1_024),
+                limit_ms(900)
+            ),
             Call::Chain(head_ids(&ranked), limit_ms(800)),
             Call::Heads(head_ids(&ranked), None, limit_ms(700)),
         ]
@@ -700,8 +730,10 @@ async fn no_term_reads_no_row_and_no_match_is_complete() {
     assert_eq!(fixture.calls().len(), 1);
 }
 
-/// S4: a gateway that is given no scan bound has the default one. It ranks 131,072 rows of the binding's memory,
-/// which fill sixteen pages of the daemon's read here, and the next row ends its scan with `scan_bound`.
+/// S4: a gateway that is given no scan bound has the default one. It ranks 131,072 rows of the binding's memory that
+/// hold a term, which fill sixteen pages of the daemon's read here, and the next row ends its scan with `scan_bound`.
+/// Each page asks for the memory rows that hold a term of the query: 512 at most on the first page and twice as many
+/// on each page behind it, up to 8,192.
 #[tokio::test]
 async fn a_gateway_given_no_bound_scans_131072_rows() {
     let mut fixture = Fixture::new();
@@ -711,16 +743,34 @@ async fn a_gateway_given_no_bound_scans_131072_rows() {
     let pages = (0..17_i64).map(|at| {
         let newest = 131_073 - at * 8_192;
         let seqs = ((newest - 8_191).max(1)..=newest).rev();
-        let rows = seqs.map(|seq| memory(seq, &format!("m-{seq}"), "gamma"));
-        let body = edited(rows.collect(), |body| {
-            body["known_as_of"] = json!(200_000);
-            body["truncated"] = json!(at < 16);
-        });
+        let rows = seqs.map(|seq| memory(seq, &format!("m-{seq}"), "alpha"));
+        let mut body = page(rows.collect(), at < 16);
+        body.as_mut().unwrap()["known_as_of"] = json!(200_000);
         read(0, body)
     });
-    fixture.script(pages.collect());
-    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
-    assert_eq!(found, answer(vec![], partial("scan_bound")));
+    let kept = ["m-131073", "m-131072"];
+    let mut newest = heads(0, &kept);
+    newest.body.as_mut().unwrap()["known_as_of"] = json!(200_000);
+    fixture.script(pages.chain([lookup(0, &kept), newest]).collect());
+    let found = fixture
+        .find(&find_request(&handle, "alpha beta", 2, 1000))
+        .await;
+    assert_eq!(
+        found,
+        answer(kept.map(result).to_vec(), partial("scan_bound"))
+    );
+    let asked: Vec<Ask> = (fixture.calls().into_iter())
+        .filter_map(|call| match call {
+            Call::Read(_, ask, _) => Some(ask),
+            _ => None,
+        })
+        .collect();
+    let mut expected = [512, 1_024, 2_048, 4_096].to_vec();
+    expected.resize(17, 8_192);
+    let expected: Vec<Ask> = (expected.into_iter())
+        .map(|max_rows| asks("alpha beta", max_rows))
+        .collect();
+    assert_eq!(asked, expected);
 }
 
 /// S4, FD3: the bound counts the rows of the binding's memory in serving order, and the first such row past it ends
@@ -893,12 +943,49 @@ async fn a_scan_stopped_by_its_bound_is_partial_unless_its_rows_are_settled() {
     let calls = fixture.calls();
     assert_eq!(
         calls[2],
-        Call::Read(Some((90, 8, "m-8".to_owned())), limit_ms(1000))
+        Call::Read(
+            Some((90, 8, "m-8".to_owned())),
+            asks("alpha beta gamma", 1_024),
+            limit_ms(1000)
+        )
     );
     assert_eq!(
         calls[3],
-        Call::Read(Some((90, 6, "m-6".to_owned())), limit_ms(1000))
+        Call::Read(
+            Some((90, 6, "m-6".to_owned())),
+            asks("alpha beta gamma", 2_048),
+            limit_ms(1000)
+        )
     );
+}
+
+/// The scan bound bounds the rows ranked and no page: a bound of two rows falls at the first page's end, over three
+/// visible memories, at limit 1. The two the bound admits each hold one of the query's two terms, so the position the
+/// page answers settles nothing, and the page holds no row the bound leaves unranked: the gateway asks the next page
+/// behind the first page's last row, meets the third memory there and answers `partial` with `scan_bound`, beside
+/// the better of the two rows it ranked. The third memory holds both terms, so a scan that ranked it would answer it.
+/// A scan that stopped once it had read as many rows as its bound would ask one page, and the script's second page
+/// would stay unasked.
+#[tokio::test]
+async fn a_scan_bound_that_falls_at_a_pages_end_reads_on_for_the_first_row_past_it() {
+    let (fixture, handle) = Fixture::bound(2).await;
+    fixture.calls();
+    let first = vec![memory(9, "m-9", "alpha"), memory(8, "m-8", "alpha")];
+    fixture.script(vec![
+        read(0, page(first, true)),
+        read(0, page(vec![memory(7, "m-7", "alpha beta")], false)),
+        lookup(0, &["m-9"]),
+        heads(0, &["m-9"]),
+    ]);
+    let found = fixture
+        .find(&find_request(&handle, "alpha beta", 1, 1000))
+        .await;
+    assert_eq!(found, answer(vec![result("m-9")], partial("scan_bound")));
+    let calls = fixture.calls();
+    let pages = [(None, 512), (Some((90, 8, "m-8".to_owned())), 1_024)]
+        .map(|(from, max_rows)| Call::Read(from, asks("alpha beta", max_rows), limit_ms(1000)));
+    assert_eq!(calls[..2], pages);
+    assert_eq!(calls.len(), 4, "two pages read");
 }
 
 /// FD1, FD3, with the stop rule that the follow of #1344 gives the scan: a scan reads no further page once the rows
@@ -1017,7 +1104,11 @@ async fn a_budget_that_ends_after_a_page_is_partial_with_deadline() {
     assert_eq!(calls.len(), 2, "no chain lookup is sent at the deadline");
     assert_eq!(
         calls[1],
-        Call::Read(Some((90, 9, "m-9".to_owned())), limit_ms(200))
+        Call::Read(
+            Some((90, 9, "m-9".to_owned())),
+            asks("alpha beta", 1_024),
+            limit_ms(200)
+        )
     );
 
     fixture.script(vec![
@@ -1035,7 +1126,10 @@ async fn a_budget_that_ends_after_a_page_is_partial_with_deadline() {
         .find_at(&find_request(&handle, "alpha", 2, 500), at)
         .await;
     assert_eq!(found, answer(vec![], outcome("unavailable")));
-    assert_eq!(fixture.calls(), [Call::Read(None, limit_ms(300))]);
+    assert_eq!(
+        fixture.calls(),
+        [Call::Read(None, asks("alpha", 512), limit_ms(300))]
+    );
     // If adding the request budget to the receive instant overflows, `find_at` returns `unavailable` before
     // issuing a read.
     let mut far = fixture.double.clock.now();
@@ -1082,7 +1176,76 @@ async fn a_budget_that_ends_after_a_page_is_partial_with_deadline() {
     assert_eq!(found, answer(vec![], partial("deadline")));
 }
 
-/// FD3: a later page that fails, and a page that comes back truncated with no row, answer `partial` with
+/// F2: the scan sends the position a truncated page answers as the next page's, whatever rows the page holds: a
+/// commit with no object, behind a page with a row and behind pages with none, the first page among them. A row of
+/// that commit is still to come. The stop rule compares the rows held with that position's commit, so a page that
+/// ends its answer in the held row's commit and answers an older one settles the scan, and so does a page with no row
+/// that answers an older commit behind a page that ended in the held row's commit.
+#[tokio::test]
+async fn a_scan_reads_on_from_the_position_a_page_answers() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let one = |seq: i64, text: &str| vec![memory(seq, &format!("m-{seq}"), text)];
+    let keyed = ["m-9", "m-7", "m-2"];
+    fixture.script(vec![
+        read(0, page_to(vec![], 40, "")),
+        read(0, page_to(one(9, "alpha"), 7, "")),
+        read(0, page_to(one(7, "alpha"), 7, "m-7")),
+        read(0, page_to(vec![], 3, "")),
+        read(0, page(one(2, "alpha"), false)),
+        lookup(0, &keyed),
+        heads(0, &keyed),
+    ]);
+    let request = find_request(&handle, "alpha beta", 3, 1000);
+    let found = fixture.find(&request).await;
+    assert_eq!(found, answer(keyed.map(result).to_vec(), complete()));
+    let from = |seq: u64, id: &str| Some((90, seq, id.to_owned()));
+    let pages = [
+        (None, 512),
+        (from(40, ""), 1_024),
+        (from(7, ""), 2_048),
+        (from(7, "m-7"), 4_096),
+        (from(3, ""), 8_192),
+    ]
+    .map(|(from, max_rows)| Call::Read(from, asks("alpha beta", max_rows), limit_ms(1000)));
+    assert_eq!(fixture.calls()[..5], pages);
+
+    fixture.script(vec![
+        read(0, page_to(one(9, "alpha"), 8, "")),
+        lookup(0, &["m-9"]),
+        heads(0, &["m-9"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 1, 1000)).await;
+    assert_eq!(found, answer(vec![result("m-9")], complete()));
+    assert_eq!(fixture.calls().len(), 3, "one page read");
+
+    fixture.script(vec![
+        read(0, page(one(9, "alpha"), true)),
+        read(0, page_to(vec![], 5, "")),
+        lookup(0, &["m-9"]),
+        heads(0, &["m-9"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 1, 1000)).await;
+    assert_eq!(found, answer(vec![result("m-9")], complete()));
+    assert_eq!(fixture.calls().len(), 4, "two pages read and no third");
+}
+
+/// F2, PC5: a page with no row that answers a position is a page read, so a deadline that ends the next page's call
+/// answers `partial` with `deadline`, and not `unavailable`.
+#[tokio::test]
+async fn a_deadline_behind_a_page_with_no_row_is_partial_with_deadline() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    fixture.script(vec![
+        read(300, page_to(vec![], 40, "")),
+        read(300, page(vec![memory(9, "m-9", "alpha")], false)),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 500)).await;
+    assert_eq!(found, answer(vec![], partial("deadline")));
+    assert_eq!(fixture.calls().len(), 2);
+}
+
+/// FD3: a later page that fails, and a page that comes back truncated with no row and no position, answer `partial` with
 /// `read_interrupted` over the rows read before; the empty page is not asked for again.
 #[tokio::test]
 async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
@@ -1091,6 +1254,20 @@ async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
     let failing = [
         None,
         page(vec![], true),
+        // A position that does not lie behind the one the page was asked from: that one itself, and one ahead of it.
+        page_to(vec![], 9, "m-9"),
+        page_to(vec![], 9, ""),
+        page_to(vec![], 10, "m-9z"),
+        // A position that lies behind it and is neither the page's last row's nor a commit older than that row's: a
+        // place behind the last row, a place on a page with no row, and the last row's own commit. The first two could
+        // pass over a row that holds the term, and the last would read the row again.
+        page_to(vec![memory(8, "m-8", "gamma")], 5, "m-5"),
+        page_to(vec![], 5, "m-5"),
+        page_to(vec![memory(8, "m-8", "gamma")], 8, ""),
+        // A page that says no row follows and answers a position to read on from.
+        edited(vec![memory(8, "m-8", "gamma")], |body| {
+            body["next"] = json!({"created_commit_seq": 8, "object_id": "m-8"})
+        }),
         Some(json!({"state": {"kind": "unavailable", "reason": "store_busy"}})),
         // An `invalid` state for another reason than the root's refusal is a failed page, answered `partial` with
         // `read_interrupted`.
@@ -1119,26 +1296,53 @@ async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
             body["rows"][0].as_object_mut().unwrap().remove("decision")
         }),
     ];
-    for second in failing {
+    // At limit 1 the scan holds its limit, so a page that would settle it is refused ahead of that rule.
+    for (second, limit) in failing.iter().flat_map(|second| [(second, 1), (second, 2)]) {
         fixture.script(vec![
             read(0, page(vec![memory(9, "m-9", "alpha")], true)),
             read(0, second.clone()),
             lookup(0, &["m-9"]),
             heads(0, &["m-9"]),
         ]);
-        let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
-        assert_eq!(
-            found,
-            answer(vec![result("m-9")], partial("read_interrupted")),
-            "{second:?}"
-        );
-        assert_eq!(fixture.calls().len(), 4, "{second:?}");
+        let request = find_request(&handle, "alpha", limit, 1000);
+        let found = fixture.find(&request).await;
+        let interrupted = answer(vec![result("m-9")], partial("read_interrupted"));
+        assert_eq!(found, interrupted, "limit {limit}: {second:?}");
+        assert_eq!(fixture.calls().len(), 4, "limit {limit}: {second:?}");
     }
-    // A first page truncated with no row was read: it is partial, and nothing is asked again.
+    // A page with no row that answers the commit it was asked from does not move the scan on, and a first page
+    // answers no commit past its snapshot, 90.
+    let bare = |seq| read(0, page_to(vec![], seq, ""));
+    for (pages, calls) in [(vec![bare(40), bare(40)], 2), (vec![bare(91)], 1)] {
+        fixture.script(pages);
+        let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+        assert_eq!(found, answer(vec![], partial("read_interrupted")));
+        assert_eq!(fixture.calls().len(), calls);
+    }
+    // A first page truncated with no row and no position was read: it is partial, and nothing is asked again.
     fixture.script(vec![read(0, page(vec![], true))]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
     assert_eq!(found, answer(vec![], partial("read_interrupted")));
     assert_eq!(fixture.calls().len(), 1);
+    // A truncated page that holds rows and answers no position leaves the scan nothing to read on from either: its
+    // rows are ranked, and the report is `partial` with `read_interrupted`, whatever its last row's commit is, and
+    // also where the scan bound leaves a row of the page unranked.
+    for (scan_bound, limit) in [(usize::MAX, 1), (1, 1), (1, 2)] {
+        let (fixture, handle) = Fixture::bound(scan_bound).await;
+        let rows = vec![memory(9, "m-9", "alpha"), memory(8, "m-8", "alpha")];
+        let mut unplaced = page(rows, true);
+        unplaced.as_mut().unwrap()["next"] = Value::Null;
+        fixture.script(vec![
+            read(0, unplaced),
+            lookup(0, &["m-9"]),
+            heads(0, &["m-9"]),
+        ]);
+        let request = find_request(&handle, "alpha", limit, 1000);
+        let found = fixture.find(&request).await;
+        let interrupted = answer(vec![result("m-9")], partial("read_interrupted"));
+        assert_eq!(found, interrupted, "bound {scan_bound}, limit {limit}");
+        assert_eq!(fixture.calls().len(), 4);
+    }
     // At limit 1 the first page holds the limit, but its last row is of the result's own commit, so the scan reads
     // on; a second page truncated with no row ends the scan with `read_interrupted`, which a scan that settles
     // `complete` with no row to compare fails.
@@ -1594,7 +1798,7 @@ async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
     assert_eq!(found, answer(vec![], partial("deadline")));
     assert_eq!(
         fixture.calls(),
-        [Call::Read(None, limit_ms(48))],
+        [Call::Read(None, asks("alpha", 512), limit_ms(48))],
         "no chain lookup past the deadline"
     );
     // If the budget expires during the final row's match check, `find` returns `partial("deadline")` even on the
@@ -1603,7 +1807,10 @@ async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
     fixture.script(vec![read(0, page(vec![memory(1, "m-1", "gamma")], false))]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 4)).await;
     assert_eq!(found, answer(vec![], partial("deadline")));
-    assert_eq!(fixture.calls(), [Call::Read(None, limit_ms(2))]);
+    assert_eq!(
+        fixture.calls(),
+        [Call::Read(None, asks("alpha", 512), limit_ms(2))]
+    );
     // The check behind the keys is the reading after that one, the sixth. At 5 ms the row is matched in time, matches
     // no term, and the check behind the keys finds the budget spent: `partial` with `deadline`; at 6 ms the answer is
     // `complete` with no result.
@@ -2083,7 +2290,7 @@ async fn serve_ends_behind_the_answer_of_a_call_that_found_the_daemon_lost() {
 
         let sent = fixture.calls();
         assert_eq!(sent.len(), calls, "{input}");
-        let (Call::Read(_, limit) | Call::Chain(_, limit) | Call::Heads(_, _, limit)) = &sent[0]
+        let (Call::Read(_, _, limit) | Call::Chain(_, limit) | Call::Heads(_, _, limit)) = &sent[0]
         else {
             panic!("the first call opens no route");
         };
@@ -2229,7 +2436,7 @@ fn limits(calls: &[Call]) -> Vec<Duration> {
     calls
         .iter()
         .map(|call| match call {
-            Call::Read(_, limit) | Call::Chain(_, limit) | Call::Heads(_, _, limit) => *limit,
+            Call::Read(_, _, limit) | Call::Chain(_, limit) | Call::Heads(_, _, limit) => *limit,
             Call::Open => panic!("a Find opened a route"),
         })
         .collect()

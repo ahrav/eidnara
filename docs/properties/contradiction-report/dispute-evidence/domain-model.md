@@ -63,7 +63,7 @@ All other shared-facts citations used below were re-read at HEAD and hold.
 Deployable: the daemon process and the Kernel SQLite store it owns. Clients:
 the OpenCode plugin and the Pi plugin, which share one TypeScript code path
 (`packages/opencode-plugin/src/shared/memory-mark-command.ts`, imported by
-`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:10-15`).
+`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:13-24`).
 
 Owned semantic state: admission history of decisions
 (`admission_decisions`), the commit log and receipts, and (after P3)
@@ -113,8 +113,8 @@ Actors:
 - Human user, through `/eidnara-memory-mark`. Reporter class derived as
   `(ModelInference, UserInferred)` from `source_kind: "user"`
   (`commit.rs:378`; command sends `sourceKind: "user"` at
-  `memory-mark-command.ts:256`). Actor claim `user:opencode` or `user:pi`
-  (`eidnara-memory-mark.ts:18`).
+  `memory-mark-command.ts:327`). Actor claim `user:opencode` or `user:pi`
+  (`eidnara-memory-mark.ts:27`).
 - Harness model, through the `eidnara_memory` tool action `dispute` (new).
   Reporter class `(ModelInference, AssistantInference)` from the client's
   default `sourceKind` `"assistant"` (`client.ts:604`; `commit.rs:372-374`).
@@ -256,7 +256,7 @@ derived observation. All rows PROPOSED unless marked FACT.
 | A5 | The reporter's recorded taint class equals `derive_classes(source_kind)` lowered only by an asserted class at or below it; the subject row's `source_class`/`taint_class` are the subject's prior (R3, D3). | TS | INT + CUR | Daemon derives (FACT: `resolve_classes` `commit.rs:413-442`); Kernel refuses a subject class change (FACT: `admission.rs:288-294`) | Commit | Command dispute records `user_inferred`; tool dispute records `assistant_inference`; subject classes unchanged | A row recording reporter `explicit_user`, or a subject row whose classes differ from its prior |
 | A6 | A dispute never raises historical or effective maturity and never relaxes the disposition (R4, KTD4). FACT today for the event table; PROPOSED that adding `evidence_id` does not change it (`has_evidence` gates only `Enforce`, `admission.rs:295-297`). | TS | CUR | Kernel `evaluate_admission` | Commit | After dispute: `outcome=deny`, `effective_maturity=candidate`, historical unchanged | `outcome=promote` or `effective_maturity` above the prior's after a `mark_disputed` carrying evidence |
 | A7 | Filing against a prior whose disposition is more restrictive than the requested one (`Rejected`, `Contradicted`, `Quarantined` for `mark_disputed`; `Quarantined` for `contradict`) is recorded with `denied=true` and the prior disposition kept (FACT for the event table: `admission.rs:341-354`). PROPOSED: the evidence is still written on that row. | TS | CUR | Kernel | Commit | `mark_disputed` on a `Rejected` decision returns `denied: true`, disposition `rejected` | The disposition moves to `disputed` without a valid approval |
-| A8 | A command dispute's logical identity is (reporting session, event, subject, canonical evidence key); a tool dispute's is the executor's (session, tool-call id), so a new tool-call id writes the same evidence again and different evidence under one tool-call id is refused (section 7.3). For the command: byte-identical repeats replay the receipt; a different evidence key in the same session is a distinct dispute and lands; the same identity with different bytes is refused `operation_key_reused` (FACT for the mechanism: `stored_receipt` `envelope.rs:1558-1590`; `run` `commit.rs:1083-1091`). | TS | CUR (receipts) | Daemon receipt namespace + Kernel receipt lookup | Receipt lookup at the start of the writer transaction | Two disputes with different `--evidence` in one session both land; the second `--evidence X` repeat replays | Second dispute with different evidence answers `operation_key_reused`; or two `commit_log` rows for one byte-identical repeat |
+| A8 | A command dispute's logical identity is (reporting session, event, subject, canonical evidence key); a tool dispute's is the executor's (session, tool-call id), so a new tool-call id writes the same evidence again and different evidence under one tool-call id is refused (section 7.3). For the command: a request sent again under its identity replays the receipt, and a user who repeats the command is judged anew under a fresh identity; a different evidence key in the same session is a distinct dispute and lands; the same identity with different bytes is refused `operation_key_reused` (FACT for the mechanism: `stored_receipt` `envelope.rs:1558-1590`; `run` `commit.rs:1091-1099`). | TS | CUR (receipts) | Daemon receipt namespace + Kernel receipt lookup | Receipt lookup at the start of the writer transaction | Two disputes with different `--evidence` in one session both land; a user's second `--evidence X` answers `unchanged` with no second receipt | Second dispute with different evidence answers `operation_key_reused`; or two `commit_log` rows under one `(producer, operation_key)` |
 | A9 | Preview with the new fields performs A1 to A5 identically and writes nothing (FACT for today's preview: no commit-log row, receipt, or token check, `commit.rs:122-126`, `:893-916`). | SP | CUR | Daemon route | Return of the preview | Preview of an invalid evidence id answers the same refusal name as commit would; row counts unchanged | A preview that leaves an `admission_decisions` or `commit_log` row, or that accepts an id the commit refuses |
 | A10 | PR A: `reason` is a deterministic rendering of (reporter taint, optional `evidence_ref`) that parses back exactly and contains no redaction placeholder. U3: typed columns are authoritative; `reason` equals their rendering or is retired to a constant. | SP | DER | Daemon route composes; typed columns (U3) win disagreement | Commit (write); read for consumers | `parse(reason) == {taint, ref}` | `parse(reason)` fails, or disagrees with `reporter_taint_class` / `event_payload` |
 | A11 | U3: `use_outcome_id` names the `use_outcome` row for (bound session, subject) with the greatest `served_commit_seq` strictly below the dispute's `commit_seq`; null when none exists or P3 is absent. Chosen inside the committing transaction (R6). | SP at commit | CUR | Daemon route reading Kernel rows in the same transaction | Commit | Dispute from a session served the decision at seq n lands at seq n+k with the link set | Link names another session's row, or a row with `served_commit_seq >= commit_seq` |
@@ -303,7 +303,7 @@ can be invalidated later without violating any rule here.
     `dispositions` (`commit.rs:1224-1240`, asserted equal to the first
     response at `kernel_routes.rs:6116-6123`), so the TS command reports
     the stored verdict with `replayed: true`. Its `outcome_unknown`
-    branch (`memory-mark-command.ts:299-300`) covers a commit response
+    branch (`memory-mark-command.ts:403-407`) covers a commit response
     that omits the verdict (Q8).
   - Definitely not applied / domain rejection (`invalid`:
     `invalid_input` for A1, A4; `not_found` for subject or evidence
@@ -325,7 +325,7 @@ Same admission and guards as FileDispute, no write (A9). It is a query by
 effect but it reads the receipt table and the admission state, so its
 answer expires as soon as another envelope commits (FACT: the TS command
 accepts that the commit verdict may differ from the preview,
-`memory-mark-command.ts:301`). Consumers: the slash command's confirmation
+`memory-mark-command.ts:409`). Consumers: the slash command's confirmation
 step only. Prohibited decision: a preview result never authorizes skipping
 any check at commit.
 
@@ -417,25 +417,25 @@ evidence.
 - Ordinary writers: both plugins through `deriveOperationKey(producer,
   actor, operationId)` (`client.ts:284-290`) with `operationId =
   [sessionId, event, objectId, ...evidence flags]` for the command
-  (`memoryMarkOperationId`, `memory-mark-command.ts:210-215`) and
+  (`memoryMarkOperationId`, `memory-mark-command.ts:252-263`) and
   `sessionId SEP toolCallId` for the tool (`execute.ts:430-432`).
 - Gap at `3a3b916b7`, closed by PR A: the command's `operationId` omitted
   the evidence, so a second dispute in one session with different evidence
   changed the `request_digest` (`deriveRequestDigest` covers operations,
   `client.ts:272-281`) but not the key, and the daemon refused
   `operation_key_reused`. PR A appends the evidence flags to the identity;
-  `memory-mark-command.test.ts:212` lands two disputes with different
+  `memory-mark-command.test.ts:226` lands two disputes with different
   evidence in one session as two commits and replays a repeat of the first.
   The tool's key is per tool call, so it never had the collision; its
   replay unit is the tool call.
 - Identity (applied in PR A): the command's `operationId` is
   `[sessionId, event, objectId, evidence flags]`, the flags being
   `--evidence <id>` and `--path <path>@<oid>` in a fixed order after A4
-  admission (`evidenceFlags`, `memory-mark-command.ts:152-162`). Each field
+  admission (`evidenceFlags`, `memory-mark-command.ts:185-195`). Each field
   must be free of U+001F (`joinKeyFields`, `client.ts:247-255`); A4's path
   bounds exclude NUL but not U+001F, so the parser refuses it in the object
-  id, the evidence id, and the path (`memory-mark-command.ts:124-129`,
-  `:80`).
+  id, the evidence id, and the path (`memory-mark-command.ts:156-162`,
+  `:112`).
 - Consequence: the replay unit is "one dispute per (session, event,
   object, evidence)", where the doc comment at `3a3b916b7` described "one
   dispute per (session, event, object)". The logical intent of "one
@@ -490,7 +490,7 @@ record itself has no lifecycle: NOT EARNED.
 | Freshness | Expires at the next commit touching the subject, its approvals, or the evidence |
 | Allowed consumers | The command's confirmation prompt |
 | Prohibited decisions | Skipping A1 to A5 at commit; reporting `applied` from a preview |
-| Mismatch | The commit's verdict wins (FACT: `memory-mark-command.ts:301-302`) |
+| Mismatch | The commit's verdict wins (FACT: `memory-mark-command.ts:409-410`) |
 
 ### 9.2 Structured `reason` (PR A) as a projection of typed data
 
@@ -608,7 +608,7 @@ open-questions.md)
   daemon can verify against the binding. Decide whether to verify.
 - C5 (A8): at `3a3b916b7` the command's operation identity collided on a
   second evidence. PR A applied the section 7.3 identity
-  (`memoryMarkOperationId`, `memory-mark-command.ts:210-215`); closed.
+  (`memoryMarkOperationId`, `memory-mark-command.ts:252-263`); closed.
 - C6 (U3 rebuild): PR A rows do not survive the Batch K1 rotation under
   single-baseline storage; no migration exists or is allowed.
 

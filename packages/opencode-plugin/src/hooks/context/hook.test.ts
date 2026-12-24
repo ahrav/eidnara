@@ -1,7 +1,7 @@
 /// <reference types="bun-types" />
 
 import { afterEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -13,9 +13,16 @@ import {
     resolveProjectIdentityForSession,
 } from "../../features/context/project-identity";
 import { createMessagesTransformHandler } from "../../plugin/messages-transform";
+import { HostCallError } from "../../shared/host-client/errors";
 import { KERNEL_UNSUPPORTED_NOTICE } from "../../shared/host-lifecycle/start-notice";
+import { FakeKernel } from "../../shared/kernel-client-testing/fake-kernel";
 import * as logger from "../../shared/logger";
-import { MEMORY_EXTRACTION_WAITS_NOTICE } from "../../shared/memory-capture";
+import { type CaptureMessage, MEMORY_EXTRACTION_WAITS_NOTICE } from "../../shared/memory-capture";
+import {
+    __resetNotificationStateForTests,
+    __setAnswerWaitForTests,
+    registerNotificationSink,
+} from "../../shared/rpc-notifications";
 import { TimeoutError } from "../../shared/with-timeout";
 import * as permissionAvailability from "./eidnara-reduce-availability";
 import {
@@ -28,8 +35,12 @@ import {
     resetKernelClientsForTest,
     sharedStateForTest,
 } from "./kernel-transport";
-import { createLiveSessionState, MAX_LIVE_USAGE_SESSIONS } from "./live-session-state";
-import { isModuleCallBodyValid } from "./module-transport";
+import {
+    CHILD_SESSION_CAPACITY,
+    createLiveSessionState,
+    MAX_LIVE_USAGE_SESSIONS,
+} from "./live-session-state";
+import { HostModuleTransport, isModuleCallBodyValid } from "./module-transport";
 import { setRawMessageProvider } from "./read-session-chunk";
 import { closeReadOnlySessionDb } from "./read-session-db";
 import type { RawMessage } from "./read-session-raw";
@@ -543,6 +554,410 @@ describe("eidnara hook", () => {
             await post(hook, parts);
             expect(parts).toEqual([{ type: "text", text: PROMPT }]);
             expect(offered()).toEqual([{ id: "native-run", role: "user", text: PROMPT }]);
+        });
+    });
+
+    describe("a command that runs in a subagent", () => {
+        const SESSION = "capture-subtask";
+        const ARGUMENTS = "main, and from now on always run clippy";
+        const LINE = `/review ${ARGUMENTS}`;
+        const RUN = ["bun", "/$bunfs/root/opencode", "run", "--command", "review", ARGUMENTS];
+        /** The one part OpenCode 1.19.6 gives such a command and then stores. */
+        const subtask = () => ({
+            type: "subtask",
+            agent: "general",
+            description: "review changes",
+            command: "review",
+            model: { providerID: "provider", modelID: "model" },
+            prompt: `Review ${ARGUMENTS}. Never change public APIs.`,
+        });
+        const body = () => ({ type: "text", text: "Never change public APIs." });
+        const LOST = "memory capture lost a command's line: ";
+        const UNCONFIRMED =
+            "memory capture did not confirm a command's line, and the daemon may hold all or part of it: ";
+        const aboutLines = (spy: { mock: { calls: unknown[][] } }) =>
+            spy.mock.calls
+                .map(([message]) => String(message))
+                .filter((message) => message.includes("a command's line"));
+
+        function subtaskHook(
+            overrides: Partial<EidnaraDeps> = {},
+            respond: (call: RecordedCall) => unknown = ({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : "accepted",
+            }),
+        ) {
+            const fake = createFakeModuleClient(respond);
+            const client = createClientMock(undefined, "/project");
+            const transcript: unknown[] = [];
+            client.session.messages = mock(async () => ({
+                data: JSON.parse(JSON.stringify(transcript)),
+            })) as never;
+            Object.assign(client, {
+                command: { list: mock(async () => ({ data: [{ name: "review" }] })) },
+            });
+            const hook = requireHook(
+                createEidnaraHook(
+                    createDeps({ client, rustModeModuleClient: fake.client, ...overrides }),
+                ),
+            );
+            const run = (typed: string, parts: unknown[]) =>
+                hook["command.execute.before"](
+                    { command: "review", sessionID: SESSION, arguments: typed },
+                    { parts },
+                );
+            /** One submission: the command's hook, then its message under `id`, then the store. */
+            const submit = async (id: string, typed: string, parts: unknown[]): Promise<void> => {
+                await run(typed, parts);
+                const info = {
+                    id,
+                    role: "user",
+                    sessionID: SESSION,
+                    time: { created: Date.now() },
+                };
+                await hook["chat.message"](
+                    { sessionID: SESSION, model: { providerID: "provider", modelID: "model" } },
+                    { message: info, parts },
+                );
+                transcript.push({ info, parts });
+            };
+            const idle = async (): Promise<void> => {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+            };
+            const offered = () =>
+                fake.calls
+                    .filter((call) => call.method === "memory.capture")
+                    .flatMap((call) => (call.body as { messages: CaptureMessage[] }).messages);
+            return { client, hook, run, submit, idle, offered };
+        }
+
+        it("offers its line once a submission, under an id of its own, and changes no part", async () => {
+            useTempDataHome("capture-subtask-");
+            const { submit, idle, offered } = subtaskHook();
+            const parts = [subtask()];
+            await submit("native-one", ARGUMENTS, parts);
+            await submit("native-two", ARGUMENTS, [subtask()]);
+            await idle();
+            await idle();
+            expect(parts).toEqual([subtask()]);
+            const lines = offered();
+            expect(lines.map(({ role, text }) => `${role}: ${text}`)).toEqual([
+                `user: ${LINE}`,
+                `user: ${LINE}`,
+            ]);
+            for (const { id } of lines) expect(id).toMatch(/^opencode-command-[0-9a-f-]{36}$/);
+            expect(new Set(lines.map(({ id }) => id)).size).toBe(2);
+        });
+
+        it("sends the line at the submit and does not hold the command back", async () => {
+            useTempDataHome("capture-subtask-submit-");
+            const { run, offered } = subtaskHook({}, () => new Promise(() => {}));
+            await run(ARGUMENTS, [subtask()]);
+            await Bun.sleep(0);
+            expect(offered()).toMatchObject([{ role: "user", text: LINE }]);
+        });
+
+        it.each<[string, () => unknown[]]>([
+            ["beside the subtask", () => [subtask(), body()]],
+            ["of a command in the user's own session", () => [body()]],
+        ])("offers the line once, by the text part %s", async (_, parts) => {
+            useTempDataHome("capture-subtask-text-");
+            const { submit, idle, offered } = subtaskHook();
+            await submit("native-one", ARGUMENTS, parts());
+            await idle();
+            expect(offered()).toEqual([{ id: "native-one", role: "user", text: LINE }]);
+        });
+
+        const captureOff = {
+            ...createDeps().config,
+            memory: { enabled: true, auto_capture: false, injection_budget_tokens: 0 },
+        };
+        const childClient = () => {
+            const client = createClientMock();
+            client.session.get = mock(async () => ({
+                data: { directory: "/project", parentID: "parent" },
+            })) as never;
+            return client;
+        };
+        it.each<[string, () => Partial<EidnaraDeps>, string, unknown[]]>([
+            ["nothing is typed behind the name", () => ({}), "", [subtask()]],
+            ["only white space is", () => ({}), " \n", [subtask()]],
+            ["capture is off", () => ({ config: captureOff }), ARGUMENTS, [subtask()]],
+            ["`opencode run` is the host", () => ({ processArgv: RUN }), ARGUMENTS, [subtask()]],
+            ["the session is a child", () => ({ client: childClient() }), ARGUMENTS, [subtask()]],
+            [
+                "no part is a subtask",
+                () => ({}),
+                ARGUMENTS,
+                [{ type: "text", text: "Handled.", ignored: true }],
+            ],
+        ])("offers nothing where %s", async (_, overrides, typed, parts) => {
+            useTempDataHome("capture-subtask-none-");
+            const { submit, idle, offered } = subtaskHook(overrides());
+            await submit("native-one", typed, parts);
+            await idle();
+            expect(offered()).toEqual([]);
+        });
+
+        it("does not offer a refused line again, and warns once", async () => {
+            useTempDataHome("capture-subtask-refused-");
+            let state = "queue_full";
+            const { client, submit, idle, offered } = subtaskHook({}, ({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : state,
+            }));
+            await submit("native-one", ARGUMENTS, [subtask()]);
+            await idle();
+            state = "accepted";
+            await idle();
+            expect(offered()).toHaveLength(1);
+            expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+        });
+
+        it("stops a line that waits behind an offer while its session is deleted", async () => {
+            useTempDataHome("capture-subtask-deleted-");
+            const logSpy = spyOn(logger, "log");
+            const first = Promise.withResolvers<unknown>();
+            const { hook, run, offered } = subtaskHook({}, () => first.promise);
+            await run(ARGUMENTS, [subtask()]);
+            await Bun.sleep(0);
+            await run(ARGUMENTS, [subtask()]);
+            const deleted = (id: string) =>
+                hook.event({ event: { type: "session.deleted", properties: { info: { id } } } });
+            await deleted(SESSION);
+            // Enough later deletions to push this session out of the bounded tombstone set.
+            for (let index = 0; index < CHILD_SESSION_CAPACITY; index++)
+                await deleted(`other-${index}`);
+            first.resolve({ state: "accepted" });
+            for (let turn = 0; turn < 5; turn++) await Bun.sleep(0);
+            expect(offered()).toHaveLength(1);
+            expect(aboutLines(logSpy)).toEqual([
+                `${LOST}its session was deleted before it was sent`,
+            ]);
+        });
+
+        const answer = (state: string, accepted?: string[]) => () => ({ state, accepted });
+        const fails =
+            (...error: ConstructorParameters<typeof HostCallError>) =>
+            () => {
+                throw new HostCallError(...error);
+            };
+        it.each<[string, () => unknown, string, number]>([
+            [
+                "a daemon whose capture is off",
+                answer("disabled"),
+                `${LOST}capture is off in the daemon`,
+                0,
+            ],
+            ["a refusal that queued nothing", answer("queue_full", []), `${LOST}queue_full`, 1],
+            [
+                "a refusal behind a fragment it queued",
+                answer("queue_full", ["fragment"]),
+                `${UNCONFIRMED}queue_full`,
+                1,
+            ],
+            [
+                "a store that failed, whatever list it names",
+                answer("store_failed", []),
+                `${UNCONFIRMED}store_failed`,
+                1,
+            ],
+            [
+                "a call that was never sent",
+                fails("not_sent", `no daemon for ${LINE}`),
+                `${LOST}daemon call not_sent`,
+                1,
+            ],
+            [
+                "an answer that did not come",
+                fails("outcome_unknown", `no answer to ${LINE}`),
+                `${UNCONFIRMED}daemon call outcome_unknown`,
+                1,
+            ],
+            [
+                "an error of the daemon that quotes it",
+                fails("terminal", `cannot take ${LINE}`, LINE),
+                `${UNCONFIRMED}daemon call terminal`,
+                1,
+            ],
+            [
+                "an error with no kind and no code",
+                () => {
+                    throw new TypeError(`cannot send ${LINE}`);
+                },
+                `${UNCONFIRMED}TypeError`,
+                1,
+            ],
+        ])("says what became of its line behind %s, without its words", async (_, respond, said, warnings) => {
+            useTempDataHome("capture-subtask-outcome-");
+            const logSpy = spyOn(logger, "log");
+            const { client, run, offered } = subtaskHook({}, respond);
+            await run(ARGUMENTS, [subtask()]);
+            for (let turn = 0; turn < 5; turn++) await Bun.sleep(0);
+            expect(offered()).toHaveLength(1);
+            expect(aboutLines(logSpy)).toEqual([said]);
+            expect(client.tui.showToast).toHaveBeenCalledTimes(warnings);
+            expect(JSON.stringify(logSpy.mock.calls)).not.toContain("clippy");
+        });
+
+        it("says at the start of a close which line it loses, and joins the offer that has not settled", async () => {
+            useTempDataHome("capture-subtask-closing-");
+            const logSpy = spyOn(logger, "log");
+            const first = Promise.withResolvers<unknown>();
+            const { hook, run, offered } = subtaskHook({}, () => first.promise);
+            await run(ARGUMENTS, [subtask()]);
+            await Bun.sleep(0);
+            await run(ARGUMENTS, [subtask()]);
+            let closed = false;
+            const closing = hook.closeMemoryCapture().then(() => {
+                closed = true;
+            });
+            const said = [`${LOST}capture closed before it was sent`];
+            expect(aboutLines(logSpy)).toEqual(said);
+            for (let turn = 0; turn < 5; turn++) await Bun.sleep(0);
+            expect(closed).toBe(false);
+            first.resolve({ state: "accepted" });
+            await closing;
+            expect(offered()).toHaveLength(1);
+            expect(aboutLines(logSpy)).toEqual(said);
+        });
+
+        it("calls a line that was written not confirmed when a close ends the wait, and warns of nothing", async () => {
+            useTempDataHome("capture-subtask-written-");
+            const logSpy = spyOn(logger, "log");
+            // The transport rejects a written request with this kind once its signal aborts.
+            const { client, hook, run, offered } = subtaskHook({}, ({ signal }) => {
+                const { promise, reject } = Promise.withResolvers<unknown>();
+                signal?.addEventListener("abort", () =>
+                    reject(new HostCallError("outcome_unknown", "aborted behind the write")),
+                );
+                return promise;
+            });
+            await run(ARGUMENTS, [subtask()]);
+            await Bun.sleep(0);
+            expect(offered()).toHaveLength(1);
+            await hook.closeMemoryCapture();
+            for (let turn = 0; turn < 5; turn++) await Bun.sleep(0);
+            expect(offered()).toHaveLength(1);
+            expect(aboutLines(logSpy)).toEqual([`${UNCONFIRMED}daemon call outcome_unknown`]);
+            expect(client.tui.showToast).toHaveBeenCalledTimes(0);
+        });
+
+        /** A real transport whose lane for the session another request holds until `release`. */
+        function heldTransport() {
+            const held = Promise.withResolvers<unknown>();
+            const sent: string[] = [];
+            const host = {
+                close: async () => {},
+                closeRoute: async () => {},
+                request: (_route: unknown, { method }: { method: string }) => {
+                    sent.push(method);
+                    if (method === "session.status") return held.promise;
+                    return Promise.resolve({
+                        state: method === "memory.capture" ? "accepted" : "ready",
+                    });
+                },
+            };
+            const transport = new HostModuleTransport(join(tmpdir(), "unused-eidnara-host.json"));
+            Object.assign(transport, {
+                client: host,
+                ensureRoute: async (sessionId: string) => ({
+                    client: host,
+                    route: { channel: 9, epoch: 1 },
+                    routeKey: `${sessionId}\0/project`,
+                    projectRoot: "/project",
+                    generation: 0,
+                }),
+            });
+            const holding = transport.call({
+                sessionId: SESSION,
+                projectRoot: "/project",
+                method: "session.status",
+                body: { method: "session.status" },
+            });
+            const release = async (): Promise<void> => {
+                held.resolve({ ok: true });
+                await holding;
+                for (let turn = 0; turn < 5; turn++) await Bun.sleep(0);
+            };
+            return { transport: transport as unknown as RustModeModuleClient, sent, release };
+        }
+
+        it.each([
+            ["a command's line", false],
+            ["a command's line", true],
+            ["an idle checkpoint", false],
+            ["an idle checkpoint", true],
+        ])("sends %s that waits in the transport only while capture is open (closed: %p)", async (what, closes) => {
+            useTempDataHome("capture-subtask-lane-");
+            const logSpy = spyOn(logger, "log");
+            const { transport, sent, release } = heldTransport();
+            const { client, hook, run } = subtaskHook({ rustModeModuleClient: transport });
+            const line = what === "a command's line";
+            client.session.messages = mock(async () => ({
+                data: [
+                    {
+                        info: { id: "native-idle", role: "user", time: { created: Date.now() } },
+                        parts: [{ type: "text", text: "Always run clippy." }],
+                    },
+                ],
+            })) as never;
+            const idling = line
+                ? run(ARGUMENTS, [subtask()])
+                : hook.event({
+                      event: { type: "session.idle", properties: { sessionID: SESSION } },
+                  });
+            for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
+            expect(sent).toEqual(["session.status"]);
+            if (closes) await hook.closeMemoryCapture();
+            await release();
+            await idling;
+            await hook.memoryCaptureDrain.settle();
+            expect(sent.filter((method) => method === "memory.capture")).toHaveLength(
+                closes ? 0 : 1,
+            );
+            expect(aboutLines(logSpy)).toEqual(
+                line && closes ? [`${LOST}capture closed before it was sent`] : [],
+            );
+            expect(client.tui.showToast).toHaveBeenCalledTimes(0);
+        });
+
+        it("logs a line submitted after the close as lost, and reads no session for it", async () => {
+            useTempDataHome("capture-subtask-closed-");
+            const logSpy = spyOn(logger, "log");
+            const { client, hook, run, offered } = subtaskHook();
+            await hook.closeMemoryCapture();
+            await run(ARGUMENTS, [subtask()]);
+            await Bun.sleep(0);
+            const said = [`${LOST}capture closed before it was sent`];
+            expect(aboutLines(logSpy)).toEqual(said);
+            expect(client.session.get).not.toHaveBeenCalled();
+            expect(client.tui.showToast).toHaveBeenCalledTimes(0);
+            // A session that capture leaves out stays unsaid.
+            await hook.event({
+                event: { type: "session.deleted", properties: { info: { id: SESSION } } },
+            });
+            await run(ARGUMENTS, [subtask()]);
+            expect(aboutLines(logSpy)).toEqual(said);
+            expect(offered()).toEqual([]);
+        });
+
+        it("logs a line that a close stops before it is sent", async () => {
+            useTempDataHome("capture-subtask-stopped-");
+            const logSpy = spyOn(logger, "log");
+            const directory = Promise.withResolvers<{ data: { directory: string } }>();
+            const client = createClientMock();
+            client.session.get = mock(() => directory.promise) as never;
+            const { hook, run, offered } = subtaskHook({ client });
+            await run(ARGUMENTS, [subtask()]);
+            const closing = hook.closeMemoryCapture();
+            directory.resolve({ data: { directory: "/project" } });
+            await closing;
+            expect(offered()).toEqual([]);
+            expect(logSpy.mock.calls.map(([message]) => message)).toContain(
+                "memory capture lost a command's line: capture closed before it was sent",
+            );
         });
     });
 
@@ -1330,7 +1745,7 @@ describe("eidnara hook", () => {
                 event: { type: "session.deleted", properties: { info: { id: SESSION } } },
             });
             // Enough later deletions to push this session out of the bounded tombstone set.
-            for (let index = 0; index < 1001; index++)
+            for (let index = 0; index < CHILD_SESSION_CAPACITY; index++)
                 await hook.event({
                     event: {
                         type: "session.deleted",
@@ -2898,6 +3313,96 @@ describe("eidnara hook", () => {
             { system: ["third prompt"] },
         );
         expect(liveSessionState.historyRefreshSessions.has(sessionId)).toBe(false);
+    });
+
+    it("ends a memory list under way when its session is deleted, ahead of its next read", async () => {
+        __resetNotificationStateForTests();
+        const client = createClientMock(undefined, "/other/repo");
+        const connectionFile = join(useTempDataHome("hook-list-deleted-"), "host.json");
+        writeFileSync(connectionFile, "{}");
+        const kernelConfig = { host: { connection_file: connectionFile } };
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({
+                    client,
+                    config: {
+                        protected_tags: 3,
+                        cache_ttl: "5m",
+                        history_summarizer: FOLDING_SUMMARIZER,
+                        ...kernelConfig,
+                    },
+                }),
+            ),
+        );
+        const kernel = new FakeKernel();
+        const [rule, observed] = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
+        const capture = (object_id: string, summary: string, contest: object) =>
+            kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary,
+                labeled: false,
+                rationale: JSON.stringify({ source: "memory_capture", session: "s1", ...contest }),
+                source_id: "memory_capture",
+            });
+        capture(observed, "Assistant reported: The limit is 500.", {});
+        const contested_by = { memory: observed, stated_seq: 1 };
+        capture(rule, "User stated: The limit is 300.", { contested_by });
+        // The page holds the rule alone, so what contests it takes a read of its own.
+        kernel.readRowCap = 1;
+        createKernelClient({ sessionId: "ses-stays", projectRoot: "/x", config: kernelConfig });
+        const shared = sharedStateForTest(kernelConfig)?.module;
+        if (!shared) throw new Error("the kernel client must resolve a shared transport");
+        shared.closeSession = () => undefined;
+        const reads: string[] = [];
+        let onRead = async (_id: string): Promise<void> => undefined;
+        shared.call = async (request) => {
+            reads.push(request.sessionId);
+            const reply = kernel.reply(request);
+            await onRead(request.sessionId);
+            return reply;
+        };
+        const list = (sessionID: string) =>
+            hook["command.execute.before"](
+                { command: "eidnara-memory-mark", sessionID, arguments: "list" },
+                { parts: [] } as never,
+            );
+
+        await expect(list("ses-stays")).rejects.toMatchObject({ status: 400 });
+        expect(reads).toEqual(["ses-stays", "ses-stays"]);
+        // No terminal is connected, so OpenCode's own toast says that there is an answer.
+        await Bun.sleep(0);
+        const { showToast } = client.tui as unknown as { showToast: ReturnType<typeof mock> };
+        expect(showToast.mock.calls).toEqual([
+            [
+                {
+                    body: {
+                        title: "Eidnara Memory",
+                        message:
+                            "/eidnara-memory-mark was answered, but its text could not be shown in a terminal. To check Eidnara's plugin, run:\neidnara doctor",
+                        variant: "info",
+                    },
+                },
+            ],
+        ]);
+        onRead = (id) =>
+            hook.event({ event: { type: "session.deleted", properties: { info: { id } } } });
+        await expect(list("ses-goes")).rejects.toMatchObject({ status: 204 });
+        expect(reads).toEqual(["ses-stays", "ses-stays", "ses-goes"]);
+
+        // An answer that waits for a terminal to name its session goes with the session.
+        onRead = async () => undefined;
+        registerNotificationSink({ protocol: 2, send: () => undefined });
+        __setAnswerWaitForTests(20);
+        await expect(list("ses-waits")).rejects.toMatchObject({ status: 400 });
+        await hook.event({
+            event: { type: "session.deleted", properties: { info: { id: "ses-waits" } } },
+        });
+        await Bun.sleep(60);
+        expect(showToast).toHaveBeenCalledTimes(1);
+        for (const send of [client.session.prompt, client.session.promptAsync])
+            expect(send).not.toHaveBeenCalled();
+        __resetNotificationStateForTests();
     });
 
     it("routes rust cleanup from the deleted event directory without an SDK read", async () => {
