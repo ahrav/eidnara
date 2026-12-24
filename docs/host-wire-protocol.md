@@ -3811,7 +3811,7 @@ alone, with no `chains` member.
 `kernel.read` is the Context route's read of one surface. Its body and answer
 are defined in `crates/daemon/src/kernel_routes/read.rs`, beside the kernel
 routes' shared envelope, as Section 7.12 says of that envelope. This section is
-normative for the three request members and the one answer member a matching
+normative for the five request members and the three answer members a matching
 page adds, and for what fails a matching page; it does not restate the route.
 
 The request members stand together:
@@ -3820,18 +3820,22 @@ The request members stand together:
 | --- | --- |
 | `matching` | A query: a string of 1 to 4,096 bytes that holds a term. Its terms are those that `query_terms` in `crates/portable-contract/src/rank.rs` gives, and a text holds a term where that crate's `TermMatcher` counts one in it. |
 | `decisions_of` | A string: the domain whose decisions the page serves. |
-| `max_rows` | An integer from 1 to 8,192, the most rows the page serves; absent, 8,192. |
+| `max_rows` | An integer from 1 to 8,192, the most rows a page with no count (below) serves; absent, 8,192. |
+| `top` | An integer from 1 to 8,192, the most rows the page holds of the rows it ranks; absent, the page ranks none. |
+| `room` | An integer from 0 to 2^53 - 1, sent with `top`: a number of rows no greater than the asker can still count. With 0, or absent, the page answers no `ranked_at_most`. |
 
 Behind the route's state, which is answered first as for every kernel route
 (Section 7.12), a body is refused with `invalid_params`, before any row is
-read, where it holds `matching` without `decisions_of`; `decisions_of` or
-`max_rows` without `matching`; any of the three beside `object_ids` or
-`gated: true`; a member out of its bound or of another type; or a query with
+read, where it holds `matching` without `decisions_of`; `decisions_of`,
+`max_rows`, `top` or `room` without `matching`; `room` without `top`; any of
+the five beside `object_ids` or `gated: true`; a member out of its bound or of
+another type; or a query with
 no term. A member that is `null` reads as absent, as `as_of`, `object_ids` and
 `before` do. A body without the members is served byte for byte as it was
 before them.
 
-Read at one snapshot (`as_of`) from the first page to the one that says
+Asked without `top` and read at one snapshot (`as_of`) from the first page to
+the one that says
 `truncated: false`, each page sending the `next` of the page before it as
 `before`, the matching pages hold exactly the rows that the plain pages of that
 snapshot hold, that are decision objects of the domain `decisions_of`, and
@@ -3855,33 +3859,75 @@ it passes over every other decision, and each decision whose scope id is not
 UTF-8, before its text is read. A decision it passes over counts toward no
 bound.
 
-A page reads the decisions its walk kept by id through the route's served
-read, so each row it serves passes every check a plain page's row passes, and
-it counts their stored payload sizes as one read of them all would. The page
-ends at `max_rows` served rows; where those payload sizes pass the plain
+A page reads each row it serves by id through the route's served read, so the
+row passes every check a plain page's row passes. A page with no count (below)
+reads so the decisions its walk kept, and counts their stored payload sizes as
+one read of them all would. It ends at `max_rows` served rows; where those
+payload sizes pass the plain
 page's byte budget, with the page's first row kept whatever it weighs; where
 the encoder cuts it at its serialized bytes, the same budget, also with the
 first row kept; behind the last commit its walk tested, where the walk's bound
-ended it; or at the end of the rows. Rows the page serves decide each end but
-the walk's bound, so a page that holds `max_rows` rows says rows follow only
+ended it; or at the end of the rows. Rows such a page serves decide each end
+but the walk's bound, so one that holds `max_rows` rows says rows follow only
 where a row it would serve follows among the decisions its walk kept, or where
 the walk's bound ended it. A page can hold no row.
 
+A page asked with `top` ranks the rows a scan of the portable gateway counts,
+where it can rank them ahead of its reads by id, and holds at most `top` of
+them. A scan counts a row that the route's surface serves among the decisions
+the page's walk kept, that is a decision object of the domain `decisions_of`,
+whose `labeled` flag is set exactly where its visibility is `labeled`, whose
+class is `normal` or `sensitive`, whose revision is from 0 to 2^53 - 1, whose
+source kind and lineage are at most 4,096 bytes each, and whose decision kind,
+summary and rationale are at most 524,288 bytes each. The page orders those
+rows as `rank_counted` in `crates/portable-contract/src/rank.rs` orders them
+(the row that holds more terms of the query first, as `TermMatcher` counts
+them in its summary, a line feed and rationale; then the row of the newer
+commit; then the lower object id by its bytes), holds the first `top` of that
+order, and writes them in serving order. It ends where its walk ends, whatever
+`max_rows` holds: it answers `truncated: true` and the `next` of the walk's
+bound where that bound ended the walk, and `truncated: false` otherwise, which
+then does not say that the page holds every row it ranked.
+
+Such a page answers one count beside its rows, an integer that is at least the
+number of rows it holds:
+
+| Member | Value |
+| --- | --- |
+| `ranked` | The number of rows a scan counts among the decisions the walk kept. The page asks the route's serving view which of those decisions the surface serves, and reads by id the rows it holds alone. |
+| `ranked_at_most` | The number of decisions the walk kept, of every domain and every visibility. The page answers it in the place of `ranked` where the body holds `room` and that number is no greater than `room`: it takes no count from the serving view and reads the kept decisions by id, best first, until it holds `top` rows a scan counts or none is left. The rows a scan counts are at most as many. |
+
+`ranked` counts no row that the surface does not serve. `ranked_at_most` counts
+each decision the walk kept, one the surface hides among them: it is an upper
+bound of the caller's own count. A caller MUST NOT carry it, or a count made
+with it, into an answer it gives; one that needs the count itself asks the page
+again with `room` 0.
+
+A request with `top` may be served as if both `top` and `room` were absent.
+Such a page obeys `max_rows` and the ordinary byte budgets and carries neither
+count. The asker handles its rows and its continuation as for a page asked
+without `top`; the answer does not state why the page was served that way.
+
 Every matching page with `truncated: true` answers `next`, an object of the
 form of `before`, and a page with `truncated: false` carries none, as no plain
-page does. Where the page's rows ended it (its `max_rows`, the payload sizes or
-the bytes), `next` is the position of its last row. Where its walk's bound
+page does. Where the rows of a page with no count ended it (its `max_rows`, the
+payload sizes or the bytes), `next` is the position of its last row. Where its
+walk's bound
 ended it, `next` names the newest commit that holds a decision the walk would
 test and did not, with an empty `object_id`. So `next` stands at or behind
 every row of its page, strictly behind the request's `before` in serving
 order, and never names
-an object the route's project may not see. A page whose walk's bound ended it,
-having tested only
+an object the route's project may not see. A page asked without `top` whose
+walk's bound ended it, having tested only
 decisions that the project's surface does not serve, answers:
 
 ```json
 {"gated":false,"known_as_of":40,"next":{"created_commit_seq":31,"object_id":""},"rows":[],"state":{"kind":"available"},"tip":40,"truncated":true}
 ```
+
+A `before` whose `created_commit_seq` is greater than `as_of`, with an empty
+`object_id`, stands ahead of every row of the snapshot: the matching page
+behind it is the snapshot's first page, read at `as_of`.
 
 A matching page fails, as a plain page does, where the terms of the project's
 own scope, or of the scope of a decision its walk tests, do not load, whatever
@@ -3900,8 +3946,14 @@ the walk that meets it, whatever the query. A served row whose registry commit
 is not the commit its decision row names fails the page, and no page serves a
 row at or before `before`, so no `next` names a position the walk did not reach. The walk passes over the decisions at or
 before the position `before` names before it judges their scopes, as the plain
-continuation passes them. A failure is answered as that
-failure's state alone, with no `rows` member.
+continuation passes them.
+
+A page that holds fewer rows than its count and that the encoder would cut at
+its serialized bytes is answered as the error `encode_failed`, with no rows:
+its rows are no run of consecutive rows, so no position names where a reader
+goes on. One that holds as many rows as its count and is so cut answers neither
+count, and its `next` is the position of its last row. Any other failure is
+answered as that failure's state alone, with no `rows` member.
 
 A peer written against the route as it stood before these members observes no
 change unless it sends one: with `matching`, it reads truncated pages that can
@@ -4281,7 +4333,7 @@ This direct boundary owns secure connection-file primitives, the wire and authen
 
 The product daemon crate owns the production host executable and launcher, production connection-file orchestration during startup and teardown, user-facing configuration and doctor behavior, packaging, and distribution. This contract does not claim those lifecycle flows are delivered here.
 
-The ModelExecution application protocol remains normative in its owning component. The context application protocol's literals and outcome vocabulary are normative in Section 7.8, and the `kernel.chain` literal, body, and answer shapes are normative in Section 7.12; the `kernel.read` request members `matching`, `decisions_of` and `max_rows`, its answer member `next`, and what fails a matching page are normative in Section 7.13; the daemon's ranking route (`retrieval.query`) is handler business semantics. Flow credit, dynamic module supervision, remote transport, new plugin/tool APIs, storage semantics, and other handler business semantics remain outside this wire contract.
+The ModelExecution application protocol remains normative in its owning component. The context application protocol's literals and outcome vocabulary are normative in Section 7.8, and the `kernel.chain` literal, body, and answer shapes are normative in Section 7.12; the `kernel.read` request members `matching`, `decisions_of`, `max_rows`, `top` and `room`, its answer members `next`, `ranked` and `ranked_at_most`, and what fails a matching page are normative in Section 7.13; the daemon's ranking route (`retrieval.query`) is handler business semantics. Flow credit, dynamic module supervision, remote transport, new plugin/tool APIs, storage semantics, and other handler business semantics remain outside this wire contract.
 
 ## 18. Provenance ledger
 

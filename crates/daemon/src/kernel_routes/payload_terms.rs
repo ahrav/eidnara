@@ -1,4 +1,4 @@
-//! Whether a stored decision payload holds a term of a query, read from the stored bytes where they decide it. The
+//! How many terms of a query a stored decision payload holds, read from the stored bytes where they decide it. The
 //! payloads the bytes do not decide are left to the caller's decode, so the answer never differs from the decode's.
 
 use std::ops::Range;
@@ -53,15 +53,21 @@ impl PayloadTerms {
         })
     }
 
-    /// What `TermMatcher::matches` answers for the payload's summary, a line feed and its rationale, where the
-    /// stored bytes decide it; `None` where they do not, and the caller decodes the payload.
+    /// What `TermMatcher::matched` answers for the payload's summary, a line feed and its rationale, or `most` where
+    /// that is more, where the stored bytes decide it; `None` where they do not, and the caller decodes the payload.
+    /// With `most` at 1 the search ends at the first term found.
     ///
     /// The bytes decide it for a payload in the form [`canonical_tokens`] reads for which lowering `A` to `Z` alone
     /// suffices ([`ascii_lowering_suffices`]). In such a payload every escape stands for a quote, a backslash or a
     /// control byte, none of which a term holds, since a term is letters, digits and `_`. `scratch` takes the two
     /// texts with a line feed between them and one in the place of each escape, and `A` to `Z` lowered, so it holds
     /// a term of ASCII exactly where the lowered text does; a term outside ASCII stands in no text of ASCII.
-    pub(super) fn held(&self, payload: &[u8], scratch: &mut Vec<u8>) -> Option<bool> {
+    pub(super) fn count(
+        &self,
+        payload: &[u8],
+        most: usize,
+        scratch: &mut Vec<u8>,
+    ) -> Option<usize> {
         let text = std::str::from_utf8(payload).ok()?;
         let (summary, rationale) = canonical_tokens(text)?;
         if !ascii_lowering_suffices(self.all_ascii, text) {
@@ -72,7 +78,8 @@ impl PayloadTerms {
         scratch.push(b'\n');
         push_text(scratch, &payload[rationale.start + 1..rationale.end - 1]);
         scratch.make_ascii_lowercase();
-        Some(self.ascii.iter().any(|term| term.find(scratch).is_some()))
+        let found = |term: &&memmem::Finder<'_>| term.find(scratch).is_some();
+        Some(self.ascii.iter().filter(found).take(most).count())
     }
 }
 
@@ -105,16 +112,17 @@ mod tests {
         .unwrap()
     }
 
-    /// The answer the rule defines: whether the decoded texts, joined by a line feed and lowered whole, contain a
-    /// term of the query. `None` for a payload that does not decode.
-    fn decoded(query: &str, payload: &[u8]) -> Option<bool> {
+    /// The answer the rule defines: how many of the query's terms the decoded texts, joined by a line feed and lowered
+    /// whole, contain. `None` for a payload that does not decode.
+    fn decoded(query: &str, payload: &[u8]) -> Option<usize> {
         let DecisionPayload { summary, rationale } = serde_json::from_slice(payload).ok()?;
         let lowered = format!("{summary}\n{rationale}").to_lowercase();
-        Some(query_terms(query).iter().any(|term| lowered.contains(term)))
+        let held = |term: &&String| lowered.contains(term.as_str());
+        Some(query_terms(query).iter().filter(held).count())
     }
 
-    fn held(query: &str, payload: &[u8]) -> Option<bool> {
-        PayloadTerms::new(query)?.held(payload, &mut Vec::new())
+    fn counted(query: &str, payload: &[u8]) -> Option<usize> {
+        PayloadTerms::new(query)?.count(payload, usize::MAX, &mut Vec::new())
     }
 
     /// The stored bytes answer for the payloads the kernel writes, so a search that always left them to the decode
@@ -123,46 +131,53 @@ mod tests {
     fn the_stored_bytes_answer_for_payloads_the_kernel_writes() {
         let mut scratch = Vec::new();
         for (query, summary, rationale, expected) in [
-            ("needle", "A NEEDLE here", "none", true),
-            ("needle", "nothing", "a Needle", true),
-            ("absent thread", "a Needle", "and a THREAD", true),
+            ("needle", "A NEEDLE here", "none", 1),
+            ("needle", "nothing", "a Needle", 1),
+            ("absent thread", "a Needle", "and a THREAD", 1),
+            // A term counts once, in whichever text it stands.
+            (
+                "needle thread",
+                "a needle, a needle",
+                "a thread, a needle",
+                2,
+            ),
             // A term never reaches from the end of the summary into the rationale.
-            ("needle", "the nee", "dle", false),
+            ("needle", "the nee", "dle", 0),
             // The letter of an escape is no letter of the text: `\n` before `eedle`, `\t` before `hread`.
-            ("needle", "a\needle", "", false),
-            ("thread", "", "a\thread", false),
-            ("u0001 0001 001b 1b", "a\u{1}b", "", false),
+            ("needle", "a\needle", "", 0),
+            ("thread", "", "a\thread", 0),
+            ("u0001 0001 001b 1b", "a\u{1}b", "", 0),
             // An escape parts the letters on its two sides, whatever its length.
-            ("needle", "nee\ndle", "nee\"dle nee\\dle nee\u{1}dle", false),
+            ("needle", "nee\ndle", "nee\"dle nee\\dle nee\u{1}dle", 0),
             // What stands behind an escape of either length is text again, and so is what stands before one.
-            ("ab", "\u{1}ab\u{1}", "", true),
-            ("quotes", "a \"needle\" in \\quotes\\", "", true),
+            ("ab", "\u{1}ab\u{1}", "", 1),
+            ("quotes", "a \"needle\" in \\quotes\\", "", 1),
             // A text outside ASCII holds a term of ASCII in its runs of ASCII alone.
             (
                 "needle",
                 "CAFÉ \u{2014} a Needle\u{2019}s eye",
                 "Σίσυφος",
-                true,
+                1,
             ),
-            ("cafe", "CAFÉ \u{2014}", "", false),
-            ("ss", "Straße", "", false),
+            ("cafe", "CAFÉ \u{2014}", "", 0),
+            ("ss", "Straße", "", 0),
             // A text of ASCII holds no term that has a character outside it.
-            ("café cafe", "a CAFE", "", true),
-            ("café", "a CAFE", "", false),
-            ("needle", "", "", false),
+            ("café cafe", "a CAFE", "", 1),
+            ("café", "a CAFE", "", 0),
+            ("needle", "", "", 0),
         ] {
             let payload = stored(summary, rationale);
             let case = format!("{query:?} in {summary:?} and {rationale:?}");
             assert_eq!(decoded(query, &payload), Some(expected), "{case}");
             let terms = PayloadTerms::new(query).unwrap();
-            let answered = terms.held(&payload, &mut scratch);
+            let answered = terms.count(&payload, usize::MAX, &mut scratch);
             assert_eq!(answered, Some(expected), "{case}");
         }
     }
 
     /// The stored bytes give no answer where lowering decides more than they show: a text with one of the two
     /// characters that lower into ASCII, and a term outside ASCII against a text outside ASCII. A search of the
-    /// bytes alone answers `false` for each of the three. No search of the bytes is
+    /// bytes alone answers zero for each of the three. No search of the bytes is
     /// built for a query of as many terms as the matcher's automaton takes.
     #[test]
     fn the_stored_bytes_give_no_answer_where_lowering_decides() {
@@ -172,12 +187,12 @@ mod tests {
             ("café", "CAFÉ"),
         ] {
             let payload = stored(summary, "");
-            assert_eq!(decoded(query, &payload), Some(true), "{query:?}");
-            assert_eq!(held(query, &payload), None, "{query:?}");
+            assert_eq!(decoded(query, &payload), Some(1), "{query:?}");
+            assert_eq!(counted(query, &payload), None, "{query:?}");
         }
         let terms: Vec<String> = (0..AUTOMATON_TERMS).map(|n| format!("t{n:02}")).collect();
         assert!(PayloadTerms::new(&terms.join(" ")).is_none());
-        assert_eq!(held(&terms[1..].join(" "), &stored("t01", "")), Some(true));
+        assert_eq!(counted(&terms[1..].join(" "), &stored("t01", "")), Some(1));
     }
 
     /// A payload in another form than the kernel's is left to the decode, whether it decodes or not: what holds of a
@@ -196,7 +211,7 @@ mod tests {
             b"{\"summary\":\"needle\",\"rationale\":\"",
             b"",
         ] {
-            assert_eq!(held("needle", other), None, "{}", other.escape_ascii());
+            assert_eq!(counted("needle", other), None, "{}", other.escape_ascii());
         }
     }
 
@@ -217,23 +232,23 @@ mod tests {
     }
 
     proptest::proptest! {
-        /// For the payload the kernel writes for any two texts, an answer of the stored bytes is the decoded text's:
-        /// for the query, and for each of its terms alone, so for the count of its terms. A text of ASCII is always
-        /// answered for.
+        /// For the payload the kernel writes for any two texts, an answer of the stored bytes is the decoded text's
+        /// count, or `most` where that is less. A text of ASCII is always answered for.
         #[test]
         fn an_answer_of_the_stored_bytes_is_the_decoded_texts(
             query in text(),
             summary in text(),
             rationale in text(),
+            most in 1_usize..6,
         ) {
             let payload = stored(&summary, &rationale);
-            for query in std::iter::once(&query).chain(&query_terms(&query)) {
-                let (answered, expected) = (held(query, &payload), decoded(query, &payload));
-                proptest::prop_assert!(
-                    answered == expected || (answered.is_none() && !payload.is_ascii()),
-                    "{query:?}: {answered:?} for {expected:?}"
-                );
-            }
+            let terms = PayloadTerms::new(&query).unwrap();
+            let answered = terms.count(&payload, most, &mut Vec::new());
+            let expected = decoded(&query, &payload).map(|count| count.min(most));
+            proptest::prop_assert!(
+                answered == expected || (answered.is_none() && !payload.is_ascii()),
+                "{query:?}: {answered:?} for {expected:?}"
+            );
         }
 
         /// For any bytes built of the payload's own syntax, an answer of the stored bytes is that of a payload that
@@ -255,7 +270,7 @@ mod tests {
             let [summary, rationale] = texts.map(|parts| parts.concat());
             let payload = [&b"{\"summary\":\""[..], &summary, b"\",\"rationale\":\"", &rationale, b"\"}"].concat();
             for query in ["needle", "eedle", "u0001 0041"] {
-                if let Some(answered) = held(query, &payload) {
+                if let Some(answered) = counted(query, &payload) {
                     proptest::prop_assert_eq!(Some(answered), decoded(query, &payload));
                 }
             }
