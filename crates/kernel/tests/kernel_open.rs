@@ -856,6 +856,10 @@ fn a_family_that_no_cut_first_open_left_keeps_its_bytes_and_its_journal() {
     };
     // Page 1 as the switch finds it, recorded under the number of another page.
     let second_page: Journal = |main| hot_journal(pages(main), Some((2, &before_the_switch(main))));
+    // A first open's journal with four bytes behind it that spell no magic, so no name: its length alone tells it from
+    // the journal that the transaction writes.
+    let longer_no_page: Journal = |main| [no_page(main), vec![0; 4]].concat();
+    let longer_first_page: Journal = |main| [first_page(main), vec![0; 4]].concat();
     let schema: Lay = first_open_schema;
     let part_of_a_page: Lay = |root| {
         first_open_schema(root);
@@ -885,6 +889,8 @@ fn a_family_that_no_cut_first_open_left_keeps_its_bytes_and_its_journal() {
         ("another version", schema, other_version),
         ("another format", schema, other_format),
         ("a record of page 2", schema, second_page),
+        ("a longer journal of no page", schema, longer_no_page),
+        ("a longer journal of page 1", schema, longer_first_page),
         // The part that a cut lets through is taken beside the schema's journal alone.
         ("half the schema, a record", half_a_schema, first_page),
         ("half the schema, no magic", half_a_schema, no_magic),
