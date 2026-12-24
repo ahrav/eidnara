@@ -893,8 +893,8 @@ them without creating implementation tickets.
 [memory-default]: ../../../crates/daemon/src/config.rs#L304
 [dispatch]: ../../../crates/host-runtime/src/dispatch.rs#L910-L1270
 [close]: ../../../crates/host-runtime/src/dispatch.rs#L1466-L1522
-[read-callback]: ../../../crates/storage/src/lib.rs#L346
-[write-callback]: ../../../crates/storage/src/lib.rs#L439
+[read-callback]: ../../../crates/storage/src/lib.rs#L355
+[write-callback]: ../../../crates/storage/src/lib.rs#L448
 [prepared-execute]: ../../../crates/memory-store/src/lib.rs#L2380
 [hard-compose]: ../../../crates/daemon/src/transform.rs#L4530-L4563
 [history-render]: ../../../crates/daemon/src/decay_render.rs#L296-L338
