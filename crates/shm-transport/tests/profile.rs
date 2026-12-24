@@ -4,8 +4,8 @@ use shm_transport::backend::ring::Ring;
 use shm_transport::descriptor::HardwareProfileId;
 use shm_transport::pool::{ClassSpec, MappingLayout, PoolGeometry, ledger_bytes};
 use shm_transport::profile::{
-    AdmissionController, AdmissionError, HostLimits, ProfileError, ResourceCharges,
-    host_payload_pool_profile, pool_profile,
+    AdmissionController, AdmissionError, BackingAdmission, HostLimits, ProfileError,
+    ResourceCharges, host_payload_pool_profile, pool_profile,
 };
 
 fn small_geometry() -> PoolGeometry {
@@ -304,4 +304,65 @@ fn profile_refuses_a_geometry_that_cannot_place_a_maximum_frame() {
         pool_profile(HardwareProfileId::new("contract-small").unwrap(), geometry).err(),
         Some(ProfileError::LargestClassBelowMaximumFrame)
     );
+}
+
+/// Rejects a return that refunds at once and one that leaves the quarantined total as it was.
+#[test]
+fn a_quarantined_backing_charge_returns_and_refunds_with_its_last_holder() {
+    let profile = pool_profile(
+        HardwareProfileId::new("contract-return").unwrap(),
+        small_geometry(),
+    )
+    .unwrap();
+    let backing_charges = ResourceCharges {
+        workers: 0,
+        pinned_workers: 0,
+        ..profile.charges()
+    };
+    let controller = Arc::new(AdmissionController::new(exact_limits(profile.charges(), 1)));
+    let totals = || {
+        let snapshot = controller.snapshot().unwrap();
+        (snapshot.active, snapshot.quarantined)
+    };
+    let (worker, backing) = controller.admit(&profile, None).unwrap().split();
+    drop(worker);
+    backing.quarantine().unwrap();
+    assert_eq!(totals(), (ResourceCharges::ZERO, backing_charges));
+    backing.return_quarantined().unwrap();
+    assert_eq!(totals(), (backing_charges, ResourceCharges::ZERO));
+    assert!(controller.admit(&profile, None).is_err());
+    drop(backing);
+    assert_eq!(totals(), (ResourceCharges::ZERO, ResourceCharges::ZERO));
+}
+
+/// Another charge stands quarantined through each refusal, so a return that takes effect for a
+/// charge that is active, already returned or uncertain takes that one's out of the total.
+#[test]
+fn only_a_quarantined_charge_returns() {
+    let profile = pool_profile(
+        HardwareProfileId::new("contract-return-once").unwrap(),
+        small_geometry(),
+    )
+    .unwrap();
+    let one = profile.charges().client_instances;
+    let controller = Arc::new(AdmissionController::new(exact_limits(profile.charges(), 2)));
+    let admit = || {
+        let (worker, backing) = controller.admit(&profile, None).unwrap().split();
+        drop(worker);
+        backing
+    };
+    let assert_refused = |charge: &BackingAdmission| {
+        assert!(charge.return_quarantined().is_err());
+        let snapshot = controller.snapshot().unwrap();
+        assert_eq!(snapshot.active.client_instances, one);
+        assert_eq!(snapshot.quarantined.client_instances, one);
+    };
+    let (first, second) = (admit(), admit());
+    second.quarantine().unwrap();
+    assert_refused(&first);
+    second.return_quarantined().unwrap();
+    first.quarantine().unwrap();
+    assert_refused(&second);
+    second.retain_uncertain();
+    assert_refused(&second);
 }
