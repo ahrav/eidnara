@@ -973,12 +973,38 @@ A checkpoint is:
 {"method":"memory.capture","session_id":"session-1","project_root":"/workspace/project","messages":[{"id":"native-message-1","role":"user","text":"Project conversation text."}]}
 ```
 
-`messages` contains 1 to 32 entries with exactly `id`, `role`, and `text`.
+`messages` contains 1 to 32 entries with exactly `id`, `role`, and `text`, and
+optional `lead` and `tail`.
 IDs are distinct, nonempty, at most 256 UTF-8 bytes, and contain no control
 characters. Role is `user` or `assistant`. Text is nonblank and its aggregate
 size is at most 65,536 bytes. Clients split larger native text on UTF-8
-boundaries. Reasoning, tool output, and synthetic summaries are excluded.
-A `pi` transform also checkpoints the text of its window. Pi gives the wire
+boundaries. The id of such a part is the SHA-256 digest of the native message id in
+lower-case hex, `:`, and the part's byte offset in the message; it tells the daemon
+that the text is a part, and a part that comes under another id is read as a whole
+message.
+
+`lead` and `tail` are the text of the same message directly before and directly
+behind the entry's `text`: strings of at most 65,536 bytes each, and of 131,072 bytes
+together in one request. An entry that has one of them not empty and no such id is
+refused with `invalid_params`, and the request with it. A client that splits a message
+gives each part as much of both as the message holds and the bound allows, and splits
+its requests by bytes, since the body limit of 1 MiB covers them. The daemon scans the
+three together for credentials, stores the redacted `text`, and keeps nothing of the
+other two. A credential that a cut runs through leaves its placeholder in the part on
+each side of the cut and none of its bytes in either, with two limits. One that runs on
+for more than 65,536 bytes behind the header or the name that shows it is not seen in
+the parts past that. One that stands in an unbroken row of candidates, which begins
+ahead of `lead`, can be missed where a scan of the whole message finds it. A `tail`
+of 65,533 bytes or more can end inside the message, so a named value in quotes that is
+still open there counts as one that goes on to its end.
+
+A part that comes without `lead` and `tail` is scanned alone, and a credential across its cut can
+then be stored in pieces. A daemon that does not know the members refuses the whole
+checkpoint with `invalid_params` and stores none of it.
+
+Reasoning, tool output, and synthetic summaries are excluded.
+A `pi` transform also checkpoints the text of its window, and the daemon splits
+and scans a long message of it by the same rule. Pi gives the wire
 role `user` to bash executions, extension messages, and branch and compaction
 summaries, and it stores the body of a prompt template or a skill as the
 user's message; a window message is a source only when its wire role and its

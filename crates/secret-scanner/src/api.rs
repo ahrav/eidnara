@@ -189,6 +189,10 @@ pub struct ScanReport {
     /// Evaluation stops in rule order while `findings` is sorted by position, so a
     /// rule that never ran could have matched ahead of everything retained.
     pub limits_hit: Option<LimitExhausted>,
+    /// The candidates skipped over [`MAX_MATCH_BYTES`], in no order: each to its end or, where that
+    /// was not read, to the end of the input. A report whose limit is [`LimitExhausted::Match`] is
+    /// complete outside them.
+    pub skipped: Vec<TextSpan>,
 }
 
 impl ScanReport {

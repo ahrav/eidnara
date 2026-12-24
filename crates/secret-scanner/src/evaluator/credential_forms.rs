@@ -650,7 +650,7 @@ fn an_open_section_fails_the_scan_closed_past_the_match_bound_and_opens_a_bare_w
                 allowance: usize::MAX,
             };
             match read_word(&mut reader, false) {
-                Err(Abort::Match) => assert!(aborts, "{length}{end:?}"),
+                Err(Abort::Match(_)) => assert!(aborts, "{length}{end:?}"),
                 Ok(word) => {
                     assert!(!aborts, "{length}{end:?}");
                     assert_eq!((word.start, word.end), (0, 2));
@@ -666,7 +666,10 @@ fn an_open_section_fails_the_scan_closed_past_the_match_bound_and_opens_a_bare_w
         read: 0,
         allowance: usize::MAX,
     };
-    assert!(matches!(read_word(&mut reader, false), Err(Abort::Match)));
+    assert!(matches!(
+        read_word(&mut reader, false),
+        Err(Abort::Match(_))
+    ));
 }
 
 #[test]
@@ -678,7 +681,10 @@ fn a_word_past_the_match_bound_fails_the_scan_closed() {
         read: 0,
         allowance: usize::MAX,
     };
-    assert!(matches!(read_word(&mut reader, false), Err(Abort::Match)));
+    assert!(matches!(
+        read_word(&mut reader, false),
+        Err(Abort::Match(_))
+    ));
     assert!(reader.read <= MAX_MATCH_BYTES + 1);
 }
 
@@ -691,7 +697,10 @@ fn a_section_still_open_past_the_match_bound_fails_the_scan_closed() {
         read: 0,
         allowance: usize::MAX,
     };
-    assert!(matches!(read_word(&mut reader, false), Err(Abort::Match)));
+    assert!(matches!(
+        read_word(&mut reader, false),
+        Err(Abort::Match(_))
+    ));
     let closed = format!("\"{}\"", "a ".repeat(MAX_MATCH_BYTES / 2 - 8));
     assert_eq!(read(&closed).end, closed.len());
     let report = {

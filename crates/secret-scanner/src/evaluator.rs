@@ -18,7 +18,8 @@ use crate::{
 #[derive(Debug)]
 enum Abort {
     Work,
-    Match,
+    /// The candidate is over [`MAX_MATCH_BYTES`]. `None` where its reader stopped ahead of its end.
+    Match(Option<TextSpan>),
     Invalid(ScanError),
 }
 
@@ -51,6 +52,43 @@ pub(crate) fn evaluate(
         Build::Current,
         input,
     )
+}
+
+/// Adds to `report`, of the scan of an `input` that is cut at its end, each named value in quotes that
+/// is still open there. It has no closing quote and so no match. Where it began more than
+/// [`MAX_MATCH_BYTES`] ahead of the end, it is a candidate over that limit wherever it closes.
+pub(crate) fn skip_open_values(
+    rules: &RuleSet,
+    profile: ScanProfile,
+    limits: ScanLimits,
+    input: &str,
+    report: &mut ScanReport,
+) -> Result<(), ScanError> {
+    let bytes = input.as_bytes();
+    for rule in rules.preselect(profile, bytes) {
+        let Some(regex) = &rule.open_regex else {
+            continue;
+        };
+        if add_work(&mut report.work_bytes, bytes.len(), limits.max_work_bytes).is_err() {
+            report.limits_hit = Some(LimitExhausted::Work);
+            break;
+        }
+        let Some(captures) = regex.captures(bytes) else {
+            continue;
+        };
+        let key_group = rule.declaration.key_group.as_deref();
+        let names_a_secret = key_group
+            .and_then(|group| captures.name(group))
+            .is_none_or(|key| has_secret_key_token(key.as_bytes()));
+        if let Some(value) = captures.get(0)
+            && value.len() > MAX_MATCH_BYTES
+            && names_a_secret
+        {
+            report.limits_hit.get_or_insert(LimitExhausted::Match);
+            record_skipped(&mut report.skipped, input, value.start(), None)?;
+        }
+    }
+    Ok(())
 }
 
 /// The build whose scan an evaluation makes.
@@ -99,6 +137,7 @@ pub(crate) fn evaluate_as(
     let mut work = 0usize;
     let mut limits_hit = None;
     let mut searched_twice = false;
+    let mut skipped = Vec::new();
 
     // Charge input bytes before preselection so `max_work_bytes` bounds preselection.
     if add_work(&mut work, bytes.len(), limits.max_work_bytes).is_err() {
@@ -109,6 +148,7 @@ pub(crate) fn evaluate_as(
             candidates_evaluated: candidates,
             work_bytes: work,
             limits_hit: Some(LimitExhausted::Work),
+            skipped,
         });
     }
 
@@ -145,6 +185,7 @@ pub(crate) fn evaluate_as(
                         if spans.value.is_empty() {
                             continue;
                         }
+                        let start = spans.full.start();
                         match evaluate_candidate_spans(
                             rules, build, rule, spans, input, &mut work, limits,
                         ) {
@@ -154,7 +195,10 @@ pub(crate) fn evaluate_as(
                                 limits_hit = Some(LimitExhausted::Work);
                                 break 'rules;
                             }
-                            Err(Abort::Match) => record_skipped_match(&mut limits_hit),
+                            Err(Abort::Match(span)) => {
+                                limits_hit.get_or_insert(LimitExhausted::Match);
+                                record_skipped(&mut skipped, input, start, span)?;
+                            }
                             Err(Abort::Invalid(error)) => return Err(error),
                         }
                     }
@@ -181,7 +225,11 @@ pub(crate) fn evaluate_as(
                         limits_hit = Some(LimitExhausted::Work);
                         break 'rules;
                     }
-                    Err(Abort::Match) => record_skipped_match(&mut limits_hit),
+                    Err(Abort::Match(span)) => {
+                        limits_hit.get_or_insert(LimitExhausted::Match);
+                        let start = captures.get(0).map_or(0, |whole| whole.start());
+                        record_skipped(&mut skipped, input, start, span)?;
+                    }
                     Err(Abort::Invalid(error)) => return Err(error),
                 }
             }
@@ -221,7 +269,11 @@ pub(crate) fn evaluate_as(
                     limits_hit = Some(LimitExhausted::Work);
                     break 'rules;
                 }
-                Err(Abort::Match) => record_skipped_match(&mut limits_hit),
+                Err(Abort::Match(span)) => {
+                    limits_hit.get_or_insert(LimitExhausted::Match);
+                    let start = captures.get(0).map_or(0, |whole| whole.start());
+                    record_skipped(&mut skipped, input, start, span)?;
+                }
                 Err(Abort::Invalid(error)) => return Err(error),
             }
         }
@@ -255,6 +307,7 @@ pub(crate) fn evaluate_as(
         candidates_evaluated: candidates,
         work_bytes: work,
         limits_hit,
+        skipped,
     })
 }
 
@@ -328,13 +381,28 @@ fn keep_one_finding_of_a_token(findings: &mut Vec<Finding>) {
     });
 }
 
-/// `MAX_MATCH_BYTES` skips only the candidate's window; scanning continues and
-/// `limits_hit` records that the report may omit a secret. A later global stop
-/// (`Work`, `Candidates`) overwrites the marker.
-fn record_skipped_match(limits_hit: &mut Option<LimitExhausted>) {
-    if limits_hit.is_none() {
-        *limits_hit = Some(LimitExhausted::Match);
+/// `MAX_MATCH_BYTES` skips only the candidate; scanning continues, and `limits_hit` records that
+/// the report may omit a secret. A later global stop (`Work`, `Candidates`) overwrites the marker.
+///
+/// A candidate whose end is not known counts to the end of the input. One that overlaps the last
+/// is joined to it, so a rule adds no more spans than such candidates fit side by side.
+fn record_skipped(
+    skipped: &mut Vec<TextSpan>,
+    input: &str,
+    start: usize,
+    span: Option<TextSpan>,
+) -> Result<(), ScanError> {
+    let span = match span {
+        Some(span) => span,
+        None => TextSpan::snapped(input, start, input.len())?,
+    };
+    match skipped.last_mut() {
+        Some(last) if last.start() <= span.start() && span.start() < last.end() => {
+            *last = TextSpan::new(input, last.start(), last.end().max(span.end()))?;
+        }
+        _ => skipped.push(span),
     }
+    Ok(())
 }
 
 /// Start offsets of line literals in one scan's input under ASCII case folding, cached per
@@ -594,7 +662,9 @@ fn evaluate_candidate_spans(
         key: key_span,
     } = spans;
     if full_span.len() > MAX_MATCH_BYTES {
-        return Err(Abort::Match);
+        // The reader of a form can stop ahead of the end of its word.
+        let ends = rule.declaration.credential_form.is_none();
+        return Err(Abort::Match(ends.then_some(full_span)));
     }
     let value = input
         .as_bytes()
@@ -2204,7 +2274,7 @@ impl WordReader<'_> {
         let mut backslashes = 0usize;
         let closed = loop {
             if self.at - start > MAX_MATCH_BYTES {
-                return Err(Abort::Match);
+                return Err(Abort::Match(None));
             }
             let Some(character) = self.peek().filter(|next| !is_line_break(*next)) else {
                 break false;
@@ -2247,7 +2317,7 @@ fn read_word(reader: &mut WordReader<'_>, ends_at_serialized_break: bool) -> Res
     let plain_start = reader.at;
     while let Some(character) = reader.peek().filter(|next| !is_separator(*next)) {
         if reader.at - start > MAX_MATCH_BYTES {
-            return Err(Abort::Match);
+            return Err(Abort::Match(None));
         }
         if ends_at_serialized_break && ends_an_assignment_run(&reader.input[reader.at..]) {
             break;
@@ -2461,7 +2531,7 @@ fn read_key_lines(reader: &mut WordReader<'_>) -> Result<Option<Word>, Abort> {
         if length >= MIN_KEY_LINE_BYTES {
             end = line_end;
             if end - start > MAX_MATCH_BYTES {
-                return Err(Abort::Match);
+                return Err(Abort::Match(None));
             }
             if key_line_break(reader)? {
                 continue;
@@ -4022,7 +4092,7 @@ mod tests {
         assert!(too_long.len() > MAX_MATCH_BYTES);
         assert!(matches!(
             only_candidate(&rule, &too_long),
-            Err(Abort::Match)
+            Err(Abort::Match(_))
         ));
     }
 

@@ -242,6 +242,8 @@ pub(crate) struct Rule {
     pub regex: Regex,
     /// The same token between other edges, searched for behind `regex`.
     pub edged_regex: Option<Regex>,
+    /// `regex` where the input ends inside the quotes of the value ([`open_value`]).
+    pub open_regex: Option<Regex>,
     pub keyword_matcher: Option<AhoCorasick>,
     pub suppressor_matcher: Option<AhoCorasick>,
     /// Indices of the unnamed capture groups of `regex`, in group order.
@@ -784,6 +786,21 @@ fn with_token_edges(source: RuleSource, declaration: &RuleDeclaration) -> Option
     })
 }
 
+/// The pattern of an overlay rule that reads a value up to its closing quote, for a value that is
+/// still open at the end of the input. Such a pattern closes a group with the quote. Here the end
+/// can stand in its place, also between a backslash and what that escapes.
+fn open_value(source: RuleSource, pattern: &str) -> Option<String> {
+    if source != RuleSource::ConservativeOverlay {
+        return None;
+    }
+    let open = [r#"\\""#, "\"", "'"]
+        .iter()
+        .fold(pattern.to_owned(), |pattern, quote| {
+            pattern.replace(&format!("){quote}"), &format!(r")(?:{quote}|\\?\z)"))
+        });
+    (open != pattern).then(|| format!(r"(?:{open})\z"))
+}
+
 fn build_pattern(pattern: &str, unicode: bool) -> Result<Regex, ConstructionError> {
     RegexBuilder::new(pattern)
         .unicode(unicode)
@@ -800,11 +817,12 @@ pub(crate) fn compile_rule(
     declaration.known_by_shape = known_by_shape(source, &declaration);
     declaration.edged_regex = with_token_edges(source, &declaration);
     let regex = build_pattern(&declaration.regex, declaration.unicode)?;
-    let edged_regex = declaration
-        .edged_regex
-        .as_deref()
-        .map(|pattern| build_pattern(pattern, declaration.unicode))
-        .transpose()?;
+    let [edged_regex, open_regex] = [
+        declaration.edged_regex.clone(),
+        open_value(source, &declaration.regex),
+    ]
+    .map(|pattern| pattern.map(|pattern| build_pattern(&pattern, declaration.unicode)));
+    let (edged_regex, open_regex) = (edged_regex.transpose()?, open_regex.transpose()?);
     if declaration
         .secret_group
         .is_some_and(|group| usize::from(group) >= regex.captures_len())
@@ -863,6 +881,7 @@ pub(crate) fn compile_rule(
         declaration,
         regex,
         edged_regex,
+        open_regex,
         keyword_matcher,
         suppressor_matcher,
         unnamed_captures,

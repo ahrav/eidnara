@@ -178,6 +178,20 @@ pub(super) fn merge(mut replacements: Vec<Replacement>) -> Vec<Replacement> {
     merged
 }
 
+/// The replacements that reach into `range`, each cut to it and positioned from its start.
+///
+/// Overlapping replacements are merged first: the part of a cluster inside the range keeps the
+/// label its winner gives the whole.
+pub(super) fn within(replacements: Vec<Replacement>, range: Range<usize>) -> Vec<Replacement> {
+    let mut merged = merge(replacements);
+    merged.retain(|found| found.start < range.end && found.end > range.start);
+    for found in &mut merged {
+        found.start = found.start.max(range.start) - range.start;
+        found.end = found.end.min(range.end) - range.start;
+    }
+    merged
+}
+
 /// `merged` must hold the output of [`merge`]: sorted by start and overlap-free.
 ///
 /// Re-merges only the `merged` suffix with `end > earliest`, because earlier clusters cannot

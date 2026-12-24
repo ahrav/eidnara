@@ -685,6 +685,34 @@ repository, on the evaluation host.
   `a_replay_of_the_build_before_is_answered_behind_the_record_of_the_tip` and
   `a_receipt_that_names_evidence_of_another_commit_replays_no_ingest` in `crates/kernel/tests/kernel_cas.rs`.
 
+### D45. A fragment of a captured message is scanned with the text beside it and alone
+
+- State: in force from 2026-12-23 with part 2 of the pull requests for owner-queue rows 130, 142, 224 and 228.
+- Choice: (a) A captured message over 16 KiB is stored in fragments. Each comes with up to 64 KiB of the message on
+  each side, in the members `lead` and `tail` of `memory.capture`; the daemon scans the three together and stores the
+  fragment alone (`redact_durable_fragment`). (b) What a scan of the fragment alone finds is withheld as well. (c) A
+  candidate over the scanner's match limit withholds the fragments it reaches into and no other. (d) An entry with a
+  `lead` or a `tail` has the id of a fragment. (e) The memo of the Pi checkpoint keys a fragment by a digest of its
+  whole message. (f) A `tail` at its bound is taken for one that was cut. A named value in quotes that is still open at
+  its end, and over the match limit by then, is a candidate as in (c) that goes on to that end.
+- Reason: (a) A token cut in two is not known by its shape any more, and both halves were stored. A message is not sent
+  whole because a request body holds 1 MiB, and one entry of a request is one job. (b) The text beside a fragment can
+  move the search past what is found without it, so no byte is stored now that was withheld before. (c) One long string
+  in quotes, such as a pasted JSON value, replaced up to seven fragments of ordinary text. (d) The daemon tells a part
+  from a whole message by its id alone, and reads the words of a whole message as the user's own statement. (e) An edit
+  beside a fragment changes what is stored of it. (f) The rules for a value in quotes ask for the closing one. Where it
+  stood more than 64 KiB behind a fragment, no rule found the value, and its beginning was stored.
+- Known limits: a credential that runs on for more than 64 KiB behind the header or the name that shows it is not seen in
+  the fragments past that, and one in an unbroken row of candidates that begins ahead of the 64 KiB can be missed. Both
+  were stored before as well, the first from the first cut on. Only a scan of the whole message would end them, and the
+  daemon does not hold a client's message whole. A row stored before an edit stays as it is.
+- Evidence: `a_cut_leaves_no_part_of_a_credential_in_either_fragment`,
+  `an_overlong_candidate_beside_a_fragment_leaves_it_as_it_is`,
+  `a_value_whose_quote_is_open_where_the_text_is_cut_is_withheld` and
+  `a_fragment_withholds_what_a_scan_of_it_alone_finds` in `crates/context-core/tests/redaction_policy.rs`, and
+  `a_transform_checkpoint_offers_a_fragment_again_when_the_text_beside_it_changed` and
+  `a_captured_fragment_is_scanned_with_the_text_beside_it` in `crates/daemon/src/lib.rs`.
+
 ### D47. The group's write bit passes on the installed package, and on a directory above in the user's private group
 
 - State: in force from the pull request that lands owner-queue row 282.

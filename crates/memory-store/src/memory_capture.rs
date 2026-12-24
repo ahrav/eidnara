@@ -7,9 +7,10 @@
 //! enqueue, an abandoned one once it has passed since the abandonment.
 
 use std::io::Write;
+use std::ops::Range;
 use std::sync::atomic::Ordering;
 
-use context_core::redaction::earlier_durable_text;
+use context_core::redaction::{FRAGMENT_CONTEXT_BYTES, earlier_durable_text};
 use rusqlite::{OptionalExtension, params};
 use sha2::{Digest, Sha256};
 use storage::GuardedConn;
@@ -242,6 +243,27 @@ pub enum CaptureRefusal {
     Abandoned,
 }
 
+/// The text of a message directly before and behind a fragment of it, both empty for
+/// a message that is not split. It is scanned with the fragment, so a credential
+/// that the cut runs through is found, and it is stored nowhere.
+#[derive(Clone, Copy, Default)]
+pub struct BesideFragment<'a> {
+    pub lead: &'a str,
+    pub tail: &'a str,
+}
+
+impl<'a> BesideFragment<'a> {
+    /// What stands beside `fragment` in `text`, as much on each side as the scan can use.
+    pub fn of(text: &'a str, fragment: Range<usize>) -> Self {
+        let from = fragment.start.saturating_sub(FRAGMENT_CONTEXT_BYTES);
+        let to = fragment.end.saturating_add(FRAGMENT_CONTEXT_BYTES);
+        Self {
+            lead: &text[text.ceil_char_boundary(from)..fragment.start],
+            tail: &text[fragment.end..text.floor_char_boundary(to)],
+        }
+    }
+}
+
 /// Set ahead of the parts of each id this build gives.
 const JOB_ID_DOMAIN: &[u8] = b"eidnara-memory-capture-source-v2";
 /// The same of the build before this one, whose ids are looked up and given to no new job.
@@ -269,10 +291,12 @@ fn job_id(domain: &[u8], source: &CaptureSource<'_>, redacted_text: &str) -> Str
 /// The id the build before this one gave the job of `source`, of which this build stores
 /// `text`.
 ///
-/// That build's scanner found less, so where this one replaced something, the source is scanned
-/// again as that build did. A source this build leaves as it is was left so before as well. The
-/// id can digest text that holds a credential, so it is looked up and never stored. No row of
-/// this build has an id of that domain, so a revision is never taken for a row this build wrote.
+/// That build's scanner found less and scanned a fragment alone, so where this one replaced
+/// something, the source is scanned again as that build did. A source this build leaves as it is
+/// was left so before as well: this build also scans a fragment alone, and finds all that the
+/// other found. The id can digest text that holds a credential, so it is looked up and never
+/// stored. No row of this build has an id of that domain, so a revision is never taken for a row
+/// this build wrote.
 fn earlier_job_id(source: &CaptureSource<'_>, text: &str) -> String {
     let earlier = (text != source.text).then(|| earlier_durable_text(source.text));
     job_id(
@@ -386,19 +410,30 @@ impl MemoryStore {
         Some(CapturePrune { step_ms })
     }
 
+    /// [`Self::enqueue_memory_capture_fragment`] of a message that is not split.
+    pub fn enqueue_memory_capture(
+        &self,
+        source: CaptureSource<'_>,
+        now_ms: i64,
+    ) -> Result<CaptureEnqueue, MemoryStoreError> {
+        self.enqueue_memory_capture_fragment(source, BesideFragment::default(), now_ms)
+    }
+
     /// Enqueues redacted source text before acknowledging it. Replaying a
     /// completed source does not recreate its payload or consume a queue slot.
     /// A source that the build before this one queued is a replay of its job, though this build
     /// redacts more of the same text.
-    pub fn enqueue_memory_capture(
+    pub fn enqueue_memory_capture_fragment(
         &self,
         source: CaptureSource<'_>,
+        beside: BesideFragment<'_>,
         now_ms: i64,
     ) -> Result<CaptureEnqueue, MemoryStoreError> {
         if !CAPTURE_HARNESSES.contains(&source.harness)
             || !matches!(source.role, "user" | "assistant")
             || source.text.trim().is_empty()
             || source.text.len() > MAX_CAPTURE_SOURCE_BYTES
+            || beside.lead.len().max(beside.tail.len()) > FRAGMENT_CONTEXT_BYTES
             || [source.session_id, source.message_id]
                 .iter()
                 .any(|id| id.is_empty() || id.len() > 256 || id.chars().any(char::is_control))
@@ -413,7 +448,7 @@ impl MemoryStore {
         write.identity("project", source.project)?;
         write.identity("session_id", source.session_id)?;
         write.identity("message_id", source.message_id)?;
-        let text = write.content("text", source.text)?;
+        let text = write.content_fragment("text", source.text, beside)?;
         let job = job_id(JOB_ID_DOMAIN, &source, &text);
         let earlier = earlier_job_id(&source, &text);
         write.domain_owner("project", source.project, job.as_str());
@@ -1188,6 +1223,11 @@ mod tests {
             .unwrap()
     }
 
+    fn npm_token() -> String {
+        // The last six characters are the checksum of the 30 before them.
+        ["npm_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5", "0Zb5Hm"].concat()
+    }
+
     /// Google's shortest token: its placeholder is four bytes longer.
     fn google_token() -> String {
         ["ya29.", "a0AfH6SMBq7Zt3Kp1Lm9"].concat()
@@ -1201,8 +1241,7 @@ mod tests {
     fn a_source_the_build_before_queued_is_a_replay_of_its_job() {
         let google = google_token();
         let gitlab = ["glpat-", "q8Zt3Kp1Lm9Xw2Vb7Ny4", "Rc6Hd0J.01.0a1bcdefg"].concat();
-        // The last six characters are the checksum of the 30 before them.
-        let npm = ["npm_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5", "0Zb5Hm"].concat();
+        let npm = npm_token();
         let stripe = ["sk_live_", "Ab3dE5fGh7Jk9Lm2Np4Qr6St"].concat();
         let slack = [
             "xoxb-",
@@ -1364,6 +1403,111 @@ mod tests {
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0], (one, first));
         assert_eq!(rows[1].1, sentence("<GITLAB_TOKEN_REDACTED>"));
+    }
+
+    /// The fragments of `text` cut at `cut`, each queued with the text beside it: the ids of
+    /// their jobs.
+    fn enqueue_cut(store: &MemoryStore, text: &str, cut: usize) -> [String; 2] {
+        [("part-0", 0..cut), ("part-1", cut..text.len())].map(|(message_id, range)| {
+            let fragment = CaptureSource {
+                message_id,
+                ..source(&text[range.clone()])
+            };
+            let beside = BesideFragment::of(text, range);
+            accepted(
+                store
+                    .enqueue_memory_capture_fragment(fragment, beside, 2)
+                    .unwrap(),
+            )
+        })
+    }
+
+    /// The fragments of one message, each queued with the text beside it: a token
+    /// the cut runs through is stored in neither, and the fragments the build before
+    /// stored it in are replays.
+    #[test]
+    fn a_fragment_stores_no_part_of_a_token_its_cut_runs_through() {
+        let before = format!("{}The deploy token is ", "A line of a log.\n".repeat(960));
+        let after = ", please rotate it.";
+        let text = format!("{before}{}{after}", npm_token());
+        for cut in [
+            before.len() + 1,
+            before.len() + 20,
+            text.len() - after.len() - 1,
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let [first, second] = enqueue_cut(&store, &text, cut);
+            assert_eq!(
+                job_rows(&store),
+                [
+                    (first, format!("{before}<NPM_TOKEN_REDACTED>")),
+                    (second, format!("<NPM_TOKEN_REDACTED>{after}")),
+                ],
+                "cut at {cut}"
+            );
+
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let (left, right) = text.split_at(cut);
+            let earlier = [("part-0", left), ("part-1", right)].map(|(message_id, part)| {
+                let fragment = CaptureSource {
+                    message_id,
+                    ..source(part)
+                };
+                earlier_row(&store, &fragment, part, false)
+            });
+            assert_eq!(enqueue_cut(&store, &text, cut), earlier, "cut at {cut}");
+            assert_eq!(job_rows(&store).len(), 2, "cut at {cut}");
+        }
+    }
+
+    /// The same bytes of a fragment are offered twice, and only the text before them changed: it
+    /// completes a token now. The second offer is a job of its own, though the build before would
+    /// have left both the same.
+    #[test]
+    fn a_fragment_whose_neighbour_completes_a_token_is_a_new_job() {
+        let token = npm_token();
+        let (head, rest) = token.split_at(10);
+        let text = |head: &str| format!("The deploy token is {head}{rest}, please rotate it.");
+        let cut = "The deploy token is ".len() + head.len();
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let [_, plain] = enqueue_cut(&store, &text(&head.replace("npm", "npx")), cut);
+        let [_, masked] = enqueue_cut(&store, &text(head), cut);
+        let rows = job_rows(&store);
+        assert!(rows.contains(&(plain, format!("{rest}, please rotate it."))));
+        assert!(rows.contains(&(masked, "<NPM_TOKEN_REDACTED>, please rotate it.".into())));
+        assert_eq!(rows.len(), 4);
+
+        // The same for a fragment whose text behind it completes the token.
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let short = &token[..token.len() - 6];
+        let [plain, _] = enqueue_cut(&store, &text(head).replace(&token, short), cut);
+        let [masked, _] = enqueue_cut(&store, &text(head), cut);
+        let rows = job_rows(&store);
+        assert!(rows.contains(&(plain, format!("The deploy token is {head}"))));
+        assert!(rows.contains(&(masked, "The deploy token is <NPM_TOKEN_REDACTED>".into())));
+        assert_eq!(rows.len(), 4);
+    }
+
+    /// Each side of a fragment begins and ends with a whole character, also where its bound falls
+    /// inside one.
+    #[test]
+    fn the_text_beside_a_fragment_is_cut_between_two_characters() {
+        // The four bytes of the crab stand at 2 of each seven, and both bounds inside them.
+        let text = "ab🦀\n".repeat(30_000);
+        let fragment = 77_000..91_001;
+        let BesideFragment { lead, tail } = BesideFragment::of(&text, fragment.clone());
+        for side in [lead, tail] {
+            let short = FRAGMENT_CONTEXT_BYTES - side.len();
+            assert!((1..=3).contains(&short), "{short}");
+        }
+        assert_eq!(
+            [lead, &text[fragment.clone()], tail].concat(),
+            text[fragment.start - lead.len()..fragment.end + tail.len()]
+        );
     }
 
     #[test]
