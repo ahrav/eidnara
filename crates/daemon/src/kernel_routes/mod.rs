@@ -364,10 +364,7 @@ impl KernelOpenCoordinator {
                     attempt = attempt.saturating_add(1);
                 }
                 Err(error) => {
-                    reportln!(
-                        "daemon: kernel store open failed after {:.2}s: {error:?}",
-                        started.elapsed().as_secs_f64()
-                    );
+                    reportln!("{}", open_failure_line(&root, started.elapsed(), error));
                     self.mark_unavailable(open_failure_kind(error));
                     return;
                 }
@@ -391,6 +388,25 @@ fn open_failure_kind(error: KernelError) -> UnavailableKind {
         | KernelOutcome::Conflict { .. }
         | KernelOutcome::Invalid { .. } => UnavailableKind::Store,
     }
+}
+
+/// The log's line for the kernel store under `root` whose open failed for good `elapsed` after it began: the error,
+/// the store's file, and for a store this build cannot use what the operator can do. An engine this build cannot use
+/// refuses an empty store too, so its line holds no such advice.
+fn open_failure_line(root: &Path, elapsed: std::time::Duration, error: KernelError) -> String {
+    let seconds = elapsed.as_secs_f64();
+    let store = root.join("kernel.sqlite");
+    let remedy = match open_failure_kind(error) {
+        UnavailableKind::Unsupported if error != KernelError::EngineUnsupported => {
+            "; to run without it, close every harness, stop the daemon, move the kernel directory aside, \
+             then open a harness again, which starts with an empty store"
+        }
+        UnavailableKind::Unsupported | UnavailableKind::Store => "",
+    };
+    format!(
+        "daemon: kernel store open failed after {seconds:.2}s: {error}: {}{remedy}",
+        store.display()
+    )
 }
 
 /// A worker panic is reported as a failed open rather than re-raised: the
@@ -572,6 +588,44 @@ mod tests {
             initial_backoff: Duration::from_millis(250),
             max_backoff: Duration::from_secs(1),
         }
+    }
+
+    /// The line of a failed open keeps its first words and names the store's file, and for a store this build cannot
+    /// use it says what the operator can do.
+    #[test]
+    fn the_line_of_a_failed_open_names_the_store_and_a_remedy_where_one_is_known() {
+        let line = |error| {
+            open_failure_line(
+                Path::new("/data/kernel"),
+                Duration::from_millis(1_250),
+                error,
+            )
+        };
+        let remedy = "; to run without it, close every harness, stop the daemon, move the kernel directory aside, \
+                      then open a harness again, which starts with an empty store";
+        assert_eq!(
+            line(KernelError::Foreign),
+            format!(
+                "daemon: kernel store open failed after 1.25s: kernel store path contains a foreign database \
+                 family: /data/kernel/kernel.sqlite{remedy}"
+            )
+        );
+        for error in [
+            KernelError::IdentityMismatch,
+            KernelError::Inconclusive,
+            KernelError::CorruptCanonicalRow,
+        ] {
+            assert!(line(error).ends_with(remedy), "{error}");
+        }
+        assert_eq!(
+            line(KernelError::Io),
+            "daemon: kernel store open failed after 1.25s: kernel store I/O failed: /data/kernel/kernel.sqlite"
+        );
+        assert_eq!(
+            line(KernelError::EngineUnsupported),
+            "daemon: kernel store open failed after 1.25s: SQLite engine is unsupported for the kernel store: \
+             /data/kernel/kernel.sqlite"
+        );
     }
 
     /// Opens a kernel store in a fresh directory and returns both, so the

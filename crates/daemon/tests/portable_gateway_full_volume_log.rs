@@ -434,6 +434,21 @@ fn start_on_a_kernel_store_that_refuses_writes(refuse_log: bool) -> Arm {
     let trace = Trace::start(&mut host, &paths, true);
     if refuse_log {
         trace.meets(&FAILED);
+    } else {
+        // The daemon hands the line to a thread that writes it, so the log is read until the line stands in it.
+        let named = format!(": {}", host.kernel().join("kernel.sqlite").display());
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            let log = std::fs::read_to_string(host.log()).expect("the log");
+            if (log.lines()).any(|line| line.starts_with(FAILED[0]) && line.ends_with(&named)) {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "no line of a failed open ends in {named}: {log}"
+            );
+            std::thread::sleep(Duration::from_millis(250));
+        }
     }
     let settled = "unavailable/store_unavailable";
     store_and_find(host, trace, settled, Duration::from_secs(15))
