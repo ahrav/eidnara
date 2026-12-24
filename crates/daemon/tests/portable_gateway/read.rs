@@ -934,6 +934,21 @@ async fn a_daemon_over_a_first_open_cut_in_the_schemas_commit_serves() {
 
     let daemon = Daemon::start_over(state).await;
     assert!(!laid.exists(), "the daemon opened another store");
+    // The journal says that the database held no page, so the schema beside it was never committed: the daemon's
+    // store is made anew, under an incarnation of its own, and is not the laid schema with its journal dropped.
+    let recovered: String =
+        rusqlite::Connection::open_with_flags(&store, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .unwrap()
+            .query_row(
+                "SELECT database_incarnation_id FROM kernel_format_marker",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+    assert_ne!(
+        recovered, incarnation,
+        "the daemon kept the uncommitted schema"
+    );
     let text = "keep the lanterns lit";
     let written = seeded(&daemon, "ws-alpha", &put("lanterns", text)).await;
     let (gateway, handle) = bound(&daemon, "ws-alpha").await;
