@@ -3802,19 +3802,23 @@ their ends, the entry that passes the byte cap among them, which then answers
 `unresolved`. Where the loader refuses a labeled head's own latest admission
 under another policy revision or a class word this build does not know, the
 entry carries `disputed`, above, and the request goes on. Two other Kernel
-reads can fail and the request go on. To settle an id that the project's own
-scope does not hold, the route seeks it under the scopes whose project term
-can name the bound project, from a list that the route makes at its first
-request to need one, keeps, and makes again once the store has gained a scope.
-Where more than 512 scopes can name the project or hold no project term, where
-their list passes 65,536 bytes, and where a stored set that the listing tests
-is no JSON text that SQLite can parse, the route keeps no list: a request then
-lists anew and reads each such id's row without that seek. And ahead of
-replaying a walk that the daemon remembers for the project, the route tests
-again the scopes that walk tested; where one of them does not load it walks in
-the replay's place, and the walk's own reads decide: it can end `unresolved`
-at a bound above before it meets that scope. Every other failure of a Kernel
-read, on any id, fails the
+reads can fail and the request go on. The first is a listing of scopes: to
+settle an id that the project's own scope does not hold, the route seeks it
+under the scopes whose project term can name the bound project, from a list
+that the route makes at its first request to need one, keeps, and makes again
+at the next such request once the store has gained a scope or a restore has
+installed another history. Where the listing meets a stored set that is no
+JSON text that SQLite can parse, it fails and the route keeps no list. The
+route keeps none either, though no read has failed, where the listing finds
+more than 512 scopes that can name the project or hold no project term,
+or where their list passes 65,536 bytes. While the route keeps no list,
+each request that needs one lists anew, once, and reads the row of each
+such id without that seek. The second is a test of scopes ahead of a replay:
+before the route replays a walk that the daemon remembers for the project, it
+tests again the scopes that walk tested, and where one of them does not load
+it walks in the replay's place; that scope then fails the request only where
+the walk itself meets it, and the walk can end before it does, as `unresolved`
+at a bound above. Every other failure of a Kernel read, on any id, fails the
 request, a stored value of that admission that does not decode among them: the
 answer is that failure's state alone, with no `chains` member.
 
