@@ -147,6 +147,8 @@ fn a_manifest_with_one_fault_fails_the_check() {
     assert_eq!(with("/contract_version", json!("1")), Vec::<String>::new());
 
     let absolute = outside.to_str().expect("a UTF-8 path");
+    let own = root.join("build.b32");
+    let own = own.to_str().expect("a UTF-8 path");
     let mut one_less = sound["not_served"].clone();
     let dropped = one_less.as_array_mut().expect("a list").pop();
     let mut one_more = sound["not_served"].clone();
@@ -184,6 +186,7 @@ fn a_manifest_with_one_fault_fails_the_check() {
             json!("../outside"),
             "build leaves the repository",
         ),
+        ("/build/path", json!(own), "build leaves the repository"),
         ("/build/path", json!("fixtures"), "build is no file"),
         ("/not_served", one_less, "not_served is not"),
         ("/not_served", one_more, "not_served is not"),

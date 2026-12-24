@@ -88,7 +88,7 @@ chmod 700 "$out/eidnara-host"`,
         said("readelf", versionInfo("2.28"));
         const built = buildContract(root, env);
         const umask = process.umask(0o077);
-        const again = buildContract(root, { ...env, XZ_OPT: "-0", TAR_OPTIONS: "--mtime=@9", RUSTFLAGS: "-Cdebuginfo=2" });
+        const again = buildContract(root, { ...env, XZ_OPT: "-0", TAR_OPTIONS: "--mode=a+w", RUSTFLAGS: "-Cdebuginfo=2" });
         process.umask(umask);
         expect(again.text).toBe(built.text);
         expect(built.glibc).toEqual({ "eidnara-host": "2.28", reference_client: "2.28" });
@@ -141,7 +141,7 @@ chmod 700 "$out/eidnara-host"`,
         zigbuild("0.24.1");
         for (const version of ["2.29", "2.28.1", "2.100", "3.0", "ABI_DT_RELR"]) {
             said("readelf", versionInfo(version));
-            expect(() => buildContract(root, env)).toThrow(`needs glibc symbols above 2.28: GLIBC_${version}`);
+            expect(() => buildContract(root, env)).toThrow(`eidnara-host needs glibc symbols above 2.28: GLIBC_${version}`);
         }
         tool("readelf", `case "$3" in */reference_client) v=2.29 ;; *) v=2.28 ;; esac; echo "  Name: GLIBC_$v  Flags: none"`);
         expect(() => buildContract(root, env)).toThrow("reference_client needs glibc symbols above 2.28: GLIBC_2.29");

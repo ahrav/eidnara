@@ -262,9 +262,10 @@ host start --payload-dir "$PWD/build" --payload-manifest-digest "$digest" < /dev
   group or others unless it is sticky, and none may be a symbolic link.
 - **A start that is refused.** Where a directory on the way to the root breaks that rule, `start` answers at once with the
   state `unavailable`, the reason `data_dir_insecure` and the remediation `secure_data_directory`, and one line on
-  standard error names the directory. There is no daemon log then, since nothing was created. Where you may not open such
-  a directory, or something else about it cannot be read, a fresh install can answer the state `wedged`: check the
-  directories above the root against the rule first.
+  standard error names the directory. There is no daemon log then, since nothing was created. Bring that directory
+  under the rule and run `host start` again. Where you may not open such a directory, or something else about it
+  cannot be read, a fresh install can answer the state `wedged`: check the directories above the root against the rule
+  first.
 - **The gateway.** `host gateway` serves one binding on standard input and output, and `--scan-bound <rows>` sets the
   records one Find ranks. Its exit status is 0 at the end of its input, 1 after it answered a request during which
   the daemon was lost, 2 for arguments it does not take, and 3 where it cannot serve. A gateway that ends with 2 or 3 at
@@ -277,14 +278,15 @@ host start --payload-dir "$PWD/build" --payload-manifest-digest "$digest" < /dev
   shortly after. If it answers `running` with `lifecycle_busy`, nothing was stopped: send it again, for up to 30 seconds.
 - **A daemon that makes no progress.** A daemon whose process is stopped by a signal, sits in a frozen container or waits
   in a read that does not end keeps its data root and answers nothing. `host status` then answers `running` with the
-  warning `host_status_unobserved`, each new Bind answers `daemon_unreachable` after 2 seconds, and `start`, `stop` and
-  `restart` fail with the state `running` and the remediation `inspect_daemon_process` and change nothing. No command of
-  release 1 ends such a process, and a host that binds again gets the same answer until a person acts. Find the daemon
-  among your own processes with `ps -u "$(id -un)" -o pid,stat,args`: its command is `eidnara-host serve`, and its
-  standard output, `/proc/<process>/fd/1`, is `.eidnara-coordination/eidnara.log` under its data root. Compare it with
-  the member `pid` of `data/eidnara/run/host-lifecycle.json`, and end the process with `kill -KILL` only where both
-  name the same one. That member is a hint for a person: no program may signal it, since the number can name another
-  process by the time it is read. Then run `host start` with its arguments again.
+  warning `host_status_unobserved`, each new Bind answers `daemon_unreachable` after 2 seconds, `start` fails with
+  `startup_timeout` and `stop` and `restart` with `shutdown_timeout`, each with the state `running` and the
+  remediation `inspect_daemon_process`, and nothing changes. No command of release 1 ends such a process, and a host
+  that binds again gets the same answer until a person acts. Find the daemon among your own processes with `ps -u
+  "$(id -un)" -o pid,stat,args`: its command is `eidnara-host serve`, and its standard output, `/proc/<process>/fd/1`,
+  is `.eidnara-coordination/eidnara.log` under its data root. Compare it with the member `pid` of
+  `data/eidnara/run/host-lifecycle.json`, and end the process with `kill -KILL` only where both name the same one.
+  That member is a hint for a person: no program may signal it, since the number can name another process by the time
+  it is read. Then run `host start` with its arguments again.
 
 To see Bind, Find and Read answer, write one test memory and run the reference client. The seeding mode is test support
 and is to be removed. It acts only where its marker file stands, which the first start makes the directory for:

@@ -416,11 +416,11 @@ which can be later than the state the provider searched, so a record that had a 
 caution changes or ends before the answer is sent, keeps the word that was read. A record that had none at that read,
 and that the build of release 1 finds with one when it reads the record for the same answer, has no word that was
 read: Find leaves it out and its source reports `partial` with `read_interrupted`, unless an earlier cause already set
-the source's gap, and a Read of its key answers `unavailable`. `disputed` is also answered where the build serves the
-record and cannot interpret the newest entry on its standing that the store holds for the record itself, whatever
-caution that entry names, and where the record's id reads as a secret to the build, also where the store serves the
-record with no caution. So a host reads `disputed` as the call for the most caution, and not as proof that the store
-holds a dispute. A record with no caution has no `label`.
+the source's gap, and a Read of its key answers `unavailable`. `disputed` is also answered where the store serves the
+record with a caution and the build cannot interpret the newest entry on its standing that the store holds for the
+record itself, whatever caution that entry names, and where the record's id reads as a secret to the build, also where
+the store serves the record with no caution. So a host reads `disputed` as the call for the most caution, and not as
+proof that the store holds a dispute. A record with no caution has no `label`.
 
 A Find that is refused or denied as a whole answers no results: a refusal answers `refusal` alone, and an unknown
 handle, a Find before Bind, or a binding that does not allow Find at all answers `denied` for every requested
@@ -507,7 +507,8 @@ source.
   counts only records the binding may see. The bound's value is the provider's launch setting and no promise
   about time; a provider that reaches its scan bound and cannot vouch for its results answers `partial` with
   `scan_bound`, unless an earlier cause already set the source's gap. Which records a provider reads before it reaches
-  its bound is its own choice, and no answer says which it read.
+  its bound is its own choice, and no answer says which it read; the section on what a build of release 1 serves gives
+  that build's order.
 - **Deadline.** Work stops at the deadline with exactly one answer. The deadline alone changes no report of a
   source that was decided before it, a denied source among them; the check when the answer is made still can,
   under the rule of one state. A source that needs no page, for a query with no term or for candidates, is
@@ -930,14 +931,15 @@ Release 1 pins one build of this product. That build's gateway serves:
   memory cites (`code_observed`, `config_observed`) verifies a record of its own beside the memory, and that check is
   off unless the user turns it on. Words that the product captured from a user's message and approved as the user's
   own statement have no label from their write on;
-- `disputed` for a record whose newest entry on its standing was written under an earlier revision of the store's
-  admission policy or names an outcome the build does not know, and for a record whose id reads as a secret to the
-  build, as the paragraph on the label under Find gives; an entry of a later revision, or with another word the build
-  does not know, hides the record. An entry that names the record under the lineage of another can give it another
-  word than the store's own. Where the newest entry holds text that is not UTF-8, the look-up of the record's key
-  fails as a failed read of the store does: a Find that would return the record answers no results, with `partial` and
-  `read_interrupted` unless an earlier cause already set the source's gap, and a Read of its key answers
-  `unavailable`. An undamaged store that the pinned build alone wrote holds none of these records;
+- `disputed` for a record served with a caution whose newest entry on its standing was written under an earlier
+  revision of the store's admission policy or names an outcome the build does not know, and for a record whose id
+  reads as a secret to the build, as the paragraph on the label under Find gives; an entry of a later revision, or
+  with another word the build does not know, hides the record. An entry that names the record under the lineage of
+  another can give it another word than the store's own. Where the newest entry of a record served with a caution
+  holds text that is not UTF-8, the look-up of the record's key fails as a failed read of the store does: a Find that
+  would return the record answers no results, with `partial` and `read_interrupted` unless an earlier cause already
+  set the source's gap, and a Read of its key answers `unavailable`. An undamaged store that the pinned build alone
+  wrote holds none of these records;
 - no proof of who typed a captured memory: the integrations offer the capture the line that the user typed where they
   can tell it from the stored message, and otherwise the stored text, so a memory with no label can hold text that a
   harness or a command wrote. A memory that an earlier build captured keeps its text;
@@ -1032,7 +1034,7 @@ Release 1 pins one build of this product. That build's gateway serves:
   free where it stops the daemon by command, and two where it restarts it by command.
 - A start of the daemon reads the whole kernel database once, to check its structure, before the store is ready. Until
   then a Bind is bound, and each Find and Read that reads the store answers `unavailable`. The time grows with the
-  size of the database, and most where its file is not in the machine's memory, as after a reboot.
+  size of the database, and where its file is not in the machine's memory, as after a reboot, it can be minutes.
 - A daemon whose store did not open when it started answers `unavailable` to each Find and Read that reads the store,
   until it is started again; while it waits on a lease of the store that another process holds, it answers the same
   and may still open the store. Bind still binds such a daemon, and a request that reads no record, such as a Find
