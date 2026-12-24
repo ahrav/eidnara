@@ -525,6 +525,19 @@ fn report_rows() -> Vec<Row> {
         call["find"]["sources"] = json!([DERIVED_SOURCE]);
         call
     };
+    let termless_behind = |query: &str, word: &str| {
+        let sources = json!([{"source": DERIVED_SOURCE, "outcome": "complete", "freshness": word}]);
+        let mut steps = steps(&[
+            json!({"store": {"behind": {"source": DERIVED_SOURCE}}}),
+            put("lag", 1),
+            derived(json!({"expect": {"count": 0, "sources": sources}})),
+        ]);
+        steps[2]["bind"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+        steps[5]["find"]["query"] = query.into();
+        let mut case = case(steps);
+        case["capability"]["source"] = DERIVED_SOURCE.into();
+        case
+    };
     let mut on_derived = steps(&[
         put("other", 2),
         json!({"store": {"behind": {"source": DERIVED_SOURCE}}}),
@@ -594,25 +607,21 @@ fn report_rows() -> Vec<Row> {
         ),
         // Rejects a loader that gives a query with no term of `query_terms`, whose terms a provider decides, the empty
         // query's word `current`: one that takes `?` for a term reads the copy, which a put behind it makes stale. The
-        // last Find of `fixtures/find-stale.json`, stated `current` behind a stale copy, holds the other direction.
+        // row behind it holds the other direction: a provider that finds no term there reads nothing.
         (
             "rule 3: a query with no term of the contract crate's, stated stale behind a stale copy",
-            {
-                let mut termless = steps(&[
-                    json!({"store": {"behind": {"source": DERIVED_SOURCE}}}),
-                    put("lag", 1),
-                    derived(
-                        json!({"expect": {"count": 0, "sources": [{"source": DERIVED_SOURCE,
-                        "outcome": "complete", "freshness": "stale"}]}}),
-                    ),
-                ]);
-                termless[2]["bind"]["sources"] = json!(["memory", DERIVED_SOURCE]);
-                termless[5]["find"]["query"] = " ? ! ".into();
-                let mut termless = case(termless);
-                termless["capability"]["source"] = DERIVED_SOURCE.into();
-                termless
-            },
+            termless_behind(" ? ! ", "stale"),
             Verdict::Loaded,
+        ),
+        (
+            "rule 3: the same query, stated current behind a stale copy",
+            termless_behind(" ? ! ", "current"),
+            Loads,
+        ),
+        (
+            "rule 3: a query of spaces alone, stated stale behind a stale copy",
+            termless_behind("  ", "stale"),
+            Refused(EMPTY),
         ),
         // Rejects a pool of `memory` alone counted against a Find that also searches a source put behind.
         (
@@ -821,6 +830,15 @@ fn report_rows() -> Vec<Row> {
             ),
             Refused(EMPTY),
         ),
+        // Spaces alone are the empty query here too; rejects a loader that reads `""` alone as it in this rule.
+        (
+            "rule 3: a prefix that states partial of a Find of spaces alone",
+            behind_bound(
+                find_of("  ", 5, json!({"name": "l", "expect": {"count": 0}})),
+                none(1, json!({"expect": {"prefix_of": "l", "sources": partial}})),
+            ),
+            Refused(EMPTY),
+        ),
         (
             "rule 3 (1342 L6): an empty-query prefix of a Find that states complete and current",
             case(steps(&[
@@ -858,6 +876,17 @@ fn report_rows() -> Vec<Row> {
                 put("lag", 1),
                 none(5, json!({"name": "x", "expect": {"count": 0}})),
                 find_of("", 5, json!({"expect": {"equal_to": "x"}})),
+            ])),
+            Refused(STALE),
+        ),
+        // The same of spaces alone; rejects a loader that gives the word `current` to `""` alone.
+        (
+            "rule 3: a Find of spaces alone equal to a Find that reads a stale copy, neither stating a report",
+            case(steps(&[
+                behind(),
+                put("lag", 1),
+                none(5, json!({"name": "x", "expect": {"count": 0}})),
+                find_of("  ", 5, json!({"expect": {"equal_to": "x"}})),
             ])),
             Refused(STALE),
         ),
@@ -1699,6 +1728,16 @@ fn open_rows() -> Vec<Row> {
                 find_of("", 5, json!({"name": "x", "expect": {}})),
                 caution("kept", "outdated"),
                 find_of("", 5, json!({"expect": {"equal_to": "x"}})),
+            ])),
+            Loads,
+        ),
+        // Rejects a loader that counts a Find of spaces alone among the Finds that read a row.
+        (
+            "rule 5: Finds of spaces alone, joined across a caution",
+            case(steps(&[
+                find_of("  ", 5, json!({"name": "x", "expect": {}})),
+                caution("kept", "outdated"),
+                find_of("  ", 5, json!({"expect": {"equal_to": "x"}})),
             ])),
             Loads,
         ),

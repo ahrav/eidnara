@@ -98,7 +98,11 @@ struct Daemon {
 impl Daemon {
     /// A fixture daemon whose user configuration tier is an empty directory of the test's own.
     async fn start() -> Self {
-        let state = tempfile::tempdir().expect("state root");
+        Self::start_over(tempfile::tempdir().expect("state root")).await
+    }
+
+    /// [`Daemon::start`] over the data root `state`, which may hold what an earlier daemon left.
+    async fn start_over(state: tempfile::TempDir) -> Self {
         let scratch = tempfile::tempdir().expect("scratch directory");
         std::fs::create_dir(scratch.path().join("home")).expect("home directory");
         std::fs::create_dir(scratch.path().join("config-home")).expect("user tier");

@@ -15762,7 +15762,7 @@ mod tests {
             if let Some(owner) = owner {
                 plant(owner, id, lineage, stored(&statement).source_revision + 1);
             }
-            (owner.map(&delivered), kernel.tip().unwrap())
+            (owner.map(delivered), kernel.tip().unwrap())
         };
         let (id, before, result) = match writer {
             Writer::Capture
@@ -15841,7 +15841,7 @@ mod tests {
             return;
         }
         assert_eq!(result, Err(kernel::KernelError::Conflict), "{case}");
-        let after = (owner.map(&delivered), kernel.tip().unwrap());
+        let after = (owner.map(delivered), kernel.tip().unwrap());
         assert_eq!(after, before, "{case}: the occupant's delivery and the tip");
         assert_eq!(state.invalidated_commit_seq, None, "{case}: live");
         assert_eq!(state.superseded_by, None, "{case}: no successor");
