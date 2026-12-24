@@ -519,6 +519,25 @@ fn a_load_that_waited_for_a_thread_is_fresh_for_an_open_that_came_meanwhile() {
     });
 }
 
+/// A load that got no thread before its open was refused reads nothing once it gets one, and leaves the root free for the next open.
+#[test]
+fn a_load_that_no_open_waits_for_any_more_reads_nothing() {
+    on_a_small_pool(async {
+        let (daemon, mut gate) = Gate::close(is_held_project, Some(BOUND)).await;
+        let root = project(&daemon, "held");
+        gate.release();
+        let mut parked = park_the_pool().await;
+        refused(open(&daemon, 21, &root).await.unwrap());
+        // One thread is free, so the work behind the load ends behind it.
+        parked.pop();
+        tokio::task::spawn_blocking(|| ()).await.unwrap();
+        assert!(gate.read.try_recv().is_err(), "the abandoned load read");
+        bound(open(&daemon, 22, &root).await.unwrap());
+        drop(parked);
+        daemon.handler().shutdown().await.unwrap();
+    });
+}
+
 /// The two paths compare equal in Rust, and as they do not resolve, each is a project of its own.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn two_spellings_of_a_root_that_does_not_resolve_share_no_load() {

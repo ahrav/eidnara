@@ -5389,15 +5389,20 @@ impl HandlerCore {
         if let Some(running) = loads.get(project_root.as_os_str()) {
             return running.clone();
         }
-        let (answer, load) = watch::channel(None);
-        let running = RunningLoad {
-            began: Instant::now(),
-            answer: load,
-        };
+        let (sender, answer) = watch::channel(None);
+        let began = Instant::now();
+        let running = RunningLoad { began, answer };
         loads.insert(project_root.into(), running.clone());
         let (load_config, root) = (self.config_loader(), project_root.to_owned());
         let open_loads = Arc::clone(&self.open_loads);
         tokio::task::spawn_blocking(move || {
+            // The map holds one receiver, and each open that waits another. With none left, nobody asks for these reads.
+            let mut loads = open_loads.lock().expect("open loads mutex");
+            if sender.receiver_count() == 1 {
+                loads.remove(root.as_os_str());
+                return;
+            }
+            drop(loads);
             let reads_from = Instant::now();
             let load = || {
                 (
@@ -5414,7 +5419,7 @@ impl HandlerCore {
                 .expect("open loads mutex")
                 .remove(root.as_os_str());
             // A panic inside the bound of an open that waits ends the host, as one in the bind callback does.
-            let _ = answer.send(Some(LoadAnswer {
+            let _ = sender.send(Some(LoadAnswer {
                 reads_from,
                 done: Instant::now(),
                 loaded: loaded.ok(),
