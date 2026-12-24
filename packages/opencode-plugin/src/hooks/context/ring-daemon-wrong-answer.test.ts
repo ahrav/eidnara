@@ -89,6 +89,29 @@ function faultFirst(fault: (request: RingRequest) => void): void {
 }
 
 const KEPT = { ok: expect.objectContaining({ status: "ok" }) };
+// A frame the wire document forbids ends the connection's generation; the caller's outcome is unknown.
+const RETIRED = { error: { kind: "outcome_unknown", code: "generation_retired" } };
+const EMPTY = new Uint8Array();
+
+/** Header bytes as given, for what `encodeHeader` refuses to write. */
+function rawHeader(fields: {
+    ty: number;
+    channel: number;
+    epoch: number;
+    corr: bigint;
+    flags?: number;
+    len?: number;
+}): Uint8Array {
+    const header = new Uint8Array(HEADER_LEN);
+    const view = new DataView(header.buffer);
+    view.setUint32(0, fields.len ?? 0, true);
+    header[4] = fields.ty;
+    header[5] = fields.flags ?? 0;
+    view.setUint16(6, fields.channel, true);
+    view.setUint32(8, fields.epoch, true);
+    view.setBigUint64(12, fields.corr, true);
+    return header;
+}
 // The request's own deadline and the transport's end together; either names the expiry.
 const EXPIRED = {
     error: {
@@ -190,6 +213,83 @@ const FAULTS: [string, (request: RingRequest) => void, Outcome, number][] = [
         2,
     ],
     ["never", () => {}, EXPIRED, 2],
+    [
+        "on the control channel",
+        (request) =>
+            request.link.send(
+                { ty: FrameType.Response, channel: 0, epoch: 0, corr: request.header.corr },
+                json(keepWindow(request.json)),
+            ),
+        EXPIRED,
+        2,
+    ],
+    [
+        "that is a route Goodbye",
+        (request) => request.link.send({ ty: FrameType.Goodbye, ...at(request), corr: 0n }),
+        { error: { kind: "outcome_unknown", code: "route_gone" } },
+        2,
+    ],
+    [
+        "that is a connection Goodbye",
+        (request) => request.link.send({ ty: FrameType.Goodbye }),
+        RETIRED,
+        2,
+    ],
+    [
+        "that is a Ping under an id the daemon used before",
+        (request) => {
+            request.link.send({ ty: FrameType.Ping, corr: 5n });
+            request.link.send({ ty: FrameType.Ping, corr: 5n });
+        },
+        RETIRED,
+        2,
+    ],
+    [
+        "that is a frame of an unknown type",
+        (request) => request.link.sendRaw(rawHeader({ ...at(request), ty: 42 }), EMPTY),
+        RETIRED,
+        2,
+    ],
+    [
+        "with reserved flag bits",
+        (request) =>
+            request.link.sendRaw(
+                rawHeader({ ...at(request), ty: FrameType.Response, flags: 0b1100_0000, len: 2 }),
+                json({}),
+            ),
+        RETIRED,
+        2,
+    ],
+    [
+        "under the id 0",
+        (request) =>
+            request.link.sendRaw(
+                rawHeader({ ...at(request), ty: FrameType.Response, corr: 0n, len: 2 }),
+                json({}),
+            ),
+        RETIRED,
+        2,
+    ],
+    [
+        "that is a Request of the daemon's own",
+        (request) =>
+            request.link.sendRaw(
+                rawHeader({ ...at(request), ty: FrameType.Request, corr: 9n, len: 2 }),
+                json({}),
+            ),
+        RETIRED,
+        2,
+    ],
+    [
+        "that is a Hello",
+        (request) =>
+            request.link.sendRaw(
+                rawHeader({ channel: 0, epoch: 0, corr: 0n, ty: FrameType.Hello, len: 2 }),
+                json({}),
+            ),
+        RETIRED,
+        2,
+    ],
 ];
 
 describe.skipIf(!NATIVE)("a transform over a real ring whose daemon answers wrongly", () => {
@@ -222,16 +322,8 @@ describe.skipIf(!NATIVE)("a transform over a real ring whose daemon answers wron
         expect(census()).toEqual(settled);
     }, 30_000);
 
-    function rawResponse(request: RingRequest, len: number): Uint8Array {
-        const header = new Uint8Array(HEADER_LEN);
-        const view = new DataView(header.buffer);
-        view.setUint32(0, len, true);
-        header[4] = FrameType.Response;
-        view.setUint16(6, request.header.channel, true);
-        view.setUint32(8, request.header.epoch, true);
-        view.setBigUint64(12, request.header.corr, true);
-        return header;
-    }
+    const rawResponse = (request: RingRequest, len: number): Uint8Array =>
+        rawHeader({ ...at(request), ty: FrameType.Response, len });
 
     /** A JSON object of exactly `bytes` bytes. */
     function padded(bytes: number): Uint8Array {
