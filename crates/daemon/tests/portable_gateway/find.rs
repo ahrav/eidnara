@@ -864,20 +864,20 @@ async fn at_limit_1_a_record_hidden_after_the_cut_leaves_no_result() {
 }
 
 /// The contract's document says a build of release 1 ranks by the reference function: the count of the query's
-/// distinct terms a row's text holds, then recency. Of five rows, the four newer hold `the` and `of`, two terms of
-/// the query `the kiwi of`, and the oldest holds `kiwi` alone, one term that no other row holds. Worked by hand
-/// from that rule: the four newer rows rank newest first ahead of the oldest, so the newest is the one result at
-/// limit 1 and the oldest is last at limit 5. An order that weighs a term by how few rows hold it keeps both
-/// ranking guarantees and puts the oldest row first.
+/// distinct terms a row's text holds, then recency. Of five rows, the four newer hold `north` and `road`, two terms
+/// of the query `north kiwi road`, and the oldest holds `kiwi` alone, one term that no other row holds. Worked by
+/// hand from that rule: the four newer rows rank newest first ahead of the oldest, so the newest is the one result
+/// at limit 1 and the oldest is last at limit 5. An order that weighs a term by how few rows hold it keeps both
+/// ranking guarantees and puts the oldest row first. No word of the query is a stop word of the gateway.
 #[tokio::test]
 async fn two_terms_most_rows_hold_outrank_one_term_a_single_row_holds() {
     let daemon = Daemon::start().await;
     let texts = [
         "kiwi orchard",
-        "shape of the plan",
-        "rest of the list",
-        "end of the road",
-        "top of the hill",
+        "north road plan",
+        "north road list",
+        "north road end",
+        "north road hill",
     ];
     let mut written = Vec::new();
     for (index, text) in texts.into_iter().enumerate() {
@@ -886,9 +886,9 @@ async fn two_terms_most_rows_hold_outrank_one_term_a_single_row_holds() {
     let mut gateway = frozen(&daemon);
     let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
     let newest_first = [4, 3, 2, 1, 0].map(|index| result(&written[index].object_id, 1));
-    let all = find(&gateway, &find_request(&handle, "the kiwi of", 5)).await;
+    let all = find(&gateway, &find_request(&handle, "north kiwi road", 5)).await;
     assert_eq!(decoded(&all), found(newest_first.to_vec(), complete()));
-    let first = find(&gateway, &find_request(&handle, "the kiwi of", 1)).await;
+    let first = find(&gateway, &find_request(&handle, "north kiwi road", 1)).await;
     assert_eq!(
         decoded(&first),
         found(newest_first[..1].to_vec(), complete())

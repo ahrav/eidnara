@@ -690,6 +690,83 @@ async fn a_find_reads_pages_at_one_snapshot_and_keys_the_results_it_ranks() {
     );
 }
 
+/// A Find counts and asks with the terms of its query that are no stop word, where another term stands. The newest of
+/// three memories holds `the` alone, and inside `then` too; of `the notes` it is no result, and the two that hold
+/// `notes` are, the newer first, where a count of both terms leads with the oldest, which holds both, and answers all
+/// three. Both pages are asked with `notes` alone, also where the query writes its stop words in capitals among other
+/// marks. A query of stop words alone keeps them: `the` answers the two memories that hold it, and `is the` leads with
+/// the older of them, whose `list` holds `is` too. A query whose terms less its stop words pass the query's byte bound
+/// once lowered is counted and asked as it stands, by one byte too and also where it holds no stop word, and one whose
+/// terms, each once, take just the bound is not: `Ⱥ`, of two bytes, lowers to a letter of three. At limit 1 the first
+/// page settles the scan with a row that holds `notes` and no `the`, and no second page is asked.
+#[tokio::test]
+async fn a_find_counts_and_asks_with_no_stop_word_beside_another_term() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let long = format!("the {}", "Ⱥ".repeat(2_046));
+    assert_eq!(long.len(), 4_096);
+    let edge = format!("the notes Notes {}x", "Ⱥ".repeat(1_363));
+    let edge_kept = format!("notes {}x", "ⱥ".repeat(1_363));
+    assert_eq!(edge_kept.len(), 4_096);
+    let past = format!("the kiwi {}xxx", "Ⱥ".repeat(1_363));
+    assert_eq!(past["the ".len()..].to_lowercase().len(), 4_097);
+    let unlisted = format!("notes {}", "Ⱥ".repeat(2_045));
+    assert_eq!(unlisted.len(), 4_096);
+    for (query, kept, asked) in [
+        ("the notes", ["m-8", "m-7"], "notes"),
+        ("Is THE, and then: Notes?", ["m-8", "m-7"], "notes"),
+        ("the", ["m-9", "m-7"], "the"),
+        ("is the", ["m-7", "m-9"], "is the"),
+        ("Build NOTES, notes", ["m-8", "m-7"], "build notes"),
+        (edge.as_str(), ["m-8", "m-7"], edge_kept.as_str()),
+        (past.as_str(), ["m-7", "m-9"], past.as_str()),
+        (unlisted.as_str(), ["m-8", "m-7"], unlisted.as_str()),
+        (long.as_str(), ["m-9", "m-7"], long.as_str()),
+    ] {
+        let first = vec![memory(9, "m-9", "then the tree")];
+        let second = vec![
+            memory(8, "m-8", "build notes"),
+            memory(7, "m-7", "the kiwi release notes list"),
+        ];
+        fixture.script(vec![
+            read(0, page(first, true)),
+            read(0, page(second, false)),
+            lookup(0, &kept),
+            heads(0, &kept),
+        ]);
+        let found = fixture.find(&find_request(&handle, query, 10, 1000)).await;
+        assert_eq!(
+            found,
+            answer(kept.map(result).to_vec(), complete()),
+            "{} bytes of query",
+            query.len()
+        );
+        let behind = Some((90, 9, "m-9".to_owned()));
+        assert_eq!(
+            fixture.calls()[..2],
+            [
+                Call::Read(None, asks(asked, 512), limit_ms(1000)),
+                Call::Read(behind, asks(asked, 1_024), limit_ms(1000)),
+            ],
+            "{} bytes of query",
+            query.len()
+        );
+    }
+    let first = vec![
+        memory(9, "m-9", "build notes"),
+        memory(8, "m-8", "release notes"),
+    ];
+    fixture.script(vec![
+        read(0, page(first, true)),
+        lookup(0, &["m-9"]),
+        heads(0, &["m-9"]),
+    ]);
+    let found = fixture
+        .find(&find_request(&handle, "the notes", 1, 1000))
+        .await;
+    assert_eq!(found, answer(vec![result("m-9")], complete()));
+}
+
 /// S5, FD3: a query with no ranking term answers no match with complete coverage and reads no row; a query whose
 /// terms match no row reads every page and answers zero results with `complete`, with no chain lookup.
 #[tokio::test]
