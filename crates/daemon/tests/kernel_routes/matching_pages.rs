@@ -29,8 +29,8 @@ async fn refused(daemon: &Daemon, members: Value) -> Option<String> {
 
 /// Each body that misuses the three members is refused with `invalid_params` before the route reads a row: a
 /// member without `matching`, `matching` without `decisions_of`, any of them beside `object_ids` or `gated: true`,
-/// a member out of its bound or of another type, and a query with no term. The table holds on the default
-/// branch, where the route knows none of the members, as it holds where it serves them.
+/// a member out of its bound or of another type, and a query with no term. The route's decoding of the body refuses
+/// a member of another type, and `ReadRequest::matching` refuses the rest.
 #[tokio::test]
 async fn a_read_that_misuses_the_matching_members_is_refused_with_invalid_params() {
     let daemon = Daemon::start().await;
@@ -760,6 +760,58 @@ async fn a_walk_cut_at_its_bound_answers_the_commit_it_did_not_test_and_no_id() 
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// A walk whose tested payloads pass 64 MiB ends before the next commit, and its page answers that commit; payloads
+/// that meet the 64 MiB exactly do not end it. Decisions in commits of their own, newest first: 64 that store
+/// 1,048,576 bytes each, 67,108,864 together, then a short one, then 64 that store 67,108,865 bytes together, then
+/// the one row that holds the needle. The first page tests the 64, which meet the bound, and so the short one,
+/// holds no row and answers the commit behind the short one: a bound one byte lower answers the short one's. The
+/// second tests the next 64, which pass the bound by one byte, holds no row and answers the oldest row's commit: a
+/// bound one byte higher tests that row too and serves it. The third page serves that row.
+#[tokio::test]
+async fn a_walk_cut_at_its_payload_bytes_answers_the_commit_it_did_not_test() {
+    const MIB: usize = 1024 * 1024;
+    let (daemon, _, scope_id) = project_store().await;
+    let store = daemon.store();
+    let needle = decision("the-oldest", DOMAIN, &scope_id, "a needle", "");
+    commit_admitted(&store, "the-oldest", vec![needle]);
+    let oldest = daemon.tip();
+    // A decision whose stored payload is `bytes` bytes: two texts and the 29 bytes of JSON around them.
+    let sized = |id: &str, bytes: usize| {
+        let summary = "z".repeat(bytes / 2);
+        let rationale = "z".repeat(bytes - bytes / 2 - 29);
+        let large = decision(id, DOMAIN, &scope_id, &summary, &rationale);
+        assert_eq!(serde_json::to_vec(&large.payload).unwrap().len(), bytes);
+        commit_admitted(&store, id, vec![large]);
+    };
+    sized("older-00", MIB + 1);
+    for index in 1..64 {
+        sized(&format!("older-{index:02}"), MIB);
+    }
+    let behind_the_short_one = daemon.tip();
+    let short = decision("the-short-one", DOMAIN, &scope_id, "a thread", "");
+    commit_admitted(&store, "the-short-one", vec![short]);
+    for index in 0..64 {
+        sized(&format!("newer-{index:02}"), MIB);
+    }
+    let as_of = daemon.tip();
+    let mut before = None;
+    for cut in [behind_the_short_one, oldest] {
+        let request = matching_request(&daemon.project, "needle", as_of, before.as_ref(), None);
+        let page = daemon.call(daemon.route, request).await;
+        let cut = json!({"created_commit_seq": cut, "object_id": ""});
+        assert_eq!(
+            (&page["rows"], &page["truncated"], &page["next"]),
+            (&json!([]), &json!(true), &cut)
+        );
+        before = Some(cut);
+    }
+    let last = matching_request(&daemon.project, "needle", as_of, before.as_ref(), None);
+    let last = daemon.call(daemon.route, last).await;
+    assert_eq!(last["truncated"], false);
+    assert_eq!(served_order(&last), ["the-oldest"]);
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// A page at its cap says rows follow where a served row does, and where only rows the surface hides hold the term
 /// it says none does: 300 served rows that hold the needle, read 300 to a page, behind an older row with no
 /// admission and an older rejected row, both holding it; and with one more served row, read 301 and 300 to a page.
@@ -1023,6 +1075,63 @@ async fn a_payload_that_does_not_decode_fails_the_matching_page_that_reaches_its
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// A stored payload one byte past the wire's frame, which no commit writes, is not read by the walk and is kept for
+/// the read by id: on a row the surface serves, the matching page fails as the plain page does, though the payload
+/// decodes and holds no term, and on a row the surface hides it fails neither. A payload of the frame's length
+/// exactly is read and tested: on the served row, which then holds no term, the matching page serves the one other
+/// row that holds the needle.
+#[tokio::test]
+async fn a_payload_past_the_frame_fails_the_matching_page_of_a_served_row_alone() {
+    let (daemon, value, scope_id) = project_store().await;
+    commit_range_scope(&daemon.store(), &value);
+    commit_hidden(&daemon, &scope_id, "hidden", 1);
+    commit_rows(&daemon, &scope_id, "rows", 4);
+    // A payload of `bytes` bytes: its summary and the 29 bytes of JSON around its two texts.
+    let stored = |bytes: usize| {
+        let payload = serde_json::to_vec(&DecisionPayload {
+            summary: "z".repeat(bytes - 29),
+            rationale: String::new(),
+        });
+        let payload = payload.unwrap();
+        assert_eq!(payload.len(), bytes);
+        payload
+    };
+    let frame = daemon::dispatch::MAX_WIRE_BODY_BYTES;
+    let connection = core_connection(&daemon);
+    let longer = "UPDATE decisions SET decision_payload=?1 WHERE object_id=?2";
+    for (object_id, bytes, fails) in [
+        ("hidden-00000", frame + 1, false),
+        ("rows-00000", frame, false),
+        ("rows-00000", frame + 1, true),
+    ] {
+        let changed = connection.execute(longer, rusqlite::params![stored(bytes), object_id]);
+        assert_eq!(changed.unwrap(), 1, "{object_id}");
+        let tip = daemon.tip();
+        if bytes == frame {
+            // The payload still counts toward the walk's 64 MiB, so the walk ends behind its commit and further
+            // pages follow.
+            let pages = matching_pages(&daemon, "needle", tip, tip, ASKINGS[1]).await;
+            let served: Vec<(i64, String)> = rows_of(&pages).iter().map(position).collect();
+            assert_eq!(served.len(), 1);
+            assert_eq!(served[0].1, "rows-00002");
+            continue;
+        }
+        let plain = daemon.read("explicit_search", None).await;
+        assert_eq!(plain["state"]["kind"] != "available", fails, "{object_id}");
+        if fails {
+            let request = matching_request(&daemon.project, "needle", tip, None, None);
+            let page = daemon.call(daemon.route, request).await;
+            assert_eq!(page["state"], plain["state"], "{object_id}");
+        } else {
+            let (rows, _) = plain_rows(&daemon, tip).await;
+            let pages = matching_pages(&daemon, "needle", tip, tip, ASKINGS[1]).await;
+            assert_eq!(rows_of(&pages), holding_a_term(&rows, "needle"));
+            assert_eq!(rows_of(&pages).len(), 2);
+        }
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// A decision object without its decision row fails the plain page, and is on no matching page and fails none:
 /// the decision row ends at the snapshot while its registry row stays live, as a damaged store could hold it.
 #[tokio::test]
@@ -1253,8 +1362,37 @@ async fn a_continuation_behind_a_lone_kept_scopes_decisions_judges_no_scope() {
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// The text that ends a page is its served rows' alone: two short rows the surface serves stand ahead of twenty hidden
+/// ones whose kinds of 500,000 bytes pass the page's budget together and which hold the needle. The page serves the
+/// two and says no row follows; one that counts the hidden candidates' texts says one does.
+#[tokio::test]
+async fn hidden_candidates_of_long_kinds_end_no_page() {
+    let (daemon, _, scope_id) = project_store().await;
+    daemon
+        .store()
+        .commit(intent("hidden-kinds"), |envelope| {
+            for index in 0..20 {
+                let id = format!("hidden-kind-{index:02}");
+                let mut hidden = decision(&id, DOMAIN, &scope_id, "a needle", "");
+                hidden.decision_kind = "k".repeat(500_000);
+                envelope.insert_decision(hidden)?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    let served = ["served-0", "served-1"].map(|id| decision(id, DOMAIN, &scope_id, "needle", ""));
+    commit_admitted(&daemon.store(), "served", served.to_vec());
+    let request = matching_request(&daemon.project, "needle", daemon.tip(), None, None);
+    let page = daemon.call(daemon.route, request).await;
+    assert_state(&page, "available", None);
+    assert_eq!(served_order(&page), ["served-0", "served-1"]);
+    assert_eq!(page["truncated"], false);
+    assert!(page.get("next").is_none(), "{}", page["next"]);
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// Once a page's first row passes the payload budget alone, a later batch of candidates reads with no room, as one
-/// read of them all would cut there: the heavy newest row, 255 hidden candidates that fill the first batch, and a
+/// read of them all would cut there: the heavy newest row, which its text makes a batch alone, 255 hidden candidates and a
 /// served row behind them whose empty payload does not decode. The first page holds the heavy row and names it as
 /// `next`; the page behind it fails, as the plain page does. A wrong page that reads the later batch with the
 /// room its cap leaves keeps and decodes the empty payload and fails the first page.

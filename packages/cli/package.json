@@ -2,7 +2,7 @@
   "name": "@eidnara/cli",
   "version": "0.1.0",
   "type": "module",
-  "description": "Eidnara command line: setup and doctor for OpenCode, Pi, and OMP, and daemon lifecycle",
+  "description": "Eidnara command line: setup and doctor for OpenCode and Pi, and daemon lifecycle",
   "license": "MIT",
   "repository": {
     "type": "git",

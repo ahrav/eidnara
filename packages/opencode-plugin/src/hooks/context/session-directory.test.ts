@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
-import type { SessionMetadataReadState } from "./live-session-state";
+import { createLiveSessionState, type SessionMetadataReadState } from "./live-session-state";
 import {
     __sessionDirectoryTest,
     knownSessionDirectory,
@@ -243,6 +243,116 @@ describe("resolveSessionDirectory", () => {
         await resolveSessionDirectory(deps, "ses-child");
         await resolveSessionDirectory(deps, "ses-parent");
         expect([...subagentSessions]).toEqual(["ses-child"]);
+    });
+
+    it.each<[string, (answer: PromiseWithResolvers<unknown>) => void, string]>([
+        [
+            "answers",
+            (answer) => answer.resolve({ data: { directory: "/from/sdk", parentID: "parent" } }),
+            "/from/sdk",
+        ],
+        ["fails", (answer) => answer.reject(new Error("gone")), "/launch"],
+    ])("installs nothing from a read that %s behind its session's deletion", async (_, settle, root) => {
+        const answer = Promise.withResolvers<unknown>();
+        const deps = {
+            client: { session: { get: () => answer.promise } } as never,
+            directory: "/launch",
+            sessionDirectoryBySession: new Map<string, string>(),
+            sessionMetadataReadStateBySession: new Map<string, SessionMetadataReadState>(),
+            subagentSessions: new Set<string>(),
+        };
+        const callers = [
+            resolveSessionDirectory(deps, "ses-deleted"),
+            resolveSessionDirectory(deps, "ses-deleted"),
+        ];
+        // The hook drops the state of a deleted session.
+        deps.sessionMetadataReadStateBySession.delete("ses-deleted");
+        settle(answer);
+        expect(await Promise.all(callers)).toEqual([root, root]);
+        expect(deps.sessionDirectoryBySession.size).toBe(0);
+        expect(deps.sessionMetadataReadStateBySession.size).toBe(0);
+        expect(deps.subagentSessions.size).toBe(0);
+    });
+
+    it.each<[string, Record<string, unknown>, string]>([
+        [
+            "another session's record, which counts as a failed read",
+            { id: "ses-other", directory: "/other", parentID: "ses-parent" },
+            "/launch",
+        ],
+        ["a record that names no session", { directory: "/from/sdk" }, "/from/sdk"],
+    ])("reads once more behind %s, and keeps the first directory", async (_, first, root) => {
+        __sessionDirectoryTest.setRetryDelayMs(0);
+        const own = {
+            id: "ses-own",
+            projectID: "project",
+            directory: "/own",
+            title: "A session",
+            time: { created: 5, updated: 6 },
+        };
+        const answers = [first, own];
+        const get = mock(async () => ({ data: answers.shift() }));
+        const live = createLiveSessionState();
+        const deps = { ...live, client: { session: { get } } as never, directory: "/launch" };
+
+        expect(await resolveSessionDirectory(deps, "ses-own")).toBe(root);
+        expect(live.subagentSessions.size).toBe(0);
+        expect(live.sessionOrigins.has("ses-own")).toBe(false);
+        expect(await resolveSessionDirectory(deps, "ses-own")).toBe(root);
+        expect(live.sessionOrigins.peek("ses-own")).toBe(5);
+        expect(await resolveSessionDirectory(deps, "ses-own")).toBe(root);
+        expect(get).toHaveBeenCalledTimes(2);
+    });
+
+    it("reads twice at the most where no answer names the session", async () => {
+        __sessionDirectoryTest.setRetryDelayMs(0);
+        const get = mock(async () => ({ data: { directory: "/from/sdk" } }));
+        const live = createLiveSessionState();
+        const deps = { ...live, client: { session: { get } } as never, directory: "/launch" };
+
+        for (let call = 0; call < 4; call++)
+            expect(await resolveSessionDirectory(deps, "ses-nameless")).toBe("/from/sdk");
+        expect(get).toHaveBeenCalledTimes(2);
+        expect(live.sessionOrigins.has("ses-nameless")).toBe(false);
+    });
+
+    it.each<[string, (read: PromiseWithResolvers<unknown>) => void]>([
+        ["answers", (read) => read.resolve({ data: { directory: "/old", parentID: "parent" } })],
+        ["fails", (read) => read.reject(new Error("gone"))],
+    ])("gives the caller of an overtaken read that %s the directory of a newer one", async (_, settle) => {
+        const first = Promise.withResolvers<unknown>();
+        const reads = [first.promise, Promise.resolve({ data: { directory: "/new" } })];
+        const live = createLiveSessionState();
+        const deps = {
+            ...live,
+            client: { session: { get: () => reads.shift() } } as never,
+            directory: "/launch",
+        };
+        const overtaken = resolveSessionDirectory(deps, "ses-again");
+        // The hook drops the state of a deleted session, and by the next read the deletion is forgotten.
+        live.sessionMetadataReadStateBySession.delete("ses-again");
+        expect(await resolveSessionDirectory(deps, "ses-again")).toBe("/new");
+        const state = live.sessionMetadataReadStateBySession.get("ses-again");
+
+        settle(first);
+        expect(await overtaken).toBe("/new");
+        expect(live.sessionDirectoryBySession.get("ses-again")).toBe("/new");
+        expect(live.sessionMetadataReadStateBySession.get("ses-again")).toBe(state);
+        expect(live.subagentSessions.size).toBe(0);
+    });
+
+    it("reads and installs nothing for a session whose deletion is remembered", async () => {
+        const get = mock(async () => ({
+            data: { directory: "/from/sdk", parentID: "ses-parent" },
+        }));
+        const live = createLiveSessionState();
+        live.deletedSessions.add("ses-deleted");
+        const deps = { ...live, client: { session: { get } } as never, directory: "/launch" };
+
+        expect(await resolveSessionDirectory(deps, "ses-deleted")).toBe("/launch");
+        expect(get).not.toHaveBeenCalled();
+        expect(live.sessionDirectoryBySession.size).toBe(0);
+        expect(live.sessionMetadataReadStateBySession.size).toBe(0);
     });
 
     it("keeps the first pin when concurrent first-time callers finish in the other order", async () => {

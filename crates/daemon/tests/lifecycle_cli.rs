@@ -45,7 +45,7 @@ const BUDGET: Duration = Duration::from_secs(30);
 const RELEASE_CONTRACT_SHA256: &str =
     "914e28de84236fe963a0ba58f72a272f7e89426d5a48b747e6f9d044f899dd85";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "8cbb712833f03b129cdf240e577a5fffffdf8915bba01434bf2e4f35779da019";
+    "4825a53ed1be87a61af9b825ed864a35f1bd723b85678dfc1bb9d0ef56f0bbc3";
 
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::Digest as _;
@@ -1032,6 +1032,446 @@ fn selection_path(data: &Path) -> PathBuf {
     data.join("eidnara")
         .join("harness-closures")
         .join("active-selection.json")
+}
+
+/// The lock's closure digest for `harness`.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn locked_closure_digest(harness: &str) -> String {
+    let lock: Value = serde_json::from_str(daemon::production_inputs::PRODUCTION_INPUTS_LOCK_JSON)
+        .expect("production inputs lock");
+    lock["harnesses"][harness]["closure"]["sha256"]
+        .as_str()
+        .expect("locked closure digest")
+        .to_owned()
+}
+
+/// A running daemon whose selection lacks a harness answers a start that supplies a candidate for it with
+/// `already_running`, and keeps its daemon and its selection: the join withholds the candidate before any copy. Each
+/// candidate names the qualified digest over sources that hold none of the pinned bytes, as a fitting Pi package run
+/// by another Node binary presents it.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_join_withholds_a_harness_the_running_selection_lacks() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let pi_install = root.path().join("pi-install");
+    let other_node = root.path().join("other-node");
+    std::fs::create_dir_all(pi_install.join("node_modules")).expect("pi install");
+    std::fs::create_dir_all(&other_node).expect("other node dir");
+    std::fs::write(other_node.join("node"), b"#!/bin/sh\nexit 0\n").expect("other node");
+    std::fs::set_permissions(
+        other_node.join("node"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .expect("other node mode");
+    let credentials = serde_json::json!({"OPENAI_API_KEY": "owner-secret"});
+    let bare = serde_json::json!({"schema": 2, "credentials": credentials});
+    let with_pi = serde_json::json!({
+        "schema": 2,
+        "pi": {
+            "manifest_sha256": locked_closure_digest("pi"),
+            "source_roots": {"pi-install": pi_install, "runtime": other_node}
+        },
+        "credentials": credentials
+    });
+    let with_opencode = serde_json::json!({
+        "schema": 2,
+        "opencode": {
+            "manifest_sha256": locked_closure_digest("opencode"),
+            "source_roots": {"runtime": other_node}
+        },
+        "credentials": credentials
+    });
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let started = run_with_envelope(&data, &["start", "--payload-dir", payload_arg], Some(&bare));
+    janitor.active = true;
+    assert_eq!(
+        started.code, 0,
+        "start failed: {} {}",
+        started.stdout, started.stderr
+    );
+    let first_id = daemon_id(&data);
+    let before = std::fs::read(selection_path(&data)).expect("active selection");
+    for envelope in [&with_pi, &with_opencode] {
+        let joined = run_with_envelope(&data, &["start"], Some(envelope));
+        assert_eq!(
+            joined.code, 0,
+            "join failed: {} {}",
+            joined.stdout, joined.stderr
+        );
+        assert_result(&joined.json(), "start", true, "running", "already_running");
+        assert_eq!(
+            daemon_id(&data),
+            first_id,
+            "a join never replaces the daemon"
+        );
+        assert_eq!(
+            std::fs::read(selection_path(&data)).expect("active selection after the join"),
+            before,
+            "a join keeps the running selection"
+        );
+    }
+    let stopped = run(&data, &["stop"]);
+    assert_eq!(stopped.code, 0);
+    janitor.active = false;
+}
+
+/// Pi and OpenCode share one daemon in either start order. The first harness's start selects its closure; the other
+/// harness's start joins with `already_running`, copies nothing, and leaves the selection as it stands, and a
+/// retained copy of the withheld digest survives the join. A fresh start with the fitting Pi selects its closure.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+#[ignore = "requires EIDNARA_PI_CLOSURE_INSTALL_ROOT, EIDNARA_PI_CLOSURE_RUNTIME_ROOT and \
+            EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
+fn pi_and_opencode_share_a_daemon_in_either_start_order() {
+    use host_runtime::harness_closure::{ClosureCandidate, ClosureManifest, HarnessClosureStore};
+    use std::collections::{BTreeMap, BTreeSet};
+    require_debug_build();
+    let root_of = |name: &str| {
+        PathBuf::from(std::env::var(name).unwrap_or_else(|_| panic!("{name} names a closure root")))
+    };
+    let pi_install = root_of("EIDNARA_PI_CLOSURE_INSTALL_ROOT");
+    let pi_runtime = root_of("EIDNARA_PI_CLOSURE_RUNTIME_ROOT");
+    let opencode_runtime = root_of("EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT");
+    let pi_digest = locked_closure_digest("pi");
+    let opencode_digest = locked_closure_digest("opencode");
+    let credentials = serde_json::json!({"OPENAI_API_KEY": "owner-secret"});
+    let with_pi = serde_json::json!({
+        "schema": 2,
+        "pi": {
+            "manifest_sha256": pi_digest,
+            "source_roots": {"pi-install": pi_install, "runtime": pi_runtime}
+        },
+        "credentials": credentials
+    });
+    let with_opencode = serde_json::json!({
+        "schema": 2,
+        "opencode": {
+            "manifest_sha256": opencode_digest,
+            "source_roots": {"runtime": opencode_runtime}
+        },
+        "credentials": credentials
+    });
+    let selected = |data: &Path| -> Value {
+        serde_json::from_slice(&std::fs::read(selection_path(data)).expect("active selection"))
+            .expect("selection json")
+    };
+    let tree = |data: &Path, digest: &str| {
+        selection_path(data)
+            .parent()
+            .expect("closure root")
+            .join(digest)
+            .is_dir()
+    };
+    for (first, first_digest, second, second_digest, second_name) in [
+        (&with_opencode, &opencode_digest, &with_pi, &pi_digest, "pi"),
+        (
+            &with_pi,
+            &pi_digest,
+            &with_opencode,
+            &opencode_digest,
+            "opencode",
+        ),
+    ] {
+        let root = tempfile::tempdir().expect("root");
+        let data = root.path().join("data");
+        let payload = root.path().join("payload");
+        write_payload(&payload);
+        let mut janitor = DaemonJanitor {
+            root: data.clone(),
+            active: false,
+        };
+        let started = run_with_envelope(
+            &data,
+            &[
+                "start",
+                "--payload-dir",
+                payload.to_str().expect("payload path"),
+            ],
+            Some(first),
+        );
+        janitor.active = true;
+        assert_eq!(
+            started.code, 0,
+            "start failed: {} {}",
+            started.stdout, started.stderr
+        );
+        let first_id = daemon_id(&data);
+        let committed = selected(&data);
+        assert!(
+            committed
+                .as_object()
+                .expect("selection object")
+                .values()
+                .any(|value| value.as_str() == Some(first_digest.as_str())),
+            "the first start selects its closure: {committed}"
+        );
+        assert!(committed.get(second_name).is_none(), "{committed}");
+        let before = std::fs::read(selection_path(&data)).expect("active selection");
+        let join = |data: &Path| {
+            let joined = run_with_envelope(data, &["start"], Some(second));
+            assert_eq!(
+                joined.code, 0,
+                "join failed: {} {}",
+                joined.stdout, joined.stderr
+            );
+            assert_result(&joined.json(), "start", true, "running", "already_running");
+            assert_eq!(
+                daemon_id(data),
+                first_id,
+                "a join never replaces the daemon"
+            );
+            assert_eq!(
+                std::fs::read(selection_path(data)).expect("selection after the join"),
+                before,
+                "a join keeps the running selection"
+            );
+        };
+        join(&data);
+        assert!(
+            !tree(&data, second_digest),
+            "the join copies no closure for {second_name}"
+        );
+        if second_name == "pi" {
+            // A copy of the withheld digest that the store already holds stays through the join's prune.
+            let manifest_path = format!(
+                "{}/../../release/harness-closures/pi-linux-x64-1.10.0-node-24.24.0.json",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let manifest: ClosureManifest = serde_json::from_str(
+                &std::fs::read_to_string(manifest_path).expect("Pi closure manifest"),
+            )
+            .expect("decode Pi closure manifest");
+            HarnessClosureStore::open(selection_path(&data).parent().expect("closure root"))
+                .expect("closure store")
+                .materialize(
+                    &ClosureCandidate {
+                        manifest,
+                        source_roots: BTreeMap::from([
+                            ("pi-install".to_owned(), pi_install.clone()),
+                            ("runtime".to_owned(), pi_runtime.clone()),
+                        ]),
+                    },
+                    &BTreeSet::new(),
+                )
+                .expect("retain a copy of the Pi closure");
+            join(&data);
+            assert!(
+                tree(&data, second_digest),
+                "the join keeps a retained copy of the withheld digest"
+            );
+        }
+        let stopped = run(&data, &["stop"]);
+        assert_eq!(stopped.code, 0);
+        janitor.active = false;
+    }
+}
+
+/// A launcher starts or restarts into a retained generation only when the generation records the launcher's own
+/// production inputs lock. Another build's generation, with this binary as its launcher and another lock, is
+/// refused before the incumbent stops, and a start finds it refused with no daemon.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_retained_generation_of_another_inputs_lock_is_refused() {
+    use host_runtime::generation::{CurrentProfile, GenerationStore, SourceSpec, StageMeta};
+    use std::collections::BTreeSet;
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let started = run(&data, &["start", "--payload-dir", payload_arg]);
+    janitor.active = true;
+    assert_eq!(
+        started.code, 0,
+        "start failed: {} {}",
+        started.stdout, started.stderr
+    );
+    let first_id = daemon_id(&data);
+    {
+        let _transaction = host_runtime::LifecycleTransactionLock::acquire_exclusive(Some(&data))
+            .expect("lifecycle transaction");
+        let store = GenerationStore::open(Some(&data)).expect("generation store");
+        let mut protected = BTreeSet::new();
+        if let Ok(CurrentProfile::Current(current)) = store.read_current() {
+            protected.insert(current);
+        }
+        store
+            .stage_and_promote(
+                &[SourceSpec {
+                    rel_path: "payload/bin/eidnara-host".to_owned(),
+                    source: PathBuf::from(BIN),
+                    executable: true,
+                    expected_size: None,
+                    expected_sha256: None,
+                }],
+                &StageMeta {
+                    target: "linux-x64-gnu".to_owned(),
+                    release_contract_sha256: daemon::release_contract::release_contract_sha256()
+                        .to_owned(),
+                    inputs_lock_sha256: "b".repeat(64),
+                    source_payload_manifest_sha256: "c".repeat(64),
+                },
+                &protected,
+            )
+            .expect("stage another build's generation");
+    }
+    let restarted = run(&data, &["restart"]);
+    assert_eq!(
+        restarted.code, 1,
+        "restart over another lock's generation: {} {}",
+        restarted.stdout, restarted.stderr
+    );
+    let value = restarted.json();
+    assert_result(
+        &value,
+        "restart",
+        false,
+        "running",
+        "native_payload_invalid",
+    );
+    assert_eq!(effects(&value), (false, false));
+    assert_eq!(daemon_id(&data), first_id, "the incumbent keeps serving");
+    let stopped = run(&data, &["stop"]);
+    assert_eq!(stopped.code, 0);
+    // A closure the store retains and the bare start offers no candidate for: a start that prepared its envelope
+    // first would prune it before the generation check refused the start.
+    let retained = {
+        use host_runtime::harness_closure::{
+            ClosureCandidate, ClosureManifest, ClosureNode, HarnessClosureStore, NodeKind,
+        };
+        use std::collections::BTreeMap;
+        let source = root.path().join("retained-source");
+        std::fs::create_dir_all(source.join("bin")).expect("retained source");
+        std::fs::write(source.join("bin/tool"), b"#retained").expect("retained tool");
+        std::fs::set_permissions(
+            source.join("bin/tool"),
+            std::fs::Permissions::from_mode(0o700),
+        )
+        .expect("retained tool mode");
+        let store =
+            HarnessClosureStore::open(selection_path(&data).parent().expect("closure root"))
+                .expect("closure store");
+        let digest = store
+            .materialize(
+                &ClosureCandidate {
+                    manifest: ClosureManifest {
+                        schema: "eidnara.host-harness-closure/v1".to_owned(),
+                        harness: "opencode".to_owned(),
+                        package: "fixture".to_owned(),
+                        version: "1.0.0".to_owned(),
+                        argument_variant: "run_prompt".to_owned(),
+                        source_roots: vec!["install".to_owned()],
+                        executable: Some("bin/tool".to_owned()),
+                        interpreter: None,
+                        entrypoint: None,
+                        extensions: Vec::new(),
+                        nodes: vec![ClosureNode {
+                            path: "bin/tool".to_owned(),
+                            source_root: "install".to_owned(),
+                            source_path: "bin/tool".to_owned(),
+                            kind: NodeKind::Executable,
+                            mode: 0o700,
+                            size_bytes: 9,
+                            sha256: sha256_hex(b"#retained"),
+                            dependencies: Vec::new(),
+                        }],
+                    },
+                    source_roots: BTreeMap::from([("install".to_owned(), source)]),
+                },
+                &BTreeSet::new(),
+            )
+            .expect("retain a closure")
+            .digest()
+            .to_owned();
+        (store, digest)
+    };
+    let start = run(&data, &["start"]);
+    assert_eq!(start.code, 1, "{} {}", start.stdout, start.stderr);
+    let refused = start.json();
+    assert_result(
+        &refused,
+        "start",
+        false,
+        "stopped",
+        "native_payload_invalid",
+    );
+    assert!(
+        refused["checks"]
+            .as_array()
+            .expect("checks")
+            .iter()
+            .any(|check| check["id"] == "artifact.current_generation"
+                && check["status"] == "fail"
+                && check["reason"] == "native_payload_invalid"),
+        "the refused start reports the failing generation check: {refused}"
+    );
+    janitor.active = false;
+    assert!(
+        retained.0.validate(&retained.1).is_ok(),
+        "a start refused for its generation keeps every retained closure"
+    );
+}
+
+/// Serve refuses a Ready snapshot whose digest this build does not qualify before it publishes, for either harness,
+/// and its log names the harness and the reason ahead of the stable startup error.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn serve_logs_why_it_refuses_an_unqualified_ready_snapshot() {
+    use host_runtime::generation::{CurrentProfile, GenerationStore};
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let started = run(
+        &data,
+        &[
+            "start",
+            "--payload-dir",
+            payload.to_str().expect("payload path"),
+        ],
+    );
+    assert_result(&started.json(), "start", true, "running", "started");
+    let stopped = run(&data, &["stop"]);
+    assert_eq!(stopped.code, 0);
+    janitor.active = false;
+    let store = GenerationStore::open_probe(Some(&data)).expect("store");
+    let Ok(CurrentProfile::Current(digest)) = store.expect("a staged generation").read_current()
+    else {
+        panic!("the start selected no generation");
+    };
+    for harness in ["opencode", "pi"] {
+        let mut envelope =
+            serde_json::json!({"schema": 3, "data_dir": data, "payload_manifest_digest": digest});
+        envelope[harness] =
+            serde_json::json!({"state": "ready", "manifest_sha256": "a".repeat(64)});
+        let served = run_with_envelope(&data, &["serve"], Some(&envelope));
+        assert_eq!(served.code, 1, "{}", served.stderr);
+        assert_eq!(
+            served.stderr,
+            format!(
+                "eidnara-host serve: ready {harness} harness closure refused: descriptor_invalid\n\
+                 eidnara-host serve: ready harness closure failed revalidation\n"
+            )
+        );
+    }
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]

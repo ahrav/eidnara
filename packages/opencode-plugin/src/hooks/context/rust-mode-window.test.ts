@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -1519,6 +1519,300 @@ describe("cold import by fold authority", () => {
             synthetic(sessionId, "m1"),
         ]);
         expect(output.messages.slice(2)).toEqual(grown);
+    });
+
+    describe("small additions over the limit", () => {
+        const model = { providerID: "eidnara-test", modelID: "long-window" };
+        const FRONT = "m".repeat(10_000);
+        let limit: ReturnType<typeof spyOn>;
+        let info: ReturnType<typeof spyOn>;
+        beforeEach(() => {
+            limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(50_000);
+            info = spyOn(logger.sessionLog, "info");
+        });
+        afterEach(() => {
+            limit.mockRestore();
+            info.mockRestore();
+        });
+
+        const text = (bytes: number) => [{ type: "text", text: "x".repeat(bytes) }];
+        const row = (id: string, role: string, parts: unknown[]): MessageLike => ({
+            info: { id, role, sessionID: "ses", model } as MessageLike["info"],
+            parts,
+        });
+        /** Four answers, each charged about 14,000 tokens. */
+        const LONG = [0, 1, 2, 3].map((index) => row(`a-${index}`, "assistant", text(40_000)));
+        const OVER = [row("ask", "user", text(1_000)), ...LONG];
+        const FITS = OVER.slice(0, 2);
+        /** The same rows as OpenCode gives them behind a compaction of its own. */
+        const compacted = (rows: MessageLike[]) => [
+            row("cut", "user", [{ type: "compaction", auto: true }]),
+            row("summary", "assistant", text(100)),
+            ...rows,
+        ];
+
+        /** `reply` adds to the daemon's answer to pass `index`, or throws in its place. */
+        function session(
+            args: { off?: boolean; front?: string; reply?: (index: number) => Body } = {},
+        ) {
+            let output: { messages: unknown[] } = { messages: [] };
+            let locked = false;
+            const { client } = fakeDaemon({
+                transform: (body, index) => {
+                    // The host can lock its array while a request is under way.
+                    if (locked) Object.freeze(output.messages);
+                    return {
+                        ...additive("ses", body, args.front ?? FRONT),
+                        ...args.reply?.(index),
+                    };
+                },
+            });
+            const methods: string[] = [];
+            const transform = createRustModeTransform(deps(args.off ?? true), {
+                moduleClient: {
+                    call: (call) => {
+                        methods.push(call.method);
+                        return client.call(call);
+                    },
+                },
+            });
+            const outcomes: unknown[] = [];
+            /** Whether the request goes out with the block. */
+            const serve = async (rows: MessageLike[], lock = false): Promise<boolean> => {
+                output = { messages: [...rows] };
+                locked = lock;
+                outcomes.push(await transform.run("ses", output));
+                return output.messages[0] !== rows[0];
+            };
+            return {
+                serve,
+                outcomes,
+                methods,
+                unanswered: () => transform.settle("ses", false),
+                ends: (answered: boolean, rowId: string) =>
+                    transform.settle("ses", answered, rowId),
+            };
+        }
+
+        const image = `data:image/png;base64,${"A".repeat(200_000)}`;
+        for (const [name, latest, grows] of [
+            ["70,000 bytes of text", [row("u", "user", text(70_000))], true],
+            ["more text than that", [row("u", "user", text(70_001))], false],
+            [
+                "an image of 200 KB",
+                [row("u", "user", [...text(9), { type: "file", mime: "image/png", url: image }])],
+                true,
+            ],
+            [
+                "two messages that hold more together",
+                [row("u", "user", text(40_000)), row("v", "user", text(30_001))],
+                false,
+            ],
+            [
+                "a short message after a longer one that was answered",
+                [
+                    row("u", "user", text(70_001)),
+                    row("a", "assistant", text(2)),
+                    row("v", "user", text(9)),
+                ],
+                true,
+            ],
+            [
+                "more text than that and has come to its tool calls",
+                [row("u", "user", text(70_001)), row("a", "assistant", text(2))],
+                false,
+            ],
+            [
+                "more text than that and that OpenCode carries on with a row of its own",
+                [
+                    row("u", "user", text(70_001)),
+                    row("a", "assistant", text(2)),
+                    row("v", "user", [{ type: "text", text: "Continue", synthetic: true }]),
+                ],
+                false,
+            ],
+            [
+                "nothing the user wrote",
+                [row("v", "user", [{ type: "text", text: "Continue", synthetic: true }])],
+                false,
+            ],
+        ] as const) {
+            it(`${grows ? "go" : "do not go"} into a turn that begins with ${name}`, async () => {
+                expect(await session().serve([...LONG, ...latest])).toBe(grows);
+            });
+        }
+
+        for (const [bytes, grows] of [
+            [1_000, true],
+            [70_001, false],
+        ] as const) {
+            it(`count the ${bytes} bytes the user sent where the window begins behind them`, async () => {
+                const head = [row("ask", "user", text(bytes)), row("a", "assistant", text(2))];
+                const { serve } = session({
+                    off: false,
+                    front: "m".repeat(bytes + 10_000),
+                    reply: (index) =>
+                        index === 0
+                            ? {
+                                  boundary: { mid: "a", sequence: 1 },
+                                  operations: [{ op: "keep", source: "input", start: 0, count: 2 }],
+                              }
+                            : {},
+                });
+                await serve(head);
+                expect(await serve([...head, ...LONG])).toBe(grows);
+            });
+        }
+
+        for (const name of ["text", "parts"] as const) {
+            it(`stay out where the ${name} of the message ahead of the window cannot be read`, async () => {
+                const read = mock();
+                // An older message that is short is not to stand in for the one that is not read.
+                const older = [row("old", "user", text(9)), row("b", "assistant", text(2))];
+                const plain = row("ask", "user", text(9));
+                const hidden = row("ask", "user", text(9));
+                const holder = name === "parts" ? hidden : (hidden.parts[0] as object);
+                Object.defineProperty(holder, name, { get: read });
+                const answer = row("a", "assistant", text(2));
+                const { serve } = session({
+                    off: false,
+                    reply: (index) =>
+                        index === 0
+                            ? {
+                                  boundary: { mid: "a", sequence: 1 },
+                                  operations: [{ op: "keep", source: "input", start: 0, count: 4 }],
+                              }
+                            : { boundary: { mid: "a", sequence: 1 } },
+                });
+                await serve([...older, plain, answer]);
+                expect(await serve([...older, hidden, answer, ...LONG])).toBe(false);
+                expect(await serve([...older, plain, answer, ...LONG])).toBe(true);
+                expect(read).not.toHaveBeenCalled();
+            });
+        }
+
+        const goesOn = row("go-on", "user", [{ type: "text", text: "Continue", synthetic: true }]);
+        for (const [name, last, grows] of [
+            ["no message of the user", goesOn, false],
+            ["a short one", row("go-on", "user", text(9)), true],
+        ] as const) {
+            it(`${grows ? "go" : "do not go"} into a run behind a compaction with ${name} left in it`, async () => {
+                expect(await session().serve(compacted([...LONG, last]))).toBe(grows);
+            });
+        }
+
+        it("count what OpenCode adds to a message of the user, and not what it leaves out of the request", async () => {
+            const beside = (mark: object) =>
+                row("u", "user", [...text(9), { ...text(70_001)[0], ...mark }]);
+            expect(await session().serve([...LONG, beside({ ignored: true })])).toBe(true);
+            expect(await session().serve([...LONG, beside({ synthetic: true })])).toBe(false);
+        });
+
+        it("stay out after a request that was not answered until one fits behind another fold", async () => {
+            const boundary = { mid: "a-0", sequence: 1 };
+            const { serve, unanswered } = session({
+                off: false,
+                reply: (index) => (index < 4 ? {} : { boundary }),
+            });
+            expect(await serve(OVER)).toBe(true);
+            unanswered();
+            expect(await serve(OVER)).toBe(false);
+            // A request that fits behind the same history shows no new room.
+            expect(await serve(FITS)).toBe(true);
+            expect(await serve(OVER)).toBe(false);
+            // Behind the fold the first request is still over the limit.
+            expect(await serve(OVER)).toBe(false);
+            expect(await serve(FITS)).toBe(true);
+            expect(await serve(OVER)).toBe(true);
+            expect(logsOf(info, "ses")).toEqual([
+                "additions over the limit are held back: a request that had one was not answered",
+                "additions over the limit are allowed again: a request fitted behind another fold or compaction",
+            ]);
+        });
+
+        it("ask where a request that fits stands now, and not what an earlier one stood behind", async () => {
+            const { serve, unanswered } = session();
+            expect(await serve(OVER)).toBe(true);
+            unanswered();
+            expect(await serve(compacted(OVER))).toBe(false);
+            // Back ahead of the compaction, as after a revert.
+            expect(await serve(FITS)).toBe(true);
+            expect(await serve(OVER)).toBe(false);
+            expect(await serve(compacted(FITS))).toBe(true);
+            expect(await serve(compacted(OVER))).toBe(true);
+        });
+
+        const nameless = {
+            info: { role: "user", sessionID: "ses", model } as MessageLike["info"],
+            parts: text(9),
+        };
+        it("do not go behind a newest message that has no id", async () => {
+            expect(await session().serve([...LONG, nameless])).toBe(false);
+        });
+
+        it("stay out where a request that fits begins with a message that has no id", async () => {
+            const { serve, unanswered } = session({
+                off: false,
+                reply: () => ({ boundary: { mid: "a-0", sequence: 1 } }),
+            });
+            expect(await serve(OVER)).toBe(true);
+            unanswered();
+            expect(await serve([nameless, ...LONG.slice(0, 1)])).toBe(true);
+            expect(await serve(OVER)).toBe(false);
+            expect(await serve(compacted(LONG.slice(0, 1)))).toBe(true);
+            expect(await serve(OVER)).toBe(true);
+        });
+
+        it("know the answer's row where a client gave the user's message a later id", async () => {
+            const { serve, ends } = session();
+            const asked = [...LONG, row("z-ask", "user", text(9))];
+            expect(await serve(asked)).toBe(true);
+            ends(true, "b-answer");
+            expect(await serve(asked)).toBe(true);
+            ends(false, "b-later");
+            expect(await serve(asked)).toBe(false);
+        });
+
+        it("take nothing from a request that was judged and then not published", async () => {
+            const { serve, unanswered } = session();
+            expect(await serve(OVER, true)).toBe(false);
+            unanswered();
+            expect(await serve(OVER)).toBe(true);
+            unanswered();
+            expect(await serve(compacted(FITS), true)).toBe(false);
+            expect(await serve(compacted(OVER))).toBe(false);
+            expect(await serve(compacted(FITS))).toBe(true);
+            expect(await serve(compacted(OVER))).toBe(true);
+        });
+
+        it("are judged on the retained output too, which says so when it is too large", async () => {
+            const { serve, unanswered, outcomes } = session({
+                reply: (index) => {
+                    if (index > 0)
+                        throw new Error("request deadline expired after a possible send");
+                    return {};
+                },
+            });
+            expect(await serve(FITS)).toBe(true);
+            expect(await serve(OVER)).toBe(true);
+            unanswered();
+            expect(await serve([...OVER, row("next", "user", text(9))])).toBe(false);
+            expect(outcomes.slice(1)).toEqual([
+                { kind: "declined", servedLastApplied: true },
+                { kind: "declined", servedLastApplied: false, overLimit: true },
+            ]);
+        });
+
+        it("wait one request where a note is to be delivered", async () => {
+            const { serve, outcomes, methods } = session({
+                reply: (index) =>
+                    index === 0 ? { note_deliveries: [{ transform_pass_id: "pass-1" }] } : {},
+            });
+            expect(await serve(OVER)).toBe(false);
+            expect(outcomes).toEqual([{ kind: "declined", servedLastApplied: false }]);
+            expect(methods.slice(-2)).toEqual(["transform", "transform.nack"]);
+            expect(await serve(OVER)).toBe(true);
+        });
     });
 
     it("sends the same pass fields under either authority", async () => {

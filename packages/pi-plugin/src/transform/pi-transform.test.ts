@@ -17,6 +17,7 @@ import {
     TYPED_RECORD,
 } from "@eidnara/opencode/shared/memory-capture";
 
+import memoryGolden from "../../../../crates/daemon/testdata/delivered-memory-golden.json";
 import { PiBranchIndex, type PiBranchReader } from "./pi-branch";
 import { type PiRow, piRowSize } from "./pi-ck";
 import { createPiTransform, entryRow, PiAlignment } from "./pi-transform";
@@ -280,7 +281,8 @@ function fakeTransport(replies: Record<string, Reply[]>) {
 
 const m0 = { id: "eidnara:synthetic:m0", message: { role: "user", content: "m0", timestamp: 0 } };
 
-function foldReply(boundary: { mid: string; sequence: number }): Reply {
+function foldReply(boundary: { mid: string; sequence: number }, text = "m0"): Reply {
+    const lead = { ...m0, message: { ...m0.message, content: text } };
     return (body) => ({
         status: "ok",
         action: "HARD",
@@ -288,7 +290,7 @@ function foldReply(boundary: { mid: string; sequence: number }): Reply {
         base_revision: body.base_revision,
         output_revision: `out-${String(body.base_revision)}`,
         operations: [
-            { op: "insert", values: [m0] },
+            { op: "insert", values: [lead] },
             {
                 op: "keep",
                 source: "input",
@@ -352,6 +354,28 @@ describe("Pi publication by return", () => {
         expect(result.messages).toEqual([m0.message, ...messages.slice(2)]);
         expect(JSON.stringify(result.messages)).not.toContain("pi summary");
     });
+
+    for (const [left, grows] of [
+        ["no message of the user", false],
+        ["a short one", true],
+    ] as const) {
+        it(`${grows ? "goes" : "does not go"} over the limit behind a compaction with ${left} left in it`, async () => {
+            const manager = SessionManager.inMemory("/project");
+            manager.appendMessage(user("old"));
+            // 300,000 bytes, over the estimate of the limit below without what the pass adds.
+            const kept = manager.appendMessage(assistant("word ".repeat(60_000)));
+            manager.appendCompaction("pi summary", kept, 100);
+            if (grows) manager.appendMessage(user("next"));
+            const reply = foldReply({ mid: kept, sequence: 1 });
+            const transport = fakeTransport({
+                "transform.boundary": [() => ({ anchors: [] })],
+                transform: [(body) => ({ ...(reply(body) as Json), boundary: null })],
+            });
+            const pass = { ...passOver(manager, agentMessages(manager)), contextLimit: 100_000 };
+            const result = await transformOver(transport.client, pass.branch).run(pass);
+            expect(result.messages !== undefined).toBe(grows);
+        });
+    }
 
     it("returns nothing when the pass declines, so Pi keeps its array", async () => {
         const { manager } = session();
@@ -1197,6 +1221,11 @@ describe("Pi cold import", () => {
 });
 
 describe("Pi eviction at a reserved boundary row", () => {
+    const DOCS = "<project-docs>\nThe project.\n</project-docs>\n\n";
+    const HISTORY = "<session-history>\n## 1-2 \u00b7 Row\nTags ship.\n</session-history>";
+    const QUOTING =
+        "<session-history>\nThe block:\n\n<project-memory>\nand its end.\n</session-history>";
+    const MEMORY = "\n\n<project-memory>\nmem_1: Deploy from main.\nA note.\n</project-memory>";
     const mark = (summary: string) => ({
         sequence: 3,
         eidnaraSummarySha256: createHash("sha256").update(summary).digest("hex"),
@@ -1267,13 +1296,92 @@ describe("Pi eviction at a reserved boundary row", () => {
         };
         expect(offersOver("theirs", { sequence: 3 })).toBe(true);
         expect(offersOver("Pi's own", undefined, false)).toBe(true);
-        // The daemon renders m0 again under one boundary, as after a change of the memory.
+        // The daemon renders m0 again under one boundary, as after a change of the documents.
         expect(offersOver("m0 before", mark("m0 before"))).toBe(false);
         // OMP stores `fromExtension` where Pi stores `fromHook`.
         expect(offersOver("m0 before", mark("m0 before"), false)).toBe(false);
         expect(offersOver("m0 before", { ...mark("m0 before"), sequence: 2 })).toBe(true);
-        // An earlier build's eviction has the text and no digest.
+        // An earlier build's eviction has the text and no digest, and a memory block behind it.
         expect(offersOver("m0", { sequence: 3 })).toBe(false);
+        expect(offersOver(`m0${MEMORY}`, { sequence: 3 })).toBe(false);
+    });
+
+    it.each([
+        ["the block that ends the text", `${DOCS}${HISTORY}${MEMORY}`, `${DOCS}${HISTORY}`],
+        ["nothing where there is no block", `${DOCS}${HISTORY}`, `${DOCS}${HISTORY}`],
+        ["no block that the history quotes", `${QUOTING}${MEMORY}`, QUOTING],
+        [
+            "nothing where the text goes on",
+            `${HISTORY}${MEMORY}\nMore.`,
+            `${HISTORY}${MEMORY}\nMore.`,
+        ],
+        [
+            "nothing where a closing tag has no opening one",
+            `${HISTORY}\n</project-memory>`,
+            `${HISTORY}\n</project-memory>`,
+        ],
+        ...memoryGolden.cases.map((block): [string, string, string] => [
+            `the block as the daemon renders it, its lines opened by ${block.handle}`,
+            `${HISTORY}\n\n${block.rendered_block}`,
+            HISTORY,
+        ]),
+    ])("leaves out of an eviction %s", async (_, served, written) => {
+        const manager = SessionManager.inMemory("/project");
+        const kept = manager.appendMessage(user("one"));
+        manager.appendMessage(assistant("two"));
+        manager.appendMessage(user("now"));
+        const boundary = { mid: kept, sequence: 3 };
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [boundary] })],
+            transform: [foldReply(boundary, served)],
+        });
+        const pass = passOver(manager, agentMessages(manager));
+        const transform = transformOver(transport.client, pass.branch);
+        const result = await transform.run(pass);
+        expect((result.messages?.[0] as Json).content).toBe(served);
+        const eviction = transform.eviction("ses", manager, 42);
+        expect(eviction?.summary).toBe(written);
+        expect(eviction?.details).toEqual(mark(written));
+    });
+
+    /** A session whose passes serve `texts`, one after the other, at one boundary. */
+    function sessionServed(...texts: string[]) {
+        const manager = SessionManager.inMemory("/project");
+        const kept = manager.appendMessage(user("one"));
+        manager.appendMessage(assistant("two"));
+        const last = manager.appendMessage(user("now"));
+        const boundary = { mid: kept, sequence: 3 };
+        const transport = fakeTransport({
+            "transform.boundary": texts.map(() => () => ({ anchors: [boundary] })),
+            transform: texts.map((text) => foldReply(boundary, text)),
+        });
+        const branch = new PiBranchIndex();
+        const transform = transformOver(transport.client, branch);
+        const run = () => transform.run(passOver(manager, agentMessages(manager), branch));
+        return { manager, kept, last, transform, run };
+    }
+
+    it("offers nothing to evict where the text is the memory block alone", async () => {
+        const { manager, transform, run } = sessionServed(HISTORY, MEMORY);
+        expect((await run()).outcome?.kind).toBe("applied");
+        expect(transform.eviction("ses", manager, 42)?.summary).toBe(HISTORY);
+        const result = await run();
+        expect((result.messages?.[0] as Json).content).toBe(MEMORY);
+        expect(transform.eviction("ses", manager, 42)).toBeUndefined();
+    });
+
+    it("compares a fold without the project memory of either side", async () => {
+        const newer = MEMORY.replace("Deploy from main.", "Deploy from a tag.");
+        const { manager, kept, last, transform, run } = sessionServed(`${HISTORY}${newer}`);
+        expect((await run()).outcome?.kind).toBe("applied");
+        // An earlier build's eviction: the whole text, and no digest beside the number.
+        const offersOver = (summary: string) => {
+            manager.branch(last);
+            manager.appendCompaction(summary, kept, 42, { sequence: 3 }, true);
+            return transform.eviction("ses", manager, 42) !== undefined;
+        };
+        expect(offersOver(`${HISTORY}${MEMORY}`)).toBe(false);
+        expect(offersOver(`${QUOTING}${MEMORY}`)).toBe(true);
     });
 
     it("knows an eviction of its own by the digest of its summary, and by no number", () => {
@@ -1450,7 +1558,7 @@ describe("Pi eviction past entries the context event omits", () => {
     });
 });
 
-describe("Pi user rows carry the plugin's record that the user did not type them", () => {
+describe("Pi user rows carry the plugin's record that it does not offer them as the user's", () => {
     const BODY =
         "Prepare the release notes for v2.\n\nCut release branches from main every Tuesday.\n";
     /** Pi's stored form: an expanded template beside its record, an extension's message beside a record with no text, and a typed message with none. */

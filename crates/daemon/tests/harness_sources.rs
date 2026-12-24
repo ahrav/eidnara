@@ -1233,6 +1233,25 @@ fn pi_reads_only_false_beside_a_user_message_as_the_record() {
     assert_eq!(marked, expected, "the record changes no other field");
 }
 
+/// The plugin's record is read on a user message alone: an assistant's text parts that carry it, `false` or a command line, give the units the same message gives unmarked, so their classes are an unmarked assistant's and none is marked as not typed.
+#[test]
+fn opencode_reads_no_record_on_an_assistant_message() {
+    let units = |message: &Value| opencode_units(&opencode_session(), message).unwrap();
+    let unmarked = opencode_assistant("msg_a", 5000);
+    for mark in [json!(false), json!("/release v2")] {
+        let mut marked = unmarked.clone();
+        for part in marked["parts"].as_array_mut().unwrap() {
+            if part["type"] == "text" {
+                part["metadata"] = json!({ "eidnara-typed": mark });
+            }
+        }
+        let marked = units(&marked);
+        assert!(marked.iter().any(|unit| unit.role == "assistant"), "{mark}");
+        assert!(marked.iter().all(|unit| !unit.not_typed), "{mark}");
+        assert_eq!(marked, units(&unmarked), "{mark}");
+    }
+}
+
 #[test]
 fn publication_receipt_conflicts_on_provider_egress_change() {
     let dir = tempfile::tempdir().unwrap();
@@ -1916,7 +1935,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             pi_units(&pi_session(), &pi_user("pi-u1", "run it", 5500)).unwrap(),
             vec![USER],
         ),
-        // The Pi plugin's record on a user row, `userTyped: false`, says nobody typed any of the message's text.
+        // The Pi plugin's record on a user row, `userTyped: false`, says the plugin does not offer the message's text as the user's.
         (
             pi_units(
                 &pi_session(),

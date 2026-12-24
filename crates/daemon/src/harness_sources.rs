@@ -97,7 +97,7 @@ pub struct SourceUnit {
     pub text: String,
     /// The native role of the message the unit came from (`user`, `assistant`, `toolResult`); provenance, never identity or text.
     pub role: String,
-    /// The harness's record says nobody typed the message's text ([`opencode_units`], [`pi_units`]), so a `user` unit is admitted as untrusted repository text. Provenance read by the admission rule and by a batch's evidence sharing ([`publish_batch`]) alone: never identity, role, text, or the request digest, so a unit published before the record was read replays from its receipt.
+    /// The harness's record says that its adapter does not offer the message's text as the user's ([`opencode_units`], [`pi_units`]); a Pi row's record says so whether or not the user typed the text. A `user` unit that carries it is admitted as untrusted repository text. Provenance read by the admission rule and by a batch's evidence sharing ([`publish_batch`]) alone: never identity, role, text, or the request digest, so a unit published before the record was read replays from its receipt.
     pub not_typed: bool,
     /// How the tool call behind a `raw_tool_spans` unit settled ([`crate::tool_outcome`]); every other class carries `None`.
     pub outcome: Option<ToolOutcome>,
@@ -285,7 +285,7 @@ struct ToolBlock<'a> {
 const TYPED_RECORD: &str = "eidnara-typed";
 
 /// Whether an OpenCode part is text of the message's own: a text part whose `ignored` and `synthetic` are each absent or `false`, as the plugin's reader counts it. A flag of any other value marks the part, and a synthetic part is injected context.
-fn own_text(part: &Value) -> bool {
+pub(crate) fn own_text(part: &Value) -> bool {
     let unflagged = |flag| {
         part.get(flag)
             .is_none_or(|value| *value == Value::Bool(false))
@@ -310,6 +310,21 @@ fn untyped_mark(part: &Value) -> bool {
                     .is_some_and(|next| !crate::config::is_ecmascript_whitespace(next))
         }
         _ => false,
+    }
+}
+
+/// Whether the plugin's record says nobody typed the OpenCode message of `role` that holds `parts`: a user message one of whose own text parts carries it, as the plugin lets one part's mark stand for the whole message.
+pub(crate) fn opencode_not_typed(role: &str, parts: &[Value]) -> bool {
+    let marked = |part| own_text(part) && untyped_mark(part);
+    role == "user" && parts.iter().any(marked)
+}
+
+/// Whether the adapter's record beside a Pi row's message says the plugin does not offer the text as the user's, whether or not the user typed it: `false` on a user message's row. Absent, the adapter holds no record. Any other value, or the member beside another role, is refused.
+pub(crate) fn pi_not_typed(row: &Value, role: &str) -> Result<bool, AdapterRefusal> {
+    match row.get("userTyped") {
+        None => Ok(false),
+        Some(Value::Bool(false)) if role == "user" => Ok(true),
+        Some(_) => Err(AdapterRefusal::UnsupportedShape("userTyped")),
     }
 }
 
@@ -365,11 +380,7 @@ pub fn opencode_units_within(
         .and_then(Value::as_array)
         .ok_or(AdapterRefusal::UnsupportedShape("parts"))?;
     let mut kept = Kept::new(admit);
-    // The record is read for the message, as the plugin lets one part's mark stand for the whole message.
-    let not_typed = role == "user"
-        && parts
-            .iter()
-            .any(|part| own_text(part) && untyped_mark(part));
+    let not_typed = opencode_not_typed(role, parts);
     for (index, part) in parts.iter().enumerate() {
         match part.get("type").and_then(Value::as_str) {
             Some("text") if !own_text(part) => {}
@@ -480,12 +491,7 @@ pub fn pi_units_within(
     if !matches!(role, "user" | "assistant" | "toolResult") {
         return Err(AdapterRefusal::UnsupportedShape("message.role"));
     }
-    // The adapter's record about a user entry, beside its message: `false` says the user did not type the text; absent, the adapter holds no record.
-    let not_typed = match entry.get("userTyped") {
-        None => false,
-        Some(Value::Bool(false)) if role == "user" => true,
-        Some(_) => return Err(AdapterRefusal::UnsupportedShape("userTyped")),
-    };
+    let not_typed = pi_not_typed(entry, role)?;
     let stamp = revision(message.timestamp, "timestamp")?;
     let mut kept = Kept::new(admit);
     if role == "toolResult" {
@@ -2257,7 +2263,7 @@ impl ProvenanceRule {
     }
 }
 
-/// Admission provenance follows the class and the native role: a canonical class inherits its decision's classes whatever role the unit carries, every tool string is an untrusted tool result, a commit message or repository document is untrusted repository text, user text is explicit unless the message's record says nobody typed it, when it is untrusted repository text too, and other text is model inference. Only a commit carries repository provenance, so working-tree document bytes store `Sensitive`. The caller has encoded the unit, so the class's identity field is present.
+/// Admission provenance follows the class and the native role: a canonical class inherits its decision's classes whatever role the unit carries, every tool string is an untrusted tool result, a commit message or repository document is untrusted repository text, user text is explicit unless the message's record says its adapter does not offer it as the user's, when it is untrusted repository text too, and other text is model inference. Only a commit carries repository provenance, so working-tree document bytes store `Sensitive`. The caller has encoded the unit, so the class's identity field is present.
 fn admission_rule(unit: &SourceUnit) -> ProvenanceRule {
     match (unit.class, unit.role.as_str()) {
         (OccurrenceClass::CanonicalClaims | OccurrenceClass::PromotedMemory, _) => {
