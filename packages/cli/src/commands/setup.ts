@@ -3,7 +3,6 @@
  */
 import type { HarnessAdapter } from "../adapters/types";
 import { resolveAdaptersForCommand } from "../lib/harness-select";
-import { OMP_UNSUPPORTED } from "../lib/omp-helpers";
 import { intro, isPromptCancelledError, log, note, outro } from "../lib/prompts";
 import { runSetup as runOpenCodeSetup } from "./setup-opencode";
 import { runSetup as runPiSetup } from "./setup-pi";
@@ -16,7 +15,7 @@ export async function runSetup(argv: string[]): Promise<number> {
     const unknown = unknownSetupArguments(argv);
     if (unknown.length > 0) {
         log.error(`Unknown option${unknown.length > 1 ? "s" : ""}: ${unknown.join(", ")}`);
-        log.message("Supported options: --dry-run, --harness <opencode|pi|omp>");
+        log.message("Supported options: --dry-run, --harness <opencode|pi>");
         outro("Setup stopped — correct the command arguments and try again.");
         return 1;
     }
@@ -104,10 +103,6 @@ async function dispatchSetup(adapter: HarnessAdapter, dryRun: boolean): Promise<
             return runOpenCodeSetup(dryRun);
         case "pi":
             return runPiSetup({ dryRun });
-        case "omp":
-            // Ahead of every question: a plugin that cannot load must switch nothing off.
-            log.error(`${OMP_UNSUPPORTED} Setup changed nothing.`);
-            return 1;
     }
 }
 

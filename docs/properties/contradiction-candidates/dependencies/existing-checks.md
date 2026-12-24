@@ -72,8 +72,8 @@ it to the domain statement.
 | `exhausted_budget_is_refused_before_kernel_readers_are_taken` | `crates/daemon/tests/search_catchup.rs:1876` | | unaudited |
 
 Production guards: `check_claim_bounds` (`claim_facts.rs:336-358`);
-`AcquireLimit::check` (`open.rs:1744-1750`); progress handler installed by
-`LimitedConnection::new` (`:1946-1954`).
+`AcquireLimit::check` (`open.rs:1759-1765`); progress handler installed by
+`LimitedConnection::new` (`:1961-1970`).
 
 None found: no test holds the reader pool against
 `decision_page_within_budget` specifically; no test exercises a deadline
@@ -153,7 +153,7 @@ through the MemoryReviewer class only as far as this pass found.
 | `a_published_proposal_reads_from_every_root_after_a_newer_root_binds` | `:342` | | unaudited |
 | `review_accept_applies_the_selected_proposal_only_under_the_owners_acceptance_record` | `:409` | `v` field is `invalid_params` (`:643-649`) | unaudited |
 | wire-doc literal test | `crates/daemon/src/memory_reviewer/wire.rs:448-463+` | the doc's `review.accept` terminal set equals the produced set | unaudited |
-| `an_observational_binding_reads_its_project_and_takes_no_part_in_background_work` | `crates/daemon/src/lib.rs:37220` | | unaudited |
+| `an_observational_binding_reads_its_project_and_takes_no_part_in_background_work` | `crates/daemon/src/lib.rs:37407` | | unaudited |
 
 None found: no test drives `store_unavailable` on `review.list`/`review.read`
 through a failing store read, as far as this pass found (the terminal is

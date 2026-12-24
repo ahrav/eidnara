@@ -23,8 +23,7 @@ eidnara --help
 `doctor` targets every installed harness by default. `setup` configures one
 harness per run: it uses the only installed harness, or asks which one when
 several are installed. Add `--harness opencode` or `--harness pi` to either
-command to name the harness yourself. Oh My Pi (OMP) is not supported in this
-release: `setup --harness omp` says so and changes nothing.
+command to name the harness yourself.
 
 ## Setup
 
@@ -95,15 +94,10 @@ configuration only, and what it repairs depends on the harness:
 - Pi: registers the installed `@eidnara/pi` package as setup does, where no
   entry loads it or an entry cannot be loaded, and writes a missing
   `eidnara.jsonc`, which names no setting.
-- OMP: repairs nothing and starts no `omp`. `doctor --harness omp` fails, since
-  OMP is not supported in this release. It names the commands that turn OMP's
-  own compaction and memory on again, since a setup of an earlier release may
-  have turned them off.
 
-`doctor --issue` writes `eidnara-issue-*.md`,
-`eidnara-pi-issue-*.md`, or `eidnara-omp-issue-*.md` in the current directory
-with secrets and personal paths redacted, and offers to open a GitHub issue
-through `gh` when it is installed and authenticated.
+`doctor --issue` writes `eidnara-issue-*.md` or `eidnara-pi-issue-*.md` in the
+current directory with secrets and personal paths redacted, and offers to open a
+GitHub issue through `gh` when it is installed and authenticated.
 
 ## Daemon lifecycle
 
