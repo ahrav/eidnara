@@ -1231,6 +1231,8 @@ mod tests {
             ("trailing-space", b"1 ".to_vec()),
             ("hex", b"0x1f".to_vec()),
             ("digit-separator", b"1_0".to_vec()),
+            // A power cut can keep a file's length and give its bytes back as NUL: such a file is not an empty one.
+            ("nul-bytes", vec![0; EPOCH_WIDTH]),
         ];
 
         for (name, state) in cases {

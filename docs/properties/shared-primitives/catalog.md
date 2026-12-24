@@ -138,13 +138,13 @@ Open questions:
 Type: safety
 Reachability: default-production - every kernel and module-store open acquires an exclusive file lease through this crate.
 Status: active
-Exercised: yes - existing empty content through ordinary and shared acquisition; non-decimal UTF-8, trailing whitespace, invalid UTF-8, oversized input, 20-digit `u64` overflow, a leading `+` or `-`, surrounding spaces, hex, and a digit separator through ordinary and floor-based acquisition.
+Exercised: yes - existing empty content through ordinary and shared acquisition; non-decimal UTF-8, trailing whitespace, invalid UTF-8, oversized input, 20-digit `u64` overflow, a leading `+` or `-`, surrounding spaces, hex, and a digit separator through ordinary and floor-based acquisition; twenty NUL bytes through ordinary, shared, and floor-based acquisition.
 Guarantee: Ordinary exclusive acquisition rejects empty content, and shared acquisition reads it as epoch zero without writing. Every acquisition mode rejects nonempty content that is not a valid `u64` without issuing an epoch.
 Check: `always` - For each nonempty invalid body, and for an empty body under ordinary exclusive acquisition, use `always(matches!(acquire(key), Err(LeaseError::Io(error))) && error.kind() == InvalidData && bytes_after == bytes_before)`, and for a nonempty body the same of `acquire_shared` and `acquire_above`. For an empty body, `acquire_shared` returns epoch zero with unchanged bytes and `acquire_above(floor)` returns `floor + 1` for a floor below `u64::MAX`, at which it is refused with unchanged bytes. A corruption-specific public variant does not exist; `LeaseError` exposes only `Held` and `Io`.
 Fault/timing angle: Valid-UTF-8 garbage, decimal overflow, foreign non-decimal writes, and future-format bytes. A torn body that remains valid decimal belongs to epoch monotonicity, not this parse-failure property.
 Required faults and enabling state: Place malformed content in the exact derived lease path while no holder is live; include invalid UTF-8 and content longer than 20 bytes.
 Confidence: high - [evidence](evidence/invalid-epoch-fails-closed.md). High for the exercised input classes. `read_epoch` accepts only 1-20 ASCII digits in `u64` range.
-Existing check: `invalid_epoch_states_fail_closed` asserts exact `LeaseError::Io(InvalidData)` classification and unchanged bytes for twelve malformed bodies, and epoch zero with unchanged bytes for an empty body under shared acquisition; status **audited** at U2 before the shared case changed.
+Existing check: `invalid_epoch_states_fail_closed` asserts exact `LeaseError::Io(InvalidData)` classification and unchanged bytes for thirteen malformed bodies, and epoch zero with unchanged bytes for an empty body under shared acquisition; status **audited** at U2 before the shared case changed.
 Impact: Silent reset to epoch 1 reissues old fence tokens.
 Open questions: None. for the current format. Empty content is recoverable only through `acquire_above`, with an authoritative floor or by a caller that stamps nothing with the returned epoch before it raises it above its fence or removes the resource.
 
@@ -176,7 +176,7 @@ Check: `always` - `always(k1 == k2 || lease_path(k1) != lease_path(k2))` for gen
 Fault/timing angle: No timing fault is needed. A field containing `U+001F` would make the tuple encoding ambiguous; `LeaseKey::identity` refuses such a field with a panic. FNV-1a-64 has no collision handling.
 Required faults and enabling state: Construct keys containing the separator in different fields. A targeted FNV collision is a separate enabling state whose practical cost remains open.
 Confidence: high - [evidence](evidence/distinct-lease-keys-do-not-alias.md). High that the separator is rejected in every field (`LeaseKey::identity` (`crates/lease/src/lib.rs:654-669`)); high that collision handling is absent; low on practical targeted-FNV cost.
-Existing check: `distinct_identity_axes_do_not_conflict` covers distinct scope, module, and backend axes; `separator_in_a_key_field_fails_closed_instead_of_aliasing` (`crates/lease/src/lib.rs:2376-2396`) covers the separator in each field; status **unaudited**.
+Existing check: `distinct_identity_axes_do_not_conflict` covers distinct scope, module, and backend axes; `separator_in_a_key_field_fails_closed_instead_of_aliasing` (`crates/lease/src/lib.rs:2378-2398`) covers the separator in each field; status **unaudited**.
 Impact: Unrelated stores falsely contend and share one epoch sequence.
 Open questions:
 
