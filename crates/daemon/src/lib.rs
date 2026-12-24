@@ -5341,19 +5341,27 @@ impl HandlerCore {
         }
     }
 
-    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
+    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it, and then for one that began behind the open, so that it binds with what stood when it came, such as an edit that turned memory off; opens that wait together share that load. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
     async fn load_for_open(&self, project_root: &Path) -> Option<OpenLoad> {
-        let bound = self.open_load_bound;
-        let mut load = self.running_load(project_root);
-        if load.began.elapsed() < bound
-            && let Ok(loaded) =
-                tokio::time::timeout(bound, load.answer.wait_for(Option::is_some)).await
-        {
-            return loaded.expect("an open's load does not panic").clone();
-        }
+        let (arrived, bound) = (Instant::now(), self.open_load_bound);
+        let began = loop {
+            let mut load = self.running_load(project_root);
+            if load.began.elapsed() >= bound {
+                break load.began;
+            }
+            let left = bound.saturating_sub(arrived.elapsed());
+            let answer = load.answer.wait_for(Option::is_some);
+            let Ok(loaded) = tokio::time::timeout(left, answer).await else {
+                break load.began;
+            };
+            let loaded = loaded.expect("an open's load does not panic").clone();
+            if load.began >= arrived {
+                return loaded;
+            }
+        };
         reportln!(
             "daemon: refused a route's open: the config and the root of {project_root:?} did not load within {bound:?}; that load began {:?} ago",
-            load.began.elapsed()
+            began.elapsed()
         );
         None
     }

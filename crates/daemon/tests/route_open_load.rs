@@ -26,6 +26,9 @@ use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions, state_kind};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
+/// Set in the process that [`in_a_process`] starts.
+const CHILD: &str = "EIDNARA_TEST_ROUTE_OPEN_CHILD";
+
 /// The shortened bound of a route's open.
 const BOUND: Duration = Duration::from_secs(2);
 
@@ -228,36 +231,74 @@ async fn a_joined_open_binds_where_the_load_answers_inside_its_own_bound() {
     }
     let joined = open(&daemon, 22, &held);
     refused(first.await.unwrap());
+    assert!(gate.read.try_recv().is_err(), "one load runs for both");
     gate.release();
     bound(joined.await.unwrap());
-    assert!(gate.read.try_recv().is_err(), "one load read for both");
     daemon.handler().shutdown().await.unwrap();
 }
 
+/// Runs `test` in a process of its own under `config_home`, and returns its log up to its end once the log holds `until`.
+fn in_a_process(test: &str, config_home: &Path, until: &str) -> String {
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "--nocapture", test])
+        .env("XDG_CONFIG_HOME", config_home)
+        .env(CHILD, "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stderr = BufReader::new(child.stderr.take().unwrap());
+    let mut log = String::new();
+    while !log.contains(until) && stderr.read_line(&mut log).unwrap() > 0 {}
+    drop(child.stdin.take());
+    stderr.read_to_string(&mut log).unwrap();
+    let output = child.wait_with_output().unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let passed = output.status.success() && stdout.contains("1 passed");
+    assert!(passed, "{stdout}\n{log}");
+    log
+}
+
+/// The second open finds the first one's load at its project tier, behind its read of the user's. It waits for it, and binds with the user's tier as it stood when it came.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn two_opens_of_one_root_share_a_load_and_each_binds_its_own_route() {
+async fn an_open_beside_a_running_load_binds_with_what_stood_when_it_came() {
+    if std::env::var_os(CHILD).is_none() {
+        let config_home = tempfile::tempdir().unwrap();
+        let test = "an_open_beside_a_running_load_binds_with_what_stood_when_it_came";
+        in_a_process(test, config_home.path(), "");
+        return;
+    }
     let (daemon, mut gate) = Gate::close(is_held_project, None).await;
     let root = project(&daemon, "held");
-    turn_memory_off(&root);
-
-    let bind = |channel, session| {
-        let identity = route_identity(&root, "pi", session);
+    let bind = |channel| {
+        let identity = route_identity(&root, "pi", &format!("session-{channel}"));
         daemon.handler().bind(route(channel), identity)
     };
-    // `biased` polls in order, so the second open has joined the held load by the time it is released.
-    let (first, second, ()) = tokio::join!(biased; bind(21, "first"), bind(22, "second"), async {
+    let config_home = PathBuf::from(std::env::var_os("XDG_CONFIG_HOME").unwrap());
+    // `biased` polls in order, so the edit and the later opens stand behind the first load's read of the user's tier.
+    let (first, (second, third)) = tokio::join!(biased; bind(21), async {
         gate.reached().await;
-        gate.release();
+        let user = config_home.join("eidnara");
+        std::fs::create_dir(&user).unwrap();
+        let tier = json!({ "memory": { "enabled": false } }).to_string();
+        std::fs::write(user.join("eidnara.jsonc"), tier).unwrap();
+        let (second, third, ()) = tokio::join!(biased; bind(22), bind(23), async {
+            assert!(gate.read.try_recv().is_err(), "one load runs for the root");
+            gate.release();
+        });
+        gate.reached().await;
+        (second, third)
     });
-    assert!(gate.read.try_recv().is_err(), "one load read for both");
-    for (outcome, channel, session) in [(first, 21, "first"), (second, 22, "second")] {
-        assert!(matches!(outcome, BindOutcome::Accept), "{session}");
-        let read = read_request(&root, session, "explicit_search", None);
+    for (outcome, channel) in [(first, 21), (second, 22), (third, 23)] {
+        assert!(matches!(outcome, BindOutcome::Accept), "route {channel}");
+        assert_memory_is(channel == 21, &daemon, channel).await;
+        let session = format!("session-{channel}");
+        let read = read_request(&root, &session, "explicit_search", None);
         let answer = daemon.call_on(route(channel), read).await;
         assert_eq!(state_kind(&answer), "available", "{session}: {answer}");
-        // The project's tier is in force before the route's first request.
-        assert_memory_is(false, &daemon, channel).await;
     }
+    assert!(gate.read.try_recv().is_err(), "the later two share a load");
     daemon.handler().shutdown().await.unwrap();
 }
 
@@ -287,29 +328,13 @@ async fn the_held_loads_of_four_roots_park_none_of_four_runtime_threads() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_held_user_tier_refuses_an_open_at_the_bound_and_leaves_the_standing_route_served() {
-    const CHILD: &str = "EIDNARA_TEST_HELD_USER_TIER_CHILD";
     const REFUSED: &str = "daemon: refused a route's open: ";
     if std::env::var_os(CHILD).is_none() {
-        // The daemon's log is the process's standard error, so the test runs in a process of its own.
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "--nocapture"])
-            .arg("a_held_user_tier_refuses_an_open_at_the_bound_and_leaves_the_standing_route_served")
-            .env(CHILD, "1")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let (mut stderr, mut log) = (BufReader::new(child.stderr.take().unwrap()), String::new());
-        while !log.contains(REFUSED) && stderr.read_line(&mut log).unwrap() > 0 {}
-        drop(child.stdin.take());
-        stderr.read_to_string(&mut log).unwrap();
-        let output = child.wait_with_output().unwrap();
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        assert!(
-            output.status.success() && stdout.contains("1 passed"),
-            "{stdout}\n{log}"
-        );
+        // The daemon's log is the process's standard error.
+        let config_home = tempfile::tempdir().unwrap();
+        let test =
+            "a_held_user_tier_refuses_an_open_at_the_bound_and_leaves_the_standing_route_served";
+        let log = in_a_process(test, config_home.path(), REFUSED);
         let refusals: Vec<_> = (log.lines())
             .filter_map(|line| line.strip_prefix(REFUSED))
             .collect();
