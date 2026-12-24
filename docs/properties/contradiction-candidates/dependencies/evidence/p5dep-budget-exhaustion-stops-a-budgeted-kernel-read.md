@@ -34,7 +34,7 @@ interrupt." Lens: failure recovery; C7, C8; D2.
   ..)`.
 - `open.rs:1898-1916` `reader_with_limit`: `acquire_within` when the
   limit has control, then `limited_connection` ->
-  `LimitedConnection::new` (`:1937-1964`): `limit.check()`, zero busy timeout,
+  `LimitedConnection::new` (`:1945-1972`): `limit.check()`, zero busy timeout,
   `set_progress_handler(.., SQL_BUDGET_PROGRESS_STEPS)` when the limit has
   control.
 - `claim_facts.rs:248` `limit.run`; `:313` `reader_with_limit(limit)`;

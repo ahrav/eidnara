@@ -51,7 +51,7 @@ named function; no wrong file, no wrong claim).
 | `host-wire-protocol.md:833-837`, `:857-861` | confirmed |
 | `types.ts:6`, `:24`, `:27-29`; `tools.ts:72-74`, `:125-138` | confirmed at `3a3b916b7`; at the #1164 tip the allowlist default is `tools.ts:103-106` and `isEidnaraMemoryMutation` is `types.ts:26-29` (#1161) |
 | pi `eidnara-memory.ts:155-169`, no `allowedActions` | confirmed at `3a3b916b7` (grep count 0); at the #1164 tip #1161 added `allowedActions` (`eidnara-memory.ts:146-151`) and D7 is resolved |
-| `config.rs:154`; `memory-store/src/lib.rs:335-340`; `storage/src/lib.rs:2631` | confirmed |
+| `config.rs:154`; `memory-store/src/lib.rs:351-356`; `storage/src/lib.rs:2631` | confirmed |
 | `activation.rs:174`; `lifecycle.rs:16-18`, `:327` | confirmed |
 | `tool-registry.ts:58`; `subagent-entry.ts:63` | `tool-registry.ts:58` now passes `EIDNARA_MEMORY_DEFAULT_ACTIONS` (#1161); confirmed at `packages/opencode-plugin/src/plugin/tool-registry.ts:58` and `packages/pi-plugin/src/subagent-entry.ts:63`; the catalog gives bare file names |
 | 22 test function locations (`source_capture_tests.rs:312,335,442,666,783,931,2335`; `source_capture.rs:1798`; `kernel_routes.rs:1960,2082,2114,1805`; `kernel_scope.rs:235`; `kernel_canonical_read.rs:228,502`; `kernel_claim_facts.rs:466`; `claims.rs:993`; `embedding_dispatch.rs:1102`; `search_catchup.rs:1876`; `memory_reviewer_wire.rs:15,260`; `baseline.rs:492`; `lifecycle.rs:704`; `local_file.rs:710,722,791,889`; `tools.test.ts:1185,1193`) | all confirmed |
