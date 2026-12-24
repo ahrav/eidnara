@@ -519,7 +519,11 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
             i32::from(answer["kind"] == "terminal")
         }
         Err(reason) => {
-            eprintln!("eidnara-host: search {}: {reason}", operation.method());
+            let _ = writeln!(
+                std::io::stderr(),
+                "eidnara-host: search {}: {reason}",
+                operation.method()
+            );
             1
         }
     }
@@ -1321,8 +1325,16 @@ fn start_phase(
         Err(error) => {
             // The result reason vocabulary is closed, so the cause goes to stderr.
             match error.child_error {
-                Some(child) => eprintln!("eidnara-host: {} ({child})", error.message),
-                None => eprintln!("eidnara-host: {}", error.message),
+                Some(child) => {
+                    let _ = writeln!(
+                        std::io::stderr(),
+                        "eidnara-host: {} ({child})",
+                        error.message
+                    );
+                }
+                None => {
+                    let _ = writeln!(std::io::stderr(), "eidnara-host: {}", error.message);
+                }
             }
             return resolved_but_failed("stopped", "internal_error");
         }
@@ -1590,7 +1602,10 @@ fn install_search_admission(manifest: &Path, campaign: &Path) -> i32 {
             0
         }
         Err(reason) => {
-            eprintln!("eidnara-host: search admission not installed: {reason}");
+            let _ = writeln!(
+                std::io::stderr(),
+                "eidnara-host: search admission not installed: {reason}"
+            );
             1
         }
     }
@@ -1858,7 +1873,8 @@ fn payload_sources(
     }
     // A release build stages only manifest-bound payloads: an unqualified tree can carry any `payload/bin/eidnara-host`, and the launcher-present branch of `generation_launcher` would exec it without a trusted identity.
     if !cfg!(debug_assertions) {
-        eprintln!(
+        let _ = writeln!(
+            std::io::stderr(),
             "eidnara-host: --payload-dir requires --payload-manifest-digest in a release build"
         );
         return Err(("stopped", "native_payload_invalid"));
@@ -2568,7 +2584,10 @@ fn emit(result: DaemonResult) -> i32 {
             if result.ok { 0 } else { 1 }
         }
         Err(_) => {
-            eprintln!("eidnara-host: result serialization failed");
+            let _ = writeln!(
+                std::io::stderr(),
+                "eidnara-host: result serialization failed"
+            );
             1
         }
     }
@@ -2583,8 +2602,8 @@ fn real_main() -> i32 {
     let command = match parse_args(&args) {
         Ok(command) => command,
         Err(message) => {
-            eprintln!("eidnara-host: {message}");
-            eprintln!("{USAGE}");
+            let _ = writeln!(std::io::stderr(), "eidnara-host: {message}");
+            let _ = writeln!(std::io::stderr(), "{USAGE}");
             return 2;
         }
     };
@@ -2643,7 +2662,7 @@ fn real_main() -> i32 {
                 )),
                 Err(error) => {
                     // The result reason vocabulary is closed, so the cause goes to stderr.
-                    eprintln!("eidnara-host: {}", error.message());
+                    let _ = writeln!(std::io::stderr(), "eidnara-host: {}", error.message());
                     emit(envelope_failure_result("start", &error))
                 }
             }
@@ -2664,7 +2683,7 @@ fn real_main() -> i32 {
                     envelope,
                 )),
                 Err(error) => {
-                    eprintln!("eidnara-host: {}", error.message());
+                    let _ = writeln!(std::io::stderr(), "eidnara-host: {}", error.message());
                     emit(
                         envelope_failure_result("restart", &error).with_effects(Effects {
                             stop_committed: false,
@@ -2677,7 +2696,7 @@ fn real_main() -> i32 {
         Command::Serve => match serve::run() {
             Ok(()) => 0,
             Err(message) => {
-                eprintln!("eidnara-host serve: {message}");
+                let _ = writeln!(std::io::stderr(), "eidnara-host serve: {message}");
                 1
             }
         },
