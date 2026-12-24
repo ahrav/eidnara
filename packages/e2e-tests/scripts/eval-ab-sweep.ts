@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { loadRun, PRICE } from "../src/ab-eval/results";
+import { estimatedUsd, loadRun } from "../src/ab-eval/results";
 
 interface TurnRow {
     session: number;
@@ -66,16 +66,7 @@ function main(): void {
             const calls = callsByArm.get(arm) ?? [];
             const probes = rows.filter((row) => row.kind === "probe");
             const work = rows.filter((row) => row.kind !== "probe").map((row) => row.ms);
-            const cost =
-                calls.reduce(
-                    (sum, call) =>
-                        sum +
-                        call.inputTokens * PRICE.input +
-                        call.outputTokens * PRICE.output +
-                        call.cacheReadTokens * PRICE.cacheRead +
-                        call.cacheWriteTokens * PRICE.cacheWrite,
-                    0,
-                ) / 1e6;
+            const cost = estimatedUsd(calls);
             const overWindow = calls.filter(
                 (call) =>
                     (call.caller === "main" || call.caller === "main_scripted") &&

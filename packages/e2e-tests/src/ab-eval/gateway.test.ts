@@ -210,7 +210,7 @@ describe("forwarding a stream", () => {
             { maxTokens: 64, temperature: 0.1 },
             { thinking: { type: "adaptive", kept: 1 } },
         ],
-    ])("with strip %p and %s thinking sends the fields that the model takes", async (stripTemperature, type, inference, extra) => {
+    ])("with strip %p removes a temperature by the option and thinking by its type, here %s", async (stripTemperature, type, inference, extra) => {
         const dumpDir = mkdtempSync(join(tmpdir(), "ab-gateway-"));
         const sent: { input: Record<string, unknown> }[] = [];
         const gateway = new BedrockGateway({
@@ -224,7 +224,7 @@ describe("forwarding a stream", () => {
         (gateway as unknown as { client: { send: unknown } }).client.send = async (
             command: (typeof sent)[number],
         ) => {
-            sent.push(command);
+            sent.push(structuredClone({ input: command.input }));
             return { usage: {} };
         };
         try {

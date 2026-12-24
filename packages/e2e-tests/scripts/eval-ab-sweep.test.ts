@@ -30,7 +30,11 @@ function runDir(
 }
 
 const sweep = (...roots: string[]) =>
-    spawnSync(process.execPath, [SWEEP, ...roots], { encoding: "utf8", timeout: 60_000 });
+    spawnSync(process.execPath, [SWEEP, ...roots], {
+        encoding: "utf8",
+        timeout: 60_000,
+        env: { ...process.env, EVAL_AB_SWEEP_OUT: "" },
+    });
 
 const probe = JSON.stringify({
     kind: "probe",
@@ -51,10 +55,10 @@ describe("eval-ab-sweep", () => {
             `${JSON.stringify({
                 caller: "main",
                 status: 200,
-                inputTokens: 10_000,
-                outputTokens: 0,
-                cacheReadTokens: 0,
-                cacheWriteTokens: 0,
+                inputTokens: 25_000,
+                outputTokens: 2_000,
+                cacheReadTokens: 100_000,
+                cacheWriteTokens: 10_000,
                 estimatedInputTokens: 0,
             })}\n`,
         );
@@ -67,7 +71,7 @@ describe("eval-ab-sweep", () => {
             const cells = (row as string).split("|").map((c) => c.trim());
             const column = (name: string) => cells[names.indexOf(name)];
             expect(column("repo")).toBe("1/1");
-            expect(column("est $")).toBe("0.04");
+            expect(column("est $")).toBe("0.21");
         } finally {
             rmSync(root, { recursive: true, force: true });
         }

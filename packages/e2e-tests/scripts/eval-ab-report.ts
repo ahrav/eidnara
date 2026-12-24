@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { loadRun, PRICE, readJsonl } from "../src/ab-eval/results";
+import { estimatedUsd, loadRun, readJsonl } from "../src/ab-eval/results";
 
 interface TurnRow {
     arm: string;
@@ -64,7 +64,10 @@ function main(): void {
     const out = resolve(process.argv[2] ?? join(tmpdir(), "ab-eval/runs/latest"));
     const lines: string[] = [`# A/B report: ${out}`, ""];
     const { model, arms, turnsByArm, callsByArm } = loadRun<TurnRow, Call>(out);
-    lines.push(`Model: ${model ?? "unrecorded"}`, "");
+    lines.push(
+        `Model: ${model ?? "unrecorded"}. est $ is at list price, with every cache write at the five-minute rate.`,
+        "",
+    );
 
     lines.push(
         "## Accuracy by fact kind (correct/total; s=stale a=abstained w=wrong f=failed)",
@@ -193,12 +196,7 @@ function main(): void {
         for (const caller of callers) {
             const cs = calls.filter((c) => `${c.role}/${c.caller}` === caller);
             const sum = (f: (c: Call) => number) => cs.reduce((s, c) => s + f(c), 0);
-            const cost =
-                (sum((c) => c.inputTokens) * PRICE.input +
-                    sum((c) => c.outputTokens) * PRICE.output +
-                    sum((c) => c.cacheReadTokens) * PRICE.cacheRead +
-                    sum((c) => c.cacheWriteTokens) * PRICE.cacheWrite) /
-                1e6;
+            const cost = estimatedUsd(cs);
             armCost += cost;
             lines.push(
                 `| ${arm} | ${caller} | ${cs.length} | ${sum((c) => c.inputTokens)} | ${sum((c) => c.outputTokens)} | ${sum((c) => c.cacheReadTokens)} | ${sum((c) => c.cacheWriteTokens)} | ${cost.toFixed(2)} | ${Math.round(
