@@ -1131,9 +1131,9 @@ const TYPED_LINE: &str = "Cut release branches from main every Wednesday from v2
 const COMMAND_BODY: &str = "Release steps for v2:\nCut release branches from main every Wednesday from v2 on.\nTag the release commit and push the tag.";
 /// The command as the plugin records and offers it: its name, and the typed line as its arguments.
 const COMMAND_LINE: &str =
-    "/release v2\n\nCut release branches from main every Wednesday from v2 on.";
+    "/release v2 now. Cut release branches from main every Wednesday from v2 on.";
 /// A body of plain prose, whose sentence capture approves as a statement where the body is offered whole.
-const PROSE_BODY: &str = "The release of v2 follows these steps.\n\nCut release branches from main every Wednesday from v2 on.\n\nTag the release commit and push the tag.";
+const PROSE_BODY: &str = "The release of v2 follows these steps. Cut release branches from main every Wednesday from v2 on. Tag the release commit and push the tag.";
 
 /// A rig whose user stated [`THURSDAY`], then sent OpenCode message `cmd-1` of session `s2`, stored as `stored` with the plugin's record `record`, which capture offers as `offered` and makes the user's lasting statement of [`TYPED_LINE`], cited by the rule `rule`.
 async fn a_later_statement_of(
@@ -1332,7 +1332,7 @@ async fn a_typed_line_that_contests_a_statement_reviews_it_by_its_own_claim() {
     const TABS: &str = "Use tabs for indentation.";
     const SPACES: &str = "From now on indentation is four spaces.";
     const BODY: &str = "Note for the project:\nFrom now on indentation is four spaces.\nFile it under the notes of this week.";
-    const LINE: &str = "/note spaces\n\nFrom now on indentation is four spaces.";
+    const LINE: &str = "/note spaces. From now on indentation is four spaces.";
     let rig = Rig::open(ReviewApply::Apply).await;
     rig.state_rules(&[TABS]).await;
     let before = rig.candidate_rows();
@@ -1949,13 +1949,42 @@ async fn a_typed_line_a_template_echoes_is_the_users_later_word() {
 /// A command whose template gives back its arguments alone stores the typed sentence without the slash name. The offered line does not begin with that body, so capture cites it by the rule `first`, and the typed line is the user's later word by its own claim.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_typed_line_whose_arguments_a_template_gives_back_is_the_users_later_word() {
-    let body = format!("v2\n\n{TYPED_LINE}");
+    let body = format!("v2 now. {TYPED_LINE}");
     let rig = a_later_statement_of(&body, Some(COMMAND_LINE), COMMAND_LINE, "first").await;
     rig.decides(&[KEEP]);
     assert_eq!(rig.drain().await, 1, "the typed line reviews the statement");
     let later = reviewed_on_one_later_reference(&rig);
     assert_eq!(later["text"], stated(TYPED_LINE));
     assert_eq!(later["time"], Value::Null);
+}
+
+/// A typed line whose arguments hold a blank line is a message of two blocks, and a quotation of a message that is not one block is no statement of the user's. Capture stores the typed sentence under `Relayed text: `, and it brings the user's earlier rule to no review.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_typed_line_with_a_blank_line_in_its_arguments_is_relayed_text_and_no_later_word() {
+    const LINE: &str = "/release v2\n\nCut release branches from main every Wednesday from v2 on.";
+    let rig = Rig::open(ReviewApply::Apply).await;
+    rig.state_rules(&[THURSDAY]).await;
+    let before = rig.candidate_rows();
+    let command = opencode_user("s2", "cmd-1", SAID_AT_MS, COMMAND_BODY, Some(LINE));
+    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![command])
+        .await;
+    rig.candidate_row_arrives(before, "the command's body")
+        .await;
+    rig.settle_capture().await;
+    let binding = binding_with_harness(rig.project.to_str().unwrap(), "opencode", "s2");
+    let config = rig.config.clone();
+    rig.handler
+        .bind_route(test_route(34), SessionBinding { config, ..binding });
+    let lasting =
+        |_: &str, _: &[Value]| vec![memory_auto_delivery_tests::classed(TYPED_LINE, "lasting")];
+    let messages = [("cmd-1", "user", LINE)];
+    memory_auto_delivery_tests::capture(&rig.handler, 34, "s2", &messages, lasting).await;
+    let (summary, _, _) = searched(&rig, TYPED_LINE).await.remove(0);
+    assert_eq!(summary, format!("Relayed text: {TYPED_LINE}"));
+    rig.flagged(&[RETIRE_CITING_LATER]);
+    assert_eq!(rig.drain().await, 0, "relayed text is no later word");
+    assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+    assert!(rig.block().await.contains(&stated(THURSDAY)));
 }
 
 /// A review queued on a typed line's claim and on a later message of the user's runs on the message where the claim is gone before the run: gone evidence is passed reference by reference, and the review is shown the message alone. The claim is gone where its statement is retired, with its descriptor retired too or still published, where the user marked the statement stale, and where its command was edited. With the claim standing, the same review is shown both.
