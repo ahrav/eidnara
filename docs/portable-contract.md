@@ -860,15 +860,15 @@ Release 1 pins one build of this product. That build's gateway serves:
   provider. It vouches so for a store whose records its own writer wrote. The report follows the coverage rule and
   the rule of the first cause under what Find promises, which the build applies after it has resolved the results'
   keys and checked their visibility for the answer;
-- a record whose stored text holds no term of the query is tested and not read, and a memory whose text the store no
-  longer holds is tested by no Find: neither is a result, and neither fails a Find. On a damaged store, a scope whose
-  terms or project set do not load, or a record of the binding's project whose stored form does not load, a scope or
-  record the binding may not see among them, may fail a Find that scans (`unavailable` on the first page, `partial` with
-  `read_interrupted` on a later one; for a project whose own scope is damaged, `unavailable`) or a Read
-  (`unavailable`), and hidden records of the binding's project may decide whether or on which page the scan reaches
-  that damage. A Read of a key that another project holds under a scope that does not load, or of a hidden record of
-  the binding's project where that record, that project's own scope or another project's scope does not load, may then
-  answer `unavailable` where a key never written answers `missing`;
+- a record whose text holds no term of the query, neither as stored nor as answered, is tested and not read, and a
+  memory whose text the store no longer holds is tested by no Find: neither is a result, and neither fails a Find. On
+  a damaged store, a scope whose terms or project set do not load, or a record of the binding's project whose stored
+  form does not load, a scope or record the binding may not see among them, may fail a Find that scans (`unavailable`
+  on the first page, `partial` with `read_interrupted` on a later one; for a project whose own scope is damaged,
+  `unavailable`) or a Read (`unavailable`), and hidden records of the binding's project may decide whether or on which
+  page the scan reaches that damage. A Read of a key that another project holds under a scope that does not load, or
+  of a hidden record of the binding's project where that record, that project's own scope or another project's scope
+  does not load, may then answer `unavailable` where a key never written answers `missing`;
 - a result that was corrected while the scan ran is left out, with `partial` and `read_interrupted` under the
   rule of one state;
 - a Find whose deadline ends after `memory` read at least one page, in the scan or in the lookup of keys behind
