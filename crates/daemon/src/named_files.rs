@@ -737,7 +737,6 @@ impl NamedFiles {
         .unwrap();
     }
 
-    /// Takes every place `session` has in `project`.
     /// Leaves the memo as a holder that panics under it leaves it.
     #[cfg(test)]
     pub(crate) fn poison_for_test(&self) {
@@ -750,6 +749,7 @@ impl NamedFiles {
         });
     }
 
+    /// Takes every place `session` has in `project`.
     #[cfg(test)]
     pub(crate) fn fill_session_for_test(&self, project: &ProjectBinding, session: &str) {
         let owner = Self::owner(project, session);
