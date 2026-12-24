@@ -87,7 +87,7 @@ pub use runtime::{HostError, run, run_with_publish_hook};
 
 /// Writes one diagnostic line to the host's standard error through its bounded queue. A handler
 /// task that must end whether or not standard error makes progress reports through it: the call
-/// waits for no write, and at most for another caller's start of the writer. [`reportln`] names
+/// waits for no write, and at most for a start of the writer, its own or another caller's. [`reportln`] names
 /// where a line is dropped or cut.
 pub use dispatch::stderr_line;
 
