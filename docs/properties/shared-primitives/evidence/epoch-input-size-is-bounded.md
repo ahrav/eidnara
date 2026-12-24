@@ -2,7 +2,7 @@
 
 - **Discovery:** resource-boundary pass.
 - **Primary evidence:** `read_epoch` uses `Read::take(21)`, preallocates 21 bytes, and rejects lengths above the 20-byte decimal maximum (`crates/lease/src/lib.rs:941-969`).
-- **Existing evidence:** `invalid_epoch_states_fail_closed` exercises a 21-byte file through ordinary and floor-based acquisition (`crates/lease/src/lib.rs:1195-1253`).
+- **Existing evidence:** `invalid_epoch_states_fail_closed` exercises a 21-byte file through ordinary, shared, and floor-based acquisition (`crates/lease/src/lib.rs:1195-1253`).
 - **Failure scenario:** oversized restored or hostile files fail without proportional allocation.
 - **Timing window:** none; file contents alone enable it.
 - **Instrumentation:** a counting `Read + Seek` wrapper around the in-memory source gives the bytes-read total that the bound is asserted on; syscall-level read sizes against the real lease file are not observed or asserted.
