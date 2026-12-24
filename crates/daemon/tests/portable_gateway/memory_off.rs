@@ -16,6 +16,9 @@ use crate::support::direct_host::request_json;
 /// The id of the memory a plugin wrote while memory was on.
 const KEPT: &str = "kept-before-the-switch";
 
+/// The query of every Find, a word of the kept memories.
+const QUERY: &str = "plugin";
+
 /// The memory tool's answers on a route whose memory is on and on one whose memory is off.
 const TOOL_ON: &str = "memory reads are served";
 const TOOL_OFF: &str = "memory is disabled for this project";
@@ -39,7 +42,7 @@ async fn answers(gateway: &Gateway, handle: &str, key: &str) -> [String; 2] {
     let find = FindRequest {
         request_id: "f".to_owned(),
         handle: handle.to_owned(),
-        query: "plugin".to_owned(),
+        query: QUERY.to_owned(),
         sources: vec!["memory".to_owned()],
         limit: 32,
         deadline_ms: 5_000,
@@ -156,7 +159,8 @@ async fn a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_memory_of
 
 /// No answer tells whether a project whose memory is off holds memory: once the user turned memory off, a project
 /// that holds one, an unmapped workspace that holds one and a project that holds none answer the bytes that the last
-/// answered while its memory was on.
+/// answered while its memory was on. The daemon's output names none of them: it holds no memory's id, no root of a
+/// binding and not the query, where it holds the line of a configuration file that the last Bind found malformed.
 #[tokio::test]
 async fn with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory() {
     const UNMAPPED: &str = "kept-in-the-unmapped-workspace";
@@ -177,6 +181,22 @@ async fn with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory
     for (request, key) in [(&holding, KEPT), (&unmapped, UNMAPPED), (&none, KEPT)] {
         let answers = served(&daemon, request, key).await;
         assert_eq!(answers, of_none, "{}", request.workspace);
+    }
+
+    let malformed = project_tier(&daemon, &empty);
+    std::fs::create_dir_all(malformed.parent().unwrap()).unwrap();
+    std::fs::write(&malformed, "{ memory: 1 }").unwrap();
+    assert_eq!(served(&daemon, &none, KEPT).await, of_none);
+    let roots = std::fs::canonicalize(daemon.scratch.path()).unwrap();
+    let Daemon {
+        fixture, client, ..
+    } = daemon;
+    client.close().await.expect("client closes");
+    let output = fixture.shutdown();
+    let written = format!("{}{}", output.stdout, output.stderr);
+    assert!(written.contains("is not valid JSONC"), "{written}");
+    for named in [KEPT, UNMAPPED, QUERY, ALPHA_ROOT, roots.to_str().unwrap()] {
+        assert!(!written.contains(named), "{named}: {written}");
     }
 }
 
