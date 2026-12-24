@@ -87,8 +87,11 @@ pub use runtime::{HostError, run, run_with_publish_hook};
 
 /// Writes one diagnostic line to the host's standard error through its bounded queue. A handler
 /// task that must end whether or not standard error makes progress reports through it: the call
-/// returns at once, and [`reportln`] names where a line is dropped or cut.
+/// waits for no write, and at most for a start of the writer, its own or another caller's. [`reportln`] names
+/// where a line is dropped or cut.
 pub use dispatch::stderr_line;
+
+pub use dispatch::start_stderr_writer;
 
 /// Runs `callback` with panic diagnostics redacted on the current thread, as every handler
 /// callback runs. A worker thread a handler spawns enters it, so the worker's panics stay
@@ -96,6 +99,25 @@ pub use dispatch::stderr_line;
 pub fn redact_panics<T>(callback: impl FnOnce() -> T) -> T {
     panic_boundary::redact_sync(callback)
 }
+
+/// A handle to what `cell` keeps, or to what `start` started now. A refused start leaves the cell empty, so the next
+/// call starts again: a thread that the system does not give in one moment is asked for again behind it. The cell's
+/// lock is held through `start` and the clone. So callers that come at once share a start that succeeds, each caller
+/// behind a refused one makes its own, and neither may use this cell or wait for a thread that does.
+pub fn keep_started<T: Clone>(
+    cell: &std::sync::Mutex<Option<T>>,
+    start: impl FnOnce() -> std::io::Result<T>,
+) -> std::io::Result<T> {
+    let mut cell = cell
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(started) = &*cell {
+        return Ok(started.clone());
+    }
+    let started = start()?;
+    Ok(cell.insert(started).clone())
+}
+
 /// The version-2 body cap. Published so a consumer preparing an output can
 /// gate on the same value frame admission enforces, rather than restating it.
 pub use wire::MAX_FRAME_BODY_LEN;
@@ -122,9 +144,9 @@ pub(crate) fn cut_report(mut line: String) -> String {
 /// `eprintln!` takes them. `eprintln!` panics where the write fails, which ends the task that reports; here a line
 /// is dropped.
 ///
-/// A thread of its own writes the lines in their order, so the call returns ahead of the write. A line is dropped
-/// where its write fails, where 64 lines wait, where the process ends with it queued, and, for the life of the
-/// process, where that thread could not be started. A line longer than 64 KiB is cut there and says so. A line that
+/// A thread of its own writes the lines in their order, so the call waits for no write. A line is dropped
+/// where its write fails, where 64 lines wait, where the process ends with it queued, and where that thread does not
+/// run and cannot be started; the next line starts it again. A line longer than 64 KiB is cut there and says so. A line that
 /// another writer puts on standard error can stand ahead of a queued one.
 #[macro_export]
 macro_rules! reportln {
@@ -135,6 +157,29 @@ macro_rules! reportln {
 
 #[cfg(test)]
 mod report_tests {
+    /// A start that is refused, or that panics, is not kept, and the next call starts. No other caller can look at the
+    /// cell while a start runs, so callers that come at once share it. A cell that is filled starts nothing.
+    #[test]
+    fn a_cell_keeps_the_first_start_that_succeeds_and_no_other() {
+        let cell = std::sync::Mutex::new(None);
+        let refused = super::keep_started(&cell, || Err(std::io::ErrorKind::WouldBlock.into()));
+        assert!(refused.is_err());
+        let panicked = std::panic::catch_unwind(|| {
+            super::keep_started(&cell, || panic!("a start panics in this test"))
+        });
+        assert!(panicked.is_err() && cell.is_poisoned());
+        let started = super::keep_started(&cell, || {
+            assert!(matches!(
+                cell.try_lock(),
+                Err(std::sync::TryLockError::WouldBlock)
+            ));
+            Ok(7)
+        });
+        assert_eq!(started.unwrap(), 7);
+        let kept = super::keep_started(&cell, || panic!("a filled cell starts nothing"));
+        assert_eq!(kept.unwrap(), 7);
+    }
+
     /// A report of 64 KiB is queued as it is, and one of a byte more is cut to 64 KiB and the mark.
     #[test]
     fn a_report_is_cut_past_64_kib_and_not_at_it() {

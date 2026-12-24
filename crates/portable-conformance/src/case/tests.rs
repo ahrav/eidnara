@@ -7,11 +7,11 @@
 //! loader leaves it open: such a case joins Finds across a write of a memory they may find and do not name, and its
 //! twin, whose Finds name every memory they find, loads and passes.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use portable_contract::{
-    BindAnswer, BindRequest, Coverage, FindAnswer, FindBody, FindRequest, Gap, MemoryContent,
-    ReadAnswer, ReadRequest,
+    BindAnswer, BindBody, BindRequest, Coverage, FindAnswer, FindBody, FindRequest, FindResult,
+    Freshness, Gap, MemoryContent, ReadAnswer, ReadRequest,
 };
 use serde_json::{Value, json};
 
@@ -25,15 +25,21 @@ use crate::provider::{
 use crate::scripted::{DERIVED_SOURCE, ScriptedProvider};
 use crate::suite::{CaseResult, run_unchecked};
 
-/// The key and latest revision of each memory, by its name.
+/// The lineage and latest revision of each memory, by the key its put returned. Two memories may share a lineage.
 type Pairs = HashMap<String, (String, u64)>;
 
+/// A source that no provider of these tests lists, so a Find of it is denied.
+const UNLISTED: &str = "unlisted";
+
 /// The scripted provider, whose copy answers as `memory` once a case puts `memory` behind. It keeps each Find's
-/// answer with the key and latest revision of each memory, by the lineage the case names it with, as they stood when
-/// the Find ran.
+/// answer with the lineage and latest revision of each memory, by its key, as they stood when the Find ran.
 struct Reference {
     inner: ScriptedProvider,
     behind: bool,
+    /// A fault: `memory` is reported `current` where a result of the copy names a revision the records no longer hold.
+    miscalls_copy: bool,
+    /// The gateways bound to the copy's source beside `memory`, though their Bind did not name it.
+    widened: HashSet<String>,
     pairs: Pairs,
     answers: Vec<(FindBody, Pairs)>,
 }
@@ -43,6 +49,8 @@ impl Reference {
         Self {
             inner: ScriptedProvider::new(),
             behind: false,
+            miscalls_copy: false,
+            widened: HashSet::new(),
             pairs: HashMap::new(),
             answers: Vec::new(),
         }
@@ -63,6 +71,7 @@ impl Provider for Reference {
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
         (self.behind, self.pairs, self.answers) = (false, HashMap::new(), Vec::new());
+        self.widened.clear();
         self.inner.open(scan_bound)
     }
 
@@ -70,10 +79,10 @@ impl Provider for Reference {
         let stored = self.inner.seed(statement)?;
         match (statement, &stored) {
             (Statement::Put { memory, .. }, Some(Stored { key, revision })) => {
-                (self.pairs).insert(memory.lineage.clone(), (key.clone(), *revision));
+                (self.pairs).insert(key.clone(), (memory.lineage.clone(), *revision));
             }
             (Statement::Correct { key, .. }, Some(Stored { revision, .. })) => {
-                let pair = self.pairs.values_mut().find(|(held, _)| held == key);
+                let pair = self.pairs.get_mut(key);
                 pair.expect("a correction names a stored key").1 = *revision;
             }
             _ => {}
@@ -101,12 +110,16 @@ impl Provider for Reference {
     ) -> Result<BindAnswer, ProviderError> {
         let mut sent = sent.clone();
         let sources = &mut sent.request.sources;
-        if sources.iter().any(|s| s == MEMORY_SOURCE)
-            && !sources.iter().any(|s| s == DERIVED_SOURCE)
-        {
+        let widens = sources.iter().any(|s| s == MEMORY_SOURCE)
+            && !sources.iter().any(|s| s == DERIVED_SOURCE);
+        if widens {
             sources.push(DERIVED_SOURCE.into());
         }
-        self.inner.bind(gateway, &sent)
+        let answer = self.inner.bind(gateway, &sent)?;
+        if widens && matches!(answer.body, BindBody::Bound { .. }) {
+            self.widened.insert(gateway.into());
+        }
+        Ok(answer)
     }
 
     fn find(
@@ -115,18 +128,38 @@ impl Provider for Reference {
         sent: &Sent<FindRequest>,
     ) -> Result<FindAnswer, ProviderError> {
         let mut sent = sent.clone();
-        if self.behind {
-            for source in &mut sent.request.sources {
+        for source in &mut sent.request.sources {
+            // The copy's source is one the case's own Bind did not allow.
+            if self.widened.contains(gateway) {
+                Self::renamed(source, DERIVED_SOURCE, UNLISTED);
+            }
+            if self.behind {
                 Self::renamed(source, MEMORY_SOURCE, DERIVED_SOURCE);
             }
         }
         let mut answer = self.inner.find(gateway, &sent)?;
         if let (true, FindBody::Found { results, sources }) = (self.behind, &mut answer.body) {
-            for result in results {
+            for result in &mut *results {
                 Self::renamed(&mut result.source, DERIVED_SOURCE, MEMORY_SOURCE);
             }
+            let superseded = self.miscalls_copy
+                && (results.iter())
+                    .any(|r| r.source == MEMORY_SOURCE && self.pairs[&r.key].1 != r.revision);
             for report in sources {
                 Self::renamed(&mut report.source, DERIVED_SOURCE, MEMORY_SOURCE);
+                if superseded
+                    && report.source == MEMORY_SOURCE
+                    && let Coverage::Complete { freshness } | Coverage::Partial { freshness, .. } =
+                        &mut report.coverage
+                {
+                    *freshness = Freshness::Current;
+                }
+            }
+        }
+        // Behind the rename to `memory` above, so a denied report of the copy's source is not read as one of `memory`.
+        if let FindBody::Found { sources, .. } = &mut answer.body {
+            for report in sources {
+                Self::renamed(&mut report.source, UNLISTED, DERIVED_SOURCE);
             }
         }
         self.answers.push((answer.body.clone(), self.pairs.clone()));
@@ -142,6 +175,7 @@ impl Provider for Reference {
     }
 
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
+        self.widened.remove(gateway);
         self.inner.close(gateway)
     }
 }
@@ -1803,6 +1837,118 @@ fn open_rows() -> Vec<Row> {
     ]
 }
 
+/// The forms the review of the rule left over (issue #1515).
+fn remainder_rows() -> Vec<Row> {
+    use Verdict::{Loaded, Loads, Refused};
+    let stale = json!([{"source": "memory", "outcome": "complete", "freshness": "stale"}]);
+    let both = |members: Value| {
+        let mut call = find(5, members);
+        call["find"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+        call
+    };
+    let mut shared = steps(&[
+        put("other", 2),
+        json!({"store": {"behind": {"source": DERIVED_SOURCE}}}),
+        correct("kept", 3),
+        both(json!({"name": "x", "expect": {"count": 2}})),
+        both(json!({"expect": {"equal_to": "x"}})),
+    ]);
+    shared[2]["bind"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+    let mut shared = bounded(case(shared), 1);
+    shared["capability"]["source"] = DERIVED_SOURCE.into();
+    let latest = json!({"latest": "kept"});
+    let partial = json!([{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}]);
+    let none = |members: Value| find_of("yankee", 5, members);
+    let on_unbound = |members: Value| {
+        let mut call = find(5, members);
+        call["find"]["gateway"] = "unbound".into();
+        call
+    };
+    vec![
+        // Rejects a loader that holds only a stated `complete` to the loss.
+        (
+            "C53: behind the loss a lone Find of a query with a term states partial",
+            bounded(
+                case(steps(&[
+                    json!({"store": "unavailable"}),
+                    none(json!({"expect": {"count": 0, "sources": partial}})),
+                ])),
+                1,
+            ),
+            Refused(LOSS),
+        ),
+        // Rejects a loader that judges a termless Find behind the loss only where it states `current`.
+        (
+            "C22: behind the loss a Find of a query with no term states complete and stale",
+            case(steps(&[
+                json!({"store": "unavailable"}),
+                find_of(
+                    " ? ! ",
+                    5,
+                    json!({"expect": {"count": 0, "sources": stale}}),
+                ),
+            ])),
+            Refused(LOSS),
+        ),
+        // Rejects a loader that caps the sum over a Find's sources by the scan bound, and not each source: the two
+        // answers hold one result of `memory` and one of the copy.
+        (
+            "C16: equal Finds under a scan bound of one that share a result on each of two sources",
+            shared,
+            Loads,
+        ),
+        // Rejects a loader that holds a prefix link to rule 5 whether or not a Find of it reads a row.
+        (
+            "C1: a prefix of a smaller limit across a caution, where neither Find reads a row",
+            case(steps(&[
+                find_of("", 5, json!({"name": "x", "expect": {}})),
+                caution("kept", "outdated"),
+                find_of("", 1, json!({"expect": {"prefix_of": "x"}})),
+            ])),
+            Loads,
+        ),
+        // Rejects a loader that takes a Find with no binding for one that reads every source it asks.
+        (
+            "C1: Finds on a gateway that holds no binding, joined across a caution",
+            case(steps(&[
+                on_unbound(json!({"name": "x", "expect": {}})),
+                caution("kept", "outdated"),
+                on_unbound(json!({"expect": {"equal_to": "x"}})),
+            ])),
+            Loads,
+        ),
+        // Rejects a loader that takes a count of 0, which names every memory found, for a count that names none.
+        (
+            "C1: under a scan bound, Finds that count 0 joined across a caution",
+            bounded(
+                case(steps(&[
+                    none(json!({"name": "x", "expect": {"count": 0}})),
+                    caution("kept", "outdated"),
+                    none(json!({"expect": {"equal_to": "x"}})),
+                ])),
+                1,
+            ),
+            Loads,
+        ),
+        // Rejects a loader that takes a caution for a write of every answer to the key: `unavailable` carries no
+        // label. A provider whose bound on corrections is 0 gives it to both Reads.
+        (
+            "Reads of a corrected memory that expect unavailable, joined across a caution that changes its word",
+            case(steps(&[
+                correct("kept", 3),
+                caution("kept", "outdated"),
+                read(latest.clone(), json!({"name": "x", "expect": {}})),
+                caution("kept", "disputed"),
+                read(
+                    latest,
+                    json!({"expect": {"equal_to": "x", "outcome": "unavailable"}}),
+                ),
+            ])),
+            Loaded,
+        ),
+    ]
+}
+
 #[test]
 fn each_row_has_the_verdict_of_the_rule_on_the_loader_and_on_the_reference_provider() {
     let rows: Vec<Row> = [
@@ -1813,6 +1959,7 @@ fn each_row_has_the_verdict_of_the_rule_on_the_loader_and_on_the_reference_provi
         open_rows(),
         ranked_rows(),
         seat_rows(),
+        remainder_rows(),
     ]
     .into_iter()
     .flatten()
@@ -1828,6 +1975,81 @@ fn each_row_has_the_verdict_of_the_rule_on_the_loader_and_on_the_reference_provi
         rows.len(),
         wrong.join("\n")
     );
+}
+
+/// Rejects a run that takes a result at the revision a copy of `memory` holds whatever the answer reports.
+#[test]
+fn a_superseded_revision_of_memory_beside_a_report_of_current_fails_a_case_that_states_a_count() {
+    // The Find states no `sources`, so the report alone tells the copy's revision from one the records hold. In the
+    // second case a memory the copy holds at its latest revision ranks behind the superseded one. A run whose last
+    // result alone decides the revision fails that case by the rule of one state, so the exact reason tells it apart.
+    let count = |count: usize| find(5, json!({"expect": {"count": count}}));
+    let one = steps(&[behind(), correct("kept", 3), count(1)]);
+    let two = steps(&[put("other", 1), behind(), correct("kept", 3), count(2)]);
+    let run = |steps: &[Value], miscalls_copy: bool| {
+        let case: Case = serde_json::from_value(case(steps.to_vec())).unwrap();
+        let mut provider = Reference::new();
+        provider.miscalls_copy = miscalls_copy;
+        let report = crate::suite::run(&mut provider, std::slice::from_ref(&case), "t");
+        let Some((FindBody::Found { results, .. }, pairs)) = provider.answers.last() else {
+            panic!("the case's Find is answered");
+        };
+        let latest = results.iter().map(|r| pairs[&r.key].1 == r.revision);
+        (report.cases[0].result.clone(), latest.collect::<Vec<_>>())
+    };
+    for (steps, step, latest) in [(one, 5, vec![false]), (two, 6, vec![false, true])] {
+        assert_eq!(run(&steps, false), (CaseResult::Pass, latest.clone()));
+        let failed = CaseResult::Fail {
+            step: Some(step),
+            reason: "a result of memory names a revision its memory never held, or one it no longer holds in its records or in the copy of memory the Find may read".into(),
+        };
+        assert_eq!(run(&steps, true), (failed, latest));
+    }
+    // The fault stays silent where the copy's result is unchanged, though a later memory shares its lineage.
+    let mut late = put("late", 1);
+    late["put"]["lineage"] = "kept".into();
+    let stale = json!([{"source": "memory", "outcome": "complete", "freshness": "stale"}]);
+    let unchanged = steps(&[
+        behind(),
+        late,
+        find(5, json!({"expect": {"count": 1, "sources": stale}})),
+    ]);
+    for miscalls_copy in [false, true] {
+        assert_eq!(
+            run(&unchanged, miscalls_copy),
+            (CaseResult::Pass, vec![true])
+        );
+    }
+}
+
+/// Holds the reference provider to the release: with its fault and without, it passes each case file, since none puts
+/// `memory` behind. Rejects a double that serves a source the case's Bind left out, or that takes two memories of one
+/// lineage for one.
+#[test]
+fn each_release_file_passes_on_the_reference_provider_with_its_fault_and_without() {
+    for miscalls_copy in [false, true] {
+        let mut provider = Reference::new();
+        provider.miscalls_copy = miscalls_copy;
+        let report = crate::suite::run_dir(&mut provider, &crate::fixtures_dir(), "t").unwrap();
+        let failed: Vec<_> = (report.cases.iter())
+            .filter(|case| case.result != CaseResult::Pass)
+            .collect();
+        assert!(failed.is_empty(), "{miscalls_copy}: {failed:?}");
+    }
+}
+
+/// Rejects a reference provider that still takes a gateway, closed and bound again, for one whose Bind left the copy's
+/// source out.
+#[test]
+fn the_reference_provider_serves_the_copy_s_source_to_a_gateway_bound_to_it_behind_a_close() {
+    let mut rebind = bind();
+    rebind["bind"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+    let served = json!([{"source": DERIVED_SOURCE, "outcome": "complete", "freshness": "current"}]);
+    let found = json!({"sources": [DERIVED_SOURCE], "expect": {"count": 1, "sources": served}});
+    let close = json!({"close": {"gateway": "g"}});
+    let case: Case = serde_json::from_value(case(steps(&[close, rebind, find(5, found)]))).unwrap();
+    let report = crate::suite::run(&mut Reference::new(), std::slice::from_ref(&case), "t");
+    assert_eq!(report.cases[0].result, CaseResult::Pass);
 }
 
 /// Rejects a scripted provider that finds the memory of a caution or a hide by its key alone.
@@ -1876,6 +2098,58 @@ fn the_scripted_provider_refuses_a_caution_or_a_hide_at_a_pair_its_memory_no_lon
     assert!(provider.seed(&hide(revision)).is_err());
     assert!(provider.seed(&caution(latest)).is_ok());
     assert!(provider.seed(&hide(latest)).is_ok());
+}
+
+/// Rule 5 holds a hide, a retirement and a correction of a memory both Finds exclude: each changes the records
+/// ranked, and the contract promises equal order for equal records ranked alone, so a right provider may order `kept`
+/// and `third`, which both match the query, another way behind it. The reference provider answers both Finds alike.
+/// Rejects a loader that reads one of the three as it reads a caution, which changes no record ranked and loads.
+#[test]
+fn equal_finds_join_across_no_write_of_a_memory_they_exclude_but_a_caution() {
+    let across = |write: Value| {
+        case(steps(&[
+            put("other", 0),
+            put("third", 2),
+            find(
+                5,
+                json!({"name": "x", "expect": {"includes": ["kept"], "excludes": ["other"]}}),
+            ),
+            write,
+            find(5, json!({"expect": {"equal_to": "x"}})),
+        ]))
+    };
+    for write in [hide("other"), retire("other"), correct("other", 0)] {
+        let (loaded, run) = judged(&across(write.clone()));
+        let refused = loaded.expect_err("a write that changes the records ranked");
+        assert!(refused.contains(UNNAMED), "{write}: {refused}");
+        assert_eq!(run, CaseResult::Pass, "{write}");
+    }
+    assert_eq!(
+        judged(&across(caution("other", "disputed"))),
+        (Ok(()), CaseResult::Pass)
+    );
+}
+
+/// The `DirEntry` identifies the file in the directory that was listed, so `read_case` refuses a file of the same name
+/// in the directory that replaced it.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn an_entry_is_refused_once_its_directory_s_path_names_another_directory() {
+    let base = std::env::temp_dir().join(format!("case-rebound-{}", std::process::id()));
+    std::fs::create_dir(&base).expect("no other run holds this directory");
+    for name in ["listed", "other"] {
+        std::fs::create_dir(base.join(name)).unwrap();
+        std::fs::write(base.join(name).join("a.json"), name).unwrap();
+    }
+    let dir = base.join("cases");
+    std::os::unix::fs::symlink(base.join("listed"), &dir).unwrap();
+    let entry = std::fs::read_dir(&dir).unwrap().next().unwrap().unwrap();
+    assert_eq!(super::read_case(&entry), Ok(b"listed".to_vec()));
+    std::fs::remove_file(&dir).unwrap();
+    std::os::unix::fs::symlink(base.join("other"), &dir).unwrap();
+    let refused = super::read_case(&entry).expect_err("a file of another directory");
+    assert!(refused.contains("took the entry's place"), "{refused}");
+    std::fs::remove_dir_all(&base).unwrap();
 }
 
 /// SplitMix64, so that one seed gives every case of the run.
@@ -2026,9 +2300,12 @@ fn facts((body, pairs): &(FindBody, Pairs)) -> Facts {
     let FindBody::Found { results, sources } = body else {
         panic!("a generated Find is answered");
     };
+    let pairs: HashMap<&str, (&str, u64)> = (pairs.iter())
+        .map(|(key, (lineage, latest))| (&lineage[..], (&key[..], *latest)))
+        .collect();
     let at = |name: &str| {
-        let (key, latest) = &pairs[name];
-        let found = |r: &portable_contract::FindResult| r.key == *key && r.revision == *latest;
+        let (key, latest) = pairs[name];
+        let found = |r: &FindResult| r.key == key && r.revision == latest;
         results
             .iter()
             .position(|r| r.source == MEMORY_SOURCE && found(r))

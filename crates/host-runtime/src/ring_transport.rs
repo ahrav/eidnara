@@ -7,20 +7,24 @@
 //! when the thread exits.
 
 use std::collections::VecDeque;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant as StdInstant};
 use std::{fmt, io};
 
 use crate::setup_socket::RING_DESCRIPTOR_COUNT;
 use crate::wire::{EnvelopeHeader, FrameType, decode_header};
+use shm_transport::backend::retained::Retained;
 use shm_transport::backend::ring::{DuplexRing, ProducerError, ProducerReservation, Ring};
 use shm_transport::backend::ring::{HOST_TO_PEER_LANE, PEER_TO_HOST_LANE, PoolGrant};
 use shm_transport::pool::Inventory;
 use shm_transport::profile::{
-    AdmissionController, HostLimits as ShmHostLimits, ResourceCharges, TargetProfile,
+    AdmissionController, BackingAdmission, HostLimits as ShmHostLimits, ResourceCharges,
+    TargetProfile,
 };
+use tokio::io::unix::AsyncFd;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -186,6 +190,10 @@ pub struct RingTransport {
     /// them to the caller, the last point at which nothing has been exposed to a peer.
     #[cfg(any(test, feature = "test-support"))]
     fail_next_descriptor_transfer: Arc<std::sync::atomic::AtomicBool>,
+    /// Test hook: the next endpoint whose peer keeps its rings past the grace finds its charge
+    /// refused by the quarantine, as a failure of the accounting leaves it.
+    #[cfg(test)]
+    fail_next_quarantine: Arc<std::sync::atomic::AtomicBool>,
 }
 
 pub(crate) struct PreparedRing {
@@ -198,7 +206,7 @@ pub(crate) struct PreparedRing {
     pub(crate) read_cancel: CancellationToken,
 }
 
-/// Return obligations and released backing at one instant; see `RingTransport::return_snapshot`.
+/// Return obligations and released backing, sampled independently; see `RingTransport::return_snapshot`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReturnSnapshot {
     /// Payload leases this host holds across every mapped backing: the host's own return
@@ -207,77 +215,111 @@ pub struct ReturnSnapshot {
     pub outstanding: u64,
     /// Backings still mapped by an endpoint handle or a lease.
     pub live_backings: u64,
-    /// Backings whose last holder dropped.
+    /// Backings whose last holder dropped, in this process and in the peer.
     pub released_backings: u64,
     /// `released_backings * mapping_bytes_per_direction`.
     pub released_backing_bytes: u64,
 }
 
 /// Every retained backing this transport created, weakly. A backing that no longer upgrades
-/// has unmapped: its leases returned and its handles dropped. Registration and endpoint exit
-/// prune dead entries, so the registry is bounded by live backings plus those whose leases are
-/// still in flight, not by the number of connections ever prepared.
+/// has lost its last holder in this process, whose drop unmaps it: its leases returned and its
+/// handles dropped. Admission and endpoint exit prune dead entries, so the registry is bounded
+/// by live backings, those whose leases are still in flight, and those whose charge is
+/// quarantined, not by the number of connections ever prepared.
 #[derive(Default)]
 struct BackingRegistry {
-    entries: Mutex<Vec<BackingEntry>>,
-    /// Backings observed unmapped and pruned from `entries`.
+    entries: Mutex<Vec<Weak<Retained>>>,
+    /// Connections whose charge is quarantined. Locked before `entries`.
+    quarantined: Mutex<Vec<QuarantinedConnection>>,
+    /// Backings proved released and pruned from `entries`.
     released: AtomicU64,
 }
 
-struct BackingEntry {
-    backing: std::sync::Weak<shm_transport::backend::retained::Retained>,
-    /// The connection's charge moved to quarantine, so this backing's unmapping proves nothing
-    /// about the storage and never counts as released; it stays observable while it lives.
-    quarantined: bool,
+/// A connection whose peer still held its rings when the release grace ended. While it stands in
+/// the registry, its backings' unmapping here proves nothing about the storage, so they do not
+/// count as released.
+struct QuarantinedConnection {
+    backings: [Weak<Retained>; 2],
+    /// The host's ends of both data doorbells, kept past the rings to read the peer's release.
+    doorbells: [UnixStream; 2],
+    charge: Arc<BackingAdmission>,
+}
+
+impl QuarantinedConnection {
+    /// Returns the charge to the active total if both doorbells read end-of-file, and says
+    /// whether it did.
+    fn return_charge(&self) -> bool {
+        peer_released(&self.doorbells) && self.charge.return_quarantined().is_ok()
+    }
 }
 
 impl BackingRegistry {
-    /// Drops entries that no longer upgrade, counting each non-quarantined one as a released
-    /// backing, and folds `live` over the rest.
-    fn prune(&self, mut live: impl FnMut(&shm_transport::backend::retained::Retained)) {
+    /// Returns the charge of each quarantined connection whose peer has let go. Then drops the
+    /// entries that no longer upgrade, counting each as a released backing, except those of a
+    /// connection still quarantined, which stay; and folds `live` over the entries that upgrade.
+    fn prune(&self, mut live: impl FnMut(&Retained)) {
+        let mut quarantined = self.quarantined.lock().expect("quarantine registry lock");
+        quarantined.retain(|connection| !connection.return_charge());
         let mut entries = self.entries.lock().expect("backing registry lock");
-        entries.retain(|entry| match entry.backing.upgrade() {
+        entries.retain(|backing| match backing.upgrade() {
             Some(retained) => {
                 live(&retained);
                 true
             }
             None => {
-                if !entry.quarantined {
+                let unproved = quarantined
+                    .iter()
+                    .flat_map(|connection| &connection.backings)
+                    .any(|held| held.ptr_eq(backing));
+                if !unproved {
                     self.released.fetch_add(1, Ordering::Relaxed);
                 }
-                false
+                unproved
             }
         });
     }
 
     fn register(&self, rings: &DuplexRing) {
-        self.prune(|_| {});
-        self.entries.lock().expect("backing registry lock").extend(
-            [rings.first.retained(), rings.second.retained()].map(|retained| BackingEntry {
-                backing: Arc::downgrade(retained),
-                quarantined: false,
-            }),
-        );
-    }
-
-    /// Marks both of `rings`' backings quarantined. A quarantined connection's peer still maps
-    /// the pools, so the host-side handles unmapping later proves nothing about the storage;
-    /// a lease the host still holds stays visible as an outstanding return until it goes.
-    fn forget(&self, rings: &DuplexRing) {
-        let quarantined = [
-            Arc::downgrade(rings.first.retained()),
-            Arc::downgrade(rings.second.retained()),
-        ];
-        for entry in self
-            .entries
+        self.entries
             .lock()
             .expect("backing registry lock")
-            .iter_mut()
-        {
-            if quarantined.iter().any(|gone| entry.backing.ptr_eq(gone)) {
-                entry.quarantined = true;
-            }
-        }
+            .extend([rings.first.retained(), rings.second.retained()].map(Arc::downgrade));
+    }
+
+    /// Records that `rings`' connection is about to move `charge` to quarantine. Runs before the
+    /// rings drop, so no pass counts their backings as released; a pass that reads the doorbells
+    /// before `charge` is quarantined returns nothing and leaves the record for a later one.
+    fn quarantine(
+        &self,
+        rings: &DuplexRing,
+        doorbells: [UnixStream; 2],
+        charge: Arc<BackingAdmission>,
+    ) {
+        self.quarantined
+            .lock()
+            .expect("quarantine registry lock")
+            .push(QuarantinedConnection {
+                backings: [rings.first.retained(), rings.second.retained()].map(Arc::downgrade),
+                doorbells,
+                charge,
+            });
+    }
+
+    /// Drops the record of `charge`'s connection, whose charge the accounting refused to move to
+    /// quarantine: it stays counted as active and no pass can return it. Its backings leave the
+    /// registry uncounted, since nothing proved them released. One that a lease of the host's still
+    /// maps leaves with them, so `return_snapshot` counts neither it nor that lease from here on.
+    fn forget(&self, charge: &Arc<BackingAdmission>) {
+        let mut quarantined = self.quarantined.lock().expect("quarantine registry lock");
+        let Some(index) = quarantined
+            .iter()
+            .position(|connection| Arc::ptr_eq(&connection.charge, charge))
+        else {
+            return;
+        };
+        let gone = quarantined.swap_remove(index).backings;
+        let mut entries = self.entries.lock().expect("backing registry lock");
+        entries.retain(|backing| !gone.iter().any(|held| held.ptr_eq(backing)));
     }
 }
 
@@ -312,6 +354,8 @@ impl RingTransport {
             publish_hook: Mutex::new(None),
             #[cfg(any(test, feature = "test-support"))]
             fail_next_descriptor_transfer: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            #[cfg(test)]
+            fail_next_quarantine: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }
     }
 
@@ -321,6 +365,9 @@ impl RingTransport {
     /// `released_backings` counts backings whose last holder has dropped, each of which
     /// returned `mapping_bytes_per_direction` bytes. Leases return on other threads while the
     /// pass runs, so the two counts are independent samples, not one atomic snapshot.
+    ///
+    /// The pass also returns the charge of each quarantined connection whose peer has let go,
+    /// which [`Self::accounting`] then reads; that method makes no pass of its own.
     pub fn return_snapshot(&self) -> ReturnSnapshot {
         let mut outstanding = 0u64;
         let mut live = 0u64;
@@ -397,6 +444,7 @@ impl RingTransport {
             "client_instances": self.limits.client_instances,
             "pinned_workers": self.limits.pinned_workers,
         });
+        // Ahead of `accounting`: this pass returns the charges of peers that have let go.
         let returns = self.return_snapshot();
         let refusals: serde_json::Map<String, serde_json::Value> = self
             .refusals
@@ -503,6 +551,8 @@ impl RingTransport {
         frame_deadline: Duration,
         held: Option<HeldEgress>,
     ) -> Result<PreparedRing, RingUnavailable> {
+        // A quarantined peer that has let go since the last pass gives its capacity back here.
+        self.backings.prune(|_| {});
         let admission = self.admission.admit(&self.profile, None).map_err(|error| {
             self.exhaustions.fetch_add(1, Ordering::Relaxed);
             self.record_refusal(error);
@@ -547,6 +597,8 @@ impl RingTransport {
         let backing_registry = Arc::clone(&self.backings);
         #[cfg(any(test, feature = "test-support"))]
         let fail_transfer = Arc::clone(&self.fail_next_descriptor_transfer);
+        #[cfg(test)]
+        let fail_quarantine = Arc::clone(&self.fail_next_quarantine);
         let panic_root = root.clone();
         let panic_retired = queue.retired.clone();
         // Held outside `run_endpoint` so a panic there can still deliver an
@@ -585,8 +637,15 @@ impl RingTransport {
                         Ok(transfer)
                     }
                 });
-                let Ok((descriptor, descriptors)) = transfer else {
-                    // No descriptor reached a peer, so every charge refunds with the drops.
+                // Every descriptor the endpoint needs is taken before any reaches the peer, so a
+                // connection refused for want of one refunds every charge with the drops.
+                let (Ok((descriptor, descriptors)), Some(doorbells)) =
+                    (transfer, data_doorbells(&rings))
+                else {
+                    let _ = initialized_tx.send(Err(RingUnavailable));
+                    return;
+                };
+                let Ok(wakes) = register_wakes(runtime.handle(), &rings, &doorbells) else {
                     let _ = initialized_tx.send(Err(RingUnavailable));
                     return;
                 };
@@ -596,6 +655,7 @@ impl RingTransport {
                 let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     runtime.block_on(run_endpoint(
                         &rings,
+                        wakes,
                         queue,
                         queue_frames,
                         inbound,
@@ -622,19 +682,26 @@ impl RingTransport {
                 // peer dropped its rings and every lease. An orderly peer tears its rings down right
                 // after Goodbye, so the wait is short; a peer that keeps a mapping past the grace
                 // moves the charge to the quarantined bucket rather than refunding storage it holds.
-                let quarantined = !peer_released_ring(&rings, PEER_RELEASE_GRACE);
+                let quarantined = !await_peer_release(&doorbells, PEER_RELEASE_GRACE);
                 if quarantined {
-                    backing_registry.forget(&rings);
+                    backing_registry.quarantine(&rings, doorbells, Arc::clone(&backing_admission));
                 }
                 drop(rings);
-                // A released backing with no lease in flight unmaps here; one still leased is
-                // pruned by a later registration or snapshot.
-                backing_registry.prune(|_| {});
-                if quarantined && backing_admission.quarantine().is_err() {
-                    // Quarantine accounting failed: the charge stays counted rather than falling
-                    // through to a refund of storage nobody proved released.
+                #[cfg(test)]
+                if quarantined && fail_quarantine.swap(false, Ordering::AcqRel) {
                     backing_admission.retain_uncertain();
                 }
+                if quarantined && backing_admission.quarantine().is_err() {
+                    // Quarantine accounting failed: the charge stays counted rather than falling
+                    // through to a refund of storage nobody proved released, and nothing can
+                    // return it, so the registry keeps no record of the connection.
+                    backing_admission.retain_uncertain();
+                    backing_registry.forget(&backing_admission);
+                }
+                // A released backing with no lease in flight has unmapped; one still leased is
+                // pruned by a later admission or snapshot. A peer that let go since the grace ended
+                // gives its charge back here.
+                backing_registry.prune(|_| {});
                 // The backing charge refunds when the last lease returns and this clone drops;
                 // the worker charge refunds with the thread.
                 drop(backing_admission);
@@ -700,13 +767,11 @@ pub(crate) fn worker_descriptor(
 /// backing charge is treated as retained by the peer.
 const PEER_RELEASE_GRACE: Duration = Duration::from_secs(2);
 
-/// A stream doorbell reads end-of-file only after its peer end is closed, which is how a peer that exited or dropped its attachment appears to the host.
-fn peer_released_ring(rings: &DuplexRing, grace: Duration) -> bool {
-    // A lease the peer keeps from the host-to-peer pool holds that pool's doorbell end open, so
-    // both directions must read end-of-file before the backing counts as released.
+/// Whether the peer releases both rings within `grace`.
+fn await_peer_release(doorbells: &[UnixStream; 2], grace: Duration) -> bool {
     let deadline = StdInstant::now() + grace;
     loop {
-        if doorbell_at_eof(&rings.first) && doorbell_at_eof(&rings.second) {
+        if peer_released(doorbells) {
             return true;
         }
         if StdInstant::now() >= deadline {
@@ -716,19 +781,29 @@ fn peer_released_ring(rings: &DuplexRing, grace: Duration) -> bool {
     }
 }
 
-fn doorbell_at_eof(ring: &Ring) -> bool {
-    use std::io::{ErrorKind, Read};
-    let Ok(doorbell) = ring.duplicate_data_ready() else {
-        return false;
+/// Duplicates of the host's ends of both data doorbells, set non-blocking for `doorbell_at_eof`.
+fn data_doorbells(rings: &DuplexRing) -> Option<[UnixStream; 2]> {
+    let end = |ring: &Ring| {
+        let end = UnixStream::from(ring.duplicate_data_ready().ok()?);
+        end.set_nonblocking(true).ok().map(|()| end)
     };
-    let mut doorbell = std::os::unix::net::UnixStream::from(doorbell);
-    if doorbell.set_nonblocking(true).is_err() {
-        return false;
-    }
+    Some([end(&rings.first)?, end(&rings.second)?])
+}
+
+/// A lease the peer keeps from the host-to-peer pool holds that pool's doorbell end open, so both
+/// directions must read end-of-file before the backing counts as released.
+fn peer_released(doorbells: &[UnixStream; 2]) -> bool {
+    doorbells.iter().all(doorbell_at_eof)
+}
+
+/// A stream doorbell reads end-of-file only after its peer end is closed, which is how a peer that
+/// exited or dropped its attachment appears to the host.
+fn doorbell_at_eof(mut doorbell: &UnixStream) -> bool {
+    use std::io::{ErrorKind, Read};
     // The ring is already retired, so consuming pending wake tokens here has no reader to
     // starve. A peer that exited with a token unread surfaces as `ECONNRESET` once, then EOF.
-    let mut buffer = [0u8; 64];
-    for _ in 0..1024 {
+    let mut buffer = [0u8; 4096];
+    for _ in 0..16 {
         match doorbell.read(&mut buffer) {
             Ok(0) => return true,
             Ok(_) => {}
@@ -784,9 +859,25 @@ impl ShmReceiver {
     }
 }
 
+/// Registers what an endpoint parks on: the readiness of the peer's publications, on the end that
+/// later reads its release, and the capacity of the outbound direction. Descriptor acknowledgements
+/// and payload returns from the peer ring the second, so a blocked ticket waits there instead of
+/// parking the owner inside an uninterruptible reserve.
+fn register_wakes<'a>(
+    runtime: &tokio::runtime::Handle,
+    rings: &DuplexRing,
+    doorbells: &'a [UnixStream; 2],
+) -> io::Result<(AsyncFd<BorrowedFd<'a>>, AsyncFd<OwnedFd>)> {
+    let _context = runtime.enter();
+    let capacity = rings.first.duplicate_capacity_ready();
+    let capacity = AsyncFd::new(capacity.map_err(io::Error::other)?)?;
+    Ok((AsyncFd::new(doorbells[1].as_fd())?, capacity))
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn run_endpoint(
     rings: &DuplexRing,
+    (readiness, capacity): (AsyncFd<BorrowedFd<'_>>, AsyncFd<OwnedFd>),
     mut queue: SenderQueue,
     queue_capacity: usize,
     inbound: Inbound,
@@ -800,37 +891,6 @@ async fn run_endpoint(
     let discard = queue.discard.clone();
     let finish = queue.finish.clone();
     let mut inbound = Some(inbound);
-    let async_fd = |fd: OwnedFd| {
-        tokio::io::unix::AsyncFd::new(fd)
-            .map_err(|_| shm_transport::backend::ring::RingError::ObjectSetupFailed)
-    };
-    let readiness = match rings.second.duplicate_data_ready().and_then(async_fd) {
-        Ok(readiness) => readiness,
-        Err(_) => {
-            fail(
-                &mut inbound,
-                &mut queue,
-                &root,
-                ReadClose::Corrupt("shared-memory readiness setup failed"),
-            );
-            return;
-        }
-    };
-    // Capacity readiness of the outbound direction: descriptor acknowledgements and payload
-    // returns from the peer ring it, so a blocked ticket waits here instead of parking the
-    // owner inside an uninterruptible reserve.
-    let capacity = match rings.first.duplicate_capacity_ready().and_then(async_fd) {
-        Ok(capacity) => capacity,
-        Err(_) => {
-            fail(
-                &mut inbound,
-                &mut queue,
-                &root,
-                ReadClose::Corrupt("shared-memory readiness setup failed"),
-            );
-            return;
-        }
-    };
     let mut publisher = Publisher::new(&rings.first, queue_capacity, frame_deadline, observers);
     // One descriptor depth of receives after `read_cancel` covers every frame committed before it.
     let post_cancel_depth =
@@ -3461,8 +3521,10 @@ mod tests {
             terminal: events.clone().try_reserve_owned().unwrap(),
             sender: events,
         };
+        let doorbells = data_doorbells(&rings).unwrap();
         let endpoint = run_endpoint(
             &rings,
+            register_wakes(&tokio::runtime::Handle::current(), &rings, &doorbells).unwrap(),
             queue,
             8,
             inbound,
@@ -4199,7 +4261,7 @@ mod tests {
         let snapshot = transport.return_snapshot();
         assert_eq!(
             snapshot.released_backings, 0,
-            "a quarantined backing is still mapped by the peer and was never proved released"
+            "a quarantined backing is still mapped by the peer and is not proved released"
         );
         assert_eq!(
             snapshot.live_backings, 0,
@@ -4210,15 +4272,47 @@ mod tests {
     }
 
     /// A frame the host still holds when its connection quarantines is an outstanding return on
-    /// a live backing; quarantine must keep that obligation visible without ever counting the
-    /// backing released.
+    /// a live backing; quarantine must keep that obligation visible without counting the backing
+    /// released while the peer keeps its rings.
     #[tokio::test]
     async fn a_host_held_lease_stays_observable_after_its_backing_quarantines() {
         let transport = RingTransport::for_ring_profile(per_connection_limits());
+        let (peer, held) = retired_beside_its_peer(&transport).await;
+        let accounting = settled_accounting(&transport, |accounting| {
+            accounting.quarantined != ResourceCharges::ZERO
+        })
+        .await;
+        assert_ne!(accounting.quarantined, ResourceCharges::ZERO);
+        let snapshot = transport.return_snapshot();
+        assert_eq!(
+            snapshot.outstanding, 1,
+            "the host still owes the peer this frame's return"
+        );
+        assert_eq!(
+            snapshot.live_backings, 1,
+            "the backing the held frame maps is still live"
+        );
+        assert_eq!(snapshot.released_backings, 0);
+        held.release().expect("release");
+        let snapshot = transport.return_snapshot();
+        assert_eq!(snapshot.outstanding, 0);
+        assert_eq!(
+            snapshot.released_backings, 0,
+            "the host's last return proves nothing about a peer that keeps its rings"
+        );
+        drop(peer);
+    }
+
+    /// Retires a connection whose peer keeps its rings, and returns the peer with one frame of
+    /// its that the host still holds. The endpoint thread quarantines the charge when the
+    /// release grace ends.
+    async fn retired_beside_its_peer(
+        transport: &RingTransport,
+    ) -> (RingClientEndpoint, InboundFrame) {
         let PreparedRing {
             descriptor,
             descriptors,
-            sender,
+            sender: _sender,
             mut receiver,
             io,
             root,
@@ -4246,34 +4340,132 @@ mod tests {
             panic!("the host receives the frame");
         };
         root.cancel();
-        drop(sender);
         tokio::time::timeout(Duration::from_secs(1), io)
             .await
             .expect("endpoint exits")
             .expect("endpoint task joins");
-        let accounting = settled_accounting(&transport, |accounting| {
-            accounting.quarantined != ResourceCharges::ZERO
-        })
-        .await;
-        assert_ne!(accounting.quarantined, ResourceCharges::ZERO);
-        let snapshot = transport.return_snapshot();
-        assert_eq!(
-            snapshot.outstanding, 1,
-            "the host still owes the peer this frame's return"
-        );
-        assert_eq!(
-            snapshot.live_backings, 1,
-            "the backing the held frame maps is still live"
-        );
-        assert_eq!(snapshot.released_backings, 0);
-        held.release().expect("release");
-        let snapshot = transport.return_snapshot();
-        assert_eq!(snapshot.outstanding, 0);
-        assert_eq!(
-            snapshot.released_backings, 0,
-            "a quarantined backing is never proved released, even after the host's last return"
-        );
+        (peer, held)
+    }
+
+    /// Active and quarantined connections and released backings, as one `host.status` reads them.
+    fn status_counts(transport: &RingTransport) -> (u64, u64, u64) {
+        let status = transport.diagnostics();
+        let count = |value: &serde_json::Value| value.as_u64().expect("a count");
+        (
+            count(&status["accounting"]["active"]["client_instances"]),
+            count(&status["accounting"]["quarantined"]["client_instances"]),
+            count(&status["returns"]["released_backings"]),
+        )
+    }
+
+    /// Rejects a host that keeps a quarantined charge after the peer dropped its rings, one that
+    /// returns it when the first ring is gone, one that reads the doorbells for a status but not
+    /// for a connect, and one that forgets the returned backings instead of counting them.
+    #[tokio::test]
+    async fn a_quarantined_charge_returns_once_the_peer_has_dropped_its_rings() {
+        let transport = RingTransport::for_ring_profile(per_connection_limits());
+        let (peer, held) = retired_beside_its_peer(&transport).await;
+        drop(held);
+        wait_until(|| transport.accounting().unwrap().active == ResourceCharges::ZERO);
+        assert_eq!(status_counts(&transport), (0, 1, 0));
+        let RingClientEndpoint { to_host, from_host } = peer;
+        drop(from_host);
+        assert_eq!(status_counts(&transport), (0, 1, 0));
+        drop(to_host);
+        assert_eq!(status_counts(&transport), (0, 0, 2));
+
+        // The next connect reads the doorbells itself: no status is read behind this drop.
+        let (peer, held) = retired_beside_its_peer(&transport).await;
+        drop(held);
+        wait_until(|| transport.accounting().unwrap().active == ResourceCharges::ZERO);
         drop(peer);
+        assert!(
+            transport
+                .prepare(ByteBudget::new(1 << 20), 8, Duration::from_secs(1))
+                .is_ok(),
+            "the returned charge gives a connection again"
+        );
+    }
+
+    /// Rejects a host that returns every charge when one peer lets go, one that returns another's,
+    /// and one that stops at the first quarantined connection.
+    #[tokio::test]
+    async fn five_quarantined_charges_return_with_their_own_peers() {
+        let transport = RingTransport::for_ring_profile(process_limits(5).expect("five fit"));
+        let mut peers = Vec::new();
+        let mut held = Vec::new();
+        for _ in 0..5 {
+            let (peer, frame) = retired_beside_its_peer(&transport).await;
+            peers.push(peer);
+            held.push(frame);
+        }
+        wait_until(|| transport.accounting().unwrap().active == ResourceCharges::ZERO);
+        assert_eq!(status_counts(&transport), (0, 5, 0));
+        // The second and the fourth stay, so peers let go ahead of, between and behind them. The
+        // host keeps a frame of those two alone, so a charge of theirs that returns stays active.
+        for index in [4, 2, 0] {
+            drop(held.remove(index));
+            drop(peers.remove(index));
+        }
+        assert_eq!(status_counts(&transport), (0, 2, 6));
+        drop(peers);
+        assert_eq!(status_counts(&transport), (2, 0, 8));
+        drop(held);
+        assert_eq!(status_counts(&transport), (0, 0, 10));
+
+        let prepare = || transport.prepare(ByteBudget::new(1 << 20), 8, Duration::from_secs(1));
+        let given: Vec<_> = (0..5)
+            .map(|_| prepare().expect("a connection is given"))
+            .collect();
+        assert!(prepare().is_err(), "no sixth connection is given");
+        drop(given);
+    }
+
+    /// Rejects a pass that drops its record of a connection whose peer let go before the charge
+    /// moved to quarantine: nothing would return that charge.
+    #[test]
+    fn a_release_read_before_the_charge_is_quarantined_returns_it_on_a_later_pass() {
+        let transport = RingTransport::for_ring_profile(per_connection_limits());
+        let (worker, charge) = transport
+            .admission
+            .admit(&transport.profile, None)
+            .unwrap()
+            .split();
+        drop(worker);
+        let charge = Arc::new(charge);
+        let rings = DuplexRing::create(&transport.profile).unwrap();
+        rings.retain_charge(Arc::clone(&charge));
+        transport.backings.register(&rings);
+        let doorbells = data_doorbells(&rings).unwrap();
+        transport
+            .backings
+            .quarantine(&rings, doorbells, Arc::clone(&charge));
+        // The peer's ends were never handed out, so they close here.
+        drop(rings);
+        assert_eq!(status_counts(&transport), (1, 0, 0));
+        charge.quarantine().unwrap();
+        drop(charge);
+        assert_eq!(status_counts(&transport), (0, 0, 2));
+    }
+
+    /// Rejects a host that refunds the returned charge while it still maps one of the backings
+    /// through a lease of its own, and one that counts that backing as released.
+    #[tokio::test]
+    async fn a_returned_charge_stays_active_while_the_host_holds_a_lease() {
+        let transport = RingTransport::for_ring_profile(per_connection_limits());
+        let (peer, held) = retired_beside_its_peer(&transport).await;
+        wait_until(|| transport.accounting().unwrap().active == ResourceCharges::ZERO);
+        assert_eq!(status_counts(&transport), (0, 1, 0));
+        drop(peer);
+        assert_eq!(status_counts(&transport), (1, 0, 1));
+        let prepare = || transport.prepare(ByteBudget::new(1 << 20), 8, Duration::from_secs(1));
+        assert!(
+            prepare().is_err(),
+            "the host's lease still holds the charge"
+        );
+        held.release().expect("release");
+        assert_eq!(status_counts(&transport), (0, 0, 2));
+        assert!(prepare().is_ok(), "the refunded charge gives a connection");
     }
 
     #[test]
@@ -4290,7 +4482,7 @@ mod tests {
         // The peer exits with the publication's token unread, which Linux reports to the host's
         // end as `ECONNRESET` on the first read and end-of-file on the next.
         drop(peer);
-        assert!(doorbell_at_eof(&rings.first));
+        assert!(doorbell_at_eof(&data_doorbells(&rings).unwrap()[0]));
     }
 
     #[tokio::test]
@@ -4347,7 +4539,7 @@ mod tests {
             .expect("endpoint exits after the peer closes")
             .expect("endpoint task joins");
         let accounting = settled_accounting(&transport, |accounting| {
-            accounting.quarantined != ResourceCharges::ZERO
+            accounting.active == ResourceCharges::ZERO
         })
         .await;
         assert_eq!(held.to_vec().expect("copy"), [9]);
@@ -4356,7 +4548,9 @@ mod tests {
             ResourceCharges::ZERO,
             "the peer still maps the host-to-peer pool through its lease"
         );
+        assert_eq!(status_counts(&transport), (0, 1, 0));
         held.release().expect("release");
+        assert_eq!(status_counts(&transport), (0, 0, 2));
     }
 
     #[tokio::test]
@@ -5242,6 +5436,81 @@ mod tests {
         );
     }
 
+    /// The variable that makes [`prepare_under_each_descriptor_limit`] act.
+    const SHORTAGE_CHILD: &str = "EIDNARA_TEST_DESCRIPTOR_SHORTAGE_CHILD";
+
+    /// The child process of the test below, since the descriptor limit is the whole process's.
+    /// From a limit that leaves no descriptor to one that leaves enough, each `prepare` is
+    /// refused with every charge refunded, until one gives a connection whose endpoint publishes a
+    /// frame while the limit still stands.
+    #[test]
+    #[ignore = "the child process of a_connection_is_given_only_with_every_descriptor_its_endpoint_needs"]
+    fn prepare_under_each_descriptor_limit() {
+        use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+        if std::env::var_os(SHORTAGE_CHILD).is_none() {
+            return;
+        }
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let unlimited = getrlimit(Resource::Nofile);
+        let open = std::fs::File::open("/dev/null").unwrap();
+        let lowest_free = u64::try_from(std::os::fd::AsRawFd::as_raw_fd(&open)).unwrap();
+        drop(open);
+        let transport = RingTransport::for_ring_profile(per_connection_limits());
+        let (publishing, published) = std::sync::mpsc::channel();
+        transport.set_publish_hook(Arc::new(move |_, _| {
+            let _ = publishing.send(());
+        }));
+        for spare in 0..64 {
+            let limit = Rlimit {
+                current: Some(lowest_free + spare),
+                ..unlimited
+            };
+            setrlimit(Resource::Nofile, limit).unwrap();
+            let prepared = transport.prepare(ByteBudget::new(1 << 20), 4, Duration::from_secs(1));
+            let served = prepared.as_ref().map(|given| {
+                let frame = frame(FrameType::Response, 7, 1, b"served");
+                runtime.block_on(given.sender.send(frame)).is_ok()
+                    && published.recv_timeout(Duration::from_secs(5)).is_ok()
+            });
+            setrlimit(Resource::Nofile, unlimited).unwrap();
+            let Ok(served) = served else {
+                wait_until(|| transport.accounting().unwrap().active == ResourceCharges::ZERO);
+                let (active, quarantined, _) = status_counts(&transport);
+                assert_eq!((active, quarantined), (0, 0), "refused with {spare} spare");
+                continue;
+            };
+            assert!(spare > 0, "the limit refuses no descriptor");
+            assert!(served, "given with {spare} spare, and nobody serves it");
+            return;
+        }
+        panic!("64 spare descriptors give no connection");
+    }
+
+    /// Rejects an endpoint that takes one of its own descriptors once the peer's are handed out:
+    /// short of descriptors, its peer is given a connection that nobody serves.
+    #[test]
+    fn a_connection_is_given_only_with_every_descriptor_its_endpoint_needs() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "ring_transport::tests::prepare_under_each_descriptor_limit",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env(SHORTAGE_CHILD, "1")
+            .output()
+            .unwrap();
+        let told = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && told.contains("1 passed"),
+            "{told}{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
     /// A failure after the endpoint duplicated its descriptors and before they reach a peer
     /// refunds every charge: the accounting returns to its prior value and the next connection
     /// admits under limits sized for one.
@@ -5387,6 +5656,7 @@ mod tests {
             "generation ends are counted separately"
         );
         assert_eq!(transport.diagnostics()["returns"]["outstanding"], 0);
+        assert_eq!(transport.diagnostics()["returns"]["released_backings"], 0);
         root.cancel();
         drop(sender);
         drop(peer);
@@ -5437,5 +5707,140 @@ mod tests {
         lease.release().unwrap();
         publisher.pump(&rings.first).expect("pump after return");
         assert_eq!(credits.available_permits(), 1, "the block returned");
+    }
+
+    /// Rejects a pass that takes a doorbell it did not read to its end as released, which returns
+    /// the charge of a peer that holds its rings behind more tokens than one pass reads; and a pass
+    /// that takes a token waiting ahead of end-of-file as the peer's hold.
+    #[test]
+    fn tokens_at_the_hosts_end_neither_stand_for_the_peers_release_nor_hide_it() {
+        use std::io::{Read, Write};
+        let (host, mut peer) = UnixStream::pair().unwrap();
+        host.set_nonblocking(true).unwrap();
+        peer.set_nonblocking(true).unwrap();
+        // As many tokens as the socket takes.
+        let mut written = 0;
+        while let Ok(count) = peer.write(&[1; 1 << 15]) {
+            written += count;
+        }
+        assert!(!doorbell_at_eof(&host), "the peer holds its end");
+        assert_eq!(
+            (&host).read(&mut [0]).ok(),
+            Some(1),
+            "the pass ended at its bound, with tokens unread"
+        );
+        drop(peer);
+        let mut passes = 0;
+        while !doorbell_at_eof(&host) {
+            passes += 1;
+            assert!(
+                passes < written,
+                "the peer's release is read behind its tokens"
+            );
+        }
+
+        let (host, mut peer) = UnixStream::pair().unwrap();
+        host.set_nonblocking(true).unwrap();
+        peer.write_all(&[1]).unwrap();
+        drop(peer);
+        assert!(
+            doorbell_at_eof(&host),
+            "one pass reads through a token to the end-of-file behind it"
+        );
+    }
+
+    /// `host.status` reads the transport's quantities under the member names it had before a
+    /// quarantined charge could return. Rejects a status that gains, loses or renames a member of
+    /// the object or of an object inside it.
+    #[test]
+    fn the_status_object_keeps_its_members() {
+        let status = RingTransport::for_ring_profile(per_connection_limits()).diagnostics();
+        let charges = [
+            "client_instances",
+            "descriptors",
+            "file_descriptors",
+            "leases",
+            "ledger_bytes",
+            "mapping_bytes",
+            "mappings",
+            "pinned_workers",
+            "wake_handles",
+            "workers",
+        ];
+        let returns = [
+            "live_backings",
+            "outstanding",
+            "released_backing_bytes",
+            "released_backings",
+        ];
+        let top = [
+            "accounting",
+            "activation",
+            "artifact",
+            "bounds",
+            "direct_serialize_failure",
+            "endpoint_panic",
+            "error_class",
+            "exhaustion",
+            "peer_death",
+            "reclamation",
+            "returns",
+            "state",
+        ];
+        let objects: [(&str, &[&str]); 13] = [
+            ("", &top),
+            ("/accounting", &["active", "quarantined"]),
+            ("/accounting/active", &charges),
+            ("/accounting/quarantined", &charges),
+            ("/activation", &["completed"]),
+            ("/artifact", &["profile"]),
+            ("/bounds", &charges),
+            ("/direct_serialize_failure", &["observed"]),
+            ("/endpoint_panic", &["observed"]),
+            ("/exhaustion", &["by_resource", "observed"]),
+            ("/peer_death", &["observed"]),
+            ("/reclamation", &["completed", "meaning"]),
+            ("/returns", &returns),
+        ];
+        for (object, members) in objects {
+            let value = status.pointer(object).and_then(|value| value.as_object());
+            let mut names: Vec<_> = value.expect("an object").keys().cloned().collect();
+            names.sort();
+            assert_eq!(names, members, "the members of {object:?}");
+        }
+    }
+
+    /// Rejects an endpoint that leaves its connection's record in the registry where the charge
+    /// could not be quarantined. No pass can return such a charge, so the record, the two doorbell
+    /// ends it holds and the entries of its backings would stay for the process's life. The host
+    /// holds a frame of the connection through the refusal, so a backing left in the registry would
+    /// count as released behind that frame's return. A second connection stands quarantined beside
+    /// it, so a drop of another's record leaves that one's charge with no return.
+    #[tokio::test]
+    async fn a_charge_that_cannot_be_quarantined_leaves_no_record() {
+        let transport = RingTransport::for_ring_profile(process_limits(2).expect("two fit"));
+        let (bystander, held) = retired_beside_its_peer(&transport).await;
+        drop(held);
+        wait_until(|| transport.accounting().unwrap().active == ResourceCharges::ZERO);
+        assert_eq!(status_counts(&transport), (0, 1, 0));
+        transport
+            .fail_next_quarantine
+            .store(true, Ordering::Release);
+        let (peer, held) = retired_beside_its_peer(&transport).await;
+        // A worker's charge refunds last, behind the settlement of the backing's.
+        wait_until(|| transport.accounting().unwrap().active.workers == 0);
+        assert_eq!(
+            status_counts(&transport),
+            (1, 1, 0),
+            "the refused charge stays counted as active, and nothing is proved released"
+        );
+        assert_eq!(transport.backings.quarantined.lock().unwrap().len(), 1);
+        assert_eq!(transport.backings.entries.lock().unwrap().len(), 2);
+        held.release().expect("release");
+        assert_eq!(status_counts(&transport), (1, 1, 0));
+        drop(peer);
+        assert_eq!(status_counts(&transport), (1, 1, 0));
+        drop(bystander);
+        assert_eq!(status_counts(&transport), (1, 0, 2));
     }
 }

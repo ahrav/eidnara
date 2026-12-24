@@ -11,10 +11,10 @@ use std::path::Path;
 
 use portable_contract::{
     BindBody, BindRequest, BindingScope, CONTRACT_VERSION, Capability, Coverage, FindBody,
-    FindRequest, FindResult, HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES,
-    MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, MemoryContent,
-    NAME_BYTES, Operation, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, choose_version,
-    decode_request,
+    FindRequest, FindResult, Freshness, HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES,
+    MAX_LIST_ENTRIES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed,
+    MemoryContent, NAME_BYTES, Operation, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope,
+    choose_version, decode_request,
 };
 use serde::Serialize;
 
@@ -85,8 +85,8 @@ pub struct NotServed {
     pub capability: Needed,
 }
 
-/// Reads and checks every case file of `dir`, then runs them all; a refused file stops the suite before any
-/// call.
+/// Reads and checks every case file of `dir` as [`load_cases`] does, then runs them all; a refused file or directory
+/// stops the suite before any call.
 pub fn run_dir(
     provider: &mut dyn Provider,
     dir: &Path,
@@ -198,6 +198,8 @@ struct CaseState {
     first: Option<(HashSet<Needed>, HashSet<String>)>,
     /// Whether a store state has made the store unavailable.
     lost: bool,
+    /// The sources a store state has put behind, which depend on the store as `memory` does.
+    behind: HashSet<String>,
     /// The versions the build serves, once an `unsupported_version` refusal of the case has listed them.
     served: Option<Vec<u32>>,
     finds: HashMap<String, FindBody>,
@@ -347,6 +349,7 @@ impl Run<'_> {
             grants: HashMap::new(),
             first: None,
             lost: false,
+            behind: HashSet::new(),
             finds: HashMap::new(),
             served: None,
             reads: HashMap::new(),
@@ -487,6 +490,9 @@ impl Run<'_> {
             }
             Step::Store(store) => {
                 state.lost |= *store == crate::provider::StoreState::Unavailable;
+                if let crate::provider::StoreState::Behind { source } = store {
+                    state.behind.insert(source.clone());
+                }
                 if matches!(store, crate::provider::StoreState::Behind { source } if source == MEMORY_SOURCE)
                 {
                     let memories = state.memories.values_mut();
@@ -611,21 +617,23 @@ impl Run<'_> {
                 {
                     return Err("the binding lists a capability of no source name".into());
                 }
-                if (capabilities.iter())
-                    .any(|c| c.candidates && !c.operations.contains(&Operation::Find))
-                {
-                    return Err(
-                        "the binding lists candidates for a source it serves no Find on".into(),
-                    );
+                let offered = listed(&capabilities);
+                let mut taking = HashSet::new();
+                for capability in capabilities.into_iter().filter(|c| c.candidates) {
+                    let find = Needed {
+                        source: capability.source,
+                        operation: Operation::Find,
+                    };
+                    if !offered.contains(&find) {
+                        return Err(
+                            "the binding lists candidates for a source it serves no Find on".into(),
+                        );
+                    }
+                    taking.insert(find.source);
                 }
                 state.handles.insert(bind.gateway.clone(), handle);
-                let offered = listed(&capabilities);
                 let grant = (granted, offered.clone());
                 state.grants.insert(bind.gateway.clone(), grant);
-                let taking = capabilities
-                    .iter()
-                    .filter(|capability| capability.candidates);
-                let taking = taking.map(|capability| capability.source.clone()).collect();
                 self.listed.extend(offered.iter().cloned());
                 let listing = (offered.clone(), taking);
                 if state.first.get_or_insert_with(|| listing.clone()) != &listing {
@@ -821,14 +829,36 @@ impl Run<'_> {
         // source. A result equal to a candidate the request supplied is the host's own; a source that takes candidates
         // answers from them alone, and any other result names a key a put returned, of a memory the binding reaches,
         // that no hide or retirement named and whose head lies within its fields' bounds. The memory source returns
-        // it with the returned revision within those bounds too, at its latest revision or at the revision it held
-        // when a copy of `memory` last fell behind: the contract's one state is the records or the copy, which may catch
-        // up. That last rule is judged behind `found`, whose named expectations give the sharper reason where a case
-        // states one.
-        let mut unheld = false;
-        if let FindBody::Found { results, .. } = &answer.body {
+        // it with the returned revision within those bounds too, at its latest revision or, only where the answer reports
+        // `memory` as `stale`, at the revision it held when a copy of `memory` last fell behind. The results of one answer
+        // do not mix the two: all are at the latest revisions, or all at those of that copy, which `StoreState::Behind`
+        // keeps as the records stood. All at the latest pass beside `stale` too, since the run does not see which state
+        // was searched. `current` says that the state searched is not behind the records visible to the binding. Once the
+        // store is lost, neither `memory` nor a source that a store state put behind holds a result or reports that it
+        // was read; `complete` with `current` stays open, since the provider may find no term in the query. The revision
+        // is judged behind `found` and ahead of the joins, the loss and the mix behind the joins, so an answer that
+        // breaks several rules keeps the reason of the first one judged.
+        let (mut any_lost, mut unheld, mut of_records, mut of_copy) = (false, false, true, true);
+        if let FindBody::Found { results, sources } = &answer.body {
+            let stale = sources.iter().any(|report| match &report.coverage {
+                Coverage::Complete { freshness } | Coverage::Partial { freshness, .. } => {
+                    report.source == MEMORY_SOURCE && *freshness == Freshness::Stale
+                }
+                _ => false,
+            });
             let taking =
                 |source: &String| (state.first.as_ref()).is_some_and(|(_, t)| t.contains(source));
+            let of_lost = |source: &String| {
+                state.lost && (source == MEMORY_SOURCE || state.behind.contains(source))
+            };
+            any_lost |= sources.iter().any(|report| {
+                let read = match &report.coverage {
+                    Coverage::Complete { freshness } => *freshness == Freshness::Stale,
+                    Coverage::Partial { .. } => true,
+                    _ => false,
+                };
+                read && of_lost(&report.source)
+            });
             for result in results
                 .iter()
                 .filter(|result| !supplied(&sent.request, result))
@@ -840,6 +870,7 @@ impl Run<'_> {
                     );
                 }
                 let on_memory = result.source == MEMORY_SOURCE;
+                any_lost |= of_lost(&result.source);
                 let barred = |m: &Remembered| {
                     let past = m.past_bound.contains(&m.latest)
                         || on_memory && m.past_bound.contains(&result.revision);
@@ -852,12 +883,14 @@ impl Run<'_> {
                     Some(memory) if barred(memory) => {
                         return Err("a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach".into());
                     }
-                    Some(memory) => {
-                        let held = memory.issued.contains(&result.revision);
-                        let current = result.revision == memory.latest
-                            || memory.copied == Some(result.revision);
-                        unheld |= on_memory && !(held && current);
+                    Some(memory) if on_memory => {
+                        let latest = memory.latest == result.revision;
+                        let copied = stale && memory.copied == Some(result.revision);
+                        unheld |= !(latest || copied);
+                        of_records &= latest;
+                        of_copy &= copied;
                     }
+                    Some(_) => {}
                 }
             }
         }
@@ -877,6 +910,12 @@ impl Run<'_> {
             && state.finds[earlier] != answer.body
         {
             return Err(format!("the answer differs from the answer of {earlier:?}"));
+        }
+        if any_lost {
+            return Err("a Find of an unavailable store finds no memory and reads none".into());
+        }
+        if !(of_records || of_copy) {
+            return Err("the results of memory are neither all from its records nor all from the copy of memory behind them".into());
         }
         if let Some(name) = &find.name {
             state.finds.insert(name.clone(), answer.body);

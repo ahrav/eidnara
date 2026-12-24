@@ -119,6 +119,7 @@ export const NON_FAILING_REASONS = [
     "healthy",
     "host_status_unobserved",
     "kernel_capacity_warn",
+    "kernel_commit_refused_for_storage",
     "kernel_lagging",
     "no_required_consumer",
     "started",
