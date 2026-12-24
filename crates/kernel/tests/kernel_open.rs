@@ -766,6 +766,36 @@ fn a_record_cut_in_one_slot_keeps_the_other_and_one_with_no_whole_slot_refuses_t
     assert!(!core_path(&root).exists());
     let named = kernel::store_refused_by_its_record(&root);
     assert_eq!(named, Some([core_path(&root), record_path(&root)]));
+    // So does a record with no whole slot beside a store file that is gone. A record that names no commit, at zero
+    // or of no bytes, refuses no such root: a store of no commit is made there, beside a whole record at zero.
+    let damaged = cut(&[0, 1]);
+    for (case, bytes, opened, left) in [
+        ("alone, no whole slot", damaged.clone(), refused, damaged),
+        (
+            "alone, at zero",
+            record_bytes([0, 0]),
+            opens,
+            record_bytes([0, 0]),
+        ),
+        (
+            "alone, of no bytes",
+            Vec::new(),
+            opens,
+            record_bytes([0, 0]),
+        ),
+    ] {
+        let root = dir.path().join(case);
+        copy_family(&written, &root);
+        fs::remove_file(wal_path(&root)).unwrap();
+        fs::remove_file(core_path(&root)).unwrap();
+        fs::write(record_path(&root), bytes).unwrap();
+        let named = kernel::store_refused_by_its_record(&root);
+        assert_eq!(named.is_some(), opened.is_err(), "{case}");
+        assert_eq!(KernelStore::open(&root).map(drop), opened, "{case}");
+        assert_eq!(core_path(&root).exists(), opened.is_ok(), "{case}");
+        assert_eq!(record(&root), left, "{case}");
+        assert!(opened.is_err() || highest_commit(&root) == 0, "{case}");
+    }
     // A store file of junk is refused for itself, and the record is not blamed for it.
     fs::write(core_path(&root), [0x5a; 8192]).unwrap();
     assert_eq!(
