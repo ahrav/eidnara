@@ -6,6 +6,8 @@
 //! entry stays. Each test here plants such entries beside a store that was opened and closed, opens the store again,
 //! and reads what stands. The numbers are written out: a person's are dates and times, the store's are of the widths
 //! its builds write.
+//!
+//! The tests that stop an open need `strace` on the `PATH`, with leave to trace a child of their own.
 
 #![forbid(unsafe_code)]
 
@@ -21,6 +23,7 @@ const COPY: (&str, &[u8]) = ("kernel.sqlite", b"a copy of the store");
 /// A foreign entry whose name opens with the store's.
 const NOTE: (&str, &[u8]) = ("kernel.sqlite.note", b"why the copy was taken");
 const LOG: (&str, &[u8]) = ("kernel.sqlite-wal", b"a log");
+const ROOT_ENV: &str = "EIDNARA_TEST_KERNEL_ORPHAN_SWEEP_ROOT";
 
 /// A root that holds a store no process has open.
 fn closed_store() -> tempfile::TempDir {
@@ -280,6 +283,7 @@ fn directories_of_a_mode_no_restore_gives_are_kept() {
         "312058032653179290",
         "312058032653179291",
         "312058032653179292",
+        "312058032653179293",
     ];
     for number in numbers {
         plant_directory(root.path(), number, &[COPY]);
@@ -287,7 +291,7 @@ fn directories_of_a_mode_no_restore_gives_are_kept() {
     let scratch = beside(root.path(), "312058032653179294.tmp");
     fs::write(&scratch, COPY.1).unwrap();
     let directories = as_listed(root.path(), &numbers);
-    let modes = [(0o755, true), (0o700, false), (0o500, true)];
+    let modes = [(0o755, true), (0o700, false), (0o500, true), (0o1700, true)];
     let mode_of = |directory: &Path| {
         fs::symlink_metadata(directory).map(|held| held.permissions().mode() & 0o7777)
     };
@@ -322,6 +326,71 @@ fn directories_of_a_mode_no_restore_gives_are_kept() {
     for (directory, _) in directories.iter().zip(modes).filter(|(_, (_, kept))| *kept) {
         fs::set_permissions(directory, fs::Permissions::from_mode(0o700)).unwrap();
     }
+}
+
+/// The child role: one open of the root.
+#[test]
+#[ignore = "child role; the parent tests launch it"]
+fn a_process_opens_a_root_and_ends() {
+    open_again(Path::new(
+        &std::env::var_os(ROOT_ENV).expect("the store's root"),
+    ));
+}
+
+/// Opens the root in the child role, which `strace` stops behind its `nth` call of `call` on `directory`, runs `act`
+/// while it stands there, and lets it end.
+#[cfg(target_os = "linux")]
+fn open_stopped_behind(directory: &Path, call: &str, nth: usize, act: impl FnOnce()) {
+    let scratch = tempfile::tempdir().unwrap();
+    let trace = scratch.path().join("trace");
+    let mut opener = std::process::Command::new("strace")
+        .args(["-f", "-qq", "-a", "1", "-e", "signal=none", "-o"])
+        .arg(&trace)
+        .arg("-P")
+        .arg(directory)
+        .args(["-e", &format!("trace={call}"), "-e"])
+        .arg(format!("inject={call}:signal=SIGSTOP:when={nth}"))
+        .arg(std::env::current_exe().unwrap())
+        .args(["--ignored", "--exact", "a_process_opens_a_root_and_ends"])
+        .env(ROOT_ENV, directory.parent().unwrap())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .expect("the test needs `strace` on the PATH");
+    let thread = loop {
+        let calls = fs::read_to_string(&trace).unwrap_or_default();
+        let stopped = calls.lines().nth(nth - 1);
+        if let Some(line) = stopped.filter(|line| line.contains(") = ")) {
+            break line.split(' ').next().unwrap().parse().unwrap();
+        }
+        assert_eq!(
+            opener.try_wait().unwrap(),
+            None,
+            "the open made no {call} {nth}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    act();
+    let thread = rustix::process::Pid::from_raw(thread).unwrap();
+    rustix::process::kill_process(thread, rustix::process::Signal::CONT).unwrap();
+    assert!(opener.wait().unwrap().success());
+}
+
+/// The sweep has opened the directory and stands behind its lock.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_directory_whose_mode_changes_ahead_of_the_sweeps_lock_is_kept() {
+    let root = closed_store();
+    let directory = plant_directory(root.path(), "312058032653179290", &[COPY]);
+
+    open_stopped_behind(&directory, "flock", 1, || {
+        fs::set_permissions(&directory, fs::Permissions::from_mode(0o755)).unwrap();
+    });
+
+    assert_eq!(
+        contents(&directory),
+        Some(planted(&[COPY])),
+        "the sweep went by the mode it read ahead of its lock"
+    );
 }
 
 /// Control: a leftover of mode 0700 whose number has the 18 or 19 digits of an earlier build is still reclaimed, also

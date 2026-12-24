@@ -1533,7 +1533,9 @@ pub(super) fn reap_orphan_restore_recovery(
         if rfs::flock(&candidate, rfs::FlockOperation::NonBlockingLockExclusive).is_err() {
             continue;
         }
-        if !holds_only(&candidate, &members) {
+        // `open_secure_directory` compares the access bits alone, and ahead of the lock.
+        let mode = candidate.metadata().map(|held| held.mode() & 0o7777);
+        if !matches!(mode, Ok(0o700)) || !holds_only(&candidate, &members) {
             continue;
         }
         for member in &members {
