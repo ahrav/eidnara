@@ -14107,7 +14107,6 @@ impl CompositeComponent for Handler {
         {
             // The gate closes admission and the tracker together, preventing admitted spawns from escaping tracker observation.
             // The gate prevents a spawn that passed admission from landing after tracker observation stops.
-            // `TaskTracker::wait` observes only tasks spawned before `close`.
             let _gate = self.spawn_gate.lock().expect("module spawn gate mutex");
             self.cancel.cancel();
             self.tasks.close();

@@ -361,4 +361,6 @@ fn no_daemon_starts_beside_one_whose_store_open_outlasts_its_shutdown_deadline()
     );
     assert_eq!(scene.lifecycle(&["status"])["state"], "stopped");
     assert_eq!(words(&scene.start()), r#""running"/"started""#);
+    assert!(scene.seed("first"), "the next daemon writes a memory");
+    assert_eq!(scene.unserved(Duration::from_secs(15)), None);
 }

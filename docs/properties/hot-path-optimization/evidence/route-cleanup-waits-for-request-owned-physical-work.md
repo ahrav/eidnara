@@ -109,6 +109,8 @@ and shutdown waits on the existing host tracker. Dropping the observer during
 secondary-runtime shutdown cannot release the physical closure's tokens.
 Host-wide tokens are not abort handles, so forced shutdown cannot remove them;
 the existing deferred reaper retains the handler and instance lock until drain.
+A reaper that the runtime's drop cancels, or whose shutdown callback did not
+return, leaves the instance lock held until the process exits.
 
 The cancel arm aborts and joins the handler task as before and then
 [closes and waits on the request ledger][cancel-join] before it settles the
@@ -222,13 +224,13 @@ exclusion.
 [daemon-blocking]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L523-L534
 [read-unit]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L551-L576
 [ingest-detached]: ../../../../crates/daemon/src/kernel_routes/ingest.rs#L809-L812
-[t-hold]: ../../../../crates/host-runtime/tests/support/mod.rs#L660-L708
+[t-hold]: ../../../../crates/host-runtime/tests/support/mod.rs#L660-L724
 [t-cancel]: ../../../../crates/host-runtime/tests/dispatch.rs#L748-L800
 [t-close]: ../../../../crates/host-runtime/tests/dispatch.rs#L804-L836
 [t-detached]: ../../../../crates/host-runtime/tests/dispatch.rs#L840-L868
-[t-fatal]: ../../../../crates/host-runtime/src/runtime/close_tests.rs#L223-L279
-[t-deferred-budget]: ../../../../crates/host-runtime/src/runtime/close_tests.rs#L825-L858
-[t-late]: ../../../../crates/host-runtime/src/runtime/close_tests.rs#L193-L221
+[t-fatal]: ../../../../crates/host-runtime/src/runtime/close_tests.rs#L224-L280
+[t-deferred-budget]: ../../../../crates/host-runtime/src/runtime/close_tests.rs#L826-L859
+[t-late]: ../../../../crates/host-runtime/src/runtime/close_tests.rs#L194-L222
 [t-panic]: ../../../../crates/host-runtime/tests/dispatch.rs#L873-L908
 [t-stderr]: ../../../../crates/host-runtime/tests/dispatch.rs#L633-L636
 

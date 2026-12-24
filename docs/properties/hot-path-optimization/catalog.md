@@ -463,7 +463,7 @@ Open questions:
 
 - What owns and joins any proposed off-worker transform work? The host does:
   `RequestCtx::run_blocking` enters the work in request, route, and host
-  ledgers, and the daemon keeps no drain of its own. (answered)
+  ledgers, and the daemon keeps no per-route drain of its own. (answered)
 - May work exceed the close budget or commit before cancellation settles? The
   owner explicitly approves both on 2026-09-13. Route close defers route-gone
   until unquiesced work stops; fatal shutdown remains the outcome on forced

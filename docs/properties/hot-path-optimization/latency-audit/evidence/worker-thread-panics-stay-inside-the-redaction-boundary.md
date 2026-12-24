@@ -36,7 +36,7 @@ widens to every pass.
   [`REDACTED_DIAGNOSTIC`][pb-redacted] and nothing else (`:44`); depth zero
   calls `previous(info)` with the full panic info (`:46`). `previous` is
   whatever `take_hook` returned at the single install
-  ([`runtime.rs:671`][install]); the only other `std::panic::set_hook` in the
+  ([`runtime.rs:602`][install]); the only other `std::panic::set_hook` in the
   tree is the test at [`tests/dispatch.rs:635`][t-panic-child], so in the
   daemon it is the Rust default, which prints the thread name, location, and
   payload text.
@@ -157,7 +157,7 @@ settle a worker panic as an `unavailable` response by documented intent.
 [pb-hook]: https://github.com/ahrav/eidnara/blob/9132344/crates/host-runtime/src/panic_boundary.rs#L36-L50
 [pb-sync]: https://github.com/ahrav/eidnara/blob/9132344/crates/host-runtime/src/panic_boundary.rs#L52-L55
 [pb-async]: https://github.com/ahrav/eidnara/blob/9132344/crates/host-runtime/src/panic_boundary.rs#L60-L72
-[install]: ../../../../../crates/host-runtime/src/runtime.rs#L671
+[install]: https://github.com/ahrav/eidnara/blob/9132344/crates/host-runtime/src/runtime.rs#L602
 [wrap]: https://github.com/ahrav/eidnara/blob/9132344/crates/host-runtime/src/dispatch.rs#L928-L934
 [terminal]: https://github.com/ahrav/eidnara/blob/9132344/crates/host-runtime/src/dispatch.rs#L985-L989
 [code]: https://github.com/ahrav/eidnara/blob/9132344/crates/host-runtime/src/control.rs#L17
@@ -224,17 +224,17 @@ panic child supplies the separate redaction and wire evidence.
 
 The transform mapping and guard-placement questions are resolved by this
 implementation. The global W12 claim is not resolved: [kernel_routes::blocking][kernel-live]
-still spawns work without the request ledger or redaction guard and
+still directly spawns work without the request ledger or redaction guard and
 maps a join failure to an unavailable response. Whether to migrate or accept
 that path remains a human question. The transform child is not a kernel-route
 panic test, a destructor-panic matrix, or a proof covering arbitrary panics.
 
 [runner-live]: ../../../../../crates/daemon/src/transform_unit.rs#L23-L49
 [blocking-live]: ../../../../../crates/host-runtime/src/handler.rs#L606
-[mapping]: ../../../../../crates/daemon/src/lib.rs#L18144
+[mapping]: ../../../../../crates/daemon/src/lib.rs#L16448
 [panic-test]: ../../../../../crates/daemon/src/transform_unit/host_tests.rs#L375
 [failure-test]: ../../../../../crates/daemon/src/transform_unit/tests.rs#L867
-[kernel-live]: ../../../../../crates/daemon/src/kernel_routes/mod.rs#L523-L534
+[kernel-live]: ../../../../../crates/daemon/src/kernel_routes/mod.rs#L469
 [receipt]: ../../existing-checks.md#transform-unit-execution-receipt-2026-09-13
 
 ## Upstream redaction evidence, e451a2b4
