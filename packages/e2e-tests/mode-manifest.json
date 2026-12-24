@@ -96,7 +96,7 @@
         {
             "path": "tests/daemon-restart-pi.test.ts",
             "tier": "pi-rust",
-            "rationale": "a Pi session that outlives its daemon (outside seat h107): with the daemon ended by SIGKILL, away for a turn and started again under the same data root, each statement the user typed is queued for capture once, and the queue holds them in the order they were typed",
+            "rationale": "a Pi session that outlives its daemon (outside seat h107): with the daemon ended by SIGKILL, away for a turn and started again under the same data root, each statement the user typed is queued for capture once, the queue holds them in the order they were typed, and the next session of the project is given the last of three statements that each correct the one before, as it is where the daemon ran throughout",
             "contract_refs": [
                 "U5-PORT"
             ]
