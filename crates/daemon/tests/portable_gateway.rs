@@ -10,6 +10,8 @@
 
 mod support;
 
+#[path = "portable_gateway/config_faults.rs"]
+mod config_faults;
 #[path = "portable_gateway/conformance.rs"]
 mod conformance;
 #[path = "portable_gateway/find.rs"]
