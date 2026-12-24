@@ -219,6 +219,14 @@ pub fn default_stage1_model(review_model: &str) -> Stage1Model {
 /// block opens each line that stands for a stored object with its object id.
 pub(crate) const NUMBERED_BLOCK: bool = false;
 
+/// Whether the `<project-memory>` block of a Pi or OpenCode session opens each
+/// line that stands for a stored object with the start of its object id in
+/// place of the whole id (`RowHandle::Prefix`), where [`NUMBERED_BLOCK`] is
+/// off. Off in this build: the form is a prototype, and no route of the memory
+/// tools takes a prefix for an id yet; `MemoryInventory::whole_id` is the
+/// lookup such a route makes in the inventory frozen beside the block.
+pub(crate) const PREFIX_HANDLES: bool = false;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct DaemonConfig {
     pub model_chain: Vec<String>,

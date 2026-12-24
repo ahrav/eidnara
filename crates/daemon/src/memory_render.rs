@@ -241,6 +241,43 @@ pub enum RowHandle {
     /// is no handle of the memory tools, and the block's note says how to
     /// reach an entry's id.
     Number,
+    /// The start of the object's id ([`id_prefix`]): `mem_` and its first
+    /// `hex` digits. A composition is asked for this handle with `hex` 0 and
+    /// chooses the digits itself ([`unique_prefix_hex`]), the fewest that
+    /// tell every row it could render from every other, so a prefix names
+    /// one row of the block that shows it.
+    Prefix { hex: u8 },
+}
+
+/// The fewest hex digits a [`RowHandle::Prefix`] keeps of an id.
+pub(crate) const MIN_PREFIX_HEX: u8 = 6;
+
+/// The part of `object_id` a block under [`RowHandle::Prefix`] opens a line
+/// with: `mem_` and the first `hex` digits of an id that is `mem_` and more
+/// than `hex` lower-case hex digits, and the whole id of any other.
+pub(crate) fn id_prefix(object_id: &str, hex: u8) -> &str {
+    let cut = 4 + usize::from(hex);
+    let shaped = object_id.len() > cut
+        && object_id.starts_with("mem_")
+        && object_id.as_bytes()[4..]
+            .iter()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+    if shaped { &object_id[..cut] } else { object_id }
+}
+
+/// The fewest digits, [`MIN_PREFIX_HEX`] at least, at which [`id_prefix`]
+/// gives every id of `ids` a prefix no other id of them has; `u8::MAX`,
+/// under which every prefix is the whole id, where no count of digits does,
+/// as for two rows of one id.
+pub(crate) fn unique_prefix_hex<'a>(ids: impl Iterator<Item = &'a str> + Clone) -> u8 {
+    let count = ids.clone().count();
+    (MIN_PREFIX_HEX..=64)
+        .find(|&hex| {
+            let prefixes: std::collections::HashSet<&str> =
+                ids.clone().map(|id| id_prefix(id, hex)).collect();
+            prefixes.len() == count
+        })
+        .unwrap_or(u8::MAX)
 }
 
 /// Whether a line of `category` opens with a handle. A fact's line and a
@@ -262,6 +299,8 @@ fn push_memory_line(out: &mut String, memory: &CanonicalMemory) {
 enum LineHandle {
     ObjectId,
     Number(usize),
+    /// The id's first hex digits, as [`id_prefix`] cuts it.
+    Prefix(u8),
     /// The separator alone, the line a numbered row renders less its number.
     Separator,
 }
@@ -269,9 +308,13 @@ enum LineHandle {
 fn push_handled_line(out: &mut String, memory: &CanonicalMemory, handle: LineHandle) {
     if line_carries_handle(&memory.category) {
         match handle {
-            LineHandle::ObjectId => {
+            LineHandle::ObjectId | LineHandle::Prefix(_) => {
+                let id = match handle {
+                    LineHandle::Prefix(hex) => id_prefix(&memory.object_id, hex),
+                    _ => memory.object_id.as_str(),
+                };
                 // The object id is caller-supplied text; escaping it and folding line breaks keeps it from closing the block or forging a sibling element.
-                for (i, piece) in memory.object_id.split(['\n', '\r']).enumerate() {
+                for (i, piece) in id.split(['\n', '\r']).enumerate() {
                     if i > 0 {
                         out.push(' ');
                     }
@@ -307,6 +350,14 @@ pub fn render_memory_line(memory: &CanonicalMemory) -> String {
 pub(crate) fn render_memory_line_without_number(memory: &CanonicalMemory) -> String {
     let mut line = String::with_capacity(memory_line_content(memory).len() + 8);
     push_handled_line(&mut line, memory, LineHandle::Separator);
+    line
+}
+
+/// The line [`RowHandle::Prefix`] renders for `memory` at `hex` digits: a
+/// line that carries a handle opens with [`id_prefix`] of its id.
+pub(crate) fn render_memory_line_with_prefix(memory: &CanonicalMemory, hex: u8) -> String {
+    let mut line = String::with_capacity(memory_line_content(memory).len() + 24);
+    push_handled_line(&mut line, memory, LineHandle::Prefix(hex));
     line
 }
 
@@ -372,6 +423,7 @@ fn render_block_of(
         _ if !line_carries_handle(&memory.category) => 0,
         RowHandle::ObjectId => memory.object_id.len(),
         RowHandle::Number => 20,
+        RowHandle::Prefix { hex } => id_prefix(&memory.object_id, hex).len(),
     };
     let len_hint = ordered
         .iter()
@@ -407,6 +459,7 @@ fn render_block_of(
                 LineHandle::Number(numbered)
             }
             RowHandle::Number => LineHandle::Separator,
+            RowHandle::Prefix { hex } => LineHandle::Prefix(hex),
         };
         push_handled_line(&mut block, memory, line_handle);
     }
@@ -434,11 +487,17 @@ pub(crate) const PROJECT_MEMORY_NOTE: &str = "The lines above are a partial reco
 /// a number is no memory id and where an entry's id is.
 pub(crate) const NUMBERED_PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. The number that opens a line counts the entries of this block and is no memory id: `eidnara_search` on an entry's words returns the entries that match with their ids, and an id written inside a line names another memory, such as one that contests it.";
 
+/// The note of a delivered block whose lines open with the start of their
+/// ids ([`RowHandle::Prefix`]): [`PROJECT_MEMORY_NOTE`] and a sentence that
+/// says what opens a line and where an entry's whole id is.
+pub(crate) const PREFIX_PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. A line opens with the start of its memory's id, which names one entry of this block: `eidnara_search` on an entry's words returns the entries that match with their whole ids.";
+
 /// The note a delivered block ends with under `handle`.
 pub(crate) fn project_memory_note(handle: RowHandle) -> &'static str {
     match handle {
         RowHandle::ObjectId => PROJECT_MEMORY_NOTE,
         RowHandle::Number => NUMBERED_PROJECT_MEMORY_NOTE,
+        RowHandle::Prefix { .. } => PREFIX_PROJECT_MEMORY_NOTE,
     }
 }
 
@@ -458,8 +517,13 @@ pub(crate) fn delivered_memory_frame() -> &'static str {
 /// The frame of a delivered block under `handle`, with the note of
 /// [`project_memory_note`].
 pub(crate) fn delivered_memory_frame_for(handle: RowHandle) -> &'static str {
-    static FRAMES: std::sync::LazyLock<[String; 2]> = std::sync::LazyLock::new(|| {
-        [RowHandle::ObjectId, RowHandle::Number].map(|handle| {
+    static FRAMES: std::sync::LazyLock<[String; 3]> = std::sync::LazyLock::new(|| {
+        [
+            RowHandle::ObjectId,
+            RowHandle::Number,
+            RowHandle::Prefix { hex: 0 },
+        ]
+        .map(|handle| {
             format!(
                 "{DELIVERED_OPEN}{}\n{DELIVERED_CLOSE}",
                 project_memory_note(handle)
@@ -469,6 +533,7 @@ pub(crate) fn delivered_memory_frame_for(handle: RowHandle) -> &'static str {
     match handle {
         RowHandle::ObjectId => &FRAMES[0],
         RowHandle::Number => &FRAMES[1],
+        RowHandle::Prefix { .. } => &FRAMES[2],
     }
 }
 
@@ -1061,6 +1126,69 @@ mod tests {
             !PROJECT_MEMORY_NOTE.contains(['<', '>', '&', '\n']),
             "the note renders as written on one line"
         );
+    }
+
+    /// A block of prefixes opens a line that stands for a stored object with `mem_` and the
+    /// digits asked, an id of another shape whole, and ends with the note of that handle.
+    #[test]
+    fn a_block_of_prefixes_opens_each_line_with_the_start_of_its_id() {
+        let row = |object_id: &str, category: &str, content: &str| CanonicalMemory {
+            object_id: object_id.to_string(),
+            category: category.to_string(),
+            content: content.to_string(),
+        };
+        let rows = [
+            row(
+                "mem_fedcba9876543210fedcba9876543210",
+                CURRENT_WORK_SECTION,
+                "an open request",
+            ),
+            row(
+                "mem_0123456789abcdef0123456789abcdef",
+                "PROJECT_RULES",
+                "a project rule",
+            ),
+            row("mem_5", "PROJECT_RULES", "a rule under a short id"),
+        ];
+        assert_eq!(
+            render_delivered_memory_block_with(&rows, RowHandle::Prefix { hex: 6 }),
+            format!(
+                "<project-memory>\n<PROJECT_RULES>\nmem_012345: a project rule\n\
+                 mem_5: a rule under a short id\n</PROJECT_RULES>\n\
+                 <CURRENT_WORK note=\"{CURRENT_WORK_NOTE}\">\nmem_fedcba: an open request\n\
+                 </CURRENT_WORK>\n{PREFIX_PROJECT_MEMORY_NOTE}\n</project-memory>"
+            )
+        );
+        assert!(
+            !PREFIX_PROJECT_MEMORY_NOTE.contains(['<', '>', '&', '\n']),
+            "the note renders as written on one line"
+        );
+    }
+
+    /// The digits of a block of prefixes are the fewest, six at least, that give every id a
+    /// prefix of its own, also beside an id that is no cut of a longer one.
+    #[test]
+    fn the_prefix_digits_are_the_fewest_that_tell_every_id_apart() {
+        let first = "mem_aaaaaaaa000000000000000000000000";
+        // Differs from `first` at its eighth digit, and from `other` at its first.
+        let near = "mem_aaaaaaab000000000000000000000000";
+        let other = "mem_baaaaaaa000000000000000000000000";
+        assert_eq!(unique_prefix_hex([first, other].into_iter()), 6);
+        assert_eq!(unique_prefix_hex([first, near, other].into_iter()), 8);
+        assert_eq!(id_prefix(first, 8), "mem_aaaaaaaa");
+        assert_eq!(id_prefix(near, 8), "mem_aaaaaaab");
+        // An id that is not `mem_` and hex digits alone, or holds no more digits than the cut,
+        // is its own prefix.
+        assert_eq!(
+            id_prefix("mem_note-7-of-the-agent", 6),
+            "mem_note-7-of-the-agent"
+        );
+        assert_eq!(id_prefix("mem_aaaaaa", 6), "mem_aaaaaa");
+        // A whole id of six digits reads as the cut of `first` at six, so the digits grow.
+        assert_eq!(unique_prefix_hex(["mem_aaaaaa", first].into_iter()), 7);
+        // Two rows of one id have no such count: every prefix is then the whole id.
+        assert_eq!(unique_prefix_hex([first, first].into_iter()), u8::MAX);
+        assert_eq!(id_prefix(first, u8::MAX), first);
     }
 
     #[test]

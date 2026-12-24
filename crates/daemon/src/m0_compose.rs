@@ -19,7 +19,7 @@ use crate::memory_render::{
     CURRENT_WORK_SECTION, M0Inputs, NAMED_FILES_SECTION, RowHandle, delivered_memory_frame_for,
     is_positive_memory_category, line_carries_handle, push_category_open,
     render_delivered_memory_block_with, render_m0_counted, render_memory_line,
-    render_memory_line_without_number,
+    render_memory_line_with_prefix, render_memory_line_without_number,
 };
 use crate::project_docs::read_project_docs_canonical;
 
@@ -106,15 +106,18 @@ impl HandleCharge {
         delivered_memory_frame_for(self.handle)
     }
 
-    /// The served-id bytes admitting `memory` spends under a numbered
-    /// block: its id and [`crate::use_outcome_writer::SERVED_ID_OVERHEAD_BYTES`];
+    /// The served-id bytes admitting `memory` spends under a block that
+    /// does not hold its ids whole, a numbered one or one of prefixes: its id
+    /// and [`crate::use_outcome_writer::SERVED_ID_OVERHEAD_BYTES`];
     /// nothing under object ids, whose block holds every id it serves.
     fn id_bytes(&self, memory: &CanonicalMemory) -> u64 {
         match self.handle {
-            RowHandle::Number if crate::memory_render::delivers_an_object(&memory.category) => {
+            RowHandle::Number | RowHandle::Prefix { .. }
+                if crate::memory_render::delivers_an_object(&memory.category) =>
+            {
                 memory.object_id.len() as u64 + crate::use_outcome_writer::SERVED_ID_OVERHEAD_BYTES
             }
-            RowHandle::Number | RowHandle::ObjectId => 0,
+            RowHandle::Number | RowHandle::Prefix { .. } | RowHandle::ObjectId => 0,
         }
     }
 
@@ -130,13 +133,17 @@ impl HandleCharge {
     /// the number, its line break counted apart, and the tokens of the number
     /// it is admitted as; in the block a number or a closing tag follows the
     /// break, so a line that ends in whitespace does not merge that
-    /// whitespace with the break there.
+    /// whitespace with the break there. Under [`RowHandle::Prefix`] a line
+    /// costs its rendered line, which opens with the id's prefix.
     fn line(&self, memory: &CanonicalMemory, estimate_tokens: impl Fn(&str) -> usize) -> u64 {
         match self.handle {
             RowHandle::Number if line_carries_handle(&memory.category) => {
                 estimate_tokens(&render_memory_line_without_number(memory)) as u64
                     + estimate_tokens("\n") as u64
                     + estimate_tokens(&(self.numbered.get() + 1).to_string()) as u64
+            }
+            RowHandle::Prefix { hex } => {
+                estimate_tokens(&(render_memory_line_with_prefix(memory, hex) + "\n")) as u64
             }
             _ => estimate_tokens(&(render_memory_line(memory) + "\n")) as u64,
         }

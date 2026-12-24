@@ -67,6 +67,32 @@ impl MemoryInventory {
             || !self.contests.is_empty()
             || !self.files.is_empty()
     }
+
+    /// The whole id of the fact whose line a block under [`RowHandle::Prefix`] opened with
+    /// `handle`: the one fact of this inventory whose id starts with it. The composition that
+    /// made the block chose its prefixes apart among every row it could render, and the
+    /// inventory lists the facts it did render, so a handle the block shows names one fact
+    /// here for as long as the inventory stands beside that block, whatever rows the store
+    /// takes later. `None` for a text that is no `mem_` and
+    /// [`crate::memory_render::MIN_PREFIX_HEX`] or more lower-case hex digits, for one that no
+    /// fact or more than one starts with, and under an `oversized` inventory, which lists none.
+    pub fn whole_id(&self, handle: &str) -> Option<&str> {
+        let digits = handle.strip_prefix("mem_")?;
+        let shaped = digits.len() >= usize::from(crate::memory_render::MIN_PREFIX_HEX)
+            && digits
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+        if !shaped {
+            return None;
+        }
+        let mut named = self
+            .facts
+            .iter()
+            .map(|(id, _)| id.as_str())
+            .filter(|id| id.starts_with(handle));
+        let first = named.next()?;
+        named.next().is_none().then_some(first)
+    }
 }
 
 /// The kernel commit and history an inventory check reads against: `read`, the pass's pinned
@@ -147,6 +173,14 @@ impl CanonicalMemorySnapshot {
         // A snapshot of no row renders no block under either handle.
         if row_handle == RowHandle::Number && !rows.is_empty() {
             "row-handle:number".hash(&mut hasher);
+        }
+        // A block of prefixes renders its rows' ids cut at `hex` digits: the
+        // same rows at another count of digits are another block.
+        if let RowHandle::Prefix { hex } = row_handle
+            && !rows.is_empty()
+        {
+            "row-handle:prefix".hash(&mut hasher);
+            hex.hash(&mut hasher);
         }
         // The digest's own order: the sections the block renders before the
         // facts, each in the supplied order, the facts by object id across
@@ -432,6 +466,9 @@ pub(crate) fn session_row_handle(numbered_block: bool, harness: &str) -> RowHand
     };
     if numbered_block && searches_project_memory {
         RowHandle::Number
+    } else if crate::config::PREFIX_HANDLES && searches_project_memory {
+        // The composition chooses the digits from the rows it reads.
+        RowHandle::Prefix { hex: 0 }
     } else {
         RowHandle::ObjectId
     }
@@ -1413,6 +1450,19 @@ fn injectable_snapshot_with(
     let current_work: Vec<CanonicalMemory> =
         current_work.into_iter().map(|(_, memory)| memory).collect();
     let lasting = crate::block_order::order(lasting, marks);
+    // A block of prefixes cuts every id at one count of digits: the fewest that tell each row
+    // the trim may keep from every other, so no two lines of the block open alike.
+    let row_handle = match row_handle {
+        RowHandle::Prefix { .. } => RowHandle::Prefix {
+            hex: crate::memory_render::unique_prefix_hex(
+                lasting
+                    .iter()
+                    .chain(&current_work)
+                    .map(|memory| memory.object_id.as_str()),
+            ),
+        },
+        whole => whole,
+    };
     let estimate = crate::token_cache::cached_estimate_tokens;
     /// The kinds of row a trim left out of the block.
     struct LeftOut {
@@ -2003,6 +2053,112 @@ mod tests {
         assert!(
             crate::token_cache::cached_estimate_tokens(&block) <= 400,
             "{block}"
+        );
+    }
+
+    /// A read under prefixes cuts every id at the fewest digits that tell its rows apart and
+    /// serves the same objects under another revision. Each handle its block shows names its
+    /// row, and that row alone, in the read's inventory, and a handle that two rows start with
+    /// names none. Under a budget that leaves rows out it serves more rows than the read of
+    /// whole ids, within that budget.
+    #[test]
+    fn a_read_under_prefixes_shows_handles_its_inventory_names_one_row_by() {
+        // Row n and row n + 30 agree in their first seven digits and differ at the eighth,
+        // `a` against `b`: eight digits are the fewest that tell the sixty apart. The digits
+        // behind the eighth are mixed, as a stored id's are, and the same in every row.
+        let id = |n: usize, eighth: char| format!("mem_{n:07x}{eighth}9f3c1e7a5b2d8c4f6a0e1b3d");
+        let ids: Vec<String> = (0..30)
+            .map(|n| id(n, 'a'))
+            .chain((0..30).map(|n| id(n, 'b')))
+            .collect();
+        let rows = || {
+            ids.iter()
+                .map(|id| visible_row(id, "decision", SurfaceVisibility::Visible))
+                .collect::<Vec<_>>()
+        };
+        let decisions = || {
+            ids.iter()
+                .enumerate()
+                .map(|(n, id)| {
+                    decision(
+                        id,
+                        "PROJECT_RULES",
+                        &format!("User stated: keep rule {n} of the release checklist."),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let read = |budget: f64, handle: RowHandle| {
+            injectable_snapshot_with(
+                response(rows(), decisions()),
+                Vec::new(),
+                Vec::new(),
+                &HashMap::new(),
+                budget,
+                handle,
+            )
+        };
+        let by_id = read(UNBOUNDED, RowHandle::ObjectId);
+        let prefixed = read(UNBOUNDED, RowHandle::Prefix { hex: 0 });
+        assert_eq!(
+            CanonicalMemoryRead::Available(prefixed.clone()).row_handle(),
+            RowHandle::Prefix { hex: 8 }
+        );
+        assert_eq!(prefixed.rows(), by_id.rows());
+        assert_eq!(prefixed.served_ids(), by_id.served_ids());
+        assert_eq!(prefixed.served_set_digest(), by_id.served_set_digest());
+        assert_ne!(prefixed.revision(), by_id.revision());
+
+        let block = crate::memory_render::render_delivered_memory_block_with(
+            prefixed.rows(),
+            RowHandle::Prefix { hex: 8 },
+        );
+        assert!(
+            block.contains("\nmem_0000003a: User stated: keep rule 3 of the release checklist.\n"),
+            "{block}"
+        );
+        assert!(
+            block.contains("\nmem_0000003b: User stated: keep rule 33 of the release checklist.\n"),
+            "{block}"
+        );
+        assert!(!block.contains(ids[3].as_str()), "{block}");
+        for n in 0..30 {
+            for eighth in ['a', 'b'] {
+                let whole = id(n, eighth);
+                assert_eq!(
+                    prefixed.inventory().whole_id(&whole[..12]),
+                    Some(whole.as_str())
+                );
+            }
+        }
+        let inventory = prefixed.inventory();
+        // Seven digits: rows 3 and 33 both start with them.
+        assert_eq!(inventory.whole_id("mem_0000003"), None);
+        // Fewer digits than a block of prefixes shows, a text of another shape, and no row.
+        assert_eq!(inventory.whole_id("mem_00000"), None);
+        assert_eq!(inventory.whole_id("0000003a"), None);
+        assert_eq!(inventory.whole_id("mem_0000003A"), None);
+        assert_eq!(inventory.whole_id("mem_ffffffff"), None);
+        assert_eq!(
+            MemoryInventory::oversized(String::new(), 1).whole_id("mem_0000003a"),
+            None
+        );
+
+        let tight_by_id = read(400.0, RowHandle::ObjectId);
+        let tight_prefixed = read(400.0, RowHandle::Prefix { hex: 0 });
+        assert!(
+            tight_prefixed.served_ids().len() > tight_by_id.served_ids().len(),
+            "{} under prefixes against {} by id",
+            tight_prefixed.served_ids().len(),
+            tight_by_id.served_ids().len()
+        );
+        let tight_block = crate::memory_render::render_delivered_memory_block_with(
+            tight_prefixed.rows(),
+            CanonicalMemoryRead::Available(tight_prefixed.clone()).row_handle(),
+        );
+        assert!(
+            crate::token_cache::cached_estimate_tokens(&tight_block) <= 400,
+            "{tight_block}"
         );
     }
 
