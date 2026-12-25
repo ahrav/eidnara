@@ -63,8 +63,9 @@ receipt consumed by later delivery rows does not.
   gates the actual fold scenario and otherwise checks that the flag is false.
   [The flag](../../../../../packages/e2e-tests/src/rust-scenario-support.ts#L12-L18)
   is `EIDNARA_E2E_FOLD=1`; the live scenario checks nonempty history at lines 82-86.
-- [Current CI](../../../../../.github/workflows/ci.yml#L977-L1005) builds the
-  fixture, sets `EIDNARA_E2E_REQUIRE_FIDELITY=1`, and runs `test:rust`, which
+- [Current CI](../../../../../.github/workflows/ci.yml), the `fixture` part of
+  `.github/workflows/ci.yml#native-addon`, builds the fixture, sets
+  `EIDNARA_E2E_REQUIRE_FIDELITY=1`, and runs `test:rust --part fixture`, which
   includes the qualification test through `mode-manifest.json`. The fold flag
   stays unset there. No specific CI run is claimed here.
 

@@ -92,10 +92,16 @@ describe.skipIf(!rustPrereqs.ok)("rust history_summarizer: direct ModelExecution
     it("records a typed backend failure without killing a provider process", async () => {
         const before = await h.host.backendCounters();
         await h.host.failNextBackendCall();
+        const { started } = await h.host.backendCounters();
         const sessionId = await h.createSession();
         await driveHistorySummarizer(sessionId);
 
-        const counters = await waitForBackend((value) => value.failed > before.failed);
+        // Once more runs have ended than had started before the failure was scheduled, a run that
+        // began after it has ended. The wait ends there for a run of either result, and the
+        // assertion names the result.
+        const counters = await waitForBackend(
+            ({ failed, completed, cancelled }) => failed + completed + cancelled > started,
+        );
         expect(counters.failed).toBe(before.failed + 1);
 
         const deadline = Date.now() + 120_000;
