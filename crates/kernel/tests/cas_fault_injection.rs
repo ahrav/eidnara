@@ -1765,6 +1765,54 @@ fn a_reservation_left_by_a_rolled_back_cleanup_leaves_with_the_next_ingest_and_a
     assert!(!object_path(root.path(), &handle.digest).exists());
 }
 
+/// A process killed behind its reservation leaves a `Live` row with an hour's lease, which the next open keeps where
+/// the artifact has invalidated references alone. The open store does not owe that row: a purge of the artifact, stored
+/// again by then, is refused beside it and changes nothing. The open that finds the artifact referenced removes the
+/// row, and the same purge completes.
+#[test]
+fn another_processs_live_reservation_refuses_a_purge_until_the_next_open_removes_it() {
+    let payload = b"crash reservation";
+    let digest = reservation_digest();
+    let (root, store) = seeded_store();
+    store
+        .ingest_artifact(ingest_request("first", payload))
+        .unwrap();
+    store
+        .delete_artifact(ArtifactDeletionRequest {
+            kind: ArtifactDeletionKind::Delete,
+            operator_id: None,
+            target_locator: None,
+            reason: None,
+            ..purge_request("delete", &digest)
+        })
+        .unwrap();
+    drop(store);
+    run_crash_child(root.path(), "post-reservation");
+
+    let store = KernelStore::open(root.path()).unwrap();
+    store
+        .ingest_artifact(ingest_request("again", payload))
+        .unwrap();
+    let object = object_path(root.path(), &digest);
+    let purge = ArtifactDeletionRequest {
+        deleted_at: last_commit_ms(root.path()),
+        ..purge_request("purge", &digest)
+    };
+    let before = SemanticState::read(root.path());
+    assert_eq!(before.reservations, [(digest.clone(), "Live".into())]);
+    let refused = store.delete_artifact(purge.clone()).unwrap_err();
+    assert_eq!(refused.kind(), ArtifactErrorKind::ReferenceCommit);
+    assert!(object.exists());
+    assert_eq!(SemanticState::read(root.path()), before);
+    drop(store);
+
+    let store = KernelStore::open(root.path()).unwrap();
+    assert_eq!(SemanticState::read(root.path()).reservations, []);
+    store.delete_artifact(purge).unwrap();
+    assert!(!object.exists());
+    assert_eq!(SemanticState::read(root.path()).tombstones, [digest]);
+}
+
 /// Cleanup clears both reservations. An `Unlink` failure leaves the shared object in place; an `UnlinkSync` failure
 /// occurs after removal.
 #[test]
