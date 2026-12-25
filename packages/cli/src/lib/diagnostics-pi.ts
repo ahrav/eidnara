@@ -11,7 +11,7 @@ import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import {
     escapeRegex,
     isSecretKey,
-    keepsScalarValue,
+    isSecretNumber,
     redactSecretText,
     sanitizePathString,
 } from "@eidnara/opencode/shared/redaction";
@@ -295,12 +295,12 @@ function redactProse(value: unknown): unknown {
 
 export function sanitizeValue(value: unknown, key = ""): unknown {
     if (value === null || typeof value === "boolean") return value;
-    // A number under a password-like key is a PIN; one under `max_tokens` is a count (`keepsScalarValue`).
-    if (typeof value === "number") {
-        return shouldRedactKey(key) && !keepsScalarValue(key, String(value)) ? "<REDACTED>" : value;
+    // A number under a password-like key is a PIN; one under `max_tokens` is a count (`isSecretNumber`).
+    if (typeof value === "number" || typeof value === "string") {
+        if (isSecretNumber(key, String(value))) return "<REDACTED>";
     }
-    if (shouldRedactKey(key)) return "<REDACTED>";
     if (typeof value === "number") return value;
+    if (shouldRedactKey(key)) return "<REDACTED>";
     if (isPromptKey(key)) return redactProse(value);
     if (typeof value === "string") return sanitizeString(value);
     if (Array.isArray(value)) return value.map((entry) => sanitizeValue(entry));

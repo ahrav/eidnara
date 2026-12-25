@@ -751,6 +751,7 @@ describe("sanitizeLogContent — secret token redaction (council finding #9)", (
 
 describe("bundleIssueReport secret redaction", () => {
     it("redacts secret-looking config keys before writing the issue bundle", async () => {
+        const digits = ["4815", "1623"].join("");
         const root = mkdtempSync(join(tmpdir(), "eidnara-issue-redaction-"));
         tempDirs.push(root);
         const originalCwd = process.cwd();
@@ -800,6 +801,7 @@ describe("bundleIssueReport secret redaction", () => {
                             },
                         },
                         history_summarizer: { api_key: "history_summarizer-secret-value" },
+                        dashboard: { password: Number(digits), pin: digits, max_tokens: 4096 },
                     },
                 },
                 projectConfig: {
@@ -824,10 +826,19 @@ describe("bundleIssueReport secret redaction", () => {
                 },
             };
 
-            const bundled = await bundleIssueReport(report, "description", "title");
+            const bundled = await bundleIssueReport(
+                report,
+                `It says "login failed: password=${digits}".`,
+                `unlock --pin ${digits} fails`,
+            );
             expect(existsSync(bundled.path)).toBe(true);
             const body = readFileSync(bundled.path, "utf-8");
 
+            expect(body).toContain('"password": "<REDACTED:password>"');
+            expect(body).toContain('"pin": "<REDACTED:number>"');
+            expect(body).toContain('"max_tokens": 4096');
+            expect(body).toContain("login failed: password=<REDACTED:password>");
+            expect(`${bundled.title}\n${body}`).not.toContain(digits);
             expect(body).toContain('"api_key": "<REDACTED:api_key>"');
             expect(body).toContain('"Authorization": "<REDACTED:authorization>"');
             expect(body).toContain('"X-Api-Key": "<REDACTED:x_api_key>"');

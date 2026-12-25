@@ -69,6 +69,20 @@ describe("sanitizeValue Pi diagnostics redaction", () => {
         ]);
     });
 
+    it("redacts digits alone behind another key, under a PIN, and behind a flag", () => {
+        const digits = ["4815", "1623"].join("");
+        for (const [input, expected] of [
+            [`login failed: password=${digits}`, "login failed: password=<REDACTED:password>"],
+            [`unlock --password ${digits}`, "unlock --password <REDACTED:password>"],
+            [`{"pin": ${digits}, "retries": 3}`, '{"pin": <REDACTED:number>, "retries": 3}'],
+        ]) {
+            expect(sanitizeString(input), input).toBe(expected);
+        }
+        expect(sanitizeValue({ door: { pin: 1234, spare_pin: digits, pinned: 3 } })).toEqual({
+            door: { pin: "<REDACTED>", spare_pin: "<REDACTED>", pinned: 3 },
+        });
+    });
+
     it("redacts string and numeric secrets under credential keys while keeping thresholds and token budgets", () => {
         expect(
             sanitizeValue({

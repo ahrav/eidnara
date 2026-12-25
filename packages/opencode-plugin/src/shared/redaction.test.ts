@@ -59,7 +59,7 @@ describe("redactSecretText — token counts and scalar diagnostics stay visible"
     });
 
     test("still redacts real secret string values", () => {
-        // Key-based matching exempts numeric and boolean scalar values.
+        // Key-based matching exempts booleans, and numbers under a key that can name a count.
         const syntheticApiKey = "sk-abc123XYZ" + "secretvalue"; // gitleaks:allow redaction-test fixture
         expect(redactSecretText(`api_key=${syntheticApiKey}`)).toContain("<REDACTED:");
         expect(redactSecretText(`api_key=${syntheticApiKey}`)).not.toContain(syntheticApiKey);
@@ -74,6 +74,58 @@ describe("redactSecretText — token counts and scalar diagnostics stay visible"
         );
         const syntheticJwt = ["eyJhbGciOi", "eyJzdWIiOiIx", "SflKxwRJSMeKKF2QT4"].join("."); // gitleaks:allow redaction-test fixture
         expect(redactSecretText(`blob=${syntheticJwt}`)).toContain("<JWT_REDACTED>");
+    });
+});
+
+describe("redactSecretText: a secret of digits alone", () => {
+    const digits = ["4815", "1623"].join("");
+
+    test("digits under a password-like key go in every form that text goes in", () => {
+        for (const [input, expected] of [
+            [`password=${digits}`, "password=<REDACTED:password>"],
+            [`login failed: password=${digits}`, "login failed: password=<REDACTED:password>"],
+            [`db_password: ${digits} # new`, "db_password: <REDACTED:db_password> # new"],
+            [`{"password": "${digits}"}`, '{"password": "<REDACTED:password>"}'],
+            [`CLIENT_SECRET='${digits}'`, "CLIENT_SECRET='<REDACTED:client_secret>'"],
+            [`login --password ${digits} -v`, "login --password <REDACTED:password> -v"],
+            [`{"credentials":[${digits}]}`, '{"credentials":"<REDACTED:credentials>"}'],
+        ]) {
+            expect(redactSecretText(input), input).toBe(expected);
+        }
+    });
+
+    test("digits go under a PIN, and where the rules for text do not read the key", () => {
+        for (const [input, expected] of [
+            ["pin=1234", "pin=<REDACTED:number>"],
+            ['"pin": 1234', '"pin": <REDACTED:number>'],
+            ['{"pin":"1234","tries":3}', '{"pin":"<REDACTED:number>","tries":3}'],
+            ['{\\"pin\\":1234}', '{\\"pin\\":<REDACTED:number>}'],
+            ["unlock --pin 1234 --tries 3", "unlock --pin <REDACTED:number> --tries 3"],
+            ["cardPin: 1234 was refused", "cardPin: <REDACTED:number> was refused"],
+            ["PIN code: 12 34.", "PIN code: <REDACTED:number>."],
+            ["passcode=1234&next=1", "passcode=<REDACTED:number>&next=1"],
+            [`DB_PWD=${digits}`, "DB_PWD=<REDACTED:number>"],
+            [`PGPASSWORD=${digits} psql`, "PGPASSWORD=<REDACTED:number> psql"],
+            [`password:${digits}`, "password:<REDACTED:number>"],
+            [`{"tokens":{"password":${digits}}}`, '{"tokens":{"password":<REDACTED:number>}}'],
+        ]) {
+            expect(redactSecretText(input), input).toBe(expected);
+        }
+    });
+
+    test("counts, versions, and positions stay", () => {
+        for (const line of [
+            "run --max-tokens 4096",
+            "pin: 1.2.3",
+            "pin=1234abc",
+            "spin=3 pinned: 4",
+            "exit code: 1",
+            "at open (/srv/src/pin.ts:12:5)",
+            "connect secrets.internal:443",
+            "PWD=/srv/1234",
+        ]) {
+            expect(redactSecretText(line), line).toBe(line);
+        }
     });
 });
 
@@ -538,6 +590,20 @@ describe("redactSecretText — bounded backtracking", () => {
         expect(elapsed(() => redactSecretText(run))).toBeLessThan(budgetMs);
         expect(elapsed(() => redactSecretText("a-".repeat(40_000)))).toBeLessThan(budgetMs);
     });
+
+    test("long runs ahead of and behind a PIN's separator stay linear", () => {
+        for (const run of [
+            "pin-".repeat(40_000),
+            `pin${" ".repeat(100_000)}`,
+            `pin=${"1".repeat(100_000)}x`,
+            `pin${"\\".repeat(100_000)}`,
+        ]) {
+            expect(
+                elapsed(() => redactSecretText(run)),
+                run.slice(0, 8),
+            ).toBeLessThan(budgetMs);
+        }
+    });
 });
 
 describe("isSecretKey", () => {
@@ -633,13 +699,23 @@ describe("sanitizeConfigValue", () => {
         });
     });
 
-    test("a number or boolean under a credential key stays, as the Rust key gate reads it", () => {
-        // `carries_text` in `crates/memory-store` treats numbers and booleans as non-text under a
-        // secret-shaped key; `max_tokens` is a count and `isSecretKey` cannot tell it from a PIN.
-        expect(sanitizeConfigValue({ password: 123456, api_key: 42, tls: true })).toEqual({
-            password: 123456,
+    test("a number under a password or a PIN goes; a count and a boolean stay", () => {
+        expect(
+            sanitizeConfigValue({
+                password: 123456,
+                door: { pin: 1234, spare_pin: "0042" },
+                client_secret: true,
+                api_key: 42,
+                max_tokens: 4096,
+                pinned: 3,
+            }),
+        ).toEqual({
+            password: "<REDACTED:password>",
+            door: { pin: "<REDACTED:number>", spare_pin: "<REDACTED:number>" },
+            client_secret: true,
             api_key: 42,
-            tls: true,
+            max_tokens: 4096,
+            pinned: 3,
         });
     });
 });

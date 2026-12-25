@@ -80,16 +80,24 @@ function isNonSecretScalarValue(value: string): boolean {
     return /^[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(v);
 }
 
-// A number under `password`, `secret`, `credential`, or `cookie` is a PIN or numeric token; one under
-// `token` or `key` is a count (`max_tokens: 4096`). `isSecretKey` alone cannot tell them apart.
-const PIN_BEARING_SEGMENT_PATTERN = /^(?:password|passwd|pwd|secret|credential|cookie)s?$/;
+// A number under one of these words is a PIN or a numeric password; one under `token` or `key` is a
+// count (`max_tokens: 4096`). `isSecretKey` alone cannot tell them apart. The long words also end a
+// name without a separator (`PGPASSWORD`); `pin` ends too many others.
+const PIN_BEARING_SEGMENT_PATTERN =
+    /(?:password|passwd|secret|credential)s?$|^(?:pwd|cookie|pin|pincode|passcode)s?$/;
+
+/** Whether `value` is a number under a key that names a password, a PIN, or a secret like them. */
+export function isSecretNumber(key: string, value: string): boolean {
+    return (
+        /^[+-]?\d/.test(value.trim()) &&
+        isNonSecretScalarValue(value) &&
+        keySegments(key).some((segment) => PIN_BEARING_SEGMENT_PATTERN.test(segment))
+    );
+}
 
 /** Whether a scalar under a secret-shaped key stays visible: booleans and null always, numbers unless the key names a password-like secret. */
 export function keepsScalarValue(key: string, value: string): boolean {
-    if (!isNonSecretScalarValue(value)) return false;
-    const v = value.trim();
-    if (v === "true" || v === "false" || v === "null" || v === "undefined") return true;
-    return !keySegments(key).some((segment) => PIN_BEARING_SEGMENT_PATTERN.test(segment));
+    return isNonSecretScalarValue(value) && !isSecretNumber(key, value);
 }
 
 export const SECRET_QUALIFIERS = new Set([
@@ -448,7 +456,7 @@ const SECRET_TEXT_PATTERNS: Array<{
         ) => {
             const key = flag.replace(/^--?/, "");
             const value = doubleQuoted ?? singleQuoted ?? bare ?? "";
-            if (!textKeyNamesASecret(key) || isNonSecretScalarValue(value)) return full;
+            if (!textKeyNamesASecret(key) || keepsScalarValue(key, value)) return full;
             const q = doubleQuoted !== undefined ? '"' : singleQuoted !== undefined ? "'" : "";
             return `${lead}${flag}${space}${q}<REDACTED:${redactionTypeForKey(key)}>${q}`;
         },
@@ -467,14 +475,18 @@ function isWordStart(code: number): boolean {
 }
 
 /**
- * Reads the `[…]` or `{…}` value opening at `start`: the index just past its closing bracket
- * and whether it carries text. A value nothing closes runs to the end of the text and counts as
- * text, so a credential that cannot be inspected is redacted rather than shown. Text is a
- * non-empty quoted string or a bare word that is neither a key (followed by `:`) nor a scalar,
- * which is how the Rust key gate's `carries_text` reads a value: `{"input": 100, "output": 200}`
- * and `[1, 2]` are counts, `["hunter2"]` and `{"value": "hunter2"}` are credentials.
+ * Reads the `[…]` or `{…}` value opening at `start` under `key`: the index just past its closing
+ * bracket and whether it carries text. A value nothing closes runs to the end of the text and counts
+ * as text, so a credential that cannot be inspected is redacted rather than shown. Text is a
+ * non-empty quoted string or a bare word that is neither a key (followed by `:`) nor a scalar that
+ * stays under `key`: `{"input": 100, "output": 200}` under `tokens` holds counts, `[1234]` under
+ * `credentials` and `{"value": "hunter2"}` are credentials.
  */
-function structuredValue(text: string, start: number): { end: number; carriesText: boolean } {
+function structuredValue(
+    text: string,
+    start: number,
+    key: string,
+): { end: number; carriesText: boolean } {
     let depth = 0;
     let carriesText = false;
     const isKey = (from: number): boolean => {
@@ -495,7 +507,7 @@ function structuredValue(text: string, start: number): { end: number; carriesTex
             BARE_WORD_PATTERN.lastIndex = at;
             const word = BARE_WORD_PATTERN.exec(text)?.[0] ?? text[at];
             const after = at + word.length;
-            if (!isKey(after) && !isNonSecretScalarValue(word)) carriesText = true;
+            if (!isKey(after) && !keepsScalarValue(key, word)) carriesText = true;
             at = after - 1;
         } else if (code === 91 || code === 123) {
             // `[` or `{`
@@ -593,7 +605,7 @@ function unquoteSegment(segment: string): string {
 }
 
 /**
- * Reads the value that follows a credential key at `valueStart` and returns where it ends and
+ * Reads the value that follows the credential key `key` at `valueStart` and returns where it ends and
  * what replaces it; the replacement is null for a scalar that stays, and the result is null when
  * nothing is there. Callers resume after the value in both cases. A `[…]`
  * or `{…}` value is read to its close. In the YAML `key: value` form a block indicator that
@@ -604,14 +616,15 @@ function unquoteSegment(segment: string): string {
 function keyedValue(
     text: string,
     valueStart: number,
-    marker: string,
+    key: string,
     yaml: boolean,
     keyIndent: number,
 ): { end: number; replacement: string | null } | null {
+    const marker = `<REDACTED:${redactionTypeForKey(key)}>`;
     const first = text[valueStart];
     if (first === "[" || first === "{") {
         // A value with no text holds no secret, so the scan skips it whole either way.
-        const structured = structuredValue(text, valueStart);
+        const structured = structuredValue(text, valueStart, key);
         return { end: structured.end, replacement: structured.carriesText ? `"${marker}"` : null };
     }
     SHELL_WORD_PATTERN.lastIndex = valueStart;
@@ -629,13 +642,13 @@ function keyedValue(
         YAML_PLAIN_SCALAR_PATTERN.lastIndex = valueStart;
         const scalar = (YAML_PLAIN_SCALAR_PATTERN.exec(text)?.[0] ?? word).trimEnd();
         const end = valueStart + scalar.length;
-        return { end, replacement: isNonSecretScalarValue(scalar) ? null : marker };
+        return { end, replacement: keepsScalarValue(key, scalar) ? null : marker };
     }
     if (SINGLE_SEGMENT_PATTERN.test(word)) {
         const quoted = `${word[0]}${marker}${word[0]}`;
         return {
             end: wordEnd,
-            replacement: isNonSecretScalarValue(unquoteSegment(word)) ? null : quoted,
+            replacement: keepsScalarValue(key, unquoteSegment(word)) ? null : quoted,
         };
     }
     if (/^["'`]/.test(word)) return { end: wordEnd, replacement: `${word[0]}${marker}${word[0]}` };
@@ -654,7 +667,7 @@ function keyedValue(
             }
         }
     }
-    return { end: wordEnd, replacement: isNonSecretScalarValue(word) ? null : marker };
+    return { end: wordEnd, replacement: keepsScalarValue(key, word) ? null : marker };
 }
 
 function keyIndentAt(text: string, keyStart: number): number {
@@ -678,7 +691,7 @@ function redactQuotedKeys(text: string): string {
         const value = keyedValue(
             text,
             valueStart,
-            `<REDACTED:${redactionTypeForKey(key)}>`,
+            key,
             /^\s*:[ \t]+$/.test(separator),
             keyIndentAt(text, match.index),
         );
@@ -712,7 +725,7 @@ function redactKeyedAssignments(text: string): string {
         const value = keyedValue(
             text,
             ASSIGNMENT_KEY_PATTERN.lastIndex,
-            `<REDACTED:${redactionTypeForKey(key)}>`,
+            key,
             separator.includes(":"),
             keyIndentAt(text, match.index),
         );
@@ -723,6 +736,38 @@ function redactKeyedAssignments(text: string): string {
         copied = value.end;
     }
     return out + text.slice(copied);
+}
+
+const SECRET_NUMBER_MARKER = "<REDACTED:number>";
+/**
+ * A key, or a flag, and the digits right behind it. A run of key characters is read once from its
+ * start. Digits that go on as a word or as a version (`20.04`) are not digits alone.
+ */
+const NUMBER_BEHIND_KEY_PATTERN = new RegExp(
+    String.raw`(?<!${ASSIGNMENT_KEY_RUN})(?:(${ASSIGNMENT_KEY_RUN}+(?: (?:code|number))?)([\\"'\`]*[ \t]*[:=][ \t]*[\\"'\`]*)|(-${ASSIGNMENT_KEY_RUN}+)([ \t]+["'\`]?))\d+(?:[ -]\d+)*(?!\w|\.\d)`,
+    "gi",
+);
+
+/** Whether the last word of `key` names a PIN or a password, so the line in `pin.ts:12` and the port in `secrets.internal:443` stay. */
+function endsInPinWord(key: string): boolean {
+    const segments = keySegments(key);
+    if (/^(?:code|number|value)$/.test(segments.at(-1) ?? "")) segments.pop();
+    return PIN_BEARING_SEGMENT_PATTERN.test(segments.at(-1) ?? "");
+}
+
+/**
+ * Redacts digits under the keys and in the forms that the rules for keyed values pass over. `pin` and
+ * `pwd` name a secret ahead of digits alone: `pin: 1.2.3` is a version and `PWD=/srv` a directory.
+ * `password:1234` has no space behind its colon, and `\"pin\":1234` stands in serialized text.
+ */
+function redactSecretNumbers(text: string): string {
+    return text.replace(
+        NUMBER_BEHIND_KEY_PATTERN,
+        (full, key?: string, separator?: string, flag?: string, space?: string) =>
+            endsInPinWord(key ?? flag ?? "")
+                ? `${key ?? flag}${separator ?? space}${SECRET_NUMBER_MARKER}`
+                : full,
+    );
 }
 
 export function redactSecretText(value: string): string {
@@ -737,7 +782,7 @@ export function redactSecretText(value: string): string {
             );
         }
     }
-    return redactKeyedAssignments(redactQuotedKeys(redacted));
+    return redactSecretNumbers(redactKeyedAssignments(redactQuotedKeys(redacted)));
 }
 
 /** URL queries and fragments can contain tokens under arbitrary parameter names, so diagnostic output replaces them with `<REDACTED:query>`. */
@@ -809,11 +854,16 @@ function redactProse(value: unknown): unknown {
 export function sanitizeConfigValue(value: unknown, keyPath: string[] = []): unknown {
     const key = keyPath.at(-1) ?? "";
     if (PROMPT_KEY_PATTERN.test(key)) return redactProse(value);
-    // Numbers and booleans stay under any key, matching the Rust key gate in `crates/context-core`.
-    if (value === null || typeof value === "number" || typeof value === "boolean") return value;
+    if (value === null || typeof value === "boolean") return value;
+    // The issue report is public, so it hides a number that the Rust key gate keeps at rest.
+    const secretNumber =
+        (typeof value === "number" || typeof value === "string") &&
+        isSecretNumber(key, String(value));
+    if (typeof value === "number" && !secretNumber) return value;
     if (key && isSecretKey(key)) {
         return `<REDACTED:${redactionTypeForKey(key)}>`;
     }
+    if (secretNumber) return SECRET_NUMBER_MARKER;
     if (typeof value === "string") return sanitizeDiagnosticText(value);
     if (Array.isArray(value)) {
         return value.map((entry, index) => sanitizeConfigValue(entry, [...keyPath, String(index)]));
