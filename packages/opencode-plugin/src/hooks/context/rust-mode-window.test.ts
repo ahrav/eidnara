@@ -614,6 +614,30 @@ describe("boundary discovery", () => {
         expect(timeouts[1]).toBeLessThanOrEqual(1_000);
     });
 
+    it("gives a walk behind a lost answer three seconds until an answer comes", async () => {
+        const sessionId = `discovery-lost-${Date.now()}`;
+        const { client, bodies, timeouts } = fakeDaemon({
+            pages: (_before, index) => {
+                if (index === 1 || index === 3) throw new Error("the daemon is slow");
+                return { anchors: [] };
+            },
+            transform: (body, index) => {
+                if (index === 1) throw new Error("the answer is lost");
+                return index === 2 ? { status: "boundary_unknown" } : keepAll(body, null);
+            },
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        for (let pass = 0; pass < 5; pass += 1)
+            await transform.run(sessionId, { messages: hostArray(sessionId, 3) });
+        // The first pass is answered and the answer of the second is lost. The walk of the third fails, so nothing goes
+        // out. The fourth is answered, so from there on a walk has a second again: that of its rerun, which fails, and
+        // that of the fifth.
+        expect(bodies).toHaveLength(4);
+        expect(timeouts).toHaveLength(5);
+        for (const timeout of timeouts.slice(0, 3)) expect(timeout).toBeGreaterThan(2_000);
+        for (const timeout of timeouts.slice(3)) expect(timeout).toBeLessThanOrEqual(1_000);
+    });
+
     it("declines when the time budget fires with no null submission", async () => {
         const sessionId = `discovery-budget-${Date.now()}`;
         let sequence = 1_000_000;

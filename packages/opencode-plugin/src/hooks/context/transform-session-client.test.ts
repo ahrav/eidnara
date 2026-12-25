@@ -314,6 +314,82 @@ describe("transform session client over plain data", () => {
         expect(client.state("ses")).toMatchObject({ consecutiveFailures: 1, failureCount: 1 });
     });
 
+    /** The ends of two folds, newest first. */
+    const ENDS = [
+        { mid: "m4", sequence: 2 },
+        { mid: "m2", sequence: 1 },
+    ] as const;
+    const nothingFolded: Reply = () => ({ anchors: [] });
+    const lost: Reply = () => {
+        throw new Error("the connection is lost");
+    };
+
+    it("asks which fold is in use behind a request that sent no boundary and lost its answer", async () => {
+        const host = plainHost(6);
+        const transport = fakeTransport({
+            "transform.boundary": [nothingFolded, () => ({ anchors: ENDS })],
+            transform: [foldReply(null), lost, foldReply(ENDS[0])],
+        });
+        const client = createTransformSessionClient({ moduleClient: transport.client });
+        const admission = new TransformCaptureAdmission();
+        await pass(client, admission, host);
+        await pass(client, admission, host);
+
+        // A message under the folds is gone, so the number of the last one is known by its id alone.
+        host.values.splice(2, 1);
+        await pass(client, admission, host);
+        const sent = transport.calls.filter((call) => call.method === "transform");
+        expect(sent.map(({ body }) => body.boundary)).toEqual([null, null, ENDS[0]]);
+        expect(ids(sent[2]?.body.native_messages)).toEqual(["m4", "m5", "m6"]);
+        expect(client.state("ses").boundary).toEqual(ENDS[0]);
+    });
+
+    it("goes by an answer that it could not put into the request, without another walk", async () => {
+        const host = plainHost(6);
+        const transport = fakeTransport({
+            "transform.boundary": [nothingFolded],
+            transform: [foldReply(null), foldReply(ENDS[0]), foldReply(ENDS[0])],
+        });
+        const client = createTransformSessionClient({ moduleClient: transport.client });
+        const admission = new TransformCaptureAdmission();
+        await pass(client, admission, host);
+        const admitted = admission.admit("ses");
+        if (!("lease" in admitted)) throw new Error("admission declined");
+        const refused = await client.run("ses", admitted.lease, {
+            ...source(host),
+            publicationRejection: () => "a frozen array",
+        });
+        expect(refused.kind).toBe("declined");
+
+        await pass(client, admission, host);
+        expect(transport.calls.at(-1)?.body.boundary).toEqual(ENDS[0]);
+    });
+
+    it("serves what it served last while the daemon is away, and sends no window that it did not ask for", async () => {
+        const host = plainHost(4);
+        const transport = fakeTransport({
+            "transform.boundary": [nothingFolded, lost, nothingFolded],
+            transform: [foldReply(null), lost, foldReply(null)],
+        });
+        const client = createTransformSessionClient({ moduleClient: transport.client });
+        const admission = new TransformCaptureAdmission();
+        await pass(client, admission, host);
+        const [applied = []] = host.published;
+        for (const id of ["m5", "m6"]) {
+            host.values.push({ id, text: `message ${id}` });
+            expect(await pass(client, admission, host)).toEqual({
+                kind: "declined",
+                servedLastApplied: true,
+            });
+            expect(host.published.at(-1)).toEqual([...applied, ...host.values.slice(4)]);
+        }
+        const sent = () => transport.calls.filter((call) => call.method === "transform").length;
+        expect(sent()).toBe(2);
+
+        expect(await pass(client, admission, host)).toEqual({ kind: "applied", boundary: null });
+        expect(sent()).toBe(3);
+    });
+
     async function passEditedDuringPrepare(
         host: PlainHost,
         edit: () => void,
@@ -1384,9 +1460,15 @@ describe("a request that would pass the model's limit", () => {
             throw new Error("the connection is gone");
         };
         const host = edgeHost(LIMIT - 200);
-        const { send, told, asked } = edge(host, [whole(BUSY), lost, whole(BUSY)], [over, over]);
+        const { send, told, asked, discoveries } = edge(
+            host,
+            [whole(BUSY), lost, whole(BUSY)],
+            [over, over],
+        );
         expect((await send()).kind).toBe("declined");
         expect(asked()).toEqual(["pass", "look", AHEAD]);
+        // The lost answer can have put a fold to use, so the next request asks.
+        discoveries.push(() => ({ anchors: [] }));
         // Nothing was put in the place of the array, so nothing else tells this try from a new request.
         expect((await send()).kind).toBe("applied");
         expect(asked()).toEqual(["pass", "look", AHEAD, "pass"]);

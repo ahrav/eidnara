@@ -100,7 +100,8 @@ const DISCOVERY_BUDGET_MS = TRANSFORM_SEND_TIMEOUT_MS - 4_000;
 if (DISCOVERY_BUDGET_MS <= 0) throw new Error("the transform deadline leaves no discovery budget");
 /**
  * What the first pass of a session has in this process. That pass has no earlier window to serve, and
- * it can be the one that waits for this process to check its start of the daemon.
+ * it can be the one that waits for this process to check its start of the daemon. So has a pass behind a
+ * request without a boundary whose answer was lost, since the daemon can still be slow then.
  */
 const FIRST_DISCOVERY_BUDGET_MS = DISCOVERY_BUDGET_MS + 2_000;
 /** Charged on top of the heuristic estimate because the estimator undercounts relative to the provider's tokenizer. */
@@ -369,6 +370,8 @@ export interface TransformSessionState {
     initialized: boolean;
     consecutiveFailures: number;
     passCount: number;
+    /** Whether a request without a boundary went out and no answer has come since. */
+    unanswered: boolean;
     /**
      * The declared anchor, which the next window starts at: `null` starts it at the first message, and
      * `undefined` is not yet discovered.
@@ -764,6 +767,7 @@ const LAST_APPLIED_DECLINES: ReadonlySet<PassDeclineReason> = new Set([
     "capture_bytes",
     "daemon_session_busy",
     "daemon_status_unrecognized",
+    "discovery_declined",
     "summary_late",
     "answer_late",
     "history_unreadable",
@@ -1122,6 +1126,7 @@ function ensureState(
             initialized: false,
             consecutiveFailures: 0,
             passCount: 0,
+            unanswered: false,
             boundary: undefined,
             failureCount: 0,
             routeRoot: null,
@@ -2004,10 +2009,11 @@ export function createTransformSessionClient(
         const discover = async (
             projectRoot: string,
         ): Promise<{ boundary: TransformBoundary | null; index: number }> => {
+            const waitsLonger = state.passCount === 1 || state.unanswered;
             // A daemon that needs longer than a look has would never answer one that waits for it.
             const budgetMs = rerun?.absent
                 ? TRANSFORM_SEND_TIMEOUT_MS
-                : state.passCount === 1
+                : waitsLonger
                   ? FIRST_DISCOVERY_BUDGET_MS
                   : DISCOVERY_BUDGET_MS;
             const deadline = passStartedAt + budgetMs;
@@ -2116,13 +2122,25 @@ export function createTransformSessionClient(
                 : host.holds?.(known.mid) === false
                   ? -1
                   : scan((id) => id === known.mid);
+            let undiscovered: PassDeclined | undefined;
             if (known === undefined || boundaryIndex < 0) {
                 const charged = lease.chargedBytes;
-                const discovered = await discover(options.projectRoot ?? directory);
+                try {
+                    const discovered = await discover(options.projectRoot ?? directory);
+                    boundary = discovered.boundary;
+                    boundaryIndex = discovered.index;
+                } catch (error) {
+                    const isDeclined =
+                        error instanceof PassDeclined && error.reason === "discovery_declined";
+                    // What was served last from the first message on can go out again from there, so the
+                    // pass goes on to the capture that shows whether it still fits, and ends behind it.
+                    if (!isDeclined || retainedOutputs.peek(sessionId)?.basis !== null) throw error;
+                    undiscovered = error;
+                    boundary = null;
+                    boundaryIndex = 0;
+                }
                 // The filter of the host's ids is gone with the walk.
                 lease.giveBack(lease.chargedBytes - charged);
-                boundary = discovered.boundary;
-                boundaryIndex = discovered.index;
             }
             // A decline serves the whole host array, so the slots before the window weigh with it.
             const servedBeforeWindow = (needed: number): number | undefined => {
@@ -2290,6 +2308,7 @@ export function createTransformSessionClient(
                     contextLimit: reportedContextLimit,
                     prefix: servedPrefix,
                 };
+            if (undiscovered) throw undiscovered;
             // The wire charge derives from the capture, so byte pressure declines before the next await.
             let wireBytes = 0;
             for (let index = 0; index < messageWireBytes.length; index += 1)
@@ -2466,7 +2485,16 @@ export function createTransformSessionClient(
                 }
                 return result.response;
             };
+            // This request can put the first fold to use, and its answer can be lost. So "nothing is folded"
+            // is known no more from here on, and a pass that does not get to know it again has the next one
+            // ask: a window without a boundary is counted from its first message, and where one of the folded
+            // messages is gone, as many behind them would be taken for folded.
+            if (known === null) state.boundary = undefined;
+            if (boundary === null) state.unanswered = true;
             const response = await sendTransformSeriesWithSingleRestart(body, "");
+            // A pass that a newer one took the place of says nothing over what that one has learned.
+            const isLatest = !lease.signal.aborted;
+            if (isLatest) state.unanswered = false;
             if (response.status === "boundary_unknown") {
                 assertCurrentPass();
                 state.boundary = undefined;
@@ -2491,6 +2519,7 @@ export function createTransformSessionClient(
                 sessionLog.warn(sessionId, "rust transform response boundary is malformed");
             const hadFolds = state.hasFolded === true || boundary !== null;
             state.hasFolded = hadFolds || Boolean(nextBoundary);
+            if (known === null && isLatest) state.boundary = nextBoundary;
             captureResponseTelemetry(response);
             const nativeAuthority = reportsNativeAuthority(response);
             if (nativeAuthority !== undefined) state.nativeAuthority = nativeAuthority;
