@@ -4171,10 +4171,23 @@ mod tests {
         let (rejected, rejected_warnings) = cache.effective_with_warnings(Some(&user), &project);
         assert_eq!(rejected.model_chain, vec!["admitted/model"]);
         assert!(!rejected.memory_enabled);
-        assert!(matches!(
+        // The opt-out that holds stays out of the reason and of the `configuration unresolved` warning.
+        let reason = "unknown key history_summarizer.modle in the user tier";
+        assert_eq!(
             rejected.admission,
-            ConfigAdmission::Unresolved { .. }
-        ));
+            ConfigAdmission::Unresolved {
+                reason: reason.to_string()
+            }
+        );
+        assert_eq!(
+            rejected_warnings,
+            [
+                "/memory/enabled in the rejected user tier is not a literal true and still holds; memory is off".to_string(),
+                format!(
+                    "configuration unresolved ({reason}); the last admitted tier documents stay in effect and the host's native compaction owns folding"
+                ),
+            ]
+        );
         assert!(
             cache.merged.is_some(),
             "a rejection is deterministic content"
@@ -5113,6 +5126,7 @@ mod memory_switch {
     const NO_OBJECT: &str = r#"{ "memory": false }"#;
     const OFF_REJECTED: &str =
         r#"{ "memory": { "enabled": false }, "compaction": { "modle": 1 } }"#;
+    const ON_REJECTED: &str = r#"{ "memory": { "enabled": true }, "compaction": { "modle": 1 } }"#;
 
     #[test]
     fn memory_reads_off_wherever_a_parsed_tier_does_not_leave_it_on() {
@@ -5271,15 +5285,11 @@ mod memory_switch {
                 &[user(ON, true, true, &[])],
             ),
             (
-                "the user's false, then a rejected file that says true",
+                "the user's false, then a rejected file that says true, in the user's tier and then in the project's",
                 &[
                     user(OFF, false, true, &[]),
-                    user(
-                        r#"{ "memory": { "enabled": true }, "compaction": { "modle": 1 } }"#,
-                        false,
-                        false,
-                        &[],
-                    ),
+                    user(ON_REJECTED, false, false, &[]),
+                    project(ON_REJECTED, false, false, &[]),
                 ],
             ),
         ];
@@ -5288,6 +5298,41 @@ mod memory_switch {
             .iter()
             .flat_map(|(name, loads)| misread(name, loads))
             .collect();
+
+        assert!(misread.is_empty(), "{}", misread.join("\n"));
+    }
+
+    /// A number other than 0, and the JSON types the table leaves out, as the value and as `memory`. Each follows a literal `true` of its tier, which a value that is no boolean does not keep.
+    #[test]
+    fn a_switch_of_any_other_json_type_reads_memory_off_behind_a_literal_true() {
+        const OTHER_TYPES: [&str; 6] = [
+            r#"{ "memory": { "enabled": 1 } }"#,
+            r#"{ "memory": { "enabled": [true] } }"#,
+            r#"{ "memory": { "enabled": { "enabled": true } } }"#,
+            r#"{ "memory": 1 }"#,
+            r#"{ "memory": "true" }"#,
+            r#"{ "memory": [{ "enabled": true }] }"#,
+        ];
+        let load = |user, project, memory_enabled, warned| Load {
+            user,
+            project,
+            memory_enabled,
+            admitted: true,
+            warned,
+        };
+        let mut misread = Vec::new();
+        for text in OTHER_TYPES {
+            let loads = [
+                load(Some(ON), None, true, &[]),
+                load(Some(text), None, false, &[USER_NOT_BOOLEAN]),
+            ];
+            misread.extend(self::misread(&format!("the user's {text}"), &loads));
+            let loads = [
+                load(None, Some(ON), true, &[]),
+                load(None, Some(text), false, &[PROJECT_NOT_BOOLEAN]),
+            ];
+            misread.extend(self::misread(&format!("the project's {text}"), &loads));
+        }
 
         assert!(misread.is_empty(), "{}", misread.join("\n"));
     }
@@ -5306,6 +5351,63 @@ mod memory_switch {
         assert!(!config.memory_enabled);
         assert_eq!(config.admission, ConfigAdmission::Admitted);
         assert!(config.eidnara_folds());
+    }
+
+    /// `memory.enabled` alone reads a value that is no boolean as off: `memory.auto_promote`, which a project may also only turn off, skips one, and a `memory` object without `enabled` leaves memory on.
+    #[test]
+    fn an_auto_promote_that_is_no_boolean_is_skipped() {
+        let tier = serde_json::json!({ "memory": { "auto_promote": "false" } });
+        for (user, project) in [(Some(&tier), None), (None, Some(&tier))] {
+            let (config, warnings) = merge_tiers_with_warnings(user, project);
+
+            assert_eq!(config, DaemonConfig::default());
+            assert!(warnings.is_empty(), "{warnings:?}");
+        }
+    }
+
+    /// The table loads each file within the margin of its write, so the cache reads every file anew at every load. Here the rejected file has settled, and a new file in the other tier takes the next load past the memo, to a merge of the rejected tier as the cache holds it.
+    #[test]
+    fn a_rejected_tier_that_the_cache_holds_keeps_its_opt_out_in_the_next_merge() {
+        for (user_holds, holds) in [(true, USER_HOLDS), (false, PROJECT_HOLDS)] {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let user_dir = home.path().join("eidnara");
+            let project_dir = project.path().join(".eidnara");
+            let (rejected, other) = if user_holds {
+                (user_dir, project_dir)
+            } else {
+                (project_dir, user_dir)
+            };
+            let mut cache = ConfigCache::default();
+            let load = |cache: &mut ConfigCache| {
+                cache.effective_for_env(home.path().to_str(), None, project.path())
+            };
+            write_tier(rejected.clone(), Some("{}"), 1_000);
+            assert!(load(&mut cache).0.memory_enabled);
+            write_tier(rejected, Some(OFF_REJECTED), 2_000);
+            std::thread::sleep(RECENT_CHANGE_MARGIN + std::time::Duration::from_millis(100));
+            assert!(!load(&mut cache).0.memory_enabled);
+            let tiers = |cache: &ConfigCache| {
+                if user_holds {
+                    (Arc::clone(&cache.user), Arc::clone(&cache.project))
+                } else {
+                    (Arc::clone(&cache.project), Arc::clone(&cache.user))
+                }
+            };
+            let (held, _) = tiers(&cache);
+            write_tier(other, Some("{}"), 3_000);
+
+            let (config, warnings) = load(&mut cache);
+
+            let (served, reread) = tiers(&cache);
+            assert!(Arc::ptr_eq(&held, &served), "the cache serves the tier");
+            assert_eq!(reread.value, Some(serde_json::json!({})), "a merge");
+            assert!(!config.memory_enabled, "{holds}");
+            assert!(
+                warnings.iter().any(|warning| warning == holds),
+                "{warnings:?}"
+            );
+        }
     }
 }
 
