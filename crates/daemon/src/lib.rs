@@ -6968,6 +6968,7 @@ impl HandlerCore {
                     )
                     | history_summarizer::HistorySummarizerDriveError::State(
                         history_summarizer::HistorySummarizerStateError::SessionRowMissing
+                        | history_summarizer::HistorySummarizerStateError::GaveWay
                         | history_summarizer::HistorySummarizerStateError::Store(
                             MemoryStoreError::CasConflict { .. },
                         ),
@@ -7621,6 +7622,7 @@ impl HandlerCore {
                 deleted
             };
             core.cancel_history_summarizer_work(&session_id);
+            core.summarizer_failures.forget_gave_way(&session_id);
             core.wrapup_sessions
                 .lock()
                 .expect("wrapup sessions mutex")
@@ -7959,16 +7961,21 @@ impl HandlerCore {
         if let Some(cell) = source_health {
             response["aws_credentials"] = cell.get().to_json();
         }
-        if let Some(failures) = &loaded.meta.history_summarizer.model_failures
-            && let Ok(record) = &authority_record
-            // A row written behind the snapshot can have another authority than the one these failures were kept under, so this answer leaves them out.
+        if let Ok(record) = &authority_record
+            // A row written behind the snapshot can have another authority than the one these runs were made under, so this answer leaves them out.
             && record.row_version == loaded.row_version
             // The authority that the store holds as applied decides who folds, also for a row that no pass has stamped, and not a change that waits for a bind.
             && record
                 .applied
                 .unwrap_or_else(|| binding.config.eidnara_folds())
         {
-            response["history_summarizer"]["model_failures"] = json!(failures.models);
+            let summarizer = &mut response["history_summarizer"];
+            if let Some(failures) = &loaded.meta.history_summarizer.model_failures {
+                summarizer["model_failures"] = json!(failures.models);
+            }
+            if self.summarizer_failures.last_gave_way(&session_id) {
+                summarizer["gave_way"] = json!(true);
+            }
         }
         if let Some(owner) = self.lifecycle_owner() {
             response["search_admission"] = match owner.admission_state() {
@@ -47615,6 +47622,89 @@ mod tests {
             "{response}"
         );
         assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+    }
+
+    /// A firing is held while it connects, and the next pass of the session comes without one of the messages that it was to tell. No model is asked over that one. The pass behind begins a run of its own, over the messages that are there.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_firing_asks_no_model_once_a_pass_has_come_without_a_message_of_it() {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_connect.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let mut messages = big_messages();
+        let first = call_transform(&handler, messages.clone()).await;
+        assert_eq!(first["history_summarizer"]["fired"], true, "{first}");
+        wait_for_count(&producer.connects, 1).await;
+        // The two passes are told apart by their clocks, which count milliseconds.
+        tokio::time::sleep(TEST_WAIT_POLL).await;
+
+        messages.remove(1);
+        messages.push(ck("m81", 81, "go on"));
+        let second = call_transform(&handler, messages.clone()).await;
+        assert_eq!(second["status"], "ok", "{second}");
+        assert_eq!(second["history_summarizer"]["no_fire"], "busy", "{second}");
+        let ended = handler
+            .live_history_summarizer_completion_wait("ses")
+            .expect("the firing still connects");
+        producer.block_connect.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        tokio::time::timeout(TEST_WAIT_BUDGET, ended)
+            .await
+            .expect("the firing never ended");
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+        let state = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(state.state, HistorySummarizerPhase::Idle);
+        assert_eq!((state.firing_seq, state.failure_backoff_at_ms), (0, None));
+        assert!(store.load_history_segments("ses").unwrap().is_empty());
+
+        let third = call_transform(&handler, messages).await;
+        assert_eq!(third["history_summarizer"]["fired"], true, "{third}");
+        wait_for_count(&producer.starts, 1).await;
+        let prompts = producer.prompts.lock().unwrap();
+        assert!(prompts[0].contains("message 3 ") && !prompts[0].contains("message 2 "));
+    }
+
+    /// Each run is held while it connects until the next request has come, which finds every message in its place. The fourth run asks the model, once. Until then the status says that the last one gave way.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_session_whose_requests_outrun_its_summarizer_is_asked_for_by_the_fourth_run() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let gave_way = || {
+            tool_body(handler.handle_session_status_value(
+                test_route(7),
+                &json!({ "method": "session.status", "session_id": "ses" }),
+            ))["history_summarizer"]
+                .get("gave_way")
+                .cloned()
+        };
+        let mut messages = big_messages();
+        for run in 1..=4 {
+            producer.block_connect.store(true, Ordering::SeqCst);
+            let fires = call_transform(&handler, messages.clone()).await;
+            assert_eq!(fires["history_summarizer"]["fired"], true, "{run}: {fires}");
+            wait_for_count(&producer.connects, run).await;
+            let before = (run > 1).then_some(json!(true));
+            assert_eq!(gave_way(), before, "{run}");
+            // The passes are told apart by their clocks, which count milliseconds.
+            tokio::time::sleep(TEST_WAIT_POLL).await;
+            let ordinal = messages.len() as u64 + 1;
+            messages.push(ck(&format!("m{ordinal}"), ordinal, "go on"));
+            let later = call_transform(&handler, messages.clone()).await;
+            assert_eq!(later["history_summarizer"]["no_fire"], "busy", "{later}");
+            tokio::time::sleep(TEST_WAIT_POLL).await;
+            let ended = handler
+                .live_history_summarizer_completion_wait("ses")
+                .expect("the run still connects");
+            producer.block_connect.store(false, Ordering::SeqCst);
+            producer.notify.notify_waiters();
+            tokio::time::timeout(TEST_WAIT_BUDGET, ended)
+                .await
+                .expect("the run never ended");
+            let asked = usize::from(run == 4);
+            assert_eq!(producer.starts.load(Ordering::SeqCst), asked, "{run}");
+            assert_eq!(gave_way(), (run < 4).then_some(json!(true)), "{run}");
+        }
     }
 
     /// An inline wait that elapses before the producer connects has not seen the run fail to start; the spawned firing may still start it, so `started` stays unknown.

@@ -31,6 +31,27 @@ describe("summarizerNotice", () => {
         }
     });
 
+    it("says that the last try gave way, and what failed before it", () => {
+        const gaveWay =
+            "The last try to summarize this session gave way to a newer request before it asked a model, so nothing " +
+            "failed. The next request can start it again, and after three such tries in a row one goes on.";
+        expect(summarizerNotice({ gave_way: true }, "Pi")).toEqual({
+            text: gaveWay,
+            first: gaveWay,
+        });
+        for (const gave_way of [false, 1, "true", null]) {
+            expect(summarizerNotice({ gave_way }, "Pi")).toBeUndefined();
+        }
+        const status = failed(["openai/gpt-6", "unavailable"]);
+        const alone = summarizerNotice(status, "Pi");
+        const both = summarizerNotice({ ...status, gave_way: true }, "Pi");
+        const lead = "The last try to summarize this session";
+        const said = `${alone?.text} ${gaveWay}`;
+        const text = said.replace(`${lead} failed.`, `${lead} that asked a model failed.`);
+        expect(both).toEqual({ short: alone?.short, text, first: text });
+        expect(both?.short).toStartWith("Last summary failed: ");
+    });
+
     it("names the model, the reason and the step for a key", () => {
         const refused =
             "The last try to summarize this session failed. The call to `openai/gpt-6` was not authorized: the provider " +

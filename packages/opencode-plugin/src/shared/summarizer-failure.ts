@@ -4,7 +4,8 @@ export type SummarizerHost = "OpenCode" | "Pi";
 
 /** Why the summarizer gives a session nothing: one line for a narrow place, and the whole with what the user can do. */
 export interface SummarizerNotice {
-    readonly short: string;
+    /** Absent where nothing failed and the user has nothing to do. */
+    readonly short?: string;
     readonly text: string;
     /** `text` for a place that cannot scroll: what to do for the first model alone, and one short phrase for each other. */
     readonly first: string;
@@ -39,6 +40,9 @@ const RESTART = ", close every harness, run `eidnara daemon stop`, and start aga
 const SETUP = "`eidnara setup`";
 const OTHER_MODEL = `Or choose another model with ${SETUP}.`;
 const TRIES_AGAIN = "Eidnara tries again by itself";
+const GAVE_WAY =
+    "The last try to summarize this session gave way to a newer request before it asked a model, so nothing failed. " +
+    "The next request can start it again, and after three such tries in a row one goes on.";
 
 interface Words {
     readonly short: (model: string) => string;
@@ -240,21 +244,30 @@ function byPlace(position: number, cause: string): NamedFailure {
 /**
  * What the user reads of `history_summarizer.model_failures` in `session.status`, or `undefined` where it is absent.
  * The daemon reports the failures of a session's last run until a model gives a usable answer or a pass reads another
- * model chain. The next try can be under way by then, so the text speaks of the last one.
+ * model chain. The next try can be under way by then, so the text speaks of the last one. A `gave_way` of `true` says
+ * that the last try asked no model, so a failure beside it is of one before it.
  */
 export function summarizerNotice(
     status: unknown,
     host: SummarizerHost,
 ): SummarizerNotice | undefined {
-    const failures =
+    const { model_failures, gave_way } =
         typeof status === "object" && status !== null
-            ? (status as { model_failures?: unknown }).model_failures
-            : undefined;
-    return notice(
-        parseFailures(failures).map(byName),
+            ? (status as { model_failures?: unknown; gave_way?: unknown })
+            : {};
+    const asked = gave_way === true ? " that asked a model" : "";
+    const failed = notice(
+        parseFailures(model_failures).map(byName),
         host,
-        "The last try to summarize this session failed.",
+        `The last try to summarize this session${asked} failed.`,
     );
+    if (gave_way !== true) return failed;
+    if (failed === undefined) return { text: GAVE_WAY, first: GAVE_WAY };
+    return {
+        ...failed,
+        text: `${failed.text} ${GAVE_WAY}`,
+        first: `${failed.first} ${GAVE_WAY}`,
+    };
 }
 
 /**

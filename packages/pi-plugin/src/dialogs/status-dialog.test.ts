@@ -185,6 +185,16 @@ describe("Pi status dialog", () => {
         expect(shown).not.toContain("doctor");
     });
 
+    it("says under an idle summarizer that its last try gave way", async () => {
+        const { ctx, text } = renderingContext("ses-status-gave-way", 90);
+        const history_summarizer = { gave_way: true };
+        const status = { ...DAEMON_STATUS, wrapup_active: false, history_summarizer };
+        await showStatusDialog(fakePi, ctx as never, deps(), daemonSource(status));
+        expect(text().replace(/[\s│]+/g, " ")).toContain(
+            "HistorySummarizer: idle The last try to summarize this session gave way to a newer request",
+        );
+    });
+
     it("renders the daemon's AWS credential observation and unknown when it is absent or malformed", async () => {
         for (const [aws_credentials, line] of [
             [undefined, "AWS credentials: unknown"],

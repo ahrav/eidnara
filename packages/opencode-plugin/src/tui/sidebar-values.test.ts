@@ -62,6 +62,12 @@ describe("the sidebar's values", () => {
         expect(summarizer([firing])).toBe("comparting ⟳");
     });
 
+    test("raise no alarm where the last try to summarize gave way to a newer request", () => {
+        const gaveWay = snapshot({ history_summarizer: { gave_way: true } });
+        expect(gaveWay.summarizerNotice?.text).toContain("gave way to a newer request");
+        expect(summarizerState(gaveWay)).toEqual({ label: "idle", warns: false });
+    });
+
     test("leave open what the summarizer does in a remembered answer, whatever the last try gave", () => {
         const model_failures = [{ model: "openai/gpt-6", cause: "refused" }];
         const failed = snapshot({

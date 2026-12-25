@@ -447,7 +447,7 @@ const SidebarContent = props => {
       })();
     })(), null);
     _$insert(_el$16, (() => {
-      var _c$4 = _$memo(() => !!s()?.summarizerNotice);
+      var _c$4 = _$memo(() => !!s()?.summarizerNotice?.short);
       return () => _c$4() && (() => {
         var _el$29 = _$createElement("box"),
           _el$30 = _$createElement("text"),
