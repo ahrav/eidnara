@@ -257,6 +257,80 @@ describe.skipIf(!active)("pi's own compaction inside a session Eidnara folds", (
             await f.stack.stop().catch(() => undefined);
         }
     }, 300_000);
+
+    it("answers a request refused for its length while an eviction is due", async () => {
+        const f = await startSeededFixture(binaries, ["pi-due"]);
+        roots.push(f.root);
+        const run = await openPiSession(f.root, f.stack, "pi-due", join(f.root, "due"), SETTINGS);
+        const harness = run.harness as unknown as Harness;
+        // A provider with a window: the session's first request, which Eidnara folds, is over it
+        // by a twentieth. Pi's own summary call and the request behind Pi's own compaction fit.
+        let limit: number | undefined;
+        const sizes: number[] = [];
+        const byLength = (context: { messages: { role?: string }[] }) => {
+            const conversation = context.messages.filter((message) => message.role !== "system");
+            const size = JSON.stringify(conversation).length;
+            sizes.push(size);
+            limit ??= Math.floor(size * 0.95);
+            return size > limit ? assistant([], "error", OVERFLOW) : says("ok");
+        };
+        harness.respond(Array.from({ length: 8 }, () => byLength));
+        try {
+            // The pass of this request acknowledges the boundary; no eviction has committed yet.
+            await harness.session.prompt("first");
+            const last = harness.session.messages.at(-1) as { role?: string; stopReason?: string };
+            // README, Configuration: "Pi compacts and asks again after an error that it takes for
+            // a refusal for length". The request Pi asks again fits the window.
+            expect([last.role, last.stopReason]).toEqual(["assistant", "stop"]);
+            expect(sizes.at(-1)).toBeLessThanOrEqual(limit as number);
+        } finally {
+            await run.close();
+            await f.stack.stop().catch(() => undefined);
+        }
+    }, 300_000);
+
+    it("answers a request refused for its length once the eviction has committed", async () => {
+        const f = await startSeededFixture(binaries, ["pi-evicted"]);
+        roots.push(f.root);
+        const run = await openPiSession(
+            f.root,
+            f.stack,
+            "pi-evicted",
+            join(f.root, "evicted"),
+            SETTINGS,
+        );
+        const harness = run.harness as unknown as Harness;
+        try {
+            await harness.session.prompt("first");
+            await eventually(() => compactions(harness).length === 1);
+            // The same provider as in the test above, from the second request on.
+            let limit: number | undefined;
+            const sizes: number[] = [];
+            const byLength = (context: { messages: { role?: string }[] }) => {
+                const conversation = context.messages.filter(
+                    (message) => message.role !== "system",
+                );
+                const size = JSON.stringify(conversation).length;
+                sizes.push(size);
+                limit ??= Math.floor(size * 0.95);
+                return size > limit ? assistant([], "error", OVERFLOW) : says("ok");
+            };
+            harness.respond(Array.from({ length: 8 }, () => byLength));
+            await harness.session.prompt("second");
+            const last = harness.session.messages.at(-1) as { role?: string; stopReason?: string };
+            expect([last.role, last.stopReason]).toEqual(["assistant", "stop"]);
+            expect(sizes.at(-1)).toBeLessThanOrEqual(limit as number);
+            // The refused request, Pi's two summary calls, and the request again.
+            expect(sizes).toHaveLength(4);
+            expect(compactions(harness).map((entry) => entry.fromHook === true)).toEqual([
+                true,
+                false,
+            ]);
+        } finally {
+            await run.close();
+            await f.stack.stop().catch(() => undefined);
+        }
+    }, 300_000);
 });
 
 describe.skipIf(active || !PI_REQUIRED)("pi's own compaction prerequisites", () => {
