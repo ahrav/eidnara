@@ -12,6 +12,7 @@ use host_runtime::TargetKind;
 use memory_store::{MemoryStore, StoredHistorySegment};
 use serde_json::{Value, json};
 use support::applied::applied_messages;
+use support::direct_host::cargo_build::without_the_tests_package;
 use support::direct_host::{
     BUDGET, FixtureProcess, REDACTION_SENTINEL, fixture_binary, mode, request_json, send_body,
     wait_for_store, workspace_root,
@@ -586,6 +587,33 @@ async fn sigterm_releases_blocked_backend_and_cleans_runtime_state() {
     let output = fixture.wait_for_exit();
     assert!(!output.stdout.contains(REDACTION_SENTINEL));
     assert!(!output.stderr.contains(REDACTION_SENTINEL));
+}
+
+/// `cargo_build.rs` says what a build that saw them would cost. A name is taken out only where the test has it, so
+/// each name that is asked for here was there.
+#[test]
+fn a_cargo_that_a_test_starts_sees_nothing_of_the_tests_package() {
+    let command = without_the_tests_package(Command::new("cargo"));
+    let taken: Vec<&str> = (command.get_envs())
+        .map(|(name, value)| {
+            assert_eq!(value, None, "{name:?} is taken out and not set");
+            name.to_str().expect("a UTF-8 name")
+        })
+        .collect();
+    // The build script of `ring` reads these.
+    for name in [
+        "CARGO_MANIFEST_DIR",
+        "CARGO_PKG_NAME",
+        "CARGO_PKG_VERSION_MAJOR",
+        "CARGO_PKG_VERSION_MINOR",
+        "CARGO_PKG_VERSION_PATCH",
+        "CARGO_PKG_VERSION_PRE",
+    ] {
+        assert!(taken.contains(&name), "{name} is left: {taken:?}");
+    }
+    for name in ["PATH", "HOME", "CARGO_TARGET_DIR", "RUSTUP_TOOLCHAIN"] {
+        assert!(!taken.contains(&name), "{name} is taken out");
+    }
 }
 
 #[test]
