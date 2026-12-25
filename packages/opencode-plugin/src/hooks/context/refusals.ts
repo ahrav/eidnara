@@ -1,4 +1,37 @@
+import { MAX_SCAN_CHARS } from "../../features/context/overflow-detection";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
+import { readOwnDataProperty } from "./transform-capture";
+
+/** Words by which a provider says that it is busy, or that the caller asked too often. */
+const THROTTLED = new RegExp(
+    [
+        "throttl",
+        "rate limit",
+        "too many requests",
+        "please wait before trying again",
+        // A quota for a time.
+        "token_quota_exceeded",
+        "too many tokens per (?:minute|hour|day)",
+        "tokens per (?:minute|hour|day) limit exceeded",
+    ].join("|"),
+    "i",
+);
+
+/**
+ * Whether an error that OpenCode has named says that the request was too long. OpenCode keeps the
+ * text and the body of the answer, and no status. It gives a throttle this name as well where the text
+ * holds "too many tokens", as Bedrock's does, and that says nothing of the size. A single request that is
+ * larger than a quota is too long, but an answer that names the quota in one of these words as well is
+ * taken for a throttle.
+ */
+export function isLengthRefusal(error: unknown): boolean {
+    if (readOwnDataProperty(error, "name") !== "ContextOverflowError") return false;
+    const data = readOwnDataProperty(error, "data");
+    return !["message", "responseBody"].some((key) => {
+        const text = readOwnDataProperty(data, key);
+        return typeof text === "string" && THROTTLED.test(text.slice(0, MAX_SCAN_CHARS));
+    });
+}
 
 /**
  * Whether a session's latest request stands refused for its length, as far as OpenCode's events

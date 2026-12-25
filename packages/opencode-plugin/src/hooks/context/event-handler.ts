@@ -24,7 +24,7 @@ import { resolveContextLimit, resolveSessionId } from "./event-resolvers";
 import { type LiveSessionState, recordSession } from "./live-session-state";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
 import { invalidateTrueRawTokenCache } from "./read-session-true-raw-tokens";
-import type { Refusals } from "./refusals";
+import { isLengthRefusal, type Refusals } from "./refusals";
 
 export interface ContextUsageEntry {
     usage: ContextUsage;
@@ -92,21 +92,22 @@ export interface EventHandlerDeps {
 
 /** Shown once in a session that Eidnara folds: no compaction of OpenCode's follows a refusal there. */
 export const REFUSED_FOR_LENGTH_NOTICE =
-    "The model refused this request as too long. Type /compact to make room; Eidnara may then have " +
-    "to summarize this session anew.";
+    "The model refused this request as too long. Send it again: Eidnara tries to make room ahead of your " +
+    "next message, and a long session can need a second try. If that does not help, start a new session.";
 
 /** The same for the terminals of other sessions, where no terminal shows the one that was refused. */
 export const REFUSED_ELSEWHERE_NOTICE =
-    "The model refused a request as too long. To make room, type /compact in the session that was " +
-    "refused; Eidnara may then have to summarize that session anew.";
+    "The model refused a request as too long. Send it again in that session: Eidnara tries to make room " +
+    "ahead of its next message, and a long session can need a second try. If that does not help, start a " +
+    "new one.";
 
 /**
- * An error of OpenCode's own is `{ name, data }`, and its name decides whatever its text says: another
- * error can quote such words. Those in `detection` serve an error that OpenCode gave no name.
+ * An error of OpenCode's own is `{ name, data }`, and one with another name can quote the words of a
+ * refusal. Those in `detection` serve an error that OpenCode gave no name.
  */
 function isRefusedForLength(error: unknown, detection: OverflowDetection): boolean {
     if (isRecord(error) && typeof error.name === "string" && isRecord(error.data))
-        return error.name === "ContextOverflowError";
+        return isLengthRefusal(error);
     return detection.isOverflow;
 }
 

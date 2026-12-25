@@ -31,6 +31,7 @@ import {
 } from "../../shared/rpc-notifications";
 import { TimeoutError } from "../../shared/with-timeout";
 import { answerOf, expectSentinel } from "../../testing/command-answer";
+import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
 import * as permissionAvailability from "./eidnara-reduce-availability";
 import {
     clearToolPermissionDenied,
@@ -3295,6 +3296,15 @@ describe("eidnara hook", () => {
                     { name: "ContextOverflowError", data: { message: "Too many tokens" } },
                     true,
                 ],
+                [
+                    "busy",
+                    {
+                        name: "ContextOverflowError",
+                        data: { message: "Too many tokens, please wait before trying again." },
+                    },
+                    false,
+                ],
+                ["quota", { name: "ContextOverflowError", data: QUOTA_REFUSAL }, false],
                 ["other", { name: "APIError", data: words }, false],
                 ["unknown", { name: "UnknownError", data: words }, false],
                 ["nameless", words, true],

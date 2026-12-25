@@ -651,7 +651,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     result = `## Eidnara Flush: ${waited ? "Done" : "Nothing Pending"}\n\n${text}`;
                     if (deps.refusedForLength?.(sessionId))
                         result +=
-                            "\n\nThe model refused a recent request as too long. If it refuses the next one as well, type /compact.";
+                            "\n\nThe model refused a recent request as too long. Eidnara tries to make room ahead of your next message; if that is refused as well, send it once more.";
                 } catch (error) {
                     rethrowDeletedCommand(error, input.command);
                     result = `## Eidnara Flush: Failed\n\nError: Failed to flush context operations. ${error instanceof Error ? error.message : String(error)}`;

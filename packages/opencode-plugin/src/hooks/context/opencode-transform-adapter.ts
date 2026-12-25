@@ -7,7 +7,7 @@
  */
 
 import { DEFAULT_PROTECTED_TAGS } from "../../features/context/defaults";
-import type { BoundedSessionMap } from "../../shared/bounded-session-map";
+import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { piModelRefToCanonical } from "../../shared/harness-provider-map";
 import { sessionLog } from "../../shared/logger";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
@@ -34,6 +34,7 @@ import {
 import { encodeOpenCodeMessagesToCk } from "./module-wire";
 import { findLastAssistantModelFromOpenCodeDb, isMidTurn } from "./read-session-db";
 import { isRawCompactionSummaryInfo } from "./read-session-raw";
+import { isLengthRefusal } from "./refusals";
 import type { SummaryWait } from "./request-ahead";
 import {
     knownSessionDirectory,
@@ -44,6 +45,8 @@ import type { MessageLike } from "./tag-content-primitives";
 import {
     copyWindow,
     defaultTransformCaptureAdmission,
+    fnv1a32,
+    hidesNone,
     messageId,
     readOwnDataProperty,
     rootArrayRejection,
@@ -318,6 +321,89 @@ function modelFromMessages(
     return undefined;
 }
 
+/**
+ * How many slots `sizeByRows` reads at each end of an array, which can be of any length. The newest
+ * rows stand at its end. Behind a compaction the summary stands in its second slot, and what OpenCode
+ * kept from before it follows, so the first slots tell whether a row at the end is older than a summary,
+ * and nothing else: what stands between the two ends is not read.
+ */
+const HEAD_SLOTS = 4;
+const TAIL_SLOTS = 64;
+
+/**
+ * What OpenCode's own rows say of the size of the next request to `model`: the tokens of the newest
+ * answer that names them, 0 where none does since the last summary, and the id of the newest row that
+ * ended where `model` refused that request as too long. Where no request has ended, it is 0 if every
+ * row was read and no assistant row hides whether it ended, since a count that the daemon has saved then
+ * stands for a row that is gone, and `undefined` if not. A row with another error, or without an end, says
+ * nothing, and neither does one without a `finish`, such as that of the user's own shell command: no
+ * model answered there. The array is not in the order of time, since OpenCode puts what a compaction
+ * keeps behind its summary; the newest row is the one that OpenCode takes for it, by the time and then
+ * by the id. It stores the error of a refusal on the row from 1.16.0 on, where its own compaction is
+ * off.
+ */
+function sizeByRows(
+    messages: readonly unknown[],
+    model: { providerID: string; modelID: string } | undefined,
+): { tokens: number; refusedId?: string } | undefined {
+    const read = readOwnDataProperty;
+    type Row = { id: string; created: number; info: unknown; isRefused: boolean; tokens: number };
+    const isNewer = (row: Row, other: Row | undefined) =>
+        !other || (row.created === other.created ? row.id > other.id : row.created > other.created);
+    let ended: Row | undefined;
+    let sized: Row | undefined;
+    const tailStart = Math.max(0, messages.length - TAIL_SLOTS);
+    let isWhole = tailStart === 0;
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+        if (index === tailStart - 1) {
+            if (!ended) break;
+            index = Math.min(index, HEAD_SLOTS - 1);
+        }
+        const message = read(messages, index);
+        const info = read(message, "info");
+        const role = read(info, "role");
+        if (role === undefined) isWhole = false;
+        if (role !== "assistant") continue;
+        const isSummary = read(info, "summary") === true;
+        if (index < tailStart && !isSummary) continue;
+        const error = read(info, "error");
+        const isRefused = isLengthRefusal(error);
+        const time = read(info, "time");
+        // The fields that tell whether a request ended, and no others: a header can be of any width.
+        isWhole &&=
+            hidesNone(info, ["error", "finish"]) &&
+            hidesNone(time, ["completed"]) &&
+            (!error || hidesNone(error, ["name"]));
+        const hasEnded = read(time, "completed") && typeof read(info, "finish") === "string";
+        if (isRefused ? isSummary : error || !hasEnded) continue;
+        const counts = read(info, "tokens");
+        const cache = read(counts, "cache");
+        const row = {
+            id: messageId(message) ?? "",
+            created: countOf(read(time, "created")),
+            info,
+            isRefused,
+            tokens: isSummary
+                ? 0
+                : countOf(read(counts, "input")) +
+                  countOf(read(cache, "read")) +
+                  countOf(read(cache, "write")),
+        };
+        if (isNewer(row, ended)) ended = row;
+        if (!isRefused && (isSummary || row.tokens > 0) && isNewer(row, sized)) sized = row;
+    }
+    if (!ended) return isWhole ? { tokens: 0 } : undefined;
+    const tokens = sized?.tokens ?? 0;
+    const isSame =
+        read(ended.info, "providerID") === model?.providerID &&
+        read(ended.info, "modelID") === model?.modelID;
+    return ended.isRefused && isSame ? { tokens, refusedId: ended.id } : { tokens };
+}
+
+function countOf(value: unknown): number {
+    return typeof value === "number" && isCount(value) ? value : 0;
+}
+
 function loadContextUsage(
     deps: RustModeTransformDeps,
     sessionId: string,
@@ -393,6 +479,9 @@ export function openCodeHostView(target: readonly unknown[]): TransformHostView 
     };
 }
 
+/** How many refusals of a session are remembered as answered with room, the oldest going first. */
+const REFUSALS_KEPT = 16;
+
 export function createRustModeTransform(
     deps: RustModeTransformDeps,
     options: RustModeTransformOptions,
@@ -421,6 +510,13 @@ export function createRustModeTransform(
     const turns = new Map<string, SyntheticTurnState>();
     /** Sessions whose next array is the head that OpenCode is about to summarize. */
     const summarizing = new Set<string>();
+    /**
+     * The refused requests that published passes have made room for, by model and row, the last one
+     * first. One refusal makes room once: it stays the newest that ended while the ones behind it are
+     * cancelled, and an undo of a later one makes it the newest again. The notes are bounded and in
+     * memory alone, so a refusal whose note is gone can make room once more.
+     */
+    const madeRoomFor = new BoundedSessionMap<string[]>(RETAINED_OUTPUT_SESSION_CAPACITY);
     /** The pass of each session that is under way. */
     const running = new Map<
         string,
@@ -452,6 +548,8 @@ export function createRustModeTransform(
         let preflightError: unknown;
         let resolvedContextLimit: number | undefined;
         let resolvedWindowGeometry: WindowGeometryResult | undefined;
+        /** The refusal that this pass makes room for, by the attempt that was prepared last. */
+        let refusal: string | undefined;
         /** The captured window and the newest messages behind it, so that the last one is the newest. */
         const throughNewest = (members: readonly unknown[], end: number): MessageLike[] => {
             const from = Math.max(end, target.length - NEWEST_SLOTS);
@@ -570,6 +668,12 @@ export function createRustModeTransform(
                 const todoAvailability = resolveTodowriteAvailability(sessionId);
                 const toolPresent = reduceAvailability.frozen && reduceAvailability.callable;
                 const activeAgent = activeAgentFromMessages(messages);
+                // OpenCode's own array is read, since a row can lie ahead of the window. The daemon saves
+                // what a pass sends, so a summary's array, where no request may have ended, brings a 0.
+                const byRows =
+                    deps.compactionOff === true
+                        ? undefined
+                        : (sizeByRows(target, model) ?? (summarizes ? { tokens: 0 } : undefined));
                 // Every message read above is synchronous; the awaits below read nothing from the source, so a recheck precedes encoding.
                 const isSubagent = deps.isSubagentSession(sessionId);
                 const systemPromptHash = deps.systemPromptHashFor(sessionId);
@@ -631,11 +735,31 @@ export function createRustModeTransform(
                     protected_tags: deps.protectedTags ?? DEFAULT_PROTECTED_TAGS,
                 };
                 const usageEntry = deps.contextUsageMap.get(sessionId);
+                let tokens = usage?.inputTokens ?? byRows?.tokens;
+                refusal = undefined;
+                if (byRows?.refusedId !== undefined && !summarizes) {
+                    const refused = `${model?.providerID}/${model?.modelID}/${byRows.refusedId}`;
+                    if (!madeRoomFor.get(sessionId)?.includes(refused)) {
+                        refusal = refused;
+                        // A refused request was over the hard limit, and nothing says by how much. The
+                        // daemon drops old tool output once for one sample of usage, so the id of the
+                        // refused row makes the number: another refusal brings another one, wherever the
+                        // window begins.
+                        const hard = Math.max(
+                            contextLimit,
+                            resolvedWindowGeometry?.usableHard ?? 0,
+                        );
+                        tokens = hard + 1 + (fnv1a32(byRows.refusedId) % 1_000);
+                    }
+                }
                 return {
                     fields: transformPassFields({
                         passInputs,
                         // The daemon keeps its persisted usage when the request carries none; a zero sample with a nonzero limit would replace it.
-                        usage: usage ? passUsage(usage, contextLimit) : undefined,
+                        usage:
+                            tokens === undefined
+                                ? undefined
+                                : passUsage({ inputTokens: tokens }, contextLimit),
                         prevResponseCacheUsage: prevResponseCacheUsage(usage),
                         geometry: transformGeometry,
                         modelKey: modelKey ?? null,
@@ -663,6 +787,13 @@ export function createRustModeTransform(
                     [...window, ...rest],
                     boundaryIndex,
                 );
+            },
+            // A pass that was declined made no room, and neither did one of a session that OpenCode's own
+            // compaction folds, so they use no refusal up.
+            applied() {
+                if (refusal === undefined || client.state(sessionId).nativeAuthority) return;
+                const used = madeRoomFor.get(sessionId) ?? [];
+                madeRoomFor.set(sessionId, [refusal, ...used].slice(0, REFUSALS_KEPT));
             },
         };
     };
@@ -733,6 +864,7 @@ export function createRustModeTransform(
                 knownSessionDirectory(deps, sessionId);
             turns.delete(sessionId);
             summarizing.delete(sessionId);
+            madeRoomFor.delete(sessionId);
             captureAdmission.requestCancel(sessionId, `rust session ${sessionId} cleared`);
             // Route close asks the host to settle active work within its close budget before deletion acquires the lane; cleanup closes the replacement route.
             options.moduleClient.closeSession?.(sessionId);
