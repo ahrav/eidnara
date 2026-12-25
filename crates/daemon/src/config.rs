@@ -16,7 +16,8 @@
 //! The summarizer chain, the admission verdict, and [`DaemonConfig::eidnara_folds`] match the
 //! TypeScript plugin loader for every input the shared parity fixture
 //! (`packages/opencode-plugin/src/config/__fixtures__/fold-authority-parity.json`) covers. Each
-//! tier is `eidnara.jsonc`, or `eidnara.json` when no `.jsonc` file exists. The four chain keys
+//! tier is `eidnara.jsonc`, or `eidnara.json` when no `.jsonc` file exists. A route takes neither for
+//! missing where it could not be looked up ([`read_tier`]). The four chain keys
 //! take literal model ids: a blank value, or one holding a `{env:` or `{file:` reference, is
 //! excluded with a warning. An unresolved configuration keeps the last admitted tier documents,
 //! or a rejected tier's settings outside `history_summarizer` and `compaction` when none was
@@ -480,6 +481,12 @@ pub struct TierConfig {
     missed: Option<(Instant, Instant)>,
 }
 
+impl TierConfig {
+    fn is_absent(&self) -> bool {
+        self.value.is_none() && self.warning.is_none()
+    }
+}
+
 /// One tier as a load read it, with the file's identity from before the read.
 pub type TierRead = (SourceIdentity, Arc<TierConfig>);
 
@@ -526,7 +533,7 @@ impl Admitted {
             return false;
         }
         let path = &self.tier.path;
-        let absent = read.value.is_none() && read.warning.is_none();
+        let absent = read.is_absent();
         // Discovery takes the `.json` only where it finds no `.jsonc`.
         let fell_through = read.path != *path && read.path == path.with_extension("json");
         if !absent && !fell_through {
@@ -621,16 +628,16 @@ impl SourceIdentity {
         Self::lstat(path.to_path_buf()).0
     }
 
-    /// The identity of `path` and whether it is there for discovery. A final symlink counts by
-    /// its target, which costs a second `stat`, and only a target known to be absent makes it a
-    /// missing file: where that lookup fails otherwise, the read of the link reports the failure.
+    /// The identity of `path` and whether `path` exists as [`Path::exists`]
+    /// reports it, following a final symlink; only a symlink costs a second
+    /// `stat`.
     fn lstat(path: PathBuf) -> (Self, bool) {
         let metadata = fs::symlink_metadata(&path);
         let error = (metadata.as_ref()).is_err_and(|error| error.kind() != io::ErrorKind::NotFound);
         let metadata = metadata.ok();
         let exists = metadata
             .as_ref()
-            .is_some_and(|metadata| !metadata.is_symlink() || fs::exists(&path).unwrap_or(true));
+            .is_some_and(|metadata| !metadata.is_symlink() || path.exists());
         let stamp = metadata.as_ref().map(FileStamp::of);
         (Self { path, stamp, error }, exists)
     }
@@ -1082,7 +1089,7 @@ impl ConfigCache {
             if rejections.is_empty() {
                 continue;
             }
-            let whole = tier.value.as_ref().is_some_and(Value::is_object);
+            let whole = tier.warning.is_none() && tier.value.as_ref().is_some_and(Value::is_object);
             let document = held.as_ref().filter(|held| held.value.is_some());
             // A document of the tier's other filename gives the settings and is no version of the unread file.
             let unread_here = !whole && document.is_none_or(|held| held.path != tier.path);
@@ -1174,17 +1181,16 @@ fn user_config_base_from(xdg_config_home: Option<&str>, home: Option<&str>) -> O
 }
 
 /// `base` ends in a name without an extension, so appending `.jsonc` names the
-/// same path as `with_extension("jsonc")`. The `.json` answers only where the `.jsonc` is known to
-/// be absent: one whose status call fails otherwise is chosen, and its read reports the failure.
+/// same path as `with_extension("jsonc")`.
 fn discover_tier(base: PathBuf) -> SourceIdentity {
     let mut jsonc = base.into_os_string();
     jsonc.push(".jsonc");
     let (jsonc, exists) = SourceIdentity::lstat(jsonc.into());
-    if exists || jsonc.error {
+    if exists {
         return jsonc;
     }
     let (json, exists) = SourceIdentity::lstat(jsonc.path.with_extension("json"));
-    let chosen = exists || json.error;
+    let chosen = exists || (json.error && !jsonc.error);
     if chosen { json } else { jsonc }
 }
 
@@ -1263,7 +1269,31 @@ pub fn read_tier(project_root: Option<&Path>, held: &Arc<TierConfig>) -> Option<
             std::env::var("HOME").ok().as_deref(),
         )?,
     };
-    Some(read_source(project_root, discover_tier(base), held))
+    Some(read_discovered(project_root, base, held, discover_tier))
+}
+
+/// The tier at `base` for a route. `discover` is [`discover_tier`], which takes a file it cannot look up for absent, and looks at the `eidnara.json` only where it finds no `eidnara.jsonc`. So the file it did not name is the tier's where that file is the `eidnara.jsonc`, or where the named one is gone at its read, unless it is known to be absent; its read then reports a failed lookup. Of the `eidnara.json` beside an `eidnara.jsonc` that could not be looked up, a `false` of `memory.enabled` still holds and nothing else, so that no route loses the opt-out.
+fn read_discovered(
+    project_root: Option<&Path>,
+    base: PathBuf,
+    held: &Arc<TierConfig>,
+    discover: impl Fn(PathBuf) -> SourceIdentity,
+) -> TierRead {
+    let mut read = read_source(project_root, discover(base), held);
+    let named = read.0.path.extension() == Some("jsonc".as_ref());
+    let other = (read.0.path).with_extension(if named { "json" } else { "jsonc" });
+    if (!named || read.1.is_absent()) && fs::exists(&other).unwrap_or(true) {
+        let other = read_source(project_root, SourceIdentity::of(&other), held);
+        if !other.1.is_absent() {
+            let off = read.1.value.as_ref().and_then(memory_enabled_at) == Some(false);
+            read = other;
+            if off && read.1.value.is_none() {
+                let off = serde_json::json!({ "memory": { "enabled": false } });
+                Arc::make_mut(&mut read.1).value = Some(off);
+            }
+        }
+    }
+    read
 }
 
 /// Serves `held` for status calls alone when it holds the settled file at `identity`. The file is a project's where `project_root` is given, and the user's for `None`.
@@ -5565,7 +5595,7 @@ mod memory_switch {
     ) -> impl Fn(Option<&Path>, &Arc<TierConfig>) -> Option<TierRead> + Send + Sync {
         move |project_root, held| match project_root {
             Some(_) => read_tier(project_root, held),
-            None => Some(read_source(None, discover_tier(user.clone()), held)),
+            None => Some(read_discovered(None, user.clone(), held, discover_tier)),
         }
     }
 
@@ -5981,7 +6011,141 @@ mod memory_switch {
         }
     }
 
-    /// The two names differ by one byte, so at one length of their directory the kernel looks the `eidnara.json` up and refuses the path of the `eidnara.jsonc` as too long. A file the daemon could not look up counts as there: the whole `eidnara.json` beside it gives no setting, and the route is flagged. With a directory one byte shorter, the control, the `eidnara.jsonc` is known to be absent and the `eidnara.json` stands.
+    /// Discovery names the `eidnara.jsonc`, which is gone when it is read, so the `eidnara.json` beside it, which turns memory off, was not looked at. It answers at the first load, and two such looks are no two misses of it once it is held. A loader that takes the failed read for an absence of both turns memory on. In the linked rows the `eidnara.jsonc` is a link whose target cannot be looked up at discovery and is absent behind it: discovery passes it by, and one that names it loses the `eidnara.json` as well.
+    #[test]
+    fn a_jsonc_that_is_gone_at_its_read_hides_no_json() {
+        for (user_tier, linked) in [(true, false), (true, true), (false, false), (false, true)] {
+            let row = format!("user tier: {user_tier}, linked: {linked}");
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let dir = tier_dir(user_tier, home.path(), project.path());
+            std::fs::create_dir(&dir).unwrap();
+            std::fs::write(dir.join("eidnara.json"), OFF).unwrap();
+            let (jsonc, plain) = (dir.join("eidnara.jsonc"), dir.join("plain"));
+            if linked {
+                std::os::unix::fs::symlink(plain.join("target"), &jsonc).unwrap();
+            }
+            let fleeting = if linked { plain } else { jsonc };
+            let read = reader_of(home.path().join("eidnara/eidnara"));
+            let faulty = move |root: Option<&Path>, held: &Arc<TierConfig>| {
+                if root.is_none() != user_tier {
+                    return read(root, held);
+                }
+                let discover = |base| {
+                    std::fs::write(&fleeting, "{}").unwrap();
+                    let named = discover_tier(base);
+                    std::fs::remove_file(&fleeting).unwrap();
+                    named
+                };
+                Some(read_discovered(root, dir.join("eidnara"), held, discover))
+            };
+            let cache = Mutex::new(ConfigCache::default());
+            for look in 1..=3 {
+                let config = ConfigCache::effective_for_project(&cache, &faulty, project.path());
+                assert!(!config.memory_enabled, "{row}, look {look}");
+                assert!(!config.opt_out_missing, "{row}, look {look}");
+            }
+        }
+    }
+
+    /// Discovery passes the `eidnara.jsonc` by, since its target cannot be looked up, and names an `eidnara.json` that leaves memory on. Ahead of the read a whole `eidnara.jsonc` that turns memory off takes the link's place. A route's reader that asks only whether the `eidnara.jsonc` still cannot be looked up answers from the `eidnara.json`.
+    #[test]
+    fn a_jsonc_that_comes_into_reach_behind_discovery_is_read() {
+        for user_tier in [true, false] {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let dir = tier_dir(user_tier, home.path(), project.path());
+            write_tier(dir.clone(), Some(OFF), 1_000);
+            let (jsonc, aside) = (dir.join("eidnara.jsonc"), dir.join("aside"));
+            std::fs::rename(&jsonc, &aside).unwrap();
+            std::os::unix::fs::symlink(aside.join("below"), &jsonc).unwrap();
+            std::fs::write(dir.join("eidnara.json"), "{}").unwrap();
+            let discover = |base| {
+                let named = discover_tier(base);
+                assert_eq!(named.path, dir.join("eidnara.json"));
+                std::fs::rename(&aside, &jsonc).unwrap();
+                named
+            };
+            let root = (!user_tier).then_some(project.path());
+            let (identity, tier) =
+                read_discovered(root, dir.join("eidnara"), &Arc::default(), discover);
+            assert_eq!((&identity.path, &tier.path), (&jsonc, &jsonc));
+            assert_eq!(tier.value.as_ref().and_then(memory_enabled_at), Some(false));
+        }
+    }
+
+    /// The `eidnara.jsonc` is a link whose target cannot be looked up, so it is the tier's file and is not read whole. Of the `eidnara.json` beside it a `false` counts and nothing else, whatever document is held: also over a held `eidnara.jsonc` that leaves memory on. A loader that never looks at the `eidnara.json` turns memory on for a plugin's route, and one that takes it for the tier's file flags none for a gateway's.
+    #[test]
+    fn of_a_json_beside_a_jsonc_that_cannot_be_looked_up_an_opt_out_alone_counts() {
+        const JSON_OFF: &str =
+            r#"{ "memory": { "enabled": false }, "execute_threshold_percentage": 70 }"#;
+        const JSON_ON: &str = r#"{ "execute_threshold_percentage": 70 }"#;
+        for (held, json, on, unread) in [
+            (None, JSON_OFF, false, true),
+            (None, JSON_ON, true, true),
+            (Some(("eidnara.json", "{}")), JSON_OFF, false, true),
+            (Some(("eidnara.jsonc", "{}")), JSON_OFF, false, false),
+            (Some(("eidnara.jsonc", "{}")), JSON_ON, true, false),
+            (Some(("eidnara.jsonc", OFF)), JSON_ON, false, false),
+        ] {
+            for user_tier in [true, false] {
+                let row = format!("held: {held:?}, beside: {json}, user tier: {user_tier}");
+                let home = tempfile::tempdir().unwrap();
+                let project = tempfile::tempdir().unwrap();
+                let dir = tier_dir(user_tier, home.path(), project.path());
+                std::fs::create_dir(&dir).unwrap();
+                let cache = Mutex::new(ConfigCache::default());
+                let reader = reader_of(home.path().join("eidnara/eidnara"));
+                let load = || ConfigCache::effective_for_project(&cache, &reader, project.path());
+                if let Some((name, text)) = held {
+                    std::fs::write(dir.join(name), text).unwrap();
+                    assert_eq!(load().memory_enabled, text != OFF, "{row}");
+                    std::fs::remove_file(dir.join(name)).unwrap();
+                }
+                std::fs::write(dir.join("eidnara.json"), json).unwrap();
+                std::fs::write(dir.join("plain"), "").unwrap();
+                let jsonc = dir.join("eidnara.jsonc");
+                std::os::unix::fs::symlink(dir.join("plain/target"), &jsonc).unwrap();
+                assert!(std::fs::exists(&jsonc).is_err(), "{row}");
+                let config = load();
+                assert_eq!(config.memory_enabled, on, "{row}");
+                assert_eq!(config.tier_unread, unread, "{row}");
+                assert_eq!(config.execute_threshold_percentage, 65.0, "{row}");
+                assert!(!config.opt_out_missing, "{row}");
+            }
+        }
+    }
+
+    /// The verifier's cache and the sweep's hold a grant of the `eidnara.json`, which then revokes it beside an `eidnara.jsonc` that cannot be looked up. They discover as they did before a route's reader took such a file for the tier's, so the revocation counts.
+    #[test]
+    fn a_grant_revoked_in_the_json_ends_beside_a_jsonc_that_cannot_be_looked_up() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = tier_dir(true, home.path(), Path::new(""));
+        std::fs::create_dir(&dir).unwrap();
+        let set = |granted: bool| {
+            let keys = serde_json::json!({
+                "verifier": { "enabled": granted },
+                "contradiction_candidates": { "enabled": granted },
+            });
+            std::fs::write(dir.join("eidnara.json"), keys.to_string()).unwrap();
+        };
+        let (mut verifier, mut sweep) = (ConfigCache::default(), ConfigCache::default());
+        let mut grants = || {
+            let user = Some(discover_tier(dir.join("eidnara")));
+            (
+                verifier.verifier_enabled(home.path().to_str(), None),
+                sweep.contradiction_candidates_enabled_from(user),
+            )
+        };
+        set(true);
+        assert_eq!(grants(), (true, true));
+        set(false);
+        std::fs::write(dir.join("plain"), "").unwrap();
+        std::os::unix::fs::symlink(dir.join("plain/target"), dir.join("eidnara.jsonc")).unwrap();
+        assert_eq!(grants(), (false, false));
+    }
+
+    /// The two names differ by one byte, so at one length of their directory the kernel looks the `eidnara.json` up and refuses the path of the `eidnara.jsonc` as too long. A file the daemon could not look up counts as there: the whole `eidnara.json` beside it gives nothing but its opt-out, and the route is flagged. With a directory one byte shorter, the control, the `eidnara.jsonc` is known to be absent and the `eidnara.json` stands.
     #[test]
     fn a_failed_status_call_on_the_jsonc_leaves_the_json_beside_it_unread() {
         for (user_tier, refused) in [(true, true), (true, false), (false, true), (false, false)] {
@@ -6001,7 +6165,8 @@ mod memory_switch {
             }
             std::fs::create_dir_all(root.join(dir)).unwrap();
             let json = root.join(dir).join("eidnara.json");
-            std::fs::write(&json, r#"{ "execute_threshold_percentage": 70 }"#).unwrap();
+            let text = r#"{ "memory": { "enabled": false }, "execute_threshold_percentage": 70 }"#;
+            std::fs::write(&json, text).unwrap();
             let status = std::fs::symlink_metadata(json.with_extension("jsonc")).unwrap_err();
             assert_eq!(status.kind() != io::ErrorKind::NotFound, refused, "{row}");
 
@@ -6014,6 +6179,7 @@ mod memory_switch {
             let reader = reader_of(user.join("eidnara/eidnara"));
             let config = ConfigCache::effective_for_project(&Mutex::default(), &reader, project);
             assert_eq!(config.tier_unread, refused, "{row}");
+            assert!(!config.memory_enabled, "{row}");
             assert_eq!(
                 config.execute_threshold_percentage == 70.0,
                 !refused,
