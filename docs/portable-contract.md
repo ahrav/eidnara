@@ -154,7 +154,8 @@ operations `find` and `read`.
   reach one workspace's memory. Two Binds with different ids that no statement maps share nothing, whatever else
   they hold in common, under the condition that the paragraph below on a workspace that no statement maps gives;
   Binds whose statements map one existing project reach that project's memory, whatever their workspace ids. A
-  binding made while memory is turned off reaches no memory, as this section gives below.
+  binding made while memory is turned off, or while the daemon cannot read an existing configuration file whole and
+  holds no whole version of it, reaches no memory, as this section gives below.
 - `principal` names who the binding acts for; it is returned in the binding's scope.
 - `host_session` names the host's own session. The gateway derives its session with the daemon from the
   workspace, the principal and the host session, so two Binds that differ in any of the three get different
@@ -177,13 +178,28 @@ operations `find` and `read`.
   `complete` with no result and a Read answers `missing`, the answers of a project that holds no memory, unless a
   check, the deadline rules or a lost daemon answers first. No answer tells whether the project holds memory; the
   provider reads no record for such a binding, so the time of an answer depends on nothing that the project or the
-  store holds, and it may tell that memory is turned off. The configuration is read once, when the binding is made,
-  and holds for the binding's life: a binding made while memory was on reaches the project's memory until it ends,
-  also after memory is turned off, and a binding made while memory was off reaches none until it ends, also after
-  memory is turned on. No answer tells a host of the change, and a host that is to follow it ends the gateway and
-  binds a new one. A file of that configuration that is there and gives no JSON object counts as one that sets the
-  key to `false`, unless the daemon holds an object that it read there earlier. A host that maps a session it
-  already started passes the working directory that session reports, not the spelling it started it with: a
+  store holds, and it may tell that memory is turned off. The configuration is read when the binding is made and at
+  no later time, and holds for the binding's life: a binding made while memory was on reaches the project's memory
+  until it ends, also after memory is turned off, and a binding made while memory was off reaches none until it
+  ends, also after memory is turned on. Where the daemon cannot read one of these files whole when the binding
+  is made, because the file is empty, cut short or malformed, holds a JSON value that is no object, is no UTF-8
+  text, is over 1 MiB or is no regular file, because its reading is refused, or because the project's own file
+  is itself a symbolic link to an existing file, which the daemon follows for the user's file and does not
+  follow for the project's own, the last whole version of that file that the daemon holds stands in its place.
+  Where the daemon holds none, as after its start or where the version that it holds was read under the
+  configuration's other filename, `eidnara.json` beside `eidnara.jsonc`, the binding reaches none of the
+  project's memory until it ends, also where the file never turned memory off, and it answers as a binding made
+  while memory was off. A file whose absence the daemon cannot establish, because its path or its link's target
+  cannot be looked up, counts as one that the daemon cannot read whole; a `false` that the `eidnara.json` beside
+  it sets still holds. Where a file is absent whose last whole version, as the daemon holds it, turned memory
+  off, the daemon looks for it once more after a short wait, so that a save that replaces the file is not taken
+  for its removal; a file that is still absent then counts as removed and sets nothing, unless the daemon cannot
+  yet tell its removal from such a save, in which case that version still withholds the project's memory from
+  this binding. No answer tells a host that a file could not be read whole; the daemon's log tells whether it is
+  the user's file or the project's, and a host that is to reach the memory again has the file repaired, ends the
+  gateway and binds a new one. No answer tells a host of the change, and a host that is to follow it ends the
+  gateway and binds a new one. A host that maps a session it already started passes the working directory that
+  session reports, not the spelling it started it with: a
   change of directory to a spelling with a link followed by `..` lands in the parent of the link's target. At
   Bind, the provider folds each `.` and `..`
   component out of the directory's spelling, so that `link/..` names the directory that holds the link, then
@@ -227,7 +243,8 @@ system, which is all the check covers, a directory, a file or a link, such a Bin
 kernel's process file system nothing can stand at that path, and the refusal does not occur. The user's
 configuration that the daemon reads covers such a workspace as it covers a project: where it sets `memory.enabled`
 to `false` when the binding is made, the binding reaches none of the workspace's memory until it ends, and it
-answers as the bullet on `existing_project` states of a project whose memory is turned off.
+answers as the bullet on `existing_project` states of a project whose memory is turned off. What that bullet states
+of a file that the daemon cannot read whole, or that is absent, holds here for the user's file.
 
 ### Bind's answer
 
@@ -843,7 +860,8 @@ far a store lags. `unavailable` carries no cause.
 Version 1 keeps workspaces apart, under the condition that Bind's paragraph on a workspace that no statement maps
 gives, and no more. The principal is required at Bind and returned in the binding's
 scope, and the gateway's session with the daemon differs for each principal, but every principal bound to one
-workspace reads that workspace's whole memory, apart from a binding made while memory is turned off, as the
+workspace reads that workspace's whole memory, apart from a binding made while memory is turned off, or while the
+daemon cannot read an existing configuration file whole and holds no whole version of it, as the
 section on Bind gives: one principal finds and reads what another's session wrote. A host
 that must keep two principals' memory apart binds them to different workspaces that no statement maps to one
 project. A later version that keeps principals apart does so under a new version number, with a scope word of its
@@ -1032,10 +1050,11 @@ Release 1 pins one build of this product. That build's gateway serves:
   or nothing at `/proc/eidnara-workspace`, as the section on Bind states; mapping no directory does not ensure that.
   A binding to a project or to an unmapped workspace for which the configuration sets `memory.enabled` to `false`
   reaches none of its memory, as the section on Bind states, with when the configuration is read and what a host
-  does to follow a change of it. A seeding run stands outside that switch: it is no operation of this contract, it
-  writes only under a data root whose managed directory holds the seeding marker, and there it writes also into a
-  project or a workspace whose memory is turned off, where only a binding made while memory is on finds or reads
-  what it wrote.
+  does to follow a change of it. A binding made while the daemon cannot read an existing configuration file whole
+  and holds no whole version of it reaches none of its memory either, as the section on Bind states. A seeding run
+  stands outside that switch: it is no operation of this contract, it writes only under a data root whose managed
+  directory holds the seeding marker, and there it writes also into a project or a workspace whose memory is turned
+  off, where only a binding made while memory is on finds or reads what it wrote.
 - A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root
   the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a
   data root of its own, served by a daemon that runs as a user of that organization alone.

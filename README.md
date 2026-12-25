@@ -253,7 +253,9 @@ Behind an upgrade of Pi the daemon goes on with the release that it started with
 The daemon reads `memory.enabled` when a gateway binds, from the user configuration of the environment the daemon was
 started with and from the project's own, so a gateway bound before the key was set to `false` serves the project's
 memory until it ends: when its host closes its input or, once the daemon is stopped, at its next Find or Read that
-calls the daemon.
+calls the daemon. A gateway bound while the daemon cannot read an existing configuration file whole and holds no whole
+version of it serves none of the project's memory until it ends, also where the file never turned memory off, as the
+[contract's section on Bind](docs/portable-contract.md#bind) gives.
 
 The daemon crate's test target [`portable_isolation`](crates/daemon/tests/portable_isolation.rs), whose head says how to
 set it up, runs six isolation cases against the gateway and a daemon (two users, two overlapping teams, two

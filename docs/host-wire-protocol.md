@@ -1859,8 +1859,10 @@ contain zero facts. `memory.auto_capture` is user-only and defaults to true.
 permit capture. A project tier may only turn `memory.enabled` or `memory.auto_promote` off: over a user-tier
 `false`, the daemon and each plugin ignore a project `true` with a warning.
 A tier file that is there and gives no JSON object (it does not parse, is no UTF-8, is over 1 MiB, is no regular
-file, or is a link that its tier does not follow) turns both off for every route that binds before it reads, with a
-warning, unless this daemon holds the object that an earlier load of that tier admitted.
+file, or is a link that its tier does not follow), or whose path or link's target cannot be looked up, turns
+both off for every route that binds before it reads, with a warning, unless this daemon holds the object that an
+earlier load admitted from that same file; an object admitted from the tier's other filename, `eidnara.json`
+beside `eidnara.jsonc`, does not stand in.
 `memory.statement_reading.enabled`, `.model`, and `.changes`
 (the statement reading and the change reading, above) are user-only; the daemon ignores a project-tier
 value with a warning, each plugin strips the `memory.statement_reading`
@@ -3831,7 +3833,9 @@ route whose memory is off, one opened under a configuration that sets
 once the `project_root`, the body and its members have passed the checks that
 ask nothing of the store, `kernel.chain` answers `available` with `absent` at
 each position of `ids`, and `kernel.read` answers `available` with an
-untruncated page of no row and no `next`, its `known_as_of` and `tip` 0.
+untruncated page of no row and no `next`, its `known_as_of` and `tip` 0. The
+memory of a route of any harness is off also where a tier file turned
+`memory.enabled` off at its open, as Section 7.9 gives.
 
 An available Kernel answers `chains`, one entry for each position of `ids` in
 request order, so a repeated id is answered at each of its positions. For the
@@ -4149,7 +4153,7 @@ For every valid `route.open`, host MUST:
 
 The channel namespace is process-global, and `Handler` keys bindings and cleanup by the complete `(channel, epoch)` handle. Two simultaneous connections, two roots for one session, and two sessions MUST never hold the same live channel. Channel reuse is permitted only after all prior work is settled or cancelled, route-gone completes exactly once, and the epoch advances strictly. Late frames and callbacks for an old epoch cannot observe, mutate, or remove new route state. At `u32::MAX`, that channel is permanently retired for the host incarnation. If all channels are live or retired, the host returns terminal `target_unavailable` without calling bind.
 
-A bind stores `project_root`, `harness`, and `session` as handler scope. The bind resolves `project_root` once, and the route serves that project until it closes. A request's `project_root` is accepted where its bytes are the root the route was opened with or that root's resolved form. The pin fixes the route's Kernel project, its capture and classifier scope, and the lineage the daemon records for a pass; the configured documents a pass reads, the configuration read again behind the open, the memories and notes authority (and with it the review ledger), and the Memory Store's lineage row follow the path the route was opened with, and only the methods in the kernel routes' scope (`kernel.*`, `retrieval.*`, `review.*` and `search.lifecycle.*`) and the capture and classifier methods compare a request's `project_root`. Multiple routes for one session are valid. Host MUST NOT merge them by session alone. A route bound with harness `cli` is observational: it authorizes and resolves its project like any route and answers every read it is otherwise entitled to, and the daemon excludes it from background participation (MemoryReviewer worker enrollment, scheduler root and schedule selection, and search maintenance rosters), so opening or closing it changes no other route's effective binding. `harness` remains a scoping claim (Section 2); the value grants nothing.
+A bind stores `project_root`, `harness`, and `session` as handler scope. The bind pins the project that `project_root` resolves to, and the route serves that project until it closes. A request's `project_root` is accepted where its bytes are the root the route was opened with or that root's resolved form. The pin fixes the route's Kernel project, its capture and classifier scope, and the lineage the daemon records for a pass; the configured documents a pass reads, the configuration read again behind the open, the memories and notes authority (and with it the review ledger), and the Memory Store's lineage row follow the path the route was opened with, and only the methods in the kernel routes' scope (`kernel.*`, `retrieval.*`, `review.*` and `search.lifecycle.*`) and the capture and classifier methods compare a request's `project_root`. Multiple routes for one session are valid. Host MUST NOT merge them by session alone. A route bound with harness `cli` is observational: it authorizes and resolves its project like any route and answers every read it is otherwise entitled to, and the daemon excludes it from background participation (MemoryReviewer worker enrollment, scheduler root and schedule selection, and search maintenance rosters), so opening or closing it changes no other route's effective binding. `harness` remains a scoping claim (Section 2); the value grants nothing.
 
 ```mermaid
 sequenceDiagram

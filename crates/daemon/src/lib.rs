@@ -14,6 +14,8 @@ pub mod codec;
 mod commit_stream;
 pub(crate) mod conditional_note_evaluation;
 pub(crate) mod config;
+#[cfg(feature = "test-support")]
+pub use config::REMOVAL_WAIT;
 pub(crate) mod confined_path;
 pub mod context_capabilities;
 pub mod contradiction_candidates;
@@ -263,7 +265,7 @@ use transform::{
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionBinding {
     pub project_root: PathBuf,
-    /// The project the route serves until it closes, its root resolved once, at the bind. The route's kernel, capture and classifier requests, its passes' lineage and its close read that root from here and resolve it no second time: a lookup that does not return, on a runtime thread or under a mutex other routes take, stops every workspace. `project_root` is the spelling the route was opened with; a pass's configured documents, the configuration read behind the bind and the store's rows are still reached through it.
+    /// The project that `project_root` resolves to, which the bind pins and the route serves until it closes. The route's kernel, capture and classifier requests, its passes' lineage and its close read its root from here and resolve it no second time: a lookup that does not return, on a runtime thread or under a mutex other routes take, stops every workspace. `project_root` is the spelling the route was opened with; a pass's configured documents, the configuration read behind the bind and the store's rows are still reached through it.
     pub(crate) kernel_project: kernel_routes::ProjectBinding,
     pub harness: String,
     pub session: String,
@@ -5366,10 +5368,12 @@ impl HandlerCore {
         }
     }
 
-    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
+    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load found no file that a held document turning memory off was read from, it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
     async fn load_for_open(&self, project_root: &Path) -> Option<OpenLoad> {
         let (arrived, bound) = (Instant::now(), self.open_load_bound);
         let deadline = arrived + bound;
+        // An answer counts where its reads began behind this, which the second look alone moves behind the arrival.
+        let mut reads_behind = arrived;
         let began = loop {
             let mut load = self.running_load(project_root);
             if arrived.saturating_duration_since(load.began) >= bound {
@@ -5385,8 +5389,13 @@ impl HandlerCore {
                 break load.began;
             }
             let loaded = answer.loaded.expect("an open's load does not panic");
-            if answer.reads_from >= arrived {
-                return Some(loaded);
+            if answer.reads_from >= reads_behind {
+                if !loaded.0.opt_out_missing || reads_behind > arrived {
+                    return Some(loaded);
+                }
+                reads_behind = answer.done + config::REMOVAL_WAIT;
+                // Past the bound this ends at the deadline, where the check below refuses the open.
+                tokio::time::sleep_until(reads_behind.min(deadline).into()).await;
             }
             if Instant::now() >= deadline {
                 break load.began;
@@ -5422,6 +5431,8 @@ impl HandlerCore {
             drop(loads);
             let reads_from = Instant::now();
             let load = || {
+                // Resolved once for the load, so that the configuration and the pin are of one project also where a link moves meanwhile.
+                let root = memory_store::canonical_root(&root);
                 (
                     load_config(&root),
                     kernel_routes::ProjectBinding::new(&root),
@@ -29826,6 +29837,7 @@ mod tests {
             execute_threshold_percentage: 65.0,
             compaction_enabled: true,
             memory_enabled: true,
+            opt_out_missing: false,
             memory_auto_inject: true,
             memory_numbered_block: false,
             memory_auto_capture: false,
