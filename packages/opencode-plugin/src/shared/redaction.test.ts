@@ -88,6 +88,9 @@ describe("redactSecretText: a secret of digits alone", () => {
             [`{"password": "${digits}"}`, '{"password": "<REDACTED:password>"}'],
             [`CLIENT_SECRET='${digits}'`, "CLIENT_SECRET='<REDACTED:client_secret>'"],
             [`login --password ${digits} -v`, "login --password <REDACTED:password> -v"],
+            [`password:${digits}`, "password:<REDACTED:password>"],
+            [`PGPASSWORD=${digits} psql`, "PGPASSWORD=<REDACTED:pgpassword> psql"],
+            [`DB_PWD=${digits}`, "DB_PWD=<REDACTED:db_pwd>"],
             [`{"credentials":[${digits}]}`, '{"credentials":"<REDACTED:credentials>"}'],
         ]) {
             expect(redactSecretText(input), input).toBe(expected);
@@ -103,10 +106,6 @@ describe("redactSecretText: a secret of digits alone", () => {
             ["unlock --pin 1234 --tries 3", "unlock --pin <REDACTED:number> --tries 3"],
             ["cardPin: 1234 was refused", "cardPin: <REDACTED:number> was refused"],
             ["PIN code: 12 34.", "PIN code: <REDACTED:number>."],
-            ["passcode=1234&next=1", "passcode=<REDACTED:number>&next=1"],
-            [`DB_PWD=${digits}`, "DB_PWD=<REDACTED:number>"],
-            [`PGPASSWORD=${digits} psql`, "PGPASSWORD=<REDACTED:number> psql"],
-            [`password:${digits}`, "password:<REDACTED:number>"],
             [`{"tokens":{"password":${digits}}}`, '{"tokens":{"password":<REDACTED:number>}}'],
         ]) {
             expect(redactSecretText(input), input).toBe(expected);
@@ -123,6 +122,56 @@ describe("redactSecretText: a secret of digits alone", () => {
             "at open (/srv/src/pin.ts:12:5)",
             "connect secrets.internal:443",
             "PWD=/srv/1234",
+        ]) {
+            expect(redactSecretText(line), line).toBe(line);
+        }
+    });
+});
+
+describe("redactSecretText: a password in a form that people type", () => {
+    test("goes without a space, in Markdown, under a joined name, and in serialized JSON", () => {
+        for (const [input, expected] of [
+            ["db password:hunter2 failed", "db password:<REDACTED:password> failed"],
+            ["{password:'hunter2'}", "{password:'<REDACTED:password>'}"],
+            ["api_key:hunter2", "api_key:<REDACTED:api_key>"],
+            ["**password:** hunter2", "**password:** <REDACTED:password>"],
+            ["`password`: hunter2", "`password`: <REDACTED:password>"],
+            ["PGPASSWORD=hunter2 psql", "PGPASSWORD=<REDACTED:pgpassword> psql"],
+            ['{"clientsecret":"hunter2"}', '{"clientsecret":"<REDACTED:clientsecret>"}'],
+            ["DB_PWD=hunter2", "DB_PWD=<REDACTED:db_pwd>"],
+            ["Uid=sa;Pwd=hunter2", "Uid=sa;Pwd=<REDACTED:pwd>"],
+            ['{"pwd":"hunter2"}', '{"pwd":"<REDACTED:pwd>"}'],
+            ["psql --db-pwd hunter2", "psql --db-pwd <REDACTED:db_pwd>"],
+            ["passcode: ab12", "passcode: <REDACTED:passcode>"],
+            ["gpg --passphrase hunter2 -d x", "gpg --passphrase <REDACTED:passphrase> -d x"],
+            [
+                'curl -d "{\\"password\\":\\"hun\\\\\\"ter2\\"}" x',
+                'curl -d "{\\"password\\":\\"<REDACTED:password>\\"}" x',
+            ],
+            [
+                '{\\"credentials\\":{\\"value\\":\\"hunter2\\"}}',
+                '{\\"credentials\\":\\"<REDACTED:credentials>\\"}',
+            ],
+        ]) {
+            expect(redactSecretText(input), input).toBe(expected);
+        }
+    });
+
+    test("names, addresses, and directories in those forms stay", () => {
+        for (const line of [
+            "npm run auth:login",
+            "connect auth:8080",
+            "at open (src/token.ts:12:5)",
+            "use auth::login",
+            "read secret://vault/x",
+            "Enter password:",
+            "sh: pwd: command not found",
+            "docker run -v $PWD:/app",
+            '{"pwd":"/srv"}',
+            "pull registry/token-service:v2",
+            "GET http://secrets:8200/v1",
+            '{\\"max_tokens\\":\\"4096\\"}',
+            '{\\"tokens\\":{\\"input\\":100}}',
         ]) {
             expect(redactSecretText(line), line).toBe(line);
         }
@@ -381,7 +430,6 @@ describe("redactSecretText — quoted values", () => {
             "press any key: continue",
             "tokens: 42",
             "at 10:30 token expired",
-            "api_key:hunter2",
             "Authorization: Bearer <REDACTED:bearer>",
             "Proxy-Authorization: Bearer <REDACTED:bearer>",
         ]) {
@@ -591,12 +639,14 @@ describe("redactSecretText — bounded backtracking", () => {
         expect(elapsed(() => redactSecretText("a-".repeat(40_000)))).toBeLessThan(budgetMs);
     });
 
-    test("long runs ahead of and behind a PIN's separator stay linear", () => {
+    test("long runs around a separator stay linear", () => {
         for (const run of [
             "pin-".repeat(40_000),
             `pin${" ".repeat(100_000)}`,
             `pin=${"1".repeat(100_000)}x`,
             `pin${"\\".repeat(100_000)}`,
+            "token:".repeat(8000),
+            '\\"token\\":'.repeat(8000),
         ]) {
             expect(
                 elapsed(() => redactSecretText(run)),
@@ -631,6 +681,9 @@ describe("isSecretKey", () => {
             "authtoken",
             "db_passwd",
             "passwd",
+            "PGPASSWORD",
+            "clientsecret",
+            "passphrase",
         ]) {
             expect(isSecretKey(key), key).toBe(true);
         }
@@ -681,6 +734,9 @@ describe("sanitizeConfigValue", () => {
                     NPM_TOKEN: "npm_abcdefgh",
                     API_KEY: "plain",
                     db_passwd: "hunter2",
+                    PGPASSWORD: "hunter2",
+                    db_pwd: "hunter2",
+                    PWD: "/srv/app",
                     max_tokens: 4096,
                     target_key: "row-7",
                     public_key: "ssh-ed25519 AAAA",
@@ -692,6 +748,9 @@ describe("sanitizeConfigValue", () => {
                 NPM_TOKEN: "<REDACTED:token>",
                 API_KEY: "<REDACTED:api_key>",
                 db_passwd: "<REDACTED:db_passwd>",
+                PGPASSWORD: "<REDACTED:pgpassword>",
+                db_pwd: "<REDACTED:db_pwd>",
+                PWD: "/srv/app",
                 max_tokens: 4096,
                 target_key: "row-7",
                 public_key: "ssh-ed25519 AAAA",

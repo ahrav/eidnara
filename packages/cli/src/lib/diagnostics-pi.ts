@@ -11,7 +11,7 @@ import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import {
     escapeRegex,
     isSecretKey,
-    isSecretNumber,
+    isSecretScalar,
     redactSecretText,
     sanitizePathString,
 } from "@eidnara/opencode/shared/redaction";
@@ -199,9 +199,10 @@ function structuredValueEnd(text: string, start: number): number {
 
 // The key may be quoted, as in a JSON object literal: `{"password": 123456}`.
 // Quoted keys and values may contain spaces, escapes, or backslash line continuations;
-// a bare key is an identifier. A `{`/`[` value matches only its opening bracket.
+// a bare key is an identifier. A `{`/`[` value matches only its opening bracket. The marks that
+// Markdown sets behind a colon (`**password:** x`) are not the value.
 const KEYED_VALUE_PATTERN =
-    /(?:"((?:[^"\\\r\n]|\\(?:\r\n|[\s\S]))+)"|'((?:[^'\\\r\n]|\\(?:\r\n|[\s\S]))+)'|\b([A-Za-z][A-Za-z0-9_.-]*))(\s*[:=]\s*)("(?:[^"\\\r\n]|\\(?:\r\n|[\s\S]))*"|'(?:[^'\\\r\n]|\\(?:\r\n|[\s\S]))*'|[{[]|[^\s&;,}\]]+)/g;
+    /(?:"((?:[^"\\\r\n]|\\(?:\r\n|[\s\S]))+)"|'((?:[^'\\\r\n]|\\(?:\r\n|[\s\S]))+)'|\b([A-Za-z][A-Za-z0-9_.-]*))(\s*[:=](?:[*`]{1,3}(?=\s))?\s*)("(?:[^"\\\r\n]|\\(?:\r\n|[\s\S]))*"|'(?:[^'\\\r\n]|\\(?:\r\n|[\s\S]))*'|[{[]|[^\s&;,}\]]+)/g;
 
 function redactKeyedText(value: string): string {
     let out = "";
@@ -295,9 +296,9 @@ function redactProse(value: unknown): unknown {
 
 export function sanitizeValue(value: unknown, key = ""): unknown {
     if (value === null || typeof value === "boolean") return value;
-    // A number under a password-like key is a PIN; one under `max_tokens` is a count (`isSecretNumber`).
+    // A number under a password-like key is a PIN; one under `max_tokens` is a count (`isSecretScalar`).
     if (typeof value === "number" || typeof value === "string") {
-        if (isSecretNumber(key, String(value))) return "<REDACTED>";
+        if (isSecretScalar(key, String(value))) return "<REDACTED>";
     }
     if (typeof value === "number") return value;
     if (shouldRedactKey(key)) return "<REDACTED>";

@@ -7,7 +7,7 @@ export function escapeRegex(value: string): string {
 
 // Whole-segment match: a key names a secret when one of its segments (split on separators
 // and case changes) IS one of these words; `keyboard` and `monkey` have no secret segment.
-// `passwd` extends the Rust key gate's `LABEL_WORDS`; `pwd` is excluded because `PWD` and `OLDPWD` identify working directories.
+// `passwd` extends the Rust key gate's `LABEL_WORDS`; `pwd` is excluded because `PWD` and `OLDPWD` identify working directories (`isPwdSecret`).
 export const SECRET_WORDS = [
     "key",
     "token",
@@ -19,14 +19,17 @@ export const SECRET_WORDS = [
     "bearer",
     "credential",
 ];
-// `cookie` is a label word for key matching only; the fixture-pinned `SECRET_WORDS` stays unchanged.
-const SECRET_WORD_ALIASES = ["cookie"];
+// Label words for key matching only; the fixture-pinned `SECRET_WORDS` stays unchanged.
+const SECRET_WORD_ALIASES = ["cookie", "passcode", "passphrase"];
+/** Words that name a secret at the end of a longer one too, as in `PGPASSWORD` and `clientsecret`; `key` ends `monkey`. */
+const JOINED_SECRET_WORD = "(?:password|passwd|passphrase|secret|credential)s?$";
 const SECRET_SEGMENT_PATTERN = new RegExp(
-    `^(?:${[...SECRET_WORDS, ...SECRET_WORD_ALIASES].map((w) => `${w}s?`).join("|")})$`,
+    `^(?:${[...SECRET_WORDS, ...SECRET_WORD_ALIASES].map((w) => `${w}s?`).join("|")})$|${JOINED_SECRET_WORD}`,
     "i",
 );
 
-const SECRET_WORD_ALTERNATION = SECRET_WORDS.join("|");
+/** What a key has to hold before it is read at all; `cookie` is left to the rule for its header. */
+const SECRET_WORD_ALTERNATION = [...SECRET_WORDS, "passcode", "passphrase", "pwd"].join("|");
 const ASSIGNMENT_KEY_RUN = "[A-Za-z0-9_.-]";
 /** A quoted body spans escape pairs so `"a\"b"` is one value rather than a value and a tail. */
 const DOUBLE_QUOTED_BODY = String.raw`(?:[^"\\\n]|\\.)*`;
@@ -70,7 +73,8 @@ function isLabelSegment(segment: string): boolean {
 }
 
 function redactionTypeForKey(key: string): string {
-    return keySegments(key).filter(isLabelSegment).join("_") || "secret";
+    const named = (segment: string) => isLabelSegment(segment) || segment === "pwd";
+    return keySegments(key).filter(named).join("_") || "secret";
 }
 
 // Do not redact numeric, boolean, null, or undefined values solely because their key contains a secret word.
@@ -81,18 +85,31 @@ function isNonSecretScalarValue(value: string): boolean {
 }
 
 // A number under one of these words is a PIN or a numeric password; one under `token` or `key` is a
-// count (`max_tokens: 4096`). `isSecretKey` alone cannot tell them apart. The long words also end a
-// name without a separator (`PGPASSWORD`); `pin` ends too many others.
-const PIN_BEARING_SEGMENT_PATTERN =
-    /(?:password|passwd|secret|credential)s?$|^(?:pwd|cookie|pin|pincode|passcode)s?$/;
+// count (`max_tokens: 4096`). `isSecretKey` alone cannot tell them apart.
+const PIN_BEARING_SEGMENT_PATTERN = new RegExp(
+    `${JOINED_SECRET_WORD}|^(?:pwd|cookie|pin|pincode|passcode)s?$`,
+);
 
 /** Whether `value` is a number under a key that names a password, a PIN, or a secret like them. */
-export function isSecretNumber(key: string, value: string): boolean {
+function isSecretNumber(key: string, value: string): boolean {
     return (
         /^[+-]?\d/.test(value.trim()) &&
         isNonSecretScalarValue(value) &&
         keySegments(key).some((segment) => PIN_BEARING_SEGMENT_PATTERN.test(segment))
     );
+}
+
+/** `PWD=/srv` is a working directory and `Pwd=hunter2` a password, so the value decides: a directory starts as a path does, and `$` or `<` starts a reference. */
+const DIRECTORY_START_PATTERN = /^["'`]?(?:$|[/~.$%<]|[A-Za-z]:[\\/]|\\\\)/;
+
+/** Whether `key` ends in the word `pwd` and `value`, or its first characters, is no directory. */
+function isPwdSecret(key: string, value: string): boolean {
+    return keySegments(key).at(-1) === "pwd" && !DIRECTORY_START_PATTERN.test(value);
+}
+
+/** Whether `value` is a secret under a key that `isSecretKey` does not take for one. */
+export function isSecretScalar(key: string, value: string): boolean {
+    return isSecretNumber(key, value) || isPwdSecret(key, value);
 }
 
 /** Whether a scalar under a secret-shaped key stays visible: booleans and null always, numbers unless the key names a password-like secret. */
@@ -224,7 +241,7 @@ function undelimitedNamesACredential(joined: string): boolean {
     return namesALabel && namesAQualifiedSegment;
 }
 
-/** `isSecretKey` mirrors `secret_shaped_json_key` in `crates/context-core/src/redaction.rs`, whose vocabulary lists `SECRET_QUALIFIERS` and `LABEL_AFFIXES` copy: a label-word segment marks the key unless a public marker is present or the label reduces to the bare `key`, which names a map entry (`target_key`, `key_id`) rather than a credential. */
+/** `isSecretKey` mirrors `secret_shaped_json_key` in `crates/context-core/src/redaction.rs`, whose vocabulary lists `SECRET_QUALIFIERS` and `LABEL_AFFIXES` copy: a label-word segment marks the key unless a public marker is present or the label reduces to the bare `key`, which names a map entry (`target_key`, `key_id`) rather than a credential. It takes `passcode`, `passphrase`, and `JOINED_SECRET_WORD` beyond that vocabulary. */
 export function isSecretKey(key: string): boolean {
     const segments = keySegments(key);
     if (segments.length === 0) return false;
@@ -251,6 +268,36 @@ function colonSeparatedKeyNamesASecret(key: string, separator: string): boolean 
     if (keySegments(key).includes("authorization")) return false;
     if (!separator.includes(":")) return textKeyNamesASecret(key);
     return isSecretKey(key);
+}
+
+/** A value in quotes, or one with a digit near its start that is not a port, a position, or a version. */
+const CREDENTIAL_SHAPE_PATTERN = /["'`]|(?!\d[\d.]*(?![\w-]))[^\s,;)}\]"'`]{0,256}?\d/y;
+
+/**
+ * Whether the assignment of `key`, which starts at `keyStart`, gives a secret at `valueStart`. Without
+ * a space behind its colon a pair is as often a name (`auth:login`, `token.ts:12`) or the host of a
+ * URL, so there the last word of the key has to be the label, and the value of any but a
+ * password-like key has to look like a credential. So has the value in `pwd: command not found`.
+ */
+function assignsASecret(
+    text: string,
+    keyStart: number,
+    key: string,
+    separator: string,
+    valueStart: number,
+): boolean {
+    const looksLikeACredential = () => {
+        CREDENTIAL_SHAPE_PATTERN.lastIndex = valueStart;
+        return CREDENTIAL_SHAPE_PATTERN.test(text);
+    };
+    if (isPwdSecret(key, text.slice(valueStart, valueStart + 4))) {
+        return !separator.includes(":") || keySegments(key).length > 1 || looksLikeACredential();
+    }
+    if (!colonSeparatedKeyNamesASecret(key, separator)) return false;
+    if (separator !== ":") return true;
+    if (text.startsWith("//", keyStart - 2)) return false;
+    const last = keySegments(key).at(-1) ?? "";
+    return isLabelWord(last) && (PIN_BEARING_SEGMENT_PATTERN.test(last) || looksLikeACredential());
 }
 
 /** Role account names are not redacted: they occur in ordinary text and name no person. */
@@ -456,7 +503,8 @@ const SECRET_TEXT_PATTERNS: Array<{
         ) => {
             const key = flag.replace(/^--?/, "");
             const value = doubleQuoted ?? singleQuoted ?? bare ?? "";
-            if (!textKeyNamesASecret(key) || keepsScalarValue(key, value)) return full;
+            if (!(textKeyNamesASecret(key) || isPwdSecret(key, value))) return full;
+            if (keepsScalarValue(key, value)) return full;
             const q = doubleQuoted !== undefined ? '"' : singleQuoted !== undefined ? "'" : "";
             return `${lead}${flag}${space}${q}<REDACTED:${redactionTypeForKey(key)}>${q}`;
         },
@@ -553,10 +601,10 @@ function blockScalarEnd(text: string, indicatorEnd: number, keyIndent: number): 
 /**
  * A quoted key and its separator. Every quoted `key: value` pair is read whole and classified
  * afterwards, so a key of any length or with the other quote character inside it
- * (`"client's_api_key"`) is seen.
+ * (`"client's_api_key"`) is seen. An escaped quote opens no key here; `redactEscapedKeys` reads those.
  */
 const QUOTED_KEY_PATTERN = new RegExp(
-    `(?:"(${DOUBLE_QUOTED_BODY})"|'(${SINGLE_QUOTED_BODY})')(\\s*:\\s*)`,
+    `(?<!\\\\)(?:"(${DOUBLE_QUOTED_BODY})"|'(${SINGLE_QUOTED_BODY})')(\\s*:\\s*)`,
     "g",
 );
 /**
@@ -564,10 +612,12 @@ const QUOTED_KEY_PATTERN = new RegExp(
  * key characters from where the run starts, so a key of any length is read once; the lookahead
  * admits only a run holding a vocabulary word. The optional `>` matches a provider marker
  * standing where the key was, such as `<HUGGINGFACE_TOKEN_REDACTED>=v` after the token pattern
- * absorbed a trailing `key` run.
+ * absorbed a trailing `key` run. The separator takes in the marks of Markdown around a key
+ * (`**password:** x`). A colon with no space behind it does not stand ahead of the end of a phrase,
+ * of `::`, or of `://`.
  */
 const ASSIGNMENT_KEY_PATTERN = new RegExp(
-    `(?<!${ASSIGNMENT_KEY_RUN})(?=${ASSIGNMENT_KEY_RUN}*(?:${SECRET_WORD_ALTERNATION}))(${ASSIGNMENT_KEY_RUN}+>?)(\\s*=\\s*|:[ \\t]+)`,
+    `(?<!${ASSIGNMENT_KEY_RUN})(?=${ASSIGNMENT_KEY_RUN}*(?:${SECRET_WORD_ALTERNATION}))(${ASSIGNMENT_KEY_RUN}+>?)([*\`]{0,3}(?:\\s*=\\s*|:[*\`]{0,3}[ \\t]+)|:(?![\\s:=*)\\]},;.]|//|["'\`](?:[\\s,;)\\]}]|$)))`,
     "gi",
 );
 /** A TOML multi-line string spans lines; the lazy body stops at the first closing triple quote. */
@@ -686,8 +736,9 @@ function redactQuotedKeys(text: string): string {
     for (let match = QUOTED_KEY_PATTERN.exec(text); match; match = QUOTED_KEY_PATTERN.exec(text)) {
         const [, doubleQuotedKey, singleQuotedKey, separator] = match;
         const key = doubleQuotedKey ?? singleQuotedKey ?? "";
-        if (!textKeyNamesASecret(key)) continue;
         const valueStart = QUOTED_KEY_PATTERN.lastIndex;
+        const start = text.slice(valueStart, valueStart + 4);
+        if (!(textKeyNamesASecret(key) || isPwdSecret(key, start))) continue;
         const value = keyedValue(
             text,
             valueStart,
@@ -721,12 +772,13 @@ function redactKeyedAssignments(text: string): string {
         match = ASSIGNMENT_KEY_PATTERN.exec(text)
     ) {
         const [, key, separator] = match;
-        if (!colonSeparatedKeyNamesASecret(key, separator)) continue;
+        const valueStart = ASSIGNMENT_KEY_PATTERN.lastIndex;
+        if (!assignsASecret(text, match.index, key, separator, valueStart)) continue;
         const value = keyedValue(
             text,
-            ASSIGNMENT_KEY_PATTERN.lastIndex,
+            valueStart,
             key,
-            separator.includes(":"),
+            /:.*[ \t]$/.test(separator),
             keyIndentAt(text, match.index),
         );
         if (!value) continue;
@@ -738,13 +790,75 @@ function redactKeyedAssignments(text: string): string {
     return out + text.slice(copied);
 }
 
+/** A quoted key in serialized JSON, where each quote has the same run of backslashes ahead of it. */
+const ESCAPED_KEY_PATTERN = /(?<!\\)(\\+)"([^"\\\n]*)\1"([ \t]*:[ \t]*)/g;
+
+/**
+ * The index just past the string or the bracketed value that opens at `start` in serialized text
+ * whose quotes have `width` backslashes. A longer run stands ahead of a quote inside a string. A
+ * shorter one ends the text that this text is serialized in, and the value with it; so does a line.
+ */
+function escapedValueEnd(text: string, start: number, width: number): number {
+    let depth = 0;
+    let quoted = false;
+    for (let at = start; at < text.length; at++) {
+        const opened = at;
+        while (text[at] === "\\") at++;
+        const char = text[at];
+        if (char === "\n") return at;
+        if (char === '"') {
+            if (at - opened < width) return opened;
+            if (at - opened > width) continue;
+            quoted = !quoted;
+            if (!quoted && depth === 0) return at + 1;
+        } else if (!quoted && (char === "[" || char === "{")) {
+            depth++;
+        } else if (!quoted && (char === "]" || char === "}")) {
+            depth--;
+            if (depth <= 0) return at + 1;
+        }
+    }
+    return text.length;
+}
+
+/** Redacts the value of a credential key in serialized JSON, `{\"password\":\"x\"}`, at any depth. */
+function redactEscapedKeys(text: string): string {
+    ESCAPED_KEY_PATTERN.lastIndex = 0;
+    let out = "";
+    let copied = 0;
+    for (
+        let match = ESCAPED_KEY_PATTERN.exec(text);
+        match;
+        match = ESCAPED_KEY_PATTERN.exec(text)
+    ) {
+        const [, slashes, key] = match;
+        const valueStart = ESCAPED_KEY_PATTERN.lastIndex;
+        const opening = `${slashes}"`;
+        const isString = text.startsWith(opening, valueStart);
+        if (!isString && !/[[{]/.test(text[valueStart] ?? "")) continue;
+        const bodyStart = valueStart + (isString ? opening.length : 0);
+        const start = text.slice(bodyStart, bodyStart + 4);
+        if (!(textKeyNamesASecret(key) || (isString && isPwdSecret(key, start)))) continue;
+        const end = escapedValueEnd(text, valueStart, slashes.length);
+        ESCAPED_KEY_PATTERN.lastIndex = end;
+        const value = text.slice(valueStart, end).split(opening).join('"');
+        const stays = isString
+            ? value === '""' || keepsScalarValue(key, value.slice(1, -1))
+            : !structuredValue(value, 0, key).carriesText;
+        if (stays) continue;
+        out += `${text.slice(copied, valueStart)}${opening}<REDACTED:${redactionTypeForKey(key)}>${opening}`;
+        copied = end;
+    }
+    return out + text.slice(copied);
+}
+
 const SECRET_NUMBER_MARKER = "<REDACTED:number>";
 /**
- * A key, or a flag, and the digits right behind it. A run of key characters is read once from its
+ * A key that is no host of a URL, or a flag, and the digits right behind it. A run of key characters is read once from its
  * start. Digits that go on as a word or as a version (`20.04`) are not digits alone.
  */
 const NUMBER_BEHIND_KEY_PATTERN = new RegExp(
-    String.raw`(?<!${ASSIGNMENT_KEY_RUN})(?:(${ASSIGNMENT_KEY_RUN}+(?: (?:code|number))?)([\\"'\`]*[ \t]*[:=][ \t]*[\\"'\`]*)|(-${ASSIGNMENT_KEY_RUN}+)([ \t]+["'\`]?))\d+(?:[ -]\d+)*(?!\w|\.\d)`,
+    String.raw`(?<!${ASSIGNMENT_KEY_RUN}|//)(?:(${ASSIGNMENT_KEY_RUN}+(?: (?:code|number))?)([\\"'\`* \t]*[:=][\\"'\`* \t]*)|(-${ASSIGNMENT_KEY_RUN}+)([ \t]+["'\`]?))\d+(?:[ -]\d+)*(?!\w|\.\d)`,
     "gi",
 );
 
@@ -756,9 +870,8 @@ function endsInPinWord(key: string): boolean {
 }
 
 /**
- * Redacts digits under the keys and in the forms that the rules for keyed values pass over. `pin` and
- * `pwd` name a secret ahead of digits alone: `pin: 1.2.3` is a version and `PWD=/srv` a directory.
- * `password:1234` has no space behind its colon, and `\"pin\":1234` stands in serialized text.
+ * Redacts digits where the rules for keyed values pass them over: under `pin`, which names a secret
+ * ahead of digits alone (`pin: 1.2.3` is a version), and in serialized text (`\"password\":1234`).
  */
 function redactSecretNumbers(text: string): string {
     return text.replace(
@@ -782,7 +895,9 @@ export function redactSecretText(value: string): string {
             );
         }
     }
-    return redactSecretNumbers(redactKeyedAssignments(redactQuotedKeys(redacted)));
+    return redactSecretNumbers(
+        redactKeyedAssignments(redactQuotedKeys(redactEscapedKeys(redacted))),
+    );
 }
 
 /** URL queries and fragments can contain tokens under arbitrary parameter names, so diagnostic output replaces them with `<REDACTED:query>`. */
@@ -856,11 +971,10 @@ export function sanitizeConfigValue(value: unknown, keyPath: string[] = []): unk
     if (PROMPT_KEY_PATTERN.test(key)) return redactProse(value);
     if (value === null || typeof value === "boolean") return value;
     // The issue report is public, so it hides a number that the Rust key gate keeps at rest.
-    const secretNumber =
-        (typeof value === "number" || typeof value === "string") &&
-        isSecretNumber(key, String(value));
+    const scalar = typeof value === "number" || typeof value === "string" ? String(value) : "";
+    const secretNumber = isSecretNumber(key, scalar);
     if (typeof value === "number" && !secretNumber) return value;
-    if (key && isSecretKey(key)) {
+    if (key && (isSecretKey(key) || isPwdSecret(key, scalar))) {
         return `<REDACTED:${redactionTypeForKey(key)}>`;
     }
     if (secretNumber) return SECRET_NUMBER_MARKER;

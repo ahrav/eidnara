@@ -828,7 +828,7 @@ describe("bundleIssueReport secret redaction", () => {
 
             const bundled = await bundleIssueReport(
                 report,
-                `It says "login failed: password=${digits}".`,
+                `It says "login failed: password=${digits}" for password:hunter2`,
                 `unlock --pin ${digits} fails`,
             );
             expect(existsSync(bundled.path)).toBe(true);
@@ -838,6 +838,7 @@ describe("bundleIssueReport secret redaction", () => {
             expect(body).toContain('"pin": "<REDACTED:number>"');
             expect(body).toContain('"max_tokens": 4096');
             expect(body).toContain("login failed: password=<REDACTED:password>");
+            expect(body).toContain("for password:<REDACTED:password>");
             expect(`${bundled.title}\n${body}`).not.toContain(digits);
             expect(body).toContain('"api_key": "<REDACTED:api_key>"');
             expect(body).toContain('"Authorization": "<REDACTED:authorization>"');

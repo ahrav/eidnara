@@ -83,6 +83,20 @@ describe("sanitizeValue Pi diagnostics redaction", () => {
         });
     });
 
+    it("redacts a password in the forms that people type", () => {
+        for (const [input, expected] of [
+            ["**password:** hunter2", "**password:** <REDACTED>"],
+            ["PGPASSWORD=hunter2 psql", "PGPASSWORD=<REDACTED> psql"],
+            ["DB_PWD=hunter2", "DB_PWD=<REDACTED:db_pwd>"],
+            ['{\\"password\\":\\"hunter2\\"}', '{\\"password\\":\\"<REDACTED:password>\\"}'],
+        ]) {
+            expect(sanitizeString(input), input).toBe(expected);
+        }
+        expect(sanitizeValue({ env: { db_pwd: "hunter2", PWD: "/srv/app" } })).toEqual({
+            env: { db_pwd: "<REDACTED>", PWD: "/srv/app" },
+        });
+    });
+
     it("redacts string and numeric secrets under credential keys while keeping thresholds and token budgets", () => {
         expect(
             sanitizeValue({
