@@ -341,7 +341,8 @@ impl Daemon for Wire {
 
 /// Why a request through a route gave no answer to read.
 pub(crate) enum Failure {
-    /// The request was not sent, or the host refused it before dispatching it: it took no effect.
+    /// The request was not sent, the host refused it before dispatching it, or the daemon refused it with
+    /// `host.invalid_params`: it took no effect.
     NoEffect(String),
     /// The request may have reached the daemon and taken effect.
     Unknown(String),
@@ -499,8 +500,8 @@ impl Route {
     }
 }
 
-/// A request the client did not send, or one the host refused before dispatching it, took no effect; every other
-/// failure may have.
+/// A request the client did not send, one the host refused before dispatching it, or one the daemon refused with
+/// `host.invalid_params` took no effect; every other failure may have.
 fn failure_of(outcome: SendOutcome, code: &str) -> Failure {
     if outcome == SendOutcome::NotSent || NOT_DISPATCHED.contains(&code) {
         Failure::NoEffect(code.to_owned())
