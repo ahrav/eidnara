@@ -309,6 +309,11 @@ repository, on the evaluation host.
   capture cells. Its one held-out look, with its margin fixed first, was not taken: its pressure units are a form of
   the candidate's climb start that a classifier stopped on 2026-12-17, and that stop stands. The candidate and the
   repair stay off `main`; the rules set's loss at the default budget has no named cause.
+- Evidence, 2026-12-25: in the outside run of 2026-12-24 most rules that #1526 does not explain stop at the colon scope of
+  capture: at most 104 of the net loss of 743 followed rules with Opus 5.5. A page on a form of that scope with the repair
+  was written and closed without code, since the held-out look that this decision asks for cannot be taken. What it
+  leaves aside, by a count on the outside run of 2026-12-12 with Opus 5.5: of 806 rules that were not followed there, 196
+  had a colon earlier in their paragraph as the only bar, and 315 stood behind a line that ends in a colon.
 
 ### D21. The first-request route (#1298) waits for a narrowed design
 
@@ -609,11 +614,13 @@ repository, on the evaluation host.
   statement readings on, a message of one block, such as a list alone, has the standing that a reading gives its words.
   A quoted line has none there either.
 - Reason: people write a task, leave a line empty and state a rule. Under #1526 no rule of such a message reached a later
-  session, and no log line showed it. In a set of real users' messages that the campaign develops on, 37 messages state
-  54 lasting rules. 10 of the 37 hold more than one block, and with them 21 of the rules. 34 of the 54 stand in a plain
-  paragraph, and 10 of these 34 in a message of several blocks. An outside run counted how many of a project's rules the
-  agent followed: 71 percent with the build of 2026-12-11 and 45 percent with one that held the rule of #1526. How much
-  of that loss is this rule's is not shown yet.
+  session, and no log line showed it. In a set of real users' messages that the campaign develops on, 37 messages hold
+  54 statements that the set's labels call lasting rules; a second reader calls 15 of them so. 10 of the 37 hold more than
+  one block, and with them 21 of the statements. 34 of the 54 stand in a plain paragraph, and 10 of these 34 in a message
+  of several blocks. An outside run counted how many of a project's rules the
+  agent followed: 71 percent with the build of 2026-12-11 and 45 percent with one that held the rule of #1526. By
+  the stores and requests of both runs, this rule explains 643 of the net loss of 743 followed rules with Opus 5.5, and
+  all 703 with GPT-6.2 Sol.
 - Cost: prose that a user pastes without a fence, and that the extractor takes for the user's own words, is stored and
   delivered as the user's statement, and it can replace a rule the user typed. In the recorded replies to one pasted
   issue seven models did so in 10 of 10 runs each. A cure for it has to leave the user's own paragraphs alone.
