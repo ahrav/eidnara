@@ -28,6 +28,7 @@ const STATEMENT = `From now on, name every temporary file with the prefix ${TOKE
 const OWN_SUMMARY = `OC-OWN-SUMMARY. The user's standing rule, word for word: ${STATEMENT}`;
 const EMPTY_HISTORY = "<session-history></session-history>";
 const BEHIND = "behind the compaction, turn";
+const REFUSED = "the turn the provider refuses for its length";
 
 type Request = { body: Record<string, unknown> };
 
@@ -172,6 +173,44 @@ describe.skipIf(!rustPrereqs.ok)(
             const behind = await compactAndGoOn(h, sessionId);
             expect(behind.map((request) => request.ownSummary)).toEqual([true, true, true]);
             expect(behind.map((request) => request.statement)).toEqual([true, true, true]);
+        }, 600_000);
+
+        it("with Eidnara's compaction off, keeps OpenCode's own summary behind the compaction OpenCode starts at a refusal for length", async () => {
+            // What `eidnara setup` writes for OpenCode while Eidnara's compaction is off.
+            h = await RustTestHarness.create({
+                modelContextLimit: 30_000,
+                openCodeConfigExtra: { compaction: { auto: true } },
+                eidnaraConfig: { compaction: { enabled: false } },
+            });
+            const sessionId = await h.createSession();
+            const turn = turnOf(h, sessionId);
+            await turn(STATEMENT, 2_000);
+            for (let i = 2; i <= 8; i += 1)
+                await turn(`later turn ${i}: ${h.ballast(2_500)}`, 2_000);
+
+            const sent = h.mock.requests().length;
+            h.mock.enqueue({
+                error: {
+                    status: 400,
+                    type: "invalid_request_error",
+                    message: "prompt is too long: 30100 tokens > 30000 maximum",
+                },
+            });
+            h.mock.enqueue({
+                text: OWN_SUMMARY,
+                usage: { input_tokens: 2_000, output_tokens: 20, cache_creation_input_tokens: 0 },
+            });
+            await turn(REFUSED, 2_000);
+            for (let i = 1; i <= 3; i += 1) await turn(`${BEHIND} ${i}`, 2_000);
+
+            const stored = await storedMessages(h, sessionId);
+            expect(stored.find((message) => message.summary)?.text).toContain(STATEMENT);
+            // The refused request, OpenCode's summary call, the turn again, and three more turns.
+            const requests = (h.mock.requests() as Request[]).slice(sent);
+            expect(requests).toHaveLength(6);
+            const behind = requests.slice(2).map(held);
+            expect(behind.map((request) => request.ownSummary)).toEqual([true, true, true, true]);
+            expect(behind.map((request) => request.statement)).toEqual([true, true, true, true]);
         }, 600_000);
 
         it("with Eidnara disabled, OpenCode's requests behind its own compaction hold its summary", async () => {
