@@ -1,4 +1,5 @@
-import { readJsoncTextForUpdate } from "./jsonc-config";
+import { stringify as stringifyJsonc } from "comment-json";
+import { parseJsoncObject, readJsoncTextForUpdate } from "./jsonc-config";
 
 /** The user's configuration file as setup takes it once: the settings, the questions and the proposal come from it. */
 export interface UserConfig {
@@ -13,6 +14,18 @@ export interface UserConfig {
 export function takeUserConfig(path: string): UserConfig {
     const { text, value } = readJsoncTextForUpdate(path);
     return { path, text, document: value };
+}
+
+/**
+ * The text for `user.document`, which the caller has changed in place. Where no value differs it is the text
+ * that was taken, byte for byte, since a rewrite would lay the file out anew.
+ */
+export function editedText({ text, document }: UserConfig): string {
+    if (text !== null) {
+        const taken = parseJsoncObject(text).tree;
+        if (JSON.stringify(taken) === JSON.stringify(document)) return text;
+    }
+    return `${stringifyJsonc(document, null, 2)}\n`;
 }
 
 /**

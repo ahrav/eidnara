@@ -58,11 +58,12 @@ export interface PromptIO {
     selectMany(message: string, options: SelectOption[], initial?: string[]): Promise<string[]>;
     /**
      * `selectAutocomplete` lets users scroll and filter options by typing and returns the selected value.
+     * Enter alone takes `initialValue`, or the first option without one.
      */
     selectAutocomplete(
         message: string,
         options: SelectOption[],
-        opts?: { placeholder?: string; maxItems?: number },
+        opts?: { placeholder?: string; maxItems?: number; initialValue?: string },
     ): Promise<string>;
 }
 
@@ -200,13 +201,14 @@ export async function selectMany(
 export async function selectAutocomplete(
     message: string,
     options: SelectOption[],
-    opts: { placeholder?: string; maxItems?: number } = {},
+    opts: { placeholder?: string; maxItems?: number; initialValue?: string } = {},
 ): Promise<string> {
     const result = await clackAutocomplete<string>({
         message,
         options: options.map(toClackOption) as ClackOptionsArray,
         placeholder: opts.placeholder,
         maxItems: opts.maxItems ?? 10,
+        initialValue: opts.initialValue,
     });
     handleCancel(result);
     return result as string;

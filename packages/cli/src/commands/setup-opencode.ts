@@ -47,13 +47,19 @@ import {
     readJsoncConfigForUpdate,
     readJsoncLenient,
 } from "../lib/jsonc-config";
-import { pickModel, pickSummarizerModel } from "../lib/model-picker";
+import { pickModel, pickSummarizer, type SummarizerChoice } from "../lib/model-picker";
 import { detectOpenCode } from "../lib/opencode-detect";
 import { getAvailableModels, getOpenCodeVersion } from "../lib/opencode-helpers";
 import { askPastedText, setPastedText } from "../lib/pasted-text";
 import { type ConfigPaths, detectConfigPaths, getSharedUserConfigPath } from "../lib/paths";
 import { log, type PromptIO, type PromptLog, promptIO } from "../lib/prompts";
-import { assertUserConfigUnchanged, takeUserConfig, type UserConfig } from "../lib/user-config";
+import { standingResearcher } from "../lib/standing-researcher";
+import {
+    assertUserConfigUnchanged,
+    editedText,
+    takeUserConfig,
+    type UserConfig,
+} from "../lib/user-config";
 import { compareVersionStrings } from "../lib/version";
 
 const PLUGIN_NAME = "@eidnara/opencode";
@@ -303,12 +309,6 @@ export function withoutDcpConflict(result: ConflictResult): ConflictResult {
 export const EIDNARA_FOLDS_COMPACTION: CompactionPatch = { auto: false, prune: false };
 export const NATIVE_FOLDS_COMPACTION: CompactionPatch = { auto: true };
 
-/** `keep` leaves every summarizer chain key as found; `remove` deletes all four. */
-export type SummarizerChoice =
-    | { kind: "model"; model: string }
-    | { kind: "keep" }
-    | { kind: "remove" };
-
 const SUMMARIZER_CHAIN_KEYS = [
     "model",
     "fallback_models",
@@ -323,13 +323,14 @@ export interface EidnaraConfigOptions {
     context_researcherEnabled: boolean;
     context_researcherModel: string | null;
     claudeMax: boolean;
-    /** The parsed file to edit in place; without it the file is read. */
-    document?: Record<string, unknown>;
+    /** The file as it was taken, to edit in place; without it the file is read. */
+    user?: UserConfig;
 }
 
 /** Returns the exact text setup would write to `configPath`. */
 export function proposeEidnaraConfig(configPath: string, options: EidnaraConfigOptions): string {
-    const config = options.document ?? readJsoncConfigForUpdate(configPath);
+    const user = options.user ?? takeUserConfig(configPath);
+    const config = user.document;
     const summarizerModel = options.summarizer.kind === "model" ? options.summarizer.model : null;
 
     if (!config.$schema) {
@@ -382,7 +383,7 @@ export function proposeEidnaraConfig(configPath: string, options: EidnaraConfigO
         ]);
     }
 
-    return `${stringifyJsonc(config, null, 2)}\n`;
+    return editedText(user);
 }
 
 /**
@@ -639,13 +640,7 @@ export async function runSetup(
         return 1;
     }
 
-    const existingChain = normalizeSummarizerChain(
-        loadUserTierConfigDetailed(paths.eidnaraConfig).config.history_summarizer,
-    );
-    const summarizer = await pickSummarizer(io, allModels, existingChain);
-    if (summarizer === undefined) return 1;
-    const summarizerModel = summarizer.kind === "model" ? summarizer.model : null;
-    // Taken once, ahead of the question: the proposal is made from the text that the question went by.
+    // Taken once, ahead of the questions on what it holds: the proposal is made from the text that they went by.
     let user: UserConfig;
     try {
         user = takeUserConfig(paths.eidnaraConfig);
@@ -654,16 +649,27 @@ export async function runSetup(
         io.outro("Setup stopped: fix the malformed config and rerun setup.");
         return 1;
     }
+    // From the text and not from the loaders, which give no chain for a file with a key that they do not know.
+    const existingChain = normalizeSummarizerChain(user.document.history_summarizer);
+    const summarizer = await pickSummarizer(io, allModels, existingChain, true);
+    if (summarizer === undefined) return 1;
+    const summarizerModel = summarizer.kind === "model" ? summarizer.model : null;
     const pastedText = await askPastedText(
         io,
         user,
         summarizer.kind === "keep" ? undefined : summarizerModel,
     );
 
-    const context_researcherEnabled = await confirm("Enable context_researcher?", false);
+    const standing = standingResearcher(user.document);
+    const context_researcherEnabled = await confirm("Enable context_researcher?", standing.enabled);
     let context_researcherModel: string | null = null;
     if (context_researcherEnabled) {
-        context_researcherModel = await pickModel(io, allModels, "context-researcher");
+        context_researcherModel = await pickModel(
+            io,
+            allModels,
+            "context-researcher",
+            standing.model,
+        );
         log.success(`ContextResearcher: ${context_researcherModel}`);
     }
 
@@ -692,7 +698,7 @@ export async function runSetup(
         context_researcherEnabled,
         context_researcherModel,
         claudeMax,
-        document: user.document,
+        user,
     });
     const proposed = loadUserTierConfigText(paths.eidnaraConfig, proposal);
     const authority = foldAuthorityOf(proposed);
@@ -1006,31 +1012,4 @@ function reportReadBack(
         "The files do not both hold the proposed settings; the next OpenCode start runs with the read-back values above. Rerun setup, or run `eidnara doctor`.",
     );
     return false;
-}
-
-async function pickSummarizer(
-    io: PromptIO,
-    allModels: string[],
-    existingChain: readonly string[],
-): Promise<SummarizerChoice | undefined> {
-    const choice = await io.selectOne("History summarizer", [
-        { label: "Choose a summarizer model", value: "model", recommended: true },
-        {
-            label:
-                existingChain.length > 0
-                    ? `Keep the existing summarizer chain (${existingChain.join(", ")})`
-                    : "Keep the existing summarizer settings (no model is configured)",
-            value: "keep",
-        },
-        {
-            label: "No summarizer: remove every summarizer model field",
-            value: "remove",
-        },
-    ]);
-    if (choice === "keep") return { kind: "keep" };
-    if (choice === "remove") return { kind: "remove" };
-    const model = await pickSummarizerModel(io, allModels);
-    if (model === undefined) return undefined;
-    io.log.success(`HistorySummarizer: ${model}`);
-    return { kind: "model", model };
 }

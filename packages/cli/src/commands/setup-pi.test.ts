@@ -60,6 +60,8 @@ class MockPrompts implements PromptIO {
     interactive?: boolean;
     /** The answer on pasted blocks. Unset, it is the one that setup gives to Enter. */
     keepPasted?: boolean;
+    /** Asks for another summarizer model where a chain stands. */
+    choosesModel = false;
     beforeConfirm?: (message: string) => void;
     readonly asked: string[] = [];
     private readonly confirms: boolean[];
@@ -113,7 +115,8 @@ class MockPrompts implements PromptIO {
         return this.texts.shift() ?? options.initialValue ?? "";
     }
 
-    async selectOne(_message: string, options: SelectOption[]): Promise<string> {
+    async selectOne(message: string, options: SelectOption[]): Promise<string> {
+        if (this.choosesModel && message === "History summarizer") return "model";
         const recommended = options.find((option) => option.recommended);
         return (recommended ?? options[0]).value;
     }
@@ -121,6 +124,27 @@ class MockPrompts implements PromptIO {
     async selectAutocomplete(_message: string, options: SelectOption[]): Promise<string> {
         const recommended = options.find((option) => option.recommended);
         return (recommended ?? options[0]).value;
+    }
+}
+
+/** Presses Enter at each question. */
+class EnterPrompts extends MockPrompts {
+    constructor() {
+        super({ confirms: [] });
+    }
+    override async confirm(message: string, initialValue?: boolean): Promise<boolean> {
+        this.asked.push(message);
+        return initialValue ?? true;
+    }
+    override async selectOne(_message: string, options: SelectOption[]): Promise<string> {
+        return options[0].value;
+    }
+    override async selectAutocomplete(
+        _message: string,
+        options: SelectOption[],
+        opts: { initialValue?: string } = {},
+    ): Promise<string> {
+        return opts.initialValue ?? options[0].value;
     }
 }
 
@@ -445,6 +469,7 @@ describe("runSetup", () => {
         };
         // The confirmations are configurePi=true and context_researcherEnabled=false.
         const prompts = new MockPrompts({ confirms: [true, false] });
+        prompts.choosesModel = true;
 
         const code = await runSetup({ prompts, env });
 
@@ -823,6 +848,7 @@ describe("runSetup", () => {
             },
         };
         const prompts = new MockPrompts({ confirms: [true, false], texts: [copilot] });
+        prompts.choosesModel = true;
         const typed = spyOn(prompts, "text");
 
         expect(await runSetup({ prompts, env, dryRun })).toBe(1);
@@ -832,6 +858,65 @@ describe("runSetup", () => {
         ]);
         expect(readFileSync(settingsPath, "utf-8")).toBe(settings);
         expect(readFileSync(configPath, "utf-8")).toBe(config);
+    });
+
+    it.each([
+        ["on", {}],
+        // The loaders refuse such a file and give no chain for it.
+        ["on beside a key that nobody knows", {}, { langauge: "fr" }],
+        ["on with a model that Pi lists in a spelling of its own", { model: "openai/gpt-5.5" }],
+        ["off", { disable: true }],
+        ["off in the old spelling", { enabled: false }],
+    ])("a run by Enter leaves the file of a chain and a researcher that is %s", async (_state, own, more = {}) => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const configPath = join(root, "eidnara.jsonc");
+        const saved = {
+            $schema: "https://example.test/eidnara.schema.json",
+            history_summarizer: {
+                model: "openai/gpt-5.6",
+                fallback_models: ["google/gemini-3.5-flash"],
+                module_model: "openai/gpt-5.6-mini",
+            },
+            context_researcher: {
+                model: "openai/gpt-5.4",
+                thinking_level: "high",
+                timeout_ms: 42_000,
+                ...own,
+            },
+            memory: { pasted_text: { enabled: true } },
+            ...more,
+        };
+        // Tabs and a comment: a file that is only written anew would lose the first.
+        const text = `// mine\n${JSON.stringify(saved, null, "\t")}\n`;
+        writeFileSync(configPath, text);
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5", "openai-codex/gpt-5.5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => configPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const prompts = new EnterPrompts();
+
+        expect(await runSetup({ prompts, env })).toBe(0);
+
+        const written = readFileSync(configPath, "utf-8");
+        if ("enabled" in own) {
+            // Setup takes the old key out, and the no stays.
+            const { enabled: _old, ...rest } = { enabled: false, ...saved.context_researcher };
+            const context_researcher = { ...rest, disable: true };
+            const values = JSON.parse(JSON.stringify(parseJsonc(written)));
+            expect(values).toEqual({ ...saved, context_researcher });
+        } else {
+            expect(written).toBe(text);
+        }
+        expect(prompts.messages.join("\n")).toContain("HistorySummarizer: existing chain kept");
     });
 
     it("updates an existing eidnara.json instead of shadowing it with a new eidnara.jsonc", async () => {

@@ -101,6 +101,25 @@ class ScriptedPrompts implements PromptIO {
     }
 }
 
+/** Presses Enter at each question. */
+class EnterPrompts extends ScriptedPrompts {
+    constructor() {
+        super([], []);
+    }
+    override confirm = async (_message: string, initialValue?: boolean): Promise<boolean> =>
+        initialValue ?? true;
+    override async selectOne(_message: string, options: SelectOption[]): Promise<string> {
+        return options[0].value;
+    }
+    override async selectAutocomplete(
+        _message: string,
+        options: SelectOption[],
+        opts: { initialValue?: string } = {},
+    ): Promise<string> {
+        return opts.initialValue ?? options[0].value;
+    }
+}
+
 describe("runSetup derives the fold authority from the proposed document", () => {
     const saved = new Map<string, string | undefined>();
     let root: string;
@@ -423,6 +442,38 @@ describe("runSetup derives the fold authority from the proposed document", () =>
     });
 
     it.each([
+        ["on", {}],
+        ["off", { disable: true }],
+        // The loaders refuse such a file and give no chain for it.
+        ["off in the old spelling", { enabled: false }],
+    ])("a run by Enter leaves the file of a chain and a researcher that is %s", async (_state, own) => {
+        const saved = {
+            $schema: "https://example.test/eidnara.schema.json",
+            history_summarizer: {
+                model: "openai/gpt-5.6",
+                fallback_models: ["google/gemini-3.5-flash"],
+                module_model: "openai/gpt-5.6-mini",
+            },
+            context_researcher: { model: "openai/gpt-5.4", prompt: "Be brief.", ...own },
+            memory: { pasted_text: { enabled: true } },
+        };
+        // Tabs and a comment: a file that is only written anew would lose the first.
+        const text = `// mine\n${JSON.stringify(saved, null, "\t")}\n`;
+        writeFileSync(eidnaraConfig, text);
+        expect(await runSetup(false, { io: new EnterPrompts() })).toBe(0);
+        const written = readFileSync(eidnaraConfig, "utf-8");
+        if ("enabled" in own) {
+            // Setup takes the old key out, and the no stays.
+            const { enabled: _old, ...rest } = { enabled: false, ...saved.context_researcher };
+            const context_researcher = { ...rest, disable: true };
+            const values = JSON.parse(JSON.stringify(parseJsonc(written)));
+            expect(values).toEqual({ ...saved, context_researcher });
+        } else {
+            expect(written).toBe(text);
+        }
+    });
+
+    it.each([
         ["Enter", undefined, false],
         ["yes", true, true],
         ["no", false, false],
@@ -616,15 +667,18 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(prompts.transcript()).toContain("the project Eidnara config does not load");
     });
 
-    it("enablement follows the proposal when the file changes before it is built", async () => {
+    // The questions go by the text that setup took ahead of the first of them.
+    it("an edit made at the first question stops setup before any write", async () => {
         writeFileSync(opencodeConfig, JSON.stringify({ compaction: { auto: false } }));
         writeFileSync(eidnaraConfig, JSON.stringify({ enabled: false }));
         const prompts = new ScriptedPrompts([false, false, true], ["remove"], (message) => {
             if (message === "History summarizer") writeFileSync(eidnaraConfig, "{}");
         });
-        expect(await runSetup(false, { io: prompts })).toBe(0);
+        expect(await runSetup(false, { io: prompts })).toBe(1);
 
-        expect(readJson(opencodeConfig).compaction).toEqual({ auto: true });
+        expect(readFileSync(eidnaraConfig, "utf-8")).toBe("{}");
+        expect(readJson(opencodeConfig)).toEqual({ compaction: { auto: false } });
+        expect(prompts.transcript()).toContain("changed while setup was running");
     });
 
     it("a disabled setup leaves both compaction settings as found and says so", async () => {
@@ -662,13 +716,10 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         );
     });
 
-    it("OMO repair follows the proposal's enablement", async () => {
-        writeFileSync(eidnaraConfig, JSON.stringify({ enabled: false }));
+    it("a first setup offers to disable the OMO hooks", async () => {
         const omo = join(root, ".config", "opencode", "oh-my-opencode.json");
         writeFileSync(omo, JSON.stringify({ disabled_hooks: [] }));
-        const prompts = new ScriptedPrompts([false, false, true], ["remove"], (message) => {
-            if (message === "History summarizer") writeFileSync(eidnaraConfig, "{}");
-        });
+        const prompts = new ScriptedPrompts([false, false, true], ["remove"]);
         expect(await runSetup(false, { io: prompts })).toBe(0);
 
         expect(prompts.transcript()).toContain("Found oh-my-opencode config");
@@ -677,6 +728,17 @@ describe("runSetup derives the fold authority from the proposed document", () =>
             "preemptive-compaction",
             "anthropic-context-window-limit-recovery",
         ]);
+    });
+
+    it("a first setup of a disabled Eidnara leaves the OMO hooks alone", async () => {
+        writeFileSync(eidnaraConfig, JSON.stringify({ enabled: false }));
+        const omo = join(root, ".config", "opencode", "oh-my-opencode.json");
+        writeFileSync(omo, JSON.stringify({ disabled_hooks: [] }));
+        const prompts = new ScriptedPrompts([false, false, true], ["remove"]);
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+
+        expect(prompts.transcript()).not.toContain("Found oh-my-opencode config");
+        expect(readJson(omo).disabled_hooks).toEqual([]);
     });
 
     it("an existing user config with an unknown key stops setup and names the file once", async () => {

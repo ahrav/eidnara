@@ -1,16 +1,22 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { resolveEidnaraProjectConfigPath } from "@eidnara/opencode/config/config-paths";
+import { normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authority";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
-import { stringify as stringifyJsonc } from "comment-json";
 import { ensurePiPackageEntry, previewPiPackageEntry } from "../adapters/pi";
 import type { PluginEntryResult } from "../adapters/types";
 import { type AgentBlockKind, pruneInvalidAgentFields } from "../lib/agent-config";
 import { writeFileAtomic } from "../lib/atomic-write";
 import { projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
-import { assertJsoncConfigsParseable, readJsoncConfigForUpdate } from "../lib/jsonc-config";
-import { pickModel, pickSummarizerModel } from "../lib/model-picker";
+import { assertJsoncConfigsParseable } from "../lib/jsonc-config";
+import {
+    isSameModel,
+    pickModel,
+    pickSummarizer,
+    pickSummarizerModel,
+    type SummarizerChoice,
+} from "../lib/model-picker";
 import { askPastedText, setPastedText } from "../lib/pasted-text";
 import { getPiAgentDir, getPiUserExtensionsPath, getSharedUserConfigPath } from "../lib/paths";
 import {
@@ -22,7 +28,13 @@ import {
 } from "../lib/pi-helpers";
 import type { PromptIO } from "../lib/prompts";
 import { standaloneVersion } from "../lib/semver";
-import { assertUserConfigUnchanged, takeUserConfig, type UserConfig } from "../lib/user-config";
+import { standingResearcher } from "../lib/standing-researcher";
+import {
+    assertUserConfigUnchanged,
+    editedText,
+    takeUserConfig,
+    type UserConfig,
+} from "../lib/user-config";
 import { compareVersionStrings } from "../lib/version";
 
 export interface SetupEnvironment {
@@ -81,18 +93,20 @@ function compactObject<T extends Record<string, unknown>>(obj: T): T {
 export function writeEidnaraConfig(
     configPath: string,
     options: {
-        history_summarizerModel: string;
+        /** `undefined` leaves the summarizer block as found. */
+        history_summarizerModel?: string;
         /** The answer on pasted blocks; `undefined` leaves the key as found. */
         pastedText?: boolean;
         context_researcherEnabled: boolean;
         context_researcherModel?: string;
         context_researcherThinkingLevel?: string;
         onInvalidAgentFields?: (kind: AgentBlockKind, fields: string[]) => void;
-        /** The parsed file to edit in place; without it the file is read. */
-        document?: Record<string, unknown>;
+        /** The file as it was taken, to edit in place; without it the file is read. */
+        user?: UserConfig;
     },
 ): void {
-    const config = options.document ?? readJsoncConfigForUpdate(configPath);
+    const user = options.user ?? takeUserConfig(configPath);
+    const config = user.document;
     ensureDir(dirname(configPath));
     const reportInvalid = (kind: AgentBlockKind, block: Record<string, unknown>) => {
         const removed = pruneInvalidAgentFields(kind, block);
@@ -108,16 +122,20 @@ export function writeEidnaraConfig(
     // OpenCode-form IDs so every harness reads the same shared config.
     // comment-json keeps a section's comments as symbol-keyed metadata on the
     // parsed object; a spread copy would drop them from the rewritten file.
-    const history_summarizer = isRecord(config.history_summarizer) ? config.history_summarizer : {};
-    history_summarizer.model = piModelRefToCanonical(options.history_summarizerModel);
-    delete history_summarizer.thinking_level;
-    // The module chain would shadow the picked model and the regular fallbacks.
-    delete history_summarizer.module_model;
-    delete history_summarizer.module_fallback_models;
-    delete history_summarizer.disable;
-    delete history_summarizer.enabled;
-    reportInvalid("history_summarizer", compactObject(history_summarizer));
-    config.history_summarizer = history_summarizer;
+    if (options.history_summarizerModel !== undefined) {
+        const history_summarizer = isRecord(config.history_summarizer)
+            ? config.history_summarizer
+            : {};
+        history_summarizer.model = piModelRefToCanonical(options.history_summarizerModel);
+        delete history_summarizer.thinking_level;
+        // The module chain would shadow the picked model and the regular fallbacks.
+        delete history_summarizer.module_model;
+        delete history_summarizer.module_fallback_models;
+        delete history_summarizer.disable;
+        delete history_summarizer.enabled;
+        reportInvalid("history_summarizer", compactObject(history_summarizer));
+        config.history_summarizer = history_summarizer;
+    }
     setPastedText(config, options.pastedText);
 
     const context_researcher = isRecord(config.context_researcher) ? config.context_researcher : {};
@@ -131,7 +149,7 @@ export function writeEidnaraConfig(
     context_researcher.enabled = undefined;
     reportInvalid("context-researcher", compactObject(context_researcher));
     config.context_researcher = context_researcher;
-    writeFileAtomic(configPath, `${stringifyJsonc(config, null, 2)}\n`);
+    writeFileAtomic(configPath, editedText(user));
 }
 
 /**
@@ -158,6 +176,17 @@ async function pickCopilotThinkingLevel(
         { label: "high — best quality, slowest", value: "high" },
         { label: "off — no thinking, fastest (not recommended)", value: "off" },
     ]);
+}
+
+/** Setup for Pi writes a model, so without a chain to keep it asks for one straight away. */
+async function pickPiSummarizer(
+    prompts: PromptIO,
+    allModels: string[],
+    existingChain: readonly string[],
+): Promise<SummarizerChoice | undefined> {
+    if (existingChain.length > 0) return pickSummarizer(prompts, allModels, existingChain, false);
+    const model = await pickSummarizerModel(prompts, allModels);
+    return model === undefined ? undefined : { kind: "model", model };
 }
 
 export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
@@ -257,9 +286,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         prompts.log.warn("Skipped Pi package registration.");
     }
 
-    const history_summarizerModel = await pickSummarizerModel(prompts, allModels);
-    if (history_summarizerModel === undefined) return 1;
-    // Taken once, ahead of the question: the answers are written over the text that the question went by.
+    // Taken once, ahead of the questions on what it holds: the answers are written over the text that they went by.
     let user: UserConfig;
     try {
         user = takeUserConfig(configPath);
@@ -268,22 +295,37 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         prompts.outro("Setup stopped: fix the malformed config and rerun setup.");
         return 1;
     }
+    // From the text and not from the loaders, which give no chain for a file with a key that they do not know.
+    const existingChain = normalizeSummarizerChain(user.document.history_summarizer);
+    const summarizer = await pickPiSummarizer(prompts, allModels, existingChain);
+    if (summarizer === undefined) return 1;
+    const history_summarizerModel = summarizer.kind === "model" ? summarizer.model : undefined;
     const pastedText = await askPastedText(
         prompts,
         user,
-        piModelRefToCanonical(history_summarizerModel),
+        history_summarizerModel === undefined
+            ? undefined
+            : piModelRefToCanonical(history_summarizerModel),
     );
 
+    const standing = standingResearcher(user.document);
     const context_researcherEnabled = await prompts.confirm(
         "Enable context_researcher for /eidnara-aug?",
-        false,
+        standing.enabled,
     );
     const context_researcherModel = context_researcherEnabled
-        ? await pickModel(prompts, allModels, "context-researcher")
+        ? await pickModel(prompts, allModels, "context-researcher", standing.model)
         : undefined;
-    const context_researcherThinkingLevel = context_researcherModel
-        ? await pickCopilotThinkingLevel(prompts, context_researcherModel)
-        : undefined;
+    let context_researcherThinkingLevel: string | undefined;
+    if (context_researcherModel !== undefined) {
+        // A level that stands beside the same model was chosen for it.
+        const kept =
+            standing.model !== undefined && isSameModel(standing.model, context_researcherModel)
+                ? standing.thinkingLevel
+                : undefined;
+        context_researcherThinkingLevel =
+            kept ?? (await pickCopilotThinkingLevel(prompts, context_researcherModel));
+    }
 
     const eidnara = readEidnaraModes(configPath, { summarizerModel: history_summarizerModel });
     if (!eidnara.enabled) {
@@ -320,7 +362,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
                     prompts.log.warn(
                         `Dropped invalid ${kind} field${fields.length > 1 ? "s" : ""} ${fields.join(", ")} from ${configPath}; the plugin would otherwise ignore the whole ${kind} block.`,
                     ),
-                document: user.document,
+                user,
             });
             prompts.log.success(`Config written to ${configPath}`);
         }
@@ -352,7 +394,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     const summary = [
         `Pi plugin: ${configureHost ? settingsPath : "skipped"}`,
         `Eidnara config: ${configPath}`,
-        `HistorySummarizer: ${history_summarizerModel}`,
+        `HistorySummarizer: ${history_summarizerModel ?? "existing chain kept"}`,
         context_researcherEnabled
             ? `ContextResearcher: ${context_researcherModel}${thinkingSuffix(context_researcherThinkingLevel)}`
             : "ContextResearcher: disabled",

@@ -1,5 +1,33 @@
 import { describe, expect, it } from "bun:test";
-import { validateModelId } from "./model-picker";
+import { pickModel, validateModelId } from "./model-picker";
+import type { PromptIO, SelectOption } from "./prompts";
+
+describe("pickModel", () => {
+    it.each([
+        ["openai/gpt-5.5", ["anthropic/claude", "openai-codex/gpt-5.5"], "openai-codex/gpt-5.5"],
+        ["openai/gone", ["openai/gone", "anthropic/claude", "openai-codex/gpt-5.5"], "openai/gone"],
+        [undefined, ["anthropic/claude", "openai-codex/gpt-5.5"], undefined],
+    ])("offers %s, the model of the file, as the answer to Enter", async (standing, listed, first) => {
+        const seen: unknown[] = [];
+        const prompts = {
+            note() {},
+            async selectAutocomplete(
+                _message: string,
+                options: SelectOption[],
+                opts?: { initialValue?: string },
+            ) {
+                seen.push(
+                    options.map((option) => option.value),
+                    opts?.initialValue,
+                );
+                return options[0].value;
+            },
+        } as unknown as PromptIO;
+        const catalog = ["openai-codex/gpt-5.5", "anthropic/claude"];
+        await pickModel(prompts, catalog, "context-researcher", standing);
+        expect(seen).toEqual([listed, first]);
+    });
+});
 
 describe("validateModelId", () => {
     it("accepts canonical provider/model ids, including ids that carry additional slashes", () => {

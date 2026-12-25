@@ -58,6 +58,13 @@ writes:
 - Both: the user configuration at
   `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc` with its `$schema` URL.
 
+You can run setup again. Where your user file names a summarizer, keeping it is
+the first answer, and the question on the ContextResearcher has as its default
+what the file says, with the model that stands there. So Enter at each question
+leaves both as they are, and a file in which no value changes keeps its text. A
+ContextResearcher that is on without a model of its own is the exception: setup
+asks for one, and Enter takes the first of the list.
+
 Behind the summarizer model setup asks whether Eidnara may keep the fenced blocks
 of your messages for later search (`memory.pasted_text.enabled`). It says first
 what is kept, how to turn it off, who reads a block, where it lies and for how
@@ -70,9 +77,9 @@ object, which it names and leaves as it is; where no block would be kept, as wit
 memory or capture turned off; or without a terminal, which it says ahead of its
 first question. It leaves the key as it is then.
 
-Setup takes the user configuration once, ahead of that question, and stops there
-if it could not write the file back as it is, as with a property that stands
-twice. Right before it writes, it looks again. If the text of the file has
+Setup takes the user configuration once, ahead of the question on the summarizer,
+and stops there if it could not write the file back as it is, as with a property
+that stands twice. Right before it writes, it looks again. If the text of the file has
 changed, or a file of another name is your user configuration now, it stops and
 writes nothing, so your edit is kept.
 
