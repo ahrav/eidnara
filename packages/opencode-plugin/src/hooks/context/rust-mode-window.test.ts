@@ -942,6 +942,12 @@ describe("boundary discovery", () => {
         expect(ck.map((entry) => entry.mid)).toEqual(["m-0", "m-1", "m-3"]);
         const headed = encodeOpenCodeWindowToCk(host.slice(2));
         expect(headed.map((entry) => entry.mid)).toEqual(["m-2", "m-3"]);
+        for (const role of [undefined, 7, "user", "assistant"]) {
+            const summary = { info: { id: "s", role, summary: true, finish: "stop" }, parts: [] };
+            const unnamed = { info: { id: "u" }, parts: [] };
+            const roles = encodeOpenCodeWindowToCk([summary, unnamed]).map((e) => e.ck.role);
+            expect(roles).toEqual(["assistant", "user"]);
+        }
         // The native decoder numbers the tool part's message 4, counting the summary.
         expect(JSON.stringify(ck[2]?.ck.content)).toContain('"id":"synth-tool-4-0-read-');
     });

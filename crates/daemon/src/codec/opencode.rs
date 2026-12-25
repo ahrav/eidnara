@@ -73,11 +73,12 @@ enum Decode {
 /// Derives the CK window the OpenCode plugin encodes from the native window `messages`.
 ///
 /// A compaction summary row, one whose `info` holds `summary: true` and `finish: "stop"`, stays
-/// in the window when it is the first or second message. From the third on it is an older
-/// compaction's inside the tail OpenCode kept, and it leaves the window. Every kept message
+/// in the window when it is the first or second message: OpenCode's `filterCompacted` puts the
+/// newest compaction's message and summary first. From the third on it is an older compaction's
+/// inside the tail OpenCode kept, and it leaves the window. Every kept message
 /// keeps its unfiltered window position, which names its synthetic tool calls as the plugin's
 /// encoder names them. The derived messages carry no ordinal and no block identity, as the
-/// plugin sends them, and no sidecar is built. A creation time the request decode would refuse
+/// plugin's parity encoder writes them, and no sidecar is built. A creation time the request decode would refuse
 /// is refused with the same error, which the caller answers as `bad_request` like the request
 /// decode.
 pub(crate) fn derive_opencode_window(
@@ -162,9 +163,12 @@ fn decode_rows<'a, E>(
         // Each call decodes the whole array with no prior sidecar, so the stable key is the mid.
         let mid = stable_key.clone();
 
-        let role = string_field(info, "role")
+        let summary = info.get("summary") == Some(&Value::Bool(true));
+        let named = string_field(info, "role")
             .or_else(|| string_field(raw_message, "role"))
             .unwrap_or_else(|| "user".to_string());
+        // A host's own summary is no word of the user's, whatever role its row names.
+        let role = if summary { "assistant".into() } else { named };
         let parts = raw_message
             .get("parts")
             .and_then(Value::as_array)
@@ -267,7 +271,7 @@ fn decode_rows<'a, E>(
                     harness_id: Some(mid.clone()),
                     ordinal: recorded_ordinal,
                     synthetic: is_synthetic_message(parts),
-                    summary: info.get("summary") == Some(&Value::Bool(true)),
+                    summary,
                     errored: info.get("error").is_some_and(|error| !error.is_null()),
                     finish: string_field(info, "finish"),
                     created_at_ms: created_at(info, &mut read_time)?,
@@ -1697,6 +1701,17 @@ pub(crate) mod tests {
         );
         let headed = derive_opencode_window(&window("multiple_compactions")[1..]).unwrap();
         assert_eq!(mids(&headed), ["msg_m2", "msg_m3", "msg_m4", "msg_m6"]);
+        for role in [json!(null), json!(7), json!("user"), json!("assistant")] {
+            let summary = json!({ "id": "s", "role": role, "summary": true, "finish": "stop" });
+            let rows = [
+                json!({ "info": summary, "parts": [{ "type": "text", "text": "words" }] }),
+                json!({ "info": { "id": "u" }, "parts": [{ "type": "text", "text": "words" }] }),
+            ];
+            let rows = rows.map(Arc::new);
+            let derived = derive_opencode_window(&rows).unwrap();
+            let roles: Vec<_> = derived.iter().map(|m| m.ck.role.as_str()).collect();
+            assert_eq!(roles, ["assistant", "user"], "{role}");
+        }
         let boundary = decode_opencode_shared(&window("multiple_compactions"))
             .boundary
             .unwrap();

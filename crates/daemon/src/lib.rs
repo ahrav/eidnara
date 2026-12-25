@@ -18916,6 +18916,8 @@ fn wrapup_has_remaining_messages(
 ) -> bool {
     messages.iter().any(|message| {
         !message.ck.meta.synthetic
+            && !message.ck.meta.summary
+            && !message.ck.content().is_empty()
             && message.ordinal < protected_start
             && last_history_segment_end.is_none_or(|end| message.ordinal > end)
     })

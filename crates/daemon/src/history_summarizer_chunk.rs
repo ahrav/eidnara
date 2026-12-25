@@ -31,6 +31,7 @@ use crate::history_summarizer_prompt::{
 };
 use crate::history_summarizer_validate::{
     ChunkLine, HistorySummarizerChunk, MessageRange, StoredHistorySegmentRange, ValidateOptions,
+    is_host_summary,
 };
 use crate::wire::{BlockKind, FlatBlock, IngressMessage, fingerprint_digest};
 use std::sync::Arc;
@@ -640,7 +641,7 @@ pub struct AssembledHistorySummarizerFiring {
     pub model_chain: Vec<String>,
     /// The configured chunk token budget this firing was assembled under, before any retry shrink.
     pub configured_token_budget: usize,
-    /// The budget the prompt was presented under, after the retry shrink.
+    /// The budget the prompt was presented under: the chunk budget after the retry shrink, or twice the configured one for a chunk that holds a host summary message.
     pub token_budget: usize,
     pub chunk: HistorySummarizerBuiltChunk,
     /// The transcript the store keeps for `chunk`, built by [`stored_chunk_transcript`].
@@ -979,17 +980,20 @@ pub fn assemble_history_summarizer_firing(
             )
         };
         let (ahead_of_tail, _) = build_to(config.boundary.protected_start_ordinal);
-        let rendered = &ahead_of_tail.chunk.aliases.aliases;
-        let mut later = ahead_of_tail.chunk.lines.iter().filter(|line| {
-            let ordinal = line.ordinal;
-            ordinal >= eligible_end && rendered.iter().any(|part| part.ordinal == ordinal)
-        });
-        let mut earlier = chunk.chunk.lines.iter();
-        if let Some(end) = later
+        let mut later =
+            rendered_lines(&ahead_of_tail.chunk).filter(|line| line.ordinal >= eligible_end);
+        // An empty head that stops ahead of another message stays as the head cap left it.
+        let cut_at_summary =
+            !chunk.chunk.lines.is_empty() || later.next().is_some_and(|line| !line.anchorable);
+        let end = later
             .find(|line| line.anchorable)
-            .or_else(|| earlier.rfind(|line| line.anchorable))
-        {
-            (chunk, identities) = build_to(end.ordinal + 1);
+            .or_else(|| rendered_lines(&chunk.chunk).rfind(|line| line.anchorable))
+            .map(|line| line.ordinal + 1);
+        if cut_at_summary && let Some(end) = end {
+            // The rebuild measures `has_more` against its own end; what the first build left ahead of the head's end is still to come.
+            let cut_short = chunk.has_more && end <= eligible_end;
+            (chunk, identities) = build_to(end);
+            chunk.has_more |= cut_short;
         }
     }
     // A placeholder firing calls no model, so its chunk can spend the configured budget the retry shrink withheld on reaching the result of a tool arc that opens the chunk; a result even that budget cannot hold leaves the chunk as built.
@@ -1019,13 +1023,18 @@ pub fn assemble_history_summarizer_firing(
             },
         ));
     }
-    let input_source = presented_input(&mut chunk, token_budget);
     // A chunk that ends on a host summary message, or holds no line, waits for a later message.
     if !ends_on_anchor(&chunk) {
         return Ok(AssembleHistorySummarizerFiringOutcome::NoFire(
             HistorySummarizerNoFireReason::EmptyChunk,
         ));
     }
+    // The chunk covers the summary and the block behind it, so both are presented where each fits the configured budget; a retry shrink could drop neither of them.
+    let presented_budget = match chunk.chunk.lines.iter().any(is_host_summary) {
+        true => config.token_budget.saturating_mul(2),
+        false => token_budget,
+    };
+    let input_source = presented_input(&mut chunk, presented_budget);
     if chunk.token_estimate < config.min_chunk_tokens
         && chunk_failures < SHRINK_CHUNK_AFTER_FAILURES
         && !config.in_emergency
@@ -1086,7 +1095,7 @@ pub fn assemble_history_summarizer_firing(
             prompt,
             model_chain: config.model_chain,
             configured_token_budget: config.token_budget,
-            token_budget,
+            token_budget: presented_budget,
             from_ordinal: chunk.chunk.start_index,
             to_ordinal: chunk.chunk.end_index,
 
@@ -1197,20 +1206,24 @@ fn grouped_blocks_by_mid(blocks: &[FlatBlock]) -> BTreeMap<&str, Vec<&FlatBlock>
     grouped
 }
 
+/// The lines of the messages whose text the chunk holds; a message that renders nothing has a line too.
+fn rendered_lines(chunk: &HistorySummarizerChunk) -> impl DoubleEndedIterator<Item = &ChunkLine> {
+    let parts = &chunk.aliases.aliases;
+    let lines = chunk.lines.iter();
+    lines.filter(|line| parts.iter().any(|part| part.ordinal == line.ordinal))
+}
+
 fn ends_on_anchor(built: &HistorySummarizerBuiltChunk) -> bool {
-    let last = built.chunk.lines.last();
-    last.is_some_and(|line| line.anchorable)
+    built.chunk.lines.last().is_some_and(|line| line.anchorable)
 }
 
 fn message_meta(message: &FlatMessage<'_>) -> MessageMeta {
+    let last_block_id = last_block_id(message);
     MessageMeta {
         ordinal: message.ordinal,
         mid: message.mid.to_string(),
-        message_id: last_block_id(message).unwrap_or_default(),
-        anchorable: message
-            .blocks
-            .last()
-            .is_some_and(|block| !block.is_host_summary()),
+        message_id: last_block_id.clone().unwrap_or_default(),
+        anchorable: matches!(message.blocks.last(), Some(block) if !block.is_host_summary()),
     }
 }
 
@@ -1731,22 +1744,45 @@ mod tests {
         assert!(built.has_more);
     }
 
-    /// The prompt keeps to the budget, so it holds the block behind a host summary message in
-    /// part while the chunk's range covers it whole.
     #[test]
-    fn the_block_behind_a_host_summary_message_is_presented_up_to_the_budget() {
-        let tail = format!("{} the last words", "tail ".repeat(400));
-        let messages = vec![
-            host_summary("s1", 1),
-            msg("t2", 2, "user", vec![text(&tail)]),
-        ];
-        let mut built = project_and_build(&messages, 1, 100, 3);
-        let presented = presented_input(&mut built, 100);
-        assert_eq!((built.chunk.start_index, built.chunk.end_index), (1, 2));
-        assert!(presented.contains("what came before"), "{presented}");
-        assert!(presented.contains("tail tail"), "{presented}");
-        assert!(!presented.contains("the last words"), "{presented}");
-        assert_eq!(built.chunk.aliases.aliases.len(), 1);
+    fn a_summary_and_a_block_that_each_fit_the_budget_are_presented_whole() {
+        let fire = |summary_words: usize, tail_words: usize| {
+            let mut case = BudgetCase::new(&[("assistant", "s1"), ("user", "t2")]);
+            let summary = format!("{} the summary ends", "word ".repeat(summary_words));
+            case.messages[0] = msg("s1", 1, "assistant", vec![text(&summary)]);
+            Arc::make_mut(&mut case.messages[0]).ck.meta.summary = true;
+            let tail = format!("{} the tail ends", "word ".repeat(tail_words));
+            case.messages[1] = msg("t2", 2, "user", vec![text(&tail)]);
+            case.token_budget = 200;
+            let AssembleHistorySummarizerFiringOutcome::Fire(firing) = case.assemble() else {
+                panic!("the pair fires");
+            };
+            assert_eq!((firing.from_ordinal, firing.to_ordinal), (1, 2));
+            assert_eq!(firing.configured_token_budget, 200);
+            assert_eq!(firing.token_budget, 400);
+            let seen = |words: &str| firing.prompt.contains(words);
+            (seen("the summary ends"), seen("the tail ends"))
+        };
+        assert_eq!(fire(150, 150), (true, true));
+        assert_eq!(fire(150, 500), (true, false));
+        assert_eq!(fire(500, 20), (false, false));
+    }
+
+    #[test]
+    fn a_chunk_moved_back_off_a_summary_keeps_what_the_budget_left() {
+        let mut case = BudgetCase::new(&[("user", "u1"), ("assistant", "s2"), ("user", "u3")]);
+        case.messages[1] = host_summary("s2", 2);
+        for identities in case.identities.values_mut() {
+            identities[1].byte_fingerprint = "f".repeat(100_000);
+        }
+        let more = |head_end| match case.assemble_head(head_end, 4) {
+            AssembleHistorySummarizerFiringOutcome::Fire(firing) => {
+                (firing.to_ordinal, firing.chunk.has_more)
+            }
+            outcome => panic!("the head fires: {outcome:?}"),
+        };
+        assert_eq!(more(4), (1, true));
+        assert_eq!(more(3), (1, false));
     }
 
     #[test]
@@ -1823,8 +1859,22 @@ mod tests {
         assert_eq!(range(&behind, 4, 5), Some((1, 4)));
         assert_eq!(range(&behind, 4, 4), Some((1, 1)));
 
-        let no_summary = [msg("c1", 1, "user", vec![]), user("u2", 2)];
-        assert_eq!(range(&no_summary, 2, 3), None);
+        let between = [
+            user("u1", 1),
+            host_summary("s2", 2),
+            unread("n3", 3),
+            host_summary("s4", 4),
+        ];
+        assert_eq!(range(&between, 5, 5), Some((1, 1)));
+
+        let elsewhere = [
+            msg("c1", 1, "user", vec![]),
+            user("u2", 2),
+            host_summary("s3", 3),
+            user("u4", 4),
+        ];
+        assert_eq!(range(&elsewhere[..2], 2, 3), None);
+        assert_eq!(range(&elsewhere, 2, 5), None);
     }
 
     #[test]
@@ -1979,6 +2029,7 @@ mod tests {
         messages: Vec<Arc<IngressMessage>>,
         identities: BTreeMap<String, Vec<BlockIdentity>>,
         blocks: Vec<Vec<usize>>,
+        token_budget: usize,
     }
 
     impl BudgetCase {
@@ -2024,6 +2075,7 @@ mod tests {
                 messages,
                 identities,
                 blocks,
+                token_budget: 1_000_000,
             }
         }
 
@@ -2089,7 +2141,7 @@ mod tests {
                     project_path: "/proj".to_string(),
                     project_slug: "proj".to_string(),
                     model_chain: vec!["prov/model".to_string()],
-                    token_budget: 1_000_000,
+                    token_budget: self.token_budget,
                     boundary: crate::boundary::BoundaryResolution {
                         protected_start_ordinal: protected_start,
                         eligible_head: 0..head_end,
@@ -2399,6 +2451,7 @@ mod tests {
             }
         }
         BudgetCase {
+            token_budget: 1_000_000,
             messages,
             identities,
             blocks,

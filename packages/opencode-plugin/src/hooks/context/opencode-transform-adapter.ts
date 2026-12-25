@@ -434,8 +434,8 @@ export function createRustModeTransform(
             },
             readWindow: (start, end) => copyWindow(target, start, end),
             // A cold import narrows to the half-cap suffix only while Eidnara folds; under
-            // native authority the pass submits the whole array, so an additive output
-            // omits no host message.
+            // native authority the pass submits the whole array, so an additive output omits no
+            // host message but an older compaction's summary, which the daemon's codec leaves out.
             ...(deps.compactionOff === true ? {} : { measure: () => openCodeSlotSizes(target) }),
             idOf: messageId,
             liveWindow: (start, end) =>

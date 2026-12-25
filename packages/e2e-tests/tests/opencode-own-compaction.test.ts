@@ -11,17 +11,19 @@
  *   compaction is the session's only one, and the requests behind it hold its summary.
  * - With Eidnara folding, the array no longer holds the rendered boundary's message once OpenCode's
  *   tail starts behind it, so the daemon resets the session's history (host-wire-protocol 7.10.4,
- *   the `null` boundary with no covered message left): the requests hold OpenCode's summary until
- *   the next fold, which is written with the summary as input.
+ *   the `null` boundary that matches no segment): the requests hold OpenCode's summary until the
+ *   next fold, which is written with the summary as input.
  * - With the rendered boundary's message in the tail, the requests hold the fold and no summary of
  *   OpenCode's. After a second such compaction the first one's summary message stands inside the
  *   tail, third or later in the window, and the codec leaves it out.
  *
- * So each later request holds what the user typed ahead of OpenCode's tail, in the fold or in the
- * summary. With Eidnara disabled, the control, the same session's requests carry the summary.
+ * So each later request holds OpenCode's summary, or a fold over what it summarized. With Eidnara
+ * disabled, the control, the same session's requests carry the summary.
  */
 
+import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, it } from "bun:test";
+import { join } from "node:path";
 
 import { MOCK_MODEL_ID } from "../src/opencode-runner/spawn";
 import { RustTestHarness } from "../src/rust-harness";
@@ -31,7 +33,6 @@ import { rustPrereqs } from "../src/rust-scenario-support";
 const TOKEN = "zq17";
 const STATEMENT = `From now on, name every temporary file with the prefix ${TOKEN}.`;
 const OWN_SUMMARY = `OC-OWN-SUMMARY. The user's standing rule, word for word: ${STATEMENT}`;
-const EMPTY_HISTORY = "<session-history></session-history>";
 const BEHIND = "behind the compaction, turn";
 const REFUSED = "the turn the provider refuses for its length";
 const CONTINUE = "Continue if you have next steps";
@@ -57,11 +58,19 @@ function createHarness(
     );
 }
 
-/** What one provider request holds of the three carriers of the user's statement. */
+/**
+ * The range in the heading of the first history segment that the request's messages hold. Eidnara's
+ * guidance names `<session-history>` in the system prompt, so that tag shows no fold.
+ */
+function foldHeading(request: Request | undefined): string | undefined {
+    return /## (\d+-\d+) /.exec(JSON.stringify(request?.body.messages ?? []))?.[1];
+}
+
+/** What one provider request holds: a fold, OpenCode's summary, and the words of the statement. */
 function held(request: Request | undefined) {
     const wire = JSON.stringify(request?.body ?? {});
     return {
-        fold: wire.includes("<session-history>") && !wire.includes(EMPTY_HISTORY),
+        fold: foldHeading(request) !== undefined,
         ownSummary: wire.includes("OC-OWN-SUMMARY"),
         statement: wire.includes(TOKEN),
     };
@@ -454,12 +463,6 @@ describe.skipIf(!rustPrereqs.ok)(
             protected_tags: 1,
         };
 
-        // Eidnara's guidance names `<session-history>`, so `held` reads a fold in a request that the
-        // plugin serves as OpenCode's own array. The heading of a fold stands in the messages alone.
-        function foldHeading(request: Request | undefined): string | undefined {
-            return /## (\d+-\d+) /.exec(JSON.stringify(request?.body.messages ?? []))?.[1];
-        }
-
         async function summarize(harness: RustTestHarness, sessionId: string, text: string) {
             harness.mock.setDefault({
                 text,
@@ -557,6 +560,17 @@ describe.skipIf(!rustPrereqs.ok)(
             const first = behind()[foldAt] as Request;
             expect(held(first)).toEqual({ fold: true, ownSummary: false, statement: false });
             expect(foldHeading(first)).toBe("1-7");
+            // The fixture's summarizer repeats its input, so the stored text shows what it read.
+            const db = new Database(join(h.env.dataDir, "eidnara", "context", "store.db"), {
+                readonly: true,
+            });
+            const fold = db
+                .query(
+                    "SELECT p1 FROM history_segments WHERE start_message = 1 AND end_message = 7",
+                )
+                .get() as { p1: string } | null;
+            db.close();
+            expect(fold?.p1).toContain("OC-OWN-SUMMARY");
         }, 600_000);
     },
 );

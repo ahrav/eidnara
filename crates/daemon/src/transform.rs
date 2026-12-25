@@ -2409,6 +2409,9 @@ fn apply_once_with_estimator(
                 Err(error) => return Err(error),
             }
         }
+        if authority.eidnara_folds && drop_moved(store, &attempt_req, coverage_row_version)? {
+            continue;
+        }
         match apply_once(
             store,
             &attempt_req,
@@ -2484,8 +2487,9 @@ const NO_SURVIVOR: crate::window_coverage::Resolution =
 
 /// A `null` window that matches no segment while the session holds coverage is a revert before
 /// the first anchor (spec D10): the `session.recomp` reset, after which the same request
-/// resolves again as a first pass. The host already removed that history, and every segment
-/// writer appends at the newest sequence or removes a suffix, so no anchor can return. A CAS
+/// resolves again as a first pass. The host already removed that history, or its own compaction
+/// summary moved the covered messages to other ordinals, and every segment writer appends at the
+/// newest sequence or removes a suffix, so no anchor can return. A CAS
 /// conflict re-resolves like any other; the next resolution decides again. Unlike
 /// `session.recomp`, this leaves the handler caches alone: each per-session handler cache must
 /// stay valid across a `revert_epoch` bump, by an epoch check or a content hash. Returns the
@@ -2505,6 +2509,39 @@ fn reset_no_survivor(
         reset.revert_epoch
     );
     Ok(reset.row_version)
+}
+
+/// Drops the segments that no pass has rendered where the newest one's end message stands at
+/// another ordinal in the window than the store holds, and answers whether it did. A host's own
+/// compaction moves it: ahead of the first render, or behind a rendered boundary, where a second
+/// compaction puts the first one's message. A fold by the stored ordinal would leave out messages
+/// that nothing covers, or serve the end message beside itself.
+fn drop_moved(
+    store: &MemoryStore,
+    req: &TransformRequest,
+    row_version: Option<u64>,
+) -> Result<bool, TransformError> {
+    use crate::window_coverage::Resolution::Revert;
+    let coverage = req.coverage.as_deref().expect("the request was resolved");
+    let rendered = coverage
+        .resolved
+        .anchor
+        .as_ref()
+        .map_or(-1, |row| row.sequence);
+    let compacted = !req.lineage_switched
+        && (rendered >= 0 || req.messages.iter().any(|message| message.ck.meta.summary));
+    let ends = store.history_segment_ends(&req.session_id)?;
+    let moved = ends.is_some_and(|(_, newest)| {
+        let end = crate::wire::split_block_id(&newest.end_message_id).map(|(mid, _)| mid);
+        let is_end = |live: &&Arc<IngressMessage>| Some(live.mid.as_str()) == end;
+        let live = req.messages.iter().find(is_end).map(|live| live.ordinal);
+        newest.sequence > rendered && live.is_some_and(|at| at as i64 != newest.end_message)
+    });
+    let drops = compacted && moved && !matches!(coverage.resolved.resolution, Revert { .. });
+    if drops {
+        store.truncate_history_segments_for_revert(&req.session_id, rendered, row_version)?;
+    }
+    Ok(drops)
 }
 
 /// The logged `history_segments` sequence range a reset deletes.
@@ -6142,14 +6179,15 @@ fn apply_ingress_identities(
     for re_adoption in &enforcement.tail_re_adoptions {
         identities.insert(re_adoption.mid.clone(), projected_vector(&re_adoption.mid));
     }
-    // A re-adopted message inside the counted chunk changes the bytes a retry would send; its failure count no longer describes those bytes.
+    // A re-adopted message inside the counted chunk, or one the session has not held before, changes the bytes a retry would send; its failure count no longer describes those bytes.
     if let Some(retry) = &meta.history_summarizer.chunk_retry
         && projection.blocks.iter().any(|block| {
             (retry.chunk_start..=retry.chunk_end).contains(&block.ordinal)
-                && enforcement
+                && (enforcement
                     .tail_re_adoptions
                     .iter()
                     .any(|re_adoption| re_adoption.mid == block.mid)
+                    || (!block.synthetic && identities.get(&block.mid).is_none()))
         })
     {
         meta.history_summarizer.chunk_retry = None;
@@ -16598,6 +16636,24 @@ pub(crate) mod tests {
             &enforcement,
         );
         assert_eq!(unchanged.history_summarizer.chunk_retry, retry(3, 5));
+
+        let mut replaced = before.meta.clone();
+        replaced.history_summarizer.chunk_retry = retry(1, 2);
+        let mut appended = replaced.clone();
+        let compacted = [item("new", 1, "summary"), item("tail", 2, "after")];
+        let compacted = project_messages(&compacted.map(Arc::new)).unwrap();
+        let none = IdentityEnforcement::default();
+        apply_ingress_identities(&mut replaced, &mut window(), &compacted, None, None, &none);
+        assert_eq!(replaced.history_summarizer.chunk_retry, None);
+
+        let longer = [
+            item("covered", 1, "covered"),
+            item("tail", 2, "before"),
+            item("later", 3, "later"),
+        ];
+        let longer = project_messages(&longer.map(Arc::new)).unwrap();
+        apply_ingress_identities(&mut appended, &mut window(), &longer, None, None, &none);
+        assert_eq!(appended.history_summarizer.chunk_retry, retry(1, 2));
     }
 
     fn replay_basis_covered_item(mid: &str, ordinal: u64) -> IngressMessage {

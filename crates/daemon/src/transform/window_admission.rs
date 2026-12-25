@@ -1410,6 +1410,9 @@ async fn an_answer_cut_at_the_summary_loses_nothing_behind_a_second_compaction()
     expected.extend(mids(21..=24));
     assert_eq!(native_served(&served), expected);
 
+    let prompts = producer.prompts.lock().unwrap();
+    assert!(prompts[0].contains("text of m2"), "{}", prompts[0]);
+
     let stored: Vec<_> = stored
         .iter()
         .map(|row| {
@@ -1423,4 +1426,120 @@ async fn an_answer_cut_at_the_summary_loses_nothing_behind_a_second_compaction()
         .collect();
     let p1 = "what the summary told\n\nwhat the tail did";
     assert_eq!(stored, [(1, 10, "m10#0", Some(p1))]);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_compaction_ahead_of_the_first_render_of_a_segment_loses_no_message() {
+    for (id, end) in [("moved-earlier", 6), ("moved-later", 3)] {
+        let (handler, store, _dir) = handler_for(id);
+        let typed: Vec<Value> = (1..=8).map(|n| native_user(&format!("m{n}"))).collect();
+        let first = call(&handler, native_rows(&typed, Value::Null)).await;
+        assert_eq!(first["boundary"], Value::Null, "{first}");
+        let published = StoredHistorySegment {
+            end_message_id: "m6#0".to_string(),
+            ..segment(1, 1, end)
+        };
+        store
+            .append_history_segments(session(), &[published])
+            .unwrap();
+        let mut host = vec![native_compaction("c1"), native_summary("s1")];
+        host.extend((5..=9).map(|n| native_user(&format!("m{n}"))));
+        let behind = call(&handler, native_rows(&host, Value::Null)).await;
+        assert_eq!(
+            native_served(&behind),
+            ["c1", "s1", "m5", "m6", "m7", "m8", "m9"]
+        );
+        assert_eq!(behind["boundary"], Value::Null, "{behind}");
+        assert!(store.load_history_segments(session()).unwrap().is_empty());
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_second_compaction_that_moves_an_unrendered_end_serves_each_message_once() {
+    let (handler, store, _dir) = handler_for("declared-moved");
+    let fold = StoredHistorySegment {
+        end_message_id: "m2#0".to_string(),
+        ..segment(1, 1, 4)
+    };
+    let mut host = vec![native_compaction("c1"), native_summary("s1")];
+    host.extend((1..=6).map(|n| native_user(&format!("m{n}"))));
+    call(&handler, native_rows(&host, Value::Null)).await;
+    store.append_history_segments(session(), &[fold]).unwrap();
+    store.arm_soft_refresh(session()).unwrap();
+    let rendered = call(&handler, native_rows(&host, Value::Null)).await;
+    assert_eq!(rendered["boundary"], anchor("m2", 1), "{rendered}");
+    let published = StoredHistorySegment {
+        end_message_id: "m5#0".to_string(),
+        ..segment(2, 5, 7)
+    };
+    store
+        .append_history_segments(session(), &[published])
+        .unwrap();
+    store.arm_soft_refresh(session()).unwrap();
+
+    let mut behind = vec![native_compaction("c2"), native_summary("s2")];
+    behind.extend((2..=3).map(|n| native_user(&format!("m{n}"))));
+    behind.extend([native_compaction("c1"), native_summary("s1")]);
+    behind.extend((4..=7).map(|n| native_user(&format!("m{n}"))));
+    let served = native_plugin_pass(&handler, &behind).await;
+    assert_eq!(native_served(&served), ["m3", "c1", "m4", "m5", "m6", "m7"]);
+    assert_eq!(served["boundary"], anchor("m2", 1), "{served}");
+    assert_eq!(store.load_history_segments(session()).unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_segment_whose_end_kept_its_ordinal_is_folded_behind_a_summary() {
+    let (handler, store, _dir) = handler_for("end-kept");
+    let host = [
+        native_compaction("c1"),
+        native_summary("s1"),
+        native_user("t1"),
+        native_user("t2"),
+        native_user("t3"),
+    ];
+    call(&handler, native_rows(&host, Value::Null)).await;
+    let published = StoredHistorySegment {
+        end_message_id: "t2#0".to_string(),
+        ..segment(1, 1, 4)
+    };
+    store
+        .append_history_segments(session(), &[published])
+        .unwrap();
+    store.arm_soft_refresh(session()).unwrap();
+    let folded = call(&handler, native_rows(&host, Value::Null)).await;
+    assert_eq!(folded["boundary"], anchor("t2", 1), "{folded}");
+    assert_eq!(native_served(&folded), ["t3"]);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_kept_summary_that_shares_a_completed_call_with_a_later_message_fails_the_pass() {
+    let (handler, _store, _dir) = handler_for("shared-call");
+    let tool = json!({
+        "type": "tool", "tool": "read", "callID": "call-shared",
+        "state": { "status": "completed", "input": {}, "output": "done" }
+    });
+    let mut summary = native_summary("s1");
+    summary["parts"].as_array_mut().unwrap().push(tool.clone());
+    let later = json!({ "info": { "id": "a1", "role": "assistant" }, "parts": [tool] });
+    let rows = [native_compaction("c1"), summary, later, native_user("t1")];
+    let served = call(&handler, native_rows(&rows, Value::Null)).await;
+    assert_eq!(served["code"], "transform_failed", "{served}");
+}
+
+#[test]
+fn a_wrapup_counts_no_summary_and_no_blockless_message_as_left() {
+    let rows = [
+        native_compaction("c1"),
+        native_summary("s1"),
+        native_user("t1"),
+    ]
+    .map(Arc::new);
+    let mut messages = crate::codec::opencode::derive_opencode_window(&rows).unwrap();
+    for (message, ordinal) in messages.iter_mut().zip(1..) {
+        message.ordinal = ordinal;
+    }
+    let messages: Vec<_> = messages.into_iter().map(Arc::new).collect();
+    assert!(!wrapup_has_remaining_messages(&messages, None, 3));
+    assert!(wrapup_has_remaining_messages(&messages, None, 4));
+    assert!(!wrapup_has_remaining_messages(&messages, Some(3), 4));
 }

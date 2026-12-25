@@ -170,8 +170,8 @@ impl FlatBlock {
         self.synthetic
     }
 
-    /// True for a block of a message its codec marked as a host's own summary, which no history
-    /// segment ends on.
+    /// True for a block of a message its codec marked as a host's own summary. The chunk builder,
+    /// the forced cuts and the answer validator end no history segment on it.
     pub fn is_host_summary(&self) -> bool {
         self.wire.message.ck.meta.summary
     }

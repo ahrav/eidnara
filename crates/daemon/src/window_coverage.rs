@@ -49,7 +49,8 @@ pub enum Resolution {
     /// the first `cut` submitted messages are sliced off before processing.
     StaleSlice { cut: usize },
     /// The rendered boundary's message is gone from the window: reconcile through the
-    /// declared row, or, with no declared row, reset the session's coverage.
+    /// declared row. With no declared row, no covered message stands at its derived ordinal:
+    /// reset the session's coverage.
     Revert { keep_through_seq: Option<i64> },
     /// The declared sequence names no row.
     Unknown,
