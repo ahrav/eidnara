@@ -1273,6 +1273,8 @@ export function createTransformSessionClient(
             toEnd?: boolean;
             /** A message was edited since the last pass, and with its size the window ends elsewhere. */
             measuresAnew?: boolean;
+            /** The request before had no boundary, and neither has this one: the daemon finds the fold in the whole. */
+            fromFirst?: boolean;
             /** The request passes the limit by this count, and the pass can wait `until` then. */
             ahead?: {
                 readonly tokens: number;
@@ -2115,7 +2117,7 @@ export function createTransformSessionClient(
                 : source.preflight());
             assertCurrentPass();
             // An unknown boundary, or one the scan cannot find, needs a discovery walk.
-            const known = state.boundary;
+            const known = rerun?.fromFirst ? null : state.boundary;
             let boundary = known ?? null;
             let boundaryIndex = !known
                 ? 0
@@ -2499,7 +2501,8 @@ export function createTransformSessionClient(
                 assertCurrentPass();
                 state.boundary = undefined;
                 if (previous) retainedOutputs.disown(sessionId, previous);
-                // Section 7.10.4: the first `boundary_unknown` rediscovers, whether or not this attempt walked; the second declines.
+                // Section 7.10.4: behind the first `boundary_unknown` a boundary is looked for anew, whether or not this
+                // attempt walked, and a request without one goes out again without one. The second declines.
                 if (rerun?.toEnd)
                     throw new PassDeclined(sessionId, "boundary_unknown", "after rediscovery");
                 // Nothing of this attempt is kept, so the rerun pays only for its own capture. The
@@ -2511,6 +2514,7 @@ export function createTransformSessionClient(
                     timings,
                     startedAt: passStartedAt,
                     toEnd: true,
+                    fromFirst: boundary === null,
                 });
             }
             // A missing or malformed boundary leaves the next pass to rediscover it.

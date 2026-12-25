@@ -1315,26 +1315,23 @@ describe("a request that would pass the model's limit", () => {
                 setTimeout(() => stop(), 0);
                 return reply(body);
             };
-        for (const [name, passes, looks, discovery, asks] of [
-            ["while it looks", [], [stopping(silent)], undefined, ["pass", "look"]],
-            ["between two looks", [], [stopping(alive)], undefined, ["pass", "look"]],
-            ["in the last pass", [stopping(silent)], [over], undefined, ["pass", "look", AHEAD]],
+        for (const [name, passes, looks, asks] of [
+            ["while it looks", [], [stopping(silent)], ["pass", "look"]],
+            ["between two looks", [], [stopping(alive)], ["pass", "look"]],
+            ["in the last pass", [stopping(silent)], [over], ["pass", "look", AHEAD]],
             [
-                "while it looks for the anchors again",
-                [unknown],
+                "while the daemon has the whole array",
+                [unknown, stopping(silent)],
                 [over],
-                stopping(silent),
-                ["pass", "look", AHEAD],
+                ["pass", "look", AHEAD, AHEAD],
             ],
         ] as const) {
             const host = edgeHost(LIMIT - 200);
-            const { send, told, turn, asked, discoveries } = edge(
-                host,
-                [whole(BUSY), ...passes],
-                [...looks],
-                { forMs: 1_200_000, everyMs: 600_000, lastMs: 0 },
-            );
-            if (discovery) discoveries.push(discovery);
+            const { send, told, turn, asked } = edge(host, [whole(BUSY), ...passes], [...looks], {
+                forMs: 1_200_000,
+                everyMs: 600_000,
+                lastMs: 0,
+            });
             stop = () => turn.abort();
             const outcome = await send();
             expect([name, outcome]).toEqual([name, { kind: "declined", servedLastApplied: false }]);
@@ -3236,8 +3233,9 @@ describe("transform session client over a host longer than the window cap", () =
         expect(ids(host.published.at(-1))).toEqual(ids(host.values));
         await send(sizedSource(host));
         expect(sent().at(-1)).toEqual([CAP_BLOCKS, true]);
+        // The daemon finds the fold in the whole array, and with it a message that came in ahead of its end.
         const asked = transport.calls.filter(({ method }) => method === "transform.boundary");
-        expect(asked).toHaveLength(2);
+        expect(asked).toHaveLength(1);
     });
 
     it("measures a message once while the window starts at the same one", async () => {
