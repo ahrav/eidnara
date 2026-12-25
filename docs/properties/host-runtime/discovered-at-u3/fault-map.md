@@ -73,7 +73,7 @@ fault. `F1` through `F3` are inputs rather than faults; the rows say so.
 
 | Class | Description | Available today |
 | --- | --- | --- |
-| **F0** test execution in CI | A workflow job that builds and runs the checks a record's oracle lives in | **Yes.** `ci.yml:118` and `:126` run `cargo test --workspace --all-targets --all-features --locked` under two toolchains; `:122` runs `--doc`. Every binary and inline module in scope executes, twice, on `ubuntu-latest` (`:14`). Two `#[ignore]` tests and six ORT-gated early returns are the whole exception list; see `F8` |
+| **F0** test execution in CI | A workflow job that builds and runs the checks a record's oracle lives in | **Yes.** In `.github/workflows/ci.yml`, `test-shards` runs every target of the workspace with all features and the doctests on the pinned toolchain, and `stable` runs every target again on the stable one. Every binary and inline module in scope executes on `ubuntu-latest`: once on a pull request, and a second time on a push run of `main` while the stable toolchain differs from the pinned one. At `572315a` two `#[ignore]` tests and six ORT-gated early returns were the whole exception list; see `F8` |
 | **F1** a committed vector and a test-local oracle | Fixed inputs, a committed output literal, and an implementation of the same derivation that does not call the crate | **Yes, for four of five vector records.** `raw_client::proof` (`tests/support/raw_client.rs:251-269`) is an HMAC transcript written against the protocol text; `raw_client::header` and `decode_header` (`:271-299`) are a hand-written codec; `vector_inputs()` supplies the proof inputs. At `572315a` the closure-digest oracle was a Python `json.dumps(sort_keys=True, indent=2)` run recorded in the evidence file and not in the tree, the bundle-fingerprint oracle was `tests/fixtures/generate-synapse-tiny.py`, in the tree but run by hand, and the credential-fingerprint oracle was a Python run recorded in the evidence file only. After `572315a` each of those three records also has an in-tree Rust oracle that runs whenever CI runs the Rust test jobs; the `F1` caveats below name them and their limits |
 | **F2** a single-field perturbation of a vector input | One logical input field changed while the other inputs are held fixed, so the output must change; a one-byte edit, a whole-digest replacement, and a selector change each count as one field | **Partial.** At `572315a`, `proof_folds_every_input` (`tests/protocol_vectors.rs:75`) perturbs key, both nonces, and daemon id, but against `raw_client::proof`, not `compute_proof`; `ordered_extensions_are_part_of_manifest_identity` (`tests/harness_closure.rs:408`) perturbs one manifest field; `credential_fingerprint_matches_the_committed_vector` (`src/model_execution/subprocess.rs:1660`) perturbs the key only (`:1674-1679`); and no perturbation of the host proof, the credential row fields, or the header fields exists. After `572315a`, `every_artifact_hash_and_embedding_scalar_participates_in_the_fingerprint` (`crates/host-runtime/src/local_embeddings/bundle.rs:1114`) changes each listed field of one synthetic bundle manifest with two initializers alone and asserts that `canonical_fingerprint` moves; it covers only the fields it mutates. The one-bit artifact flip is an `F7` file-integrity fault, because `load_bundle` rejects it by the artifact's own digest before the fingerprint comparison |
 | **F3** environment value shapes | Relative, empty, and absent `XDG_DATA_HOME` and `HOME` | **Yes, and it is a pure function.** `default_data_root(DataRootEnv)` (`src/instance.rs:155`) takes the two values as arguments; `default_root_follows_xdg_then_home` (`:867`) drives all five shapes (`:878-903`). The production arm that reads the process environment (`:138-141`) is not driven, by design |
@@ -104,13 +104,13 @@ name.
 **After `572315a`, every `F1` record has an in-tree oracle that runs whenever CI
 runs the Rust test jobs, and the Python runs in the evidence files are
 historical.** The Rust test jobs are `test-shards`, selected by the `test` path
-filter, and `stable`, selected by the `rust` filter
-(`.github/workflows/ci.yml:702-709`, `:808-815`). Both run on every push to
+filter, and `stable`, selected by the `rust` filter, both in
+`.github/workflows/ci.yml`. Both run on every push run of
 `main`, merge-group, scheduled, and dispatched run, when the filter step fails,
 and on a pull request whose changed paths match the filter; every path under
-`crates/**` matches both (`.github/workflows/ci.yml:117-118`, `:147-157`). The
-`stable` job runs its test step only when the stable toolchain differs from
-1.98 (`.github/workflows/ci.yml:858-859`). A pull request that changes only
+`crates/**` matches both. The `stable` job runs its test step only when the
+stable toolchain differs from 1.98 and the event is not a pull request, so on a
+pull request `test-shards` runs the oracles. A pull request that changes only
 files under `docs/properties/host-runtime/` runs neither job. The three added
 oracles have these limits:
 
