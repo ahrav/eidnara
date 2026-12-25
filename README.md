@@ -223,6 +223,12 @@ started with and from the project's own, so a gateway bound before the key was s
 memory until it ends: when its host closes its input or, once the daemon is stopped, at its next Find or Read that
 calls the daemon.
 
+The daemon crate's test target [`portable_isolation`](crates/daemon/tests/portable_isolation.rs), whose head says how to
+set it up, runs six isolation cases against the gateway and a daemon (two users, two overlapping teams, two
+organizations, a shared project, a revoked membership and identical names), with each answer that is not yet
+isolation's held in a [registry](crates/daemon/tests/portable_isolation/findings.tsv):
+`cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation --success-output final`.
+
 What a fresh install does:
 
 - Memory is on. A later session can receive a statement once background capture has saved it, if its block
