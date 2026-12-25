@@ -2015,7 +2015,9 @@ pub enum TransformError {
     #[error("{0}")]
     CoverageGap(String),
     /// More rows landed above the folded sequence mid-pass than m1 reads, or the pass dropped rows whose end message had moved; retried like a CAS conflict.
-    #[error("history_segment set moved under the pass: more new rows than the m1 row cap")]
+    #[error(
+        "history_segment set moved under the pass: more new rows than the m1 row cap, or rows that no longer stood in the window"
+    )]
     HistorySegmentSetMoved,
     #[error("search: {0}")]
     Search(String),

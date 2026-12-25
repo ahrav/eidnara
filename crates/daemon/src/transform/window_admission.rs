@@ -1484,6 +1484,37 @@ async fn a_fold_that_a_message_left_does_not_cover_the_message_behind_it() {
     }
 }
 
+/// A removal that comes behind eight conflicts leaves the pass no retry, so its error reaches the
+/// consumer. It names the removal, and the next pass serves.
+#[tokio::test(flavor = "current_thread")]
+async fn a_removal_on_the_last_retry_says_that_folds_no_longer_stood() {
+    let id = "removed-on-the-last-retry";
+    let (handler, store, _dir) = folded_as(id).await;
+    store
+        .append_history_segments(session(), &[segment(3, 5, 7)])
+        .unwrap();
+    let hook_store = Arc::clone(&store);
+    let retries = crate::transform::MAX_CAS_RETRIES;
+    let fired = arm_steps(id, move |count| {
+        if count <= retries {
+            bump(&hook_store, id);
+        }
+        count <= retries
+    });
+    let window = body(&["m4", "m5", "m7", "m8"], anchor("m4", 2));
+    let refused = call(&handler, window.clone()).await;
+    assert_eq!(fired.load(std::sync::atomic::Ordering::SeqCst), retries + 1);
+    assert_eq!(refused["code"], "transform_failed", "{refused}");
+    let message = refused["message"].as_str().unwrap();
+    assert!(
+        message.contains("no longer stood in the window"),
+        "{message}"
+    );
+    assert_eq!(store.load_history_segments(session()).unwrap().len(), 2);
+    let served = call(&handler, window).await;
+    assert_eq!(served_mids(&served), ["m5", "m7", "m8"], "{served}");
+}
+
 /// A compaction of the host can take as many messages away as it puts in front, so that the end of
 /// a fold keeps its number. The new summary under that number is in no fold. Where the newest fold
 /// ends on a message that is gone, the same is asked of the ones before it.
