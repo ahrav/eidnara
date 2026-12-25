@@ -1079,8 +1079,10 @@ async fn a_ranked_page_whose_call_fails_is_asked_again_whole_once() {
 /// page more. A page that counts 5 leaves the stop to the exact count, so the scan starts again ahead of its snapshot's
 /// first row. Where its first page then fails for both asks, the scan answers the rows of its first pass with
 /// `read_interrupted`, as where that page answers an upper bound, which one told no room may not, and where it outlasts
-/// the budget no row, with `deadline`. Where a later page of the second pass
-/// fails, the best rows of both passes answer. A page that reaches the bound and says rows follow with no position to
+/// the budget no row, with `deadline`. A connection
+/// lost there leaves none, `unavailable`. Where a later page of the second pass fails for both asks, or a page of it says
+/// that rows follow with no position to read on from, the best rows of both passes answer: a row only the first pass
+/// holds, one of both, once, and one only the second holds. A page that reaches the bound and says rows follow with no position to
 /// read on from ends a scan with an exact count alone: this one starts again and holds the row the upper bound left out.
 #[tokio::test]
 async fn a_scan_starts_again_only_where_its_rows_do_not_settle_it_and_keeps_them_for_a_failure() {
@@ -1100,6 +1102,10 @@ async fn a_scan_starts_again_only_where_its_rows_do_not_settle_it_and_keeps_them
         body["truncated"] = json!(true);
         read(0, Some(body))
     };
+    let nowhere = edited(newest("alpha"), |body| {
+        (body["ranked"], body["truncated"]) = (json!(3), json!(true));
+    });
+    let nowhere = read(0, nowhere);
     let no_room = read(0, counting(page(vec![], false), "ranked_at_most", 0));
     let behind = |seq| Some((90, seq, String::new()));
     let interrupted = || partial("read_interrupted");
@@ -1112,9 +1118,15 @@ async fn a_scan_starts_again_only_where_its_rows_do_not_settle_it_and_keeps_them
             vec![],
         ),
         (
-            vec![first(), past(), read(0, None)],
+            vec![first(), past(), read(0, None), whole(None)],
             vec!["m-80", "m-79"],
             interrupted(),
+            vec![behind(91); 2],
+        ),
+        (
+            vec![first(), past(), lost(Kind::Read)],
+            vec![],
+            outcome("unavailable"),
             vec![behind(91)],
         ),
         (
@@ -1136,10 +1148,45 @@ async fn a_scan_starts_again_only_where_its_rows_do_not_settle_it_and_keeps_them
                 counted(vec![both(59, "m-59"), both(58, "m-58")], 50, "ranked", 5),
                 counted(newest("alpha"), 70, "ranked", 3),
                 read(0, None),
+                whole(None),
             ],
             vec!["m-69", "m-80"],
             interrupted(),
-            vec![p60, behind(91), p70.clone()],
+            vec![p60.clone(), behind(91), p70.clone(), p70.clone()],
+        ),
+        (
+            vec![
+                counted(newest("alpha"), 70, "ranked_at_most", 4),
+                counted(one(), 60, "ranked_at_most", 4),
+                counted(vec![both(59, "m-59"), both(58, "m-58")], 50, "ranked", 5),
+                nowhere,
+            ],
+            vec!["m-69", "m-80"],
+            interrupted(),
+            vec![p60.clone(), behind(91)],
+        ),
+        (
+            vec![
+                counted(newest("alpha beta"), 70, "ranked_at_most", 4),
+                counted(one(), 60, "ranked", 8),
+                counted(newest("alpha beta"), 70, "ranked", 3),
+                read(0, None),
+            ],
+            vec!["m-80", "m-79"],
+            interrupted(),
+            vec![behind(91), p70.clone()],
+        ),
+        (
+            vec![
+                counted(newest("alpha"), 70, "ranked_at_most", 4),
+                counted(one(), 60, "ranked", 8),
+                counted(newest("alpha"), 70, "ranked", 4),
+                counted(one(), 60, "ranked", 5),
+                read(0, None),
+            ],
+            vec!["m-69", "m-80"],
+            interrupted(),
+            vec![behind(91), p70.clone(), p60.clone()],
         ),
         (
             vec![

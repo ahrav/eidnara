@@ -584,7 +584,7 @@ pub(crate) async fn search<D: Daemon>(
     let scan_bound = u64::try_from(scan_bound).unwrap_or(u64::MAX);
     let mut pass = Pass::default();
     // The rows the scan held when it started again. They stand inside the bound at the scan's snapshot, so where the
-    // second pass fails they are ranked beside its own.
+    // second pass ends with `read_interrupted` they are ranked beside its own.
     let mut first_pass: Vec<Memory> = Vec::new();
     // Set once the scan starts again, which it does once: each ranked page is then told no room, so its count is exact.
     let mut counting = false;
@@ -617,10 +617,6 @@ pub(crate) async fn search<D: Daemon>(
             if cursor.is_some() && budget.left().is_zero() {
                 return (Vec::new(), partial(Gap::Deadline));
             }
-            first_pass
-                .retain(|first| (pass.kept.iter()).all(|kept| kept.object_id != first.object_id));
-            pass.kept.extend(first_pass);
-            pass.kept = best(limit, pass.kept);
             break Some(budget.gap());
         };
         let next = page.read_on_from(cursor.as_ref());
@@ -694,6 +690,11 @@ pub(crate) async fn search<D: Daemon>(
     let Some(snapshot) = snapshot else {
         return (Vec::new(), Coverage::Unavailable);
     };
+    if gap == Some(Gap::ReadInterrupted) {
+        first_pass.retain(|first| (pass.kept.iter()).all(|kept| kept.object_id != first.object_id));
+        pass.kept.extend(first_pass);
+        pass.kept = best(limit, pass.kept);
+    }
     // When `search` omits a row, it preserves any gap cause already set.
     let mut kept = pass.kept;
     let ranked = kept.len();
