@@ -697,6 +697,64 @@ async fn a_record_of_a_term_in_its_own_words_alone_is_counted_last_and_no_result
     }
 }
 
+/// G1: a memory whose stored text holds a secret that this build masks, as an older build left it, ranks by the text it
+/// is served with, on a ranked page as through whole ones. The secret holds `innerterm` and `bothterm`, and `outerterm`
+/// and `bothterm` stand beside it too. By the served text the memory holds one term of each query but `innerterm`, of
+/// which it is no result, and by the stored text two of each query of two. Beside it stand three clean memories of one
+/// term each, so where it is the oldest it comes last. A ranked page that orders it by the stored text leads with it at
+/// limit 1 and holds it in place of a clean memory at limit 2, for both queries of two terms.
+#[tokio::test]
+async fn a_memory_with_a_masked_secret_ranks_by_its_served_text_through_ranked_pages() {
+    let secret = ["Zx9", "!innerterm-bothterm7"].concat();
+    let stored = format!("outerterm bothterm GPG_PASSPHRASE={secret} set");
+    let served = "outerterm bothterm GPG_PASSPHRASE=<REDACTED:password> set";
+    let clean = [
+        ("alpha-outer", "outerterm", ""),
+        ("alpha-inner", "innerterm", ""),
+        ("alpha-both", "bothterm", ""),
+    ];
+    let mut wrong = Vec::new();
+    for oldest in [true, false] {
+        let daemon = Daemon::start().await;
+        let mut memories = clean.to_vec();
+        memories.insert(if oldest { 0 } else { 3 }, ("alpha-old", "", ""));
+        texts(&daemon, &memories).await;
+        // The daemon masks what it takes in, so the text is written into the store itself.
+        let store = (daemon.fixture.root()).join("eidnara/context/kernel/kernel.sqlite");
+        let store = rusqlite::Connection::open(store).unwrap();
+        let payload = json!({"summary": stored, "rationale": ""}).to_string();
+        let write = "UPDATE decisions SET decision_payload=?1 WHERE object_id='alpha-old'";
+        assert_eq!(store.execute(write, [payload.as_bytes()]).unwrap(), 1);
+        let row = daemon.row(Path::new(ALPHA_ROOT), "alpha-old").await;
+        assert_eq!(row.unwrap()["decision"]["payload"]["summary"], served);
+
+        let whole = Asker::bound(&daemon, false, usize::MAX).await;
+        let ranked = Asker::ranked(&daemon, usize::MAX).await;
+        for (query, beside, with_old) in [
+            ("outerterm", &["alpha-outer"][..], true),
+            ("innerterm", &["alpha-inner"], false),
+            ("bothterm", &["alpha-both"], true),
+            ("bothterm innerterm", &["alpha-both", "alpha-inner"], true),
+            ("outerterm innerterm", &["alpha-inner", "alpha-outer"], true),
+        ] {
+            let mut order = beside.to_vec();
+            if with_old {
+                order.insert(if oldest { order.len() } else { 0 }, "alpha-old");
+            }
+            for limit in [1, 2, 3, 32] {
+                let case = format!("{query:?} at limit {limit}, oldest: {oldest}");
+                let (expected, _) = whole.find_bytes(query, limit).await;
+                let best = &order[..order.len().min(limit as usize)];
+                assert_eq!(decoded(&expected), ranked_as(best, complete()), "{case}");
+                if ranked.find_bytes(query, limit).await.0 != expected {
+                    wrong.push(case);
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// Holds a ranked scan to the answer of a scan of whole pages and to the rows it is served.
 async fn same_rows(daemon: &Daemon, scan_bound: usize, query: &str, limit: u32) {
     let whole = Asker::bound(daemon, false, scan_bound).await;

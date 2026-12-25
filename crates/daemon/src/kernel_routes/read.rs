@@ -769,10 +769,11 @@ fn best_first<'a>(
     Some(order.into_iter().map(|at| &candidates[at]).collect())
 }
 
-/// What a row weighs against the byte budget ahead of its read, which is no less than its encoding: its stored
-/// payload, which the encoder does not lengthen; six times its other stored texts and its object id once more, since
-/// the encoder writes the id twice and a byte as at most six; and 1 KiB, twice what the names and numbers of its
-/// members take. The ids the read holds for it and serves in no row are added, for what that read holds in memory.
+/// What a row weighs against the byte budget ahead of its read, which is no less than its encoding where the page masks
+/// nothing in it: its stored payload, which the encoder does not lengthen; six times its other stored texts and its
+/// object id once more, since the encoder writes the id twice and a byte as at most six; and 1 KiB, twice what the
+/// names and numbers of its members take. The ids the read holds for it and serves in no row are added, for what that
+/// read holds in memory.
 fn weight(candidate: &MatchingCandidate) -> u64 {
     let texts = candidate.text_bytes + candidate.object_id.len() as u64;
     candidate.payload_bytes + 6 * texts + candidate.unserved_bytes + 1024
@@ -828,6 +829,8 @@ fn counted_ids<'a>(
 /// - the stored sizes of a served row that every other clause admits do not tell whether a scan counts it;
 /// - the rows the page still needs weigh more, by their [`weight`], than one read may, or a row it would hold brings
 ///   those it holds past the byte budget;
+/// - a decision it would hold is one that the page masks ([`PageDecision::masked`]): its terms were counted in the stored
+///   text, so its place in the order could tell what stands in the secret, and a mask can be longer than its secret;
 /// - a read by id, each in a transaction of its own, cut its rows or did not serve each row the serving view named.
 fn ranked_rows(
     matching: &Matching,
@@ -901,7 +904,12 @@ fn ranked_rows(
                         return Ok(None);
                     }
                     let decision = response.decisions.remove(&candidate.object_id);
-                    rows.push((row, decision.map(PageDecision::from_row)));
+                    let decision = decision.map(PageDecision::from_row);
+                    let masks = |held: &PageDecision| matches!(held.masked(), Cow::Owned(_));
+                    if decision.as_ref().is_some_and(masks) {
+                        return Ok(None);
+                    }
+                    rows.push((row, decision));
                 }
                 Some(false) => {}
             }
