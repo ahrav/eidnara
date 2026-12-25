@@ -89,6 +89,14 @@ Do not turn a PR review into a repository-wide redesign.
   line, records lines and names of the trees that its text names: keep its `path:line`
   and `path#name` citations in running text as they are, and resolve its links and each
   citation you add.
+- A change that takes standing, approval, or delivery from a class of the user's
+  messages states how many real messages with a rule fall in that class, and how many
+  of their rules reach the project's next session with the change and without it. The
+  count starts at the harness and ends at the memory block of that session. Without
+  the message count and both rule counts the change does not merge. Tests of the new
+  rule pass while the user's rules stop arriving: #1526 landed in #1531 with its tests
+  green. In the replay that #1725 reports, 1,677 of all 2,788 conventions reached a
+  session on the build before #1531, and 719 on it.
 - Request the smallest test that distinguishes the bug from correct behavior.
   Do not demand a framework, one test per input, or coverage for its own sake.
 - Suggest test deletion only when a named surviving test covers the same inputs,
