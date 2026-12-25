@@ -3948,9 +3948,11 @@ it, which is its members `lead` and `quote`, each where it decodes as a string,
 joined by ` […] ` where both do, as `said` in
 `crates/portable-gateway/src/find.rs` reads them. A page, plain or matching,
 masks in a decision's two texts what the secret scanner of the running build
-finds: an earlier build stored what its own scanner did not know. The term test
-reads the text as stored, so a term inside such a secret is held by a row that
-is served without it. The rows are the same JSON
+finds: an earlier build stored what its own scanner did not know. The page of
+history segments of `session.status`, `mirror.pull`, `note.evaluation.next` and
+the notes that `eidnara_note` reads give stored text without that scan. The term
+test reads the text as stored, so a term inside such a secret is held by a row
+that is served without it. The rows are the same JSON
 values in the same order, with equal `known_as_of`, and with equal `tip` where
 no commit lands between the reads. The equality is
 stated for a store whose decision rows its one writer wrote, which stand in

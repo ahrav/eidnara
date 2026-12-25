@@ -110,12 +110,20 @@ It writes nothing.
 
 `doctor --issue` writes `eidnara-issue-*.md` or `eidnara-pi-issue-*.md` in the
 system's directory for temporary files and prints its path. Secrets and personal
-paths are redacted in it; the directories of your projects read `[project]`,
-`[project 2]`, and of your other Pi packages it names the kind alone. It then
-offers to post the report as a GitHub issue through `gh` when it is installed and
-authenticated. The issue is public, and you may not be able to delete it yourself,
-so read the file first. Enter means no. For OpenCode without such a `gh`, a yes
-opens GitHub's form in the browser and posts nothing by itself.
+paths are redacted in it. A secret in a text is told by its form, and one in a
+form that the report does not know stays, in whole or in part: two words behind
+`Pwd=`, a passphrase in several pieces, or a list of PINs. `[project]`,
+`[project 2]` stand for the projects that the report knows by its own fields: the
+one you run it in and those of the sessions and summarizer dumps it lists, and
+for Pi those whose start its log holds. A directory that only another line of the
+log names can stay, and so can one inside a `file://` address with encoded signs,
+such as `%20` for a blank. Of your other Pi packages it names the kind alone.
+
+It then offers to post the report as a GitHub issue through `gh` when it is
+installed and authenticated. The issue is public, and you may not be able to
+delete it yourself, so read the file before you post it. Enter means no. For
+OpenCode without such a `gh`, a yes opens GitHub's form in the browser and posts
+nothing by itself.
 
 ## Daemon lifecycle
 

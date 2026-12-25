@@ -514,7 +514,8 @@ repository, on the evaluation host.
 - Reason: someone who writes `"enabled": false` and loses a brace got the defaults, and memory was on: her messages
   were queued, and what was stored before was put into the next session. A mistaken off costs statements that can be
   said again. Memory that has gone into a prompt cannot be taken back.
-- Known limits: a file broken over another key means no memory either, until it is repaired. `kernel.commit` and
+- Known limits: a link whose target is missing counts as no file, in the user's place and in a project's, so memory
+  stays on there. A file broken over another key means no memory either, until it is repaired. `kernel.commit` and
   `review.accept` write on such a route as on any whose memory is off, so a plugin that takes memory for on beside a
   file that the daemon cannot read can still store what its memory tool is told to store.
 - Evidence: `a_file_that_gives_no_object_turns_memory_off_unless_an_earlier_object_stands_in` and
@@ -774,14 +775,23 @@ repository, on the evaluation host.
   scanner rises with them: it stands beside each stored text and in the approval of a memory reviewer, and one version
   would else name two sets of rules. `PWD` alone is the working directory of a shell and stays. So does a value that
   begins as a path does.
-- Known limits: what is stored already stays so in the store. It is masked where it is served: a text composed for a
-  session is scanned before it is sent, and `kernel.read` and the search of the history scan what they give out. A
-  message that an older build queued goes to the extractor as it was stored. A message or an artifact that the build
-  with version 13 stored with such a name in it is not recognized when it is offered again: `scan_earlier` makes the
-  scan of version 11. A passphrase of several plain words with no quotes behind a colon stays, as a password does
-  there: `passphrase: ask Bob for it` has the same form. So does a value behind `pwd` alone, one in a sentence, and the
-  value of such a key in a JSON object that is stored as an object, whose keys `context-core` judges by its own words.
-  A literal in code that a user pastes is masked, such as `passphrase: 'top secret'` in a sample.
+- Known limits: what is stored already stays so in the store. The running build masks it in three places: in a page of
+  `kernel.read`, in what `eidnara_search` finds in the history and the notes, and in a text that a pass composes anew
+  for a session. These places give it as it is stored: the `read` action of `eidnara_note`, the page of history
+  segments of `session.status`, the note that an evaluator claims, `mirror.pull`, the hint of the automatic search, and
+  a block or a to-do list that a session holds since the build before and that a pass sends on unchanged; Pi can write
+  such a block into its session file. So do the prompts that quote stored text: the summarizer's, which holds earlier
+  segments and memories, that of the capture, that of the call that sorts statements, and that of the memory
+  classifier. A message that an older build queued goes to the extractor as it was stored. A message or an artifact
+  that the build with version 13 stored with such a name in it is not recognized when it is offered again:
+  `scan_earlier` makes the scan of version 11. A passphrase of several plain words with no quotes behind a colon stays,
+  as a password does there: `passphrase: ask Bob for it` has the same form. One in quotes stays behind an option
+  (`--passphrase 'gentle winter morning'`) and behind the colon of a name that ends in `pwd`
+  (`db_pwd: 'gentle winter morning'`), since letters alone are taken for a stand-in there. Of a value with no quotes
+  and a blank in it behind `;Pwd=`, the first word alone is masked, and of one in several pieces, quoted or not, a part
+  can stay. Digits in a list stay, as in `passcode: [314159, 271828]`. So does a value behind `pwd` alone, one in a
+  sentence, and the value of such a key in a JSON object that is stored as an object, whose keys `context-core` judges
+  by its own words. A literal in code that a user pastes is masked, such as `passphrase: 'top secret'` in a sample.
 - Evidence: `a_passphrase_a_passcode_and_a_pwd_are_redacted` in
   `crates/context-core/src/redaction/credential_form_tests.rs`. In 2.2 GB of source code, 1,692 lines hold one of the
   names; the new patterns take 10 values in quotes there, all samples or test data, and the numbers of tokenizer

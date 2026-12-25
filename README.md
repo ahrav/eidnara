@@ -85,9 +85,10 @@ sessions, and a long session keeps working inside its context window.
   seconds at most. A notice says so, and Escape ends the wait.
   Where eight tries bring no usable summary of the same part of a session, a note takes its place in the history and
   says which messages were not summarized. A try that fails for an outage, a key or the name of a model is not counted.
-  Memory and summaries stop in a conversation that holds more than about five megabytes of pictures, and no notice says
-  so. Eidnara counts pictures by their size in bytes, and past its limit each request goes out as the harness made it.
-  Start a new session to have both back.
+  Eidnara counts pictures by their size in bytes. A request that passes its limit goes out without memory and
+  summaries, or, in OpenCode, it can go out in the form that Eidnara sent last. No notice says so. The part of the
+  conversation that is not summarized yet counts, its text as well, and other requests that are under way share the
+  limit. A later request can have both back, and a new session has.
   While Eidnara folds a Pi session, `/compact` removes the turns that are already folded or is cancelled, and
   instructions typed after it are not used. A warning then says so where Pi has an interface; its print and JSON
   modes show none. No warning comes where Pi refuses the command ("Nothing to compact", "Already compacted"),
@@ -294,9 +295,11 @@ What a fresh install does:
    the user config when its process loads the plugin.
 2. Set `"enabled": false` in the user config, which OpenCode and Pi share: `eidnara/eidnara.jsonc`, or
    `eidnara/eidnara.json` when no `.jsonc` exists, under `$XDG_CONFIG_HOME` when it is an absolute path and
-   `$HOME/.config` otherwise. A user config that does not parse loads with `enabled` on, but with memory off, and no
-   new session is folded. Once the setting loads, `eidnara doctor --harness opencode` prints
-   `Eidnara is disabled (enabled: false)`; for Pi, `eidnara doctor` reports whether the user config parses and loads.
+   `$HOME/.config` otherwise. A file that does not parse is no way to turn memory off: it loads with `enabled` on, no
+   new session is folded, and memory is off for new sessions where the running daemon accepted no earlier version of
+   the file, but where it did, that version stands in with its own switches. Once the setting loads,
+   `eidnara doctor --harness opencode` prints `Eidnara is disabled (enabled: false)`; for Pi, `eidnara doctor` reports
+   whether the user config parses and loads.
 3. Restore the native settings you want back, as described below.
 4. Start the harness processes again and check what each host resolves.
 
@@ -322,11 +325,13 @@ resolves from its environment, so run it with the harness's `HOME` and `XDG_DATA
 
 The user configuration is `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc`; its schema is
 [`assets/eidnara.schema.json`](assets/eidnara.schema.json). The file can be a symbolic link, as a tool that keeps your
-settings in a repository makes one. The daemon refuses a link in the place of a project's `.eidnara/eidnara.jsonc`, and
-either file where it cannot be read, is not UTF-8, is over 1 MiB or does not parse. While a file is refused, Eidnara
-folds no new session, and one that it already folds can go on. Setup turns OpenCode's own auto-compaction off, so a new
-session there can have no compaction at all until the file is right and OpenCode is started anew. OpenCode's terminal
-says so at the start, and so does Pi unless Eidnara is turned off there; `eidnara doctor` names the file and the reason.
+settings in a repository makes one. A link whose target is missing, there or in a project, counts as no file: what it
+said does not hold, and memory is on unless another file turns it off. The daemon refuses a link in the place of a
+project's `.eidnara/eidnara.jsonc`, and either file where it cannot be read, is not UTF-8, is over 1 MiB or does not
+parse. While a file is refused, Eidnara folds no new session, and one that it already folds can go on. Setup turns
+OpenCode's own auto-compaction off, so a new session there can have no compaction at all until the file is right and
+OpenCode is started anew. OpenCode's terminal says so at the start, and so does Pi unless Eidnara is turned off there;
+`eidnara doctor` names the file and the reason.
 
 The defaults are the measured configuration. A setting that
 the file does not name follows the default of each release, unless the project's own configuration sets it; a project
@@ -348,8 +353,9 @@ Keys marked user-only in the schema are read from the user file alone.
 
 A configuration file that is there and gives no JSON object, your own or a project's, turns memory off for every
 session that starts before it reads, since nobody can tell whether it says `"enabled": false`. Your own file does so
-in every project. An earlier version that the running daemon accepted stands in for the file. Once the file is
-repaired, start a new session.
+in every project. An earlier version that the running daemon accepted stands in for the file, with its own switches.
+Once the file is repaired, start a new session. In OpenCode start the server anew first, also one that
+`opencode attach` clients use, since the plugin reads the file when the server starts. In Pi a new session is enough.
 
 With `memory.auto_capture` on, whoever posts a message or a command to your OpenCode server speaks as you, since
 OpenCode does not say who posted. A script that uses `opencode run --attach` or the SDK, and another plugin that sends
