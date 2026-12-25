@@ -1,25 +1,33 @@
 //! The conformance case files through the gateway library, in process, over the fixture daemon: a provider of
 //! the conformance crate's interface whose Bind, Find and Read are the library's own, which seeds through the
 //! library's seeding function and opens a fresh daemon for each case. Its Bind lists what the library lists, so
-//! the `stale` cases, the cautions file and the hide file alone go unserved.
+//! the `stale` cases, the cautions file and the hide file alone go unserved. The lane of draws (`draws.rs`) and the
+//! race (`race.rs`) drive the same provider: they state a caution, end the daemon and start another on its state,
+//! call from a second set of gateways beside the writes, and end a call's budget at a reading of the gateways' clock.
 
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use portable_conformance::{
-    CAUTIONED_SOURCE, CaseResult, Memory, Needed, NotServed, Opened, Provider, ProviderError, Sent,
-    Statement, StoreState, Stored, fixtures_dir, load_cases, run,
+    CAUTIONED_SOURCE, CaseResult, Caution, Memory, Needed, NotServed, Opened, Provider,
+    ProviderError, Sent, Statement, StoreState, Stored, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, FindAnswer, FindBody, FindRequest, Malformed, MemoryContent,
-    Operation, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, decode_request,
+    BindAnswer, BindBody, BindRequest, DEADLINE_MS, FindAnswer, FindBody, FindRequest, Malformed,
+    MemoryContent, Operation, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request,
+    decode_request,
 };
 use portable_gateway::{
     Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStatement, Written, seed,
+    unmapped_root,
 };
 
+use super::label::disposition;
+use super::sequences::{Rng, sent};
 use super::support::direct_host::FixtureProcess;
-use super::{Daemon, bind_request};
+use super::{Daemon, bind_request, commit_answer, open_stores, route_on};
 
 /// The principal and host session every seeded statement binds as. Every principal of a workspace reads the
 /// workspace's whole memory, so the cases' principals read what these write.
@@ -44,25 +52,90 @@ struct Kept {
 /// the daemon's state and its case directories stand in, and its gateways. The store holds no client of its own:
 /// the daemon admits five connections, and a case binds up to four gateways at once and seeds beside them.
 struct Store {
-    fixture: FixtureProcess,
+    /// The daemon with its directories, or `None` where another store holds them ([`Library::beside`]).
+    daemon: Option<Held>,
     config: GatewayConfig,
-    _dirs: [tempfile::TempDir; 3],
     gateways: HashMap<String, Gateway>,
     workspaces: HashMap<String, Workspace>,
     memories: HashMap<String, Kept>,
     scan_bound: Option<u32>,
     puts: usize,
+    cautions: usize,
     killed: bool,
+    clock: Clock,
+}
+
+/// The clock of a store's gateways: the host's, but during a call whose budget the library ends
+/// ([`Library::short_calls_end`]). Through such a call it stands at the instant the call was received, and from a set
+/// reading on it stands a day behind that instant, past every deadline.
+#[derive(Clone, Default)]
+struct Clock(Arc<Mutex<Option<(Instant, usize)>>>);
+
+impl Clock {
+    fn now(&self) -> Instant {
+        match self.0.lock().expect("the clock").as_mut() {
+            None => Instant::now(),
+            Some((received, readings)) => {
+                *readings = readings.saturating_sub(1);
+                let passed = if *readings == 0 { 86_400 } else { 0 };
+                *received + Duration::from_secs(passed)
+            }
+        }
+    }
+
+    /// Stands at the present instant, which a call is received at, until its reading of the number `ends`.
+    fn stand(&self, ends: usize) -> Instant {
+        let received = Instant::now();
+        *self.0.lock().expect("the clock") = Some((received, ends));
+        received
+    }
+
+    /// Is the host's clock again.
+    fn run(&self) {
+        *self.0.lock().expect("the clock") = None;
+    }
+}
+
+/// The readings among which [`Library::short_calls_end`] draws the one that ends a call's budget, from the first:
+/// some more than a Find or a Read of the lane's stores makes, so that a draw also leaves a call its whole budget.
+const READINGS: usize = 24;
+
+/// A store's daemon with the directories it stands in, which it is dropped ahead of.
+struct Held {
+    fixture: FixtureProcess,
+    scratch: tempfile::TempDir,
+    state: tempfile::TempDir,
+    /// The root of the case's directories.
+    _root: tempfile::TempDir,
 }
 
 /// The provider over the gateway library.
-struct Library {
+pub(super) struct Library {
     runtime: tokio::runtime::Runtime,
     store: Option<Store>,
+    /// Whether each Find with a deadline below the longest is received with its budget spent.
+    pub(super) short_finds_spent: bool,
+    /// Where it draws: each Find and each Read with a deadline below the longest is received on a clock that stands
+    /// still and passes the deadline at a reading drawn from the first [`READINGS`], and is sent with the longest
+    /// deadline, under which no call to the daemon times out. The call's budget then ends at a place where the
+    /// gateway reads its clock, and at none that a timer chooses.
+    pub(super) short_calls_end: Option<Rng>,
 }
 
 fn failed(what: &str, error: impl std::fmt::Debug) -> ProviderError {
     ProviderError(format!("{what}: {error:?}"))
+}
+
+/// The answer of `attempt`, made again for up to ten seconds while it is one `again` names.
+async fn repeated<T>(mut attempt: impl AsyncFnMut() -> T, again: impl Fn(&T) -> bool) -> T {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let answer = attempt().await;
+        if !again(&answer) || Instant::now() >= deadline {
+            return answer;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 }
 
 /// `seed`, sent again while the daemon still ends the connection of the call before it: the daemon counts a closed
@@ -78,21 +151,23 @@ async fn admitted(
     request: &BindRequest,
     statement: &SeedStatement<'_>,
 ) -> Result<Written, SeedError> {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        match seed(config, request, statement).await {
-            Err(SeedError::Refused(Refusal::DaemonUnreachable | Refusal::DaemonBusy))
-                if Instant::now() < deadline =>
-            {
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-            answer => return answer,
-        }
-    }
+    let sent = async || seed(config, request, statement).await;
+    repeated(sent, |answer| {
+        let busy = [Refusal::DaemonUnreachable, Refusal::DaemonBusy];
+        matches!(answer, Err(SeedError::Refused(refusal)) if busy.contains(refusal))
+    })
+    .await
+}
+
+/// A client on the daemon at `connection_file`, whose connect is made again as [`admitted`] sends a seed again.
+async fn connected(connection_file: &Path) -> Result<host_runtime::Client, ProviderError> {
+    let connect = async || host_runtime::Client::connect(connection_file).await;
+    let answer = repeated(connect, Result::is_err).await;
+    answer.map_err(|error| failed("a plugin's connection", error))
 }
 
 impl Library {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
@@ -100,7 +175,16 @@ impl Library {
         Self {
             runtime,
             store: None,
+            short_finds_spent: false,
+            short_calls_end: None,
         }
+    }
+
+    /// The reading of the clock that ends the budget of a call with `deadline_ms`, where the library ends it.
+    fn ending(&mut self, deadline_ms: u32) -> Option<usize> {
+        let draws = self.short_calls_end.as_mut();
+        let draws = draws.filter(|_| deadline_ms < DEADLINE_MS.1)?;
+        Some(1 + draws.below(READINGS))
     }
 
     /// The runtime and the open store, apart, so a call can block on the runtime while it holds the store.
@@ -119,9 +203,46 @@ impl Library {
                 for (_, gateway) in store.gateways {
                     gateway.close().await;
                 }
-                drop(store.fixture);
+                drop(store.daemon);
             });
         }
+    }
+
+    /// The runtime and the open store, whose daemon no statement made unavailable.
+    fn standing(&mut self) -> (&tokio::runtime::Runtime, &mut Store) {
+        let (runtime, store) = self.parts().expect("a store is open");
+        assert!(!store.killed, "the store was stated unavailable");
+        (runtime, store)
+    }
+
+    /// The process id of the open store's daemon.
+    pub(super) fn daemon_pid(&mut self) -> u32 {
+        let held = self.standing().1.daemon.as_ref();
+        held.expect("the store's daemon").fixture.pid()
+    }
+
+    /// Ends every gateway of the open store and kills its daemon, and starts another daemon on the state it left.
+    /// The store is one that no statement made unavailable.
+    pub(super) fn restart(&mut self) {
+        let (runtime, store) = self.standing();
+        let held = store.daemon.as_mut().expect("the store's daemon");
+        let gateways = std::mem::take(&mut store.gateways);
+        runtime.block_on(async {
+            for (_, gateway) in gateways {
+                gateway.close().await;
+            }
+            held.fixture.kill();
+            held.fixture = open_stores(held.state.path(), held.scratch.path()).await.0;
+        });
+    }
+
+    /// A second set of gateways on the open store, on a runtime of its own, so that its calls run beside a write of
+    /// this one. This library's daemon serves both, and this one alone seeds and ends it.
+    pub(super) fn beside(&mut self) -> Self {
+        let store = self.standing().1;
+        let mut second = Self::new();
+        second.store = Some(Store::new(None, store.config.clone(), store.scan_bound));
+        second
     }
 }
 
@@ -132,6 +253,31 @@ impl Drop for Library {
 }
 
 impl Store {
+    fn new(daemon: Option<Held>, config: GatewayConfig, scan_bound: Option<u32>) -> Self {
+        Self {
+            daemon,
+            config,
+            gateways: HashMap::new(),
+            workspaces: HashMap::new(),
+            memories: HashMap::new(),
+            scan_bound,
+            puts: 0,
+            cautions: 0,
+            killed: false,
+            clock: Clock::default(),
+        }
+    }
+
+    /// The project root a workspace's memory stands under, which a plugin's route names.
+    fn project_root(&self, workspace: &str) -> Result<PathBuf, ProviderError> {
+        let request = self.seeder(workspace)?;
+        match request.directory.filter(|_| request.existing_project) {
+            Some(directory) => std::fs::canonicalize(directory)
+                .map_err(|error| failed("a project directory", error)),
+            None => Ok(unmapped_root(workspace)),
+        }
+    }
+
     /// The Bind request the seeding function derives the workspace's root and session from.
     fn seeder(&self, workspace: &str) -> Result<BindRequest, ProviderError> {
         let stated = self.workspaces.get(workspace).ok_or_else(|| {
@@ -157,8 +303,9 @@ impl Store {
     fn gateway(&mut self, name: &str) -> &mut Gateway {
         let config = self.config.clone();
         let scan_bound = self.scan_bound;
+        let clock = self.clock.clone();
         self.gateways.entry(name.to_owned()).or_insert_with(|| {
-            let gateway = Gateway::new(config);
+            let gateway = Gateway::new(config).with_clock(move || clock.now());
             match scan_bound {
                 Some(rows) => gateway.with_scan_bound(rows as usize),
                 None => gateway,
@@ -185,17 +332,13 @@ impl Provider for Library {
         self.runtime.block_on(async move { drop(client) });
         let root = tempfile::tempdir().map_err(|error| failed("a root", error))?;
         let path = root.path().to_str().expect("a UTF-8 root").to_owned();
-        self.store = Some(Store {
+        let held = Held {
             fixture,
-            config,
-            _dirs: [scratch, state, root],
-            gateways: HashMap::new(),
-            workspaces: HashMap::new(),
-            memories: HashMap::new(),
-            scan_bound,
-            puts: 0,
-            killed: false,
-        });
+            scratch,
+            state,
+            _root: root,
+        };
+        self.store = Some(Store::new(Some(held), config, scan_bound));
         Ok(Opened { root: path })
     }
 
@@ -293,12 +436,45 @@ impl Provider for Library {
                     .map_err(|error| failed("a retirement", error))?;
                 Ok(None)
             }
-            // The daemon serves the disposition operations of `kernel.commit` that make Find and Read answer `outdated`
-            // and `disputed`; this provider refuses both statements because it seeds through the library's seeding
-            // function alone, so its Bind lists no Find on the cautioned source and no case sends it either statement.
-            Statement::Caution { .. } | Statement::Hide { .. } => Err(ProviderError(
-                "the library serves no caution and no hide".to_owned(),
-            )),
+            // The seeding function states no caution, so this goes as a disposition operation of `kernel.commit` through
+            // a plugin's route at the workspace's root. The library's Bind lists no Find on the cautioned source, so the
+            // suite sends neither this statement nor a hide; the lane of draws sends this one, each under a key of its own.
+            Statement::Caution {
+                key,
+                revision,
+                caution,
+            } => {
+                if store.killed {
+                    return Err(ProviderError("the store is unavailable".to_owned()));
+                }
+                store.cautions += 1;
+                let sent_as = format!("caution-{}", store.cautions);
+                let kept = store.kept(key, *revision)?;
+                let root = store.project_root(&kept.workspace)?;
+                let head = &kept.head.object_id;
+                let (event, word) = match caution {
+                    Caution::Outdated => ("mark_stale", "stale"),
+                    Caution::Disputed => ("mark_disputed", "disputed"),
+                };
+                let session = "plugin-session";
+                runtime.block_on(async {
+                    let client = connected(config.connection_file()).await?;
+                    let route = route_on(&client, &root, "opencode", session).await;
+                    let marks = vec![disposition(head, event)];
+                    let answer =
+                        commit_answer(&client, route, &root, session, &sent_as, marks).await;
+                    // An available answer also holds a mark the daemon denied, and none where it took none.
+                    let mark = &answer["dispositions"][0];
+                    if answer["state"]["kind"] != "available"
+                        || mark["disposition"] != word
+                        || mark["denied"] != false
+                    {
+                        return Err(failed("a caution", answer));
+                    }
+                    Ok(None)
+                })
+            }
+            Statement::Hide { .. } => Err(ProviderError("the library serves no hide".to_owned())),
         }
     }
 
@@ -306,8 +482,11 @@ impl Provider for Library {
         match state {
             StoreState::Unavailable => {
                 let store = self.parts()?.1;
+                let Some(held) = &mut store.daemon else {
+                    return Err(ProviderError("another store holds the daemon".to_owned()));
+                };
                 if !store.killed {
-                    store.fixture.kill();
+                    held.fixture.kill();
                     store.killed = true;
                 }
                 Ok(())
@@ -344,22 +523,14 @@ impl Provider for Library {
         // its window and answers `daemon_busy` where the release comes later, or `daemon_unreachable` where another
         // failure of the connect or a route the daemon did not open answers. While the daemon runs, such a Bind is
         // sent again.
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let answer = loop {
-            let answer = runtime.block_on(store.gateway(gateway).bind(&request));
-            let refused_for_connection = matches!(
-                answer.body,
-                BindBody::Refused {
-                    refusal: Refusal::DaemonUnreachable | Refusal::DaemonBusy,
-                    ..
-                }
-            );
-            if !refused_for_connection || store.killed || Instant::now() >= deadline {
-                break answer;
-            }
-            std::thread::sleep(Duration::from_millis(20));
+        let killed = store.killed;
+        let sent = async || store.gateway(gateway).bind(&request).await;
+        let again = |answer: &BindAnswer| {
+            let busy = [Refusal::DaemonUnreachable, Refusal::DaemonBusy];
+            !killed
+                && matches!(&answer.body, BindBody::Refused { refusal, .. } if busy.contains(refusal))
         };
-        Ok(answer)
+        Ok(runtime.block_on(repeated(sent, again)))
     }
 
     fn find(
@@ -368,8 +539,8 @@ impl Provider for Library {
         request: &Sent<FindRequest>,
     ) -> Result<FindAnswer, ProviderError> {
         let line = request.line();
-        let received = Received::now();
-        let request = match decode_request(&line) {
+        let mut received = Received::now();
+        let mut request = match decode_request(&line) {
             Ok(Request::Find(request)) => request,
             Ok(_) => {
                 return Err(ProviderError(
@@ -383,9 +554,20 @@ impl Provider for Library {
                 return Ok(FindAnswer { request_id, body });
             }
         };
+        if self.short_finds_spent && request.deadline_ms < DEADLINE_MS.1 {
+            received.at -= Duration::from_millis(request.deadline_ms.into());
+        }
+        let ends = self.ending(request.deadline_ms);
         let (runtime, store) = self.parts()?;
+        let clock = store.clock.clone();
+        if let Some(reading) = ends {
+            received.at = clock.stand(reading);
+            request.deadline_ms = DEADLINE_MS.1;
+        }
         let gateway = store.gateway(gateway);
-        Ok(runtime.block_on(gateway.find(&request, received)))
+        let answer = runtime.block_on(gateway.find(&request, received));
+        clock.run();
+        Ok(answer)
     }
 
     fn read(
@@ -394,8 +576,8 @@ impl Provider for Library {
         request: &Sent<ReadRequest>,
     ) -> Result<ReadAnswer, ProviderError> {
         let line = request.line();
-        let received = Instant::now();
-        let request = match decode_request(&line) {
+        let mut received = Instant::now();
+        let mut request = match decode_request(&line) {
             Ok(Request::Read(request)) => request,
             Ok(_) => {
                 return Err(ProviderError(
@@ -409,9 +591,17 @@ impl Provider for Library {
                 return Ok(ReadAnswer { request_id, body });
             }
         };
+        let ends = self.ending(request.deadline_ms);
         let (runtime, store) = self.parts()?;
+        let clock = store.clock.clone();
+        if let Some(reading) = ends {
+            received = clock.stand(reading);
+            request.deadline_ms = DEADLINE_MS.1;
+        }
         let gateway = store.gateway(gateway);
-        Ok(runtime.block_on(gateway.read(&request, received)))
+        let answer = runtime.block_on(gateway.read(&request, received));
+        clock.run();
+        Ok(answer)
     }
 
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
@@ -524,10 +714,6 @@ fn a_store_stated_unavailable_twice_stays_unavailable() {
         memory,
     };
     let stored = (library.seed(&put).expect("a put")).expect("a stored memory");
-    let sent = |request| Sent {
-        request,
-        extra: serde_json::Map::new(),
-    };
     let bind = |library: &mut Library, gateway: &str| {
         let request = bind_request("b-1", &[1], "w", "p-1");
         (library.bind(gateway, &sent(request)).expect("a Bind")).body
@@ -544,11 +730,7 @@ fn a_store_stated_unavailable_twice_stays_unavailable() {
             revision: stored.revision,
             deadline_ms: 5000,
         };
-        let sent = Sent {
-            request,
-            extra: serde_json::Map::new(),
-        };
-        (library.read("g", &sent).expect("a Read")).body
+        (library.read("g", &sent(request)).expect("a Read")).body
     };
     let before = read(&mut library);
     assert!(

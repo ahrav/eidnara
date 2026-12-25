@@ -34,6 +34,7 @@ use portable_contract::{
     FindRequest, FindResult, Freshness, MemoryContent, Operation, ReadAnswer, ReadBody,
     ReadOutcome, ReadRequest, Refusal, SourceReport,
 };
+use sequences::sent;
 use serde_json::Value;
 use sha2::Digest as _;
 
@@ -634,13 +635,6 @@ fn a_memory_corrected_twice_reads_its_latest_text_under_its_first_key() {
         HOST_REVISION,
     );
     assert_eq!(report.cases[0].result, CaseResult::Pass, "{report:?}");
-}
-
-fn sent<T>(request: T) -> Sent<T> {
-    Sent {
-        request,
-        extra: serde_json::Map::new(),
-    }
 }
 
 /// The build finds a term in a summary and in a rationale, in any letter case of either side, and inside a longer
