@@ -3208,6 +3208,11 @@ describe("eidnara hook", () => {
                 });
             return {
                 toasts: client.tui.showToast,
+                /** The host toasts that tell of a refusal: a command's answer and a failed capture bring their own. */
+                notices: () =>
+                    (client.tui.showToast.mock.calls as unknown[][]).filter(([call]) =>
+                        (call as typeof TOAST).body.message.startsWith("The model refused"),
+                    ).length,
                 liveSessionState,
                 compacting: (sessionID: string) =>
                     hook["experimental.session.compacting"]({ sessionID }),
@@ -3282,7 +3287,7 @@ describe("eidnara hook", () => {
         });
 
         it("is known by OpenCode's name for the error, and by its words where it has none", async () => {
-            const { toasts, send, updated, flush } = refusing();
+            const { toasts, notices, send, updated, flush } = refusing();
             const words = { message: "prompt is too long" };
             for (const [label, error, refused] of [
                 [
@@ -3299,29 +3304,27 @@ describe("eidnara hook", () => {
                     toasts.mockClear();
                     if (event === "error") await send("session.error", { sessionID, error });
                     else await updated(sessionID, "m-1", { error });
-                    expect([sessionID, toasts.mock.calls.length]).toEqual([
-                        sessionID,
-                        refused ? 1 : 0,
-                    ]);
+                    expect([sessionID, notices()]).toEqual([sessionID, refused ? 1 : 0]);
                     expect((await flush(sessionID)).includes("too long")).toBe(refused);
                 }
             }
         });
 
         it("is no refusal where a compaction's own summary was refused", async () => {
-            const { toasts, compacting, send, updated, flush } = refusing();
+            const { notices, compacting, send, updated, flush } = refusing();
             const sessionID = "ses-refused-summary";
             await compacting(sessionID);
             await send("session.error", { sessionID, error: refusal });
             await updated(sessionID, "m-1", { summary: true, error: refusal });
-            expect(toasts).not.toHaveBeenCalled();
+            expect(notices()).toBe(0);
             expect(await flush(sessionID)).not.toContain("too long");
             await send("session.idle", { sessionID });
             await updated(sessionID, "m-1", { summary: true, error: refusal });
-            expect(toasts).not.toHaveBeenCalled();
+            expect(notices()).toBe(0);
+            expect(await flush(sessionID)).not.toContain("too long");
             // OpenCode 1.15 tells of a refusal in this event alone.
             await send("session.error", { sessionID, error: refusal });
-            expect(toasts).toHaveBeenCalledTimes(1);
+            expect(notices()).toBe(1);
             // A refused summary has made no room, so the refusal ahead of it stands.
             await compacting(sessionID);
             await send("session.error", { sessionID, error: refusal });
@@ -3330,7 +3333,7 @@ describe("eidnara hook", () => {
         });
 
         it("is no refusal of a fork that copied it", async () => {
-            const { toasts, send, updated, flush } = refusing();
+            const { notices, send, updated, flush } = refusing();
             const id = "ses-refused-fork";
             const time = { created: 2_000, updated: 2_000 };
             const session = { id, projectID: "p", directory: "/tmp", title: "A fork", time };
@@ -3341,9 +3344,9 @@ describe("eidnara hook", () => {
                 finish: "stop",
                 time: { created: 1_100, completed: 1_200 },
             });
-            expect(toasts).not.toHaveBeenCalled();
+            expect(notices()).toBe(0);
             await updated(id, "m-3", { time: { created: 3_000 }, error: refusal });
-            expect(toasts).toHaveBeenCalledTimes(1);
+            expect(notices()).toBe(1);
         });
 
         it("brings no notice for a subagent, for another error, or where OpenCode compacts by itself", async () => {
