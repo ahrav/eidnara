@@ -4747,7 +4747,6 @@ fn pi_retry_announcement_without_a_new_terminal_fails_as_missing() {
 }
 
 /// A crash bypasses `PrivateDir::cleanup` and `Drop`; startup removes only directories whose recorded owner is provably gone.
-/// host's.
 fn crash_orphaned_run_dirs_swept_only_for_dead_owners() {
     use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs;
 
@@ -4761,10 +4760,14 @@ fn crash_orphaned_run_dirs_swept_only_for_dead_owners() {
         panic!("a run directory's name has five fields: {fields:?}");
     };
     let later = start.parse::<u64>().expect("start") + 1;
-    // The sweep must remove a run directory with a live PID if either the boot ID or the process start time differs.
+    // Every build wrote this tag. A reader and a writer that changed it together would sweep an earlier build's live directory as another boot's.
+    let boot_id = fs::read_to_string("/proc/sys/kernel/random/boot_id").expect("boot id");
+    assert_eq!(boot, &boot_id.trim().replace('-', "")[..16]);
+    // Each orphan differs from the live directory in one field: the boot, the owner's start time, or a process id above the kernel's limit, which no process has.
     let orphans = [
         format!("{prefix}-x{}-{pid}-{start}-{nonce}", &boot[1..]),
         format!("{prefix}-{boot}-{pid}-{later}-{nonce}"),
+        format!("{prefix}-{boot}-999999999-{start}-{nonce}"),
     ]
     .map(|name| mine_path.with_file_name(name));
     for orphan in &orphans {
@@ -4773,7 +4776,7 @@ fn crash_orphaned_run_dirs_swept_only_for_dead_owners() {
     }
 
     assert!(
-        sweep_orphaned_run_dirs(&state_root()).expect("sweep completes") >= 2,
+        sweep_orphaned_run_dirs(&state_root()).expect("sweep completes") >= orphans.len(),
         "a dead owner's run directory must be removed"
     );
     for orphan in &orphans {
@@ -4786,19 +4789,37 @@ fn crash_orphaned_run_dirs_swept_only_for_dead_owners() {
     mine.cleanup().expect("cleanup");
 }
 
-/// A crash between `mkdir` and the mode change can leave this directory under a restrictive umask.
+/// A crash between `mkdir` and the mode change can leave this directory under a restrictive umask. One that holds a file still blocks the sweep.
 fn the_sweep_removes_an_empty_run_directory_it_cannot_read() {
     use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs;
 
+    // File modes do not bind root, so the case shows nothing there.
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
     let data = tempfile::tempdir().expect("data root");
     let state = StateRoot::resolve(Some(data.path())).expect("state root");
     let root = state.run_root().expect("run root");
     let unreadable = root.join("model_execution-pi-ffffffffffffffff-2-1-000000000000dead");
+    let deny = || {
+        fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).expect("mode 000");
+        let denied = fs::read_dir(&unreadable).expect_err("the directory must deny a read");
+        assert_eq!(denied.kind(), std::io::ErrorKind::PermissionDenied);
+    };
     fs::create_dir(&unreadable).expect("create orphan dir");
-    fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).expect("mode 000");
+    deny();
 
     assert_eq!(sweep_orphaned_run_dirs(&state).expect("sweep completes"), 1);
     assert!(!unreadable.exists(), "the orphaned run directory stands");
+
+    fs::create_dir(&unreadable).expect("create orphan dir");
+    fs::write(unreadable.join("prompt.txt"), b"KEPT").expect("seed orphan");
+    deny();
+    let refused = sweep_orphaned_run_dirs(&state).map_err(|err| err.kind());
+    fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o700)).expect("mode 700");
+    assert_eq!(refused, Err(std::io::ErrorKind::PermissionDenied));
+    let kept = fs::read(unreadable.join("prompt.txt")).expect("its file stands");
+    assert_eq!(kept, b"KEPT");
 }
 
 /// Both names end in numbers between hyphens, as a run directory's does, and the second has its five fields.
