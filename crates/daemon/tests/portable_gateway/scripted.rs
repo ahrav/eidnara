@@ -3,7 +3,9 @@
 //!
 //! The double implements the seam's three methods, a route's open, a read and a chain lookup, and nothing else;
 //! Find and Read are generic over the seam, so they cannot reach the daemon by another method. Each call must be
-//! the next one the test scripted, so a serving path that sends a call the script does not order, a second chain
+//! the next one the test scripted, but for the whole page behind a ranked one that failed, which [`Script::failed`]
+//! answers; so a serving
+//! path that sends a call the script does not order, a second chain
 //! lookup or a read after the scan should stop among them, fails its test. Pages and chains are written in the
 //! daemon's wire shape, with members the gateway does not use, so the double exercises its decoding too.
 
@@ -58,7 +60,7 @@ impl Clock {
 enum Call {
     Open,
     /// A page's snapshot and cursor, `None` for the first page, what it asks for, and the call's time limit.
-    Read(Option<(u64, u64, String)>, Ask, Duration),
+    Read(Option<Cursor>, Ask, Duration),
     Chain(Vec<String>, Duration),
     /// The read by id of the results' rows, at the tip or at a snapshot.
     Heads(Vec<String>, Option<u64>, Duration),
@@ -66,6 +68,9 @@ enum Call {
 
 /// What a page of a scan asks for: the domain, the query and the most rows.
 type Ask = (String, String, usize);
+
+/// A later page's snapshot and the position it is asked behind.
+type Cursor = (u64, u64, String);
 
 /// The ask of a page of a Find's scan for `query`, of at most `max_rows` rows.
 fn asks(query: &str, max_rows: usize) -> Ask {
@@ -75,6 +80,8 @@ fn asks(query: &str, max_rows: usize) -> Ask {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Read,
+    /// A page of a scan asked without `top`.
+    Whole,
     Chain,
     Heads,
 }
@@ -230,6 +237,13 @@ struct Script {
     calls: Vec<Call>,
     /// The creating commit a scan's pages first served each object id with, since the scan's first page.
     scanned: HashMap<String, Value>,
+    /// The best rows and the room each page of a scan was asked with, `None` for a page asked whole.
+    best: Vec<Option<(usize, u64)>>,
+    /// Where a page asked for its best rows was asked behind, and what it asked for, once its call failed inside its time
+    /// limit. The ask for that page whole fails too, in no time and with no call recorded, unless the next step is a
+    /// [`Kind::Whole`] one: so a script states a page's fault once. No other ask for a whole page is taken without its
+    /// step, one behind a ranked call that took its whole limit among them.
+    failed: Option<(Option<Cursor>, Ask)>,
 }
 
 #[derive(Clone)]
@@ -244,6 +258,7 @@ impl Scripted {
     fn answer(&self, call: Call, kind: Kind, limit: Duration) -> Result<Vec<u8>, CallFailed> {
         let mut script = self.script.lock().unwrap();
         script.calls.push(call.clone());
+        script.failed = None;
         let mut step = script
             .steps
             .pop_front()
@@ -265,7 +280,7 @@ impl Scripted {
                 continue;
             };
             let seq = &mut row["object"]["created_commit_seq"];
-            if kind == Kind::Read {
+            if matches!(kind, Kind::Read | Kind::Whole) {
                 script.scanned.entry(id).or_insert_with(|| seq.clone());
             } else if *seq == json!(SCANNED) {
                 *seq = script.scanned.get(&id).cloned().unwrap_or(json!(SCANNED));
@@ -289,9 +304,14 @@ impl Scripted {
         if step.took >= limit {
             return Err(CallFailed::Answered);
         }
-        step.body
-            .map(|body| serde_json::to_vec(&body).unwrap())
-            .ok_or(CallFailed::Answered)
+        let Some(body) = step.body else {
+            script.failed = match call {
+                Call::Read(next, ask, _) if kind == Kind::Read => Some((next, ask)),
+                _ => None,
+            };
+            return Err(CallFailed::Answered);
+        };
+        Ok(serde_json::to_vec(&body).unwrap())
     }
 }
 
@@ -316,7 +336,23 @@ impl Daemon for Scripted {
             let asked = asked.expect("a page of a scan asks for matching rows");
             let domain = asked.decisions_of.to_owned();
             let ask = (domain, asked.matching.to_owned(), asked.max_rows);
-            self.answer(Call::Read(next, ask, limit), Kind::Read, limit)
+            let mut script = self.script.lock().unwrap();
+            script
+                .best
+                .push(asked.best.map(|best| (best.top, best.room)));
+            let scripted = (script.steps.front()).is_some_and(|step| step.kind == Kind::Whole);
+            if asked.best.is_none() && !scripted {
+                let failed = script.failed.take();
+                assert_eq!(failed, Some((next, ask)), "no such ranked page failed here");
+                return Err(CallFailed::Answered);
+            }
+            drop(script);
+            let kind = if asked.best.is_some() {
+                Kind::Read
+            } else {
+                Kind::Whole
+            };
+            self.answer(Call::Read(next, ask, limit), kind, limit)
         };
         match rows {
             Rows::Tip(asked) => page(None, asked),
@@ -401,6 +437,20 @@ impl Fixture {
         let mut script = self.double.script.lock().unwrap();
         assert!(script.steps.is_empty(), "every scripted call was made");
         std::mem::take(&mut script.calls)
+    }
+
+    /// The best rows and the room each page was asked with since the last look.
+    fn best(&self) -> Vec<Option<(usize, u64)>> {
+        std::mem::take(&mut self.double.script.lock().unwrap().best)
+    }
+
+    /// Where each page asked for since the last look at the calls was asked behind.
+    fn cursors(&self) -> Vec<Option<Cursor>> {
+        let pages = self.calls().into_iter().filter_map(|call| match call {
+            Call::Read(cursor, ..) => Some(cursor),
+            _ => None,
+        });
+        pages.collect()
     }
 
     async fn find(&self, request: &FindRequest) -> Value {
@@ -688,6 +738,665 @@ async fn a_find_reads_pages_at_one_snapshot_and_keys_the_results_it_ranks() {
             Call::Heads(head_ids(&ranked), None, limit_ms(700)),
         ]
     );
+}
+
+/// A Find counts and asks with the terms of its query that are no stop word, where another term stands. The newest of
+/// three memories holds `the` alone, and inside `then` too; of `the notes` it is no result, and the two that hold
+/// `notes` are, the newer first, where a count of both terms leads with the oldest, which holds both, and answers all
+/// three. Both pages are asked with `notes` alone, also where the query writes its stop words in capitals among other
+/// marks. A query of stop words alone keeps them: `the` answers the two memories that hold it, and `is the` leads with
+/// the older of them, whose `list` holds `is` too. A query whose terms less its stop words pass the query's byte bound
+/// once lowered is counted and asked as it stands, by one byte too and also where it holds no stop word, and one whose
+/// terms, each once, take just the bound is not: `Ⱥ`, of two bytes, lowers to a letter of three. At limit 1 the first
+/// page settles the scan with a row that holds `notes` and no `the`, and no second page is asked.
+///
+/// Every word of the contract's list is left out around `notes`, ahead of it and behind it, so a rule that passes
+/// over one of them asks for it.
+/// A term is compared whole: `theory`, `main` and `store` hold a listed word at their start, at their end and
+/// inside, `here` ends one and `int` starts one, and each is asked. Where the kept terms find no row, the
+/// Find answers none and asks no page with the words it left out: no record decides whether a listed word counts.
+#[tokio::test]
+async fn a_find_counts_and_asks_with_no_stop_word_beside_another_term() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let long = format!("the {}", "Ⱥ".repeat(2_046));
+    assert_eq!(long.len(), 4_096);
+    let edge = format!("the notes Notes {}x", "Ⱥ".repeat(1_363));
+    let edge_kept = format!("notes {}x", "ⱥ".repeat(1_363));
+    assert_eq!(edge_kept.len(), 4_096);
+    let past = format!("the kiwi {}xxx", "Ⱥ".repeat(1_363));
+    assert_eq!(past["the ".len()..].to_lowercase().len(), 4_097);
+    let unlisted = format!("notes {}", "Ⱥ".repeat(2_045));
+    assert_eq!(unlisted.len(), 4_096);
+    // The 32 words of the contract's sentence, written out here as the document lists them, around `notes`.
+    let listed = "an and are as at be but by for if in into is it no not notes of on or such that the their then \
+                  there these they this to was will with";
+    let whole = "theory main store here int notes";
+    for (query, kept, asked) in [
+        ("the notes", ["m-8", "m-7"], "notes"),
+        ("Is THE, and then: Notes?", ["m-8", "m-7"], "notes"),
+        (listed, ["m-8", "m-7"], "notes"),
+        (whole, ["m-8", "m-7"], whole),
+        ("the", ["m-9", "m-7"], "the"),
+        ("is the", ["m-7", "m-9"], "is the"),
+        ("Build NOTES, notes", ["m-8", "m-7"], "build notes"),
+        (edge.as_str(), ["m-8", "m-7"], edge_kept.as_str()),
+        (past.as_str(), ["m-7", "m-9"], past.as_str()),
+        (unlisted.as_str(), ["m-8", "m-7"], unlisted.as_str()),
+        (long.as_str(), ["m-9", "m-7"], long.as_str()),
+    ] {
+        let first = vec![memory(9, "m-9", "then the tree")];
+        let second = vec![
+            memory(8, "m-8", "build notes"),
+            memory(7, "m-7", "the kiwi release notes list"),
+        ];
+        fixture.script(vec![
+            read(0, page(first, true)),
+            read(0, page(second, false)),
+            lookup(0, &kept),
+            heads(0, &kept),
+        ]);
+        let found = fixture.find(&find_request(&handle, query, 10, 1000)).await;
+        assert_eq!(
+            found,
+            answer(kept.map(result).to_vec(), complete()),
+            "{} bytes of query",
+            query.len()
+        );
+        let behind = Some((90, 9, "m-9".to_owned()));
+        assert_eq!(
+            fixture.calls()[..2],
+            [
+                Call::Read(None, asks(asked, 512), limit_ms(1000)),
+                Call::Read(behind, asks(asked, 1_024), limit_ms(1000)),
+            ],
+            "{} bytes of query",
+            query.len()
+        );
+    }
+    let first = vec![
+        memory(9, "m-9", "build notes"),
+        memory(8, "m-8", "release notes"),
+    ];
+    fixture.script(vec![
+        read(0, page(first, true)),
+        lookup(0, &["m-9"]),
+        heads(0, &["m-9"]),
+    ]);
+    let found = fixture
+        .find(&find_request(&handle, "the notes", 1, 1000))
+        .await;
+    assert_eq!(found, answer(vec![result("m-9")], complete()));
+
+    fixture.calls();
+    fixture.script(vec![read(0, page(vec![], false))]);
+    let found = fixture
+        .find(&find_request(&handle, "the zebra", 10, 1000))
+        .await;
+    assert_eq!(found, answer(vec![], complete()));
+    assert_eq!(
+        fixture.calls(),
+        [Call::Read(None, asks("zebra", 512), limit_ms(1000))]
+    );
+}
+
+/// `body`, a page, with `count` as its member `member`, `ranked` or `ranked_at_most`.
+fn counting(mut body: Option<Value>, member: &str, count: u64) -> Option<Value> {
+    body.as_mut().unwrap()[member] = json!(count);
+    body
+}
+
+/// The answer to a page asked whole.
+fn whole(body: Option<Value>) -> Step {
+    Step {
+        kind: Kind::Whole,
+        ..read(0, body)
+    }
+}
+
+/// G1, G2: what a scan asks its pages, by the count each answered. Under a bound of 10 every page is asked for its best
+/// two rows, and is told the room the bound leaves: 10, then 6 behind an upper bound of 4, then 3 behind a count of 3; a
+/// page with no count is counted by its rows. An upper bound of 8 and a count of 5 pass the bound without saying that
+/// the rows do, so the scan starts again ahead of its snapshot's first row, with no room, and the counts 4 and 5 leave
+/// the last page's row inside it. So do an upper bound of 8, a count of 2 and a row on a page with no count. A first
+/// page that counts 11 is asked again whole ahead of its snapshot's first row, and a count on the whole page changes
+/// nothing. So is one that holds an expired approach for one of its best two and counts three; the whole page stands in
+/// its place, though it ends sooner: the scan reads on from its last row, and the two rows it holds are counted, once. A
+/// page that
+/// holds one row, the expired approach, left no row out, so it is counted by its row, though it answers four, and leaves
+/// room for a count of 8 and one row more. It is not asked again. A later page
+/// is asked again whole behind the position it was asked behind, also where the scan holds its limit of rows already,
+/// since a row that page left out can outrank them. And an upper bound marks the count on a later page as on a first one:
+/// behind a count of 3, an upper bound of 4 and a count of 4 the scan starts again, and does not ask that page whole.
+#[tokio::test]
+async fn a_scan_asks_each_page_for_its_best_rows_by_the_room_its_counts_leave() {
+    let best = || vec![memory(80, "m-80", "alpha"), memory(79, "m-79", "alpha")];
+    let first = |member, count| read(0, counting(page_to(best(), 70, ""), member, count));
+    let second_as = |member, count| {
+        let rows = vec![memory(69, "m-69", "alpha"), memory(68, "m-68", "alpha")];
+        read(0, counting(page_to(rows, 60, ""), member, count))
+    };
+    let second = |count| second_as("ranked", count);
+    let oldest = || {
+        let rows = vec![memory(59, "m-59", "alpha"), memory(58, "m-58", "alpha")];
+        read(0, counting(page(rows, false), "ranked", 4))
+    };
+    let older = |last: &[i64]| {
+        let mut rows = vec![rejected(69, "x-69", "alpha beta", NOW_MS)];
+        rows.extend(
+            last.iter()
+                .map(|seq| memory(*seq, &format!("m-{seq}"), "alpha")),
+        );
+        page(rows, false)
+    };
+    let last = || read(0, page(vec![memory(50, "m-50", "alpha")], false));
+    let lapsed = || rejected(85, "x-85", "alpha beta", NOW_MS);
+    let two = || vec![lapsed(), memory(80, "m-80", "alpha")];
+    let behind = |seq, id: &str| Some((90, seq, id.to_owned()));
+    let ahead = || behind(91, "");
+    let at_most = "ranked_at_most";
+    let cases = [
+        (
+            vec![first(at_most, 4), second(3), last()],
+            vec![
+                (Some(10), None),
+                (Some(6), behind(70, "")),
+                (Some(3), behind(60, "")),
+            ],
+        ),
+        (
+            vec![
+                first(at_most, 8),
+                second(5),
+                first("ranked", 4),
+                second(5),
+                last(),
+            ],
+            vec![
+                (Some(10), None),
+                (Some(2), behind(70, "")),
+                (Some(0), ahead()),
+                (Some(0), behind(70, "")),
+                (Some(0), behind(60, "")),
+            ],
+        ),
+        (
+            vec![
+                first(at_most, 8),
+                second(2),
+                last(),
+                first("ranked", 4),
+                second(2),
+                last(),
+            ],
+            vec![
+                (Some(10), None),
+                (Some(2), behind(70, "")),
+                (Some(0), behind(60, "")),
+                (Some(0), ahead()),
+                (Some(0), behind(70, "")),
+                (Some(0), behind(60, "")),
+            ],
+        ),
+        (
+            vec![
+                first("ranked", 11),
+                whole(counting(page(best(), false), "ranked", 11)),
+            ],
+            vec![(Some(10), None), (None, ahead())],
+        ),
+        (
+            vec![
+                read(0, counting(page_to(two(), 70, ""), "ranked", 3)),
+                whole(page(two(), true)),
+                read(0, page(vec![memory(79, "m-79", "alpha")], false)),
+            ],
+            vec![
+                (Some(10), None),
+                (None, ahead()),
+                (Some(8), behind(80, "m-80")),
+            ],
+        ),
+        (
+            vec![
+                read(0, counting(page_to(vec![lapsed()], 84, ""), at_most, 4)),
+                first("ranked", 8),
+                last(),
+            ],
+            vec![
+                (Some(10), None),
+                (Some(9), behind(84, "")),
+                (Some(1), behind(70, "")),
+            ],
+        ),
+        (
+            vec![
+                read(0, page_to(vec![], 86, "")),
+                read(0, counting(page(two(), false), "ranked", 3)),
+                whole(page([two(), vec![best().remove(1)]].concat(), false)),
+            ],
+            vec![
+                (Some(10), None),
+                (Some(10), behind(86, "")),
+                (None, behind(86, "")),
+            ],
+        ),
+        (
+            vec![
+                first("ranked", 2),
+                read(0, counting(older(&[68]), "ranked", 3)),
+                whole(older(&[68, 67])),
+            ],
+            vec![
+                (Some(10), None),
+                (Some(8), behind(70, "")),
+                (None, behind(70, "")),
+            ],
+        ),
+        (
+            vec![
+                first("ranked", 3),
+                second_as(at_most, 4),
+                oldest(),
+                first("ranked", 3),
+                second(3),
+                oldest(),
+            ],
+            vec![
+                (Some(10), None),
+                (Some(7), behind(70, "")),
+                (Some(3), behind(60, "")),
+                (Some(0), ahead()),
+                (Some(0), behind(70, "")),
+                (Some(0), behind(60, "")),
+            ],
+        ),
+    ];
+    for (at, (mut script, asked)) in cases.into_iter().enumerate() {
+        let (fixture, handle) = Fixture::bound(10).await;
+        fixture.calls();
+        script.extend([lookup(0, &["m-80", "m-79"]), heads(0, &["m-80", "m-79"])]);
+        fixture.script(script);
+        let request = find_request(&handle, "alpha beta", 2, 1000);
+        let found = fixture.find(&request).await;
+        let results = vec![result("m-80"), result("m-79")];
+        assert_eq!(found, answer(results, complete()), "case {at}");
+        let cursors = fixture.cursors();
+        let best = fixture.best();
+        assert_eq!(best.len(), cursors.len(), "case {at}");
+        assert!(best.iter().flatten().all(|(top, _)| *top == 2), "case {at}");
+        let rooms = (best.into_iter()).map(|best| best.map(|(_, room)| room));
+        let read: Vec<_> = rooms.zip(cursors).collect();
+        assert_eq!(read, asked, "case {at}");
+    }
+    // The wire takes no larger room than 2^53 - 1.
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.script(vec![read(0, page(vec![], false))]);
+    fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(fixture.best(), [Some((2, 9_007_199_254_740_991))]);
+}
+
+/// G1: a ranked page whose call fails, as one the daemon answers `encode_failed` does, is asked for again whole, once, at
+/// the position it was asked behind, a first page at the tip, and the whole page answers in its place, whatever count it
+/// carries, since it was asked for none. Where that call
+/// fails too, a first page is `unavailable` and a later one `read_interrupted`, as for a scan of whole pages. So is a
+/// page answered with a state that is not available, one whose count does not agree with its rows, its limit of four, the
+/// room of 10 it was told or where it ends, and one with rows out of order, an id twice, or a count
+/// and a row that no scan counts, one whose two marks disagree, with no second call. A first
+/// page that was read, counts past the bound and fails when
+/// asked again whole is `unavailable` too, but `partial` with `deadline` where the budget ended that call. A later page
+/// that was read, counts past the bound and fails when asked again whole is `read_interrupted` over the rows read before
+/// it, and not `complete`. A page asked again whole is held to the state of its ranked one: one that answers a newer
+/// state is no page, a first one as a later one.
+#[tokio::test]
+async fn a_ranked_page_whose_call_fails_is_asked_again_whole_once() {
+    let rows = || vec![memory(60, "m-60", "alpha"), memory(59, "m-59", "alpha")];
+    let first = || read(0, page(vec![memory(80, "m-80", "alpha")], true));
+    let failed = || read(0, None);
+    let good = || whole(page(rows(), false));
+    let all = ["m-80", "m-60", "m-59"];
+    let unavailable = || outcome("unavailable");
+    let interrupted = || partial("read_interrupted");
+    let state = json!({"state": {"kind": "unavailable", "reason": "store_unavailable"}});
+    let counted = |member, count| counting(page(rows(), false), member, count);
+    let four = || [60, 59, 58, 57].map(|seq| memory(seq, &format!("m-{seq}"), "alpha"));
+    let past_bound = || read(0, counting(page_to(four().to_vec(), 50, ""), "ranked", 11));
+    let newer = |rows| edited(rows, |body| body["known_as_of"] = json!(91));
+    let mut cases = vec![
+        (vec![failed(), good()], &all[1..], complete()),
+        (vec![first(), failed(), good()], &all[..], complete()),
+        (
+            vec![failed(), whole(counted("ranked", 3))],
+            &all[1..],
+            complete(),
+        ),
+        (
+            vec![first(), failed(), whole(counted("ranked_at_most", 11))],
+            &all[..],
+            complete(),
+        ),
+        (vec![failed(), whole(None)], &[], unavailable()),
+        (
+            vec![first(), failed(), whole(None)],
+            &all[..1],
+            interrupted(),
+        ),
+        (
+            vec![first(), past_bound(), whole(None)],
+            &all[..1],
+            interrupted(),
+        ),
+        (
+            vec![first(), past_bound(), whole(newer(four().to_vec()))],
+            &all[..1],
+            interrupted(),
+        ),
+    ];
+    let edited_rows = |edit: fn(&mut Vec<Value>), member, count| {
+        let mut rows = rows();
+        edit(&mut rows);
+        counting(page(rows, false), member, count)
+    };
+    let past_top: fn(&mut Vec<Value>) =
+        |rows| rows.extend([58, 57, 56].map(|seq| memory(seq, &format!("m-{seq}"), "alpha")));
+    let both = counting(counted("ranked", 2), "ranked_at_most", 2);
+    let refused = [
+        Some(state),
+        counted("ranked", 1),
+        counted("ranked", 3),
+        counted("ranked_at_most", 1),
+        counted("ranked_at_most", 11),
+        both,
+        edited_rows(past_top, "ranked", 5),
+        edited_rows(past_top, "ranked_at_most", 5),
+        edited_rows(|rows| rows.reverse(), "ranked", 2),
+        edited_rows(|rows| rows.push(memory(58, "m-59", "alpha")), "ranked", 3),
+        edited_rows(|rows| rows[1]["labeled"] = json!(false), "ranked", 2),
+        edited_rows(
+            |rows| rows[1]["labeled"] = json!(false),
+            "ranked_at_most",
+            2,
+        ),
+        counting(page(rows(), true), "ranked", 2),
+    ];
+    for page in refused {
+        cases.push((vec![read(0, page.clone())], &[], unavailable()));
+        cases.push((vec![first(), read(0, page)], &all[..1], interrupted()));
+    }
+    for (at, (mut script, ids, report)) in cases.into_iter().enumerate() {
+        let (fixture, handle) = Fixture::bound(10).await;
+        fixture.calls();
+        let asks: Vec<bool> = script.iter().map(|step| step.kind == Kind::Read).collect();
+        if !ids.is_empty() {
+            script.extend([lookup(0, ids), heads(0, ids)]);
+        }
+        fixture.script(script);
+        let request = find_request(&handle, "alpha beta", 4, 1000);
+        let results = ids.iter().map(|id| result(id)).collect();
+        assert_eq!(
+            fixture.find(&request).await,
+            answer(results, report),
+            "case {at}"
+        );
+        let ranked = fixture.best().into_iter().map(|best| best.is_some());
+        assert_eq!(ranked.collect::<Vec<_>>(), asks, "case {at}");
+        let cursors = fixture.cursors();
+        for (at, _) in asks.iter().enumerate().filter(|(_, ranked)| !**ranked) {
+            assert_eq!(cursors[at], cursors[at - 1]);
+        }
+    }
+
+    let (fixture, handle) = Fixture::bound(10).await;
+    let request = find_request(&handle, "alpha", 2, 500);
+    for (again, report) in [
+        (whole(None), unavailable()),
+        (whole(newer(rows())), unavailable()),
+        (late(whole(page(rows(), false))), partial("deadline")),
+    ] {
+        let ranked = read(300, counting(page(rows(), false), "ranked", 11));
+        fixture.script(vec![ranked, again]);
+        assert_eq!(fixture.find(&request).await, answer(vec![], report));
+    }
+
+    // A page asked again whole behind a call that failed has what that call left of the budget.
+    fixture.calls();
+    let ids = &all[1..];
+    fixture.script(vec![read(300, None), good(), lookup(0, ids), heads(0, ids)]);
+    let results = ids.iter().map(|id| result(id)).collect();
+    assert_eq!(fixture.find(&request).await, answer(results, complete()));
+    let asked = |ms| Call::Read(None, asks("alpha", 512), limit_ms(ms));
+    assert_eq!(fixture.calls()[..2], [asked(500), asked(200)]);
+}
+
+/// G1: when a scan that holds an upper bound for its count starts again, and what it keeps. Under a bound of 10 the first
+/// page answers 9 for its count. Behind it a page with no count reaches the bound at its second row, and the two rows of
+/// both terms inside the bound are of newer commits than that row, so they are settled and the scan is `complete` with no
+/// page more. A page that counts 5 leaves the stop to the exact count, so the scan starts again ahead of its snapshot's
+/// first row. Where its first page then fails for both asks, the scan answers the rows of its first pass with
+/// `read_interrupted`, as where that page answers an upper bound, which one told no room may not, and where it outlasts
+/// the budget no row, with `deadline`. A connection
+/// lost there leaves none, `unavailable`. Where a later page of the second pass fails for both asks, or a page of it says
+/// that rows follow with no position to read on from, the best rows of both passes answer: a row only the first pass
+/// holds, one of both, once, and one only the second holds. So they do where a page of the second pass still counts past
+/// the bound and fails when asked again whole. And two rows of one commit are two rows: where the second pass is served a
+/// page whole behind a failed call, which ends at the first of them, and the page behind it fails, the other, which the
+/// first pass alone holds, is kept beside it. A page
+/// that reaches the bound and says rows follow with no position to
+/// read on from ends a scan with an exact count alone: this one starts again and holds the row the upper bound left out.
+/// A page that answers 4 for its count and holds one row, less than its limit, is counted by that row, so behind a page
+/// that counts 9 the next row ends the scan with `scan_bound` and it does not start again.
+#[tokio::test]
+async fn a_scan_starts_again_only_where_its_rows_do_not_settle_it_and_keeps_them_for_a_failure() {
+    let both = |seq, id| memory(seq, id, "alpha beta");
+    let counted = |rows, seq, member, count| {
+        let page = page_to(rows, seq, "");
+        read(0, counting(page, member, count))
+    };
+    let newest = |text| vec![memory(80, "m-80", text), memory(79, "m-79", "alpha")];
+    let first = || counted(newest("alpha beta"), 70, "ranked_at_most", 9);
+    let two = || vec![both(69, "m-69"), both(68, "m-68")];
+    let past = || counted(two(), 60, "ranked", 5);
+    let one = || vec![both(69, "m-69"), memory(68, "m-68", "alpha")];
+    let endless = || {
+        let rows = vec![memory(69, "m-69", "alpha"), both(68, "m-68")];
+        let mut body = page(rows, false).unwrap();
+        body["truncated"] = json!(true);
+        read(0, Some(body))
+    };
+    let nowhere = edited(newest("alpha"), |body| {
+        (body["ranked"], body["truncated"]) = (json!(3), json!(true));
+    });
+    let nowhere = read(0, nowhere);
+    let no_room = read(0, counting(page(vec![], false), "ranked_at_most", 0));
+    let behind = |seq| Some((90, seq, String::new()));
+    let interrupted = || partial("read_interrupted");
+    let (p70, p60) = (behind(70), behind(60));
+    let twins = || vec![both(69, "m-69x"), memory(69, "m-69y", "alpha")];
+    let twin = Some((90, 69, "m-69x".to_owned()));
+    let cases = [
+        (
+            vec![first(), read(0, page(two(), false))],
+            vec!["m-80", "m-69"],
+            complete(),
+            vec![],
+        ),
+        (
+            vec![first(), past(), read(0, None), whole(None)],
+            vec!["m-80", "m-79"],
+            interrupted(),
+            vec![behind(91); 2],
+        ),
+        (
+            vec![first(), past(), lost(Kind::Read)],
+            vec![],
+            outcome("unavailable"),
+            vec![behind(91)],
+        ),
+        (
+            vec![first(), past(), no_room],
+            vec!["m-80", "m-79"],
+            interrupted(),
+            vec![behind(91)],
+        ),
+        (
+            vec![first(), past(), late(read(0, page(two(), false)))],
+            vec![],
+            partial("deadline"),
+            vec![behind(91)],
+        ),
+        (
+            vec![
+                counted(newest("alpha"), 70, "ranked_at_most", 4),
+                counted(one(), 60, "ranked_at_most", 4),
+                counted(vec![both(59, "m-59"), both(58, "m-58")], 50, "ranked", 5),
+                counted(newest("alpha"), 70, "ranked", 3),
+                read(0, None),
+                whole(None),
+            ],
+            vec!["m-69", "m-80"],
+            interrupted(),
+            vec![p60.clone(), behind(91), p70.clone(), p70.clone()],
+        ),
+        (
+            vec![
+                counted(newest("alpha"), 70, "ranked_at_most", 4),
+                counted(one(), 60, "ranked_at_most", 4),
+                counted(vec![both(59, "m-59"), both(58, "m-58")], 50, "ranked", 5),
+                nowhere,
+            ],
+            vec!["m-69", "m-80"],
+            interrupted(),
+            vec![p60.clone(), behind(91)],
+        ),
+        (
+            vec![
+                counted(newest("alpha beta"), 70, "ranked_at_most", 4),
+                counted(one(), 60, "ranked", 8),
+                counted(newest("alpha beta"), 70, "ranked", 3),
+                read(0, None),
+            ],
+            vec!["m-80", "m-79"],
+            interrupted(),
+            vec![behind(91), p70.clone()],
+        ),
+        (
+            vec![
+                counted(newest("alpha"), 70, "ranked_at_most", 4),
+                counted(one(), 60, "ranked", 8),
+                counted(newest("alpha"), 70, "ranked", 4),
+                counted(one(), 60, "ranked", 5),
+                read(0, None),
+            ],
+            vec!["m-69", "m-80"],
+            interrupted(),
+            vec![behind(91), p70.clone(), p60.clone()],
+        ),
+        (
+            vec![
+                counted(newest("alpha beta"), 70, "ranked_at_most", 4),
+                counted(one(), 60, "ranked", 8),
+                counted(newest("alpha beta"), 70, "ranked", 3),
+                counted(one(), 60, "ranked", 8),
+                whole(None),
+            ],
+            vec!["m-80", "m-79"],
+            interrupted(),
+            vec![behind(91), p70.clone(), p70.clone()],
+        ),
+        (
+            vec![
+                read(0, page_to(vec![], 70, "")),
+                counted(twins(), 60, "ranked_at_most", 4),
+                counted(vec![both(59, "m-59"), both(58, "m-58")], 50, "ranked", 7),
+                read(0, page_to(vec![], 70, "")),
+                read(0, None),
+                whole(page(vec![both(69, "m-69x")], true)),
+                read(0, None),
+                whole(None),
+            ],
+            vec!["m-69x", "m-69y"],
+            interrupted(),
+            vec![
+                p60.clone(),
+                behind(91),
+                p70.clone(),
+                p70.clone(),
+                twin.clone(),
+                twin,
+            ],
+        ),
+        (
+            vec![
+                first(),
+                endless(),
+                counted(newest("alpha beta"), 70, "ranked", 3),
+                endless(),
+            ],
+            vec!["m-80", "m-68"],
+            interrupted(),
+            vec![behind(91), p70],
+        ),
+        (
+            vec![
+                counted(vec![memory(80, "m-80", "alpha")], 70, "ranked_at_most", 4),
+                counted(one(), 60, "ranked", 9),
+                read(0, page(vec![memory(59, "m-59", "alpha")], false)),
+            ],
+            vec!["m-69", "m-80"],
+            partial("scan_bound"),
+            vec![p60],
+        ),
+    ];
+    for (at, (mut script, ids, report, later)) in cases.into_iter().enumerate() {
+        let (fixture, handle) = Fixture::bound(10).await;
+        fixture.calls();
+        if !ids.is_empty() {
+            script.extend([lookup(0, &ids), heads(0, &ids)]);
+        }
+        fixture.script(script);
+        let request = find_request(&handle, "alpha beta", 2, 1000);
+        let results = ids.iter().map(|id| result(id)).collect();
+        assert_eq!(
+            fixture.find(&request).await,
+            answer(results, report),
+            "case {at}"
+        );
+        let mut cursors = vec![None, behind(70)];
+        cursors.extend(later);
+        assert_eq!(fixture.cursors(), cursors, "case {at}");
+    }
+}
+
+/// G1: two records whose object ids are longer than a key and begin alike are two records where the second pass fails.
+/// The first pass holds `m-68` and such a record, of two terms each, and the second `m-80` and the other, of one term
+/// each. The two of the first pass are the best of the four; the one the gateway does not name is left out, with no
+/// memory from below the cut in its place.
+#[tokio::test]
+async fn long_ids_that_begin_alike_are_two_records_of_a_failed_second_pass() {
+    let long = |end| format!("{}{end}", "i".repeat(600));
+    let counted = |rows, seq, member, count| {
+        let page = page_to(rows, seq, "");
+        read(0, counting(page, member, count))
+    };
+    let newest = || vec![memory(80, "m-80", "alpha"), memory(79, &long("a"), "alpha")];
+    let older = vec![
+        memory(69, &long("b"), "alpha beta"),
+        memory(68, "m-68", "alpha beta"),
+    ];
+    let past = vec![memory(59, "m-59", "alpha"), memory(58, "m-58", "alpha")];
+    let (fixture, handle) = Fixture::bound(10).await;
+    fixture.script(vec![
+        counted(newest(), 70, "ranked_at_most", 4),
+        counted(older, 60, "ranked_at_most", 4),
+        counted(past, 50, "ranked", 5),
+        counted(newest(), 70, "ranked", 4),
+        read(0, None),
+        lookup(0, &["m-68"]),
+        heads(0, &["m-68"]),
+    ]);
+    let request = find_request(&handle, "alpha beta gamma", 2, 1000);
+    let expected = answer(vec![result("m-68")], partial("read_interrupted"));
+    assert_eq!(fixture.find(&request).await, expected);
 }
 
 /// S5, FD3: a query with no ranking term answers no match with complete coverage and reads no row; a query whose
@@ -1246,7 +1955,8 @@ async fn a_deadline_behind_a_page_with_no_row_is_partial_with_deadline() {
 }
 
 /// FD3: a later page that fails, and a page that comes back truncated with no row and no position, answer `partial` with
-/// `read_interrupted` over the rows read before; the empty page is not asked for again.
+/// `read_interrupted` over the rows read before. A page whose call fails is asked for again whole, and one that was
+/// answered is not.
 #[tokio::test]
 async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -1298,6 +2008,7 @@ async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
     ];
     // At limit 1 the scan holds its limit, so a page that would settle it is refused ahead of that rule.
     for (second, limit) in failing.iter().flat_map(|second| [(second, 1), (second, 2)]) {
+        fixture.best();
         fixture.script(vec![
             read(0, page(vec![memory(9, "m-9", "alpha")], true)),
             read(0, second.clone()),
@@ -1309,6 +2020,8 @@ async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
         let interrupted = answer(vec![result("m-9")], partial("read_interrupted"));
         assert_eq!(found, interrupted, "limit {limit}: {second:?}");
         assert_eq!(fixture.calls().len(), 4, "limit {limit}: {second:?}");
+        let again = fixture.best().contains(&None);
+        assert_eq!(again, second.is_none(), "limit {limit}: {second:?}");
     }
     // A page with no row that answers the commit it was asked from does not move the scan on, and a first page
     // answers no commit past its snapshot, 90.
@@ -1588,8 +2301,8 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
 }
 /// PC4, PC5, FD3: a first page that fails, as when the daemon is lost, that the daemon does not serve, or whose
 /// answer holds no page, and a
-/// budget that ends before the first page, answer `unavailable` and never an empty `complete`; nothing more is
-/// sent.
+/// budget that ends before the first page, answer `unavailable` and never an empty `complete`; nothing is sent behind
+/// a failed page but the ask for it whole.
 #[tokio::test]
 async fn a_failed_first_page_is_unavailable() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -3971,6 +4684,7 @@ fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
     }
     let standing = [
         "deadline_expired",
+        "host.encode_failed",
         "host.server_busy",
         "writer_queue_full",
         "pending_capacity",

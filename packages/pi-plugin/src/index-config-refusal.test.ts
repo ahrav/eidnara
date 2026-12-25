@@ -357,3 +357,50 @@ describe("Pi factory with a config file that holds an unknown key", () => {
         }
     });
 });
+
+describe("Pi factory with a configuration that the daemon refuses", () => {
+    it("tells its own session once what the refusal does, why, and how to load again, and no other instance", async () => {
+        const root = isolateXdgEnv();
+        // The project that each start loads and keeps, so the file's later state does not reach the first.
+        process.chdir(root);
+        const configPath = writeConfig(userConfigPath(root), {});
+        const started = async (mode = "tui") => {
+            __test.clearPiEidnaraActive();
+            const { pi, allHandlers } = createCountingPi();
+            await eidnaraPiExtension(pi);
+            const notify = mock((_text: string, _level: string) => undefined);
+            const ctx = {
+                ...fakeContext("ses-refused", root),
+                mode,
+                ui: { notify, setStatus: () => undefined },
+                modelRegistry: { find: () => undefined },
+            };
+            return async () => {
+                for (const handler of allHandlers.get("session_start") ?? []) {
+                    await (handler as (event: unknown, ctx: unknown) => unknown)(
+                        { reason: "startup" },
+                        ctx,
+                    );
+                }
+                return notify.mock.calls.filter(([text]) => text.includes("unresolved"));
+            };
+        };
+        const healthy = await started();
+        writeFileSync(configPath, Buffer.from("{ /* r\u00e9glages */ }", "latin1"));
+        const refused = await started();
+        const refusedInRpc = await started("rpc");
+
+        expect(await healthy()).toEqual([]);
+        const notice = (retry: string) => [
+            "Eidnara config warning: configuration unresolved. While it is refused, Eidnara folds no new session, " +
+                "and one that it already folds can go on; its daemon can go by older settings or by the defaults. " +
+                "If the file gives no JSON object and the daemon holds no earlier version of it, memory is off for new sessions. " +
+                `(${configPath}: not valid UTF-8, so Eidnara's daemon does not read it) ` +
+                `Run \`eidnara doctor\` for details. ${retry}`,
+            "warning",
+        ];
+        expect(await refused()).toEqual([notice(RELOAD)] as never);
+        expect(await refused()).toEqual([notice(RELOAD)] as never);
+        expect(await refusedInRpc()).toEqual([notice(RESTART)] as never);
+    }, 30_000);
+});

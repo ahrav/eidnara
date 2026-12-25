@@ -5,13 +5,17 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
+    readlinkSync,
     realpathSync,
     rmSync,
+    statSync,
+    symlinkSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
+import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { parse as parseJsonc } from "comment-json";
 import { MissingPackageError } from "../lib/installed-package";
 import { getSharedUserConfigPath } from "../lib/paths";
@@ -20,6 +24,8 @@ import { installedPiPackage, PI_MINIMUM_VERSION } from "../lib/pi-helpers";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
 import { runSetup, type SetupEnvironment, writeEidnaraConfig } from "./setup-pi";
 
+const COPILOT = "github-copilot/gpt-5.4";
+const NO_ANTIGRAVITY = "OpenCode has no google-antigravity provider";
 const tempRoots: string[] = [];
 const originalHome = process.env.HOME;
 const originalPiDir = process.env.PI_CODING_AGENT_DIR;
@@ -55,6 +61,13 @@ function setConfigEnv(root: string, agentDir: string): void {
 
 class MockPrompts implements PromptIO {
     readonly messages: string[] = [];
+    interactive?: boolean;
+    /** The answer on pasted blocks. Unset, it is the one that setup gives to Enter. */
+    keepPasted?: boolean;
+    /** Asks for another summarizer model where a chain stands. */
+    choosesModel = false;
+    beforeConfirm?: (message: string) => void;
+    readonly asked: string[] = [];
     private readonly confirms: boolean[];
     private readonly texts: string[];
 
@@ -91,7 +104,12 @@ class MockPrompts implements PromptIO {
         };
     }
 
-    async confirm(): Promise<boolean> {
+    async confirm(message: string, initialValue?: boolean): Promise<boolean> {
+        this.asked.push(message);
+        this.beforeConfirm?.(message);
+        if (message.startsWith("Keep pasted blocks")) {
+            return this.keepPasted ?? initialValue ?? true;
+        }
         const next = this.confirms.shift();
         if (next === undefined) throw new Error("No mock confirm response queued");
         return next;
@@ -101,7 +119,8 @@ class MockPrompts implements PromptIO {
         return this.texts.shift() ?? options.initialValue ?? "";
     }
 
-    async selectOne(_message: string, options: SelectOption[]): Promise<string> {
+    async selectOne(message: string, options: SelectOption[]): Promise<string> {
+        if (this.choosesModel && message === "History summarizer") return "model";
         const recommended = options.find((option) => option.recommended);
         return (recommended ?? options[0]).value;
     }
@@ -109,6 +128,27 @@ class MockPrompts implements PromptIO {
     async selectAutocomplete(_message: string, options: SelectOption[]): Promise<string> {
         const recommended = options.find((option) => option.recommended);
         return (recommended ?? options[0]).value;
+    }
+}
+
+/** Presses Enter at each question. */
+class EnterPrompts extends MockPrompts {
+    constructor() {
+        super({ confirms: [] });
+    }
+    override async confirm(message: string, initialValue?: boolean): Promise<boolean> {
+        this.asked.push(message);
+        return initialValue ?? true;
+    }
+    override async selectOne(_message: string, options: SelectOption[]): Promise<string> {
+        return options[0].value;
+    }
+    override async selectAutocomplete(
+        _message: string,
+        options: SelectOption[],
+        opts: { initialValue?: string } = {},
+    ): Promise<string> {
+        return opts.initialValue ?? options[0].value;
     }
 }
 
@@ -139,10 +179,11 @@ describe("Pi settings rollback", () => {
     for (const [what, before, message] of [
         [
             "the entry that setup replaced",
-            `{\n  "packages": [ "npm:one", /* mine */ "npm:@eidnara/pi" ], // keep\n  "other": 1\n}\n`,
+            `{\n\t"packages": [ "npm:one",   "npm:@eidnara/pi" ],\n  "other": 1\n}\n`,
             "Replaced npm:@eidnara/pi with",
         ],
         ["an absent settings file", null, "Added"],
+        ["an empty settings file, which Pi takes for no settings", "", "Added"],
     ] as const) {
         it.if(canRefuseWrites)(`puts back ${what} when a later step of setup fails`, async () => {
             const root = makeTempRoot();
@@ -221,6 +262,48 @@ describe("Pi settings rollback", () => {
             },
         );
     }
+
+    it("keeps a user configuration that is saved behind the registration, and takes that back", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const settingsPath = join(agentDir, "settings.json");
+        const settings = `{"packages":["npm:one"]}`;
+        writeFileSync(settingsPath, settings);
+        const configPath = join(root, "eidnara.jsonc");
+        writeFileSync(configPath, "{}");
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => configPath,
+                getPiUserExtensionsPath: () => settingsPath,
+            },
+        };
+        const prompts = new MockPrompts({ confirms: [true, false] });
+        prompts.keepPasted = true;
+        const newer = `{ "memory": { "pasted_text": { "enabled": false } } } // mine\n`;
+        // Setup reports the registration ahead of the write of the user configuration.
+        prompts.log.success = (message) => {
+            if (message.startsWith("Added")) writeFileSync(configPath, newer);
+            return prompts.messages.push(`success:${message}`);
+        };
+
+        expect(await runSetup({ prompts, env })).toBe(1);
+
+        expect(readFileSync(configPath, "utf-8")).toBe(newer);
+        expect(readFileSync(settingsPath, "utf-8")).toBe(settings);
+        const log = prompts.messages.join("\n");
+        expect(log).toContain(
+            `${configPath} changed while setup was running, so setup did not write your answers there`,
+        );
+        expect(log).not.toContain("wrote nothing");
+        expect(log).not.toContain("Config written");
+        expect(log).toContain("rolled back Pi changes.");
+    });
 });
 
 describe("the Pi package that setup registers", () => {
@@ -267,6 +350,44 @@ describe("the Pi package that setup registers", () => {
         );
         expect(readFileSync(settingsPath, "utf-8")).toBe(before);
         expect(existsSync(configPath)).toBe(false);
+    });
+
+    it.each([
+        ["a comment", `{ "packages": [] // mine\n}`],
+        ["a last comma", `{ "packages": [], }`],
+        ["a comment behind an entry that loads", "LOADED"],
+    ])("is refused ahead of the first question by settings with %s, which Pi does not load", async (_what, text) => {
+        const before = text.replace(
+            "LOADED",
+            `{ "packages": [${JSON.stringify(installedPiPackage())}] /* mine */ }`,
+        );
+        for (const dryRun of [false, true]) {
+            const { env, settingsPath, configPath } = settingsWith(before);
+            // A question would throw: no answer is queued.
+            const prompts = new MockPrompts({ confirms: [] });
+
+            expect(await runSetup({ prompts, env, dryRun })).toBe(1);
+
+            const log = prompts.messages.join("\n");
+            expect(log).toContain(`error:Pi reads ${settingsPath} as strict JSON and refuses it`);
+            expect(log).toContain(`outro:Setup stopped: ${settingsPath} stays as it is.`);
+            expect(prompts.asked).toEqual([]);
+            expect(readFileSync(settingsPath, "utf-8")).toBe(before);
+            expect(existsSync(configPath)).toBe(false);
+        }
+    });
+
+    it.each([
+        ["an empty file", ""],
+        ["a byte order mark", `\uFEFF{ "packages": ["npm:other"] }`],
+    ])("goes into settings with %s, and Pi reads what is written", async (_what, before) => {
+        const { env, settingsPath } = settingsWith(before);
+        const prompts = new MockPrompts({ confirms: [true, false] });
+
+        expect(await runSetup({ prompts, env })).toBe(0);
+
+        const { packages } = JSON.parse(readFileSync(settingsPath, "utf-8"));
+        expect(packages).toEqual([...(before === "" ? [] : ["npm:other"]), installedPiPackage()]);
     });
 
     it("is named by a dry run with the entry whose place it would take", async () => {
@@ -433,6 +554,7 @@ describe("runSetup", () => {
         };
         // The confirmations are configurePi=true and context_researcherEnabled=false.
         const prompts = new MockPrompts({ confirms: [true, false] });
+        prompts.choosesModel = true;
 
         const code = await runSetup({ prompts, env });
 
@@ -513,6 +635,105 @@ describe("runSetup", () => {
         );
         const config = parseJsonc(readFileSync(configPath, "utf-8")) as { enabled?: boolean };
         expect(config.enabled).toBe(false);
+    });
+
+    it("asks once whether pasted blocks are kept, and writes the answer over no later edit", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: getSharedUserConfigPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const run = async (answer: { keepPasted?: boolean; interactive?: boolean }) => {
+            const prompts = Object.assign(new MockPrompts({ confirms: [false, false] }), answer);
+            expect(await runSetup({ prompts, env })).toBe(0);
+            const { memory } = parseJsonc(readFileSync(configPath, "utf-8")) as {
+                memory?: unknown;
+            };
+            const asked = prompts.asked.filter((message) => message.startsWith("Keep pasted"));
+            return { memory, asked: asked.length, said: prompts.messages.join("\n") };
+        };
+
+        for (const [keepPasted, enabled] of [
+            [undefined, false],
+            [true, true],
+        ]) {
+            rmSync(configPath, { force: true });
+            const first = await run({ keepPasted });
+            expect(first).toMatchObject({ memory: { pasted_text: { enabled } }, asked: 1 });
+            const again = await run({ keepPasted: !enabled });
+            expect(again).toMatchObject({ memory: { pasted_text: { enabled } }, asked: 0 });
+            expect(again.said).toContain(
+                `memory.pasted_text.enabled is ${enabled ? "on" : "off"} in`,
+            );
+        }
+
+        rmSync(configPath);
+        const unseen = await run({ keepPasted: true, interactive: false });
+        expect(unseen.memory).toBeUndefined();
+        expect(unseen.asked).toBe(0);
+
+        // A save behind the question stops setup before any write, the registration included: of the
+        // same file, and of the one that counts while there is no other.
+        const saved = JSON.stringify({ memory: { pasted_text: { enabled: false } } });
+        const fallback = configPath.replace(/c$/, "");
+        for (const [file, said] of [
+            [configPath, `${configPath} changed while setup was running`],
+            [fallback, `${fallback} became the user configuration in place of ${configPath}`],
+        ]) {
+            const prompts = new MockPrompts({ confirms: [true, false] });
+            prompts.keepPasted = true;
+            prompts.beforeConfirm = (message) => {
+                if (message.startsWith("Enable context_researcher")) writeFileSync(file, saved);
+            };
+            expect(await runSetup({ prompts, env })).toBe(1);
+            expect(readFileSync(file, "utf-8")).toBe(saved);
+            expect(existsSync(configPath)).toBe(file === configPath);
+            expect(existsSync(join(agentDir, "settings.json"))).toBe(false);
+            expect(prompts.messages.join("\n")).toContain(said);
+            rmSync(file);
+        }
+
+        // So does an eidnara.json that nobody can look at, as a link to itself: saved behind the
+        // question, and there from the start. No eidnara.jsonc is written beside it.
+        const link = () => symlinkSync(basename(fallback), fallback);
+        const later = new MockPrompts({ confirms: [true, false] });
+        later.beforeConfirm = (message) => {
+            if (message.startsWith("Enable context_researcher")) link();
+        };
+        const first = new MockPrompts({ confirms: [true] });
+        for (const [prompts, said] of [
+            [later, `${fallback} became the user configuration in place of ${configPath}`],
+            [first, fallback],
+        ] as const) {
+            expect(await runSetup({ prompts, env })).toBe(1);
+            expect(readlinkSync(fallback)).toBe(basename(fallback));
+            expect(existsSync(configPath)).toBe(false);
+            expect(existsSync(join(agentDir, "settings.json"))).toBe(false);
+            expect(prompts.messages.join("\n")).toContain(said);
+        }
+        rmSync(fallback);
+
+        // A file that the writer refuses stops setup ahead of the question, in a dry run as well.
+        const twice = '{ "language": "fr", "language": "de" }';
+        writeFileSync(configPath, twice);
+        for (const dryRun of [false, true]) {
+            const prompts = new MockPrompts({ confirms: [true] });
+            expect(await runSetup({ prompts, env, dryRun })).toBe(1);
+            expect(prompts.asked.some((message) => message.startsWith("Keep pasted"))).toBe(false);
+            expect(prompts.messages.join("\n")).toContain('a duplicate "language" property');
+            expect(readFileSync(configPath, "utf-8")).toBe(twice);
+            expect(existsSync(join(agentDir, "settings.json"))).toBe(false);
+        }
     });
 
     it("reports a project memory opt-out and not a project-level disable", async () => {
@@ -673,6 +894,9 @@ describe("runSetup", () => {
             [alias],
             [copilot, alias],
         ]);
+        // The summarizer runs in the daemon and has no such provider either way.
+        const says = picks.mock.calls.map(([question]) => question.includes(NO_ANTIGRAVITY));
+        expect(says).toEqual([false, alias.startsWith("google-antigravity/")]);
         expect(code).toBe(0);
         const config = parseJsonc(readFileSync(configPath, "utf-8"));
         expect(config).toHaveProperty("history_summarizer", { model: canonical });
@@ -712,6 +936,7 @@ describe("runSetup", () => {
             },
         };
         const prompts = new MockPrompts({ confirms: [true, false], texts: [copilot] });
+        prompts.choosesModel = true;
         const typed = spyOn(prompts, "text");
 
         expect(await runSetup({ prompts, env, dryRun })).toBe(1);
@@ -721,6 +946,195 @@ describe("runSetup", () => {
         ]);
         expect(readFileSync(settingsPath, "utf-8")).toBe(settings);
         expect(readFileSync(configPath, "utf-8")).toBe(config);
+    });
+
+    it.each([
+        ["on", {}],
+        // The loaders refuse such a file and give no chain for it.
+        ["on beside a key that nobody knows", {}, { langauge: "fr" }],
+        ["on with a model that Pi lists in a spelling of its own", { model: "openai/gpt-5.5" }],
+        // Pi has the two as two providers, and lists the other one.
+        ["on by a provider of Pi alone", { model: "google-antigravity/gemini-3-flash" }],
+        ["on with a disable of false", { disable: false }],
+        ["on with a level by reference", { thinking_level: "{env:RESEARCH_LEVEL}" }],
+        ["on with a model by reference", { model: "{env:RESEARCH_MODEL}" }],
+        ["on without a model", { model: undefined }],
+        ["on without a level that Copilot asks for", { model: COPILOT, thinking_level: undefined }],
+        ["off", { disable: true }],
+        ["off in the old spelling", { enabled: false }],
+    ])("a run by Enter leaves the file of a chain and a researcher that is %s", async (_state, own, more = {}) => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const configPath = join(root, "eidnara.jsonc");
+        const saved = {
+            $schema: "https://example.test/eidnara.schema.json",
+            history_summarizer: {
+                model: "openai/gpt-5.6",
+                fallback_models: ["google/gemini-3.5-flash"],
+                module_model: "openai/gpt-5.6-mini",
+            },
+            context_researcher: {
+                model: "openai/gpt-5.4",
+                thinking_level: "high",
+                timeout_ms: 42_000,
+                ...own,
+            },
+            memory: { pasted_text: { enabled: true } },
+            ...more,
+        };
+        // Tabs and a comment: a file that is only written anew would lose the first.
+        const text = `// mine\n${JSON.stringify(saved, null, "\t")}\n`;
+        writeFileSync(configPath, text);
+        const { ino } = statSync(configPath);
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => [
+                "anthropic/claude-haiku-4-5",
+                "google/gemini-3-flash",
+                "openai-codex/gpt-5.5",
+            ],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => configPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const prompts = new EnterPrompts();
+        const picks = spyOn(prompts, "selectAutocomplete");
+
+        expect(await runSetup({ prompts, env })).toBe(0);
+
+        // The list has no model of that provider, so the one of the file alone brings the clause.
+        const standing = String(saved.context_researcher.model);
+        const says = picks.mock.calls.some(([question]) => question.includes(NO_ANTIGRAVITY));
+        expect(says).toBe(standing.startsWith("google-antigravity/"));
+        const written = readFileSync(configPath, "utf-8");
+        if ("enabled" in own) {
+            // Setup takes the old key out, and the no stays.
+            const { enabled: _old, ...rest } = { enabled: false, ...saved.context_researcher };
+            const context_researcher = { ...rest, disable: true };
+            const values = JSON.parse(JSON.stringify(parseJsonc(written)));
+            expect(values).toEqual({ ...saved, context_researcher });
+        } else {
+            expect(written).toBe(text);
+            // A write goes to a sibling that is renamed over the file.
+            expect(statSync(configPath).ino).toBe(ino);
+            expect(prompts.messages.join("\n")).not.toContain("Config written");
+        }
+        expect(prompts.messages.join("\n")).toContain("HistorySummarizer: existing chain kept");
+    });
+
+    it.each([
+        ["google/gemini-3-flash", "google-antigravity/gemini-3-flash", undefined],
+        ["google-antigravity/gemini-3-flash", "google/gemini-3-flash", undefined],
+        ["openai/gpt-5.5", "openai-codex/gpt-5.5", "openai/gpt-5.5"],
+        [undefined, "openai-codex/gpt-5.5", "openai/gpt-5.5"],
+    ])("a researcher on %s that the user changes to %s is stored so that Pi runs that one", async (standing, picked, stored = picked) => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        const configPath = join(root, "eidnara.jsonc");
+        writeFileSync(
+            configPath,
+            JSON.stringify({
+                history_summarizer: { model: "openai/gpt-5.6" },
+                context_researcher: { model: standing, timeout_ms: 42_000 },
+            }),
+        );
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => [
+                "google-antigravity/gemini-3-flash",
+                "google/gemini-3-flash",
+                "openai-codex/gpt-5.5",
+            ],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => configPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        // Pi is not configured, a block without a model is to change, and the researcher is on.
+        const confirms = [false, ...(standing === undefined ? [true] : []), true];
+        const prompts = new MockPrompts({ confirms });
+        prompts.selectAutocomplete = async () => picked;
+
+        expect(await runSetup({ prompts, env })).toBe(0);
+
+        expect(parseJsonc(readFileSync(configPath, "utf-8"))).toHaveProperty("context_researcher", {
+            model: stored,
+            timeout_ms: 42_000,
+        });
+    });
+
+    it("says of a researcher that is typed that OpenCode has no google-antigravity provider, and stores that one", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        const configPath = join(root, "eidnara.jsonc");
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => [],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => configPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const picked = "google-antigravity/gemini-3-flash";
+        const texts = ["anthropic/claude-haiku-4-5", picked];
+        // The confirmations are configurePi=false and context_researcherEnabled=true.
+        const prompts = new MockPrompts({ confirms: [false, true], texts });
+        const typed = spyOn(prompts, "text");
+
+        expect(await runSetup({ prompts, env })).toBe(0);
+
+        const says = typed.mock.calls.map(([question]) => question.includes(NO_ANTIGRAVITY));
+        expect(says).toEqual([false, true]);
+        expect(parseJsonc(readFileSync(configPath, "utf-8"))).toHaveProperty("context_researcher", {
+            model: picked,
+        });
+    });
+
+    it.each([
+        ["U+2028", "\u2028"],
+        ["U+2029", "\u2029"],
+    ])("takes no consent from a comment that holds %s, and asks nothing about such a file", async (_name, end) => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const configPath = join(root, "eidnara.jsonc");
+        // Without a $schema each run of setup would write the file anew.
+        const text = `{\n  "language": "fr" // later:${end}, "memory": { "pasted_text": { "enabled": true } }\n}\n`;
+        writeFileSync(configPath, text);
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            // An old Pi has a question of its own ahead of the others.
+            getPiVersion: () => "1.0.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => configPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const prompts = new MockPrompts({ confirms: [] });
+
+        expect(await runSetup({ prompts, env })).toBe(1);
+
+        const log = prompts.messages.join("\n");
+        expect(log).toContain("behind U+2028 or U+2029, which the daemon takes for comment");
+        expect(log).not.toContain("Pasted blocks:");
+        expect(prompts.asked).toEqual([]);
+        expect(readFileSync(configPath, "utf-8")).toBe(text);
+        expect(parseConfigJsonc<object>(text)).toEqual({ language: "fr" });
+        expect(existsSync(join(agentDir, "settings.json"))).toBe(false);
     });
 
     it("updates an existing eidnara.json instead of shadowing it with a new eidnara.jsonc", async () => {

@@ -228,7 +228,7 @@
         {
             "path": "tests/rust-fold-under-pressure.test.ts",
             "tier": "rust-only",
-            "rationale": "content pressure past the execute threshold lands a fold whose m0 shrinks the provider wire",
+            "rationale": "content pressure past the execute threshold lands a fold whose m0 shrinks the provider wire; a session that the provider refuses under a wrong context limit folds once OpenCode starts with the right one; a session whose request the model refused as too long is answered within two further prompts, once where the named limit is twice what the model takes and once with no named limit",
             "contract_refs": [
                 "U5-PORT"
             ]

@@ -15,13 +15,15 @@ use std::time::Duration;
 
 use portable_contract::{FindAnswer, FindRequest, MAX_REVISION, REJECTED_APPROACH};
 use portable_gateway::{
-    CallFailed, Daemon as Seam, Gateway, Received, Route, Rows, SeedMemory, SeedStatement,
-    Unreachable, Wire, Written, seed,
+    CallFailed, Daemon as Seam, Gateway, Matching, Received, Route, Rows, SeedMemory,
+    SeedStatement, Unreachable, Wire, Written, seed,
 };
 use serde_json::{Value, json};
 
+use super::matching::memories;
 use super::{
     ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, decoded, find, handle_of, insert_decision, start,
+    whole_pages,
 };
 
 /// The bytes of a large row's summary: 18 of them pass a page's 8 MiB, and each fits a commit.
@@ -279,10 +281,13 @@ struct Writes {
 }
 
 /// `Between` applies the test's writes once, between the first and second scan pages. It records the limit for
-/// each `Rows::Tip` and `Rows::Next` read and retains the `Written` value for `newer`.
+/// each `Rows::Tip` and `Rows::Next` read and retains the `Written` value for `newer`. With `ranked` unset it asks
+/// for whole pages ([`whole_pages`]), which bring the store of large rows a second page;
+/// with it set, it holds the first page of the Find that the writes run in to four rows, of the nine it counts.
 struct Between<'a> {
     wire: Wire,
     daemon: &'a Daemon,
+    ranked: bool,
     writes: Mutex<Option<Writes>>,
     limits: Arc<Mutex<Vec<Duration>>>,
     newer: Arc<Mutex<Option<Written>>>,
@@ -338,7 +343,15 @@ impl Seam for Between<'_> {
             }
             Rows::Objects { .. } => {}
         }
-        self.wire.read(route, rows, limit).await
+        let first = matches!(rows, Rows::Tip(_)) && self.writes.lock().unwrap().is_some();
+        let rows = if self.ranked { rows } else { whole_pages(rows) };
+        let answer = self.wire.read(route, rows, limit).await;
+        if first && self.ranked {
+            let page: Value = serde_json::from_slice(answer.as_ref().unwrap()).unwrap();
+            assert_eq!(page["rows"].as_array().unwrap().len(), 4);
+            assert_eq!(page["ranked_at_most"], 9);
+        }
+        answer
     }
 
     async fn chain(
@@ -351,49 +364,32 @@ impl Seam for Between<'_> {
     }
 }
 
-/// FD1: the pages of a scan read the first page's snapshot. A memory written between two pages is not returned,
-/// though it would rank first; a memory corrected during the scan, read before or after its correction, is left
-/// out, as is one rejected or retired before the answer, and the report is `partial` with `read_interrupted`, with
-/// no memory from below the cut in its place. A Find after the writes finds the corrections under their first ids
-/// at their present revision with `complete`. PC5: each call takes what is left of the budget as its time limit.
-#[tokio::test]
-async fn a_scan_reads_one_snapshot_while_the_store_moves() {
-    let daemon = Daemon::start().await;
-    let config = daemon.config();
-    let alpha = Path::new(ALPHA_ROOT);
-    let bottom = seeded(
-        &daemon,
-        "ws-alpha",
-        &put("bottom", "alpha beta, below the cut"),
-    )
-    .await;
-    let oldest = seeded(
-        &daemon,
-        "ws-alpha",
-        &put("oldest", "alpha beta, the oldest"),
-    )
-    .await;
-    large_rows(&daemon, "ws-alpha", "alpha ", LARGE_ROWS).await;
-    let newest = seeded(
-        &daemon,
-        "ws-alpha",
-        &put("newest", "alpha beta, the newest"),
-    )
-    .await;
-    let retired = seeded(
-        &daemon,
-        "ws-alpha",
-        &put("retired", "alpha beta, to retire"),
-    )
-    .await;
+/// Runs a Find of limit 4 over the memories `bottom` and `oldest` and three newer ones of both terms, with the writes of
+/// [`Between`] ahead of its second page, which `oldest` stands on, and then the Find behind the writes; both answers
+/// are the ones [`a_scan_reads_one_snapshot_while_the_store_moves`] states. Answers the gateway, the request, the time
+/// limits of the page reads and the memory written during the scan.
+async fn moves_between_two_pages<'a>(
+    daemon: &'a Daemon,
+    ranked: bool,
+    [bottom, oldest]: [&Written; 2],
+) -> (
+    Gateway<Between<'a>>,
+    FindRequest,
+    Arc<Mutex<Vec<Duration>>>,
+    Written,
+) {
+    let newest = seeded(daemon, "ws-alpha", &put("newest", "alpha beta, the newest")).await;
+    let retired = seeded(daemon, "ws-alpha", &put("retired", "alpha beta, to retire")).await;
     let doomed = insert_decision("alpha-doomed", "alpha beta, to reject", json!({}));
-    daemon.commit(alpha, "doomed", vec![doomed]).await;
-    assert!(daemon.truncated(alpha, None).await);
+    daemon
+        .commit(Path::new(ALPHA_ROOT), "doomed", vec![doomed])
+        .await;
     let limits = Arc::new(Mutex::new(Vec::new()));
     let newer = Arc::new(Mutex::new(None));
     let seam = Between {
         wire: Wire::at(&daemon.fixture.connection_file()),
-        daemon: &daemon,
+        daemon,
+        ranked,
         writes: Mutex::new(Some(Writes {
             corrected: [newest.clone(), oldest.clone()],
             retired,
@@ -401,7 +397,7 @@ async fn a_scan_reads_one_snapshot_while_the_store_moves() {
         limits: Arc::clone(&limits),
         newer: Arc::clone(&newer),
     };
-    let mut gateway = Gateway::with_daemon(config, seam).with_clock(start);
+    let mut gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);
     let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
     let request = find_request(&handle, "alpha beta", 4);
     let answer = find(&gateway, &request).await;
@@ -424,8 +420,37 @@ async fn a_scan_reads_one_snapshot_while_the_store_moves() {
             complete()
         )
     );
+    (gateway, request, limits, newer)
+}
 
-    // Find uses the remaining 1 ms as the page request limit.
+/// FD1: the pages of a scan read the first page's snapshot. A memory written between two pages is not returned,
+/// though it would rank first; a memory corrected during the scan, read before or after its correction, is left
+/// out, as is one rejected or retired before the answer, and the report is `partial` with `read_interrupted`, with
+/// no memory from below the cut in its place. A Find after the writes finds the corrections under their first ids
+/// at their present revision with `complete`. PC5: each call takes what is left of the budget as its time limit.
+#[tokio::test]
+async fn a_scan_reads_one_snapshot_while_the_store_moves() {
+    let daemon = Daemon::start().await;
+    let alpha = Path::new(ALPHA_ROOT);
+    let bottom = seeded(
+        &daemon,
+        "ws-alpha",
+        &put("bottom", "alpha beta, below the cut"),
+    )
+    .await;
+    let oldest = seeded(
+        &daemon,
+        "ws-alpha",
+        &put("oldest", "alpha beta, the oldest"),
+    )
+    .await;
+    large_rows(&daemon, "ws-alpha", "alpha ", LARGE_ROWS).await;
+    assert!(daemon.truncated(alpha, None).await);
+    let (gateway, request, limits, newer) =
+        moves_between_two_pages(&daemon, false, [&bottom, &oldest]).await;
+
+    // Find uses the remaining 1 ms as the page request limit, and as that of the same page asked again whole: the
+    // gateway's clock stands still, so the budget outlasts the call that failed.
     let late = Received {
         at: start() - Duration::from_millis(4_999),
         ..Received::now()
@@ -435,16 +460,38 @@ async fn a_scan_reads_one_snapshot_while_the_store_moves() {
         serde_json::to_value(&answer).unwrap(),
         found(vec![], unavailable())
     );
-    assert_eq!(limits.lock().unwrap()[4..], [Duration::from_millis(1)]);
+    assert_eq!(limits.lock().unwrap()[4..], [Duration::from_millis(1); 2]);
 
     let wire = Wire::at(&daemon.fixture.connection_file());
     let route = wire.open(alpha, "limits").await.expect("route opens");
     let ids = [newer.object_id.as_str()];
+    let budget = Duration::from_millis(BUDGET_MS.into());
     assert!(wire.chain(&route, &ids, budget).await.is_ok());
     assert_eq!(
         wire.chain(&route, &ids, Duration::ZERO).await,
         Err(CallFailed::Answered)
     );
+}
+
+/// FD1, G3: the test above for a scan of ranked pages, with the rows a ranked page left out. The store holds 8,192
+/// memories of no term between its two oldest memories and the newer ones, so the first page's walk ends ahead of the
+/// two. That page counts nine memories, six of them of one term, and holds its best four; with `oldest` from the second
+/// page the scan keeps four memories of both terms, and `bottom` stands below the cut.
+#[tokio::test]
+async fn a_scan_of_ranked_pages_reads_one_snapshot_while_the_store_moves() {
+    let daemon = Daemon::start().await;
+    let bottom = put("bottom", "alpha beta, below the cut");
+    let bottom = seeded(&daemon, "ws-alpha", &bottom).await;
+    let oldest = put("oldest", "alpha beta, the oldest");
+    let oldest = seeded(&daemon, "ws-alpha", &oldest).await;
+    memories(&daemon, 0..32 * 256, 256, |_| {
+        "gamma delta, of no term".to_owned()
+    })
+    .await;
+    memories(&daemon, 8_192..8_198, 6, |_| "alpha alone".to_owned()).await;
+    let (_, _, limits, _) = moves_between_two_pages(&daemon, true, [&bottom, &oldest]).await;
+    // Two pages of the first Find and two of the one behind the writes: no page was asked for twice.
+    assert_eq!(limits.lock().unwrap().len(), 4);
 }
 
 /// A rejected approach whose `Expires at` line names `expires_ms`.
@@ -618,7 +665,8 @@ enum Moment {
     SecondHeads,
 }
 
-/// The fixture daemon's seam with the act a test staged done once, ahead of the first call its moment names.
+/// The fixture daemon's seam with the act a test staged done once, ahead of the first call its moment names. It asks
+/// for whole pages ([`whole_pages`]), which bring the store of large rows the second page its moments name.
 struct Staged {
     wire: Wire,
     daemon: Arc<tokio::sync::Mutex<Daemon>>,
@@ -627,6 +675,13 @@ struct Staged {
 }
 
 impl Staged {
+    /// Whether the act staged is to starve the second page. The ranked ask of that page leaves the act staged, and the
+    /// ask for it whole takes it, so the page fails for both.
+    fn starves(&self) -> bool {
+        let next = self.next.lock().unwrap();
+        matches!(*next, Some((Moment::SecondPage, Act::Starve)))
+    }
+
     /// Does the act staged for `moment`, if one is; `true` where the act is to give the call no time.
     async fn reached(&self, moment: Moment) -> bool {
         let act = {
@@ -681,12 +736,13 @@ impl Seam for Staged {
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         let starved = match rows {
+            Rows::Next(_, Some(Matching { best: Some(_), .. })) if self.starves() => true,
             Rows::Next(..) => self.reached(Moment::SecondPage).await,
             Rows::Objects { as_of: Some(_), .. } => self.reached(Moment::SecondHeads).await,
             _ => false,
         };
         let limit = if starved { Duration::ZERO } else { limit };
-        self.wire.read(route, rows, limit).await
+        self.wire.read(route, whole_pages(rows), limit).await
     }
 
     async fn chain(
@@ -797,7 +853,7 @@ async fn writes_during_a_find_stay_out_of_its_answer_and_a_killed_daemon_is_unav
     };
     assert_eq!(written.len(), 2);
     // The two memories the acts wrote hold every term and stand in commits newer than the first page's last row.
-    *stage.next.lock().unwrap() = Some((Moment::SecondPage, Act::Starve));
+    *stage.next.lock().unwrap() = Some((Moment::SecondPage, Act::Put));
     let request = find_request(&stage.handle, "alpha beta", 2);
     let settled = find(&stage.gateway, &request).await;
     assert_eq!(decoded(&settled), found(written.clone(), complete()));
@@ -864,20 +920,20 @@ async fn at_limit_1_a_record_hidden_after_the_cut_leaves_no_result() {
 }
 
 /// The contract's document says a build of release 1 ranks by the reference function: the count of the query's
-/// distinct terms a row's text holds, then recency. Of five rows, the four newer hold `the` and `of`, two terms of
-/// the query `the kiwi of`, and the oldest holds `kiwi` alone, one term that no other row holds. Worked by hand
-/// from that rule: the four newer rows rank newest first ahead of the oldest, so the newest is the one result at
-/// limit 1 and the oldest is last at limit 5. An order that weighs a term by how few rows hold it keeps both
-/// ranking guarantees and puts the oldest row first.
+/// distinct terms a row's text holds, then recency. Of five rows, the four newer hold `north` and `road`, two terms
+/// of the query `north kiwi road`, and the oldest holds `kiwi` alone, one term that no other row holds. Worked by
+/// hand from that rule: the four newer rows rank newest first ahead of the oldest, so the newest is the one result
+/// at limit 1 and the oldest is last at limit 5. An order that weighs a term by how few rows hold it keeps both
+/// ranking guarantees and puts the oldest row first. No word of the query is a stop word of the gateway.
 #[tokio::test]
 async fn two_terms_most_rows_hold_outrank_one_term_a_single_row_holds() {
     let daemon = Daemon::start().await;
     let texts = [
         "kiwi orchard",
-        "shape of the plan",
-        "rest of the list",
-        "end of the road",
-        "top of the hill",
+        "north road plan",
+        "north road list",
+        "north road end",
+        "north road hill",
     ];
     let mut written = Vec::new();
     for (index, text) in texts.into_iter().enumerate() {
@@ -886,9 +942,9 @@ async fn two_terms_most_rows_hold_outrank_one_term_a_single_row_holds() {
     let mut gateway = frozen(&daemon);
     let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
     let newest_first = [4, 3, 2, 1, 0].map(|index| result(&written[index].object_id, 1));
-    let all = find(&gateway, &find_request(&handle, "the kiwi of", 5)).await;
+    let all = find(&gateway, &find_request(&handle, "north kiwi road", 5)).await;
     assert_eq!(decoded(&all), found(newest_first.to_vec(), complete()));
-    let first = find(&gateway, &find_request(&handle, "the kiwi of", 1)).await;
+    let first = find(&gateway, &find_request(&handle, "north kiwi road", 1)).await;
     assert_eq!(
         decoded(&first),
         found(newest_first[..1].to_vec(), complete())

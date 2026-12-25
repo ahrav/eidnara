@@ -313,9 +313,11 @@ export async function runReviewCommand(
     }
     const root = resolveLifecycleDataRoot(dependencies.env);
     if (!root.ok) {
-        dependencies.stderr(
-            `Review ${parsed.command} failed: no data directory could be resolved.`,
-        );
+        const reason =
+            root.reason === "data_dir_insecure"
+                ? "the data directory is insecure"
+                : "no data directory could be resolved";
+        dependencies.stderr(`Review ${parsed.command} failed: ${reason}.`);
         return 1;
     }
     let projectRoot: string | null = null;

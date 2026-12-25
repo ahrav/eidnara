@@ -388,8 +388,8 @@ describe("TUI entry config warnings", () => {
                 [
                     "Eidnara config warning:",
                     REMEDY,
-                    `- [user config] ${configPath}: Environment variable ${escapedName} is not set (referenced via {env:${escapedName}}); using empty string`,
                     expect.stringContaining("not valid JSONC before variable substitution"),
+                    `- [user config] ${configPath}: Environment variable ${escapedName} is not set (referenced via {env:${escapedName}}); using empty string`,
                 ],
             ]);
         } finally {
@@ -476,6 +476,33 @@ describe("TUI entry config warnings", () => {
             } finally {
                 fake.dispose();
             }
+        }
+    });
+
+    test("a notice of the server that names its own duration stays that long, also with toast_duration_ms 0", async () => {
+        let loaded = 0;
+        const loadDuration = spyOn(sessionRpc, "loadToastDurationMs").mockImplementation(
+            async () => loaded,
+        );
+        const fake = await startEntry();
+        const { onNotification, onConnected } = socketStart.mock.calls[0]?.[0] as {
+            onNotification: (notice: object) => Promise<boolean>;
+            onConnected: () => Promise<void>;
+        };
+        try {
+            await onConnected();
+            const toast = { message: "Eidnara is off.", variant: "warning" };
+            await onNotification({ id: 1, type: "toast", payload: toast });
+            expect(fake.toast).not.toHaveBeenCalled();
+            const payload = { ...toast, duration: 20_000 };
+            expect(await onNotification({ id: 2, type: "toast", payload })).toBe(true);
+            expect(fake.toast.mock.calls).toEqual([[payload]]);
+        } finally {
+            // The loaded duration outlives the entry.
+            loaded = 5_000;
+            await onConnected();
+            loadDuration.mockRestore();
+            fake.dispose();
         }
     });
 

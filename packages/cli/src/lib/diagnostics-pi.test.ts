@@ -69,6 +69,34 @@ describe("sanitizeValue Pi diagnostics redaction", () => {
         ]);
     });
 
+    it("redacts digits alone behind another key, under a PIN, and behind a flag", () => {
+        const digits = ["4815", "1623"].join("");
+        for (const [input, expected] of [
+            [`login failed: password=${digits}`, "login failed: password=<REDACTED:password>"],
+            [`unlock --password ${digits}`, "unlock --password <REDACTED:password>"],
+            [`{"pin": ${digits}, "retries": 3}`, '{"pin": <REDACTED:number>, "retries": 3}'],
+        ]) {
+            expect(sanitizeString(input), input).toBe(expected);
+        }
+        expect(sanitizeValue({ door: { pin: 1234, spare_pin: digits, pinned: 3 } })).toEqual({
+            door: { pin: "<REDACTED>", spare_pin: "<REDACTED>", pinned: 3 },
+        });
+    });
+
+    it("redacts a password in the forms that people type", () => {
+        for (const [input, expected] of [
+            ["**password:** hunter2", "**password:** <REDACTED>"],
+            ["PGPASSWORD=hunter2 psql", "PGPASSWORD=<REDACTED> psql"],
+            ["DB_PWD=hunter2", "DB_PWD=<REDACTED:db_pwd>"],
+            ['{\\"password\\":\\"hunter2\\"}', '{\\"password\\":\\"<REDACTED:password>\\"}'],
+        ]) {
+            expect(sanitizeString(input), input).toBe(expected);
+        }
+        expect(sanitizeValue({ env: { db_pwd: "hunter2", PWD: "/srv/app" } })).toEqual({
+            env: { db_pwd: "<REDACTED>", PWD: "/srv/app" },
+        });
+    });
+
     it("redacts string and numeric secrets under credential keys while keeping thresholds and token budgets", () => {
         expect(
             sanitizeValue({
@@ -127,6 +155,7 @@ describe("sanitizeValue Pi diagnostics redaction", () => {
             sanitizeValue({
                 history_summarizer: { prompt: "Summarize the last sprint", model: "claude" },
                 context_researcher: { system_prompt: "Be terse" },
+                command: { review: { template: "Review Bluebird" } },
                 prompt_surface: {
                     default: "light",
                     tool_descriptions: { eidnara_search: "Find prior notes" },
@@ -136,6 +165,7 @@ describe("sanitizeValue Pi diagnostics redaction", () => {
         ).toEqual({
             history_summarizer: { prompt: "<REDACTED 25 chars>", model: "claude" },
             context_researcher: { system_prompt: "<REDACTED 8 chars>" },
+            command: { review: { template: "<REDACTED 15 chars>" } },
             prompt_surface: {
                 default: "light",
                 tool_descriptions: { eidnara_search: "<REDACTED 16 chars>" },

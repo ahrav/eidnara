@@ -37,11 +37,16 @@ import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
 import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
-import { dropWaitingAnswers } from "../../shared/rpc-notifications";
+import { dropWaitingAnswers, notifySession } from "../../shared/rpc-notifications";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import { createEidnaraCommandHandler } from "./command-handler";
 import { invalidateToolPermissionDenied } from "./eidnara-reduce-availability";
-import { type ContextUsageEntry, createEventHandler } from "./event-handler";
+import {
+    type ContextUsageEntry,
+    createEventHandler,
+    REFUSED_ELSEWHERE_NOTICE,
+    REFUSED_FOR_LENGTH_NOTICE,
+} from "./event-handler";
 import { createGuidanceFetcher } from "./guidance-fetch";
 import {
     createChatMessageHook,
@@ -59,6 +64,8 @@ import {
 import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
 import { createRustModeTransform } from "./opencode-transform-adapter";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
+import { createRefusals } from "./refusals";
+import { SUMMARY_WAIT_NOTICES, type SummaryWait } from "./request-ahead";
 import { showHostToast, showKernelRefusal } from "./send-session-notification";
 import { resolveSessionDirectory, type SessionDirectoryResolver } from "./session-directory";
 import { createSystemPromptHashHandler } from "./system-prompt-hash";
@@ -755,6 +762,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     const systemPromptHash = createSystemPromptHashHandler({
         promptSurface: deps.config.prompt_surface,
+        compactionOff,
         resolveModel: resolveLiveModel,
         fetchGuidance,
         isSubagentSession: (sessionId) => subagentSessions.has(sessionId),
@@ -779,9 +787,37 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             variant: "warning",
         });
     };
+    const noticeSummaryWait = (sessionId: string, wait: SummaryWait): void => {
+        if (subagentSessions.has(sessionId)) return;
+        void showHostToast(deps.client, {
+            title: "Eidnara memory",
+            message: SUMMARY_WAIT_NOTICES[wait],
+            variant: wait === "begins" ? "info" : "warning",
+            // OpenCode's own time is too short to read them, and nothing else on the screen tells of the wait.
+            duration: 20_000,
+        });
+    };
+    const refusals = createRefusals(MAX_LIVE_USAGE_SESSIONS);
+    const refusalNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const noticeRefusedForLength = (sessionId: string): void => {
+        // Where Eidnara does not fold, OpenCode's own compaction answers a refusal as it is configured.
+        if (compactionOff || deletedSessions.has(sessionId) || subagentSessions.has(sessionId))
+            return;
+        if (refusalNoticed.has(sessionId)) return;
+        refusalNoticed.set(sessionId, true);
+        const toast = { title: "Eidnara", variant: "warning", duration: 20_000 } as const;
+        const own = { ...toast, message: REFUSED_FOR_LENGTH_NOTICE };
+        if (notifySession("toast", own, sessionId)) return;
+        const shown = showHostToast(deps.client, { ...toast, message: REFUSED_ELSEWHERE_NOTICE });
+        // A notice that OpenCode did not take is tried again at the next refusal.
+        void shown.then((taken) => {
+            if (!taken) refusalNoticed.delete(sessionId);
+        });
+    };
     const rustTransform = createRustModeTransform(
         {
             contextUsageMap,
+            onSummaryWait: noticeSummaryWait,
             protectedTags: deps.config.protected_tags,
             clearReasoningAge: deps.config.clear_reasoning_age ?? 50,
             executeThresholdPercentage: deps.config.execute_threshold_percentage,
@@ -853,7 +889,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             deps.onSessionCacheInvalidated?.(sessionId);
         },
         onRequestOver: rustTransform.settle,
+        refusals,
+        onRefusedForLength: noticeRefusedForLength,
         onCompactionOver: rustTransform.compactionOver,
+        onTurnOver: rustTransform.turnOver,
         onNewestResponseRemoved: (sessionId: string, model) => {
             if (model) liveModelBySession.set(sessionId, model);
             else liveModelBySession.delete(sessionId);
@@ -867,6 +906,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             }
             rustTransform.clearSession(sessionId);
             overLimitNoticed.delete(sessionId);
+            refusalNoticed.delete(sessionId);
             commandLifetimes.end(sessionId);
             dropWaitingAnswers(sessionId);
             // Memory reads from hooks, tools, and sidebar polls hold kernel routes on the shared transport; host route capacity is finite.
@@ -896,6 +936,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const model = resolveLiveModel(sessionId);
             return model ? `${model.providerID}/${model.modelID}` : undefined;
         },
+        refusedForLength: refusals.isRefused,
         // /eidnara-flush signals history rebuild, system-prompt adjuncts, and forced materialization.
         onFlush: (sessionId) => {
             invalidateToolPermissionDenied(sessionId);
@@ -951,6 +992,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         "experimental.chat.system.transform": systemPromptHash.handler,
         "experimental.session.compacting": async (input: { sessionID: string }) => {
             rustTransform.compacting(input.sessionID);
+            refusals.compacting(input.sessionID);
         },
         "experimental.text.complete": createTextCompleteHandler(),
         "chat.message": (

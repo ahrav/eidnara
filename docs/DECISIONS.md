@@ -184,15 +184,18 @@ repository, on the evaluation host.
   and the numbered memory block and compact capture references on by default.
 - Reason: the owner asked on 2026-12-08 for the campaign's work to reach this repository while the run goes on.
 
-### D16. Pasted-text storage stays off by default until the opt-out fails closed
+### D16. Pasted-text storage stays off by default, and setup asks
 
-- State: in force.
-- Choice: `memory.pasted_text.enabled` defaults to false on `main`. Its default turns on when every doubt in reading
-  the user's configuration reads as off for a consent key: an unreadable or self-linked file, an absence cached
-  before a later read error, a capture switch of the wrong type, and a nested key written as a reference. The
-  campaign measures its candidate with the key on.
-- Reason: a pasted block keeps the user's text word for word, and in each of those four cases an opt-out is read
-  as absent and the default applies (#1266, stated limits).
+- State: in force, with its choice changed on 2026-12-25. Until then the default was to turn on once every doubt in
+  reading the user's configuration reads as off.
+- Choice: `memory.pasted_text.enabled` defaults to false, and no change is planned that turns it on. `eidnara setup`
+  asks about it once, where a summarizer is configured. It says first what is kept, where, for how long and how to
+  stop, and Enter means no. A yes is written as `true` and a no as `false` into the user's own file.
+- Reason: a pasted block keeps the user's text word for word, so it needs a yes. With the default off a literal `true`
+  alone turns it on, and every doubt in reading the file reads as off. With the default on, an opt-out would be read as
+  absent in four cases (#1266, stated limits): an unreadable or self-linked file, an absence cached before a later read
+  error, a capture switch of the wrong type, and a nested key written as a reference. Two attempts at a reader for them
+  are recorded below.
 - Evidence, 2026-12-09: the campaign's grader compared the key on against off on four of its smaller evaluation
   sets, three replicates each, and every difference fell within run-to-run variation. Instructions followed read
   0.670 on against 0.678 off on one set and 0.582 against 0.587 on another; false admissions, delivered
@@ -202,7 +205,7 @@ repository, on the evaluation host.
   replicates each over 185 paired items. The key on answered 0.874 against 0.708 at the default context budget and
   0.877 against 0.694 at a reduced budget, a gain in every replicate; delivered statements and cost differed by no
   more than run-to-run variation. This is the largest held-out gain the campaign measured. The default stays off by
-  this entry's reason: the gain waits on an opt-out that fails closed in the four cases above.
+  this entry's reason.
 - Evidence, 2026-12-12: the grader read the key on against off on a second held-out long-project set, three
   replicates, the third measured with the evaluator's bounded terminal capture retry. The key on answered 0.809
   against 0.665 at the default context budget and 0.785 against 0.631 at a reduced budget, a gain in every replicate;
@@ -213,7 +216,7 @@ repository, on the evaluation host.
 - Attempt, 2026-12-12: a port of the campaign's strict reader to `main`, with the key's default on, took five review
   rounds and found high-severity findings in each, 18 in all; 13 sit in how a daemon shared by several clients
   answers each client's opt-out, and 5 in consent reads, publication waits and an upgrade's handling of older plans.
-  The default stays off; the port is the roadmap's first item.
+  The default stays off.
 - Attempt, 2026-12-14 (#1291): the strict reader again, with the daemon answering each queueing request on its own
   read and on the client's own reading of the key, which can only restrict, and the default on. Three review rounds
   ran on it. The first confirmed one critical and four high-severity findings; the second confirmed two critical and
@@ -309,6 +312,11 @@ repository, on the evaluation host.
   capture cells. Its one held-out look, with its margin fixed first, was not taken: its pressure units are a form of
   the candidate's climb start that a classifier stopped on 2026-12-17, and that stop stands. The candidate and the
   repair stay off `main`; the rules set's loss at the default budget has no named cause.
+- Evidence, 2026-12-25: in the outside run of 2026-12-24 most rules that #1526 does not explain stop at the colon scope of
+  capture: at most 104 of the net loss of 743 followed rules with Opus 5.5. A page on a form of that scope with the repair
+  was written and closed without code, since the held-out look that this decision asks for cannot be taken. What it
+  leaves aside, by a count on the outside run of 2026-12-12 with Opus 5.5: of 806 rules that were not followed there, 196
+  had a colon earlier in their paragraph as the only bar, and 315 stood behind a line that ends in a colon.
 
 ### D21. The first-request route (#1298) waits for a narrowed design
 
@@ -354,6 +362,12 @@ repository, on the evaluation host.
   no in-session copy of either notice.
 - Scope: these two OpenCode notices. D22 covers unknown-key refusals and D41 what a command answers. Pi and the forced
   conflict and fold authority warnings keep their session writes.
+  Pi writes its config warnings to the log, and shows the one that says that the configuration is refused with
+  `ctx.ui.notify` from the `session_start` handler of the runtime that loaded it, for the D22 reason (2026-12-24).
+  Both loaders put that warning first, since the toast and doctor list a few warnings alone.
+  A Pi with Eidnara turned off registers no handler and shows none. The warning says what a refusal does to a new session
+  and to one that Eidnara already folds, and promises nothing of the host's own compaction: setup turns OpenCode's off,
+  and a session keeps the authority that it has (OQ-3 of the fold-authority catalog).
 - Evidence: #1311, and the review round of 2026-12-19 on `fix/startup-notices-stay-out-of-the-session`, findings C1,
   C4, C5, and C9.
 
@@ -429,6 +443,26 @@ repository, on the evaluation host.
   `crates/daemon/src/memory_capture.rs`, and `a_change_named_on_two_rows_of_one_text_changes_both` in
   `crates/daemon/src/memory_reviewer_switch_tests.rs`. CI runs them; this host compiled nothing.
 
+### D30. A line that OpenCode wrote in the user's place stays in the request
+
+- State: in force from the pull request that lands owner-queue row 193.
+- Choice: the daemon still leaves a user message whose parts are all synthetic out of its own messages, and puts it back
+  into the answer when that is encoded for OpenCode: once, as the request holds it, before the message that follows it,
+  and only while the answer holds that message.
+- Reason: where Eidnara folds, "The following tool was executed by the user" was missing, and the model read a command
+  that the user had run as its own. With OpenCode's background subagents, an experiment of 1.19, the missing message is
+  the subagent's result.
+- Rejected: to take such messages into the daemon's own. The mark `synthetic` is also how the daemon knows the messages
+  that it wrote itself, and the numbering of every window that holds one would move. And to count the lines where a fold
+  is planned, which an earlier form of this change did: it took a kind of block, a member of the kept request and a second
+  index for some words in most sessions. Context pressure counts them, since it is the harness's count of the request.
+- Known limits: the summarizer does not see the lines, so behind a fold the history can say that a command ran and not
+  that the user ran it. A line ahead of the part of the session that the plugin sends does not come back.
+- Evidence: `the_line_that_says_the_user_ran_a_command_stays_in_the_answer` in `crates/daemon/src/lib.rs`, and
+  `a_line_goes_back_before_the_message_that_follows_it`, `a_line_at_the_end_keeps_its_place_once_a_message_follows_it`,
+  `a_line_finds_a_message_by_the_id_the_decoder_gives_it` and `a_message_that_is_no_line_of_the_host_stays_out` in
+  `crates/daemon/src/codec/opencode.rs`.
+
 ### D34. The line of an OpenCode command that runs in a subagent is offered once, at the submit
 
 - State: in force from the pull request that lands owner-queue row 180, part (3).
@@ -471,6 +505,26 @@ repository, on the evaluation host.
   `a command that runs in a subagent` in
   `packages/opencode-plugin/src/hooks/context/hook.test.ts`. No development data holds such a command, so how often a
   user meets the case is not measured.
+
+### D38. A configuration file that gives no object turns memory off
+
+- State: in force from the pull request that lands this entry.
+- Choice: a user or project file that is there and gives no JSON object turns `memory.enabled` and
+  `memory.auto_promote` off for every route that binds before it reads. An object that the daemon admitted from an
+  earlier version stands in for the file, with the switches as that object had them. A load that found no file stands
+  in for nothing. It holds for every way to give none: text that does not parse, bytes that are no UTF-8, a file over
+  the limit, one that cannot be opened, and a project's link, which the daemon does not follow. The daemon warns of it.
+- Reason: someone who writes `"enabled": false` and loses a brace got the defaults, and memory was on: her messages
+  were queued, and what was stored before was put into the next session. A mistaken off costs statements that can be
+  said again. Memory that has gone into a prompt cannot be taken back.
+- Known limits: a link whose target is missing counts as no file, in the user's place and in a project's, so memory
+  stays on there. A file broken over another key means no memory either, until it is repaired. `kernel.commit` and
+  `review.accept` write on such a route as on any whose memory is off, so a plugin that takes memory for on beside a
+  file that the daemon cannot read can still store what its memory tool is told to store.
+- Evidence: `a_file_that_gives_no_object_turns_memory_off_unless_an_earlier_object_stands_in` and
+  `a_project_file_that_is_a_link_turns_memory_off` in `crates/daemon/src/config.rs`, and
+  `a_project_file_that_gives_no_object_keeps_stored_memory_out_of_the_prompt` in
+  `crates/daemon/tests/transform_canonical_memory.rs`.
 
 ### D40. Capture offers no stored message of an OpenCode session before OpenCode has named it
 
@@ -573,6 +627,64 @@ repository, on the evaluation host.
 - Evidence: the review rounds of owner-queue rows 138 part (4), 148 part (3) and 233, and the tests of
   `packages/opencode-plugin/src/hooks/context/command-handler.test.ts`.
 
+### D44. A new scanner build finds all that the build before found, and gives capture jobs ids of its own
+
+- State: in force from 2026-12-23 with part 1 of the pull requests for owner-queue rows 130, 142, 224 and 228.
+- Choice: (a) A token of a vendor begins and ends at any byte that no name goes on with, and at the escapes of
+  serialized text, of a URL and of a terminal (`token_start`, `token_end`). The corpus names the bytes instead. The 65
+  rules that know a token by its shape and have an edge are searched for twice, by the corpus's own pattern and
+  between those edges. (b) `scan_earlier` makes the scan of the build before, down to the limits it stops at. It
+  serves to recognize what that build stored: a capture job by its id, an artifact by its digest. The row of an
+  artifact names the scanner that wrote it, and only a row that names none is taken for one of that build. (c) The id
+  of a capture job stays a digest of redacted text. Its domain is new, and an enqueue looks up the id that the build
+  before gave the source ahead of its own. (d) A rule that knows a secret token by the token's own shape does not ask
+  for the corpus's list of words that clear a finding. A keyword that the corpus asks for is still asked for: the rules
+  for the access tokens of Facebook and Airtable want the vendor's name nearby. (e) A value that reads as a name, by
+  words and numbers between hyphens, is left alone by the rules that this build adds, and wherever only the wider edges
+  of (a) end it and no part of it has more than 20 characters. Where a corpus rule ends it by itself, the words around
+  it are asked for. The rules for Google's and GitLab's tokens also leave a label of a URL's host, of 63 characters at
+  most and with no `@` behind it in the authority, and a long value of words that capitals join with an extension
+  behind it. (f) A match of the rule for Square's tokens that only the wider edges make is left alone inside a run of
+  base64 that goes on for 256 characters or more on either side. A token of any other rule is reported there.
+- Reason: (a) Each list of marks was short of one: a comma, an underscore of italics, a tag, the letter of a
+  serialized line break. In 91,421 files, 1.2 GB of code, documents and development conversations, the 65 patterns
+  match the same 97 times with either edges. A token that holds a full stop can end, by the wider edge, inside the
+  next one, so the search goes on inside each token and not at its end. (b) A retry of the same bytes was refused or
+  stored twice where the new rules redact more of them. (c) A digest of the raw text beside the redacted row would
+  confirm a guess at a short password. With one domain for both builds, an edit was taken for a replay of a row this
+  build had written, and dropped. (d) `our test token is ...` holds a real token as often as not. (e) A redaction in
+  stored text cannot be undone. No label of a host name has the 64 characters that Google's rule asks of an unknown
+  body, but one can begin as Google's tokens do. The first two parts of a Stripe key are its beginning, so a body in
+  one case would make a name of it; the names that the tests keep have parts of 18 and 13 letters. (f) The bytes of a
+  program spell `EAAA`, the beginning of a Square token. In the base64 of 20 programs and libraries of a Linux host,
+  30 MB, each on one line, the pattern with the wider edges matched 402 times, 97 of them above the entropy floor of
+  the rule, and the corpus's pattern never. None of the 402 is left with a run of 64 characters, and none with one of
+  256. The path of a URL can hold 64 such characters on both sides of a token, as two digests do, and no path with 256
+  is known here. Of the 64 other rules one matched, Facebook's, twice and below its floor. What is left alone is
+  stored, so the condition is as narrow as the count.
+- Known limits: a source that the build before queued keeps its text until its job ends. The scan of one build before
+  is known, not of two. After a return to the build before, a message that is offered again is queued once more, since
+  that build does not know the new ids. An artifact that the build before stored is refused when it is offered again,
+  where the scan of this build stops at a limit. A row of the build before, of a source or of an artifact, also
+  answers for an edit that differs only in what that build redacted. A bare host name whose label begins as a Google
+  token does, and a file name whose words hold digits, are taken for a token. The forms of Google's and GitLab's
+  tokens that no corpus rule shows are from general knowledge: the beginnings `a0A`, `A0A` and `b0A`, the version in a
+  routable token, `glrtr-` and `glwt-`. An artifact of the build before that is offered again is scanned as that build
+  did with the writer of the store held: up to 64 MiB of it (`MAX_PAYLOAD_BYTES`), while every other write of the store
+  waits. How long that takes was not measured. These tokens stay in the text: a Stripe key with a body of 20 letters or
+  fewer in one case where only a wider edge ends it, a Google token with a body in one case ahead of a full stop and a
+  letter, and a token behind a terminal color that is longer than the overlap of two windows
+  (`WINDOW_OVERLAP_BYTES`). A long file name without an extension is redacted.
+- Evidence: `the_earlier_rule_set_is_the_one_the_build_before_recorded` and
+  `this_build_finds_all_that_the_build_before_found` in `crates/secret-scanner/src/rules/monotonicity.rs`,
+  `a_match_inside_a_run_of_base64_is_left_alone`, `a_stripe_key_in_a_single_case_is_no_name` and
+  `a_google_token_too_long_for_a_host_or_with_no_extension_is_reported_whole` in
+  `crates/secret-scanner/tests/rule_canaries.rs`,
+  `a_source_the_build_before_queued_is_a_replay_of_its_job` and `an_edit_is_no_replay_of_a_row_this_build_wrote` in
+  `crates/memory-store/src/memory_capture.rs`, `a_payload_the_build_before_committed_is_replayed_under_its_digest`,
+  `a_replay_of_the_build_before_is_answered_behind_the_record_of_the_tip` and
+  `a_receipt_that_names_evidence_of_another_commit_replays_no_ingest` in `crates/kernel/tests/kernel_cas.rs`.
+
 ### D60. The daemon loads the embedding model at the first need of the search index, not at each start
 
 - State: measured 2026-12-24 on one x86-64 machine, with a warm page cache and three starts of each side. Behind its
@@ -609,11 +721,13 @@ repository, on the evaluation host.
   statement readings on, a message of one block, such as a list alone, has the standing that a reading gives its words.
   A quoted line has none there either.
 - Reason: people write a task, leave a line empty and state a rule. Under #1526 no rule of such a message reached a later
-  session, and no log line showed it. In a set of real users' messages that the campaign develops on, 37 messages state
-  54 lasting rules. 10 of the 37 hold more than one block, and with them 21 of the rules. 34 of the 54 stand in a plain
-  paragraph, and 10 of these 34 in a message of several blocks. An outside run counted how many of a project's rules the
-  agent followed: 71 percent with the build of 2026-12-11 and 45 percent with one that held the rule of #1526. How much
-  of that loss is this rule's is not shown yet.
+  session, and no log line showed it. In a set of real users' messages that the campaign develops on, 37 messages hold
+  54 statements that the set's labels call lasting rules; a second reader calls 15 of them so. 10 of the 37 hold more than
+  one block, and with them 21 of the statements. 34 of the 54 stand in a plain paragraph, and 10 of these 34 in a message
+  of several blocks. An outside run counted how many of a project's rules the
+  agent followed: 71 percent with the build of 2026-12-11 and 45 percent with one that held the rule of #1526. By
+  the stores and requests of both runs, this rule explains 643 of the net loss of 743 followed rules with Opus 5.5, and
+  all 703 with GPT-6.2 Sol.
 - Cost: prose that a user pastes without a fence, and that the extractor takes for the user's own words, is stored and
   delivered as the user's statement, and it can replace a rule the user typed. In the recorded replies to one pasted
   issue seven models did so in 10 of 10 runs each. A cure for it has to leave the user's own paragraphs alone.
@@ -633,3 +747,140 @@ repository, on the evaluation host.
   `words_that_stand_only_in_text_the_user_did_not_type_are_served_as_relayed_text`, and
   `a_stored_plan_keeps_the_links_of_plain_paragraphs_alone`. The cost is two ignored tests of
   `crates/daemon/src/memory_auto_delivery_tests.rs` that say what should hold.
+
+### D72. `/eidnara-recomp` is off until the request that has to hold the session decides about it
+
+- State: in force from the pull request that lands owner-queue row 388, until the last change of owner-queue row 397.
+- Choice: the command stays in the list of both harnesses. It answers that it is off, whatever the session, and asks
+  the daemon nothing. The daemon keeps `session.recomp` as it is.
+- Reason: the command removes every summary of the session, which then goes out as messages. Before D78 the plugin sent
+  the newest 400 blocks of a longer session at most, so what stood ahead of those was then in no summary and in no
+  request. Since D78 no message is lost by it, but a session that goes out whole can be longer than the model's context:
+  the provider then refuses each request until the summarizer has caught up, one run for some 400 blocks.
+- Rejected: to ask first whether one request can hold the session. The plugin takes that size by another measure than
+  the request's own, a second client of the session is not asked, a pass that is under way and Pi's eviction keep the
+  old summaries in use, and the limit of a virtual model is not that of the model behind it. Each can be mended, for a
+  command that then works in sessions so short that they need no summary.
+- Cost: the summaries of a session cannot be written anew. A new session starts without them.
+- Evidence: the tests "says that /eidnara-recomp is off, whatever the session and the arguments, and asks the daemon
+  nothing" in `packages/opencode-plugin/src/hooks/context/command-handler.test.ts` and "keeps the summaries of a Pi
+  session behind /eidnara-recomp, which is off" in `packages/e2e-tests/tests/pi-rust-folding.test.ts`.
+
+### D77. The store masks a passphrase, a passcode and a database's `pwd`
+
+- State: in force with the pull request for the owner-queue row that names this entry.
+- Choice: six rules more in the scanner's overlay, and no change to one that stands there. They read `passphrase`,
+  `passcode` and `passwd` behind `=`, behind a colon at the end of a line, as an option, in quotes and as digits, and
+  `pwd` as the last word of a longer name (`DB_PWD`) and as a property of a connection string (`;Pwd=`).
+- Reason: the scanner knew no such name, so `GPG_PASSPHRASE=…` in a message was stored as typed and could come back in
+  a later session. A word more in the key gate would have changed the old rules and their preselection. The rules are
+  new instead, so `scan_earlier` leaves them out and still makes the scan of the build before (D44). The version of the
+  scanner rises with them: it stands beside each stored text and in the approval of a memory reviewer, and one version
+  would else name two sets of rules. `PWD` alone is the working directory of a shell and stays. So does a value that
+  begins as a path does.
+- Known limits: what is stored already stays so in the store. The running build masks it in three places: in a page of
+  `kernel.read`, in what `eidnara_search` finds in the history and the notes, and in a text that a pass composes anew
+  for a session. These places give it as it is stored: the `read` action of `eidnara_note`, the page of history
+  segments of `session.status`, the note that an evaluator claims, `mirror.pull`, the hint of the automatic search, and
+  a block or a to-do list that a session holds since the build before and that a pass sends on unchanged; Pi can write
+  such a block into its session file. So do the prompts that quote stored text: the summarizer's, which holds earlier
+  segments and memories, that of the capture, that of the call that sorts statements, and that of the memory
+  classifier. A message that an older build queued goes to the extractor as it was stored. A message or an artifact
+  that the build with version 13 stored with such a name in it is not recognized when it is offered again:
+  `scan_earlier` makes the scan of version 11. A passphrase of several plain words with no quotes behind a colon stays,
+  as a password does there: `passphrase: ask Bob for it` has the same form. One in quotes stays behind an option
+  (`--passphrase 'gentle winter morning'`) and behind the colon of a name that ends in `pwd`
+  (`db_pwd: 'gentle winter morning'`), since letters alone are taken for a stand-in there. Of a value with no quotes
+  and a blank in it behind `;Pwd=`, the first word alone is masked, and of one in several pieces, quoted or not, a part
+  can stay. Digits in a list stay, as in `passcode: [314159, 271828]`. So does a value behind `pwd` alone, one in a
+  sentence, and the value of such a key in a JSON object that is stored as an object, whose keys `context-core` judges
+  by its own words. A literal in code that a user pastes is masked, such as `passphrase: 'top secret'` in a sample.
+- Evidence: `a_passphrase_a_passcode_and_a_pwd_are_redacted` in
+  `crates/context-core/src/redaction/credential_form_tests.rs`. In 2.2 GB of source code, 1,692 lines hold one of the
+  names; the new patterns take 10 values in quotes there, all samples or test data, and the numbers of tokenizer
+  tables.
+
+### D78. A message that the model had before stays in the request, or under a summary
+
+- State: in force from 2026-12-25. It takes back the cold import of a long session from its newest messages.
+- Choice: the bound is "a message that the model had before is in the request behind it, or under a summary." So the
+  window of a session starts at its first message, or at the last summary's end, and never at a message that a plugin
+  picks. It ends at the daemon's cap of 800 blocks, and what stands behind it goes out as the harness made it. Each
+  fold moves the next window on, until one reaches the newest message. The window of a subagent's session goes to its
+  newest message at once, since the daemon folds no such session. A request whose window ends early says so
+  (`suffix_follows`, section 7.10.3 of `docs/host-wire-protocol.md`), and the daemon then takes neither the window's
+  last message for the newest one nor an absent message for gone. Where a pass would have to know whether a message is
+  gone, the daemon changes nothing and asks for the array to its end. A run of the summarizer that fails takes nothing
+  out of the request of OpenCode or Pi either: the window stands still and the next run starts at the same message.
+  There is one exception, which is older than this decision and stays. Where eight runs that begin at the same message
+  have failed, with one chain of models and one budget configured, a later run calls no model and publishes a note:
+  "Messages 5-9 were not summarized". The runs share their first message and not their end. From the fourth failure on
+  each one halves the budget of tokens that the next part is built under, and the note is built under the smallest. So
+  it stands for the first of the messages that were tried, which can be all of them where the first is a long one, and
+  the rest goes to the summarizer next. Its end can move so that no tool call is parted from its result. A run counts
+  where it brought no usable summary or where its text was too long for the model. An outage, a key and the name of a
+  model do not count. With Pi and with the pinned OpenCode no other rejection by the provider does either, since the
+  daemon cannot tell a rejected text from a fault of the account. Without the note a part that no model can summarize
+  would end all folding of the session.
+- Reason: with no summary to start from and more than 400 blocks, the plugins sent the newest 400 and published the
+  answer over the whole conversation. The daemon numbered the first of them 1, so nothing before it was in a request or
+  could ever come under a summary. On main at `0c6d8440d` a session of 500 messages lost the first 101 when Eidnara met
+  it for the first time, the first 105 behind an edit of its first prompt and a return in Pi, and as many behind a
+  start with compaction off and one with it on; a session that grew past 400 blocks lost its first message, which is
+  most often the task. No notice said so. The upload that the old rule bounded is bounded by the cap as well.
+- Not taken: to serve the messages before the window untouched and number the session from the window's first message,
+  as they would never come under a summary, and Pi's eviction would write a summary that does not hold them in their
+  place. To number older messages later, which needs numbers before 1 or a second set of summaries in the store. To let
+  the plugins infer in five places that a window ends early, where one member of the request says it once.
+- Cost: a session of 2,000 blocks takes at least four runs of the summarizer until the window reaches its end, and the
+  provider reads about three times the session's tokens anew on the way, since each fold changes the request's
+  beginning. By arithmetic, with blocks of equal size: not measured.
+- Known limits: a session that was cut before this change and holds a summary stays cut, since its first summary begins
+  behind the gap. A session that no model answers for keeps every message and reaches the end of the model's window,
+  where the provider refuses the request, and so does one whose text the provider rejects for another reason than its
+  length; before, the front of its window was left out and nothing said so. While the window ends early there is no
+  search hint, no reminder to drop tool output and no `/eidnara-wrapup`. The bound says nothing of what the harness
+  itself leaves out, or of the oldest summaries, which the history budget still drops. The daemon still leaves the
+  summary of OpenCode's own compaction out of each window (#1739 is to keep it).
+- Evidence: owner-queue rows 388, 396 and 397, the tests "meets a long OpenCode session for the first time and tells
+  every message of it" and those beside it in `packages/e2e-tests/tests/pi-rust-folding.test.ts`, and
+  `a_window_that_a_suffix_follows_is_not_taken_for_the_whole_array` in
+  `crates/daemon/src/transform/window_admission.rs`.
+
+### D79. A request that would pass the model's limit waits for a running summary
+
+- State: in force from 2026-12-25, for OpenCode and Pi while Eidnara folds.
+- Choice: ahead of a request the plugin takes the provider's own count of the latest one that the same model has
+  answered to the end, and adds or takes off the text by which the two differ, at 3.5 bytes a token. Where that passes
+  the model's limit and no run of the summarizer is alive, it gives the count to the daemon as the usage and asks once
+  more. By that the daemon does what it does at 95 percent: it drops old tool output and begins a run. The run leaves
+  out the newest answer of a turn that is under way: the daemon keeps no identity of it, and refuses a summary that was
+  made of a message without one. While a run is alive the plugin waits for its end, and looks once a second by
+  `session.status`, which begins no pass. The pass that waits keeps its answer. Where the run has ended, one pass more
+  is sent, and the request goes out with what that one brings. Where the time runs out first, or the daemon does not
+  say whether the run is alive, the kept answer goes out, and no pass begins while the run can be alive. All of it
+  together takes 90 seconds at most, the last five of them for that last pass. The plugin says so on the screen and in
+  the log ahead of the wait, and once more when it ended without a summary that makes enough room. The end of the turn,
+  by Escape or otherwise, ends the wait and the pass behind it, and nothing is published then. The next prompt is held
+  only until a stopped wait has given up its place; a stopped pass that does not wait runs on to its answer and holds
+  nobody. Without a run there is no wait. A request waits once, not once for each try, and where the time ran out no
+  request waits again until a fold has moved the window.
+- Reason: people install Eidnara when a session is full. The first summary takes a call of a model, and until it is
+  there the next step can pass the limit. OpenCode's own compaction is off then, so the turn ended in the provider's
+  error. The harness's own compaction at that point is one call of a model too, and the user waits for it.
+- Not taken: to ask by the pass itself while a run is alive. Each pass takes the place of the one before it, and a run
+  that the daemon has taken up from an earlier process then loses its summary. To leave the oldest messages out until
+  they are summarized, with a sentence about it. They hold the task and the user's first rules, and the agent would
+  work on without them for that time. The plugin's estimate of the whole request as the measure: it reads a session
+  well before its limit as past it. A wait where the provider has already taken more than the limit that Eidnara knows,
+  since that limit is then not the one that counts.
+- Cost: a user can wait up to 90 seconds, and by a wrong count for nothing. Sixteen calls, of two models and over
+  37,000 or 90,000 tokens, took 11 to 34 seconds each, on one day and with no queue ahead of them.
+- Known limits: nothing is counted for the first request behind a start where the session has a summary already, where
+  the harness has compacted it, or where another model gave the latest answer. For any other first request behind a
+  start, what Eidnara puts in is not counted, since the request before it can have held the same. A run that takes longer or fails leaves
+  a request that the provider can refuse. Text of another density than 3.5 bytes a token moves the count, by the
+  difference alone. The wait ends where OpenCode reports the session idle, which it does at once when a turn is stopped
+  (seen with 1.19.6).
+- Evidence: owner-queue row 397 and the tests under "a request that would pass the model's limit" in
+  `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts`.

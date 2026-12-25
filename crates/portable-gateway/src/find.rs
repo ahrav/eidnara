@@ -1,6 +1,7 @@
-//! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, which asks for the
-//! memory rows whose stored or answered text holds a term of the query and stops once the
-//! rows it holds are settled, the expiry rule, the reference ranking, the cut at the limit, a chain lookup that maps
+//! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, which asks each page
+//! for the best of the memory rows whose stored or answered text holds a term it takes from the query ([`scan_query`])
+//! and stops once the rows it holds are settled,
+//! the expiry rule, the reference ranking over those terms, the cut at the limit, a chain lookup that maps
 //! each result to its key and its label, with further lookups for the ids one left `unresolved` behind its first id,
 //! at most one lookup for each result in all, and a read of the results' heads at the tip that leaves out a record
 //! hidden since the scan read it. Read shares the decoded answers, the rule of the rows the contract serves, the
@@ -11,30 +12,58 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
-    Counted, Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label,
-    MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, TermMatcher,
-    expired, rank_counted,
+    Counted, Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label, MAX_QUERY_BYTES,
+    ScannedRow, TermMatcher, expired, query_terms, rank_counted,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::value::RawValue;
 
-use crate::route::{CallFailed, Daemon, Matching, NextPage, Rows};
+use crate::route::{Best, CallFailed, Daemon, Matching, NextPage, Rows};
 use crate::{AVAILABLE, MEMORY_DOMAIN, MEMORY_SOURCE};
 
 /// The scan bound a gateway has unless it is given another: a scan counts at most this many rows of the binding's
-/// memory whose stored or answered text holds a term of its query, and stops at the next one, with `scan_bound`
-/// unless the rows it holds are settled against that row.
+/// memory whose stored or answered text holds a term it takes from its query, and stops at the next one, with
+/// `scan_bound` unless the rows it holds are settled against that row.
 pub const DEFAULT_SCAN_BOUND: usize = 131_072;
 
 /// The most rows one page of the daemon's read holds.
 const PAGE_ROWS: usize = 8_192;
 
-/// The most rows the first page of a scan asks for. Each page behind it asks for twice as many as the page before
-/// it, up to [`PAGE_ROWS`], so a scan that settles early has read short pages and a long one reads few.
+/// The most rows the first page of a scan asks for where the daemon does not rank it. Each page behind it asks for
+/// twice as many as the page before it, up to [`PAGE_ROWS`], so a scan that settles early has read short pages and a
+/// long one reads few.
 const FIRST_PAGE_ROWS: usize = 512;
 
+/// The largest `room` a page can be asked with, 2^53 - 1.
+const MAX_ROOM: u64 = (1 << 53) - 1;
+
 const DECISION: &str = "decision";
+
+/// The words a Find leaves out of a query's terms by the rule of [`scan_query`]: those of Apache Lucene's
+/// `EnglishAnalyzer.ENGLISH_STOP_WORDS_SET` without `a`, which is too short to be a term. A term is found inside
+/// longer words too (`in` in `main`, `or` in `store`), so most memories hold one of these, and a scan for a question
+/// would be served most of the store for them.
+const STOP_WORDS: [&str; 32] = [
+    "an", "and", "are", "as", "at", "be", "but", "by", "for", "if", "in", "into", "is", "it", "no",
+    "not", "of", "on", "or", "such", "that", "the", "their", "then", "there", "these", "they",
+    "this", "to", "was", "will", "with",
+];
+
+/// The one string whose terms a Find's scan counts and asks its pages for: the terms of `query` that are no word of
+/// [`STOP_WORDS`], joined by spaces. It is `query` itself where no such term stands, so the list leaves no query
+/// without a term, and where the joined terms pass [`MAX_QUERY_BYTES`], which lowering can make of a shorter query and
+/// the daemon's read refuses.
+fn scan_query(query: &str) -> String {
+    let mut terms = query_terms(query);
+    terms.retain(|term| !STOP_WORDS.contains(&term.as_str()));
+    let kept = terms.join(" ");
+    if kept.is_empty() || kept.len() > MAX_QUERY_BYTES {
+        query.to_owned()
+    } else {
+        kept
+    }
+}
 
 /// The instant a request was received: on the gateway's clock, where its deadline starts, and as wall time, which
 /// decides what has expired.
@@ -74,6 +103,13 @@ pub(crate) struct Page {
     /// The position a truncated page of a scan answers to read on from.
     #[serde(default)]
     next: Option<Position>,
+    /// How many rows a scan counts on a ranked page, which holds the best of them.
+    #[serde(default)]
+    ranked: Option<u64>,
+    /// In place of `ranked`, a number no smaller than it, with records the binding may not see among it: it is for the
+    /// scan's own arithmetic, and no answer is made from it.
+    #[serde(default)]
+    ranked_at_most: Option<u64>,
 }
 
 /// A place in serving order, as `kernel.read` answers one in `next`.
@@ -147,7 +183,7 @@ impl Payload {
 /// where neither does. `None` for every other rationale.
 ///
 /// The record alone decides, not the row's lineage or source kind: the daemon's matching page is handed a decision's
-/// payload alone and tests this text beside the stored one (`Matching::holds` in the daemon's
+/// payload alone and tests this text beside the stored one (`Matching::count` in the daemon's
 /// `kernel_routes/read.rs`), so one rule that reads nothing else serves the page and Read. Section 7.13 of
 /// `docs/host-wire-protocol.md` states the rule for that page and changes with it. Each of the
 /// three members is decoded from its own JSON text and the others are not, so no other member's value decides
@@ -176,8 +212,9 @@ pub(crate) struct Object {
 
 impl Page {
     /// The shape every page has, a scan's and a read by id alike: the state is `available`, the page holds no more
-    /// rows than the read route serves in one, `known_as_of` fits the daemon's signed sequence, a row carries a
-    /// decision exactly when its object is one, and no row was created after the state the page was read at.
+    /// rows than the read route serves in one, `known_as_of` fits the daemon's signed
+    /// sequence, a row carries a decision exactly when its object is one, and no row was created after the state the
+    /// page was read at. A ranked page's count is held to it by [`Page::counts_fit`].
     fn well_formed(&self) -> bool {
         self.state.kind == AVAILABLE
             && self.rows.len() <= PAGE_ROWS
@@ -204,6 +241,31 @@ impl Page {
         })
     }
 
+    /// Whether the count of a page asked for its best `top` rows, told `room`, agrees with the rows it holds and with
+    /// where it ends. With an exact count the page holds the lesser of the count and `top`. An upper bound is at most
+    /// `room`, which is not 0, and the page holds at most the lesser of it and `top`. A page does not carry both, and one
+    /// that carries either holds only rows a scan counts ([`Row::ranks`]) and names no row in its `next`. A page with no
+    /// count, which the daemon served as one asked without `top`, has nothing to agree with.
+    fn counts_fit(&self, top: usize, room: u64) -> bool {
+        let (rows, top) = (self.rows.len() as u64, top as u64);
+        let count_fits = match (self.ranked, self.ranked_at_most) {
+            (None, None) => return true,
+            (Some(count), None) => rows == count.min(top),
+            (None, Some(count)) => rows <= count.min(top) && count <= room && room > 0,
+            (Some(_), Some(_)) => false,
+        };
+        count_fits
+            && self.rows.iter().all(Row::ranks)
+            && (self.next.as_ref()).is_none_or(|next| next.object_id.is_empty())
+    }
+
+    /// The count of a page asked for its best `top` rows, where it holds them and counted more: it left out rows that a
+    /// scan may count. A page that holds fewer left none out.
+    fn cut(&self, top: usize) -> Option<u64> {
+        let count = self.ranked.or(self.ranked_at_most);
+        count.filter(|&count| self.rows.len() == top && count > top as u64)
+    }
+
     /// Where a scan that asked for the page behind `after` reads on: the position the page answers, where it is its
     /// last row's, or a commit of the snapshot older than that row's with no object, and stands behind `after`.
     fn read_on_from(&self, after: Option<&NextPage>) -> Option<NextPage> {
@@ -224,26 +286,27 @@ impl Page {
 }
 
 impl Row {
-    /// Whether the row counts against the scan bound and the scan may rank it: a memory-domain decision that the
-    /// surface marks `visible` with its `labeled`
-    /// flag unset or `labeled` with it set, whose class is `normal` or `sensitive`, with a revision in
-    /// `0..=MAX_REVISION`, a source kind of at most `MAX_SOURCE_KIND_BYTES`, a lineage (`source_id`) of at most
-    /// `MAX_LINEAGE_BYTES`, and decision text fields of at most `MAX_TEXT_FIELD_BYTES` each. The row's own object id is
-    /// not tested: the contract bounds the key, a chain's first id, and a corrected record's head has another id.
+    /// Whether the scan counts the row, and ranks it where it has not expired and its answered text holds a term
+    /// ([`Memory::of`]): a memory-domain decision that [`ScannedRow::counts`], the rule by which the daemon counts and
+    /// ranks the rows of a ranked page too.
     pub(crate) fn ranks(&self) -> bool {
         let object = &self.object;
-        let text = |field: &String| field.len() <= MAX_TEXT_FIELD_BYTES;
         object.domain_id == MEMORY_DOMAIN
-            && matches!(self.visibility.as_str(), "visible" | "labeled")
-            && self.labeled == (self.visibility == "labeled")
-            && matches!(object.sensitivity.as_str(), "normal" | "sensitive")
-            && revision_in_contract(object.source_revision)
-            && object.source_kind.len() <= MAX_SOURCE_KIND_BYTES
-            && object.source_id.len() <= MAX_LINEAGE_BYTES
             && self.decision.as_ref().is_some_and(|decision| {
-                text(&decision.decision_kind)
-                    && text(&decision.payload.summary)
-                    && text(&decision.payload.rationale)
+                let Payload { summary, rationale } = &decision.payload;
+                let longest_text = (decision.decision_kind.len())
+                    .max(summary.len())
+                    .max(rationale.len());
+                let row = ScannedRow {
+                    visibility: &self.visibility,
+                    labeled: self.labeled,
+                    sensitivity: &object.sensitivity,
+                    source_revision: object.source_revision,
+                    source_kind: &object.source_kind,
+                    source_id: &object.source_id,
+                    longest_text,
+                };
+                row.counts()
             })
     }
 
@@ -252,11 +315,6 @@ impl Row {
     pub(crate) fn in_contract(&self) -> bool {
         self.ranks() && named(&self.object.object_id)
     }
-}
-
-/// Whether a stored `source_revision` is a revision of the contract: `0..=MAX_REVISION`.
-pub(crate) fn revision_in_contract(source_revision: i64) -> bool {
-    u64::try_from(source_revision).is_ok_and(|revision| revision <= MAX_REVISION)
 }
 
 /// Whether the gateway names the object id `id` in a chain lookup and in a read of the heads: an id of a key's
@@ -315,10 +373,11 @@ fn partial(gap: Gap) -> Coverage {
 
 /// A memory the scan keeps: what ranks it, and what its result carries.
 struct Memory {
-    /// How many of the query's terms its summary, a line feed and the rationale that Read answers
+    /// How many of the scan's terms its summary, a line feed and the rationale that Read answers
     /// ([`Payload::answered`]) contain.
     matched: usize,
     recency: u64,
+    /// Whole, also where the gateway does not name it: it orders the memory and tells it from every other.
     object_id: String,
     revision: u64,
 }
@@ -337,14 +396,10 @@ impl Memory {
         text.push('\n');
         text.push_str(&rationale);
         let matched = terms.matched(&text);
-        let mut object_id = row.object.object_id;
-        // An id the gateway does not name is kept for its place in the rank alone, which its first bytes past a
-        // key's length decide against every id that is named.
-        object_id.truncate(object_id.floor_char_boundary(KEY_BYTES.1 + 4));
         (matched > 0).then_some(Self {
             matched,
             recency: row.object.created_commit_seq,
-            object_id,
+            object_id: row.object.object_id,
             revision,
         })
     }
@@ -368,12 +423,46 @@ fn best(limit: usize, memories: Vec<Memory>) -> Vec<Memory> {
         .collect()
 }
 
+/// What one pass of a scan holds of the pages it used.
+#[derive(Default)]
+struct Pass {
+    /// The best rows so far, at most the limit, in rank order.
+    kept: Vec<Memory>,
+    /// The rows counted toward the scan bound, or where `inexact` a number no smaller.
+    counted: u64,
+    inexact: bool,
+    /// The object ids of the rows of those pages that the gateway names.
+    read_ids: HashSet<String>,
+}
+
+impl Pass {
+    /// The ids `rows` add to `read_ids`; `None` where one repeats, since an id is one row of a scan. Every id of a page
+    /// is held for the page, and the ids the gateway names, of the binding's memory alone, across pages, within the
+    /// scan bound and a key's length.
+    fn new_ids(&self, rows: &[Row]) -> Option<Vec<String>> {
+        let mut on_page = HashSet::new();
+        let mut named = Vec::new();
+        for row in rows {
+            let id = &row.object.object_id;
+            let is_named = row.in_contract();
+            if !on_page.insert(id) || is_named && self.read_ids.contains(id) {
+                return None;
+            }
+            if is_named {
+                named.push(id.clone());
+            }
+        }
+        Some(named)
+    }
+}
+
 /// Whether no row of the commit `unranked_from` or of an older one can change `kept`, the best `limit` in rank order
 /// of the rows ranked so far for a query of `terms` terms: `kept` holds `limit` memories, each holds every term, and
 /// each is of a newer commit than `unranked_from`.
 ///
 /// The read serves a surface newest commit first, so every row still to be counted is of the commit
-/// of the first such row on its page, of the position it would read on from, or of an older one. Such a row holds at
+/// of the first such row on its page, of the position it would read on from, or of an older one. A counted row that a
+/// ranked page left out stands behind `limit` rows of its own that the scan ranked. A row still to be counted holds at
 /// most every term and is older than each kept memory, so the
 /// ranking puts it behind each of them on its first key or on its second, and the order inside one commit never
 /// decides. `kept` is in rank order, so where its last memory holds every term each does, and the last is then of
@@ -431,20 +520,34 @@ impl<'a> Budget<'a> {
 }
 
 /// Searches the workspace's memory on `route` for `request`, and answers the results and the memory source's
-/// coverage. The scan asks each page for the memory rows whose stored or answered text holds a term of the query, and
-/// reads on
+/// coverage. The query's terms are those of [`scan_query`].
+/// The scan asks each page for the best `limit` of the memory rows whose stored or answered text holds a term of the
+/// query and for their count, since no other row of the page can be among the best `limit` of the scan while it keeps
+/// each of those, and reads on
 /// from the position
 /// a truncated page answers, also behind a page with no row. It stops at the first page that is not truncated, at the
-/// first row of the binding's memory past `scan_bound` such rows it was served, or behind the first page that answers a
+/// first row of the binding's memory past `scan_bound` such rows it counted, or behind the first page that answers a
 /// position which leaves the rows it holds [`settled`]: it then reads no further page. A truncated page that answers no
 /// position to read on from ([`Page::read_on_from`]), or an untruncated one that answers a position, ends it with
 /// `read_interrupted`. Where the bound stops the scan inside a page, the
 /// row that is compared is the first one the bound leaves uncounted, and rows that are settled against it set no
 /// `scan_bound` gap.
 ///
+/// A Find answers as a scan of whole pages does, pages asked without `top`. So a page is asked again whole, once,
+/// where its rows do not settle what the scan would do with the whole page, at the snapshot it was read at, and where
+/// its call failed, as [`page`] asks it.
+/// A page can answer an upper bound in place of its count, with records the binding may not see among it. It puts the
+/// first row past the scan bound no later than the count does, so rows that are settled against it are settled. A scan
+/// whose rows are not starts again at its snapshot and counts, so no `scan_bound` is answered from an upper bound.
+///
+/// The calls of that second pass, and the one for a page asked again whole behind its answer, are calls that a scan of
+/// whole pages does not make, and an upper bound that counts a record the binding may not see can be the reason for
+/// them: where one fails with time left, the Find answers `partial` with the best rows of its passes, or `unavailable`
+/// for the first page of the first pass, though a scan of whole pages may be done and `complete`.
+///
 /// Coverage is `complete` only when the last page read was not truncated or the held rows are settled, and `partial`
-/// with the first cause met otherwise; a first page that is not read, and a daemon lost at a call whatever time is
-/// left, answer `unavailable`.
+/// with the first cause met otherwise; a first page the scan does not use, unless the budget ends behind one that was
+/// read, and a daemon lost at a call whatever time is left, answer `unavailable`.
 /// `search` checks the budget before it reads the query's terms and once more behind them, before matching each row
 /// and after `keys` returns. A
 /// query with no term reads no row: it answers `complete` while the budget lasts and `unavailable` once it is spent. On
@@ -469,7 +572,8 @@ pub(crate) async fn search<D: Daemon>(
     if budget.left().is_zero() {
         return (Vec::new(), Coverage::Unavailable);
     }
-    let terms = TermMatcher::new(&request.query);
+    let query = scan_query(&request.query);
+    let terms = TermMatcher::new(&query);
     if terms.is_empty() {
         let decided = if budget.left().is_zero() {
             Coverage::Unavailable
@@ -479,67 +583,108 @@ pub(crate) async fn search<D: Daemon>(
         return (Vec::new(), decided);
     }
     let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
-    let mut kept: Vec<Memory> = Vec::new();
-    let mut memories_read = 0usize;
+    let scan_bound = u64::try_from(scan_bound).unwrap_or(u64::MAX);
+    let mut pass = Pass::default();
+    // The rows the scan held when it started again. They stand inside the bound at the scan's snapshot, so where the
+    // second pass ends with `read_interrupted` they are ranked beside its own.
+    let mut first_pass: Vec<Memory> = Vec::new();
+    // Set once the scan starts again, which it does once: each ranked page is then told no room, so its count is exact.
+    let mut counting = false;
+    // Set for the page behind a ranked one the scan does not use: the same page, asked without `top`.
+    let mut whole = false;
     let mut cursor: Option<NextPage> = None;
-    let mut read_ids: HashSet<String> = HashSet::new();
     let mut snapshot = None;
     let mut max_rows = FIRST_PAGE_ROWS;
     let gap = loop {
+        // How many rows the scan can still count: a page adds no more than this to `counted`.
+        let left = scan_bound - pass.counted;
+        let room = if counting { 0 } else { MAX_ROOM.min(left) };
         let asked = Some(Matching {
             decisions_of: MEMORY_DOMAIN,
-            matching: &request.query,
+            matching: &query,
             max_rows,
+            best: (!whole).then_some(Best { top: limit, room }),
         });
-        max_rows = PAGE_ROWS.min(2 * max_rows);
         let rows = (cursor.as_ref()).map_or(Rows::Tip(asked), |next| Rows::Next(next, asked));
         let Ok(page) = page(daemon, route, &budget, rows).await else {
             return (Vec::new(), Coverage::Unavailable);
         };
-        let page = page.filter(|page| {
-            let mut on_page = HashSet::new();
-            page.follows(cursor.as_ref())
-                && page.rows.iter().all(|row| {
-                    // An id is one row of a scan: every id of a page is held for the page, and the ids the gateway
-                    // names, of the binding's memory alone, across pages, within the scan bound and a key's length.
-                    let id = &row.object.object_id;
-                    on_page.insert(id) && (!row.in_contract() || read_ids.insert(id.clone()))
-                })
+        let fits = |page: &Page| page.follows(cursor.as_ref()) && page.counts_fit(limit, room);
+        let used = page.filter(fits).and_then(|page| {
+            let ids = pass.new_ids(&page.rows)?;
+            Some((page, ids))
         });
-        let Some(page) = page else {
-            if cursor.is_none() {
-                return (Vec::new(), Coverage::Unavailable);
+        let Some((page, ids)) = used else {
+            // A position to read behind says that a page was read, one the scan asked for again whole among them.
+            if cursor.is_some() && budget.left().is_zero() {
+                return (Vec::new(), partial(Gap::Deadline));
             }
             break Some(budget.gap());
         };
-        snapshot.get_or_insert(page.known_as_of);
         let next = page.read_on_from(cursor.as_ref());
+        let cut = page.cut(limit);
         // The commit of the first row of the binding's memory past the scan bound, where the page holds one.
         let mut past_bound = None;
+        let mut counted = 0;
+        let mut memories = Vec::new();
         for row in page.rows {
             if budget.left().is_zero() {
                 return (Vec::new(), partial(Gap::Deadline));
             }
             if row.ranks() {
-                if memories_read >= scan_bound {
+                if counted >= left {
                     past_bound = Some(row.object.created_commit_seq);
                     break;
                 }
-                memories_read += 1;
-                kept.extend(Memory::of(row, &terms, received.unix_ms));
+                counted += 1;
+                memories.extend(Memory::of(row, &terms, received.unix_ms));
             }
         }
-        kept = best(limit, kept);
-        if next.is_none() && page.truncated || page.next.is_some() && !page.truncated {
-            break Some(Gap::ReadInterrupted);
+        let over = cut.is_some_and(|count| count > left);
+        // The rows a cut page left out are not at hand. Where the bound falls among those it counted, by a count that is
+        // exact so far, or the scan leaves out one of its best, whose place one of them can take, the page is asked again
+        // whole, and the answer stands in this one's place.
+        if over && !pass.inexact || !over && cut.is_some() && memories.len() < limit {
+            whole = true;
+            cursor.get_or_insert_with(|| NextPage::first_of(page.known_as_of));
+            continue;
         }
-        // Every row still to be counted, on this page or behind it, is of this commit or an older one.
-        let unranked_from = past_bound.or(next.as_ref().map(|next| next.created_commit_seq));
-        if unranked_from.is_some_and(|commit| settled(&kept, limit, terms.len(), commit)) {
-            break None;
+        whole = false;
+        max_rows = PAGE_ROWS.min(2 * max_rows);
+        if !over {
+            snapshot.get_or_insert(page.known_as_of);
+            pass.counted += cut.unwrap_or(counted);
+            // A page that sets this counted no more than `left`, so it holds no row past the bound.
+            pass.inexact |= cut.is_some() && page.ranked.is_none();
+            pass.read_ids.extend(ids);
+            pass.kept.extend(memories);
+            pass.kept = best(limit, pass.kept);
+            let misplaced =
+                next.is_none() && page.truncated || page.next.is_some() && !page.truncated;
+            // Every row still to be counted, on this page or behind it, is of this commit or an older one. An upper bound
+            // for the count puts the first of them no later than the count does.
+            let unranked_from = past_bound.or(next.as_ref().map(|next| next.created_commit_seq));
+            if misplaced {
+                // At the bound of a count that is not exact, the scan reads this page again.
+                if past_bound.is_none() || !pass.inexact {
+                    break Some(Gap::ReadInterrupted);
+                }
+            } else if unranked_from
+                .is_some_and(|commit| settled(&pass.kept, limit, terms.len(), commit))
+            {
+                break None;
+            }
         }
-        if past_bound.is_some() {
-            break Some(Gap::ScanBound);
+        // Rows that are not settled stop at the bound by an exact count alone. A scan that has none starts again at its
+        // snapshot, as it does behind every page that is `over` here: by an exact count, such a page is asked again above.
+        if over || past_bound.is_some() {
+            if !pass.inexact {
+                break Some(Gap::ScanBound);
+            }
+            first_pass = std::mem::take(&mut pass).kept;
+            counting = true;
+            cursor = Some(NextPage::first_of(page.known_as_of));
+            continue;
         }
         if !page.truncated {
             break None;
@@ -549,7 +694,13 @@ pub(crate) async fn search<D: Daemon>(
     let Some(snapshot) = snapshot else {
         return (Vec::new(), Coverage::Unavailable);
     };
+    if gap == Some(Gap::ReadInterrupted) {
+        first_pass.retain(|first| (pass.kept.iter()).all(|kept| kept.object_id != first.object_id));
+        pass.kept.extend(first_pass);
+        pass.kept = best(limit, pass.kept);
+    }
     // When `search` omits a row, it preserves any gap cause already set.
+    let mut kept = pass.kept;
     let ranked = kept.len();
     kept.retain(|memory| named(&memory.object_id));
     let gap = gap.or_else(|| (kept.len() < ranked).then(|| budget.gap()));
@@ -569,7 +720,13 @@ pub(crate) async fn search<D: Daemon>(
 pub(crate) struct Lost(());
 
 /// The answer of a `kernel.read` for `rows`, while the budget lasts: `None` when no time is left, the call outlasts
-/// it, the daemon answers it with an error, or the answer holds no page.
+/// it, the daemon answers it with an error, or the answer holds no page. A ranked page whose call fails is asked for
+/// again whole, once, at the same place, since the daemon can fail it, as with `encode_failed`, and serve the whole one.
+/// One answered with a state that is not available is not: behind a fault of the store, a second read takes the kernel's
+/// replacement of the connection that met the fault, and the next replacement waits.
+///
+/// A count on the answer to an ask without `top`, the second ask for a ranked page among them, is dropped, since
+/// nothing asked for it: a page this answers has a count only where it was asked for its best rows.
 pub(crate) async fn page<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -580,8 +737,25 @@ pub(crate) async fn page<D: Daemon>(
     if left.is_zero() {
         return Ok(None);
     }
-    let answer = daemon.read(route, rows, left).await;
-    decoded(budget, answer, Page::well_formed)
+    let mut answer = daemon.read(route, rows, left).await;
+    // The rows of a ranked ask, asked for whole; `None` once the answer is one to an ask without `top`.
+    let mut ranked = rows.whole();
+    if answer == Err(CallFailed::Answered)
+        && let Some(whole) = ranked.take()
+    {
+        let left = budget.left();
+        if left.is_zero() {
+            return Ok(None);
+        }
+        answer = daemon.read(route, whole, left).await;
+    }
+    let mut page = decoded(budget, answer, Page::well_formed)?;
+    if ranked.is_none()
+        && let Some(page) = &mut page
+    {
+        (page.ranked, page.ranked_at_most) = (None, None);
+    }
+    Ok(page)
 }
 
 /// A call's answer decoded and kept where `keep` holds, as [`page`] reads one; [`Lost`] for a call whose root the
@@ -802,5 +976,32 @@ async fn served<D: Daemon>(
         if !heads.truncated || !progressed {
             return Ok(true);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+
+    /// The words the document's sentence lists in backticks are the constant's, and the bytes it names are the bound
+    /// [`scan_query`] holds the kept terms to, so neither changes alone.
+    #[test]
+    fn the_contract_document_lists_the_stop_words() {
+        let document = include_str!("../../../docs/portable-contract.md");
+        let joined = document.split_whitespace().collect::<Vec<_>>().join(" ");
+        let (_, behind) = joined
+            .split_once("omits every whole term equal to ")
+            .expect("the sentence stands");
+        let bound = format!("{},{:03}", MAX_QUERY_BYTES / 1_000, MAX_QUERY_BYTES % 1_000);
+        let (list, _) = behind
+            .split_once(&format!(
+                " when at least one unlisted term is present and the distinct unlisted terms joined by single \
+                 spaces take at most {bound} bytes."
+            ))
+            .expect("the sentence ends its list and names the bound");
+        let listed: BTreeSet<&str> = list.split('`').skip(1).step_by(2).collect();
+        assert_eq!(listed, BTreeSet::from(STOP_WORDS));
     }
 }

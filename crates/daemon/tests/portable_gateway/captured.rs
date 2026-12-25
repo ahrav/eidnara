@@ -5,6 +5,7 @@
 
 use std::path::Path;
 
+use daemon::kernel_route_fixtures::read_request as kernel_read;
 use portable_gateway::{Gateway, SeedMemory, SeedStatement};
 use serde_json::{Value, json};
 
@@ -327,6 +328,52 @@ async fn a_rationale_that_is_no_record_of_capture_is_found_and_read_as_stored() 
     let answer = answer(&gateway, &handle, &named).await;
     assert_eq!(answer["content"]["rationale"], "Keep the kiln cold.");
     gateway.close().await;
+}
+
+/// A page of the daemon's read asked with `top` ranks a capture's record by the terms of what was said in it, as a
+/// Find does. The store holds three rows, oldest first: a record whose quotation is `Shut the gate.`, a record whose
+/// quotation is `Keep the kiln cold.`, and a stored reason, `The kiln is old.`. Asked for `kiln source`, a Find counts
+/// one term in each of the two newer rows, so the newest is first, and none in what the oldest answers, which it read
+/// for a word of its record alone: it is no result, and it takes a place under the scan bound. By the stored texts the
+/// middle row holds both words and is first. So the page of one row holds the stored reason, the page of two rows both
+/// results, and each counts three rows. It rejects a page that ranks by the stored record, and one that leaves out of
+/// its count a row that holds a term in its record alone.
+#[tokio::test]
+async fn a_page_asked_with_top_ranks_a_record_by_what_was_said_in_it_as_a_find_does() {
+    let daemon = Daemon::start().await;
+    let gate = r#"{"source": "memory_capture", "quote": "Shut the gate."}"#;
+    let kiln = r#"{"source": "memory_capture", "quote": "Keep the kiln cold."}"#;
+    let mut written = Vec::new();
+    for rationale in [gate, kiln, "The kiln is old."] {
+        let lineage = "memory_capture";
+        written.push(put(&daemon, "assistant", lineage, "a stored reason", rationale).await);
+    }
+    let query = "kiln source";
+    let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
+    let ranked = found(&gateway, &handle, query).await;
+    assert_eq!(ranked, [written[2].as_str(), written[1].as_str()]);
+    gateway.close().await;
+    for (bound, outcome) in [(2, "partial"), (3, "complete")] {
+        let config = daemon.gateway().with_scan_bound(bound);
+        let (gateway, handle) = bound_on(config, "ws-alpha").await;
+        let answer = decoded(&find(&gateway, &find_request(&handle, query, 32)).await);
+        assert_eq!(answer["sources"][0]["outcome"], outcome, "{bound} rows");
+        gateway.close().await;
+    }
+
+    let root = Path::new(ALPHA_ROOT);
+    let route = daemon.route(root, "opencode", "reader").await;
+    for top in [1, 2] {
+        let mut request = kernel_read(root, "reader", "explicit_search", None);
+        request["matching"] = json!(query);
+        request["decisions_of"] = json!("memory");
+        request["top"] = json!(top);
+        let page = request_json(&daemon.client, route, request).await;
+        let rows = page["rows"].as_array().expect("a page's rows");
+        let held: Vec<&Value> = rows.iter().map(|row| &row["object"]["object_id"]).collect();
+        assert_eq!(held, ranked[..top].iter().collect::<Vec<_>>(), "top {top}");
+        assert_eq!(page["ranked"], 3, "top {top}");
+    }
 }
 
 /// I1, I2: records in forms the first test's capture leaves none of, written by hand: the first capture's five

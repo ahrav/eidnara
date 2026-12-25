@@ -67,28 +67,48 @@ export function validateModelId(value: string): string | undefined {
     return undefined;
 }
 
+/** Whether two references name one model, each in the spelling of any harness. */
+export function isSameModel(left: string, right: string): boolean {
+    return piModelRefToCanonical(left) === piModelRefToCanonical(right);
+}
+
 /**
- * Free-text entry prevents an empty catalog from blocking setup.
+ * Free-text entry prevents an empty catalog from blocking setup. Enter alone takes `standing`, the model
+ * of the user's file, letter for letter: also where the catalog lists another spelling of it, which can be another
+ * provider for Pi, and where it is a reference such as `{env:NAME}` that nobody could type as a model.
  */
 export async function pickModel(
     prompts: PromptIO,
     allModels: string[],
     role: ModelRole,
+    standing?: string,
+    /** What the question says of the models behind its own words. */
+    clause = "",
 ): Promise<string> {
     const copy = ROLE_COPY[role];
+    const question = `${copy.pickMessage}${clause}`;
     prompts.note(copy.blurb, copy.title);
 
     const options = modelOptions(allModels);
     if (options.length === 0) {
-        return (
-            await prompts.text(`${copy.pickMessage} (type a provider/model id)`, {
-                placeholder: "e.g. anthropic/claude-haiku-4-5",
-                validate: validateModelId,
-            })
-        ).trim();
+        const typed = await prompts.text(`${question} (type a provider/model id)`, {
+            placeholder: "e.g. anthropic/claude-haiku-4-5",
+            initialValue: standing,
+            validate: (value) => (value === standing ? undefined : validateModelId(value)),
+        });
+        return typed === standing ? standing : typed.trim();
     }
-    return prompts.selectAutocomplete(copy.pickMessage, options, {
+    if (standing === undefined) {
+        return prompts.selectAutocomplete(question, options, {
+            placeholder: copy.placeholder,
+        });
+    }
+    if (!options.some((option) => option.value === standing)) {
+        options.unshift({ label: standing, value: standing });
+    }
+    return prompts.selectAutocomplete(question, options, {
         placeholder: copy.placeholder,
+        initialValue: standing,
     });
 }
 
@@ -114,4 +134,47 @@ export async function pickSummarizerModel(
         );
     }
     return accepted;
+}
+
+/** `keep` leaves every summarizer chain key as found; `remove` deletes all four. */
+export type SummarizerChoice =
+    | { kind: "model"; model: string }
+    | { kind: "keep" }
+    | { kind: "remove" };
+
+/**
+ * Asks what becomes of the summarizer chain. A chain that stands in the user's file is the first answer,
+ * so that a second run of setup by Enter leaves it. `undefined` where the model that was named cannot serve.
+ */
+export async function pickSummarizer(
+    prompts: PromptIO,
+    allModels: readonly string[],
+    existingChain: readonly string[],
+    offersRemoval: boolean,
+): Promise<SummarizerChoice | undefined> {
+    const stands = existingChain.length > 0;
+    const keep: SelectOption = {
+        label: stands
+            ? `Keep the existing summarizer chain (${existingChain.join(", ")})`
+            : "Keep the existing summarizer settings (no model is configured)",
+        value: "keep",
+        recommended: stands,
+    };
+    const choose: SelectOption = {
+        label: "Choose a summarizer model",
+        value: "model",
+        recommended: !stands,
+    };
+    const choice = await prompts.selectOne("History summarizer", [
+        ...(stands ? [keep, choose] : [choose, keep]),
+        ...(offersRemoval
+            ? [{ label: "No summarizer: remove every summarizer model field", value: "remove" }]
+            : []),
+    ]);
+    if (choice === "keep") return { kind: "keep" };
+    if (choice === "remove") return { kind: "remove" };
+    const model = await pickSummarizerModel(prompts, allModels);
+    if (model === undefined) return undefined;
+    prompts.log.success(`HistorySummarizer: ${model}`);
+    return { kind: "model", model };
 }

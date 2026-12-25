@@ -75,6 +75,8 @@ export interface SpawnOptions {
     openCodeConfigExtra?: Record<string, unknown>;
     /** Override the mock model's context token limit. Default 200000. */
     modelContextLimit?: number;
+    /** Leaves both limits of the mock model out. */
+    omitModelLimit?: boolean;
     /** Override the mock model's output token limit, which OpenCode sends as `max_tokens`. Default 8192. */
     modelOutputLimit?: number;
     /** The mock provider's model id; a forwarding run names the real model here. */
@@ -190,10 +192,12 @@ function writeConfigs(env: IsolatedEnv, mockProviderURL: string, opts: SpawnOpti
     const extraWithoutProvider = { ...extra };
     delete extraWithoutProvider.provider;
 
-    const limit = {
-        context: opts.modelContextLimit ?? 200000,
-        output: opts.modelOutputLimit ?? 8192,
-    };
+    const limit = opts.omitModelLimit
+        ? undefined
+        : {
+              context: opts.modelContextLimit ?? 200000,
+              output: opts.modelOutputLimit ?? 8192,
+          };
     const harnessProviders: Record<string, unknown> = opts.bedrock
         ? {
               "amazon-bedrock": {
@@ -557,6 +561,9 @@ export function openCodeChildEnv(
     childEnv.XDG_CONFIG_HOME = env.configDir;
     childEnv.XDG_DATA_HOME = env.dataDir;
     childEnv.XDG_CACHE_HOME = env.cacheDir;
+    // OpenCode's start waits for its npm install of `@opencode-ai/plugin`. The audit of that install computes for
+    // about two minutes where npm's cache holds no earlier result, and OpenCode drops its report.
+    childEnv.npm_config_audit = "false";
     if (options.fixtureKey) childEnv.ANTHROPIC_API_KEY = FIXTURE_KEY;
     return { ...childEnv, ...options.extraEnv };
 }

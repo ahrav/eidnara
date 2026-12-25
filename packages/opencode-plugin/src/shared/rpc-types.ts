@@ -6,6 +6,7 @@
 import type { FoldAuthorityStatus } from "./fold-authority-status";
 import { leavesCanonicalRows } from "./kernel-client/state";
 import type { LoggerDiagnostics } from "./logger";
+import type { SummarizerNotice } from "./summarizer-failure";
 
 export interface TailHygieneStatus {
     /** Tokens in active, non-protected tail content that the agent can reclaim. */
@@ -43,24 +44,21 @@ export interface SidebarSnapshot {
     fold_authority?: FoldAuthorityStatus;
     systemPromptTokens: number;
     history_segmentCount: number;
-    /** Historical history_segment rows retained while native compaction owns the window. */
-    archivedHistorySegmentCount?: number;
     /** Rows the kernel serves this project on the `explicit_search` surface. */
     memoryCount: number;
     /** True when the read behind `memoryCount` was truncated by the daemon's per-read bounds, making the count a lower bound. */
     memoryTruncated?: boolean;
     /** The kernel's state key for that read, such as `available` or `unavailable:daemon_absent`. */
     memoryState: string | null;
-    memoryBlockCount: number;
     pendingOpsCount: number;
-    history_summarizerRunning: boolean;
+    /** Every answer of the server says it. It is absent where the terminal shows an earlier answer in place of a failed read. */
+    history_summarizerRunning?: boolean;
+    /** Why the summarizer's last run gave the session nothing; absent where it works, waits, or is off. */
+    summarizerNotice?: SummarizerNotice;
     history_segmentInProgress: boolean;
-    sessionNoteCount: number;
-    readyConditionalNoteCount: number;
     cacheTtl: string;
     /** Persistent runtime failure shown directly in the sidebar when non-null. */
     lastTransformError: string | null;
-    lastMemoryClassifierRunAt: number | null;
     projectIdentity: string | null;
     history_segmentTokens: number;
     factTokens: number;
@@ -74,7 +72,7 @@ export interface SidebarSnapshot {
      */
     profileTokens: number;
     /**
-     * conversationTokens estimates user and assistant text, reasoning, and image content excluding injected session-history, project-docs, and user-profile blocks.
+     * conversationTokens is what the other counts leave of the input. The plugin measures the history alone, so the system prompt, tools, and injected blocks are in it.
      */
     conversationTokens: number;
     /**
@@ -108,22 +106,6 @@ export interface SidebarSnapshot {
     coverageOrdinal?: number | null;
     newWorkTokens?: number | null;
     totalInputTokens?: number | null;
-    /**
-     * The session reports live recomp or session-upgrade progress; otherwise it reports null.
-     */
-    recompProgress?: {
-        /* */
-        kind?: "recomp" | "upgrade" | "embed" | "wrapup";
-        phase: "recomp" | "migration" | "done" | "failed" | "skipped";
-        processedMessages: number;
-        totalMessages: number;
-        passCount: number;
-        history_segmentsCreated: number;
-        message?: string;
-        note?: string;
-    } | null;
-    memory_classifierProgress?: { task: string; processed: number; total: number } | null;
-    memory_classifierBacklog?: Record<string, { pending: number; total: number }>;
 }
 
 /** A `+` suffix marks a truncated read; the count is a lower bound. */
@@ -133,26 +115,21 @@ export function formatMemoryCount(
     return `${snapshot.memoryCount}${snapshot.memoryTruncated ? "+" : ""}`;
 }
 
-/** When a state prevents reading canonical rows, displaying the state alone distinguishes a missing count from a measured zero. */
+/** A state that keeps the canonical rows back stands alone, and a snapshot without one says `unknown`: a zero means that a read counted none. */
 export function formatMemoryStatus(
     snapshot: Pick<SidebarSnapshot, "memoryCount" | "memoryTruncated" | "memoryState">,
 ): string {
     const state = snapshot.memoryState;
-    if (!state || state === "available") return formatMemoryCount(snapshot);
+    if (!state) return "unknown";
+    if (state === "available") return formatMemoryCount(snapshot);
     return leavesCanonicalRows(state) ? `${formatMemoryCount(snapshot)} (${state})` : state;
 }
 
 export interface StatusDetail extends SidebarSnapshot {
-    tagCounter: number;
-    activeTags: number;
-    droppedTags: number;
     totalTags: number;
-    activeBytes: number;
     lastResponseTime: number;
-    lastNudgeTokens: number;
     lastTransformError: string | null;
     isSubagent: boolean;
-    pendingOps: Array<{ tagId: number; operation: string }>;
     contextLimit: number;
     windowGeometry?: {
         usableSoft: number;

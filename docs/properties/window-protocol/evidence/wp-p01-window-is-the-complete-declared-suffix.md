@@ -1,5 +1,7 @@
 # wp-p01-window-is-the-complete-declared-suffix
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Record WP-P01 of catalog revision 2
@@ -223,3 +225,20 @@ Tickets #1062, #1063, and #1065; PRs #1069 (head `6d527babf`) and #1070
   slots in the wire and every peer in one change, or the consumers to drop
   them; the record's guarantee states the wire rule and reports the code's
   lead-slot membership as the disagreement (needs human input).
+
+## Update for D78 (2026-12-25)
+
+- Discovery trigger: with no anchor and more than 400 blocks the consumers sent
+  the newest 400 and published the answer over the whole array. The messages
+  ahead of them were in no request, and no segment could ever hold them. On main
+  at `0c6d8440d` a session of 500 messages lost its first 101 (owner-queue rows
+  388, 396 and 397).
+- Code: `windowEnd` in
+  `packages/opencode-plugin/src/hooks/context/transform-session-client.ts` takes
+  the place of `coldHead`, `coldSource` and `windowStart`. The window starts at
+  the first message, or at the anchor, and ends at the cap; `publish` of both
+  adapters puts the host's slots from the window's end behind the output.
+- The question "Is the folding null window a contiguous suffix?" above is
+  resolved: every window is contiguous and starts at the first message or at the
+  anchor, and a leading Pi compaction summary is its first message.
+- Missing evidence: a recorded run at the head of the change.

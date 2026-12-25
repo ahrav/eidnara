@@ -39,8 +39,9 @@
 //! `memory_capture`, the record that the product's capture keeps of a memory, with ids of the session, the message
 //! and other memories. Read answers what was said: the record's `lead` and `quote`, each where it decodes as a string,
 //! joined by ` […] ` where both do, and the empty string where neither does. The mark is the gateway's and no word of
-//! the message. Find counts a query's terms in the summary and that same text. A record that is no whole JSON object, as
-//! one that the store's redaction cut short, is answered and matched as stored, with the ids ahead of the cut.
+//! the message. Find counts the terms it takes from a query in the summary and that same text. A record that is no whole
+//! JSON object, as one that the store's redaction cut short, is answered and matched as stored, with the ids ahead of
+//! the cut.
 //!
 //! The daemon's matching page tests the stored record and, beside it, what was said in it, so it serves every row
 //! whose answered text holds a term. The stored record holds words the answered text does not: a row
@@ -170,7 +171,8 @@ pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
 pub use route::{
-    BUSY_WINDOW, CallFailed, Cause, Daemon, Matching, NextPage, Route, Rows, Unreachable, Wire,
+    BUSY_WINDOW, Best, CallFailed, Cause, Daemon, Matching, NextPage, Route, Rows, Unreachable,
+    Wire,
 };
 pub use seed::{
     NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed,
@@ -437,11 +439,11 @@ impl<D: Daemon> Gateway<D> {
     }
 
     /// The same gateway with a scan bound of `rows` rows of the binding's memory whose stored or answered text holds a
-    /// term of a Find's query: a scan counts at most `rows` of them,
+    /// term a Find takes from its query: a scan counts at most `rows` of them,
     /// in serving order, and stops at the next one, with the gap `scan_bound` unless it holds `limit` rows that each
-    /// hold every term of the query, in the summary and the answered rationale together, and that next row is of an
-    /// older commit than each of them; rows of other kinds and
-    /// rows past the contract's bounds do not count. The bound is no promise about time.
+    /// hold every such term, in the summary and the answered rationale together, and that next row is of an
+    /// older commit than each of them. Rows of other kinds and rows whose revision, source kind, lineage or stored text
+    /// is past its bound do not count; a row counts whatever its key. The bound is no promise about time.
     pub fn with_scan_bound(self, rows: usize) -> Self {
         Self {
             scan_bound: rows,
@@ -555,14 +557,15 @@ impl<D: Daemon> Gateway<D> {
     /// source; then each source the binding does not serve Find on answers `denied`, and the memory source is
     /// searched. Nothing is sent to the daemon before the search.
     ///
-    /// The search reads the memory decisions whose stored or answered text holds a term of the query, of the
-    /// explicit-search
-    /// surface of the binding's project, page by page at the first page's
-    /// snapshot, keeps those within the contract's bounds that have not expired at
-    /// `received` and whose summary or answered rationale (the section "What Read serves") holds a term, ranks them
-    /// with the contract crate's
-    /// reference function, cuts at the limit, reads no further page
-    /// once it holds `limit` rows that each hold every term of the query, in those two texts together, and the
+    /// The search takes its terms from the query, without the stop words that the contract's document lists for this
+    /// build where another term stands and the other terms, joined by spaces, take at most 4,096 bytes. It counts the
+    /// memory decisions whose stored or answered text holds one of them, of the explicit-search surface of the
+    /// binding's project, page by page at the first page's
+    /// snapshot, of which it reads at least each page's best `limit`, leaving out of the count those whose revision, source
+    /// kind, lineage or stored text is past its bound, keeps those that have not expired at
+    /// `received` and whose summary or answered rationale (the section "What Read serves") holds one of them, ranks them by
+    /// those terms in the reference function's order, cuts at the limit, ahead of any test of a key, reads no further page
+    /// once it holds `limit` rows that each hold every one of the terms, in those two texts together, and the
     /// position to read on from is of an
     /// older commit than each of them, takes each result's
     /// key and label from a chain lookup, asking again for the ids a lookup leaves `unresolved` behind its first id,

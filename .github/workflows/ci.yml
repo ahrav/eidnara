@@ -75,15 +75,23 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same ref supersedes the run in flight.
-# `main` preserves in-progress runs; newer pending runs replace older pending
-# runs. Scale-driver, qualification, and lexical-scale dispatches run
-# independently of other runs on their ref.
+# On a pull request, a newer push supersedes the run in flight.
+# On `main`, one push run works at a time and no push cancels it. GitHub keeps
+# only the newest waiting run and cancels the older waiting ones before they
+# start, so each push run tests a batch: the landings that no earlier run
+# answered for. The `landing-verdict` job writes the result on each landing of
+# the batch. A landing therefore has its verdict within two runs. A rerun of an
+# older run takes the place of a waiting one too, whose landings then wait for
+# the next push. The event is part of the group, so a scheduled run never takes
+# the place of a waiting push run.
+# Scale-driver, qualification, and lexical-scale dispatches run independently
+# of other runs on their ref.
 concurrency:
   group: >-
     ${{ github.event_name == 'workflow_dispatch'
     && (inputs.scale_driver != '' || inputs.qualification || inputs.lexical_scale)
-    && format('scale-{0}', github.run_id) || format('ci-{0}', github.ref) }}
+    && format('scale-{0}', github.run_id)
+    || format('ci-{0}-{1}', github.event_name, github.ref) }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
@@ -157,6 +165,9 @@ jobs:
               - *rust
               - '.config/nextest.toml'
               - 'release/**'
+              # #1734 brings a test in `crates/daemon/tests/portable_build.rs`
+              # that compiles the README in and runs its install text.
+              - 'README.md'
               - 'docs/host-wire-protocol.md'
               - 'docs/payload-pool-protocol.md'
               # The daemon's loader-parity test reads the plugin's shared
@@ -716,7 +727,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        # Each shard compiles only the binaries it runs: linking the
+        # integration tests is most of the build. The step `Tests` of
+        # `eval-campaign` runs the letters that the second pattern here leaves
+        # to it, since that job builds the same library for its campaigns.
+        # Every test binary runs in exactly one of the three, including one
+        # that a later change adds: `scripts/ci-test-split.test.ts` holds this.
+        # The four campaign binaries run in `S0 campaigns` once more, with
+        # their ignored tests. The letters balance the measured build and test
+        # times.
+        include:
+          - shard: 1
+            targets: --lib --bins --examples --benches --test '[a-e]*'
+          - shard: 2
+            targets: --test '[!a-el-r]*'
+    env:
+      EIDNARA_DIRECT_HOST_FIXTURE_BIN: "${{ github.workspace }}\
+        /target/debug/examples/direct_host_fixture"
     steps:
       # actions/checkout v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -729,47 +756,66 @@ jobs:
       # Swatinem/rust-cache v2.9.2
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          # The shards and `eval-campaign` share one entry. Shard 1 builds
+          # every dependency of the other two's test targets, and those of the
+          # native addon beside them.
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 }}
 
       # taiki-e/install-action v2.87.8
       - uses: taiki-e/install-action@d438492cf8a250514fa2d34b30bc3c0dc37c65ff
         with:
           tool: cargo-nextest@0.9.143
 
-      - name: Tests
-        # The `slice` partition applies after nextest filters the test list.
+      - name: Fixture daemon
+        # Tests in both shards start this example. It takes the packages and
+        # features of the tests' build, so one daemon library serves both.
         run: >
-          cargo +1.98 nextest run --profile ci --workspace --all-targets
-          --all-features --locked --partition slice:${{ matrix.shard }}/2
+          cargo +1.98 build --workspace --all-features --locked
+          --example direct_host_fixture
+
+      - name: Tests
+        run: >
+          cargo +1.98 nextest run --profile ci --workspace
+          --all-features --locked ${{ matrix.targets }}
 
       - name: Kernel storage-exhaustion staging cells
         if: matrix.shard == 2
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           unshare -Urm true
-          cargo +1.98 nextest run --profile ci --workspace --all-targets \
-            --all-features --locked --run-ignored only \
-            -E 'binary(vector_staging_kernel_faults)'
+          cargo +1.98 nextest run --profile ci --workspace \
+            --all-features --locked ${{ matrix.targets }} \
+            --run-ignored only -E 'binary(vector_staging_kernel_faults)'
 
       - name: Doctests
-        if: matrix.shard == 1
+        if: matrix.shard == 2
         # nextest does not run doctests.
         run: cargo +1.98 test --workspace --doc --all-features --locked
 
+  # Reports a failed or timed-out job of the tests under one name. A job that met
+  # its time limit ends as `cancelled`, which a program that reads the checks can
+  # take for no verdict, and this job then fails beside it. GitHub skips the job
+  # when all of them pass, and a skipped check counts as passed, so a green head
+  # does not wait for one more runner.
   test:
     name: test (1.98)
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [changes, test-shards]
+    needs: [test-shards, eval-campaign]
     if: >-
-      ${{ !cancelled() && (needs.changes.result != 'success' ||
-      needs.changes.outputs.test == 'true') }}
+      ${{ !cancelled() && (contains(needs.*.result, 'failure') ||
+      contains(needs.*.result, 'cancelled')) }}
     steps:
-      - name: Verify test shards
+      - name: Report the failed tests
         env:
           SHARDS_RESULT: ${{ needs.test-shards.result }}
-        run: test "$SHARDS_RESULT" = success
+          CAMPAIGN_RESULT: ${{ needs.eval-campaign.result }}
+        run: |
+          echo "the test shards ended with: $SHARDS_RESULT"
+          echo "the eval campaign job ended with: $CAMPAIGN_RESULT"
+          exit 1
 
+  # The S0 campaigns, and the third share of the tests: see `test-shards`.
   eval-campaign:
     name: eval campaign (S0, budgeted)
     runs-on: ubuntu-latest
@@ -778,6 +824,9 @@ jobs:
     if: >-
       ${{ !cancelled() && (needs.changes.result != 'success' ||
       needs.changes.outputs.test == 'true') }}
+    env:
+      EIDNARA_DIRECT_HOST_FIXTURE_BIN: "${{ github.workspace }}\
+        /target/debug/examples/direct_host_fixture"
     steps:
       # actions/checkout v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -790,12 +839,19 @@ jobs:
       # Swatinem/rust-cache v2.9.2
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          # The entry that shard 1 saves.
+          shared-key: test-shards
+          save-if: false
 
       # taiki-e/install-action v2.87.8
       - uses: taiki-e/install-action@d438492cf8a250514fa2d34b30bc3c0dc37c65ff
         with:
           tool: cargo-nextest@0.9.143
+
+      - name: Fixture daemon
+        run: >
+          cargo +1.98 build --workspace --all-features --locked
+          --example direct_host_fixture
 
       - name: S0 campaigns
         # The Suite B campaign drives every arm through the daemon's lifecycle
@@ -807,9 +863,16 @@ jobs:
         env:
           EIDNARA_EVAL_S0_BUDGET_MS: "1800000"
         run: >
-          cargo +1.98 nextest run --profile ci -p daemon --all-features --locked
-          --test eval_campaign --test eval_aging --test eval_fault
+          cargo +1.98 nextest run --profile ci --workspace --all-features
+          --locked --test eval_campaign --test eval_aging --test eval_fault
           --test eval_growth --run-ignored all
+
+      - name: Tests
+        # A failed campaign hides no failure of these.
+        if: ${{ !cancelled() }}
+        run: >
+          cargo +1.98 nextest run --profile ci --workspace
+          --all-features --locked --test '[l-r]*'
 
   stable:
     name: lint and test (stable)
@@ -862,7 +925,14 @@ jobs:
           --locked -- -D warnings
 
       - name: Tests
-        if: steps.toolchains.outputs.same != 'true'
+        # A pull request runs these tests on the pinned compiler alone, in
+        # `test-shards` and `eval-campaign`. Every other event runs them here as
+        # well, while the two compilers differ. This step alone finds a test that
+        # fails under the second compiler, and tests that disturb each other in
+        # one process: nextest gives each test a process of its own.
+        if: >-
+          steps.toolchains.outputs.same != 'true' &&
+          github.event_name != 'pull_request'
         run: >
           cargo +stable test --workspace --all-targets --all-features
           --locked
@@ -1035,18 +1105,35 @@ jobs:
             }
           done
 
+  # Two parts, each on a runner of its own. The end-to-end files run one after
+  # another, since a second file beside them breaks their deadlines.
+  # `payload` tests the addon, the plugins, and the built payload, with the
+  # end-to-end files that dial that payload and the mutation drills. `fixture`
+  # runs every other end-to-end file on the daemon examples, which it builds
+  # itself: that takes less time than a second wait for a runner behind a job
+  # that hands them over.
   native-addon:
-    name: native addon package (Node and Bun)
+    name: native addon package (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: changes
     if: >-
       ${{ !cancelled() && (needs.changes.result != 'success' ||
       needs.changes.outputs.native == 'true') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [payload, fixture]
     env:
       # The claimed-target flag makes an addon-load failure fail the suite
       # instead of skipping the tests that need the artifact.
       EIDNARA_SHM_NATIVE_CLAIMED_TARGET: "1"
+      EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN: "${{ github.workspace }}\
+        /target/debug/examples/direct_host_fixture"
+      # Set in both parts: a file that dials the payload fails in the
+      # `fixture` part, which builds none, instead of skipping there.
+      EIDNARA_E2E_PAYLOAD_DIR: "${{ github.workspace }}\
+        /packages/host-linux-x64-gnu"
     steps:
       # actions/checkout v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -1054,6 +1141,13 @@ jobs:
           persist-credentials: false
 
       # oven-sh/setup-bun v2.2.0
+      # The end-to-end lane stays on this Bun pin. The channel needs external
+      # buffers, exact bounds, detachment, and cleanup hooks, which Bun 1.3.14
+      # provides; `markAsUntransferable` only adds transfer prevention, which
+      # the addon reports instead of gating on, because detaching every alias
+      # before publish and return bounds a transferred alias to torn bytes in a
+      # private copy (docs/payload-pool-protocol.md section 10). Moving the pin
+      # or adding a Node lane would test a runtime OpenCode does not embed.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: 1.3.14
@@ -1067,7 +1161,9 @@ jobs:
       # Swatinem/rust-cache v2.9.2
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          # The parts share one entry. `payload` builds every dependency of
+          # `fixture`.
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.part == 'payload' }}
 
       # actions/setup-node v7.0.0; the E2E harness runs OpenCode, whose npm
       # package installs through Node.
@@ -1075,11 +1171,23 @@ jobs:
         with:
           node-version: 24.24.0
 
-      - name: Build and test the addon
-        # The addon loads a release build of the cdylib; the package tests
-        # then drive the setup handshake, ring geometry, buffer bounds, and
-        # detachment through N-API. The plugin's real-host witness dials the
-        # echo host example as a separate process and fails if it cannot.
+      - name: OpenCode
+        # OpenCode is pinned to the version the harness closure under
+        # `release/harness-closures/` names.
+        run: npm install -g opencode-ai@1.19.6
+
+      - name: Build the addon
+        # The addon loads a release build of the cdylib.
+        run: |
+          bun run --cwd packages/shm-native build:native
+          bun run --cwd packages/shm-native build:js
+
+      - name: Test the addon and the plugins
+        if: matrix.part == 'payload'
+        # The package tests drive the setup handshake, ring geometry, buffer
+        # bounds, and detachment through N-API. The plugin's real-host witness
+        # dials the echo host example as a separate process and fails if it
+        # cannot.
         env:
           EIDNARA_REAL_HOST_BIN: "${{ github.workspace }}\
             /target/debug/examples/local_embeddings_host"
@@ -1087,8 +1195,6 @@ jobs:
         run: |
           cargo +1.98 build -p host-runtime --example local_embeddings_host \
             --locked
-          bun run --cwd packages/shm-native build:native
-          bun run --cwd packages/shm-native build:js
           bun run --cwd packages/shm-native typecheck
           bun run --cwd packages/shm-native test
           bun run --cwd packages/shm-native test:capability:bun
@@ -1099,12 +1205,17 @@ jobs:
 
       # actions/cache v6.1.0; entries are content-addressed by sha256, and
       # `inputs:fetch` re-verifies every restored entry against the lock.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      # `main` alone saves the entry: one saved by a pull request takes 369 MB
+      # of the repository's 10 GB and no other branch can read it.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: matrix.part == 'payload'
+        id: host-inputs
         with:
           path: target/host-inputs
           key: host-inputs-${{ hashFiles('release/production-inputs.lock.json') }}
 
       - name: Payload and tarball smoke
+        if: matrix.part == 'payload'
         # The payload stages the locked model, tokenizer, corpus, and ORT
         # library; the smoke installs it from tarballs and requires the
         # embedding lane to report ready, then degraded once its ORT library
@@ -1118,56 +1229,38 @@ jobs:
           bun run inputs:fetch
           bun run payload:dev
           bun run smoke:tarballs
+          # The features of the smoke's own build, so one library serves both.
           cargo +1.98 test -p daemon --test payload_local_embeddings \
-            --locked -- --ignored --test-threads 1
+            --features direct-host-fixture --locked \
+            -- --ignored --test-threads 1
 
-      - name: Rust-mode E2E
-        # OpenCode is pinned to the version the harness closure under
-        # `release/harness-closures/` names. The suite skips itself, with the
-        # reason printed, when the shared-memory channel cannot start on the
-        # runner's Bun; OpenCode embeds Bun, so the probe predicts the plugin.
-        # Runtime choice: the lane stays on the Bun pin above. The channel
-        # needs external buffers, exact bounds, detachment, and cleanup hooks,
-        # which Bun 1.3.14 provides; `markAsUntransferable` only adds transfer
-        # prevention, which the addon reports instead of gating on, because
-        # detaching every alias before publish and return bounds a transferred
-        # alias to torn bytes in a private copy (docs/payload-pool-protocol.md
-        # section 10). Moving the pin or adding a Node lane would test a
-        # runtime OpenCode does not embed.
+      # actions/cache v6.1.0
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: >-
+          github.ref == 'refs/heads/main' && matrix.part == 'payload' &&
+          steps.host-inputs.outputs.cache-hit != 'true'
+        with:
+          path: target/host-inputs
+          key: ${{ steps.host-inputs.outputs.cache-primary-key }}
+
+      - name: Rust-mode E2E on the payload, and mutation drills
+        if: matrix.part == 'payload'
         # The mutation drills run as a measurement: each must go red under its
         # mutation and green after the revert, and
         # `EIDNARA_MUTATION_MEASURE_ONLY=1` keeps them from writing or syncing
         # any record under `packages/e2e-tests/mutations/`.
-        # The fixture contract probe requires the built native addon;
-        # `check:repo` does not build it.
-        # The Pi smoke fails if Node, the Pi package, or the built extension is
-        # missing. The fused-search suite dials the payload the previous step
-        # built, so it runs here instead of skipping.
-        # Both daemon examples are built before the cassette suite runs so its
-        # oracle spawns a prebuilt binary instead of compiling within a test
-        # timeout. The paths are absolute because `bun run --cwd` changes the
-        # directory the variables are resolved from.
+        # The files dial the payload the step before built.
+        # The paths to the daemon examples are absolute because
+        # `bun run --cwd` changes the directory the variables are resolved
+        # from.
         env:
-          EIDNARA_E2E_REQUIRE_PI: "1"
-          EIDNARA_E2E_REQUIRE_FIDELITY: "1"
-          EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN: "${{ github.workspace }}\
-            /target/debug/examples/direct_host_fixture"
-          EIDNARA_E2E_EVAL_RUNNER_BIN: "${{ github.workspace }}\
-            /target/debug/examples/eval_runner"
           EIDNARA_E2E_SEARCH_ADMISSION_RECORDS_BIN: "${{ github.workspace }}\
             /target/debug/examples/search_admission_records"
-          EIDNARA_E2E_PAYLOAD_DIR: "${{ github.workspace }}\
-            /packages/host-linux-x64-gnu"
         run: |
-          npm install -g opencode-ai@1.19.6
           cargo +1.98 build -p daemon --example direct_host_fixture \
             --example search_admission_records \
             --features direct-host-fixture --locked
-          cargo +1.98 build -p daemon --example eval_runner \
-            --features eval-runner --locked
-          bun run --cwd packages/e2e-tests test:fixture-contract
-          bun run --cwd packages/e2e-tests validate-mode-manifest
-          bun run --cwd packages/e2e-tests test:rust
+          bun run --cwd packages/e2e-tests test:rust --part payload
           export EIDNARA_MUTATION_MEASURE_ONLY=1
           bun run --cwd packages/e2e-tests mutation:rust-eidnara-reduce
           bun run --cwd packages/e2e-tests mutation:rust-history_summarizer
@@ -1181,6 +1274,90 @@ jobs:
             git status --porcelain -- $drill_paths
             exit 1
           }
+
+      - name: Rust-mode E2E on the fixture
+        if: matrix.part == 'fixture'
+        # The suite skips itself, with the reason printed, when the
+        # shared-memory channel cannot start on the runner's Bun; OpenCode
+        # embeds Bun, so the probe predicts the plugin.
+        # The fixture contract probe requires the built native addon;
+        # `check:repo` does not build it.
+        # The Pi smoke fails if Node, the Pi package, or the built extension is
+        # missing.
+        # The daemon examples are built before the suite runs, so the cassette
+        # oracle and the incident pool find prebuilt binaries instead of
+        # compiling within a test timeout.
+        env:
+          EIDNARA_E2E_REQUIRE_PI: "1"
+          EIDNARA_E2E_REQUIRE_FIDELITY: "1"
+          EIDNARA_E2E_EVAL_RUNNER_BIN: "${{ github.workspace }}\
+            /target/debug/examples/eval_runner"
+        run: |
+          cargo +1.98 build -p daemon --example direct_host_fixture \
+            --example eval_runner --example search_admission_records \
+            --features direct-host-fixture,eval-runner --locked
+          bun run --cwd packages/e2e-tests test:fixture-contract
+          bun run --cwd packages/e2e-tests validate-mode-manifest
+          bun run --cwd packages/e2e-tests test:rust --part fixture
+
+  # Reports a failed or timed-out part under the one name both parts had. GitHub
+  # skips it when both pass, as it skips `test`.
+  native-addon-result:
+    name: native addon package (Node and Bun)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: native-addon
+    if: >-
+      ${{ !cancelled() && (contains(needs.*.result, 'failure') ||
+      contains(needs.*.result, 'cancelled')) }}
+    steps:
+      - name: Report the failed part
+        env:
+          PARTS_RESULT: ${{ needs.native-addon.result }}
+        run: |
+          echo "the parts of the native addon job ended with: $PARTS_RESULT"
+          exit 1
+
+  # Writes the result of this run as the commit status `ci / landing` on each
+  # landing of its batch. A job that met its time limit fails the verdict. A run
+  # that someone cancels is red where a job had failed. Else it writes none, and
+  # the next run answers for its landings.
+  landing-verdict:
+    name: verdict for each landing
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs:
+      - changes
+      - gates
+      - lint
+      - test-shards
+      - eval-campaign
+      - stable
+      - miri
+      - valgrind
+      - two-process
+      - native-addon
+    if: >-
+      ${{ (!cancelled() || contains(needs.*.result, 'failure')) &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Write the verdict on each landing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+          RUN_URL: "${{ github.server_url }}/${{ github.repository }}\
+            /actions/runs/${{ github.run_id }}"
+        run: scripts/write-landing-verdicts.sh
 
   # The scale report runs only when dispatched with a driver. A GitHub-hosted
   # `ubuntu-latest` runner is the reference host (#825 D21); the report's

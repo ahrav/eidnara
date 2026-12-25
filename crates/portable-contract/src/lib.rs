@@ -16,13 +16,15 @@
 //!
 //! Beside the messages the crate holds a client of one gateway process, [`Client`], and two pure functions: the
 //! expiry rule of Find, [`expired`], and the reference ranking, [`rank`], whose order is outside the contract,
-//! since scoring is each provider's own. The two are the reference a provider is held to by the shared fixture,
-//! `tests/fixtures/plugin-parity.json`, whose vectors the plugins' search runs too. In this tree the crate's own
+//! since scoring is each provider's own. The shared fixture, `tests/fixtures/plugin-parity.json`, holds the two and the
+//! plugins' search to one set of vectors, and no other provider. In this tree the crate's own
 //! tests, the conformance crate's scripted provider and a test of the gateway's scan call them. The gateway applies
-//! [`expired`], counts a query's terms with a [`TermMatcher`], which answers the reference count of
-//! [`matched_terms`], and orders with [`rank_counted`]; the conformance crate's test stub and the TypeScript plugins
-//! rank with their own code. The daemon's matching page of `kernel.read` asks a [`TermMatcher`], or of some
-//! payloads their stored bytes, whether a decision's text holds a term at all, to choose the candidates it reads, as
+//! [`expired`], takes the terms it ranks by from the query's under a rule of its own, counts them with a
+//! [`TermMatcher`], which answers the reference count of [`matched_terms`], and orders with [`rank_counted`]; the
+//! conformance crate's test stub and the TypeScript plugins rank with their own code. The daemon's matching page of
+//! `kernel.read` counts a decision's terms with a [`TermMatcher`], or for some payloads in their stored bytes, to
+//! choose the candidates it reads, and orders with
+//! [`rank_counted`] the rows a scan counts, as [`ScannedRow`] states them, where it is asked for its best rows, as
 //! the host wire document defines.
 //!
 //! For a provider's log, which the contract does not define, [`decode_request_or_fault`] gives beside the refusal why
@@ -48,8 +50,8 @@ pub use client::{BindReply, Canceller, Client, Reply};
 pub use expiry::{REJECTED_APPROACH, expired};
 pub use held::HeldContent;
 pub use rank::{
-    AUTOMATON_TERMS, Counted, RankEntry, TermMatcher, ascii_lowering_suffices, matched_terms,
-    query_terms, rank, rank_counted,
+    AUTOMATON_TERMS, Counted, RankEntry, ScannedRow, TermMatcher, ascii_lowering_suffices,
+    matched_terms, query_terms, rank, rank_counted,
 };
 pub use request::{
     BindRequest, Candidate, Fault, FindRequest, Malformed, Operation, ReadRequest, Request, Rule,

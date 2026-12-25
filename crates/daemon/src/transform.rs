@@ -86,7 +86,7 @@ pub(crate) const MAX_CAS_RETRIES: u32 = 8;
 #[cfg(test)]
 const M0_ID: &str = "eidnara_m0";
 /// The reserved id prefix: a non-synthetic item bearing it is a contract violation.
-const RESERVED_ID_PREFIX: &str = "eidnara_";
+pub(crate) const RESERVED_ID_PREFIX: &str = "eidnara_";
 const SYNTH_REGION_KIND: &str = "synthesized-region";
 /// The key and kind of the unit an additive HARD freezes beside m0 and m1: what m0's block
 /// served, which no pass renders.
@@ -950,6 +950,11 @@ pub struct TransformRequest {
     pub provider_error: Option<String>,
     #[serde(default)]
     pub mid_turn: bool,
+    /// The consumer's array goes on behind this window and stays in the model's request as the
+    /// harness made it. So the window's last message is not the newest one, and a message that is
+    /// absent from the window can stand behind it.
+    #[serde(default)]
+    pub suffix_follows: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prev_response_completed_at_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1109,6 +1114,8 @@ struct TransformRequestWire {
     #[serde(default)]
     mid_turn: bool,
     #[serde(default)]
+    suffix_follows: bool,
+    #[serde(default)]
     prev_response_completed_at_ms: Option<u64>,
     #[serde(default)]
     request_observed_at_ms: Option<u64>,
@@ -1197,6 +1204,7 @@ impl<'de> Deserialize<'de> for TransformRequest {
             geometry: wire.geometry,
             provider_error: wire.provider_error,
             mid_turn: wire.mid_turn,
+            suffix_follows: wire.suffix_follows,
             prev_response_completed_at_ms: wire.prev_response_completed_at_ms,
             request_observed_at_ms: wire.request_observed_at_ms,
             channel2_nudge_state: wire.channel2_nudge_state,
@@ -2200,8 +2208,8 @@ fn pass_scheduler_observation(
         .as_ref()
         .filter(|usage| usage.is_non_zero())
         .or(persisted_usage);
-    let pressure = reported.map(|reported| {
-        let usage = effective_usage(Some(reported), None);
+    let pressure = reported.map(|_| {
+        let usage = effective_usage(req.usage.as_ref(), persisted_usage, req.geometry.as_ref());
         let soft_limit_tokens =
             effective_context_limit_tokens(&usage, req.geometry.as_ref()) as u64;
         let percent =
@@ -2380,13 +2388,28 @@ fn apply_once_with_estimator(
         let resolve_started_at = Instant::now();
         let (coverage_row_version, attempt_req) = resolve_attempt(store, req)?;
         let coverage_resolve = elapsed_ms(resolve_started_at);
-        if authority.eidnara_folds
-            && !req.lineage_switched
-            && attempt_req
-                .coverage
-                .as_deref()
-                .is_some_and(|coverage| coverage.resolved.resolution == NO_SURVIVOR)
+        let resolution = attempt_req
+            .coverage
+            .as_deref()
+            .map(|coverage| coverage.resolved.resolution);
+        if req.suffix_follows
+            && authority.eidnara_folds
+            && leaves_absence_open(store, &attempt_req)?
         {
+            return Err(TransformError::BoundaryUnknown);
+        }
+        let reset_cause = if !authority.eidnara_folds || req.lineage_switched {
+            None
+        } else if resolution == Some(NO_SURVIVOR) {
+            Some("revert before the first anchor")
+        } else if resolution == Some(crate::window_coverage::Resolution::FirstPass)
+            && folds_have_another_beginning(store, &attempt_req)?
+        {
+            Some("first folds numbered from another first message")
+        } else {
+            None
+        };
+        if let Some(cause) = reset_cause {
             // A committed reset leaves no coverage, so it does not consume a retry. Only another
             // writer's segments bring a second no-survivor resolution; the pass fails on it.
             if let Some(expected) = reset_row_version {
@@ -2395,7 +2418,7 @@ fn apply_once_with_estimator(
                     found: coverage_row_version.unwrap_or_default(),
                 }));
             }
-            match reset_no_survivor(store, &req.session_id, coverage_row_version) {
+            match reset_coverage(store, &req.session_id, coverage_row_version, cause) {
                 Ok(row_version) => {
                     reset_row_version = Some(row_version);
                     continue;
@@ -2488,12 +2511,14 @@ const NO_SURVIVOR: crate::window_coverage::Resolution =
 /// writer appends at the newest sequence or removes a suffix, so no anchor can return. A CAS
 /// conflict re-resolves like any other; the next resolution decides again. Unlike
 /// `session.recomp`, this leaves the handler caches alone: each per-session handler cache must
-/// stay valid across a `revert_epoch` bump, by an epoch check or a content hash. Returns the
-/// reset row's version.
-fn reset_no_survivor(
+/// stay valid across a `revert_epoch` bump, by an epoch check or a content hash. The folds of a
+/// session that has none in use yet go the same way where they are numbered from a message that is
+/// not the first any more. Returns the reset row's version.
+fn reset_coverage(
     store: &MemoryStore,
     session_id: &str,
     row_version: Option<u64>,
+    cause: &str,
 ) -> Result<u64, TransformError> {
     // The reset's CAS fails if a writer moved the row after this read, so the range is exact.
     let range = removed_sequence_range(store.history_segment_ends(session_id)?);
@@ -2501,10 +2526,125 @@ fn reset_no_survivor(
     run_transform_attempt_hook(session_id);
     let reset = store.reset_session_for_recomp(session_id, row_version)?;
     reportln!(
-        "daemon: revert before the first anchor reset {session_id}: removed history_segment sequences {range}; epoch {}",
+        "daemon: {cause} reset {session_id}: removed history_segment sequences {range}; epoch {}",
         reset.revert_epoch
     );
     Ok(reset.row_version)
+}
+
+/// Whether the pass would have to take a message for gone that can stand behind its window, where a
+/// suffix follows: the end of the rendered fold on a revert, or the end of the newest stored one.
+/// A window that goes to the end of the array shows whether the message is there, so the consumer
+/// is asked for that one.
+fn leaves_absence_open(
+    store: &MemoryStore,
+    req: &TransformRequest,
+) -> Result<bool, TransformError> {
+    let Some(coverage) = req.coverage.as_deref() else {
+        return Ok(false);
+    };
+    if matches!(
+        coverage.resolved.resolution,
+        crate::window_coverage::Resolution::Revert { .. }
+    ) {
+        return Ok(true);
+    }
+    let Some((_, newest)) = store.history_segment_ends(&req.session_id)? else {
+        return Ok(false);
+    };
+    let Some((end_mid, _)) = wire::split_block_id(&newest.end_message_id) else {
+        return Ok(false);
+    };
+    let mut window = coverage.cut_prefix.iter().chain(&req.messages);
+    Ok(!window.any(|message| message.mid == end_mid))
+}
+
+/// Whether the stored folds of a session that has none in use were made of another beginning than
+/// this window has. A fold is found by the id of its last message and covers by number, so in use
+/// it would take the messages of this window that have its numbers. A window without an anchor is
+/// numbered from its first message, or on from the conversation that it continues, whose folds end
+/// below its first number and say nothing here. So each message that a fold names from there on, up
+/// to the newest fold whose end is here, has to stand in it under the fold's number; the pass that
+/// puts folds to use drops the ones behind that. A compaction of the host can put as many messages
+/// in front as it takes away. The first of its own, in OpenCode, has no text, so a fold that starts
+/// on it names no message there. The store then has no identity of the summary, which no pass has
+/// seen.
+///
+/// A yes removes the folds, so it is given for a set in order alone: a broken one is for the fold to
+/// refuse. A session of Claude Code is never asked. Its folds can be numbered from 0, or without the
+/// system message that heads the window.
+fn folds_have_another_beginning(
+    store: &MemoryStore,
+    req: &TransformRequest,
+) -> Result<bool, TransformError> {
+    fn mid_of(block_id: &str) -> Option<&str> {
+        wire::split_block_id(block_id).map(|(mid, _)| mid)
+    }
+    if SerializerProfile::parse(&req.serializer_profile)
+        == Some(SerializerProfile::ClaudeCodeAnthropic)
+    {
+        return Ok(false);
+    }
+    let first = req
+        .messages
+        .iter()
+        .find(|message| !message.ck.meta.synthetic && !carries_synthetic_todo(message))
+        .and_then(|message| i64::try_from(message.ordinal).ok());
+    let Some(first) = first else {
+        return Ok(false);
+    };
+    let limit = req.messages.len() + 1;
+    let folds = store.history_segment_edges(&req.session_id, first, limit)?;
+    let are_in_order = folds.windows(2).all(|pair| {
+        pair[0].sequence < pair[1].sequence && pair[0].end_message < pair[1].start_message
+    });
+    if folds.is_empty() || !are_in_order {
+        return Ok(false);
+    }
+    // Each fold holds a message at least, so one of these holds none of the window.
+    if folds.len() == limit {
+        return Ok(true);
+    }
+    let ordinals: HashMap<&str, i64> = req
+        .messages
+        .iter()
+        .filter_map(|message| Some((message.mid.as_str(), i64::try_from(message.ordinal).ok()?)))
+        .collect();
+    let ends_here = |fold: &memory_store::HistorySegmentEdge| {
+        mid_of(&fold.end_message_id).is_some_and(|mid| ordinals.contains_key(mid))
+    };
+    // With no end here, the pass drops them all by itself.
+    let Some(last) = folds.iter().rposition(ends_here) else {
+        return Ok(false);
+    };
+    let folds = &folds[..=last];
+    let has_moved = folds
+        .iter()
+        .flat_map(|fold| {
+            [
+                (&fold.start_message_id, fold.start_message),
+                (&fold.end_message_id, fold.end_message),
+            ]
+        })
+        .filter(|(_, ordinal)| *ordinal >= first)
+        .filter_map(|(block_id, ordinal)| Some((mid_of(block_id)?, ordinal)))
+        .any(|(mid, ordinal)| ordinals.get(mid) != Some(&ordinal));
+    if has_moved {
+        return Ok(true);
+    }
+    let covered = folds[last].end_message;
+    let summaries: Vec<&str> = req
+        .messages
+        .iter()
+        .filter(|message| message.ck.meta.summary)
+        .map(|message| message.mid.as_str())
+        .filter(|mid| ordinals.get(mid).is_some_and(|at| *at <= covered))
+        .collect();
+    if summaries.is_empty() {
+        return Ok(false);
+    }
+    let known = store.load_block_identities(&req.session_id, &summaries)?;
+    Ok(summaries.iter().any(|mid| !known.contains_key(*mid)))
 }
 
 /// The logged `history_segments` sequence range a reset deletes.
@@ -3205,7 +3345,11 @@ fn apply_additive_only(
     // m1 refresh.
     let m1_revision = m1_signal.in_session_revision(frozen_memory_revision);
 
-    let effective_usage = effective_usage(req.usage.as_ref(), loaded.meta.last_usage.as_ref());
+    let effective_usage = effective_usage(
+        req.usage.as_ref(),
+        loaded.meta.last_usage.as_ref(),
+        req.geometry.as_ref(),
+    );
     let context_limit_tokens =
         effective_context_limit_tokens(&effective_usage, req.geometry.as_ref());
     let hard_context_limit_tokens =
@@ -3244,7 +3388,7 @@ fn apply_additive_only(
         now_ms: ctx.now_ms.max(0) as u64,
         model_key: ctx.model_key.clone(),
         context_limit: Some(context_limit_tokens),
-        tail_state: tail_state_from_live(&live),
+        tail_state: scheduler_tail_state(req, &live),
         deferred_execute: loaded
             .meta
             .deferred_execute_state
@@ -3812,10 +3956,12 @@ fn apply_once(
     }
 
     let serializer_profile = SerializerProfile::parse(&req.serializer_profile);
+    // The message that the turn is still writing stands behind a window that a suffix follows.
+    let window_mid_turn = req.mid_turn && !req.suffix_follows;
     let mutation_exempt_mid = latest_assistant_message_mutation_exempt_mid(
         &req.projection,
         serializer_profile,
-        req.mid_turn,
+        window_mid_turn,
     );
     let cc_u1_active = crate::cc_u1_active(serializer_profile, req.tool_present);
     let tagging_surface_requested =
@@ -4149,7 +4295,7 @@ fn apply_once(
     let clear_pending_rewrite_on_present =
         loaded.meta.pending_rewrite.is_some() && boundary_present;
 
-    let provisional_tail_mid = provisional_tail_mid(&req.projection, req.mid_turn);
+    let provisional_tail_mid = provisional_tail_mid(&req.projection, window_mid_turn);
     let identity_enforce_started_at = Instant::now();
     let identity_enforcement = enforce_block_identity(
         &loaded.meta,
@@ -4211,7 +4357,11 @@ fn apply_once(
         Some(&mut m1_revision_read_timings),
         ctx,
     )?;
-    let effective_usage = effective_usage(req.usage.as_ref(), loaded.meta.last_usage.as_ref());
+    let effective_usage = effective_usage(
+        req.usage.as_ref(),
+        loaded.meta.last_usage.as_ref(),
+        req.geometry.as_ref(),
+    );
     let context_limit_tokens =
         effective_context_limit_tokens(&effective_usage, req.geometry.as_ref());
     let hard_context_limit_tokens =
@@ -4269,7 +4419,7 @@ fn apply_once(
         now_ms: ctx.now_ms.max(0) as u64,
         model_key: ctx.model_key.clone(),
         context_limit: Some(context_limit_tokens),
-        tail_state: tail_state_from_live(&live),
+        tail_state: scheduler_tail_state(req, &live),
         deferred_execute: loaded
             .meta
             .deferred_execute_state
@@ -4319,7 +4469,8 @@ fn apply_once(
     });
     let published_above_coverage_at_cap = m1_signal.max_history_segment_seq
         > meta_coverage_history_segment_seq(&loaded.meta)
-        && crate::history_summarizer_archive::WindowSize::after(&projection, None).at_cap();
+        && (req.suffix_follows
+            || crate::history_summarizer_archive::WindowSize::after(&projection, None).at_cap());
     let system_absorb_hard_due = if serializer_profile
         == Some(SerializerProfile::ClaudeCodeAnthropic)
         && history_segment_seq_changed_since_meta
@@ -4394,7 +4545,9 @@ fn apply_once(
         .collect();
     let tail_for_selection =
         tail_sel_items(&live, loaded.meta.coverage_ordinal, &tag_tokens_by_block);
-    let todo_injection_pending = tail_reclaim_enabled
+    // The newest to-do list, and the anchor of a frozen pair, can stand behind the window.
+    let todo_active = tail_reclaim_enabled && !req.suffix_follows;
+    let todo_injection_pending = todo_active
         && !req.is_subagent
         && injection_pending_after_capture(
             &loaded.meta,
@@ -4435,6 +4588,8 @@ fn apply_once(
         .cloned()
         .collect::<HashSet<_>>();
     let selection_started_at = Instant::now();
+    let ceiling_tokens =
+        context_limit_tokens * ctx.execute_threshold_percentage.clamp(1.0, 100.0) / 100.0;
     if scheduler_outcome.pass == scheduler::PassDecision::Emergency95 {
         let excluded_arcs =
             crate::selection::reasoning_ineligible_arc_ids(&tail_for_selection).len();
@@ -4468,9 +4623,7 @@ fn apply_once(
             &SelectionContext {
                 pass_class: selection_class,
                 current_total_input_tokens: usage_input_tokens,
-                ceiling_tokens: context_limit_tokens
-                    * ctx.execute_threshold_percentage.clamp(1.0, 100.0)
-                    / 100.0,
+                ceiling_tokens,
                 protected_cutoff_ordinal: protected_tail_cutoff_ordinal(
                     &projection,
                     &protected_block_ids,
@@ -4483,6 +4636,7 @@ fn apply_once(
                 scheduler_pressure_execute: scheduler_outcome.pressure_execute,
                 prior_input_sample: loaded.meta.last_emergency_input_sample,
                 has_prior_drop: loaded.meta.has_prior_emergency_drop,
+                prior_ceiling_tokens: loaded.meta.last_emergency_ceiling_tokens,
                 agent_drop_ids,
                 agent_drop_command_ids,
                 first_applied_agent_drop_ids,
@@ -4618,8 +4772,7 @@ fn apply_once(
         scheduler_outcome.pass,
         scheduler::PassDecision::Force85 | scheduler::PassDecision::Emergency95
     ) {
-        meta.last_emergency_input_sample = usage_input_tokens;
-        meta.has_prior_emergency_drop = true;
+        record_emergency_sample(&mut meta, usage_input_tokens, ceiling_tokens);
     }
     let mut commit_expected = loaded.row_version;
     if clear_pending_rewrite_on_present {
@@ -4677,7 +4830,7 @@ fn apply_once(
     let is_bust_pass = !req.is_subagent && is_provider_prefix_mutation_pass;
     let user_hint_started_at = Instant::now();
     let mut user_hint_pass = None;
-    if auto_search_active {
+    if auto_search_active && !req.suffix_follows {
         let decided = match maybe_decide_live_user_hint(
             store,
             req,
@@ -4779,7 +4932,7 @@ fn apply_once(
     }
     let mut todo_ms = 0.0;
     let tail_for_capture = tail_for_selection.clone();
-    if is_bust_pass && tail_reclaim_enabled {
+    if is_bust_pass && todo_active {
         let todo_started_at = Instant::now();
         capture_todo_state_on_bust(
             &mut meta,
@@ -4871,11 +5024,16 @@ fn apply_once(
                         // evicted, as a Pi compaction does before the first fold renders. The
                         // fold keeps the newest segment whose end message is live and removes
                         // the rest, or resets coverage when none is, as spec D10's reset does.
+                        // A window that a suffix follows shows no eviction and no revert: such a
+                        // pass was answered ahead of this, so here it fails and removes nothing.
                         let evicted_keep_through = (!loaded.core.reconcile_pending
+                            && !req.suffix_follows
                             && names_evicted_block(minted, &live))
                         .then(|| newest_live_segment_sequence(store, &req.session_id, &live))
                         .transpose()?;
-                        if loaded.core.reconcile_pending || evicted_keep_through.is_some() {
+                        if !req.suffix_follows
+                            && (loaded.core.reconcile_pending || evicted_keep_through.is_some())
+                        {
                             // A revert keeps history through the effective anchor; with none
                             // (a revert through no anchor that the pending-rewrite arm does not
                             // take), it removes every segment, as the reset of spec D10 does.
@@ -5042,7 +5200,7 @@ fn apply_once(
                 meta.last_upgrade_state = req.upgrade_state.clone();
                 coverage_shrunk_on_bust =
                     coverage_shrank(loaded.meta.coverage_ordinal, comp.coverage_ordinal);
-                if coverage_shrunk_on_bust && tail_reclaim_enabled {
+                if coverage_shrunk_on_bust && todo_active {
                     let todo_started_at = Instant::now();
                     let post_truncate_tail =
                         tail_sel_items(&live, comp.coverage_ordinal, &tag_tokens_by_block);
@@ -5392,12 +5550,8 @@ fn apply_once(
             .unwrap_or(0)
             .max(meta.last_execute_ordinal);
     }
-    if is_bust_pass && selection_class == PassClass::EmergencyForce {
-        meta.last_emergency_input_sample = usage_input_tokens;
-        meta.has_prior_emergency_drop = true;
-    }
 
-    if tail_reclaim_enabled {
+    if todo_active {
         let todo_started_at = Instant::now();
         advance_synthetic_todo(
             &mut meta,
@@ -5460,7 +5614,7 @@ fn apply_once(
     timings.tail_hygiene = elapsed_ms(tail_hygiene_started_at);
     let prior_parts = prior_baseline_parts(ctx, &loaded.meta);
     let mut measured_parts = None;
-    let current_hygiene_baseline = if is_bust_pass {
+    let current_hygiene_baseline = if is_bust_pass && !req.suffix_follows {
         let refreshed = refresh_tail_hygiene_baseline(
             hygiene_measurement,
             true,
@@ -5493,6 +5647,7 @@ fn apply_once(
     rearm_channel2_after_measured_collapse(&mut meta, is_bust_pass);
 
     if tagging_active
+        && !req.suffix_follows
         && let Some(row) = maybe_append_channel1_nudge(
             Channel1NudgeInputs {
                 ctx,
@@ -5514,11 +5669,21 @@ fn apply_once(
         channel1_appends.push(row);
     }
 
+    // An anchor that is absent can stand behind a window that a suffix follows, and the pair waits
+    // for it. One that a fold has covered has no place in the request any more: nothing moves the pair
+    // to the newest message while that is not here, and the pass that sees it makes the pair anew.
     if meta
         .synthetic_todo
         .as_ref()
         .and_then(|pair| pair.anchor_mid.as_deref())
-        .is_some_and(|anchor| !req.messages.iter().any(|message| message.mid == anchor))
+        .is_some_and(|anchor| {
+            let is_here = req.messages.iter().any(|message| message.mid == anchor);
+            if req.suffix_follows {
+                is_here && !tail_contains_mid(req, meta.coverage_ordinal, anchor)
+            } else {
+                !is_here
+            }
+        })
     {
         meta.synthetic_todo = None;
     }
@@ -5860,6 +6025,19 @@ fn provisional_tail_mid<'a>(
         .map(|message| message.mid.as_str())
 }
 
+/// The number of the message that the turn can still be writing: the newest assistant message of a
+/// window whose turn is under way. A pass keeps no identity of it, and a summary is stored only while
+/// each message that it was made of has the identity that it had then. So no run may select it, also
+/// where it is complete and a long message of the user stands behind it.
+pub(crate) fn provisional_tail_ordinal(req: &TransformRequest) -> Option<u64> {
+    let ingress = normalize_synthetic_todo_ingress(req);
+    let mid = provisional_tail_mid(&ingress.projection, req.mid_turn && !req.suffix_follows)?;
+    req.messages
+        .iter()
+        .find(|message| message.mid == mid)
+        .map(|message| message.ordinal)
+}
+
 #[derive(Debug, Clone)]
 struct TailIdentityReAdoption {
     mid: String,
@@ -5982,10 +6160,22 @@ fn withdraw_selection_outside_window(
             return;
         }
     }
-    let withdrawn = firing
-        .selected_range_identities
+    let selected = &firing.selected_range_identities;
+    let is_absent = |mid: &str| absent.contains(mid);
+    // Where a suffix follows, only a message ahead of the last one found here is known to be gone;
+    // the others can stand behind the window, all of them where none is found.
+    let known = if req.suffix_follows {
+        selected
+            .iter()
+            .rposition(|selected| !is_absent(&selected.mid))
+            .unwrap_or(0)
+    } else {
+        selected.len()
+    };
+    let withdrawn = selected
         .iter()
-        .find(|selected| absent.contains(selected.mid.as_str()))
+        .take(known)
+        .find(|selected| is_absent(&selected.mid))
         .map(|selected| selected.mid.clone());
     meta.history_summarizer.withdrawn_selected_mid = withdrawn;
 }
@@ -6107,13 +6297,17 @@ fn apply_ingress_scalars(
     req: &TransformRequest,
     projection: &FlatProjection,
 ) {
-    let newest_live = projection
-        .blocks
-        .iter()
-        .filter(|block| !block.synthetic)
-        .max_by_key(|block| block.ordinal);
-    meta.newest_live_block_id = newest_live.map(|block| block.id.clone());
-    meta.newest_live_ordinal = newest_live.map_or(meta.newest_live_ordinal, |block| block.ordinal);
+    // The newest message stands behind a window that a suffix follows, and has no ordinal yet.
+    if !req.suffix_follows {
+        let newest_live = projection
+            .blocks
+            .iter()
+            .filter(|block| !block.synthetic)
+            .max_by_key(|block| block.ordinal);
+        meta.newest_live_block_id = newest_live.map(|block| block.id.clone());
+        meta.newest_live_ordinal =
+            newest_live.map_or(meta.newest_live_ordinal, |block| block.ordinal);
+    }
     if let Some(usage) = req.usage.as_ref().filter(|usage| usage.is_non_zero()) {
         meta.last_usage = Some(usage.clone());
     }
@@ -6173,15 +6367,23 @@ fn apply_ingress_identities(
     }
 }
 
+/// The usage a pass counts with: the one it brings, else the session's saved one. A saved limit is
+/// that of the model and the configuration of its time, so the pass's own geometry replaces it.
 pub(crate) fn effective_usage(
     request: Option<&ModuleUsage>,
     persisted: Option<&ModuleUsage>,
+    geometry: Option<&TransformGeometry>,
 ) -> ModuleUsage {
-    request
-        .filter(|usage| usage.is_non_zero())
-        .or(persisted)
-        .cloned()
-        .unwrap_or_default()
+    if let Some(usage) = request.filter(|usage| usage.is_non_zero()) {
+        return usage.clone();
+    }
+    let mut usage = persisted.cloned().unwrap_or_default();
+    if let Some(geometry) = geometry
+        .filter(|geometry| geometry.usable_soft >= crate::scheduler::MIN_PLAUSIBLE_CONTEXT_LIMIT)
+    {
+        usage.context_limit_tokens = geometry.usable_soft;
+    }
+    usage
 }
 
 pub(crate) fn effective_context_limit_tokens(
@@ -6391,6 +6593,23 @@ fn producer_gate(pass: scheduler::PassDecision, hard_advisory: bool) -> bool {
     !matches!(pass, scheduler::PassDecision::Defer) || hard_advisory
 }
 
+/// Saves what an emergency pass counted with, for the repeat guard of the emergency selection. Behind
+/// the same count the lowest ceiling stays, or two limits in turn would open the selection each time.
+/// The ceiling is saved as a whole number: a long fraction can read back one step higher, and the same
+/// limit would then open the selection at every pass.
+fn record_emergency_sample(meta: &mut ModuleMeta, input_tokens: f64, ceiling_tokens: f64) {
+    let ceiling_tokens = ceiling_tokens.floor();
+    let same_sample =
+        meta.has_prior_emergency_drop && meta.last_emergency_input_sample == input_tokens;
+    let lowest = meta
+        .last_emergency_ceiling_tokens
+        .filter(|_| same_sample)
+        .map_or(ceiling_tokens, |prior| prior.min(ceiling_tokens));
+    meta.last_emergency_input_sample = input_tokens;
+    meta.last_emergency_ceiling_tokens = Some(lowest);
+    meta.has_prior_emergency_drop = true;
+}
+
 fn selection_pass_class(pass: scheduler::PassDecision) -> PassClass {
     match pass {
         scheduler::PassDecision::Force85 | scheduler::PassDecision::Emergency95 => {
@@ -6476,6 +6695,17 @@ fn apply_scheduler_meta(meta: &mut ModuleMeta, outcome: &scheduler::SchedulerOut
         .active_since_ms
         .map(|ts| ts as i64)
         .unwrap_or(0);
+}
+
+/// Behind a window that a suffix follows the newest assistant message is not in the window, and the
+/// consumer says whether its turn waits for a tool.
+fn scheduler_tail_state(req: &TransformRequest, live: &[&FlatBlock]) -> TailState {
+    if req.suffix_follows {
+        return TailState {
+            mid_tool_use: req.mid_turn,
+        };
+    }
+    tail_state_from_live(live)
 }
 
 fn tail_state_from_live(live: &[&FlatBlock]) -> TailState {
@@ -12500,6 +12730,7 @@ fn build_output_with_tags(
         && let Some(pair) = &meta.synthetic_todo
         && pair.anchor_mid.is_some()
         && !inserted_synthetic_todo
+        && !req.suffix_follows
     {
         return Err(TransformError::SyntheticTodoAnchorMissing(
             pair.anchor_mid.clone().unwrap_or_default(),
@@ -13632,6 +13863,46 @@ pub(crate) mod tests {
         }
     }
 
+    /// A selected message that is not in the window is withdrawn. Where a suffix follows, only one
+    /// ahead of another selected message of the window is known to be gone.
+    #[test]
+    fn a_selected_message_that_can_stand_behind_the_window_is_not_withdrawn() {
+        for (window, whole, followed) in [
+            (&["m1", "m2", "m3"][..], None, None),
+            (&["m1", "m2"][..], Some("m3"), None),
+            (&["m1", "m3"][..], Some("m2"), Some("m2")),
+            (&["m3"][..], Some("m1"), Some("m1")),
+            (&["x"][..], Some("m1"), None),
+        ] {
+            for (suffix_follows, withdrawn) in [(false, whole), (true, followed)] {
+                let mut meta = ModuleMeta::default();
+                meta.history_summarizer.state =
+                    memory_store::HistorySummarizerPhase::AwaitingProducer;
+                meta.history_summarizer.selected_range_identities = ["m1", "m2", "m3"]
+                    .map(
+                        |mid| memory_store::HistorySummarizerSelectedMessageIdentity {
+                            mid: mid.to_string(),
+                            block_identities: Vec::new(),
+                        },
+                    )
+                    .to_vec();
+                let messages = window
+                    .iter()
+                    .zip(1..)
+                    .map(|(mid, ordinal)| item(mid, ordinal, "text"))
+                    .collect();
+                let mut request = req("ses", "cfg", messages);
+                request.suffix_follows = suffix_follows;
+                withdraw_selection_outside_window(&mut meta, &request, PassPlan::Hard);
+                assert_eq!(
+                    meta.history_summarizer.withdrawn_selected_mid.as_deref(),
+                    withdrawn,
+                    "{window:?} suffix_follows={suffix_follows}"
+                );
+            }
+        }
+    }
+
     fn wire_pair_absent_and_explicit_false(
         base: TransformRequest,
     ) -> (TransformRequest, TransformRequest) {
@@ -14233,6 +14504,7 @@ pub(crate) mod tests {
             geometry: None,
             provider_error: None,
             mid_turn: false,
+            suffix_follows: false,
             prev_response_completed_at_ms: None,
             request_observed_at_ms: None,
             channel2_nudge_state: String::new(),
@@ -16859,8 +17131,8 @@ pub(crate) mod tests {
             assert_eq!(parsed.usage, pressure, "{cache:?}");
             for fallback in [None, Some(&persisted)] {
                 assert_eq!(
-                    effective_usage(parsed.usage.as_ref(), fallback),
-                    effective_usage(without.usage.as_ref(), fallback),
+                    effective_usage(parsed.usage.as_ref(), fallback, None),
+                    effective_usage(without.usage.as_ref(), fallback, None),
                     "{cache:?}"
                 );
             }
@@ -17610,6 +17882,70 @@ pub(crate) mod tests {
         );
     }
 
+    /// A start of OpenCode behind a changed limit brings the new geometry and no usage, and a request
+    /// that the provider refuses brings none either, so no answer would ever replace the saved limit.
+    #[test]
+    fn a_saved_usage_is_counted_against_the_limit_that_the_pass_brings() {
+        let of = |tokens, limit| ModuleUsage {
+            current_total_input_tokens: tokens,
+            context_limit_tokens: limit,
+            ..ModuleUsage::default()
+        };
+        let soft = |usable_soft| TransformGeometry {
+            usable_soft,
+            usable_hard: usable_soft,
+            derivation: String::new(),
+        };
+        let saved = of(31_000, 128_000);
+        for (request, geometry, counted) in [
+            (None, Some(soft(24_000)), (31_000, 24_000.0)),
+            (Some(of(0, 0)), Some(soft(24_000)), (31_000, 24_000.0)),
+            (None, Some(soft(500_000)), (31_000, 500_000.0)),
+            (None, None, (31_000, 128_000.0)),
+            (None, Some(soft(12)), (31_000, 128_000.0)),
+            (
+                Some(of(9_000, 32_000)),
+                Some(soft(24_000)),
+                (9_000, 32_000.0),
+            ),
+        ] {
+            let usage = effective_usage(request.as_ref(), Some(&saved), geometry.as_ref());
+            assert_eq!(
+                (
+                    usage.current_total_input_tokens,
+                    effective_context_limit_tokens(&usage, geometry.as_ref())
+                ),
+                counted,
+                "{request:?} {geometry:?}"
+            );
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let mut answered = req("limit", "cfg0", vec![item("a", 1, "x")]);
+        answered.usage = Some(saved);
+        run(&s, &answered, &spine());
+        let mut restarted = req("limit", "cfg0", vec![item("a", 1, "x")]);
+        restarted.geometry = Some(TransformGeometry {
+            usable_hard: 40_000,
+            ..soft(24_000)
+        });
+        let pass =
+            transform_with_projection(&s, &restarted, &pctx("git:proj", "/nonexistent-docs", 0))
+                .unwrap();
+        assert_eq!(pass.pass_observation.usage_soft_limit_tokens, Some(24_000));
+        assert_eq!(
+            pass.scheduler_pass,
+            scheduler::PassDecision::Force85,
+            "31,000 tokens are past a limit of 24,000"
+        );
+        assert_eq!(
+            s.load("limit").unwrap().meta.last_usage,
+            Some(of(31_000, 128_000)),
+            "the saved usage stays as the answer reported it"
+        );
+    }
+
     #[test]
     fn trusted_final_wire_disarms_only_an_existing_emergency_latch() {
         let dir = tempfile::tempdir().unwrap();
@@ -18049,6 +18385,86 @@ pub(crate) mod tests {
             .collect::<Vec<_>>();
         assert_eq!(second_red, first_red);
         assert_eq!(serde_json::to_vec(&second.messages).unwrap(), first_bytes);
+    }
+
+    /// A start of OpenCode with a corrected limit brings no usage, so the count is the saved one again.
+    #[test]
+    fn a_lower_limit_opens_the_emergency_selection_once_behind_the_same_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let output = "x".repeat(900);
+        let mut messages = vec![item("head", 1, "raw")];
+        for n in 0..12 {
+            let call_id = format!("call_{n}");
+            messages.push(assistant_tool_call(
+                &format!("arc_{n}"),
+                2 * n + 2,
+                &call_id,
+            ));
+            messages.push(tool_result(
+                &format!("result_{n}"),
+                2 * n + 3,
+                &call_id,
+                &output,
+            ));
+        }
+        let mut request = with_usage(req("subagent", "cfg0", messages), 2_400, 2_800);
+        request.is_subagent = true;
+        let context = pctx("git:proj", "/nonexistent-docs", 0);
+        let mut reductions_under = |usable_soft, usable_hard| {
+            request.geometry = Some(TransformGeometry {
+                usable_soft,
+                usable_hard,
+                derivation: String::new(),
+            });
+            transform(&s, &request, &context).unwrap();
+            request.usage = None;
+            let loaded = s.load("subagent").unwrap();
+            // Without a watermark the age selector takes no arc, so the emergency selection acts alone.
+            let mut meta = loaded.meta.clone();
+            meta.last_execute_ordinal = 0;
+            s.commit("subagent", loaded.row_version, &loaded.core, &meta)
+                .unwrap();
+            let reductions = loaded
+                .core
+                .frozen_units
+                .iter()
+                .filter(|unit| unit.key.starts_with("red:"))
+                .count();
+            (reductions, meta.last_emergency_ceiling_tokens)
+        };
+
+        assert_eq!(
+            reductions_under(2_800, 3_200),
+            (0, Some(1_820.0)),
+            "1,854 tokens are under the least that a selection reclaims"
+        );
+        let (dropped, ceiling) = reductions_under(1_600, 1_600);
+        assert!(dropped > 0, "the lower limit asks for 2,088 tokens");
+        assert_eq!(ceiling, Some(1_040.0));
+        for (soft, hard) in [(1_600, 1_600), (2_800, 3_200), (1_600, 1_600)] {
+            assert_eq!(
+                reductions_under(soft, hard),
+                (dropped, Some(1_040.0)),
+                "a limit of {soft} is handled, and the lowest one stays"
+            );
+        }
+    }
+
+    /// The ceiling is stored as text, and a long fraction can come back from it one step higher.
+    #[test]
+    fn a_saved_emergency_ceiling_reads_back_no_higher_than_it_was() {
+        for n in 1..20_000_u32 {
+            let ceiling = 1_024.0 + f64::from(n) / 7.0;
+            let mut meta = ModuleMeta::default();
+            record_emergency_sample(&mut meta, 2_400.0, ceiling);
+            let stored = serde_json::to_string(&meta.last_emergency_ceiling_tokens).unwrap();
+            let read: Option<f64> = serde_json::from_str(&stored).unwrap();
+            assert!(
+                read.unwrap() <= ceiling,
+                "{ceiling} was read back as {read:?}"
+            );
+        }
     }
 
     #[test]
@@ -29729,6 +30145,7 @@ pub(crate) mod tests {
                 scheduler_pressure_execute: true,
                 prior_input_sample: 0.0,
                 has_prior_drop: false,
+                prior_ceiling_tokens: None,
                 agent_drop_ids: Vec::new(),
                 agent_drop_command_ids: HashMap::new(),
                 first_applied_agent_drop_ids: HashSet::new(),

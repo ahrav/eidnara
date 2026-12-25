@@ -10,6 +10,7 @@ import {
     formatCompactionTimingLines,
     summarizeCompactionTiming,
 } from "../../shared/compaction-timing";
+import { FLUSH_STATUS_TIMEOUT_MS, flushAnswer } from "../../shared/flush-answer";
 import {
     foldAuthorityStatus,
     formatFoldAuthorityLines,
@@ -32,8 +33,10 @@ import {
     parseMemoryMarkArgs,
     runMemoryMarkCommand,
 } from "../../shared/memory-mark-command";
+import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../../shared/source-health";
+import { summarizerNotice } from "../../shared/summarizer-failure";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
@@ -45,56 +48,6 @@ import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
 import type { NotificationParams, TuiToast } from "./send-session-notification";
 import { PromptRefusedError, sendUserPrompt, wholeToast } from "./send-session-notification";
 import type { RustModeModuleClient } from "./transform-session-client";
-
-export interface PartialRecompRange {
-    /** Inclusive raw message ordinal to start rebuilding from. */
-    start: number;
-    /** Inclusive raw message ordinal to stop rebuilding at. */
-    end: number;
-}
-
-const RECOMP_USAGE = [
-    "Usage:",
-    "- `/eidnara-recomp` — full rebuild from message 1 to the protected tail",
-].join("\n");
-
-const RECOMP_RANGE_UNSUPPORTED =
-    "The daemon rebuilds the whole session; `session.recomp` accepts no message range.";
-
-export function parseRecompArgs(
-    raw: string,
-):
-    | { kind: "full" }
-    | { kind: "partial"; range: PartialRecompRange }
-    | { kind: "error"; message: string } {
-    const trimmed = raw.trim();
-    if (trimmed === "") return { kind: "full" };
-
-    const match = trimmed.match(/^(\d+)\s*-\s*(\d+)$/);
-    if (!match) {
-        return {
-            kind: "error",
-            message: `Invalid /eidnara-recomp arguments: \`${trimmed}\`.\n\n${RECOMP_USAGE}`,
-        };
-    }
-
-    const start = Number.parseInt(match[1], 10);
-    const end = Number.parseInt(match[2], 10);
-    if (!Number.isFinite(start) || !Number.isFinite(end)) {
-        return { kind: "error", message: "Range values must be finite integers." };
-    }
-    if (start < 1) {
-        return { kind: "error", message: `Start must be >= 1 (got ${start}).` };
-    }
-    if (end < start) {
-        return {
-            kind: "error",
-            message: `End must be >= start (got ${start}-${end}).`,
-        };
-    }
-
-    return { kind: "partial", range: { start, end } };
-}
 
 export function parseWrapupArgs(
     raw: string,
@@ -287,39 +240,24 @@ function rustCommandId(operation: string): string {
     return `opencode-${operation}-${randomUUID()}`;
 }
 
-function formatRustOperationMessage(
-    operation: "wrapup" | "recomp",
-    value: Record<string, unknown>,
-): string {
+function formatWrapupMessage(value: Record<string, unknown>): string {
     const disposition = typeof value.disposition === "string" ? value.disposition : "failed";
     const summary = typeof value.summary === "string" ? value.summary : "";
     const rounds = typeof value.rounds === "number" ? value.rounds : 0;
-    if (operation === "wrapup") {
-        switch (disposition) {
-            case "completed":
-                return `## Eidnara Wrapup: Completed\n\n${summary || "Wrapup completed."}${summary && rounds > 0 ? ` (${rounds} round${rounds === 1 ? "" : "s"})` : ""}`;
-            case "nothing_to_compact":
-                return `## Eidnara Wrapup: Nothing To Compact\n\n${summary || "Nothing to compact."}`;
-            case "already_in_progress":
-                return `## Eidnara Wrapup: Already Running\n\n/eidnara-wrapup is already running for this session${rounds > 0 ? ` (${rounds} round${rounds === 1 ? "" : "s"} complete)` : ""}. Wait for it to finish, then run /eidnara-wrapup again if more history remains.`;
-            case "retryable":
-                // A nonterminal disposition indicates that the drain made progress but stopped before the keep watermark for a retryable reason.
-                // The orchestrator renders retryable dispositions as Partial rather than Failed.
-                // A retryable disposition instructs the user to rerun /eidnara-wrapup instead of reporting failure.
-                return `## Eidnara Wrapup: Partial\n\n${summary || "Wrapup made progress but stopped before the keep watermark."} Run /eidnara-wrapup again to continue.`;
-            default:
-                return `## Eidnara Wrapup: Failed\n\n${summary || "Wrapup failed; try /eidnara-wrapup again."}${rounds > 0 ? ` (${rounds} round${rounds === 1 ? "" : "s"})` : ""}`;
-        }
-    }
     switch (disposition) {
-        case "started":
-            return "## Eidnara Recomp: Started\n\nHistorySummarizer recomp started. Rebuilding history_segments from raw session history now.";
+        case "completed":
+            return `## Eidnara Wrapup: Completed\n\n${summary || "Wrapup completed."}${summary && rounds > 0 ? ` (${rounds} round${rounds === 1 ? "" : "s"})` : ""}`;
+        case "nothing_to_compact":
+            return `## Eidnara Wrapup: Nothing To Compact\n\n${summary || "Nothing to compact."}`;
         case "already_in_progress":
-            return "## Eidnara Recomp: Skipped\n\nHistorySummarizer recomp is already running for this session. Wait for it to finish, then try /eidnara-recomp again.";
-        case "nothing_to_do":
-            return "## Eidnara Recomp: Nothing To Rebuild\n\nNothing to rebuild: this session has no published history_segments.";
+            return `## Eidnara Wrapup: Already Running\n\n/eidnara-wrapup is already running for this session${rounds > 0 ? ` (${rounds} round${rounds === 1 ? "" : "s"} complete)` : ""}. Wait for it to finish, then run /eidnara-wrapup again if more history remains.`;
+        case "retryable":
+            // A nonterminal disposition indicates that the drain made progress but stopped before the keep watermark for a retryable reason.
+            // The orchestrator renders retryable dispositions as Partial rather than Failed.
+            // A retryable disposition instructs the user to rerun /eidnara-wrapup instead of reporting failure.
+            return `## Eidnara Wrapup: Partial\n\n${summary || "Wrapup made progress but stopped before the keep watermark."} Run /eidnara-wrapup again to continue.`;
         default:
-            return `## Eidnara Recomp: Failed\n\n${summary || "HistorySummarizer recomp failed; try /eidnara-recomp again."}`;
+            return `## Eidnara Wrapup: Failed\n\n${summary || "Wrapup failed; try /eidnara-wrapup again."}${rounds > 0 ? ` (${rounds} round${rounds === 1 ? "" : "s"})` : ""}`;
     }
 }
 
@@ -374,6 +312,7 @@ function formatRustStatusText(value: Record<string, unknown>): string {
         history_summarizer.publish_health_degraded === true
             ? `degraded (${publishFailures} consecutive publish failures)`
             : `ok (${plural(publishFailures, "consecutive publish failure")})`;
+    const notice = summarizerNotice(history_summarizer, "OpenCode");
     const passTrace = statusObject(value, "pass_trace");
     const rejectError =
         typeof passTrace.last_reject_error === "string" && passTrace.last_reject_error !== ""
@@ -387,7 +326,9 @@ function formatRustStatusText(value: Record<string, unknown>): string {
         `- HistorySegments: ${history_segments}`,
         `- Pending: ${plural(pendingDrops, "drop")}, ${plural(tags, "tag")}, m1 delta ${pendingM1}`,
         `- Wrapup: ${wrapup}`,
-        `- HistorySummarizer publish health: ${publishHealth}`,
+        notice === undefined
+            ? `- HistorySummarizer publish health: ${publishHealth}`
+            : `- ⚠ HistorySummarizer: ${notice.text}`,
         `- AWS credentials: ${formatAwsCredentialsHealth(awsCredentialsHealth(value.aws_credentials))}`,
     ];
     const searchAdmission = formatSearchAdmission(value.search_admission);
@@ -585,6 +526,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     /** Ended by the owner of the session's routes, so that a memory command under way opens none again. */
     lifetimes?: CommandLifetimes;
     onFlush?: (sessionId: string) => void;
+    /** Whether the provider refused a request of the session as too long and has answered none since. */
+    refusedForLength?: (sessionId: string) => boolean;
     /** Takes the typed line of a command that runs in a subagent, whose message cannot carry it. */
     offerCommandLine?: (sessionId: string, line: string) => void;
     moduleClient: RustModeModuleClient;
@@ -661,7 +604,9 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
             let result = "";
             let statusRead = false;
 
-            if (deps.compactionOff && (isFlush || isRecomp || isWrapup)) {
+            if (isRecomp) reply(deps, target, `## Eidnara Recomp: Off\n\n${RECOMP_OFF}`);
+
+            if (deps.compactionOff && (isFlush || isWrapup)) {
                 const command = `/${input.command}`;
                 reply(
                     deps,
@@ -686,15 +631,27 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
             }
 
             if (isFlush) {
+                // Read ahead of the flush, which names nothing that waits; a failed read is said so.
+                let status: Record<string, unknown> | undefined;
+                try {
+                    status = await callRust(
+                        "session.status",
+                        { method: "session.status", session_id: sessionId },
+                        FLUSH_STATUS_TIMEOUT_MS,
+                    );
+                } catch (error) {
+                    rethrowDeletedCommand(error, input.command);
+                }
                 try {
                     const value = await callRust("session.flush", {
                         method: "session.flush",
                         session_id: sessionId,
                     });
-                    result =
-                        value.armed === false
-                            ? "## Eidnara Flush: Nothing Pending\n\nNo pending operations to flush."
-                            : "## Eidnara Flush: Done\n\nFlushed: Changes take effect on next message.";
+                    const { waited, text } = flushAnswer(value, status);
+                    result = `## Eidnara Flush: ${waited ? "Done" : "Nothing Pending"}\n\n${text}`;
+                    if (deps.refusedForLength?.(sessionId))
+                        result +=
+                            '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another.';
                 } catch (error) {
                     rethrowDeletedCommand(error, input.command);
                     result = `## Eidnara Flush: Failed\n\nError: Failed to flush context operations. ${error instanceof Error ? error.message : String(error)}`;
@@ -811,31 +768,10 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                             MAX_WRAPUP_REQUEST_BUDGET_MS,
                             projectRoot,
                         );
-                        result = formatRustOperationMessage("wrapup", value);
+                        result = formatWrapupMessage(value);
                     } catch (error) {
                         rethrowDeletedCommand(error, input.command);
                         result = `## Eidnara Wrapup: Failed\n\n${error instanceof Error ? error.message : String(error)}`;
-                    }
-                }
-            }
-
-            if (isRecomp) {
-                const parsedArgs = parseRecompArgs(input.arguments);
-                if (parsedArgs.kind === "error") {
-                    result = `## Eidnara Recomp: Invalid Arguments\n\n${parsedArgs.message}`;
-                } else if (parsedArgs.kind === "partial") {
-                    result = `## Eidnara Recomp: Unsupported\n\nRequested range: \`${parsedArgs.range.start}-${parsedArgs.range.end}\`. ${RECOMP_RANGE_UNSUPPORTED}\n\n${RECOMP_USAGE}`;
-                } else {
-                    try {
-                        const value = await callRust("session.recomp", {
-                            method: "session.recomp",
-                            session_id: sessionId,
-                            command_id: rustCommandId("recomp"),
-                        });
-                        result = formatRustOperationMessage("recomp", value);
-                    } catch (error) {
-                        rethrowDeletedCommand(error, input.command);
-                        result = `## Eidnara Recomp: Failed\n\n${error instanceof Error ? error.message : String(error)}`;
                     }
                 }
             }

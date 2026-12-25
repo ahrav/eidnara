@@ -1,3 +1,4 @@
+import { shownPlainText } from "../../config/schema/eidnara";
 import {
     type AwsProfileSource,
     AwsSourceError,
@@ -127,8 +128,13 @@ function harnessHint(env: Readonly<Record<string, string | undefined>>): string 
     return `${subject} supplies credentials through credential_process. The daemon accepts SSO profiles, role profiles, including a role whose source profile holds static keys, or the AWS_* environment credentials when AWS_PROFILE is unset.`;
 }
 
+/** The advice that stands beside an obstacle. A launcher that its directory keeps out has the reason of a damaged package, and a new install meets the same directory. */
+export function adviceBeside<T>(reason: string, advice: T, obstacle?: string): T | null {
+    return reason === "native_payload_invalid" && obstacle !== undefined ? null : advice;
+}
+
 export const START_NOTICE_REMEDY = "Run `eidnara doctor` for details.";
-/** Names the stop and not doctor, which asks the daemon that runs how it is, and finds nothing wrong with one of another install. */
+/** Says how to stop the daemon and does not name `eidnara doctor`, which reports a running daemon of another install as healthy. */
 export const OTHER_INSTALL_REMEDY =
     "Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again. " +
     "If this comes back and you use two harnesses, install the same release for both.";
@@ -149,11 +155,13 @@ export const KERNEL_UNSUPPORTED_NOTICE =
     "and how to begin again with an empty store.";
 
 /**
- * What to do where a start was refused by a daemon that runs and is not confirmed as this install's, as
- * behind an upgrade without `eidnara daemon stop`; `undefined` where none is. The pair proves no more: a
- * damaged package at hand and a damaged generation of the daemon that runs answer it too. The stop comes
- * first, since a reinstall alone meets the same daemon, and the advice of the result stays behind it.
- * That is so of a start alone. A restart answers the same pair where the package at hand is damaged.
+ * The advice for a start that a running daemon refused because the daemon is not confirmed as this
+ * install's, as after an upgrade without `eidnara daemon stop`. Returns `undefined` for every other refusal.
+ * A damaged package and a damaged generation of the running daemon give the same state and reason, so the
+ * text does not say which of the three it is. Callers put this advice ahead of the result's remediation,
+ * because a reinstall alone leaves the same daemon running.
+ * Pass the result of a start only: a restart with a damaged package gives the same state and reason, and
+ * leaves the running daemon in service.
  */
 export function unconfirmedDaemon(state: string | undefined, reason: string): string | undefined {
     const unconfirmed = reason === "native_payload_invalid" || reason === "incompatible_daemon";
@@ -168,6 +176,7 @@ export function managedStartNotice(
     env: Readonly<Record<string, string | undefined>>,
     attempts = 1,
     state?: string,
+    obstacle = "",
 ): string {
     const suggested = remediation ? `Suggested fix: ${remediation.replaceAll("_", " ")}.` : "";
     const unconfirmed = unconfirmedDaemon(state, reason);
@@ -183,13 +192,13 @@ export function managedStartNotice(
             : reason === "unsupported_install_layout"
               ? "The daemon payload has to lie in the node_modules directory that Eidnara is installed in; install the tarballs of the release into one directory, as the README describes."
               : suggested;
-    return [lead, hint, START_NOTICE_REMEDY].filter(Boolean).join(" ");
+    return [lead, obstacle, hint, START_NOTICE_REMEDY].filter(Boolean).join(" ");
 }
 
 /**
  * Each announcer delivers each persistent refusal reason once, and each retried timeout reason once it
  * has recurred `REPEATED_TIMEOUT_ANNOUNCE_COUNT` times. Refusals received before listener registration
- * are queued for the first listener.
+ * are queued for the first listener. A listener takes the notice to show, and the one to log, which names no path.
  */
 export function createStartRefusalAnnouncer(
     env: () => Readonly<Record<string, string | undefined>>,
@@ -197,18 +206,18 @@ export function createStartRefusalAnnouncer(
     const announced = new Set<string>();
     const timeouts = new Map<string, number>();
     const countedAttempts = new WeakSet<object>();
-    const pending: string[] = [];
-    let deliver: ((notice: string) => void) | undefined;
+    const pending: [string, string][] = [];
+    let deliver: ((notice: string, logged: string) => void) | undefined;
     let storageAnnounced = false;
     let kernelAnnounced = false;
     // A listener that throws or rejects costs its notice and nothing else: a rejection nobody catches
     // would end the harness, and a throw would fail the daemon demand that raised the notice.
-    const hand = (listener: (notice: string) => void, notice: string): void => {
-        void (async () => listener(notice))().catch(() => undefined);
+    const hand = (listener: NonNullable<typeof deliver>, notice: string, logged: string): void => {
+        void (async () => listener(notice, logged))().catch(() => undefined);
     };
-    const emit = (notice: string): void => {
-        if (deliver) hand(deliver, notice);
-        else pending.push(notice);
+    const emit = (notice: string, logged = notice): void => {
+        if (deliver) hand(deliver, notice, logged);
+        else pending.push([notice, logged]);
     };
     return {
         /** Refusals that share an `attempt` came from one native start or probe and count once. */
@@ -217,6 +226,7 @@ export function createStartRefusalAnnouncer(
             remediation: string | null,
             attempt?: object,
             state?: string,
+            obstacle?: string,
         ): void {
             if (announced.has(reason)) return;
             let attempts = 1;
@@ -232,7 +242,11 @@ export function createStartRefusalAnnouncer(
                 return;
             }
             announced.add(reason);
-            emit(managedStartNotice(reason, remediation, env(), attempts, state));
+            const advice = adviceBeside(reason, remediation, obstacle);
+            const notice = (known?: string): string =>
+                managedStartNotice(reason, advice, env(), attempts, state, known);
+            const shown = obstacle && shownPlainText(obstacle, Number.POSITIVE_INFINITY);
+            emit(notice(shown), notice());
         },
         storageUnavailable(): void {
             if (storageAnnounced) return;
@@ -244,9 +258,9 @@ export function createStartRefusalAnnouncer(
             kernelAnnounced = true;
             emit(KERNEL_UNSUPPORTED_NOTICE);
         },
-        listen(listener: (notice: string) => void): void {
+        listen(listener: NonNullable<typeof deliver>): void {
             deliver = listener;
-            for (const notice of pending.splice(0)) hand(listener, notice);
+            for (const [notice, logged] of pending.splice(0)) hand(listener, notice, logged);
         },
     };
 }

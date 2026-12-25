@@ -60,13 +60,18 @@ impl FrozenAlias {
 impl FrozenAliasTable {
     /// Assigns the next alias to `part` and returns its name. Beyond [`MAX_ALIASES`] parts the table is full: the part is rendered without a marker and cannot be cited.
     pub fn issue(&mut self, mut part: FrozenAlias) -> Option<String> {
-        if self.aliases.len() >= MAX_ALIASES {
-            return None;
-        }
-        part.alias = format!("s{}", self.aliases.len() + 1);
-        let alias = part.alias.clone();
+        let alias = self.next_aliases(1).pop().flatten()?;
+        part.alias.clone_from(&alias);
         self.aliases.push(part);
         Some(alias)
+    }
+
+    /// The names the next `count` parts would get, in order; `None` for one the full table has no name for.
+    pub(crate) fn next_aliases(&self, count: usize) -> Vec<Option<String>> {
+        (self.aliases.len() + 1..)
+            .take(count)
+            .map(|number| (number <= MAX_ALIASES).then(|| format!("s{number}")))
+            .collect()
     }
 
     pub fn resolve(&self, alias: &str) -> Option<&FrozenAlias> {

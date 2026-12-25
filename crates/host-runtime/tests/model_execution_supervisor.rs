@@ -1617,10 +1617,11 @@ async fn shutdown_counts_a_failed_removal_whose_entry_remains_once() {
     let component = component_with_removals_that_outlasted_their_waits(root.clone()).await;
     let dir = PrivateDir::create(&root, "model_execution-pi").expect("private run dir");
     let path = dir.path().to_owned();
-    // A regular file under the directory's name fails the recursive removal and stays where it is.
+    // A regular file under the directory's name is not the directory the guard made, so the removal leaves it where it is.
     std::fs::remove_dir(&path).expect("empty private run dir");
     std::fs::write(&path, b"").expect("file in the directory's place");
-    dir.cleanup().expect_err("a regular file is no directory");
+    let refused = dir.cleanup().expect_err("a regular file is no directory");
+    assert_eq!(refused.kind, std::io::ErrorKind::Other);
     assert_eq!(
         group_registry::own_residue(&root).expect("registry reads"),
         OwnResidue {
@@ -2014,21 +2015,41 @@ fn entries_another_host_owns_are_no_residue_of_this_one() {
         (pid, start),
         (&*own_pid.to_string(), &*own_start.to_string())
     );
+    // The first three names identify other owners by PID, process start time, or boot ID. The last matches this owner's fields, but its malformed nonce invalidates the run-directory name.
     for foreign in [
         format!("{prefix}-{boot}-{}-{start}-{nonce}", own_pid + 1),
         format!("{prefix}-{boot}-{pid}-{}-{nonce}", own_start + 1),
-        format!("{prefix}-x{boot}-{pid}-{start}-{nonce}"),
+        format!("{prefix}-x{}-{pid}-{start}-{nonce}", &boot[1..]),
+        format!("{prefix}-{boot}-{pid}-{start}-backup"),
     ] {
         std::fs::create_dir(dir.path().with_file_name(foreign)).expect("foreign run dir");
     }
     assert_eq!(
         group_registry::own_residue(&root).expect("registry reads"),
         own,
-        "entries that differ in boot, PID, or start time name another owner"
+        "entries that differ in boot, PID, or start time name another owner, and a malformed name has none"
     );
 
     dir.cleanup().expect("own run dir removed");
     record.remove().expect("own record removed");
+    assert_eq!(
+        group_registry::own_residue(&root).expect("registry reads"),
+        OwnResidue::default()
+    );
+}
+
+/// The writer's nonce is random, so one directory shows one nonce. A writer that left the nonce unpadded would write a name with no owner once in 16 directories, which the residue count and the startup sweep would then pass over; 256 directories miss that with a chance of (15/16)^256, under one in ten million.
+#[test]
+fn every_run_directory_this_process_made_is_its_residue() {
+    let (_dir, root) = own_state_root();
+    let dirs: Vec<_> = (0..256)
+        .map(|_| PrivateDir::create(&root, "model_execution-pi").expect("private run dir"))
+        .collect();
+    let residue = group_registry::own_residue(&root).expect("registry reads");
+    assert_eq!(residue.run_dirs, dirs.len());
+    for dir in dirs {
+        dir.cleanup().expect("own run dir removed");
+    }
     assert_eq!(
         group_registry::own_residue(&root).expect("registry reads"),
         OwnResidue::default()

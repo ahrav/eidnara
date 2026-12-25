@@ -552,7 +552,8 @@ impl Drop for DecodeReservation {
 
 enum FinishOutcome<Held = Box<Upload>> {
     Ingested(ArtifactHandle),
-    /// The payload or the request is wrong; the pages are dropped.
+    /// The ingest was refused with a kind that is not retriable: the payload or the request is wrong, or the store
+    /// failed. The pages are dropped.
     Refused(KernelOutcome),
     /// The store could not take the artifact right now. `finish_upload` hands
     /// the pages back for the route to hold; once held, only the outcome

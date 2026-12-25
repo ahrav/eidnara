@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::fs::{self, File, OpenOptions, Permissions};
 use std::io::{self, Write};
+use std::os::fd::OwnedFd;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 #[cfg(feature = "test-support")]
@@ -1618,16 +1619,38 @@ fn read_owner_only_file(
             _ => *slot = None,
         }
     }
-    let file = match OpenOptions::new()
+    let file = OpenOptions::new()
         .read(true)
         .custom_flags((OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK).bits() as i32)
-        .open(record)
-    {
+        .open(record);
+    read_opened_owner_only_file(file, || metadata.mode() & 0o100 != 0, held)
+}
+
+/// Reads a record by its leaf name in an already admitted directory.
+pub(crate) fn read_owner_only_record_at(
+    dir: &OwnedFd,
+    name: &str,
+) -> Result<RecordRead, Unreadable> {
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK;
+    let file = rustix::fs::openat(dir, name, flags, rustix::fs::Mode::empty()).map(File::from);
+    read_opened_owner_only_file(
+        file.map_err(Into::into),
+        || rustix::fs::fstat(dir).is_ok_and(|stat| stat.st_mode & 0o100 != 0),
+        None,
+    )
+}
+
+fn read_opened_owner_only_file(
+    file: io::Result<File>,
+    searchable: impl FnOnce() -> bool,
+    held: Option<&mut Option<HeldRecord>>,
+) -> Result<RecordRead, Unreadable> {
+    let file = match file {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(RecordRead::Absent),
-        // A directory without its owner's search bit opens but refuses its entries; `open` repairs that. Otherwise this is the record's own mode, which nothing repairs.
+        // A directory without its owner's search bit opens but refuses its entries; otherwise this is the record's own mode.
         Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-            if metadata.mode() & 0o100 == 0 {
+            if !searchable() {
                 return Err(Unreadable("directory not searchable".to_owned()));
             }
             return Ok(RecordRead::Refused("record not readable"));
@@ -1638,7 +1661,7 @@ fn read_owner_only_file(
         Ok(metadata) => metadata,
         Err(error) => return Err(Unreadable(error.kind().to_string())),
     };
-    let read = read_open_record(&file, &metadata, euid)?;
+    let read = read_open_record(&file, &metadata, rustix::process::geteuid().as_raw())?;
     if let (Some(slot), RecordRead::Bytes(_)) = (held, &read)
         && page_cache_coherent(&file)
     {

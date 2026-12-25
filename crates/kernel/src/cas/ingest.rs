@@ -5,10 +5,15 @@
 //! Failed staging removes its temporary file best-effort: `StagedObject::drop` discards unlink and directory-sync errors, so an orphaned temporary entry can survive.
 //! Storage-integrity failures latch CAS ingestion closed.
 
+use std::collections::BTreeSet;
 use std::fs::File;
+use std::sync::{MutexGuard, PoisonError};
 
-use context_core::redaction::{Detection, RedactionError, RedactionErrorKind};
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use context_core::redaction::{
+    Detection, RedactionError, RedactionErrorKind, detector_revision,
+    write_earlier_windowed_durable_text,
+};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, ffi, params};
 use rustix::fs::{self as rfs, AtFlags, OFlags};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -20,13 +25,16 @@ use super::{
 };
 #[cfg(feature = "test-support")]
 use super::{ArtifactIngestFault, ArtifactStorageStep};
+use crate::commit_refusal::{self, Noted};
 use crate::current_time_ms;
 use crate::durable_fs::{
     MAX_CONCURRENT_SYNCS, PublishOutcome, StorageError, classify_errno, classify_io, classify_open,
     create_new_file, durable_unlink, open_regular_nofollow, sync_all_concurrently, sync_directory,
     sync_publish_directories_with, temp_name, unlink_temp, write_and_sync,
 };
-use crate::envelope::{ObjectRow, PendingChange, check_fence, commit_with_writer};
+use crate::envelope::{
+    ObjectRow, PendingChange, PreparedIntent, check_fence, commit_with_writer, recorded_receipt,
+};
 use crate::object_write::map_write_error;
 use crate::redaction::{
     RedactedField, identity, payload_has_secret, record, redact_lossy, redact_payload,
@@ -56,6 +64,8 @@ impl Drop for StagedObject<'_> {
 }
 
 struct PreparedArtifact {
+    /// Its payload is empty, unless this build redacted something in it: then the bytes that came
+    /// are kept until [`KernelStore::replay_of_the_build_before`] takes them.
     request: ArtifactIngestRequest,
     digest: String,
     bytes: Vec<u8>,
@@ -182,10 +192,6 @@ impl PreparedArtifact {
         let affirmative_provenance = request.provenance.as_ref().is_some_and(|provenance| {
             !provenance.repository_id.trim().is_empty() && !provenance.revision.trim().is_empty()
         });
-        // A placeholder can be wider than the secret it replaces, so redaction can push the payload past the cap.
-        if bytes.len() > MAX_PAYLOAD_BYTES {
-            return Err(ArtifactError::new(ArtifactErrorKind::PayloadTooLarge));
-        }
         // A recognized secret anywhere that is stored verbatim-after-redaction must
         // raise the class, not only one in the payload; otherwise a clean payload
         // with a leaking media type stays remotely eligible.
@@ -208,7 +214,9 @@ impl PreparedArtifact {
         let redaction_metadata = detection_metadata(&payload_redaction.detections)?;
         // `clear` would keep the allocation; the payload's bytes now live in
         // `bytes` and the original buffer is released.
-        request.payload = Vec::new();
+        if payload_redaction.detections.is_empty() {
+            request.payload = Vec::new();
+        }
 
         Ok(Self {
             request,
@@ -244,6 +252,17 @@ fn scan_payload(text: &str) -> Result<RedactedField, ArtifactErrorKind> {
     redact_payload(text, MAX_PAYLOAD_DETECTIONS).map_err(scan_failure)
 }
 
+/// The digest of what the build before this one stored of `payload`, or `None` where it refused
+/// it. It can confirm a guess at what was redacted since, so it is compared and never stored.
+/// The payload is given up here, ahead of the read of the stored object.
+fn earlier_payload_digest(payload: Vec<u8>) -> Option<String> {
+    let mut hash = Sha256::new();
+    let text = std::str::from_utf8(&payload).ok()?;
+    write_earlier_windowed_durable_text(text, MAX_PAYLOAD_DETECTIONS, |piece| hash.update(piece))
+        .ok()?;
+    Some(format!("{:x}", hash.finalize()))
+}
+
 fn exact_verdict(redaction: &RedactedField) -> Result<(), ArtifactErrorKind> {
     if redaction.detections.is_empty() {
         Ok(())
@@ -264,16 +283,18 @@ pub fn exact_text_refusal(text: &str) -> Option<ArtifactErrorKind> {
 impl KernelStore {
     /// Validates, redacts, durably publishes, and references one artifact.
     ///
-    /// The returned digest covers stored bytes after text redaction. Replaying the
-    /// same commit intent succeeds only when its committed digest matches. Calls
-    /// serialize through the store writer while reserving and committing the
-    /// reference.
+    /// The returned digest covers stored bytes after text redaction. Replaying the same
+    /// commit intent succeeds only when its committed digest matches, or is that of what the
+    /// build before this one stored of the payload; the handle then names that digest. Calls
+    /// serialize through the store writer while reserving and committing the reference.
     ///
     /// # Errors
     ///
     /// Returns [`ArtifactError`] for invalid or oversized fields, rejected secret
     /// material, exhausted capacity, conflicting reclamation, commit failure, or
-    /// filesystem failure. Integrity-related storage failures may latch later CAS
+    /// filesystem failure. [`ArtifactError::is_retriable`] says whether the same
+    /// request may be sent again, as behind a commit refused for exhausted
+    /// storage. Integrity-related storage failures may latch later CAS
     /// ingestion closed.
     pub fn ingest_artifact(
         &self,
@@ -314,6 +335,13 @@ impl KernelStore {
     #[cfg(feature = "test-support")]
     pub fn staged_artifacts_for_test(&self) -> usize {
         self.staged_artifacts
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Payloads this store scanned as the build before this one did, since it opened.
+    #[cfg(feature = "test-support")]
+    pub fn earlier_payload_scans_for_test(&self) -> usize {
+        self.earlier_payload_scans
             .load(std::sync::atomic::Ordering::SeqCst)
     }
 
@@ -391,7 +419,18 @@ impl KernelStore {
         if self.cas_is_failed() {
             return Err(ArtifactError::new(ArtifactErrorKind::IngestionFailClosed));
         }
-        let prepared = PreparedArtifact::new(request, fidelity)?;
+        let mut prepared = PreparedArtifact::new(request, fidelity)?;
+        let payload = std::mem::take(&mut prepared.request.payload);
+        if !payload.is_empty()
+            && let Some(handle) = self.replay_of_the_build_before(&prepared, payload)?
+        {
+            return Ok(handle);
+        }
+        // A placeholder can be wider than the secret it replaces, so redaction can push the payload
+        // past the cap. The cap is one of new bytes: a replay writes none.
+        if prepared.bytes.len() > MAX_PAYLOAD_BYTES {
+            return Err(ArtifactError::new(ArtifactErrorKind::PayloadTooLarge));
+        }
         let byte_length = u64::try_from(prepared.bytes.len())
             .map_err(|_| ArtifactError::new(ArtifactErrorKind::InvalidInput))?;
         #[cfg(feature = "test-support")]
@@ -429,6 +468,8 @@ impl KernelStore {
         let mut writer = self
             .lock_writer()
             .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
+        self.remove_owed_reservations(&mut writer)
+            .map_err(|(_, noted)| ArtifactError::new(self.refused_commit_kind(noted)))?;
         self.check_budget(objects, &prepared.digest, byte_length)?;
         let shard = self
             .shard_directory(&prepared.digest, true)
@@ -448,25 +489,11 @@ impl KernelStore {
             .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
         check_fence(&reservation, self.lease_epoch())
             .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
-        // A digest under active reclamation must not be re-admitted.
-        if artifact_is_reclaiming(&reservation, &prepared.digest)
-            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?
-        {
-            drop(reservation);
-            return Err(ArtifactError::for_digest(
-                ArtifactErrorKind::ReclaimInProgress,
-                &prepared.digest,
-            ));
-        }
-        if artifact_is_blocked(&reservation, &prepared.digest)
-            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?
-        {
-            drop(reservation);
-            return Err(ArtifactError::for_digest(
-                ArtifactErrorKind::ReAdmissionBlocked,
-                &prepared.digest,
-            ));
-        }
+        refuse_withdrawn(&reservation, &prepared.digest)?;
+        let refused = |error| {
+            crate::note_corrupt(&error);
+            ArtifactError::new(self.refused_commit_kind(Noted::of(&error)))
+        };
         reservation
             .execute_cached(
                 "INSERT INTO artifact_ingestion_reservations(
@@ -483,14 +510,12 @@ impl KernelStore {
                     now.saturating_add(RESERVATION_MS),
                 ],
             )
-            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
+            .map_err(refused)?;
         if faults.reservation_commit {
             drop(reservation);
             return Err(ArtifactError::new(ArtifactErrorKind::ReferenceCommit));
         }
-        reservation
-            .commit()
-            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
+        reservation.commit().map_err(refused)?;
         if let Some(hook) = protocol_hook.as_mut() {
             hook(ArtifactIngestHook::AfterReservation);
         }
@@ -622,11 +647,11 @@ impl KernelStore {
         );
         match commit_result {
             Ok(receipt) if receipt.replayed => {
-                let committed = committed_digest(&mut writer, &receipt.result);
+                let committed = committed_digest(&mut writer, &receipt);
                 match committed {
                     Ok(Some(digest)) if digest == prepared.digest => {
                         if let Err(error) =
-                            self.merge_replayed_classification(&mut writer, &prepared)
+                            self.merge_replayed_classification(&mut writer, &prepared, &digest)
                         {
                             self.cleanup_failed_reference(
                                 &mut writer,
@@ -670,6 +695,16 @@ impl KernelStore {
                 evidence_id: redact_lossy(&prepared.request.evidence_id).text,
             }),
             Err(error) => {
+                // Read ahead of the cleanup, whose own statements can note an error.
+                let kind = match error {
+                    KernelError::InvalidInput => ArtifactErrorKind::InvalidInput,
+                    KernelError::Conflict if !entered => ArtifactErrorKind::OperationKeyReused,
+                    KernelError::Conflict => {
+                        refusal.unwrap_or(ArtifactErrorKind::StorageConstraint)
+                    }
+                    KernelError::Io => self.refused_commit_kind(commit_refusal::noted()),
+                    _ => ArtifactErrorKind::ReferenceCommit,
+                };
                 self.cleanup_failed_reference(
                     &mut writer,
                     &reservation_id,
@@ -677,14 +712,7 @@ impl KernelStore {
                     published_new,
                     faults,
                 );
-                Err(ArtifactError::new(match error {
-                    KernelError::InvalidInput => ArtifactErrorKind::InvalidInput,
-                    KernelError::Conflict if !entered => ArtifactErrorKind::OperationKeyReused,
-                    KernelError::Conflict => {
-                        refusal.unwrap_or(ArtifactErrorKind::StorageConstraint)
-                    }
-                    _ => ArtifactErrorKind::ReferenceCommit,
-                }))
+                Err(ArtifactError::new(kind))
             }
         }
     }
@@ -695,7 +723,11 @@ impl KernelStore {
     ///
     /// # Errors
     ///
-    /// Refuses the whole batch for any request [`Self::ingest_exact_artifact`] would refuse, a request whose own key is already recorded, an `operation` error, and an exhausted `budget` while waiting for the writer. A refused batch releases its reservations and removes the bytes it published that nothing references. The error does not name the refused request; ingesting each request alone reports it.
+    /// Refuses the whole batch for any request [`Self::ingest_exact_artifact`] would refuse, a request whose own key is already recorded, an `operation` error, and an exhausted `budget` while waiting for the writer. A refused batch tries to release its reservations and to remove the bytes it published that nothing references; a reservation it could not release stays owed, in memory: the store removes it ahead of its next artifact write, and refuses that write, a later batch among them, where the removal is refused. Bytes left behind wait for the collector. A refused write of the store answers [`KernelError::Io`], exhausted storage included. The error does not name the refused request; ingesting each request alone reports it.
+    ///
+    /// # Panics
+    ///
+    /// Where `operation` panics. Nothing is committed, the batch's reservations stay owed, and its bytes wait for the collector.
     pub fn ingest_exact_artifacts_with(
         &self,
         intent: crate::CommitIntent,
@@ -790,6 +822,8 @@ impl KernelStore {
             Some(budget) => self.lock_writer_within(&budget.acquire_limit())?,
             None => self.lock_writer()?,
         };
+        self.remove_owed_reservations(&mut writer)
+            .map_err(|(error, _)| error)?;
         let usage = self.counted_artifact_usage().map_err(storage)?;
         let added = distinct_prepared
             .iter()
@@ -848,6 +882,8 @@ impl KernelStore {
                 .map_err(|_| KernelError::Io)?;
         }
         reservation.commit().map_err(|_| KernelError::Io)?;
+        // A panic of `operation` reaches no cleanup below.
+        self.owe_reservations(&reservations);
 
         let mut published_new = vec![false; distinct.len()];
         let published = self.publish_staged(
@@ -903,7 +939,10 @@ impl KernelStore {
             )
         });
         match outcome {
-            Ok(receipt) if !receipt.replayed => Ok(receipt),
+            Ok(receipt) if !receipt.replayed => {
+                self.forget_reservations(&reservations);
+                Ok(receipt)
+            }
             outcome => {
                 // Requests are cleaned last to first, so the first request with a digest, the one that published its object, releases its reservation after every duplicate has, and removes the object it added.
                 for (index, (prepared, reservation_id)) in
@@ -994,13 +1033,67 @@ impl KernelStore {
         Ok(())
     }
 
+    /// The handle of the commit that `prepared` repeats, where the build before this one made it
+    /// and its scanner left other bytes of `payload`, which this build redacts something in.
+    ///
+    /// Its digest stays that of the bytes stored then, so nothing is staged. Those bytes can hold
+    /// what this build redacts: the class this build gives the payload is merged into every row
+    /// of the digest before the handle is returned. `None` leaves the request to the path of all
+    /// others, which also names what is wrong with an intent.
+    ///
+    /// The writer is held throughout, so no restore puts another history between the receipt and
+    /// the answer. The payload is scanned as that build did only where its row is there. Once the
+    /// digests agree, each answer rests on the receipt, a refusal among them, so the tip is
+    /// recorded as acknowledged ahead of it, also where no commit of the class follows.
+    fn replay_of_the_build_before(
+        &self,
+        prepared: &PreparedArtifact,
+        payload: Vec<u8>,
+    ) -> Result<Option<ArtifactHandle>, ArtifactError> {
+        let Ok(intent) = PreparedIntent::new(prepared.request.intent.clone()) else {
+            return Ok(None);
+        };
+        let failed = |_: KernelError| ArtifactError::new(ArtifactErrorKind::ReferenceCommit);
+        let mut writer = self.lock_writer().map_err(failed)?;
+        let tx = writer
+            .transaction_with_behavior(TransactionBehavior::Deferred)
+            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))?;
+        check_fence(&tx, self.lease_epoch()).map_err(failed)?;
+        let receipt = match recorded_receipt(&tx, &intent) {
+            Ok(Some(receipt)) => receipt,
+            Ok(None) | Err(KernelError::Conflict) => return Ok(None),
+            Err(error) => return Err(failed(error)),
+        };
+        let earlier = match unmarked_digest(&tx, &receipt)? {
+            Some(digest) if digest != prepared.digest => digest,
+            _ => return Ok(None),
+        };
+        #[cfg(feature = "test-support")]
+        self.earlier_payload_scans
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if earlier_payload_digest(payload).as_ref() != Some(&earlier) {
+            return Ok(None);
+        }
+        self.record_acknowledged_tip(&tx).map_err(failed)?;
+        refuse_withdrawn(&tx, &earlier)?;
+        drop(tx);
+        // As on every other replay, an absent or damaged object is answered with no handle.
+        self.read_verified_object(&earlier)?;
+        self.merge_replayed_classification(&mut writer, prepared, &earlier)?;
+        Ok(Some(ArtifactHandle {
+            digest: earlier,
+            evidence_id: receipt.result,
+        }))
+    }
+
     fn merge_replayed_classification(
         &self,
         writer: &mut Connection,
         prepared: &PreparedArtifact,
+        digest: &str,
     ) -> Result<(), ArtifactError> {
         let _change = self.begin_classification_change();
-        self.merge_replayed_classification_inner(writer, prepared)
+        self.merge_replayed_classification_inner(writer, prepared, digest)
     }
 
     /// A replay that only repeats the stored classification commits nothing. One
@@ -1014,7 +1107,10 @@ impl KernelStore {
         &self,
         writer: &mut Connection,
         prepared: &PreparedArtifact,
+        digest: &str,
     ) -> Result<(), ArtifactError> {
+        // Kept for a refused classification commit whatever the engine said: exhausted storage is told of the
+        // reservation and the reference alone.
         let commit_error = || ArtifactError::new(ArtifactErrorKind::ReferenceCommit);
         let merged = {
             let tx = writer
@@ -1022,7 +1118,7 @@ impl KernelStore {
                 .map_err(|_| commit_error())?;
             let merged = load_merged_classification(
                 &tx,
-                &prepared.digest,
+                digest,
                 prepared.sensitivity,
                 prepared.request.provider_egress,
             )
@@ -1033,7 +1129,7 @@ impl KernelStore {
         if !merged.stale {
             return Ok(());
         }
-        let outcome = merged.outcome(&prepared.digest);
+        let outcome = merged.outcome(digest);
         let intent = prepared.request.intent.derived(
             "classification",
             &format!(
@@ -1049,12 +1145,12 @@ impl KernelStore {
             |envelope| {
                 let merged = load_merged_classification(
                     envelope.tx,
-                    &prepared.digest,
+                    digest,
                     prepared.sensitivity,
                     prepared.request.provider_egress,
                 )?;
-                let outcome = merged.outcome(&prepared.digest);
-                merged.apply(envelope, &prepared.digest)?;
+                let outcome = merged.outcome(digest);
+                merged.apply(envelope, digest)?;
                 Ok(outcome)
             },
             || Ok(()),
@@ -1066,29 +1162,101 @@ impl KernelStore {
         Ok(())
     }
 
-    fn release_reservation(&self, writer: &mut Connection, reservation_id: &str) {
-        let Ok(tx) = writer.transaction_with_behavior(TransactionBehavior::Immediate) else {
-            return;
-        };
-        if check_fence(&tx, self.lease_epoch()).is_err() {
-            return;
+    /// The kind of an ingest whose reservation or reference, or the removal owed ahead of them, the engine refused as
+    /// `refused` says: exhausted storage, which a caller sends again, or a failed commit. The log is the entry below the
+    /// held root, whatever stands at the path the store was opened by. Its length is read here, behind a refused
+    /// reference's settling write, so a write that failed for another cause within a frame of the limit can count too.
+    fn refused_commit_kind(&self, refused: Option<Noted>) -> ArtifactErrorKind {
+        let log = rfs::statat(
+            &self.root_directory,
+            "kernel.sqlite-wal",
+            AtFlags::SYMLINK_NOFOLLOW,
+        );
+        let log_bytes = log
+            .ok()
+            .filter(|log| rfs::FileType::from_raw_mode(log.st_mode).is_file())
+            .map(|log| stat_bytes(&log));
+        if refused.is_some_and(|refused| exhausts_storage(refused, log_bytes)) {
+            ArtifactErrorKind::StorageExhausted
+        } else {
+            ArtifactErrorKind::ReferenceCommit
         }
-        if tx
-            .execute(
-                "DELETE FROM artifact_ingestion_reservations WHERE reservation_id=?1",
+    }
+
+    fn owed_reservations(&self) -> MutexGuard<'_, BTreeSet<String>> {
+        self.owed_reservations
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Ahead of a removal, so that one that ends early stays owed.
+    fn owe_reservations(&self, reservation_ids: &[String]) {
+        self.owed_reservations()
+            .extend(reservation_ids.iter().cloned());
+    }
+
+    /// Behind the commit that removed them.
+    fn forget_reservations(&self, reservation_ids: &[String]) {
+        let mut owed = self.owed_reservations();
+        for reservation_id in reservation_ids {
+            owed.remove(reservation_id);
+        }
+    }
+
+    /// Removes the owed reservations ahead of an artifact write under `writer`: no ingest holds one, and a `Live` one
+    /// refuses a purge of its artifact. A refused removal leaves them owed, and the caller does not write; the unlink of
+    /// a committed purge alone goes on, whose artifact has no `Live` one. The answer is the fence check's own error, or
+    /// `Io` with what the engine said.
+    pub(super) fn remove_owed_reservations(
+        &self,
+        writer: &mut Connection,
+    ) -> Result<(), (KernelError, Option<Noted>)> {
+        let owed: Vec<String> = self.owed_reservations().iter().cloned().collect();
+        if owed.is_empty() {
+            return Ok(());
+        }
+        self.remove_reservations(writer, &owed)
+    }
+
+    /// A row in another state than `Live` belongs to the collector.
+    fn remove_reservations(
+        &self,
+        writer: &mut Connection,
+        reservation_ids: &[String],
+    ) -> Result<(), (KernelError, Option<Noted>)> {
+        let engine = |error| {
+            crate::note_corrupt(&error);
+            (KernelError::Io, Noted::of(&error))
+        };
+        let tx = writer
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(engine)?;
+        check_fence(&tx, self.lease_epoch()).map_err(|error| (error, None))?;
+        for reservation_id in reservation_ids {
+            tx.execute_cached(
+                "DELETE FROM artifact_ingestion_reservations WHERE reservation_id=?1 AND state='Live'",
                 [reservation_id],
             )
-            .is_ok()
-        {
-            let _ = tx.commit();
+            .map_err(engine)?;
         }
+        tx.commit().map_err(engine)?;
+        self.forget_reservations(reservation_ids);
+        Ok(())
+    }
+
+    /// An ingest's outcome stands whether or not its reservation goes now.
+    fn release_reservation(&self, writer: &mut Connection, reservation_id: &str) {
+        let reservation = [reservation_id.to_string()];
+        self.owe_reservations(&reservation);
+        let _ = self.remove_reservations(writer, &reservation);
     }
 
     /// Removes the reservation of a failed ingest and, when the ingest published
     /// new bytes nothing else references, those bytes. The unlink runs inside the
     /// fenced write transaction: releasing it first would let another opener
     /// raise the fence, find the bytes present, and commit a reference to them
-    /// before this one removed them.
+    /// before this one removed them. A reservation whose removal does not commit
+    /// stays owed.
     fn cleanup_failed_reference(
         &self,
         writer: &mut Connection,
@@ -1097,6 +1265,11 @@ impl KernelStore {
         published_new: bool,
         faults: IngestFaults,
     ) {
+        if !published_new {
+            return self.release_reservation(writer, reservation_id);
+        }
+        let reservation = [reservation_id.to_string()];
+        self.owe_reservations(&reservation);
         let Ok(tx) = writer.transaction_with_behavior(TransactionBehavior::Immediate) else {
             return;
         };
@@ -1112,10 +1285,6 @@ impl KernelStore {
         {
             return;
         }
-        if !published_new {
-            let _ = tx.commit();
-            return;
-        }
         let protected: i64 = match tx.query_row(
             "SELECT
                  (SELECT COUNT(*) FROM evidence_meta WHERE artifact_digest=?1) +
@@ -1127,7 +1296,9 @@ impl KernelStore {
             Err(_) => return,
         };
         if protected != 0 {
-            let _ = tx.commit();
+            if tx.commit().is_ok() {
+                self.forget_reservations(&reservation);
+            }
             return;
         }
         if faults.takeover_before_cleanup_unlink {
@@ -1158,8 +1329,21 @@ impl KernelStore {
         {
             return;
         }
-        let _ = tx.commit();
+        if tx.commit().is_ok() {
+            self.forget_reservations(&reservation);
+        }
     }
+}
+
+/// Whether `refused` says that the store has no room for a write of its log, `log_bytes` long where that is known: a
+/// full device or a short write, or a failed write of a log that stands at or past the process's soft file-size limit.
+/// The engine's code does not name the limit, so a write that failed there for another cause counts too; a retry of it
+/// is safe, since a reference that turns out stored is replayed from its receipt, and a reservation is taken anew. An
+/// exhausted quota, which `classify_io` counts, has the code of any failed write and counts only beside such a log.
+fn exhausts_storage(refused: Noted, log_bytes: Option<u64>) -> bool {
+    refused.error.code == ffi::ErrorCode::DiskFull
+        || refused.error.extended_code == ffi::SQLITE_IOERR_WRITE
+            && (refused.file_size_limit.zip(log_bytes)).is_some_and(|(limit, log)| log >= limit)
 }
 
 fn insert_reference(
@@ -1266,7 +1450,9 @@ fn insert_reference(
                 retention_class.text,
                 prepared.request.retain_until,
                 first_detection.map(|_| "secret_redaction"),
-                None::<&str>,
+                // On a row without a finding as well: it tells the rows of this build from those of
+                // the build before, which `replay_of_the_build_before` acknowledges.
+                detector_revision(),
                 first_detection.map(|_| prepared.redaction_metadata.as_slice()),
                 first_detection.map(|detection| detection.detector_id),
                 first_detection.map(|detection| detection.secret_type.as_str()),
@@ -1312,7 +1498,7 @@ fn insert_reference(
             "DELETE FROM artifact_ingestion_reservations WHERE reservation_id=?1 AND state='Live'",
             [reservation_id],
         )
-        .map_err(|_| KernelError::Io)?
+        .map_err(crate::map_sqlite_to_io)?
         != 1
     {
         return Err(KernelError::Conflict);
@@ -1374,7 +1560,7 @@ impl MergedClassification {
                  WHERE artifact_digest=?3",
                 params![self.sensitivity.as_str(), self.egress.as_str(), digest],
             )
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
         for mut object in self.tightened {
             object.sensitivity = self.sensitivity;
             envelope.changes.push(PendingChange {
@@ -1459,18 +1645,55 @@ fn load_merged_classification(
     })
 }
 
+/// The digest of the evidence that the commit of `receipt` wrote and names as its result. An
+/// operation of another kind can name evidence of an earlier commit, which proves no ingest.
 fn committed_digest(
     writer: &mut Connection,
-    evidence_id: &str,
+    receipt: &crate::CommitReceipt,
 ) -> Result<Option<String>, ArtifactError> {
     writer
         .query_row(
-            "SELECT artifact_digest FROM evidence_meta WHERE evidence_id=?1",
-            [evidence_id],
+            "SELECT artifact_digest FROM evidence_meta
+             WHERE evidence_id=?1 AND created_commit_seq=?2",
+            params![receipt.result, receipt.commit_seq],
             |row| row.get(0),
         )
         .optional()
         .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))
+}
+
+/// [`committed_digest`] of a row that a build before this one wrote: each row of this build carries
+/// its scanner's revision in `detector_version`, which those builds left empty.
+fn unmarked_digest(
+    tx: &rusqlite::Transaction<'_>,
+    receipt: &crate::CommitReceipt,
+) -> Result<Option<String>, ArtifactError> {
+    tx.query_row_cached(
+        "SELECT artifact_digest FROM evidence_meta
+         WHERE evidence_id=?1 AND created_commit_seq=?2 AND detector_version IS NULL",
+        params![receipt.result, receipt.commit_seq],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit))
+}
+
+/// A digest that is being reclaimed, or whose bytes were purged, takes no reference.
+fn refuse_withdrawn(tx: &rusqlite::Transaction<'_>, digest: &str) -> Result<(), ArtifactError> {
+    let failed = |_| ArtifactError::new(ArtifactErrorKind::ReferenceCommit);
+    if artifact_is_reclaiming(tx, digest).map_err(failed)? {
+        return Err(ArtifactError::for_digest(
+            ArtifactErrorKind::ReclaimInProgress,
+            digest,
+        ));
+    }
+    if artifact_is_blocked(tx, digest).map_err(failed)? {
+        return Err(ArtifactError::for_digest(
+            ArtifactErrorKind::ReAdmissionBlocked,
+            digest,
+        ));
+    }
+    Ok(())
 }
 
 fn artifact_is_blocked(
@@ -1817,6 +2040,268 @@ fn injected_storage_error() -> StorageError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The engine's word for a full device is exhausted storage under every limit; a failed write is while the log
+    /// stands at or past the limit, and a failed sync of that log is not, nor is a write beside a log of unknown length.
+    #[test]
+    fn a_full_device_and_a_write_at_the_file_size_limit_exhaust_storage() {
+        for (code, file_size_limit, log_bytes, exhausted) in [
+            (ffi::SQLITE_FULL, None, None, true),
+            (ffi::SQLITE_IOERR_WRITE, Some(4_096), Some(4_096), true),
+            (ffi::SQLITE_IOERR_WRITE, Some(4_096), Some(4_097), true),
+            (ffi::SQLITE_IOERR_WRITE, Some(4_096), Some(4_095), false),
+            (ffi::SQLITE_IOERR_WRITE, Some(0), None, false),
+            (ffi::SQLITE_IOERR_WRITE, None, Some(4_096), false),
+            (ffi::SQLITE_IOERR_FSYNC, Some(4_096), Some(4_096), false),
+        ] {
+            let refused = Noted {
+                error: ffi::Error::new(code),
+                file_size_limit,
+            };
+            assert_eq!(
+                exhausts_storage(refused, log_bytes),
+                exhausted,
+                "code {code}, limit {file_size_limit:?}, log {log_bytes:?}"
+            );
+        }
+    }
+
+    fn request(key: &str) -> ArtifactIngestRequest {
+        ArtifactIngestRequest {
+            intent: intent(key),
+            payload: b"stored twice".to_vec(),
+            evidence_id: format!("evidence-{key}"),
+            object_id: format!("object-{key}"),
+            object_kind: "evidence".to_string(),
+            domain_id: "domain".to_string(),
+            source_kind: "fixture".to_string(),
+            source_id: key.to_string(),
+            source_revision: 1,
+            media_type: "text/plain".to_string(),
+            retention_class: "canonical".to_string(),
+            retain_until: None,
+            asserted_sensitivity: Sensitivity::Normal,
+            provider_egress: ProviderEgress::RemoteAllowed,
+            provenance: None,
+        }
+    }
+
+    fn intent(key: &str) -> crate::CommitIntent {
+        crate::CommitIntent {
+            producer: "test".to_string(),
+            operation_key: key.to_string(),
+            request_digest: format!("{:x}", Sha256::digest(key)),
+            actor: "test".to_string(),
+            cause: "proof".to_string(),
+        }
+    }
+
+    /// A store that holds one reference, to the bytes of every [`request`].
+    fn store_of_one_reference() -> (tempfile::TempDir, KernelStore) {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        store
+            .commit(intent("domain"), |envelope| {
+                envelope.insert_domain(crate::DomainSpec {
+                    domain_id: "domain".to_string(),
+                    object_id: "domain-object".to_string(),
+                    name: "domain".to_string(),
+                    source_kind: "fixture".to_string(),
+                    source_id: "domain".to_string(),
+                    source_revision: 1,
+                    sensitivity: Sensitivity::Normal,
+                })?;
+                Ok(String::new())
+            })
+            .unwrap();
+        store.ingest_artifact(request("first")).unwrap();
+        (directory, store)
+    }
+
+    const RESERVE: &str = "INSERT ON main.artifact_ingestion_reservations";
+    const CLASSIFY: &str = "UPDATE ON main.evidence_meta";
+    const REMOVE: &str = "DELETE ON main.artifact_ingestion_reservations";
+
+    /// Has every later `statement` of the store's present writer answer the engine's `code`, in place of an earlier
+    /// statement's.
+    fn refuse_statement(store: &KernelStore, statement: &str, code: std::ffi::c_int) {
+        let writer = store.lock_writer().unwrap();
+        let flags = rusqlite::functions::FunctionFlags::SQLITE_UTF8;
+        writer
+            .create_scalar_function("refused", 0, flags, move |_| {
+                let error = ffi::Error::new(code);
+                Err::<i64, _>(rusqlite::Error::SqliteFailure(error, None))
+            })
+            .unwrap();
+        let trigger = format!(
+            "DROP TRIGGER IF EXISTS temp.refused;
+             CREATE TEMP TRIGGER refused BEFORE {statement} BEGIN SELECT refused(); END"
+        );
+        writer.execute_batch(&trigger).unwrap();
+    }
+
+    /// An engine error met by a statement ahead of the commit has the class it has at the commit, at each write of the
+    /// reservation and of the reference that has no other test, and at the removal that the refused removal owes the
+    /// next ingest: a full device is exhausted storage, and a failed write under no file-size limit is not. A trigger
+    /// on the store's own writer stands for the device. The reference's two set the health member, and the
+    /// reservation's, which is no intent commit, does not. A statement that drops its error answers `ReferenceCommit`
+    /// for the full device, and a rule that counts every storage error `StorageExhausted` for the failed write. The
+    /// count of refused intent commits shows that the second ingest behind a refused removal ends at that removal.
+    #[test]
+    fn a_statement_of_the_ingest_keeps_the_class_of_the_engines_error() {
+        use crate::commit_refusal::StorageRefusal::{IoError, NoSpace};
+        let full = (
+            ffi::SQLITE_FULL,
+            ArtifactErrorKind::StorageExhausted,
+            NoSpace,
+        );
+        let failed = (
+            ffi::SQLITE_IOERR_WRITE,
+            ArtifactErrorKind::ReferenceCommit,
+            IoError,
+        );
+        for (code, kind, cause) in [full, failed] {
+            for (statement, met) in [
+                (RESERVE, [None, None]),
+                (CLASSIFY, [Some((cause, 1)), Some((cause, 2))]),
+                (REMOVE, [Some((cause, 1)), Some((cause, 1))]),
+            ] {
+                let (_root, store) = store_of_one_reference();
+                refuse_statement(&store, statement, code);
+                for (key, met) in ["second", "third"].into_iter().zip(met) {
+                    let refused = store.ingest_artifact(request(key)).unwrap_err();
+                    assert_eq!(refused.kind(), kind, "{statement}, {code}, {key}");
+                    let run = store.refused_commits().map(|run| (run.cause, run.count));
+                    assert_eq!(run, met, "{statement}, {code}, {key}");
+                }
+            }
+        }
+    }
+
+    /// A corrupt page marks the store's writer where an ingest meets it at its reservation's insert, at the removal that
+    /// an earlier ingest left owed, or at a write statement of its reference: the classification's update, and the
+    /// delete of its own reservation, there with new bytes, whose cleanup's delete marks nothing. A writer not replaced
+    /// before is replaced at the next hand-out, and the same ingest is stored on the new one with no reservation left
+    /// and none owed. A mapping that drops the mark at one of the four keeps the connection that holds the page in
+    /// service, and a removal that keeps its debt behind its commit leaves one owed. The page is no storage refusal: it
+    /// leaves the health member as it stood, which a mapping that notes it as a failed write changes.
+    #[test]
+    fn a_corrupt_page_at_a_reservation_or_its_removal_replaces_the_writer() {
+        for (statement, owed, payload) in [
+            (RESERVE, false, "stored twice"),
+            (REMOVE, true, "stored twice"),
+            (CLASSIFY, false, "stored twice"),
+            (REMOVE, false, "new bytes"),
+        ] {
+            let case = format!("{statement}, owed {owed}, {payload}");
+            let (_root, store) = store_of_one_reference();
+            if owed {
+                refuse_statement(&store, REMOVE, ffi::SQLITE_FULL);
+                store.ingest_artifact(request("owed")).unwrap_err();
+                assert_eq!(store.owed_reservations().len(), 1);
+            }
+            let second = || ArtifactIngestRequest {
+                payload: payload.as_bytes().to_vec(),
+                ..request("second")
+            };
+            let run = || store.refused_commits().map(|run| (run.cause, run.count));
+            refuse_statement(&store, statement, ffi::SQLITE_CORRUPT);
+            assert_eq!(store.writer_replacements_for_test(), (0, 0));
+            let stood = run();
+            let refused = store.ingest_artifact(second()).unwrap_err();
+            assert_eq!(refused.kind(), ArtifactErrorKind::ReferenceCommit);
+            assert_eq!(run(), stood, "{case}");
+            store.ingest_artifact(second()).unwrap();
+            assert_eq!(store.writer_replacements_for_test(), (1, 1), "{case}");
+            assert!(store.owed_reservations().is_empty(), "{case}");
+            let left = "SELECT COUNT(*) FROM artifact_ingestion_reservations";
+            let writer = store.lock_writer().unwrap();
+            let left = writer.query_row(left, [], |row| row.get(0));
+            assert_eq!(left, Ok(0), "{case}");
+        }
+    }
+
+    /// A cleanup of new bytes that cannot start its transaction, here behind another connection's write lock, owes its
+    /// reservation as one whose commit is refused does, and the next ingest removes it. A cleanup that owes behind the
+    /// start of its transaction leaves the row to its lease.
+    #[test]
+    fn a_cleanup_that_cannot_start_its_transaction_owes_its_reservation() {
+        let (root, store) = store_of_one_reference();
+        let no_wait = std::time::Duration::ZERO;
+        store.lock_writer().unwrap().busy_timeout(no_wait).unwrap();
+        let beside = Connection::open(root.path().join("kernel.sqlite")).unwrap();
+        let new = ArtifactIngestRequest {
+            payload: b"new bytes".to_vec(),
+            ..request("second")
+        };
+        let refused = store.ingest_artifact_with_protocol_hook_for_test(new, None, |at| {
+            if at == ArtifactIngestHook::AfterPublish {
+                beside.execute_batch("BEGIN IMMEDIATE").unwrap();
+            }
+        });
+        let kind = refused.unwrap_err().kind();
+        assert_eq!(kind, ArtifactErrorKind::ReferenceCommit);
+        assert_eq!(store.owed_reservations().len(), 1);
+        beside.execute_batch("ROLLBACK").unwrap();
+        store.ingest_artifact(request("third")).unwrap();
+        let left = "SELECT COUNT(*) FROM artifact_ingestion_reservations";
+        assert_eq!(beside.query_row(left, [], |row| row.get(0)), Ok(0));
+    }
+
+    /// A replayed ingest that tightens the classification, and whose commit of it meets a failed write under no
+    /// file-size limit, is not sent again. A replay that answers exhausted storage for every refused classification
+    /// commit fails here.
+    #[test]
+    fn a_replays_classification_commit_refused_for_a_failed_write_is_not_retriable() {
+        let (_root, store) = store_of_one_reference();
+        refuse_statement(&store, CLASSIFY, ffi::SQLITE_IOERR_WRITE);
+        let tighter = ArtifactIngestRequest {
+            asserted_sensitivity: Sensitivity::Secret,
+            ..request("first")
+        };
+        let refused = store.ingest_artifact(tighter).unwrap_err();
+        assert_eq!(refused.kind(), ArtifactErrorKind::ReferenceCommit);
+        assert!(!refused.is_retriable());
+    }
+
+    /// A refused batch owes each of its reservations once, though it owes them from their commit on and each cleanup
+    /// owes its own again: a list that takes an id twice has the next artifact write delete each row twice.
+    #[test]
+    fn a_refused_batch_owes_each_reservation_once() {
+        let (_root, store) = store_of_one_reference();
+        refuse_statement(&store, REMOVE, ffi::SQLITE_FULL);
+        let requests = vec![request("one"), request("two")];
+        let batch = store
+            .ingest_exact_artifacts_with(intent("batch"), requests, None, |_, _| Ok(String::new()));
+        assert_eq!(batch.map(drop), Err(KernelError::Io));
+        assert_eq!(store.owed_reservations().len(), 2);
+    }
+
+    /// The log's length is known for a regular file at its name alone: with a file-size limit of nothing, a failed
+    /// write beside no entry, a link to the log or a directory is a failed commit. A lookup that follows the link,
+    /// takes any entry, or reads a missing one as empty counts it as exhausted storage.
+    #[test]
+    fn a_log_that_is_no_regular_file_has_no_known_length() {
+        let (root, store) = store_of_one_reference();
+        let kind = || {
+            store.refused_commit_kind(Some(Noted {
+                error: ffi::Error::new(ffi::SQLITE_IOERR_WRITE),
+                file_size_limit: Some(0),
+            }))
+        };
+        let log = root.path().join("kernel.sqlite-wal");
+        let kept = root.path().join("kept");
+        assert_eq!(kind(), ArtifactErrorKind::StorageExhausted);
+        std::fs::rename(&log, &kept).unwrap();
+        assert_eq!(kind(), ArtifactErrorKind::ReferenceCommit, "no entry");
+        std::os::unix::fs::symlink(&kept, &log).unwrap();
+        assert_eq!(kind(), ArtifactErrorKind::ReferenceCommit, "a link");
+        std::fs::remove_file(&log).unwrap();
+        std::fs::create_dir(&log).unwrap();
+        assert_eq!(kind(), ArtifactErrorKind::ReferenceCommit, "a directory");
+        std::fs::remove_dir(&log).unwrap();
+        std::fs::rename(&kept, &log).unwrap();
+    }
 
     #[test]
     fn exact_retention_is_the_metadata_written_for_no_detections() {

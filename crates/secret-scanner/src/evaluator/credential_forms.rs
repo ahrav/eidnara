@@ -238,6 +238,7 @@ fn each_form_admits_a_credential_and_leaves_a_stand_in() {
         (OptionValue, PW, "\"Zx9 kq7\"", true),
         (OptionValue, PW, "123456", true),
         (OptionValue, TK, "123456", false),
+        (OptionValue, None, "123456", true),
         (OptionValue, PW, "PASSWORD", false),
         (OptionValue, PW, quoted_reference, false),
         (OptionValue, PW, "`cat", false),
@@ -252,6 +253,7 @@ fn each_form_admits_a_credential_and_leaves_a_stand_in() {
         (FieldValue, CAMEL, "'Zx9kq7abc',", true),
         (FieldValue, PW, "123456", true),
         (FieldValue, TK, "123456", false),
+        (FieldValue, None, "123456", true),
         (FieldValue, TK, "u64,", false),
         (FieldValue, PW, "hunter9,", false),
         (FieldValue, AK, "Option<String>", false),
@@ -361,6 +363,7 @@ fn a_form_charges_its_word_to_the_work_budget() {
         let mut work = 0usize;
         let outcome = evaluate_candidate(
             &rules,
+            Build::Current,
             &rule,
             &captures,
             &input,
@@ -393,6 +396,7 @@ fn a_rule_without_a_form_keeps_its_matched_value() {
         let mut work = 0usize;
         let finding = evaluate_candidate(
             &rules,
+            Build::Current,
             &rule,
             &captures,
             input,

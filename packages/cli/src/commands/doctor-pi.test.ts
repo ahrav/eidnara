@@ -15,6 +15,7 @@ import { join } from "node:path";
 
 import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
 import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
+import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { loadPiConfig } from "@eidnara/pi/config";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
@@ -22,7 +23,11 @@ import type { PiDiagnosticReport } from "../lib/diagnostics-pi";
 import { installedPiPackage, PI_MINIMUM_VERSION } from "../lib/pi-helpers";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
 import { EXPLICIT_CONNECTION_STORAGE, observeDaemonStorage } from "./daemon";
-import { type RunDoctorOptions, runDoctor } from "./doctor-pi";
+import { type RunDoctorOptions, runDoctor as runDoctorHere } from "./doctor-pi";
+
+/** Reads no daemon, so no test depends on the install of this machine. A test of the daemon's line passes its own `daemonStorage`. */
+const runDoctor: typeof runDoctorHere = (options) =>
+    runDoctorHere({ daemonStorage: async () => undefined, ...options });
 
 setDefaultTimeout(30_000);
 
@@ -41,6 +46,7 @@ function makeTempRoot(prefix = "eidnara-pi-doctor-"): string {
 
 class MockPrompts implements PromptIO {
     readonly messages: string[] = [];
+    readonly asked: Array<{ message: string; defaultYes: boolean | undefined }> = [];
     private readonly texts: string[];
     private readonly confirms: boolean[];
 
@@ -75,7 +81,8 @@ class MockPrompts implements PromptIO {
         };
     }
 
-    async confirm(): Promise<boolean> {
+    async confirm(message: string, defaultYes?: boolean): Promise<boolean> {
+        this.asked.push({ message, defaultYes });
         return this.confirms.shift() ?? false;
     }
 
@@ -133,6 +140,7 @@ function baseOptions(root: string, cwd: string, prompts: MockPrompts): RunDoctor
             getPiVersion: () => "1.10.0",
             getPiNodeVersion: () => productionInputs.harness_runtimes.node,
             now: () => new Date("2026-04-28T12:34:56Z"),
+            reportDirectory: () => cwd,
             execFileSync: () => {
                 throw new Error("gh unavailable");
             },
@@ -186,7 +194,8 @@ describe("Pi doctor", () => {
     it("prints a running daemon's storage check and exits 1 when it fails", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
-        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const agentDir = setEnv(root, cwd);
+        writeHealthyFiles(agentDir, cwd);
         const run = (daemon: unknown) => {
             const prompts = new MockPrompts();
             return runCapturing({
@@ -196,12 +205,64 @@ describe("Pi doctor", () => {
             });
         };
 
-        const stopped = await run({ state: "stopped", checks: [] });
+        const stopped = await run({
+            state: "stopped",
+            reason: "not_running",
+            remediation: "run_daemon_start",
+            checks: [],
+        });
+        const refused = await run({
+            state: "unavailable",
+            reason: "data_dir_insecure",
+            remediation: "secure_data_directory",
+            obstacle: "What its step knew.",
+            checks: [],
+        });
         const healthy = await run(storageResult("pass", "healthy", null));
+        // The package beside this command is the plugin's too, unless the plugin finds another that is whole.
+        const refusal = spyOn(hostLifecycle, "payloadRefusal");
+        const damaged = async (ofPlugin: "native_payload_missing" | undefined) => {
+            refusal.mockReturnValue(ofPlugin);
+            return await run({
+                state: "stopped",
+                reason: "native_payload_invalid",
+                remediation: "reinstall_eidnara",
+                checks: [],
+            });
+        };
+        try {
+            const shared = await damaged("native_payload_missing");
+            expect(shared.code).toBe(1);
+            expect(shared.output).toContain(
+                "FAIL The daemon package that the plugin needs is missing or damaged",
+            );
+            const own = await damaged(undefined);
+            expect(own.code).toBe(0);
+            expect(own.output).toContain("WARN The package beside this command cannot be used");
+            const plugin = join(agentDir, INSTALLED_ENTRY);
+            // Pi can leave the extension of an entry with a filter off, so that entry is not asked.
+            writeFileSync(
+                join(agentDir, "settings.json"),
+                JSON.stringify({ packages: [{ source: INSTALLED_ENTRY, extensions: [] }] }),
+            );
+            const filtered = await damaged("native_payload_missing");
+            expect(filtered.code).toBe(0);
+            expect(filtered.output).toContain(
+                "WARN The package beside this command cannot be used",
+            );
+            expect(refusal.mock.calls).toEqual([[plugin], [plugin]]);
+        } finally {
+            refusal.mockRestore();
+            writeHealthyFiles(agentDir, cwd);
+        }
         const failing = await run(storageResult("fail", "storage_unavailable", "inspect_storage"));
 
         expect(stopped.code).toBe(0);
-        expect(stopped.output).not.toContain("Daemon check");
+        expect(stopped.output).toContain("INFO Daemon stopped (not_running).");
+        expect(refused.code).toBe(1);
+        expect(refused.output).toContain(
+            "FAIL No daemon can start (data_dir_insecure). What its step knew. Remediation: secure_data_directory.",
+        );
         expect(healthy.code).toBe(0);
         expect(healthy.output).toContain("PASS Daemon check readiness.storage: pass (healthy)");
         const passes = (summary: string | undefined) => Number(summary?.match(/PASS (\d+)/)?.[1]);
@@ -209,6 +270,54 @@ describe("Pi doctor", () => {
         expect(failing.code).toBe(1);
         expect(failing.output).toContain(FAILING_STORAGE_LINE);
         expect(failing.summary).toEndWith("FAIL 1");
+    });
+
+    it("warns that the last summary failed and names the model where the configured chain is the failed one", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const summarizer_failures = {
+            pi: {
+                // SHA-256 of ["openai/gpt-6"].
+                model_chain_digest:
+                    "e4708b8fe36353b965837d65e33d47fea0197e1adaa7e4cb13399c806f8c7a9f",
+                models: [{ position: 1, cause: "credential_missing" }],
+            },
+        };
+        const run = (
+            model: string,
+            config = JSON.stringify({ enabled: true, history_summarizer: { model } }),
+        ) => {
+            const configHome = process.env.XDG_CONFIG_HOME ?? join(root, ".config");
+            writeFileSync(join(configHome, "eidnara", "eidnara.jsonc"), config);
+            const prompts = new MockPrompts();
+            return runCapturing({
+                ...baseOptions(root, cwd, prompts),
+                prompts,
+                daemonStorage: observeDaemonStorage(async () => ({
+                    ...(storageResult(
+                        "pass",
+                        "healthy",
+                        null,
+                    ) as object as hostLifecycle.DaemonResultV1),
+                    summarizer_failures,
+                })),
+            });
+        };
+        const failed = await run("openai/gpt-6");
+        expect(failed.output).toContain(
+            "WARN The last try to summarize a session of Pi failed. The daemon could not call `openai/gpt-6`, and the session gave it no credential",
+        );
+        expect(failed.code).toBe(0);
+        const { output } = await run("anthropic/claude-haiku-4-5");
+        expect(output).toContain(
+            "The daemon could not call the first model of your summarizer's chain, and the session gave it no credential",
+        );
+        expect(output).not.toContain("call `anthropic");
+        const broken = await run("", '{ "history_summarizer": { "model": ');
+        expect(broken.output).toContain(
+            "Your configuration cannot be read, so its models are not named here. The daemon could not call the first model",
+        );
     });
 
     it("keeps one storage observation through a --force repair and its recheck", async () => {
@@ -236,6 +345,47 @@ describe("Pi doctor", () => {
         expect(run.output.split(FAILING_STORAGE_LINE)).toHaveLength(3);
         expect(run.summary).toEndWith("FAIL 1");
         expect(run.code).toBe(1);
+    });
+
+    it("asks the plugin that --force registered for its daemon package", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [] }));
+        writeFileSync(join(cwd, ".eidnara", "eidnara.jsonc"), JSON.stringify({ enabled: true }));
+        const refusal = spyOn(hostLifecycle, "payloadRefusal").mockReturnValue(
+            "native_payload_invalid",
+        );
+        let reads = 0;
+        const prompts = new MockPrompts();
+        try {
+            const run = await runCapturing({
+                ...baseOptions(root, cwd, prompts),
+                prompts,
+                force: true,
+                daemonStorage: observeDaemonStorage(async () => {
+                    reads += 1;
+                    return {
+                        state: "stopped",
+                        reason: "native_payload_invalid",
+                        remediation: "reinstall_eidnara",
+                        checks: [],
+                    } as never;
+                }),
+            });
+
+            expect(reads).toBe(1);
+            // Ahead of the repair no plugin is registered, so nobody can say which package it finds.
+            expect(refusal.mock.calls).toEqual([[installedPiPackage()]]);
+            expect(run.output).toContain("WARN The package beside this command cannot be used");
+            expect(run.output).toContain(
+                "FAIL The daemon package that the plugin needs is missing or damaged (native_payload_invalid)",
+            );
+            expect(run.summary).toEndWith("FAIL 1");
+            expect(run.code).toBe(1);
+        } finally {
+            refusal.mockRestore();
+        }
     });
 
     it("plans the --force repair from a Pi version read after the daemon observation", async () => {
@@ -1182,12 +1332,13 @@ describe("Pi doctor", () => {
         expect(hostile).toContain("forged");
     });
 
-    it("sanitizes the issue title before passing it to gh issue create", async () => {
+    it("sanitizes the issue title before passing it to gh issue create, and asks for a public issue with no as the default", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         const agentDir = setEnv(root, cwd);
         writeHealthyFiles(agentDir, cwd);
         const ghCalls: Array<{ command: string; args: readonly string[] }> = [];
+        const probes: string[][] = [];
         const originalConsoleLog = console.log;
         console.log = () => {};
         const prompts = new MockPrompts({
@@ -1244,7 +1395,10 @@ describe("Pi doctor", () => {
                 deps: {
                     ...options.deps,
                     collectDiagnostics: async () => diagnosticReport,
-                    execFileSync: (() => "") as never,
+                    execFileSync: ((_command: string, args: readonly string[]) => {
+                        probes.push([...args]);
+                        return "";
+                    }) as never,
                     spawnSync: ((command: string, args: readonly string[]) => {
                         ghCalls.push({ command, args });
                         return { status: 0, stdout: "https://github.com/x/1", stderr: "" };
@@ -1257,10 +1411,28 @@ describe("Pi doctor", () => {
         }
 
         expect(ghCalls).toHaveLength(1);
+        // Both calls name the host: `GH_HOST`, or a login at one other host alone, would choose another.
+        expect(probes).toContainEqual(["auth", "status", "--hostname", "github.com"]);
+        expect(ghCalls[0]?.args.slice(0, 4)).toEqual([
+            "issue",
+            "create",
+            "-R",
+            "github.com/ahrav/eidnara",
+        ]);
         const titleArg = ghCalls[0]?.args[ghCalls[0].args.indexOf("--title") + 1] ?? "";
         expect(titleArg).toStartWith("[pi] Crash in ");
         expect(titleArg).not.toContain(root);
         expect(titleArg).not.toContain("abc123");
+        const question = prompts.asked.at(-1);
+        expect(question?.defaultYes).toBe(false);
+        expect(question?.message).toContain("as a public issue on GitHub under your name.");
+        expect(question?.message).toContain("you may not be able to delete it yourself.");
+        // The file that the question names is the one that is posted, and it is masked.
+        const report = String(ghCalls[0]?.args.at(-1));
+        expect(question?.message).toContain(`the report at ${report} as`);
+        const body = readFileSync(report, "utf-8");
+        expect(body).toContain("[pi] Crash in ");
+        expect(body).not.toContain("abc123");
     });
 
     it("reports user-level Pi paths as unavailable without a home and still checks the project", async () => {
@@ -1584,6 +1756,31 @@ describe("Pi doctor", () => {
         expect(output).not.toContain("Added ");
     });
 
+    it.each([
+        ["a comment", ` // mine\n`],
+        ["a last comma", ",\n"],
+    ])("fails settings with %s, which Pi does not load, and --force leaves them", async (_what, behind) => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeHealthyFiles(agentDir, cwd);
+        const settingsPath = join(agentDir, "settings.json");
+        const before = `{ "packages": [${JSON.stringify(INSTALLED_ENTRY)}]${behind}}`;
+        writeFileSync(settingsPath, before);
+        for (const force of [false, true]) {
+            const prompts = new MockPrompts();
+            const options = { ...baseOptions(root, cwd, prompts), prompts, force };
+
+            const { code, output } = await runCapturing(options);
+
+            expect(code).toBe(1);
+            expect(output).toContain(`FAIL Could not parse Pi settings ${settingsPath}: Pi reads`);
+            expect(output).toContain("as strict JSON and refuses it");
+            expect(output).not.toContain("PASS @eidnara/pi is registered");
+            expect(readFileSync(settingsPath, "utf-8")).toBe(before);
+        }
+    });
+
     it("names a package entry whose directory is gone, and --force registers the installed package in its place", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
@@ -1723,7 +1920,8 @@ describe("Pi doctor", () => {
         expect(stderr.join("\n")).toContain("pi remove <path>");
     });
 
-    it("exits non-zero when --force cannot write the default user config", async () => {
+    /** `doctor --force` on a healthy setup in which `replace` puts something else where the user config's directory was. */
+    async function forcedBeside(replace: (configDir: string, root: string) => void) {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         const agentDir = setEnv(root, cwd);
@@ -1733,27 +1931,107 @@ describe("Pi doctor", () => {
         );
         installPiPackage(agentDir);
         writeFileSync(join(cwd, ".eidnara", "eidnara.jsonc"), JSON.stringify({ enabled: true }));
-        // A regular file where the config directory belongs makes `mkdirSync` fail.
         const configDir = join(root, ".config", "eidnara");
         rmSync(configDir, { recursive: true });
-        writeFileSync(configDir, "not a directory");
+        replace(configDir, root);
         const prompts = new MockPrompts();
         const stderr: string[] = [];
         const originalConsoleError = console.error;
         console.error = (...args: unknown[]) => {
             stderr.push(args.map(String).join(" "));
         };
-
-        let code: number;
         try {
-            code = await runDoctor({ ...baseOptions(root, cwd, prompts), force: true });
+            const code = await runDoctor({ ...baseOptions(root, cwd, prompts), force: true });
+            const output = prompts.messages.join("\n");
+            return { code, output, errors: stderr.join("\n"), configDir };
         } finally {
             console.error = originalConsoleError;
         }
+    }
 
+    it("names a user config that cannot be read, and --force writes none", async () => {
+        const { code, output, errors, configDir } = await forcedBeside((configDir) =>
+            writeFileSync(configDir, "not a directory"),
+        );
         expect(code).toBe(1);
-        expect(stderr.join("\n")).toContain("FAIL Could not write");
-        const output = prompts.messages.join("\n");
+        expect(errors).toContain("FAIL user eidnara.jsonc cannot be read: ENOTDIR");
+        expect(errors).not.toContain("Could not write");
+        expect(output).not.toContain("No user eidnara.jsonc found");
+        expect(output).toContain("Repair attempted; 0 item(s) changed. ");
+        expect(readFileSync(configDir, "utf8")).toBe("not a directory");
+    });
+
+    it("judges each file by the daemon's verdict on it, and keeps invalid JSONC for a document that does not parse", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const user = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const project = join(cwd, ".eidnara", "eidnara.jsonc");
+        const settings = join(root, "settings.jsonc");
+        writeFileSync(settings, JSON.stringify({ enabled: true }));
+        const run = async () => {
+            const prompts = new MockPrompts();
+            const { code, output } = await runCapturing({
+                ...baseOptions(root, cwd, prompts),
+                prompts,
+                force: true,
+                daemonStorage: observeDaemonStorage(async () =>
+                    storageResult("pass", "healthy", null),
+                ),
+            });
+            return { code, output };
+        };
+
+        rmSync(user);
+        symlinkSync(settings, user);
+        const linkedUser = await run();
+        expect(linkedUser.code).toBe(0);
+        expect(linkedUser.output).toContain(`PASS user eidnara.jsonc is valid JSONC: ${user}`);
+        expect(linkedUser.output).toContain("PASS project eidnara.jsonc is valid JSONC: ");
+
+        rmSync(project);
+        symlinkSync(settings, project);
+        const linkedProject = await run();
+        expect(linkedProject.code).toBe(1);
+        expect(linkedProject.output).toContain(
+            "FAIL project eidnara.jsonc cannot be read: a symbolic link in the place of a project's file",
+        );
+        expect(linkedProject.output).not.toContain("PASS project eidnara.jsonc");
+        rmSync(project);
+
+        const latin1 = Buffer.from('{ /* r\u00e9glages */ "enabled": true }', "latin1");
+        writeFileSync(settings, latin1);
+        const undecodable = await run();
+        expect(undecodable.code).toBe(1);
+        expect(undecodable.output).toContain(
+            "FAIL user eidnara.jsonc cannot be read: not valid UTF-8",
+        );
+        expect(undecodable.output).not.toContain("invalid JSONC");
+        expect(undecodable.output).not.toContain("PASS user eidnara.jsonc");
+        expect(readFileSync(settings)).toEqual(latin1);
+
+        for (const [text, where] of [
+            ['{\n  "enabled": tru\n}', " at line 2, "],
+            ["[]", "expected a JSON object at the document root"],
+            ['{ "__proto__": {} }', "unsafe prototype-pollution key at __proto__"],
+        ]) {
+            writeFileSync(settings, text);
+            const unparsed = await run();
+            expect(unparsed.code).toBe(1);
+            const line = unparsed.output
+                .split("\n")
+                .find((shown) => shown.startsWith("FAIL user eidnara.jsonc is invalid JSONC: "));
+            expect(line).toContain(where);
+        }
+    });
+
+    it("exits non-zero when --force cannot write the default user config", async () => {
+        // Behind a link that leads nowhere no file is there, and none can be made.
+        const { code, output, errors } = await forcedBeside((configDir, root) =>
+            symlinkSync(join(root, "gone"), configDir),
+        );
+        expect(code).toBe(1);
+        expect(errors).toContain("FAIL Could not write");
         expect(output).toContain("Repair attempted; 0 item(s) changed, 1 item(s) failed");
         expect(output).toContain("outro:Doctor could not complete the requested repair");
         expect(output).not.toContain("Doctor repair complete");

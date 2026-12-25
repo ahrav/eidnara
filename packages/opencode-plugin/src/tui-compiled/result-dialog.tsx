@@ -1,3 +1,4 @@
+import { createComponent as _$createComponent } from "opentui:runtime-module:%40opentui%2Fsolid";
 import { effect as _$effect } from "opentui:runtime-module:%40opentui%2Fsolid";
 import { createTextNode as _$createTextNode } from "opentui:runtime-module:%40opentui%2Fsolid";
 import { insertNode as _$insertNode } from "opentui:runtime-module:%40opentui%2Fsolid";
@@ -7,19 +8,18 @@ import { createElement as _$createElement } from "opentui:runtime-module:%40open
 /** @jsxImportSource @opentui/solid */
 
 import { useKeyboard, useTerminalDimensions } from "opentui:runtime-module:%40opentui%2Fsolid";
-
 /** The rows a dialog takes below its top edge beside its text: the title, the closing line and the space around them. */
 const FRAME_ROWS = 7;
 const MIN_TEXT_ROWS = 3;
 
 /**
- * Shows the answer to a command. OpenCode's own alert cuts a text that is longer than the terminal,
- * so this one scrolls by the arrow keys, while its title and its closing line stay. OpenCode binds the
- * page, home and end keys to the session behind a dialog, and they close it. OpenCode places a dialog a
- * quarter down the terminal and closes it on escape.
+ * A dialog whose content scrolls. OpenCode cuts a dialog that is longer than the terminal, its own
+ * alert among them, so this one scrolls by the arrow keys, while its title and its closing line stay.
+ * OpenCode binds the page, home and end keys to the session behind a dialog, and they close it. OpenCode
+ * places a dialog a quarter down the terminal and closes it on escape.
  * Beside a scroll bar OpenTUI wraps text one column wider than it shows, so one column stays free.
  */
-export const ResultDialog = props => {
+export const ScrollingDialog = props => {
   const theme = () => props.api.theme.current;
   const terminal = useTerminalDimensions();
   const textRows = () => {
@@ -40,11 +40,10 @@ export const ResultDialog = props => {
       _el$2 = _$createElement("text"),
       _el$3 = _$createElement("b"),
       _el$4 = _$createElement("scrollbox"),
-      _el$5 = _$createElement("text"),
-      _el$6 = _$createElement("text");
+      _el$5 = _$createElement("text");
     _$insertNode(_el$, _el$2);
     _$insertNode(_el$, _el$4);
-    _$insertNode(_el$, _el$6);
+    _$insertNode(_el$, _el$5);
     _$setProp(_el$, "flexDirection", "column");
     _$setProp(_el$, "paddingLeft", 2);
     _$setProp(_el$, "paddingRight", 2);
@@ -53,29 +52,41 @@ export const ResultDialog = props => {
     _$insertNode(_el$2, _el$3);
     _$setProp(_el$2, "flexShrink", 0);
     _$insert(_el$3, () => props.title);
-    _$insertNode(_el$4, _el$5);
     _$setProp(_el$4, "focused", true);
     _$setProp(_el$4, "paddingRight", 1);
-    _$insert(_el$5, () => props.message);
-    _$insertNode(_el$6, _$createTextNode(`↑/↓ scroll · enter or esc close`));
-    _$setProp(_el$6, "flexShrink", 0);
-    _$setProp(_el$6, "onMouseUp", closeByClick);
+    _$insert(_el$4, () => props.children);
+    _$insertNode(_el$5, _$createTextNode(`↑/↓ scroll · enter or esc close`));
+    _$setProp(_el$5, "flexShrink", 0);
+    _$setProp(_el$5, "onMouseUp", closeByClick);
     _$effect(_p$ => {
       var _v$ = theme().text,
         _v$2 = textRows(),
-        _v$3 = theme().textMuted,
-        _v$4 = theme().textMuted;
+        _v$3 = theme().textMuted;
       _v$ !== _p$.e && (_p$.e = _$setProp(_el$2, "fg", _v$, _p$.e));
       _v$2 !== _p$.t && (_p$.t = _$setProp(_el$4, "maxHeight", _v$2, _p$.t));
       _v$3 !== _p$.a && (_p$.a = _$setProp(_el$5, "fg", _v$3, _p$.a));
-      _v$4 !== _p$.o && (_p$.o = _$setProp(_el$6, "fg", _v$4, _p$.o));
       return _p$;
     }, {
       e: undefined,
       t: undefined,
-      a: undefined,
-      o: undefined
+      a: undefined
     });
     return _el$;
   })();
 };
+
+/** Shows the answer to a command. */
+export const ResultDialog = props => _$createComponent(ScrollingDialog, {
+  get api() {
+    return props.api;
+  },
+  get title() {
+    return props.title;
+  },
+  get children() {
+    var _el$7 = _$createElement("text");
+    _$insert(_el$7, () => props.message);
+    _$effect(_$p => _$setProp(_el$7, "fg", props.api.theme.current.textMuted, _$p));
+    return _el$7;
+  }
+});

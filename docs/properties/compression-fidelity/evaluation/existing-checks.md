@@ -39,7 +39,7 @@ compression-corpus missing-file or read-failure rejection check was found.
 | Real fixture contract test, `packages/e2e-tests/src/rust-runner/hermetic-host.test.ts:225-349` | Checks owner-only paths, unchanged counters after malformed control, success/block/release/failure counts, absence of secret/sentinel renderings, and teardown. It is prerequisite-gated. | unaudited |
 | SIGTERM test, `packages/e2e-tests/src/rust-runner/hermetic-host.test.ts:351-378` | Checks control/publication removal and teardown after terminating a blocked fixture. It is prerequisite-gated. | unaudited |
 | Producer route test, `packages/e2e-tests/tests/rust-history_summarizer-producer.test.ts:82-90` | Requires started/completed counters at least one; it does not assert accepted nonempty history. | unaudited |
-| Producer failure test, `packages/e2e-tests/tests/rust-history_summarizer-producer.test.ts:92-110` | Requires one additional backend failure, matching failure text, and positive backoff time. | unaudited |
+| Producer failure test, `packages/e2e-tests/tests/rust-history_summarizer-producer.test.ts:92-116` | Requires one additional backend failure, matching failure text, and positive backoff time. | unaudited |
 | Fold gate check, `packages/e2e-tests/tests/rust-fold-under-pressure.test.ts:15-21` | When the live fold scenario is disabled, asserts `foldInfraEnabled()` is false. That is gate evidence, not fold coverage. | unaudited |
 | Fold scenario, `packages/e2e-tests/tests/rust-fold-under-pressure.test.ts:42-90` | Looks for `HARD`, reduced wire size, and nonempty session history; requires `EIDNARA_E2E_FOLD=1` plus prerequisites. | unaudited |
 
@@ -143,7 +143,7 @@ only; private file modes are not a substitute for exclusion from artifacts.
 Current package scripts are at `packages/e2e-tests/package.json:6-26`. There is
 no `eval:compression-fidelity` command. CI's native-addon job builds prerequisites
 and invokes fixture-contract, mode-manifest validation, and Rust E2E at
-`.github/workflows/ci.yml:977-1004`. This is selection evidence only; no CI result
+`.github/workflows/ci.yml#native-addon`. This is selection evidence only; no CI result
 is claimed. `rust-scenario-support.ts:12-18` keeps broad fold execution optional.
 
 The historical inventory under `docs/properties/daemon/history_summarizer/`

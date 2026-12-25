@@ -42,15 +42,11 @@ const ZERO_SNAPSHOT: SidebarSnapshot = {
     systemPromptTokens: 0,
     history_segmentCount: 0,
     memoryCount: 0,
-    memoryBlockCount: 0,
     pendingOpsCount: 0,
     history_summarizerRunning: false,
     history_segmentInProgress: false,
-    sessionNoteCount: 0,
-    readyConditionalNoteCount: 0,
     cacheTtl: "5m",
     lastTransformError: null,
-    lastMemoryClassifierRunAt: null,
     projectIdentity: null,
     history_segmentTokens: 0,
     factTokens: 0,
@@ -64,7 +60,6 @@ const ZERO_SNAPSHOT: SidebarSnapshot = {
     executeThresholdClamped: false,
     newWorkTokens: 0,
     totalInputTokens: 0,
-    recompProgress: null,
     memoryState: null,
     compaction_enabled: true,
 };
@@ -629,6 +624,21 @@ describe("createEventHandler — session.compacted", () => {
             applyStickySnapshotCache(scope, { ...ZERO_SNAPSHOT, history_segmentInProgress: true })
                 .inputTokens,
         ).toBe(0);
+    });
+});
+
+describe("createEventHandler: the end of a turn", () => {
+    it("reports an idle session and a stop by the user, and no other error", async () => {
+        const { deps, handle } = buildHarness();
+        const over: string[] = [];
+        deps.onTurnOver = (sessionId) => over.push(sessionId);
+        const error = (name: string) => ({ sessionID: SESSION, error: { name, data: {} } });
+        await handle("session.error", error("APIError"));
+        await handle("session.compacted", { sessionID: SESSION });
+        expect(over).toEqual([]);
+        await handle("session.error", error("MessageAbortedError"));
+        await handle("session.idle", { sessionID: SESSION });
+        expect(over).toEqual([SESSION, SESSION]);
     });
 });
 

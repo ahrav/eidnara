@@ -183,7 +183,8 @@ operations `find` and `read`.
   and holds for the binding's life: a binding made while memory was on reaches the project's memory until it ends,
   also after memory is turned off, and a binding made while memory was off reaches none until it ends, also after
   memory is turned on. No answer tells a host of the change, and a host that is to follow it ends the gateway and
-  binds a new one. A host that maps a session it
+  binds a new one. A file of that configuration that is there and gives no JSON object counts as one that sets the
+  key to `false`, unless the daemon holds an object that it read there earlier. A host that maps a session it
   already started passes the working directory that session reports, not the spelling it started it with: a
   change of directory to a spelling with a link followed by `..` lands in the parent of the link's target. At
   Bind, the provider folds each `.` and `..`
@@ -521,8 +522,8 @@ source.
   provider's budget starts. A summary that fails any of these never counts as expired. The rule applies
   before the results are cut at the limit, so an expired memory never takes a place a live one would hold. Read
   answers a stored key as it is, expired or not.
-- **Scan bound.** A provider may bound the records of the binding's memory that one Find reads, and the bound
-  counts only records the binding may see. The bound's value is the provider's launch setting and no promise
+- **Scan bound.** A provider may bound the records of the binding's memory that one Find reads or counts, and the
+  bound counts only records the binding may see. The bound's value is the provider's launch setting and no promise
   about time; a provider that reaches its scan bound and cannot vouch for its results answers `partial` with
   `scan_bound`, unless an earlier cause already set the source's gap. Which records a provider reads before it reaches
   its bound is its own choice, and no answer says which it read; the section on what a build of release 1 serves gives
@@ -578,7 +579,7 @@ provider compares, and answers `content` or `changed`:
 | `changed` | `key`, `revision` | the head is current under another key or another revision |
 | `missing` | none | the key was never written, lies outside the memory the binding reaches, was retired, is not served, or leads to a head that answers `missing` above; also when the read of its record returns no row and the look-up once more finds the same record |
 | `denied` | none | the source or Read is outside the binding, the handle is unknown, or no Bind came first |
-| `unavailable` | none | the provider could not answer: the daemon is lost or no longer accepts the binding's project, the deadline ended, the line waited past its deadline and the client's grace and the provider shed it, a record the binding may see could not be resolved, or a key of the binding's memory leads past the bound on corrections under keys and revisions, whatever the state of its head, or a record that moved at each of the Read's lookups, whatever its visibility, or a scope or record whose stored form does not load failed the Read, whether or not the binding may see that scope or record, as the sixth exception under what no answer reveals gives |
+| `unavailable` | none | the provider could not answer: the daemon is lost or no longer accepts the binding's project, the deadline ended, the line waited past its deadline and the client's grace and the provider shed it, a record the binding may see could not be resolved, or a key of the binding's memory leads past the bound on corrections under keys and revisions, whatever the state of its head, or a record that moved at each of the Read's lookups, whatever its visibility, or a scope or record whose stored form does not load failed the Read, whether or not the binding may see that scope or record, as the sixth exception under what no answer reveals gives, or a read of the store failed for another cause, whether or not the binding may see the record, as the seventh exception there gives |
 
 `denied` is decided before any record is read. `unavailable` carries no cause.
 
@@ -847,7 +848,7 @@ hidden from it in both states changes no word. A record or a key that the bindin
 `read_interrupted` or `unavailable` by its own state, and it answers as an unwritten one: a key of memory the
 binding does not reach, a key whose record is hidden from the binding, and a key never written all answer
 `missing`, equal in every field but the request id, and no outcome tells a caller that a hidden key exists. There
-are six exceptions. One is time: how long the work takes, and so whether the deadline ends it, or a later line is
+are seven exceptions. One is time: how long the work takes, and so whether the deadline ends it, or a later line is
 shed for its wait, can depend on such
 records, as the section on timing states. Another is a result of the state a Find searched that is hidden from the
 binding when the answer is made, or corrected by then to a head the binding may not see: it is left out with no
@@ -868,7 +869,15 @@ form does not load, a scope or record the binding may not see among them, may fa
 `unavailable`, or with `partial` and `read_interrupted`, or a Read with `unavailable`, and records the binding may not
 see may decide whether or on which page the scan reaches that damage. A Read of a key the binding may not see, of
 memory it does not reach or of a record hidden from it, may then answer `unavailable` where a key never written answers
-`missing`.
+`missing`. The seventh is a failed
+read: a read of the store that fails before the deadline for another cause than such damage, and that the provider
+does not make good by asking again, may fail a Find with `unavailable`, or with `partial` and `read_interrupted`,
+or a Read with `unavailable`, and records the binding may not see may decide whether the Find or the Read makes
+that read, and which visible records the Find still answers behind it. Behind such a read a Find never reports
+`complete` for the source it was searching, and its results may lack visible records that a complete answer holds,
+the best among them; a record the binding may not see is still never returned or counted in the results, and takes
+no place in them. A Read of a key whose record is hidden from the binding may then answer `unavailable` where a key
+never written answers `missing`.
 
 No answer carries a score, a count of records the binding cannot see, a position in a store or a measure of how
 far a store lags. `unavailable` carries no cause.
@@ -915,23 +924,37 @@ Release 1 pins one build of this product. That build's gateway serves:
   `[{"source":"memory","operations":["find","read"]}]`;
 - no host-supplied candidates, so it refuses every Find that carries `candidates` with `malformed_request`;
 - `stale` defined and never reached, since it answers from the records themselves;
-- a ranking by the reference function of release 1, under which a record that matches no term of the query is no
-  result at all; the build lowers the query and the record's text alike and finds a term inside a longer word too,
-  so a record matches only where its lowered text holds a term of the lowered query. A query that is a record's key
+- a ranking by the reference function of release 1 over the terms this build takes from the query, under which a
+  record that matches no term of the query is no result at all; the build lowers the query and the record's text
+  alike and finds a term inside a longer word too, so a record matches only where its lowered text holds a term of
+  the lowered query. The build takes the reference function's lowered terms as the terms of the query, except that it
+  omits every whole term equal to `an`, `and`, `are`, `as`, `at`, `be`, `but`, `by`, `for`, `if`, `in`, `into`,
+  `is`, `it`, `no`, `not`, `of`, `on`, `or`, `such`, `that`, `the`, `their`, `then`, `there`, `these`, `they`,
+  `this`, `to`, `was`, `will` or `with` when at least one unlisted term is present and the distinct unlisted terms
+  joined by single spaces take at most 4,096 bytes. A query that is a record's key
   is split into terms as any other query is, and finds the record only where the record's text holds one of them;
   the way from a key to its record is Read;
-- a scan that tests the visible records newest first for the query's terms and reads, page by page, the records that
-  hold one. It counts at most as many of the records it reads as its scan bound, ranks those it counted that have not
-  expired and whose summary or answered rationale holds a term, and stops at the next one it would count; looking for
-  that one, it may read further pages once it has counted that many. A record it tested and did not read
-  is not counted. A record it reads counts where the binding may see it and its revision, its source kind, its lineage
-  and its text fields as stored are each within their bound, whatever its key, whether or not it has expired and
-  whether or not its answered text holds a term; any other record it reads is passed over, counts for nothing and
-  stops nothing. For a memory whose stored rationale is a JSON object whose member `source` is the string
-  `memory_capture`, the form of the record that the product's capture writes, the texts this scan tests are the
-  summary, the answered rationale and that object as stored, which can hold words the answered rationale does not;
-  such a memory is read and counted where only those words hold a term, and it is no result.
-  It reads no further page once it holds `limit` records that each match every term of the query and the
+- a scan that tests the visible records newest first for the query's terms and counts, page by page, the records
+  that hold one, of which it reads at least each page's best `limit`, or all of them where a page has fewer. It
+  counts at most as many of them as its scan bound, ranks those it counted that have not expired and whose summary
+  or answered rationale holds a term, and stops at the next one it would count; looking for that one, it may read
+  further pages once it has counted that many. A record that holds no term, and a record the binding may not see, is
+  not counted. A record that holds one and that the scan reaches before it stops counts, read or not, where the
+  binding may see it and its revision, its source kind, its lineage and its text fields as stored are each within
+  their bound, whatever its key, whether or not it has expired and whether or not its answered text holds a term;
+  any other record is passed over, counts for nothing and stops nothing. For a memory whose stored rationale is a
+  JSON object whose member `source` is the string `memory_capture`, the form of the record that the product's
+  capture writes, the texts this scan tests are the summary, the answered rationale and that object as stored, which
+  can hold words the answered rationale does not; such a memory is counted where only those words hold a term, and
+  it is no result; in the order by which a page takes its best `limit`, it stands behind every record the page
+  counts whose summary or answered rationale holds one. A record that a page counts and leaves out is not read: the
+  page alone ranks it, behind its best `limit`, by an order that does not ask whether a record has expired. Where
+  one of a page's best `limit` is no result and the page may have left a record out, and where the scan bound falls
+  among the records of a page that left some out, the scan asks that page again for every record that holds a term
+  and goes by that answer in place of the first. So the scan bound bounds the records the scan counts, each once,
+  and not its reads: the scan may read a record more than once, and may read records past its bound that it does not
+  count.
+  The scan reads no further page once it holds `limit` records that each match every term of the query and the
   position its last page answers to read on from is of an older commit than each of them; where its scan bound stops
   it inside a page, the record it compares is the one it stopped at. No record it has not ranked
   can then change the ranked cut, so it vouches for that cut under the coverage rule, also where records lie past its
@@ -1158,11 +1181,11 @@ Release 1 pins one build of this product. That build's gateway serves:
   way to it is followed where the running user or root owns the link, every directory passed on the way to it is
   accepted by the same rule, and the directory that holds the link is writable by its owner alone, sticky or not; the
   data root is then the directory behind its links, for the bound above too. Any other link there is refused, and so is
-  each one that the product finds below the data root. A gateway settles which links it follows once, at its start, so
-  it is started anew where that changes, also by a repair of a directory's owner or mode. A data root under a
-  directory of another owner is refused.
-  This refusal also meets a data root inside a container whose user mapping leaves a parent of the home directory
-  unmapped, since that parent then shows another owner.
+  each one that the product finds below the data root. Rust keeps the original spelling for the process lifetime
+  after a failed lookup. A gateway settles its path at startup; retrying link selection needs a new gateway process,
+  also after an owner or mode repair. A data root under a directory of another owner is refused.
+  An unmapped parent in a container can show the overflow UID. A process running with that UID sees its own owner
+  value for that parent; the mode and link checks still apply.
   Where the rule of owner, mode and link refuses the root or a directory on the way to it, the same commands answer
   the state `unavailable`, the reason `data_dir_insecure` and the remediation `secure_data_directory`, and name the
   refused directory on standard error, or the first link on the way where a link is refused, whether or not a daemon

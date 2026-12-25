@@ -15,6 +15,7 @@ import { dirname, join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
 import hostRelease from "../../../../../release/host-release.json";
 import productionInputs from "../../../../../release/production-inputs.lock.json";
+import { FLUSH_STATUS_TIMEOUT_MS } from "../../shared/flush-answer";
 import {
     _resetProcessAwsSourceForTesting,
     Deadline,
@@ -39,6 +40,8 @@ import {
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/memory-capture";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
+import { answerOf } from "../../testing/command-answer";
+import { createEidnaraCommandHandler } from "./command-handler";
 import {
     __moduleTransportTest,
     buildManagedStartupEnvelope,
@@ -2786,6 +2789,55 @@ describe("a local close wins over recovery", () => {
         expect(requests).toBe(1);
     });
 
+    test("/eidnara-flush gives its status two seconds behind a wrapup and flushes without it", async () => {
+        const instance = new HostModuleTransport(join(tmpdir(), "unused-eidnara-host.json"));
+        const transport = internals(instance);
+        const sent: unknown[] = [];
+        let finishWrapup: ((value: unknown) => void) | undefined;
+        const route = { channel: 9, epoch: 1 } as unknown as RouteHandle;
+        const client = {
+            request: (_route: unknown, { method }: { method: string }) => {
+                sent.push(method);
+                if (method !== "session.wrapup") return Promise.resolve({ armed: true });
+                return new Promise<unknown>((resolve) => {
+                    finishWrapup = resolve;
+                });
+            },
+        } as unknown as HostClient;
+        transport.client = client;
+        transport.ensureRoute = async (sessionId) => ({
+            client,
+            route,
+            routeKey: `${sessionId}\0/tmp`,
+            generation: 0,
+        });
+        const handler = createEidnaraCommandHandler({
+            moduleClient: instance,
+            isSubagentSession: () => false,
+        });
+
+        const wrapup = transport.call({
+            sessionId: "s",
+            projectRoot: "/tmp",
+            method: "session.wrapup",
+            body: { method: "session.wrapup" },
+        });
+        await Bun.sleep(0);
+        const answer = answerOf(
+            handler["command.execute.before"](
+                { command: "eidnara-flush", sessionID: "s", arguments: "" },
+                { parts: [] },
+                {},
+            ),
+        );
+        await Bun.sleep(FLUSH_STATUS_TIMEOUT_MS + 200);
+        finishWrapup?.({ wrapped: true });
+
+        expect(await wrapup).toEqual({ wrapped: true });
+        expect(await answer).toContain("It could not be counted.");
+        expect(sent).toEqual(["session.wrapup", "session.flush"]);
+    });
+
     test("a call started after closeSession can use the lane after active work settles", async () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         let requests = 0;
@@ -3704,8 +3756,8 @@ describe("managed startup envelope harness closures", () => {
     });
 
     test("@eidnara/opencode carries the OpenCode closure when its executable anchors resolve", () => {
-        const closure = __moduleTransportTest.lockedHarnessClosure("opencode");
-        const anchor = closure.anchors.runtime;
+        const [closure] = __moduleTransportTest.lockedHarnessClosures("opencode");
+        const anchor = closure?.anchors.runtime;
         if (!anchor) throw new Error("opencode closure names no runtime anchor");
         const envelope = buildManagedStartupEnvelope(
             "@eidnara/opencode",
@@ -3721,6 +3773,36 @@ describe("managed startup envelope harness closures", () => {
                 source_roots: { runtime: "/opt/opencode" },
             },
             credentials: { OPENAI_API_KEY: "secret" },
+        });
+    });
+
+    test("offers the closure that fits, whatever keeps an earlier one from fitting", () => {
+        const [closure] = __moduleTransportTest.lockedHarnessClosures("opencode");
+        const anchor = closure?.anchors.runtime;
+        if (!closure || !anchor) throw new Error("opencode closure names no runtime anchor");
+        const moved = {
+            ...closure,
+            manifest_sha256: "0".repeat(64),
+            anchors: { runtime: { ...anchor, source_path: "moved.exe" } },
+        };
+        const offer = (closures: (typeof closure)[]) => {
+            const reasons: string[] = [];
+            const { opencode } = buildManagedStartupEnvelope(
+                "@eidnara/opencode",
+                {},
+                `/opt/opencode/${anchor.source_path}`,
+                undefined,
+                (path) => path,
+                undefined,
+                (_harness, reason) => reasons.push(reason),
+                () => closures,
+            );
+            return { digest: opencode?.manifest_sha256, reasons };
+        };
+        expect(offer([moved, closure])).toEqual({ digest: closure.manifest_sha256, reasons: [] });
+        expect(offer([moved])).toEqual({
+            digest: undefined,
+            reasons: ["the executable is not the pinned moved.exe"],
         });
     });
 
@@ -3740,8 +3822,10 @@ describe("managed startup envelope harness closures", () => {
         }
     });
 
-    test("@eidnara/pi carries the Pi closure only for an install whose pinned packages sit at their paths", () => {
-        const closure = __moduleTransportTest.lockedHarnessClosure("pi");
+    const piClosures = __moduleTransportTest.lockedHarnessClosures("pi");
+    test.each(
+        piClosures,
+    )("@eidnara/pi carries the closure of Pi $version only for an install whose pinned packages sit at their paths", (closure) => {
         const install = closure.anchors["pi-install"];
         const runtime = closure.anchors.runtime;
         if (install?.packages === undefined || runtime === undefined) {
@@ -3798,7 +3882,7 @@ describe("managed startup envelope harness closures", () => {
                 built: {
                     schema: 2,
                     pi: {
-                        manifest_sha256: productionInputs.harnesses.pi.closure.sha256,
+                        manifest_sha256: closure.manifest_sha256,
                         source_roots: { "pi-install": fit.root, runtime: "/opt/node/bin" },
                     },
                 },
@@ -3825,8 +3909,9 @@ describe("managed startup envelope harness closures", () => {
                     ? []
                     : [`pi: Node ${process.versions.node} is not the pinned Node ${pinned}`],
             );
-            fit.writePackage(piPackage, "1.11.0");
-            withheld(fit.root, `${piPackage} holds another version`);
+            fit.writePackage(piPackage, "1.0.0");
+            const releases = piClosures.map(({ version }) => version).join(" or ");
+            withheld(fit.root, `the installed release is not ${releases}`);
 
             const hoisted = fitting();
             roots.push(hoisted.root);
@@ -4074,26 +4159,38 @@ describe("managed startup envelope harness closures", () => {
 
     test("the lock's anchors name the manifest's executable, interpreter, or entrypoint node", () => {
         for (const [harness, spec] of Object.entries(productionInputs.harnesses)) {
-            const manifest = JSON.parse(
-                readFileSync(join(REPO_ROOT, spec.closure.manifest_path), "utf8"),
-            ) as {
-                executable: string | null;
-                interpreter: string | null;
-                entrypoint: string | null;
-                source_roots: string[];
-                nodes: Array<{ path: string; source_root: string; source_path: string }>;
-            };
-            const closure = __moduleTransportTest.lockedHarnessClosure(
+            const locked = [spec, ...("also_qualified" in spec ? spec.also_qualified : [])];
+            const closures = __moduleTransportTest.lockedHarnessClosures(
                 harness as "opencode" | "pi",
             );
-            expect(Object.keys(closure.anchors).sort()).toEqual([...manifest.source_roots].sort());
-            for (const [root, anchor] of Object.entries(closure.anchors)) {
-                const expectedPath = manifest[anchor.from];
-                const node = manifest.nodes.find(
-                    (candidate) =>
-                        candidate.path === expectedPath && candidate.source_root === root,
-                );
-                expect(node?.source_path, `${harness}/${root}`).toBe(anchor.source_path);
+            expect(closures.map(({ version }) => version)).toEqual(
+                locked.map(({ version }) => version),
+            );
+            for (const [index, closure] of closures.entries()) {
+                const pinned = locked[index]?.closure;
+                if (pinned === undefined) throw new Error(`the lock holds closure ${index}`);
+                expect(closure.manifest_sha256).toBe(pinned.sha256);
+                const manifest = JSON.parse(
+                    readFileSync(join(REPO_ROOT, pinned.manifest_path), "utf8"),
+                ) as {
+                    executable: string | null;
+                    interpreter: string | null;
+                    entrypoint: string | null;
+                    source_roots: string[];
+                    nodes: Array<{ path: string; source_root: string; source_path: string }>;
+                };
+                const roots = Object.keys(closure.anchors).sort();
+                expect(roots).toEqual([...manifest.source_roots].sort());
+                for (const [root, anchor] of Object.entries(closure.anchors)) {
+                    const expectedPath = manifest[anchor.from];
+                    const node = manifest.nodes.find(
+                        (candidate) =>
+                            candidate.path === expectedPath && candidate.source_root === root,
+                    );
+                    expect(node?.source_path, `${harness} ${closure.version}/${root}`).toBe(
+                        anchor.source_path,
+                    );
+                }
             }
         }
     });

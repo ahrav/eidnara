@@ -177,6 +177,8 @@ mod reference {
         /// drop (0 if never), and whether any emergency drop has happened.
         pub prior_input_sample: f64,
         pub has_prior_drop: bool,
+        /// The lowest ceiling that reading was handled against, if one is saved.
+        pub prior_ceiling_tokens: Option<f64>,
         /// Agent-marked drop ids (the eidnara_reduce §N§ signal), a caller-owned side input.
         /// Canonical flat ids of the marked blocks.
         pub agent_drop_ids: Vec<String>,
@@ -875,7 +877,10 @@ mod reference {
         if !ctx.current_total_input_tokens.is_finite() || ctx.current_total_input_tokens <= 0.0 {
             return HashSet::new();
         }
-        if ctx.has_prior_drop && ctx.current_total_input_tokens == ctx.prior_input_sample {
+        if ctx.has_prior_drop
+            && ctx.current_total_input_tokens == ctx.prior_input_sample
+            && matches!(ctx.prior_ceiling_tokens, Some(prior) if ctx.ceiling_tokens >= prior)
+        {
             return HashSet::new();
         }
 
@@ -1590,14 +1595,20 @@ macro_rules! build_inputs {
             last_execute_ordinal: max_ordinal * u64::from(execute_slot) / 4,
             scheduler_pressure_execute: pressure,
             // Arm 1 sets `prior_input_sample` to `tokens` so `prior_input_sample == tokens`
-            // exercises the early return in `select_emergency`.
+            // exercises the early return in `select_emergency`. Arm 4 has the same sample under a
+            // ceiling that was higher, and arm 5 has it with no ceiling saved.
             prior_input_sample: match prior {
                 0 => 0.0,
-                1 => tokens,
+                1 | 4 | 5 => tokens,
                 2 => tokens * 0.5,
                 _ => tokens * 1.5,
             },
             has_prior_drop: prior != 0,
+            prior_ceiling_tokens: match prior {
+                0 | 5 => None,
+                4 => Some(ceiling * 1.5),
+                _ => Some(ceiling),
+            },
             agent_drop_ids,
             agent_drop_command_ids,
             first_applied_agent_drop_ids: first_applied,
@@ -1628,7 +1639,7 @@ fn ctx_bits() -> impl Strategy<Value = CtxBits> {
         (0u8..3, 0.0f64..200_000.0, 0.0f64..150_000.0, 0u8..5, 0u8..5),
         (
             any::<bool>(),
-            0u8..4,
+            0u8..6,
             any::<bool>(),
             any::<bool>(),
             any::<bool>(),
@@ -1982,7 +1993,7 @@ fn supersession_withheld_specs() -> impl Strategy<Value = Vec<ItemSpec>> {
 }
 
 fn pressured_ctx_bits() -> impl Strategy<Value = CtxBits> {
-    (0u8..5, 0u8..5, 0u8..4, any::<bool>()).prop_map(
+    (0u8..5, 0u8..5, 0u8..6, any::<bool>()).prop_map(
         |(cutoff_slot, execute_slot, prior, busting)| {
             (
                 0,

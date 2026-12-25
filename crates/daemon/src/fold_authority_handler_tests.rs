@@ -311,6 +311,92 @@ async fn a_sibling_binding_keeps_the_change_pending_until_a_quiescent_bind() {
     assert_eq!(stored_authority(&store), Some(true));
 }
 
+/// The configuration can name native folds while the last applied authority still has Eidnara fold the session.
+#[tokio::test(flavor = "current_thread")]
+async fn status_names_the_failed_models_by_the_applied_authority() {
+    use memory_store::summarizer_timeline::{ModelFailure, ModelFailureCause, ModelFailures};
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, _dir, project) = handler_with_store(producer, default_test_config());
+    let _ = quiet_transform(&handler, big_messages()).await;
+    assert_eq!(stored_authority(&store), Some(true));
+    let fail = |store: &MemoryStore| {
+        let loaded = store.load("ses").unwrap();
+        let mut meta = loaded.meta;
+        meta.history_summarizer.model_failures = Some(ModelFailures {
+            model_chain_digest: history_summarizer::model_chain_digest(
+                &default_test_config().model_chain,
+            ),
+            models: vec![ModelFailure::new(
+                "test/model",
+                ModelFailureCause::Unavailable,
+            )],
+        });
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+    };
+    fail(&store);
+
+    let named = async |channel: u16| {
+        let status = call_dispatch_request_on_channel(
+            &handler,
+            channel,
+            json!({ "method": "session.status", "session_id": "ses" }),
+        )
+        .await;
+        status["history_summarizer"].get("model_failures").is_some()
+    };
+    bind_with(&handler, &project, 8, native_config());
+    assert!(
+        status_summary(&handler, 8)
+            .await
+            .contains("fold authority pending native")
+    );
+    assert!(named(8).await, "Eidnara still folds the session");
+
+    handler.unbind_route(test_route(7));
+    bind_with(&handler, &project, 8, native_config());
+    let _ = call_transform_request_on_channel(&handler, 8, request(big_messages())).await;
+    assert_eq!(stored_authority(&store), Some(false));
+    fail(&store);
+    bind_with(&handler, &project, 7, default_test_config());
+    assert!(
+        !named(7).await,
+        "the harness folds it until a pass applies the change"
+    );
+    // The change is applied behind the status's read of the session: its answer keeps to the row that it read.
+    let switched = Arc::clone(&store);
+    *handler
+        .status_snapshot_hook
+        .lock()
+        .expect("status snapshot hook mutex") = Some(Box::new(move || {
+        let loaded = switched.load("ses").unwrap();
+        let mut meta = loaded.meta;
+        meta.eidnara_folds = Some(true);
+        switched
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+    }));
+    assert!(!named(7).await, "the harness folded the row that was read");
+    assert!(named(7).await, "Eidnara folds the row of the next answer");
+
+    // A row that no pass has stamped: what it folded says who folds, and only without that the route's configuration.
+    let unstamp = |folded_history_segment_seq: i64| {
+        let loaded = store.load("ses").unwrap();
+        let mut meta = loaded.meta;
+        meta.eidnara_folds = None;
+        meta.folded_history_segment_seq = folded_history_segment_seq;
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+    };
+    unstamp(1);
+    assert!(named(8).await, "the row holds Eidnara's folds");
+    unstamp(0);
+    assert!(!named(8).await, "the route names native folds");
+    assert!(named(7).await, "the route names Eidnara");
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn a_busy_summarizer_keeps_the_change_pending_across_a_restart() {
     let producer = Arc::new(ProducerState::default());

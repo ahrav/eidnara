@@ -481,6 +481,29 @@ async fn a_pasted_block_is_stored_as_the_redacted_text_or_not_at_all() {
     );
 }
 
+/// A Google OAuth access token a user pastes in a block is redacted in the
+/// stored row, which keeps the rest of the block and the paragraph before it.
+#[tokio::test]
+async fn a_pasted_google_oauth_token_is_stored_redacted_with_the_text_around_it() {
+    let (handler, _state, _store, _dir, project) = pasted_text_handler(true).await;
+    let token = ["ya29.", "a0AfH6SMBq7Zt3Kp1", "Lm9Xw2Vb7Ny4Rc6Hd0"].concat();
+    let text = format!(
+        "The upload job printed this before it stopped:\n```\naccount ci-upload {token}\nexit status 7\n```"
+    );
+    capture_round(
+        &handler,
+        json!([{"id":"native-user-1","role":"user","text":text}]),
+        |_| json!([]),
+    )
+    .await;
+    assert_eq!(
+        searchable_memories(&handler, &project),
+        [pasted_row(
+            "The upload job printed this before it stopped:\n```\naccount ci-upload <GOOGLE_OAUTH_TOKEN_REDACTED>\nexit status 7\n```"
+        )]
+    );
+}
+
 /// Route 8 and the session it is bound to: a session that connected
 /// earlier, whose saved settings hold the key on.
 const EARLIER: (u16, &str) = (8, "earlier");

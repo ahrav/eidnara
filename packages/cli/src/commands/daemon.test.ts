@@ -251,6 +251,28 @@ describe("daemon command contract", () => {
         ).toContain("AWS credentials: profile login_required, 1 consecutive failure");
     });
 
+    test("human output tells the summarizer's failed models by their place", () => {
+        const readiness = { transport: { state: "ready" as const, reason: "healthy" as const } };
+        const rendered = renderDaemonHuman(
+            result("doctor", {
+                readiness,
+                summarizer_failures: {
+                    pi: {
+                        model_chain_digest: "0a".repeat(32),
+                        models: [
+                            { position: 1, cause: "credential_refused" },
+                            { position: 3, cause: "unavailable" },
+                        ],
+                    },
+                },
+            }),
+        );
+        expect(rendered.split("\n")).toContain(
+            "Summarizer: last try failed for pi, by the place in the model chain: model 1 (credential_refused), model 3 (unavailable)",
+        );
+        expect(renderDaemonHuman(result("doctor", { readiness }))).not.toContain("Summarizer:");
+    });
+
     test("human output always renders a kernel readiness line", () => {
         const withoutKernel = renderDaemonHuman(
             result("status", {
@@ -295,6 +317,135 @@ describe("daemon command contract", () => {
             throw new Error("no lifecycle result");
         });
         expect(thrown).toBeUndefined();
+    });
+
+    test("doctor fails where no daemon can start, and one that merely does not run is no fault", async () => {
+        const line = (state: DaemonResultV1["state"], reason: DaemonReason, obstacle?: string) => {
+            const failing = hostRelease.cli.reasons.failing_by_precedence;
+            const entry = failing.find((candidate) => candidate.id === reason);
+            const remediation = (entry?.remediation ?? null) as DaemonResultV1["remediation"];
+            const refused = result("doctor", { ok: false, state, reason, remediation });
+            return daemonStorageCheck(async () => ({ ...refused, obstacle }));
+        };
+        for (const [state, reason, remediation] of [
+            ["unavailable", "no_data_dir", "set_data_directory"],
+            ["stopped", "unsupported_platform", "use_supported_platform"],
+            ["wedged", "internal_error", "report_bug"],
+        ] as const) {
+            expect(await line(state, reason)).toEqual({
+                status: "fail",
+                message: `No daemon can start (${reason}). Remediation: ${remediation}.`,
+            });
+        }
+        // A daemon from before an upgrade keeps the daemon of this install from starting. Doctor says how to stop the old one, as a refused start does.
+        const older = await line("running", "incompatible_daemon");
+        expect(older?.status).toBe("fail");
+        expect(older?.message).toStartWith(
+            "No daemon can start (incompatible_daemon). The daemon ",
+        );
+        expect(older?.message).toContain("run `eidnara daemon stop`");
+        // Every harness uses Eidnara's directories, so a closed directory is a failure whichever package found it. A new install would meet the same closed directory, so doctor advises no reinstall.
+        for (const [reason, advice] of [
+            ["data_dir_insecure", " Remediation: secure_data_directory."],
+            ["native_payload_invalid", ""],
+        ] as const) {
+            expect(await line("wedged", reason, "What its step knew.")).toEqual({
+                status: "fail",
+                message: `No daemon can start (${reason}). What its step knew.${advice}`,
+            });
+        }
+        // A harness starts the daemon from the package beside its plugin, so a damaged package beside this command is a warning.
+        for (const reason of [
+            "native_payload_invalid",
+            "native_payload_missing",
+            "unsupported_install_layout",
+        ] as const) {
+            // This check has not asked the daemon, which can be running without a fault.
+            const own = await line("wedged", reason);
+            expect(own?.status).toBe("warn");
+            expect(own?.message).toStartWith(
+                `The package beside this command cannot be used (${reason}). `,
+            );
+        }
+        const unread = await line("wedged", "native_probe_unavailable");
+        expect(unread?.status).toBe("warn");
+        expect(unread?.message).not.toContain("wedged");
+        // A daemon that the user starts by hand serves no harness, so doctor does not advise to start one by hand.
+        expect(unread?.message).not.toContain("run_daemon_restart");
+        expect(await line("starting", "starting")).toEqual({
+            status: "info",
+            message: "Daemon starting (starting).",
+        });
+        const stopped = await line("stopped", "not_running");
+        expect(stopped?.status).toBe("info");
+        expect(stopped?.message).toContain("its notice names the reason");
+    });
+
+    test("the text names what the refused step knew, and the JSON object does not", async () => {
+        const h = harness((command) =>
+            result(command, {
+                ok: false,
+                state: "unavailable",
+                reason: "data_dir_insecure",
+                remediation: "secure_data_directory",
+            }),
+        );
+        const { createPolicy } = h.dependencies;
+        h.dependencies.createPolicy = (env, action) => ({
+            ...createPolicy(env, action),
+            obstacle: ({ reason }) => `What ${reason} knew of '/srv/\u001b[2Kdata'.`,
+        });
+        for (const command of ["start", "doctor"] as const) {
+            expect(await runDaemonCommand([command], h.dependencies)).toBe(1);
+            expect((h.stdout.pop() ?? "").split("\n").slice(0, 3)).toEqual([
+                `Daemon ${command}: unavailable (data_dir_insecure)`,
+                "What data_dir_insecure knew of '/srv/\\u001b[2Kdata'.",
+                "Remediation: secure_data_directory",
+            ]);
+            expect(await runDaemonCommand([command, "--json"], h.dependencies)).toBe(1);
+            expect(h.stdout.pop()).not.toContain("/srv/");
+        }
+        // The JSON object asks for no text that it does not hold.
+        h.dependencies.createPolicy = (env, action) => ({
+            ...createPolicy(env, action),
+            obstacle: () => {
+                throw new Error("no text can be made");
+            },
+        });
+        expect(await runDaemonCommand(["doctor", "--json"], h.dependencies)).toBe(1);
+        expect(JSON.parse(h.stdout.pop() ?? "")).toMatchObject({ reason: "data_dir_insecure" });
+        expect(h.stderr).toEqual([]);
+        // The launcher's directory is not mended by a new install, and the JSON object keeps the reason's own advice.
+        const launcher = result("start", {
+            ok: false,
+            state: "wedged",
+            reason: "native_payload_invalid",
+            remediation: "reinstall_eidnara",
+        });
+        expect(renderDaemonHuman(launcher)).toContain("Remediation: reinstall_eidnara");
+        expect(renderDaemonHuman(launcher, "What its step knew.")).not.toContain("reinstall");
+    });
+
+    test("the production reader hands on what the policy knew of a refusal", async () => {
+        const refused = result("doctor", {
+            ok: false,
+            state: "unavailable",
+            reason: "data_dir_insecure",
+            remediation: "secure_data_directory",
+        });
+        const factory = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
+            doctor: async () => refused,
+            obstacle: () => "What its step knew of '/srv/\u001b[2Kdata'.",
+        } as never);
+        try {
+            expect(await daemonStorageCheck()).toEqual({
+                status: "fail",
+                message:
+                    "No daemon can start (data_dir_insecure). What its step knew of '/srv/\\u001b[2Kdata'. Remediation: secure_data_directory.",
+            });
+        } finally {
+            factory.mockRestore();
+        }
     });
 
     test("the harness storage line is the readiness.storage check of a full doctor report", async () => {
@@ -369,11 +520,11 @@ describe("daemon command contract", () => {
         expect(text).toContain(
             "Check artifact.current_generation: fail (native_payload_invalid) remediation=reinstall_eidnara",
         );
-        // The JSON object is the lifecycle contract's alone.
+        // The JSON object holds the fields of the lifecycle contract, and this advice is none of them.
         await runDaemonCommand(["start", "--json"], h.dependencies);
         expect(h.stdout.pop()).not.toContain("daemon stop");
 
-        // A restart that finds its own package damaged leaves the daemon that runs in service.
+        // A restart with a damaged package leaves the running daemon in service, so its text names no stop.
         await runDaemonCommand(["restart"], h.dependencies);
         const restart = h.stdout.pop();
         expect(restart).toContain("\nRemediation: reinstall_eidnara");
@@ -485,6 +636,35 @@ describe("daemon command contract", () => {
         expect(output).toContain("<data-root>");
         expect(output).toContain("<REDACTED:bearer>");
         expect(output).toContain("payload <data-root>/eidnara/bin");
+    });
+
+    test("the spelling of a refused data root remains sensitive", async () => {
+        const root = "/private/refused-root";
+        const resolve = spyOn(hostLifecycle, "resolveLifecycleDataRoot").mockReturnValue({
+            ok: false,
+            reason: "data_dir_insecure",
+            root,
+        });
+        const h = harness((command) =>
+            result(command, {
+                ok: false,
+                state: "unavailable",
+                reason: "data_dir_insecure",
+                remediation: "secure_data_directory",
+                versions: {
+                    ...result(command).versions,
+                    daemon: `${root}/daemon`,
+                },
+            }),
+        );
+        try {
+            expect(await runDaemonCommand(["status", "--json"], h.dependencies)).toBe(1);
+            const output = h.stdout.join("\n");
+            expect(output).not.toContain(root);
+            expect(output).toContain("<data-root>/daemon");
+        } finally {
+            resolve.mockRestore();
+        }
     });
 
     test("neutralizes control characters and bounds peer version text", async () => {

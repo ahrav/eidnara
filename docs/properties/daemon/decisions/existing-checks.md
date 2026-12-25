@@ -162,14 +162,15 @@ integration test that transitively reaches a decision unit.
 
 ## CI execution
 
-The workspace nextest job selects all targets and features and partitions tests
-across two shards (`.github/workflows/ci.yml:384-417`). Its default filter excludes
-bench targets, not daemon library or integration tests (`.config/nextest.toml:4-7`).
+The workspace nextest jobs `test-shards` and `eval-campaign` in
+`.github/workflows/ci.yml` select all features. The two shards and the second job
+split the test binaries among them. The second job runs the four campaign binaries
+once more, with their ignored tests.
 The statement that no config check runs in CI is false.
 
 For pull requests, Rust test execution is path-filtered. The `test` filter includes
 Rust inputs, nextest configuration, release data, and the host wire document
-(`.github/workflows/ci.yml:70-81`). A property-doc-only change need not rerun the
+(the `changes` job of `.github/workflows/ci.yml`). A property-doc-only change need not rerun the
 full integration suite. This is selection behavior, not a waiver of checks for
 Rust changes.
 
@@ -179,8 +180,8 @@ Rust changes.
 module paths (`selection::`, `boundary::`, `scheduler::`, `codec::`,
 `terse_text_compression::`, `config::`, `wire::`, `session_resolver::`) and for the named codec
 and wire items. Four reach a 4f unit directly; the rest are name false positives
-or belong to other parts. All 17 are selected by the workspace nextest job
-described under [CI execution](#ci-execution). Locations in this section are
+or belong to other parts. Each of the 17 is selected by one of the workspace nextest
+jobs described under [CI execution](#ci-execution). Locations in this section are
 relative to `crates/daemon/tests/`.
 
 | Binary | Tests | 4f reach | Assertion scope | Status |
@@ -195,7 +196,7 @@ relative to `crates/daemon/tests/`.
 | `direct_host.rs`, `transform_canonical_memory.rs`, and the moved `../src/transform_meta_bound.rs` unit test | JSON string `"render_config"` (`direct_host.rs:96`, `direct_host.rs:162`, `../src/transform_meta_bound.rs:31`, `transform_canonical_memory.rs:127`) | A config-identity field on the request, not `config.rs`. Out of scope |
 | `boundary_counter_durability.rs` | 0 | Name false positive. Its one test, `competing_pass_counter_survives_direct_primary_lifecycle_and_reopen` (`boundary_counter_durability.rs:12`), exercises `boundary_divergence_pending_count` across a store reopen (`boundary_counter_durability.rs:20`, `boundary_counter_durability.rs:30`). It never touches `boundary.rs` |
 | `model_execution_roundtrip.rs` | 0 | Name false positive. `real_model_execution_success_block_release_failure_and_counters` (`model_execution_roundtrip.rs:60`) and `real_model_execution_cancel_shutdown_and_full_route_handle_cleanup` (`model_execution_roundtrip.rs:146`) drive a `host_runtime` request-and-stream round trip, not a codec round trip |
-| `release_contract_conformance.rs` | 0 | Five tests, `credential_constants_match_the_release_contract` (`release_contract_conformance.rs:30`), `provider_credential_matrix_matches_the_published_doc` (`release_contract_conformance.rs:56`), `rust_canonical_encoding_reproduces_every_qualified_closure_digest` (`release_contract_conformance.rs:150`), `lock_platform_blocks_match_the_release_contract` (`release_contract_conformance.rs:230`), and `published_closure_manifest_schema_matches_the_runtime_types` (`release_contract_conformance.rs:284`), over `host_runtime` credential and closure-digest constants and `daemon::release_contract` (`release_contract_conformance.rs:19-32`). It runs under the workspace job and reaches no 4f file |
+| `release_contract_conformance.rs` | 0 | Five tests, `credential_constants_match_the_release_contract` (`release_contract_conformance.rs:30`), `provider_credential_matrix_matches_the_published_doc` (`release_contract_conformance.rs:56`), `rust_canonical_encoding_reproduces_every_qualified_closure_digest` (`release_contract_conformance.rs:150`), `lock_platform_blocks_match_the_release_contract` (`release_contract_conformance.rs:230`), and `published_closure_manifest_schema_matches_the_runtime_types` (`release_contract_conformance.rs:284`), over `host_runtime` credential and closure-digest constants and `daemon::release_contract` (`release_contract_conformance.rs:19-32`). It runs in one of the workspace nextest jobs and reaches no 4f file |
 | `base64_differential.rs`, `history_summarizer_truncate_differential.rs`, `host_adapter.rs`, `kernel_routes.rs`, `lifecycle_cli.rs`, `prepared_output.rs`, `stage1_eligibility.rs`, `stage1_routes.rs` | 0 | Other parts |
 
 Only `terse_text_compression::compress`, `selection::select_reductions_with_outcome`, and the
@@ -206,7 +207,7 @@ files, `wire.rs`, and `session_resolver.rs` are reached only from their own
 ## TypeScript-side gates
 
 The TypeScript suites run on pull requests that touch `packages/**` through
-`bun run check:repo` (`.github/workflows/ci.yml:281-283`), which root
+`bun run check:repo` (the `gates` job of `.github/workflows/ci.yml`), which root
 `package.json` defines as typecheck, lint, test, and build. The `test` script
 runs `bun test` in each package, including `packages/opencode-plugin` and
 `packages/pi-plugin`. None of those suites reads a 4f fixture or executes 4f Rust

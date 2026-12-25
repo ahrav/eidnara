@@ -411,7 +411,11 @@ impl ConnectionProfile {
     /// derived from them, and reads back what took effect. A library without the
     /// `MAX_MMAP_SIZE` option is refused rather than silently left unmapped. `temp_store`
     /// stays at its default: SQLite spills a sorter past `cache_size` only to a file-backed
-    /// temp store.
+    /// temp store. `secure_delete` has SQLite zero every page and cell it frees; `FAST` would
+    /// leave a deleted row's text in freed leaf pages. The write-ahead log keeps that text until
+    /// [`MemoryStore::truncate_write_ahead_log`]. Two kinds of copy can outlast both: one in the
+    /// gap a row left when balancing moved it to another page, which a later write of that page
+    /// carries into the log again, and one in a page that a build without this setting freed.
     fn apply(conn: &storage::MaintenanceConn<'_>) -> rusqlite::Result<Self> {
         let page_size: i64 = conn.query_row("PRAGMA page_size", [], |row| row.get(0))?;
         if !(512..=65_536).contains(&page_size) || page_size.count_ones() != 1 {
@@ -435,6 +439,7 @@ impl ConnectionProfile {
                         .into(),
                 )
             })?;
+        conn.pragma_update(None, "secure_delete", "ON")?;
         conn.pragma_update(None, "cache_size", PAGE_CACHE_BUDGET_BYTES / page_size)?;
         conn.pragma_update(
             None,
@@ -1152,6 +1157,9 @@ pub struct HistorySummarizerDurableState {
     /// The newest firing an archive ended in flight, and why. Survives every transition.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_abandon: Option<HistorySummarizerAbandon>,
+    /// The models that the last firing without a summary tried, each with why it gave none. A firing of a model that ends without a summary replaces it, and one that publishes or fails to publish the daemon's own placeholder leaves it. A model's answer that passes validation clears it, and so does a pass whose configuration names another chain. It survives every transition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_failures: Option<summarizer_timeline::ModelFailures>,
 }
 
 /// A firing an archive ended before it published. The archive commits in the same
@@ -1199,12 +1207,13 @@ impl Default for HistorySummarizerDurableState {
             counters: summarizer_timeline::FiringCounters::default(),
             pending_eligibility: None,
             last_abandon: None,
+            model_failures: None,
         }
     }
 }
 
 impl HistorySummarizerDurableState {
-    /// The default state holding only what every reset, fire, and abandon keeps: the timeline, the counters, the pending eligibility, the nonadmission facts, and the last archive abandon. Each constructor sets its own other fields over it. The destructuring names every field, so a new one must be placed on one side.
+    /// The default state holding only what every reset, fire, and abandon keeps: the timeline, the counters, the pending eligibility, the nonadmission facts, the last archive abandon, and the model failures. Each constructor sets its own other fields over it. The destructuring names every field, so a new one must be placed on one side.
     pub fn carried_forward(&self) -> Self {
         let HistorySummarizerDurableState {
             state: _,
@@ -1232,6 +1241,7 @@ impl HistorySummarizerDurableState {
             counters,
             pending_eligibility,
             last_abandon,
+            model_failures,
         } = self;
         HistorySummarizerDurableState {
             memory_reviewer_nonadmission: *memory_reviewer_nonadmission,
@@ -1239,8 +1249,19 @@ impl HistorySummarizerDurableState {
             counters: *counters,
             pending_eligibility: pending_eligibility.clone(),
             last_abandon: last_abandon.clone(),
+            model_failures: model_failures.clone(),
             ..HistorySummarizerDurableState::default()
         }
+    }
+
+    /// The state as an answer to a client carries it: how a refused answer began stays in the store,
+    /// since it can hold words of the conversation.
+    pub fn without_refused_answers(&self) -> Self {
+        let mut shown = self.clone();
+        for firing in &mut shown.recent_firings {
+            firing.refused_answer = None;
+        }
+        shown
     }
 
     /// The idle state with everything in flight cleared; the sequence and the carried facts survive.
@@ -2485,6 +2506,10 @@ pub struct ModuleMeta {
     /// Provider input-token sample from the prior emergency drop-producing pass.
     #[serde(default)]
     pub last_emergency_input_sample: f64,
+    /// The lowest ceiling that `last_emergency_input_sample` was handled against. A row from before
+    /// this field and a sample that a state sync brings have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_emergency_ceiling_tokens: Option<f64>,
     /// Whether the emergency idempotence sample is valid.
     #[serde(default)]
     pub has_prior_emergency_drop: bool,
@@ -6465,6 +6490,14 @@ fn shape_stored_meta<'a>(
         {
             no_fire.detail = value;
         }
+        if let Some(value) = shaped_meta_text(
+            write,
+            "refused_answer",
+            firing.refused_answer.as_deref(),
+            summarizer_timeline::REFUSED_ANSWER_MAX_BYTES,
+        )? {
+            shaped.to_mut().history_summarizer.recent_firings[index].refused_answer = Some(value);
+        }
     }
     if let Some(value) = shaped_meta_text(
         write,
@@ -9192,6 +9225,9 @@ impl MemoryStore {
     /// Delete every row whose ownership is expressed by an exact `session_id` column.
     /// Project memories and conditional notes survive because their ownership is project-scoped;
     /// session notes and every cache/overlay/producer ledger row are removed atomically.
+    /// The rows' text stands in the write-ahead log until [`Self::truncate_write_ahead_log`], and
+    /// a note's text also in rows of `changefeed`, `facade_mutation_ledger` and, for a note that an
+    /// authority seed carried, `authority_seed_rows`, which stay.
     pub fn delete_session(
         &self,
         session_id: &str,
@@ -9269,6 +9305,30 @@ impl MemoryStore {
             }
             Ok(deleted)
         })
+    }
+
+    /// Moves the write-ahead log's frames into the database file and truncates the log, which
+    /// keeps the frames a deleted row was written with until then. SQLite does not sync the
+    /// truncation, so a power cut can bring the frames back. The call drops the connection's cached
+    /// statements, as each maintenance call does: it belongs behind a deletion, not in a pass.
+    ///
+    /// # Errors
+    ///
+    /// Fails when another connection's open read or write holds the truncation off past the
+    /// store's busy timeout, during which every other call of this store waits, when another
+    /// connection runs a checkpoint of its own, and when the checkpoint itself fails. The log then
+    /// keeps its frames until a later call that nothing holds off.
+    pub fn truncate_write_ahead_log(&self) -> Result<(), MemoryStoreError> {
+        let held_off: bool = self.inner.with_conn_unfenced(|conn| {
+            conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))
+        })?;
+        if held_off {
+            return Err(StoreError::Backend(
+                "another connection held off the write-ahead log's truncation".to_owned(),
+            )
+            .into());
+        }
+        Ok(())
     }
 
     /// Returns an empty core and default metadata when the session has never been
@@ -11428,11 +11488,7 @@ impl MemoryStore {
         })
     }
 
-    /// Apply classifier metadata under the memories authority, updating each row only when its
-    /// content hash still matches the supplied hash. Importance and classification writes that
-    /// keep foreign visibility unchanged remain mutation-neutral. A visibility grant/revocation
-    /// appends an internal correction marker in this same transaction so m1 can reconcile the row
-    /// without waiting for a HARD fold.
+    /// Records a wrapup's terminal result only while the session's row still has the expected version and revert epoch. Answers `Stale` and writes nothing where another writer moved them, or where no row stands, whatever the caller expected.
     pub fn record_wrapup_command_if_current(
         &self,
         record: WrapupCommandRecord<'_>,
@@ -11488,7 +11544,9 @@ impl MemoryStore {
                 }
                 None => (None, 0),
             };
-            if found_row_version != record.expected_row_version
+            // An absent row matches an absent expectation, and a result recorded then would stand without a session row, as behind the session's delete.
+            if found_row_version.is_none()
+                || found_row_version != record.expected_row_version
                 || found_revert_epoch != record.expected_revert_epoch
             {
                 return Ok(WriteDisposition::Replay(
@@ -12522,6 +12580,7 @@ impl MemoryStore {
             };
             let emergency_latches_seeded = if let Some((sample, has_prior, watermark)) = request.emergency_latches {
                 meta.last_emergency_input_sample = sample.max(0.0);
+                meta.last_emergency_ceiling_tokens = None;
                 meta.has_prior_emergency_drop = has_prior;
                 meta.last_execute_ordinal = watermark;
                 true
@@ -12834,6 +12893,32 @@ impl MemoryStore {
                 previous = Some((sequence, end));
             }
             Ok(Ok(legacy_seqs))
+        })?)
+    }
+
+    /// The ranges and anchors of a session's `history_segment` rows that end at `from` or behind it,
+    /// by their ends and at most `limit` of them, in one range of the end-message index and without
+    /// their text.
+    pub fn history_segment_edges(
+        &self,
+        session_id: &str,
+        from: i64,
+        limit: usize,
+    ) -> Result<Vec<HistorySegmentEdge>, MemoryStoreError> {
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        Ok(self.inner.with_conn(|conn| {
+            let mut statement = conn.prepare_cached(
+                "SELECT sequence, start_message, end_message, start_message_id, end_message_id
+                   FROM history_segments WHERE session_id = ?1 AND end_message >= ?2
+                  ORDER BY end_message ASC LIMIT ?3",
+            )?;
+            let edges = statement
+                .query_map(
+                    params![session_id, from, limit],
+                    history_segment_edge_from_row,
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(edges)
         })?)
     }
 
@@ -26434,6 +26519,15 @@ mod tests {
                 .unwrap();
             let assembly = work_on(&store, "history_segments");
             store.start_statement_work_ledger();
+            let ends: Vec<_> = store
+                .history_segment_edges("ses", 2 * rows - 7, 3)
+                .unwrap()
+                .iter()
+                .map(|edge| edge.end_message)
+                .collect();
+            assert_eq!(ends, [2 * rows - 6, 2 * rows - 4, 2 * rows - 2]);
+            let edges = work_on(&store, "history_segments");
+            store.start_statement_work_ledger();
             let error = store
                 .append_history_segments("ses", &[bounded_read_segment(1, 0)])
                 .unwrap_err();
@@ -26453,7 +26547,7 @@ mod tests {
                 .load_history_segment_fold("ses", Some(&[rows - 3]), 4, |_| 6)
                 .unwrap();
             let fold = work_on(&store, "history_segments");
-            (assembly, rejected_append, append, fold)
+            (assembly, rejected_append, append, fold, edges)
         };
         let small = measure(30);
         let large = measure(3_000);
@@ -26464,6 +26558,7 @@ mod tests {
             2 + 4 + 2 + 1,
             "two ends, the window, its extension, one legacy row"
         );
+        assert_eq!(small.4.0, 3, "no more edges than were asked for");
     }
 
     #[test]
@@ -26564,6 +26659,30 @@ mod tests {
             user_profile_version: None,
             acked_watermarks: serde_json::json!({}),
         }
+    }
+
+    #[test]
+    fn a_state_sync_of_an_emergency_sample_clears_the_ceiling_of_the_one_before() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let saved = ModuleMeta {
+            last_emergency_input_sample: 2_400.0,
+            last_emergency_ceiling_tokens: Some(1_040.0),
+            has_prior_emergency_drop: true,
+            ..ModuleMeta::default()
+        };
+        store
+            .commit("ses", None, &CoreState::empty(), &saved)
+            .unwrap();
+        store
+            .apply_authority_state_sync(ModuleStateSyncRequest {
+                emergency_latches: Some((2_400.0, true, 0)),
+                ..history_segment_sync(0, &[])
+            })
+            .unwrap();
+        let meta = store.load("ses").unwrap().meta;
+        assert_eq!(meta.last_emergency_input_sample, 2_400.0);
+        assert_eq!(meta.last_emergency_ceiling_tokens, None);
     }
 
     #[test]
@@ -27987,6 +28106,7 @@ mod tests {
                 counters: Default::default(),
                 pending_eligibility: None,
                 last_abandon: None,
+                model_failures: None,
             },
             ..Default::default()
         }

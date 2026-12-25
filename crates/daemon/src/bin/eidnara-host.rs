@@ -1216,10 +1216,17 @@ fn cmd_probe() -> DaemonResult {
     probed().0
 }
 
-/// [`cmd_probe`]'s result, and the id of the daemon whose publication it judged.
+/// [`cmd_probe`]'s result, and the id of the daemon whose publication it judged. A start refuses a managed directory that
+/// [`NamespaceAnchor::capture`] does not take, so where no daemon runs the look answers what a start would.
 fn probed() -> (DaemonResult, Option<String>) {
     let command = "status";
-    let observed = match probe() {
+    let looked = probe().and_then(|observed| {
+        if observed.state == LifecycleState::Stopped {
+            NamespaceAnchor::capture(None)?;
+        }
+        Ok(observed)
+    });
+    let observed = match looked {
         Ok(observed) => observed,
         Err(error) => {
             let (state, reason) = instance_failure(&error);
