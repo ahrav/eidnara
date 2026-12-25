@@ -2068,30 +2068,90 @@ mod tests {
         }
     }
 
-    /// A corrupt page met at an ingest's reservation, or at the removal that an earlier ingest left owed, marks the
-    /// store's writer: a writer not replaced before is replaced at the next hand-out, and the same ingest is stored on
-    /// the new one with no reservation left. A mapping that drops the mark keeps the connection that holds the page in
-    /// service.
+    /// A corrupt page marks the store's writer where an ingest meets it at its reservation's insert, at the removal that
+    /// an earlier ingest left owed, or at a write statement of its reference: the classification's update, and the
+    /// delete of its own reservation, there with new bytes, whose cleanup's delete marks nothing. A writer not replaced
+    /// before is replaced at the next hand-out, and the same ingest is stored on the new one with no reservation left
+    /// and none owed. A mapping that drops the mark at one of the four keeps the connection that holds the page in
+    /// service, and a removal that keeps its debt behind its commit leaves one owed. The page is no storage refusal: it
+    /// leaves the health member as it stood, which a mapping that notes it as a failed write changes.
     #[test]
     fn a_corrupt_page_at_a_reservation_or_its_removal_replaces_the_writer() {
-        for statement in [RESERVE, REMOVE] {
+        for (statement, owed, payload) in [
+            (RESERVE, false, "stored twice"),
+            (REMOVE, true, "stored twice"),
+            (CLASSIFY, false, "stored twice"),
+            (REMOVE, false, "new bytes"),
+        ] {
+            let case = format!("{statement}, owed {owed}, {payload}");
             let (_root, store) = store_of_one_reference();
-            if statement == REMOVE {
+            if owed {
                 refuse_statement(&store, REMOVE, ffi::SQLITE_FULL);
                 store.ingest_artifact(request("owed")).unwrap_err();
                 assert_eq!(store.owed_reservations().len(), 1);
             }
+            let second = || ArtifactIngestRequest {
+                payload: payload.as_bytes().to_vec(),
+                ..request("second")
+            };
+            let run = || store.refused_commits().map(|run| (run.cause, run.count));
             refuse_statement(&store, statement, ffi::SQLITE_CORRUPT);
             assert_eq!(store.writer_replacements_for_test(), (0, 0));
-            let refused = store.ingest_artifact(request("second")).unwrap_err();
+            let stood = run();
+            let refused = store.ingest_artifact(second()).unwrap_err();
             assert_eq!(refused.kind(), ArtifactErrorKind::ReferenceCommit);
-            store.ingest_artifact(request("second")).unwrap();
-            assert_eq!(store.writer_replacements_for_test(), (1, 1), "{statement}");
+            assert_eq!(run(), stood, "{case}");
+            store.ingest_artifact(second()).unwrap();
+            assert_eq!(store.writer_replacements_for_test(), (1, 1), "{case}");
+            assert!(store.owed_reservations().is_empty(), "{case}");
             let left = "SELECT COUNT(*) FROM artifact_ingestion_reservations";
             let writer = store.lock_writer().unwrap();
             let left = writer.query_row(left, [], |row| row.get(0));
-            assert_eq!(left, Ok(0), "{statement}");
+            assert_eq!(left, Ok(0), "{case}");
         }
+    }
+
+    /// A cleanup of new bytes that cannot start its transaction, here behind another connection's write lock, owes its
+    /// reservation as one whose commit is refused does, and the next ingest removes it. A cleanup that owes behind the
+    /// start of its transaction leaves the row to its lease.
+    #[test]
+    fn a_cleanup_that_cannot_start_its_transaction_owes_its_reservation() {
+        let (root, store) = store_of_one_reference();
+        let no_wait = std::time::Duration::ZERO;
+        store.lock_writer().unwrap().busy_timeout(no_wait).unwrap();
+        let beside = Connection::open(root.path().join("kernel.sqlite")).unwrap();
+        let new = ArtifactIngestRequest {
+            payload: b"new bytes".to_vec(),
+            ..request("second")
+        };
+        let refused = store.ingest_artifact_with_protocol_hook_for_test(new, None, |at| {
+            if at == ArtifactIngestHook::AfterPublish {
+                beside.execute_batch("BEGIN IMMEDIATE").unwrap();
+            }
+        });
+        let kind = refused.unwrap_err().kind();
+        assert_eq!(kind, ArtifactErrorKind::ReferenceCommit);
+        assert_eq!(store.owed_reservations().len(), 1);
+        beside.execute_batch("ROLLBACK").unwrap();
+        store.ingest_artifact(request("third")).unwrap();
+        let left = "SELECT COUNT(*) FROM artifact_ingestion_reservations";
+        assert_eq!(beside.query_row(left, [], |row| row.get(0)), Ok(0));
+    }
+
+    /// A replayed ingest that tightens the classification, and whose commit of it meets a failed write under no
+    /// file-size limit, is not sent again. A replay that answers exhausted storage for every refused classification
+    /// commit fails here.
+    #[test]
+    fn a_replays_classification_commit_refused_for_a_failed_write_is_not_retriable() {
+        let (_root, store) = store_of_one_reference();
+        refuse_statement(&store, CLASSIFY, ffi::SQLITE_IOERR_WRITE);
+        let tighter = ArtifactIngestRequest {
+            asserted_sensitivity: Sensitivity::Secret,
+            ..request("first")
+        };
+        let refused = store.ingest_artifact(tighter).unwrap_err();
+        assert_eq!(refused.kind(), ArtifactErrorKind::ReferenceCommit);
+        assert!(!refused.is_retriable());
     }
 
     /// A refused batch owes each of its reservations once, though it owes them from their commit on and each cleanup
