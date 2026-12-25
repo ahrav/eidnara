@@ -2503,7 +2503,7 @@ describe("whole-array sends after host mutation", () => {
         expect(stableOutput.messages).toEqual(mutatedOutput.messages);
     });
 
-    it("resends a wire-invisible former terminal that was mutated while a message was appended", async () => {
+    it("resends a compaction summary that was the last message and was mutated while a message was appended", async () => {
         const sessionId = `rust-invisible-terminal-append-${Date.now()}`;
         const rows = rawRows(2);
         installRawRows(sessionId, rows);
@@ -2532,7 +2532,7 @@ describe("whole-array sends after host mutation", () => {
 
         const first = buildMessages(2, "summary v1");
         await transform.run(sessionId, { messages: [...first] });
-        // The compaction summary rides in the native window; the daemon's derivation drops it.
+        // The compaction summary rides in the native window; the daemon's derivation keeps it as the second message.
         expect(bodies[0]?.native_messages).toEqual(first);
 
         rows.push({

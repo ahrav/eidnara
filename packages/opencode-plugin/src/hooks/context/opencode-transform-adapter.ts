@@ -448,16 +448,17 @@ function buildTransformBody(
 
 /**
  * The CK window of an OpenCode message array, the oracle the daemon's OpenCode codec derives to
- * (`__fixtures__/opencode-codec-parity.json`); a pass sends the native window alone. Compaction
- * summary rows leave the window, and every kept message carries its unfiltered window position,
- * which names its synthetic tool calls.
+ * (`__fixtures__/opencode-codec-parity.json`); a pass sends the native window alone. A compaction
+ * summary row stays in the window as its first or second message, where OpenCode's `filterCompacted`
+ * puts the newest compaction's, and leaves it at a later position.
+ * Every kept message carries its unfiltered window position, which names its synthetic tool calls.
  */
 export function encodeOpenCodeWindowToCk(
     messages: readonly unknown[],
 ): ReturnType<typeof encodeOpenCodeMessagesToCk> {
     const positions: number[] = [];
     const kept = messages.filter(
-        (message, i) => !isRawCompactionSummaryMessage(message) && positions.push(i + 1),
+        (message, i) => (i < 2 || !isRawCompactionSummaryMessage(message)) && positions.push(i + 1),
     );
     return encodeOpenCodeMessagesToCk(kept, positions);
 }
@@ -586,6 +587,8 @@ export function createRustModeTransform(
             readWindow: (start, end) => copyWindow(target, start, end),
             // The window ends at the cap only where a fold moves the next one on: Eidnara folds, and the
             // session is no subagent's. `preflight` can be what learns of its parent, so it is asked here.
+            // An additive output omits no host message but an older compaction's summary, which the
+            // daemon's codec leaves out.
             measure: () =>
                 deps.compactionOff === true || deps.isSubagentSession(sessionId)
                     ? undefined

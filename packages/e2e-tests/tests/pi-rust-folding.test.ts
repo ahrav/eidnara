@@ -166,6 +166,8 @@ describe.skipIf(!active)("pi folding against the direct-host fixture", () => {
         }
     }, 300_000);
 
+    const SUMMARY = "what was done so far";
+
     /** What OpenCode's own compaction puts ahead of the messages it keeps: a row that marks it, and its summary. */
     function compactionRows(sessionID: string): Record<string, unknown>[] {
         const time = { created: BASE_MS + 300_500 };
@@ -183,14 +185,15 @@ describe.skipIf(!active)("pi folding against the direct-host fixture", () => {
                     summary: true,
                     finish: "stop",
                 },
-                parts: [{ id: "p-sum", type: "text", text: "what was done so far" }],
+                parts: [{ id: "p-sum", type: "text", text: SUMMARY }],
             },
         ];
     }
 
     /**
      * An OpenCode session of the stack. `send` serves its first `count` messages, or those from
-     * `keptFrom` on behind a compaction of OpenCode, and says whether the request holds the row that marks it.
+     * `keptFrom` on behind a compaction of OpenCode, and says whether the request holds the row that marks it and
+     * its summary.
      */
     async function openCodeSession(
         stack: HermeticHostStack,
@@ -232,6 +235,7 @@ describe.skipIf(!active)("pi folding against the direct-host fixture", () => {
                     segments,
                     untold: untold.filter((n) => n >= keptFrom),
                     mark: JSON.stringify(output.messages).includes('"type":"compaction"'),
+                    summary: served.some((text) => text.includes(SUMMARY)),
                 };
             },
         };
@@ -274,8 +278,7 @@ describe.skipIf(!active)("pi folding against the direct-host fixture", () => {
         }
     }, 300_000);
 
-    // The plugin sends OpenCode's own summary too. The daemon leaves it out of the window it serves (#1732).
-    it("tells all that OpenCode kept behind its own compaction once that grows past half the window cap", async () => {
+    it("tells OpenCode's own summary and all that it kept once that grows past half the window cap", async () => {
         const f = await startFixture([]);
         const session = await openCodeSession(f.stack, "oc-compacts", join(f.root, "oc-compacts"));
         try {
@@ -285,6 +288,7 @@ describe.skipIf(!active)("pi folding against the direct-host fixture", () => {
                     segments: 0,
                     untold: [],
                     mark: true,
+                    summary: true,
                 });
         } finally {
             session.disconnect();
