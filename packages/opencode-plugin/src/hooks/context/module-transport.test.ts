@@ -3755,42 +3755,50 @@ describe("managed startup envelope harness closures", () => {
         expect(() => buildManagedStartupEnvelope("@other/plugin", {})).toThrow(/parent package/);
     });
 
-    test("@eidnara/opencode carries the OpenCode closure when its executable anchors resolve", () => {
-        const [closure] = __moduleTransportTest.lockedHarnessClosures("opencode");
-        const anchor = closure?.anchors.runtime;
-        if (!anchor) throw new Error("opencode closure names no runtime anchor");
-        const envelope = buildManagedStartupEnvelope(
-            "@eidnara/opencode",
-            { OPENAI_API_KEY: "secret", PATH: "/poisoned" },
-            `/proc/self/${anchor.source_path}`,
-            undefined,
-            resolveWithin("/opt/opencode"),
-        );
-        expect(envelope).toEqual({
-            schema: 2,
-            opencode: {
-                manifest_sha256: productionInputs.harnesses.opencode.closure.sha256,
-                source_roots: { runtime: "/opt/opencode" },
-            },
-            credentials: { OPENAI_API_KEY: "secret" },
-        });
+    test("@eidnara/opencode offers the program it runs in by its path, whatever an install calls it and whichever release it is", () => {
+        // The daemon looks for its copy of the pinned release by the digest, ahead of the offered program. An OpenCode
+        // that is not offered would leave a fresh daemon without the copy that it has.
+        for (const program of [
+            ".opencode/bin/opencode",
+            "opencode-ai/bin/opencode.exe",
+            "another-release/opencode",
+        ]) {
+            const reasons: string[] = [];
+            const envelope = buildManagedStartupEnvelope(
+                "@eidnara/opencode",
+                { OPENAI_API_KEY: "secret", PATH: "/poisoned" },
+                `/proc/self/${program}`,
+                undefined,
+                resolveWithin("/home/u"),
+                undefined,
+                (harness, reason) => reasons.push(`${harness}: ${reason}`),
+            );
+            expect(envelope, program).toEqual({
+                schema: 2,
+                opencode: {
+                    manifest_sha256: productionInputs.harnesses.opencode.closure.sha256,
+                    source_roots: { runtime: `/home/u/${program}` },
+                },
+                credentials: { OPENAI_API_KEY: "secret" },
+            });
+            expect(reasons, program).toEqual([]);
+        }
     });
 
     test("offers the closure that fits, whatever keeps an earlier one from fitting", () => {
         const [closure] = __moduleTransportTest.lockedHarnessClosures("opencode");
-        const anchor = closure?.anchors.runtime;
-        if (!closure || !anchor) throw new Error("opencode closure names no runtime anchor");
-        const moved = {
+        if (!closure) throw new Error("the lock names no closure for opencode");
+        const elsewhere = {
             ...closure,
             manifest_sha256: "0".repeat(64),
-            anchors: { runtime: { ...anchor, source_path: "moved.exe" } },
+            platforms: ["another-platform"],
         };
         const offer = (closures: (typeof closure)[]) => {
             const reasons: string[] = [];
             const { opencode } = buildManagedStartupEnvelope(
                 "@eidnara/opencode",
                 {},
-                `/opt/opencode/${anchor.source_path}`,
+                "/opt/opencode/opencode",
                 undefined,
                 (path) => path,
                 undefined,
@@ -3799,24 +3807,30 @@ describe("managed startup envelope harness closures", () => {
             );
             return { digest: opencode?.manifest_sha256, reasons };
         };
-        expect(offer([moved, closure])).toEqual({ digest: closure.manifest_sha256, reasons: [] });
-        expect(offer([moved])).toEqual({
+        expect(offer([elsewhere, closure])).toEqual({
+            digest: closure.manifest_sha256,
+            reasons: [],
+        });
+        expect(offer([elsewhere])).toEqual({
             digest: undefined,
-            reasons: ["the executable is not the pinned moved.exe"],
+            reasons: ["the closure is qualified for another-platform only"],
         });
     });
 
     test("a parent without a harness, or an anchor that does not resolve, yields a bare envelope rather than a guess", () => {
-        for (const [parent, executable] of [
-            ["@eidnara/cli", "/opt/anything/bin/eidnara"],
-            ["@eidnara/opencode", "/somewhere/else/binary"],
+        const gone = () => {
+            throw new Error("no such file");
+        };
+        for (const [parent, executable, resolvePath] of [
+            ["@eidnara/cli", "/opt/anything/bin/eidnara", (path: string) => path],
+            ["@eidnara/opencode", "/somewhere/else/binary", gone],
         ] as const) {
             const envelope = buildManagedStartupEnvelope(
                 parent,
                 {},
                 executable,
                 undefined,
-                (path) => path,
+                resolvePath,
             );
             expect(envelope, parent).toEqual({ schema: 2 });
         }

@@ -112,7 +112,9 @@ pub enum DependencyKind {
     Native,
 }
 
-/// `ClosureCandidate` pairs qualified source roots with one exact closure manifest.
+/// `ClosureCandidate` pairs qualified source roots with one exact closure manifest. A source root is a directory. Where
+/// the manifest takes a single file from it, the root can be that file itself, whatever an install calls it: the
+/// file's size and hash decide.
 #[derive(Debug, Clone)]
 pub struct ClosureCandidate {
     pub manifest: ClosureManifest,
@@ -859,11 +861,11 @@ impl HarnessClosureStore {
     ) -> Result<(), HarnessClosureError> {
         let files_fd = create_owned_dir(temp_fd, FILES_NAME)
             .map_err(|_| invalid("closure files directory creation failed"))?;
-        let source_fds = open_source_roots(&candidate.source_roots)?;
+        let source_roots = open_source_roots(candidate)?;
         // Fsyncing a file does not persist its dirent, so every directory that received an entry is fsynced below.
         let mut dirs: BTreeSet<&str> = BTreeSet::new();
         for node in &candidate.manifest.nodes {
-            let source_root = source_fds
+            let source_root = source_roots
                 .get(&node.source_root)
                 .ok_or_else(|| invalid("node source root is missing"))?;
             copy_node(source_root, &files_fd, node)?;
@@ -922,30 +924,59 @@ fn validate_source_root_set(candidate: &ClosureCandidate) -> Result<(), HarnessC
     Ok(())
 }
 
+struct SourceRoot {
+    directory: OwnedFd,
+    /// The name of the root's one file in `directory`, where the candidate names that file as the root.
+    file: Option<String>,
+}
+
 fn open_source_roots(
-    roots: &BTreeMap<String, PathBuf>,
-) -> Result<BTreeMap<String, OwnedFd>, HarnessClosureError> {
-    roots
+    candidate: &ClosureCandidate,
+) -> Result<BTreeMap<String, SourceRoot>, HarnessClosureError> {
+    let takes_one_file = |root: &str| {
+        let nodes = candidate.manifest.nodes.iter();
+        nodes.filter(|node| node.source_root == root).count() == 1
+    };
+    candidate
+        .source_roots
         .iter()
         .map(|(name, path)| {
-            let fd = openat(CWD, path, HARDENED_DIR_FLAGS, Mode::empty())
-                .map_err(|_| invalid("source root open failed"))?;
-            let stat = rustix::fs::fstat(&fd).map_err(|_| invalid("source root stat failed"))?;
+            let open = |path: &Path| openat(CWD, path, HARDENED_DIR_FLAGS, Mode::empty());
+            let (directory, file) = match open(path) {
+                Err(rustix::io::Errno::NOTDIR | rustix::io::Errno::LOOP)
+                    if takes_one_file(name) =>
+                {
+                    let file = path.file_name().and_then(|file| file.to_str());
+                    let (parent, file) = path
+                        .parent()
+                        .zip(file)
+                        .ok_or_else(|| invalid("source root names no file"))?;
+                    (open(parent), Some(file.to_owned()))
+                }
+                opened => (opened, None),
+            };
+            let directory = directory.map_err(|_| invalid("source root open failed"))?;
+            let stat =
+                rustix::fs::fstat(&directory).map_err(|_| invalid("source root stat failed"))?;
             if mode_bits(&stat) & S_IFMT != S_IFDIR {
                 return Err(invalid("source root is not a directory"));
             }
-            Ok((name.clone(), fd))
+            Ok((name.clone(), SourceRoot { directory, file }))
         })
         .collect()
 }
 
 fn copy_node(
-    source_root: &OwnedFd,
+    source_root: &SourceRoot,
     files_root: &OwnedFd,
     node: &ClosureNode,
 ) -> Result<(), HarnessClosureError> {
-    let source = open_relative_file(source_root, &node.source_path)
-        .map_err(|_| invalid("source node is missing or insecure"))?;
+    // The rules for a path of the manifest are not those for a name on the user's disk.
+    let source = match &source_root.file {
+        Some(name) => open_direct_file(&source_root.directory, name),
+        None => open_relative_file(&source_root.directory, &node.source_path),
+    }
+    .map_err(|_| invalid("source node is missing or insecure"))?;
     let before = rustix::fs::fstat(&source).map_err(|_| invalid("source node stat failed"))?;
     if mode_bits(&before) & S_IFMT != S_IFREG || before.st_size as u64 != node.size_bytes {
         return Err(invalid("source node shape or size diverges from manifest"));

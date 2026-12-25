@@ -156,10 +156,6 @@ model's window.
 - **Your terminals have different keys.** Eidnara is off in a session whose `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`,
   `OPENAI_API_KEY` or AWS profile is not the daemon's; one key more or one fewer counts too. Set the same ones for
   every terminal, in your shell's profile.
-- **OpenCode came from its install script, an archive or a tap.** No summaries, also with the right release: the daemon
-  takes only the program that npm installs. Run `npm install -g opencode-ai@1.19.6`, put that one first on `PATH`,
-  close every harness, and run `eidnara daemon stop`. This release of Eidnara takes 1.19.6 and no other, so do not
-  update it.
 - **Your harness has another release.** No summaries but with OpenCode 1.19.6, and with Pi 1.10.0 or 1.11.0 on Node.js
   24.24.0. `eidnara doctor --harness opencode` fails on another release; for Pi it asks for 1.8.0 or later alone. An
   update can take you past these.
@@ -256,8 +252,13 @@ The daemon's own Pi model calls run from a verified copy of Pi 1.10.0 or 1.11.0,
 `npm install -g @earendil-works/pi-coding-agent@1.11.0` and run by Node.js 24.24.0; a Pi session from another
 install reaches the daemon without that copy, and the plugin log names the reason.
 
-For OpenCode, install the pinned release with npm (`npm install -g opencode-ai@1.19.6`): the daemon runs model calls
-with that package's `bin/opencode.exe`, whose SHA-256 the harness closure pins. `eidnara setup --harness opencode`
+For OpenCode, install release 1.19.6: with npm (`npm install -g opencode-ai@1.19.6`), with OpenCode's own install
+script, or from its release archive for Linux x64. All three hold the same program. The daemon makes its OpenCode model
+calls with a copy of it, whose SHA-256 the harness closure pins. An OpenCode of another release, or one that a
+distribution built, gives the daemon no copy. A daemon that it starts goes on with the copy from before, where there is
+one, so an upgrade of OpenCode does not stop the folding by itself. Without a copy the sessions keep their memory, but
+no history is folded for them. `eidnara doctor --harness opencode` names another release by its version; it cannot tell
+another build of the same release. `eidnara setup --harness opencode`
 registers the plugin by the `file://` URL of the `@eidnara/opencode` package installed beside the CLI, writes the
 configuration, and asks for the summarizer model. Setup keeps an existing local entry that names a live
 `@eidnara/opencode` package, so an upgrade into a different directory needs the old URL removed from every OpenCode

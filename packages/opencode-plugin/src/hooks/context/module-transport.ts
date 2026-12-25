@@ -191,7 +191,8 @@ const LOCKED_HARNESSES: Readonly<
  * `also_qualified`. Each carries the digest the daemon pins, the source
  * roots, the platforms, and one anchor per root naming which process path
  * (executable, interpreter, or entrypoint) resolves that root and the
- * path the anchor file has inside it.
+ * path the anchor file has inside it. An executable is the root itself,
+ * under any name.
  */
 function lockedHarnessClosures(harness: ClosureHarness): HarnessClosure[] {
     const locked = LOCKED_HARNESSES[harness];
@@ -276,6 +277,13 @@ function closureCandidate(
             actual = resolvePath(unresolved);
         } catch {
             return { withheld: `the ${anchor.from} path does not resolve` };
+        }
+        if (anchor.from === "executable") {
+            // npm calls the program opencode.exe, OpenCode's own script and archives opencode, and its bytes decide.
+            // The daemon checks them when it copies the program, and takes a copy that it has ahead of that. So each
+            // program is offered: behind an upgrade the daemon goes on with its copy of the pinned release.
+            sourceRoots[root] = actual;
+            continue;
         }
         const suffix = `/${anchor.source_path}`;
         if (!actual.endsWith(suffix)) {

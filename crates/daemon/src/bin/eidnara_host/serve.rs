@@ -2931,4 +2931,39 @@ mod tests {
             "the startup refresh still runs the running image"
         );
     }
+
+    /// OpenCode was upgraded since the daemon copied the pinned release, so the plugin offers another program under
+    /// the pinned digest. A start goes on with the copy that it has. Without one it takes no other program.
+    #[test]
+    fn a_start_goes_on_with_its_copy_whatever_program_is_offered() {
+        let root = tempfile::tempdir().expect("data root");
+        let store = HarnessClosureStore::open(&closure_root(root.path())).expect("closure store");
+        let program = root.path().join("opencode");
+        std::fs::write(&program, b"another release").expect("offered program");
+        let (harness, digest, _) = daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES
+            .iter()
+            .find(|(harness, _, _)| *harness == "opencode")
+            .expect("a qualified OpenCode closure");
+        let snapshot = |held: bool| {
+            let mut validator = ClosureValidator::new(Some(&store));
+            if held {
+                validator.note_valid(digest);
+            }
+            let candidate = HarnessCandidate {
+                manifest_sha256: (*digest).to_owned(),
+                source_roots: BTreeMap::from([("runtime".to_owned(), program.clone())]),
+            };
+            materialize_snapshot(harness, Some(candidate), &mut validator, &BTreeSet::new())
+        };
+        assert_eq!(
+            ready_digest(snapshot(true).as_ref()).as_deref(),
+            Some(*digest)
+        );
+        assert!(matches!(
+            snapshot(false),
+            Some(HarnessSnapshot::Unavailable {
+                reason: HarnessUnavailableReason::ClosureIncomplete
+            })
+        ));
+    }
 }

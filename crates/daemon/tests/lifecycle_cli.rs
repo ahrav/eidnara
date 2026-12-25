@@ -1341,6 +1341,54 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
     }
 }
 
+/// OpenCode was upgraded since the daemon copied the pinned release. The plugin offers the program of the new release,
+/// and a fresh start selects the copy that the store has.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+#[ignore = "requires EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
+fn a_fresh_start_behind_an_upgrade_of_opencode_selects_the_copy_it_has() {
+    require_debug_build();
+    let pinned = std::env::var("EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT").expect("closure root");
+    let digest = locked_closure_digest("opencode");
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let upgraded = root.path().join("opencode");
+    std::fs::write(&upgraded, b"another release").expect("another release");
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    for program in [PathBuf::from(pinned), upgraded] {
+        let envelope = serde_json::json!({
+            "schema": 2,
+            "opencode": {"manifest_sha256": digest, "source_roots": {"runtime": program}},
+            "credentials": {"OPENAI_API_KEY": "owner-secret"}
+        });
+        let started = run_with_envelope(
+            &data,
+            &[
+                "start",
+                "--payload-dir",
+                payload.to_str().expect("payload path"),
+            ],
+            Some(&envelope),
+        );
+        janitor.active = true;
+        assert_eq!(
+            started.code, 0,
+            "start failed: {} {}",
+            started.stdout, started.stderr
+        );
+        let selection = std::fs::read(selection_path(&data)).expect("active selection");
+        let selection: Value = serde_json::from_slice(&selection).expect("selection json");
+        assert_eq!(selection["opencode"], digest.as_str(), "{envelope}");
+        assert_eq!(run(&data, &["stop"]).code, 0);
+        janitor.active = false;
+    }
+}
+
 /// A launcher starts or restarts into a retained generation only when the generation records the launcher's own
 /// production inputs lock. Another build's generation, with this binary as its launcher and another lock, is
 /// refused before the incumbent stops, and a start finds it refused with no daemon.
