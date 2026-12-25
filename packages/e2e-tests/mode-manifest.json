@@ -129,7 +129,7 @@
         {
             "path": "tests/opencode-own-compaction.test.ts",
             "tier": "rust-only",
-            "rationale": "OpenCode's own compaction (`POST /session/:id/summarize`) inside a session Eidnara serves: with Eidnara folding and with its compaction off, also where OpenCode starts the compaction itself at a refusal for length, the requests behind the compaction hold what the user typed ahead of OpenCode's tail, in the fold or in OpenCode's summary; with Eidnara disabled OpenCode's requests hold its summary (the control); the request behind a compaction OpenCode starts at a full window ends with OpenCode's own message to go on, with Eidnara's compaction off as with Eidnara disabled",
+            "rationale": "OpenCode's own compaction (`POST /session/:id/summarize`) inside a session Eidnara serves: with Eidnara folding and with its compaction off, also where OpenCode starts the compaction itself at a refusal for length, the requests behind the compaction hold what the user typed ahead of OpenCode's tail, in the fold or in OpenCode's summary; with Eidnara disabled OpenCode's requests hold its summary (the control); the summary tests are repeated with the setting given to the daemon and the plugin alike; the request behind a compaction OpenCode starts at a full window ends with OpenCode's own message to go on where the two agree and with Eidnara disabled, and the sighting of a plugin with compaction off beside a daemon that folds is kept apart",
             "contract_refs": [
                 "U5-PORT"
             ]

@@ -21,6 +21,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 
 import { MOCK_MODEL_ID } from "../src/opencode-runner/spawn";
 import { RustTestHarness } from "../src/rust-harness";
+import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
 
 const TOKEN = "zq17";
@@ -32,6 +33,25 @@ const REFUSED = "the turn the provider refuses for its length";
 const CONTINUE = "Continue if you have next steps";
 
 type Request = { body: Record<string, unknown> };
+
+/**
+ * `RustTestHarness.create` gives `eidnaraConfig` to the plugin alone, and the daemon of the harness
+ * keeps its default user tier, which names a summarizer. A product install reads one file for both.
+ * With `daemonConfig`, the daemon reads that as its user tier, so the two can be made to agree.
+ */
+function createHarness(
+    daemonConfig: Record<string, unknown> | undefined,
+    options: NonNullable<Parameters<typeof RustTestHarness.create>[0]>,
+): Promise<RustTestHarness> {
+    if (daemonConfig === undefined) return RustTestHarness.create(options);
+    return RustTestHarness.createWithHost(options, async (env) =>
+        HermeticHostStack.start({
+            dataDir: env.dataDir,
+            fixtureBin: await buildDirectHostFixture(),
+            daemonConfig,
+        }),
+    );
+}
 
 /** What one provider request holds of the three carriers of the user's statement. */
 function held(request: Request | undefined) {
@@ -290,8 +310,11 @@ describe.skipIf(!rustPrereqs.ok)(
          * on from. Returns the last message of the request that follows OpenCode's summary call,
          * and whether OpenCode's session holds that message of its own.
          */
-        async function behindThresholdCompaction(eidnaraConfig: Record<string, unknown>) {
-            h = await RustTestHarness.create({
+        async function behindThresholdCompaction(
+            eidnaraConfig: Record<string, unknown>,
+            daemonConfig?: Record<string, unknown>,
+        ) {
+            h = await createHarness(daemonConfig, {
                 modelContextLimit: 30_000,
                 // What `eidnara setup` writes for OpenCode while Eidnara's compaction is off.
                 openCodeConfigExtra: { compaction: { auto: true } },
@@ -335,7 +358,10 @@ describe.skipIf(!rustPrereqs.ok)(
             };
         }
 
-        it("with Eidnara's compaction off, the request behind OpenCode's compaction at a full window ends with OpenCode's message to go on", async () => {
+        // `eidnaraConfig` alone reaches the plugin; the daemon of the harness keeps its default user
+        // tier, which names a summarizer and leaves compaction on. A product install reads one file
+        // for both, so this is the sighting of a plugin and a daemon that disagree.
+        it("with compaction off at the plugin and on at the daemon, the request behind OpenCode's compaction at a full window ends with OpenCode's message to go on", async () => {
             expect(await behindThresholdCompaction({ compaction: { enabled: false } })).toEqual({
                 stored: true,
                 lastRole: "user",
@@ -349,6 +375,83 @@ describe.skipIf(!rustPrereqs.ok)(
                 lastRole: "user",
                 lastHoldsContinue: true,
             });
+        }, 600_000);
+
+        // The four tests below give the setting to the daemon and the plugin alike.
+        const OFF_AT_BOTH = { compaction: { enabled: false }, memory: { auto_capture: false } };
+
+        it("with compaction off at the daemon and the plugin alike, keeps OpenCode's own summary in the requests behind its compaction", async () => {
+            h = await createHarness(OFF_AT_BOTH, {
+                modelContextLimit: 30_000,
+                eidnaraConfig: { compaction: { enabled: false } },
+            });
+            const sessionId = await h.createSession();
+            const turn = turnOf(h, sessionId);
+            await turn(STATEMENT, 2_000);
+            for (let i = 2; i <= 8; i += 1)
+                await turn(`later turn ${i}: ${h.ballast(2_500)}`, 2_000);
+            expect(held(h.mainRequests().at(-1) as Request).statement).toBe(true);
+
+            const behind = await compactAndGoOn(h, sessionId);
+            expect(behind.map((request) => request.ownSummary)).toEqual([true, true, true]);
+            expect(behind.map((request) => request.statement)).toEqual([true, true, true]);
+        }, 600_000);
+
+        it("with no summarizer named at the daemon or the plugin, keeps OpenCode's own summary in the requests behind its compaction", async () => {
+            h = await createHarness(
+                { memory: { auto_capture: false } },
+                { modelContextLimit: 30_000 },
+            );
+            const sessionId = await h.createSession();
+            const turn = turnOf(h, sessionId);
+            await turn(STATEMENT, 2_000);
+            for (let i = 2; i <= 8; i += 1)
+                await turn(`later turn ${i}: ${h.ballast(2_500)}`, 2_000);
+            expect(held(h.mainRequests().at(-1) as Request).statement).toBe(true);
+
+            const behind = await compactAndGoOn(h, sessionId);
+            expect(behind.map((request) => request.ownSummary)).toEqual([true, true, true]);
+            expect(behind.map((request) => request.statement)).toEqual([true, true, true]);
+        }, 600_000);
+
+        it("with compaction off at the daemon and the plugin alike, keeps OpenCode's own summary behind the compaction OpenCode starts at a refusal for length", async () => {
+            h = await createHarness(OFF_AT_BOTH, {
+                modelContextLimit: 30_000,
+                openCodeConfigExtra: { compaction: { auto: true } },
+                eidnaraConfig: { compaction: { enabled: false } },
+            });
+            const sessionId = await h.createSession();
+            const turn = turnOf(h, sessionId);
+            await turn(STATEMENT, 2_000);
+            for (let i = 2; i <= 8; i += 1)
+                await turn(`later turn ${i}: ${h.ballast(2_500)}`, 2_000);
+
+            const sent = h.mock.requests().length;
+            h.mock.enqueue({
+                error: {
+                    status: 400,
+                    type: "invalid_request_error",
+                    message: "prompt is too long: 30100 tokens > 30000 maximum",
+                },
+            });
+            h.mock.enqueue({
+                text: OWN_SUMMARY,
+                usage: { input_tokens: 2_000, output_tokens: 20, cache_creation_input_tokens: 0 },
+            });
+            await turn(REFUSED, 2_000);
+            for (let i = 1; i <= 3; i += 1) await turn(`${BEHIND} ${i}`, 2_000);
+
+            const requests = (h.mock.requests() as Request[]).slice(sent);
+            expect(requests).toHaveLength(6);
+            const behind = requests.slice(2).map(held);
+            expect(behind.map((request) => request.ownSummary)).toEqual([true, true, true, true]);
+            expect(behind.map((request) => request.statement)).toEqual([true, true, true, true]);
+        }, 600_000);
+
+        it("with compaction off at the daemon and the plugin alike, the request behind OpenCode's compaction at a full window ends with OpenCode's message to go on", async () => {
+            expect(
+                await behindThresholdCompaction({ compaction: { enabled: false } }, OFF_AT_BOTH),
+            ).toEqual({ stored: true, lastRole: "user", lastHoldsContinue: true });
         }, 600_000);
     },
 );
