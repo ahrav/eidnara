@@ -30,9 +30,9 @@ to an adequacy verdict.
 `main`, except, at `572315a`, two `#[ignore]` tests and six that return early
 without an ONNX Runtime library.** This is the opposite position from the six earlier
 inventories, and it must not be copied from them. In
-`.github/workflows/ci.yml`, `test-shards` runs every target of the workspace
-with all features and the doctests on the pinned toolchain, and `stable` runs
-every target again on the stable one where the event is not a pull request and
+`.github/workflows/ci.yml`, `test-shards` and `eval-campaign` together run every
+target of the workspace with all features on the pinned toolchain, `test-shards`
+runs the doctests beside them, and `stable` runs every target again on the stable one where the event is not a pull request and
 the two toolchains differ. The root
 `Cargo.toml:10` lists `crates/host-runtime` as a workspace member. Its test
 targets are the lib test target, every integration binary, and the
@@ -276,10 +276,11 @@ the committed manifest through `load_bundle` and pins its fingerprint literal.
 The two tests meet only through the committed `manifest.json`, which selects
 its output by name and lists one external initializer with an ASCII name, so
 CI exercises the generator's independence for that manifest shape. Both tests
-run whenever CI runs the Rust test jobs, `test-shards` and `stable` in
-`.github/workflows/ci.yml`: every push run of `main`, merge-group, scheduled,
-or dispatched run, and, in `test-shards` alone, a pull request whose changed
-paths match the `test` filter, which every path under `crates/**` does. The bit-flip
+run whenever CI runs the Rust test jobs in `.github/workflows/ci.yml`: the
+workspace nextest jobs (`test-shards` and `eval-campaign`) and `stable` on
+every push run of `main`, merge-group, scheduled, or dispatched run, and the
+nextest jobs alone on a pull request whose changed paths match the `test`
+filter, which every path under `crates/**` does. The bit-flip
 test's seven names are now at
 `crates/host-runtime/tests/local_embeddings_bundle.rs:318-326`.
 

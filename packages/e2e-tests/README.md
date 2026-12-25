@@ -58,6 +58,10 @@ with no argument (`bun scripts/validate-mode-manifest.ts`), it prints the
 count of entries and each quarantine with its reason. `bun run
 validate-mode-manifest` passes `--mode rust` and prints the retained set
 instead, the manifest's own list, one file a line, with no quarantine.
+`run-test-selection.ts --part payload` runs the files that name
+`PAYLOAD_DIR_ENV`, which dial the built payload package, and `--part fixture`
+every other one, so a new file belongs to exactly one part. CI gives each part
+a runner of its own.
 `rust-stale-preference` runs only
 under `EIDNARA_EVAL_S0_BUDGET_MS`, like the S0 campaign.
 
@@ -174,8 +178,8 @@ at or above the floor `packages/pi-plugin/package.json` declares in
 `engines.node` (Pi's CLI runs under Node and loads the extension into it),
 and the built Pi extension. With
 `EIDNARA_E2E_REQUIRE_PI=1` an unmet prerequisite fails the file instead of
-skipping it; the `native-addon` job sets it because it provides all three, so a skip
-there would mean a resolution or layout regression.
+skipping it; the `fixture` part of the `native-addon` job sets it because it provides
+all three, so a skip there would mean a resolution or layout regression.
 
 The Bedrock-only files also need the pinned OpenCode (`opencode` on `PATH`
 resolving to the `opencode.exe` the OpenCode release closure pins), `node`
@@ -203,6 +207,7 @@ files, and `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure.
 ```bash
 bun run test                      # unit tests for the harness, scripts, and incident pool
 bun run test:rust                 # the retained Rust-mode suite (skips when prerequisites are unmet)
+bun run test:rust --part fixture  # its files that need no built payload; `payload` for the others
 bun run test:incidents:rust       # the incident pool over the Rust harness
 bun run validate-mode-manifest    # every test file has an entry and every entry a file
 bun run validate:incident-history # catalog, adjudications, and source inventory agree
@@ -346,10 +351,14 @@ until the runtime can start the shared-memory channel.
 
 The `native-addon` job installs OpenCode 1.19.6 and Node 24.24.0; the Pi suites run the
 Pi 1.10.0 the pi-plugin package pins, and the Bedrock-only files install the release
-closure's Pi, the same 1.10.0, for model execution. It builds the daemon examples, exports their
-paths through the variables above, and runs `validate-mode-manifest` and `test:rust` with
-`EIDNARA_E2E_REQUIRE_PI=1` after its payload smoke, with
-`EIDNARA_E2E_PAYLOAD_DIR` naming the payload that smoke built.
+closure's Pi, the same 1.10.0, for model execution. It runs twice, once for each part of the
+suite, builds the daemon examples the part needs, exports their paths through the variables
+above, and sets `EIDNARA_E2E_PAYLOAD_DIR` in both. The
+`payload` part runs `test:rust --part payload` and the mutation drills after its payload
+smoke built that directory. The `fixture` part builds no payload, so a file that dials one
+without `PAYLOAD_DIR_ENV` fails there. It sets `EIDNARA_E2E_REQUIRE_PI=1` and
+`EIDNARA_E2E_REQUIRE_FIDELITY=1`, and runs `validate-mode-manifest` and
+`test:rust --part fixture`.
 
 ## Eidnara on/off evaluation
 
